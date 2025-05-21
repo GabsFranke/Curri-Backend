@@ -13,6 +13,7 @@ import { PaddleIntegrationModule } from './paddle-integration/paddle-integration
 import { SubscriptionModule } from './subscription/subscription.module';
 import { UsageTrackingModule } from './usage-tracking/usage-tracking.module';
 import { LlmProxyModule } from './llm-proxy/llm-proxy.module';
+import { TestModule } from './test/test.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { LlmProxyModule } from './llm-proxy/llm-proxy.module';
     SubscriptionModule,
     UsageTrackingModule,
     LlmProxyModule,
+    TestModule,
   ],
   controllers: [AppController],
   providers: [AppService],

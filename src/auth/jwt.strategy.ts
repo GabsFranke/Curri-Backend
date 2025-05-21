@@ -3,10 +3,14 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { expressJwtSecret } from 'jwks-rsa';
 import { ConfigService } from '@nestjs/config'; // Assuming ConfigService is available
+import { UsersService } from '../users/users.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    private usersService: UsersService,
+  ) {
     super({
       secretOrKeyProvider: expressJwtSecret({
         cache: true,
@@ -25,8 +29,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   // This method is called after the token is validated
   // The payload is the decoded JWT payload
   async validate(payload: any) {
-    // TODO: In a later step, integrate with UsersService to find/create the user
-    // For now, just return the payload or a subset of it
-    return payload; // Or return { userId: payload.sub, email: payload.email, ... }
+    const user = await this.usersService.findOrCreate(
+      payload.sub,
+      payload.email,
+    );
+    return user;
   }
 }
