@@ -20,11 +20,17 @@ export class UsersService {
     });
 
     if (!user) {
+      const userData: any = {
+        auth0_user_id: auth0UserId,
+      };
+      if (email) {
+        // Only add email to data if it's defined
+        userData.email = email;
+      }
+      // Removed console.warn as Auth0 Action should ensure email is present.
+      // If email were not present, and the schema requires it, Prisma would throw an error.
       user = await this.prisma.appUser.create({
-        data: {
-          auth0_user_id: auth0UserId,
-          email: email,
-        },
+        data: userData,
       });
       console.log(`Created new user record for Auth0 user: ${auth0UserId}`);
     } else {

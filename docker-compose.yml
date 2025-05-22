@@ -1,0 +1,16 @@
+version: '3.8'
+services:
+  postgres_db: # You can name this service whatever you like
+    image: postgres:15 # Using PostgreSQL version 15. You can choose another version if needed.
+    restart: always
+    environment:
+      POSTGRES_USER: devuser             # Choose a username
+      POSTGRES_PASSWORD: devpassword       # Choose a strong password
+      POSTGRES_DB: talentcv_local_dev  # Choose a database name
+    ports:
+      - "5432:5432" # Maps port 5432 on your host to port 5432 in the container
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data # Persists data across container restarts
+
+volumes:
+  postgres_dev_data: # Defines the named volume for data persistence

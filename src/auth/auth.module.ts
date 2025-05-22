@@ -1,10 +1,12 @@
-import { Module } from '@nestjs/common';
+import { Module, Global } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt'; // Required for PassportModule.register
-import { JwtStrategy } from './jwt.strategy';
 import { ConfigModule } from '@nestjs/config'; // Import ConfigModule
 import { UsersModule } from '../users/users.module';
+import { JwtStrategy } from './jwt.strategy';
+import { JwksService } from './jwks.service'; // Import JwksService
 
+@Global() // Make AuthModule globally available
 @Module({
   imports: [
     ConfigModule, // Import ConfigModule to use ConfigService
@@ -14,7 +16,7 @@ import { UsersModule } from '../users/users.module';
     }),
     UsersModule,
   ],
-  providers: [JwtStrategy],
-  exports: [PassportModule, JwtStrategy], // Export PassportModule and JwtStrategy
+  providers: [JwtStrategy, JwksService], // Add JwksService to providers
+  exports: [PassportModule, JwtStrategy, JwksService], // Export JwksService
 })
 export class AuthModule {}
