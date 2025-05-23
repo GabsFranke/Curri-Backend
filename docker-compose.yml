@@ -1,7 +1,7 @@
 version: '3.8'
 services:
   postgres_db: # You can name this service whatever you like
-    image: postgres:15 # Using PostgreSQL version 15. You can choose another version if needed.
+    image: ankane/pgvector
     restart: always
     environment:
       POSTGRES_USER: devuser             # Choose a username

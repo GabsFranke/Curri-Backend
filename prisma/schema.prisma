@@ -4,11 +4,12 @@ datasource db {
   provider     = "postgresql"
   url          = env("DATABASE_URL")
   schemas      = ["identity_billing", "user_content"] // Define the schemas to be used
+  extensions = [vector] // Declare the pgvector extension
 }
 
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["multiSchema"] // Enable multiSchema feature
+  previewFeatures = ["multiSchema", "postgresqlExtensions"] // Enable multiSchema and postgresqlExtensions features
 }
 
 // Enums
@@ -326,7 +327,7 @@ model ChatHistory {
   session_id        String   @map("session_id") // Could be a CvMetadata.id or a separate session concept
   role              ChatRole
   content           String   @db.Text
-  content_embedding Bytes?   @map("content_embedding") // Storing as Bytes, actual type is vector
+  content_embedding Unsupported("vector(768)")? @map("content_embedding") // pgvector type for 768 dimensions
   timestamp         DateTime @default(now())
   agent_type        String?  @map("agent_type") @db.Text // e.g., "orchestrator", "cv_writer", "profile_builder", "profile_importer" - Identifies the agent handling the interaction.
   metadata          Json?    // For tool calls, LLM response metadata, etc.
@@ -366,7 +367,7 @@ model CvMetadata {
   template                  Template @relation(fields: [template_id], references: [id])
   job_description_context   String?  @map("job_description_context") @db.Text
   preview_content           Json?    @map("preview_content") // Structured JSON of the CV content for preview
-  content_embedding Bytes?   @map("content_embedding") // If is_favorite is true
+  content_embedding Unsupported("vector(768)")? @map("content_embedding") // pgvector type for 768 dimensions, if is_favorite is true
   pdf_storage_location_key  String?  @map("pdf_storage_location_key") @db.Text // Key for cloud storage
   is_favorite               Boolean  @default(false) @map("is_favorite")
   error_message             String?  @map("error_message") @db.Text
