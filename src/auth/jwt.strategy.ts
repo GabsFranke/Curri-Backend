@@ -1,15 +1,11 @@
 import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import {
-  ExtractJwt,
-  Strategy,
-  VerifiedCallback,
-  JwtFromRequestFunction,
-} from 'passport-jwt';
+import { ExtractJwt, Strategy, JwtFromRequestFunction } from 'passport-jwt';
 import { AppUser } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service';
 import { JwksService } from './jwks.service';
+import { Request } from 'express';
 
 interface JwtHeader {
   kid?: string;
@@ -44,9 +40,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     super({
       secretOrKeyProvider: (
-        request: unknown,
+        request: Request,
         rawJwtToken: string,
-        done: VerifiedCallback,
+        done: (err: Error | null, secretOrKey?: string | Buffer) => void,
       ) => {
         let kid: string | undefined;
         let parsedHeader: JwtHeader;
@@ -58,7 +54,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         if (!rawJwtToken) {
           this.logger.error('[JwtStrategy] No JWT token provided.');
           const err = new UnauthorizedException('No token provided.');
-          return done(err, false);
+          return done(err, undefined);
         }
 
         try {
@@ -68,7 +64,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
               `[JwtStrategy] Invalid JWT token format. Token: ${rawJwtToken}`,
             );
             const err = new UnauthorizedException('Invalid token format.');
-            return done(err, false);
+            return done(err, undefined);
           }
           const headerString = Buffer.from(
             tokenParts[0],
@@ -93,7 +89,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           const err = new UnauthorizedException(
             'Failed to decode JWT header or parse it.',
           );
-          return done(err, false);
+          return done(err, undefined);
         }
 
         this.logger.debug(
@@ -103,7 +99,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         if (!kid) {
           this.logger.error('[JwtStrategy] No KID found in token header.');
           const err = new UnauthorizedException('No KID found in token header');
-          return done(err, false);
+          return done(err, undefined);
         }
 
         this.jwksService
@@ -126,7 +122,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             const passportError = new UnauthorizedException(
               `Error retrieving signing key: ${errorMessage}`,
             );
-            done(passportError, false);
+            done(passportError, undefined);
           });
       },
       jwtFromRequest: jwtFromRequestFunction,
