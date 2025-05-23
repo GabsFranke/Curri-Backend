@@ -1,11 +1,32 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import { ExtractJwt, Strategy } from 'passport-jwt';
-// import { expressJwtSecret } from 'jwks-rsa'; // No longer using expressJwtSecret directly here
+import {
+  ExtractJwt,
+  Strategy,
+  VerifiedCallback,
+  JwtFromRequestFunction,
+} from 'passport-jwt';
+import { AppUser } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service';
-import { JwksService } from './jwks.service'; // Import JwksService
-import { Logger } from '@nestjs/common'; // Import Logger
+import { JwksService } from './jwks.service';
+
+interface JwtHeader {
+  kid?: string;
+  alg?: string;
+  typ?: string;
+}
+
+interface JwtPayload {
+  iss?: string;
+  sub?: string;
+  aud?: string[] | string;
+  exp?: number;
+  nbf?: number;
+  iat?: number;
+  jti?: string;
+  [key: string]: unknown; // For custom claims like 'https://api.talentcv.ai/email'
+}
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -14,29 +35,49 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     private configService: ConfigService,
     private usersService: UsersService,
-    private jwksService: JwksService, // Inject JwksService
+    private jwksService: JwksService,
   ) {
     const issuerUrl = configService.get<string>('AUTH0_ISSUER_URL');
     const audience = configService.get<string>('AUTH0_AUDIENCE');
+    const jwtFromRequestFunction: JwtFromRequestFunction =
+      ExtractJwt.fromAuthHeaderAsBearerToken();
 
     super({
-      secretOrKeyProvider: (request, rawJwtToken, done) => {
-        let kid: string;
-        let parsedHeader: any;
+      secretOrKeyProvider: (
+        request: unknown,
+        rawJwtToken: string,
+        done: VerifiedCallback,
+      ) => {
+        let kid: string | undefined;
+        let parsedHeader: JwtHeader;
 
         // this.logger.debug(
         //   `[JwtStrategy] Raw JWT Token received in secretOrKeyProvider: ${rawJwtToken}`,
         // );
 
+        if (!rawJwtToken) {
+          this.logger.error('[JwtStrategy] No JWT token provided.');
+          const err = new UnauthorizedException('No token provided.');
+          return done(err, false);
+        }
+
         try {
+          const tokenParts = rawJwtToken.split('.');
+          if (tokenParts.length < 2) {
+            this.logger.error(
+              `[JwtStrategy] Invalid JWT token format. Token: ${rawJwtToken}`,
+            );
+            const err = new UnauthorizedException('Invalid token format.');
+            return done(err, false);
+          }
           const headerString = Buffer.from(
-            rawJwtToken.split('.')[0],
+            tokenParts[0],
             'base64url',
           ).toString();
           // this.logger.debug(
           //   `[JwtStrategy] Decoded header string: ${headerString}`,
           // );
-          parsedHeader = JSON.parse(headerString);
+          parsedHeader = JSON.parse(headerString) as JwtHeader;
           // this.logger.debug(
           //   `[JwtStrategy] Parsed JWT Header: ${JSON.stringify(parsedHeader)}`,
           // );
@@ -44,24 +85,25 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         } catch (e) {
           this.logger.error(
             '[JwtStrategy] Failed to decode JWT header or parse it to get KID.',
-            e.stack,
+            e instanceof Error ? e.stack : String(e),
           );
           this.logger.error(
             `[JwtStrategy] Problematic rawJwtToken for header decoding was: ${rawJwtToken}`,
           );
-          return done(
-            new Error('Failed to decode JWT header or parse it.'),
-            null,
+          const err = new UnauthorizedException(
+            'Failed to decode JWT header or parse it.',
           );
+          return done(err, false);
         }
 
         this.logger.debug(
-          `[JwtStrategy] Extracted KID: ${kid} from token header.`,
+          `[JwtStrategy] Extracted KID: ${kid ?? 'N/A'} from token header.`,
         );
 
         if (!kid) {
           this.logger.error('[JwtStrategy] No KID found in token header.');
-          return done(new Error('No KID found in token header'), null);
+          const err = new UnauthorizedException('No KID found in token header');
+          return done(err, false);
         }
 
         this.jwksService
@@ -72,67 +114,76 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             );
             done(null, key);
           })
-          .catch((err) => {
+          .catch((jwksErr: unknown) => {
+            const errorMessage =
+              jwksErr instanceof Error ? jwksErr.message : String(jwksErr);
+            const errorStack =
+              jwksErr instanceof Error ? jwksErr.stack : undefined;
             this.logger.error(
-              `[JwtStrategy] Error retrieving signing key for KID ${kid}: ${err.message}`,
-              err.stack,
+              `[JwtStrategy] Error retrieving signing key for KID ${kid}: ${errorMessage}`,
+              errorStack,
             );
-            done(err, null); // Pass the error to Passport
+            const passportError = new UnauthorizedException(
+              `Error retrieving signing key: ${errorMessage}`,
+            );
+            done(passportError, false);
           });
       },
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: jwtFromRequestFunction,
       audience: audience,
       issuer: issuerUrl,
       algorithms: ['RS256'],
     });
 
-    // Logging after super() call is fine
     this.logger.log('[JwtStrategy] Initialized.');
     this.logger.debug(`[JwtStrategy] Configured Issuer URL: ${issuerUrl}`);
     this.logger.debug(`[JwtStrategy] Configured Audience: ${audience}`);
   }
 
-  async validate(payload: any): Promise<any> {
+  async validate(payload: JwtPayload): Promise<AppUser> {
     const sub = payload.sub;
-    // Define your custom claim namespace/name exactly as in your Auth0 Action
-    const emailClaimName = 'https://api.talentcv.ai/email'; // Ensure this matches your Action
+    const emailClaimName = 'https://api.talentcv.ai/email';
     const emailFromClaim = payload[emailClaimName];
 
     this.logger.debug(
-      `[JwtStrategy] Validating payload for sub: ${sub}. Attempting to use email from claim: "${emailClaimName}"`,
+      `[JwtStrategy] Validating payload for sub: ${sub ?? 'N/A'}. Attempting to use email from claim: "${emailClaimName}"`,
     );
 
-    if (!emailFromClaim) {
+    if (typeof sub !== 'string' || !sub) {
       this.logger.error(
-        `[JwtStrategy] Email custom claim ("${emailClaimName}") is missing or undefined in the access token for sub: ${sub}. ` +
+        `[JwtStrategy] 'sub' (subject) claim is missing or not a string in the token. Payload: ${JSON.stringify(payload)}`,
+      );
+      throw new UnauthorizedException(
+        'Subject claim (sub) is missing or invalid in token.',
+      );
+    }
+
+    if (typeof emailFromClaim !== 'string' || !emailFromClaim) {
+      this.logger.error(
+        `[JwtStrategy] Email custom claim ("${emailClaimName}") is missing, not a string, or undefined in the access token for sub: ${sub}. ` +
           `Ensure Auth0 Action is configured correctly and deployed to the Login flow. ` +
           `Payload received: ${JSON.stringify(payload)}`,
       );
-      // If email is strictly required by your schema and logic, throw an error.
-      // This will prevent proceeding to findOrCreate if email is essential.
-      throw new Error(
-        `User email not found in token via claim "${emailClaimName}".`,
+      throw new UnauthorizedException(
+        `User email not found in token via claim "${emailClaimName}". Ensure your Auth0 Action for adding custom claims is working.`,
       );
     }
 
-    // The `sub` property is typically the Auth0 user ID.
-    // You can add more validation here if needed, e.g., check if user is active.
-    const user = await this.usersService.findOrCreate(
-      sub,
-      emailFromClaim, // Use the email from the custom claim
-    );
+    const user = await this.usersService.findOrCreate(sub, emailFromClaim);
 
     if (!user) {
-      // This case should ideally not be hit if findOrCreate always returns or throws.
-      // But as a safeguard:
       this.logger.warn(
         `[JwtStrategy] User not found or created by UsersService for sub: ${sub}`,
       );
-      return null; // Or throw an UnauthorizedException
+      throw new UnauthorizedException(
+        `User with sub ${sub} could not be processed.`,
+      );
     }
+
     this.logger.debug(
       `[JwtStrategy] Payload validated. User Auth0 ID: ${user.auth0_user_id}`,
     );
-    return user; // This will be attached to req.user
+
+    return user;
   }
 }

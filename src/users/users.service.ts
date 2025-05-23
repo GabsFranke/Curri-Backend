@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-import { AppUser } from '@prisma/client'; // Import the generated type
+import { AppUser, Prisma } from '@prisma/client'; // Import the generated type and Prisma
 
 @Injectable()
 export class UsersService {
@@ -20,15 +20,22 @@ export class UsersService {
     });
 
     if (!user) {
-      const userData: any = {
+      const userData: Prisma.AppUserCreateInput = {
         auth0_user_id: auth0UserId,
+        // email is a required field in the AppUser model based on typical setups,
+        // and the findOrCreate signature implies it will always be provided.
+        // If email can be undefined and is optional in the DB,
+        // this logic would need adjustment and the model would need to reflect that.
+        email: email,
       };
-      if (email) {
-        // Only add email to data if it's defined
-        userData.email = email;
-      }
-      // Removed console.warn as Auth0 Action should ensure email is present.
-      // If email were not present, and the schema requires it, Prisma would throw an error.
+      // The `if (email)` check for adding to userData is removed because:
+      // 1. The `email` parameter in `findOrCreate(auth0UserId: string, email: string)` is typed as `string`,
+      //    implying it's always provided and not undefined/null.
+      // 2. If `email` were optional in the database schema and could be omitted,
+      //    the `Prisma.AppUserCreateInput` type would allow `email?: string | null`.
+      //    However, the current function signature `email: string` suggests it's mandatory.
+      // 3. The previous log message "Auth0 Action should ensure email is present" also supports this.
+
       user = await this.prisma.appUser.create({
         data: userData,
       });

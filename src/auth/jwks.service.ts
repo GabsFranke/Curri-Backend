@@ -54,10 +54,16 @@ export class JwksService implements OnModuleInit {
         );
       }
     } catch (error) {
-      this.logger.error(
-        `Error pre-fetching JWKS on module init from ${this.jwksUri}: ${error.message}`,
-        error.stack,
-      );
+      if (error instanceof Error) {
+        this.logger.error(
+          `Error pre-fetching JWKS on module init from ${this.jwksUri}: ${error.message}`,
+          error.stack,
+        );
+      } else {
+        this.logger.error(
+          `Error pre-fetching JWKS on module init from ${this.jwksUri}: ${String(error)}`,
+        );
+      }
       // Consider if this should prevent app startup or just log and continue
     }
   }
@@ -68,10 +74,16 @@ export class JwksService implements OnModuleInit {
       const key = await this.client.getSigningKey(kid);
       return key.getPublicKey(); // Correct method to get the public key
     } catch (error) {
-      this.logger.error(
-        `Error fetching signing key for KID ${kid}: ${error.message}`,
-        error.stack,
-      );
+      if (error instanceof Error) {
+        this.logger.error(
+          `Error fetching signing key for KID ${kid}: ${error.message}`,
+          error.stack,
+        );
+      } else {
+        this.logger.error(
+          `Error fetching signing key for KID ${kid}: ${String(error)}`,
+        );
+      }
       throw error; // Re-throw to allow Passport to handle it (typically as an UnauthorizedException)
     }
   }
