@@ -1,4 +1,5 @@
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'; // Added for Swagger
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import * as winston from 'winston';
@@ -116,13 +117,24 @@ async function bootstrap() {
 
   app.setGlobalPrefix(globalPrefix);
 
+  // Swagger (OpenAPI) setup
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('TalentCV API')
+    .setDescription('API documentation for the TalentCV application backend.')
+    .setVersion('1.0') // Corresponds to v1 in /api/v1
+    .addTag('api', 'Main API endpoints')
+    .addBearerAuth() // If you use Bearer token authentication
+    .build();
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup(`${globalPrefix}/docs`, app, document); // Setup at /api/docs or similar
+
   await app.listen(port);
   baseLogger.info(
     `🚀 Application is running on: http://localhost:${port}/${globalPrefix}`,
   );
   baseLogger.info(
     `📄 Swagger UI is available on: http://localhost:${port}/${globalPrefix}/docs`,
-  ); // Assuming you have Swagger setup
+  );
 }
 
 bootstrap().catch((error) => {
