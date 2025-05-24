@@ -1,60 +1,129 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { AppUser, Prisma } from '@prisma/client'; // Import the generated type and Prisma
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(private prisma: PrismaService) {}
 
-  // Finds a user by Auth0 ID, or creates one if it doesn't exist
+  /**
+   * Finds a user by their Auth0 ID. If the user doesn't exist, it creates a new one.
+   * This method is typically called during the JWT validation process after a user logs in via Auth0.
+   * @param auth0UserId The unique identifier for the user from Auth0.
+   * @param email The email address of the user, typically obtained from Auth0 claims.
+   * @returns The found or newly created AppUser.
+   * @throws Error if Prisma operations fail.
+   */
   async findOrCreate(auth0UserId: string, email: string): Promise<AppUser> {
-    // TODO: Implement logic to find user by auth0UserId
-    // If user exists, return it
-    // If user does not exist, create a new AppUser record with auth0UserId and email
-    console.log(
-      `findOrCreate called for Auth0 user: ${auth0UserId}, email: ${email}`,
+    this.logger.debug(
+      `Attempting to find or create user for Auth0 ID: ${auth0UserId}, Email: ${email}`,
     );
-    // Placeholder implementation:
-    let user = await this.prisma.appUser.findUnique({
-      where: { auth0_user_id: auth0UserId },
-    });
-
-    if (!user) {
-      const userData: Prisma.AppUserCreateInput = {
-        auth0_user_id: auth0UserId,
-        // email is a required field in the AppUser model based on typical setups,
-        // and the findOrCreate signature implies it will always be provided.
-        // If email can be undefined and is optional in the DB,
-        // this logic would need adjustment and the model would need to reflect that.
-        email: email,
-      };
-      // The `if (email)` check for adding to userData is removed because:
-      // 1. The `email` parameter in `findOrCreate(auth0UserId: string, email: string)` is typed as `string`,
-      //    implying it's always provided and not undefined/null.
-      // 2. If `email` were optional in the database schema and could be omitted,
-      //    the `Prisma.AppUserCreateInput` type would allow `email?: string | null`.
-      //    However, the current function signature `email: string` suggests it's mandatory.
-      // 3. The previous log message "Auth0 Action should ensure email is present" also supports this.
-
-      user = await this.prisma.appUser.create({
-        data: userData,
+    try {
+      let user = await this.prisma.appUser.findUnique({
+        where: { auth0_user_id: auth0UserId },
       });
-      console.log(`Created new user record for Auth0 user: ${auth0UserId}`);
-    } else {
-      console.log(`Found existing user record for Auth0 user: ${auth0UserId}`);
+
+      if (!user) {
+        this.logger.log(
+          `User with Auth0 ID: ${auth0UserId} not found. Creating new user.`,
+        );
+        const userData: Prisma.AppUserCreateInput = {
+          auth0_user_id: auth0UserId,
+          email: email, // Email is expected to be present from Auth0 token claim
+        };
+        user = await this.prisma.appUser.create({
+          data: userData,
+        });
+        this.logger.log(
+          `Successfully created new user with Auth0 ID: ${user.auth0_user_id}`,
+        );
+      } else {
+        this.logger.debug(
+          `Found existing user with Auth0 ID: ${user.auth0_user_id}`,
+        );
+      }
+      return user;
+    } catch (error) {
+      this.logger.error(
+        `Error in findOrCreate for Auth0 ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      // Re-throw the error to be handled by the caller or a global exception filter
+      throw error;
     }
-
-    return user;
   }
 
-  // Finds a user by Auth0 ID
+  /**
+   * Finds a user by their Auth0 ID.
+   * @param auth0UserId The unique identifier for the user from Auth0.
+   * @returns The AppUser if found, otherwise null.
+   * @throws Error if Prisma operations fail.
+   */
   async findByAuth0Id(auth0UserId: string): Promise<AppUser | null> {
-    // TODO: Implement logic to find user by auth0UserId
-    console.log(`findByAuth0Id called for Auth0 user: ${auth0UserId}`);
-    return this.prisma.appUser.findUnique({
-      where: { auth0_user_id: auth0UserId },
-    });
+    this.logger.debug(`Attempting to find user by Auth0 ID: ${auth0UserId}`);
+    try {
+      const user = await this.prisma.appUser.findUnique({
+        where: { auth0_user_id: auth0UserId },
+      });
+      if (user) {
+        this.logger.debug(`Found user with Auth0 ID: ${user.auth0_user_id}`);
+      } else {
+        this.logger.debug(`User not found for Auth0 ID: ${auth0UserId}`);
+      }
+      return user;
+    } catch (error) {
+      this.logger.error(
+        `Error in findByAuth0Id for Auth0 ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
   }
 
-  // TODO: Add other necessary user management methods (e.g., update, delete) later
+  /**
+   * Updates the Paddle Customer ID for a user identified by their Auth0 ID.
+   * @param auth0UserId The Auth0 ID of the user to update.
+   * @param paddleCustomerId The Paddle Customer ID to set.
+   * @returns The updated AppUser.
+   * @throws NotFoundException if the user with the given Auth0 ID is not found.
+   * @throws Error if Prisma operations fail.
+   */
+  async updateUserPaddleCustomerId(
+    auth0UserId: string,
+    paddleCustomerId: string,
+  ): Promise<AppUser> {
+    this.logger.debug(
+      `Attempting to update Paddle Customer ID for Auth0 User ID: ${auth0UserId} to ${paddleCustomerId}`,
+    );
+    try {
+      const updatedUser = await this.prisma.appUser.update({
+        where: { auth0_user_id: auth0UserId },
+        data: { paddle_customer_id: paddleCustomerId },
+      });
+      this.logger.log(
+        `Successfully updated Paddle Customer ID for Auth0 User ID: ${auth0UserId} (Auth0 ID: ${updatedUser.auth0_user_id})`,
+      );
+      return updatedUser;
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025' // Record to update not found
+      ) {
+        this.logger.warn(
+          `User not found with Auth0 ID: ${auth0UserId} when trying to update Paddle Customer ID.`,
+        );
+        throw new NotFoundException(
+          `User with Auth0 ID ${auth0UserId} not found.`,
+        );
+      }
+      this.logger.error(
+        `Error updating Paddle Customer ID for Auth0 User ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error; // Re-throw other Prisma errors or unexpected errors
+    }
+  }
+  // TODO: Add other necessary user management methods (e.g., delete) later
 }

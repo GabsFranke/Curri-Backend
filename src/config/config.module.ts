@@ -1,11 +1,46 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule as NestConfigModule } from '@nestjs/config';
+import {
+  ConfigModule as NestConfigModule,
+  ConfigService,
+} from '@nestjs/config';
+import * as Joi from 'joi';
+import appConfig from './app.config';
+import llmConfig from './llm.config';
 
 @Module({
   imports: [
     NestConfigModule.forRoot({
       isGlobal: true, // Makes the configuration module global
+      envFilePath: ['.env.development.local', '.env.development', '.env'], // Load .env files
+      load: [appConfig, llmConfig], // Load custom configuration files
+      validationSchema: Joi.object({
+        NODE_ENV: Joi.string()
+          .valid('development', 'production', 'test', 'provision')
+          .default('development'),
+        PORT: Joi.number().default(3001),
+        // Add other environment variables that need validation here
+        // Example for LLM costs (optional, as they have defaults in llm.config.ts)
+        OPENAI_API_KEY: Joi.string().optional(),
+        OPENAI_GPT_3_5_TURBO_PROMPT_TOKENS_PER_DOLLAR: Joi.number().optional(),
+        OPENAI_GPT_3_5_TURBO_COMPLETION_TOKENS_PER_DOLLAR:
+          Joi.number().optional(),
+        OPENAI_GPT_4_PROMPT_TOKENS_PER_DOLLAR: Joi.number().optional(),
+        OPENAI_GPT_4_COMPLETION_TOKENS_PER_DOLLAR: Joi.number().optional(),
+        OPENAI_GPT_4_TURBO_PROMPT_TOKENS_PER_DOLLAR: Joi.number().optional(),
+        OPENAI_GPT_4_TURBO_COMPLETION_TOKENS_PER_DOLLAR:
+          Joi.number().optional(),
+        GEMINI_API_KEY: Joi.string().optional(),
+        GEMINI_PRO_PROMPT_TOKENS_PER_DOLLAR: Joi.number().optional(),
+        GEMINI_PRO_COMPLETION_TOKENS_PER_DOLLAR: Joi.number().optional(),
+      }),
+      validationOptions: {
+        allowUnknown: true, // Allow environment variables not defined in schema
+        abortEarly: false, // Report all errors not just the first one
+      },
+      cache: true, // Enable configuration caching
     }),
   ],
+  providers: [ConfigService], // Export ConfigService to be injectable
+  exports: [ConfigService], // Export ConfigService to be injectable
 })
 export class ConfigModule {}
