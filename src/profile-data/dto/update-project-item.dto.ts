@@ -1,0 +1,86 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsString,
+  IsOptional,
+  MaxLength,
+  MinLength,
+  IsUrl,
+  IsNumber,
+  IsObject,
+  IsArray,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { HighlightItemDto } from './highlight-item.dto';
+
+export class UpdateProjectItemDto {
+  @ApiPropertyOptional({
+    description: 'Name of the project.',
+    example: 'Personal Portfolio Website V2',
+    minLength: 2,
+    maxLength: 255,
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(255)
+  projectName?: string;
+
+  @ApiPropertyOptional({
+    description: 'Your role in the project.',
+    example: 'Lead Developer & UI/UX Designer',
+    maxLength: 255,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  role?: string;
+
+  @ApiPropertyOptional({
+    description: 'URL of the project if available.',
+    example: 'https://myportfolio-v2.example.com',
+  })
+  @IsOptional()
+  @IsUrl()
+  @MaxLength(500)
+  projectUrl?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Detailed description of the project, your contributions, and outcomes.',
+    example:
+      'Upgraded portfolio with a new design system and added case studies for recent projects.',
+    maxLength: 5000,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  description?: string;
+  @ApiPropertyOptional({
+    description: 'Order in which the project item should be displayed.',
+    example: 1,
+    type: Number,
+  })
+  @IsOptional()
+  @IsNumber()
+  display_order?: number;
+
+  @ApiPropertyOptional({
+    description: 'Additional metadata for the project.',
+    example: { techStack: ['React', 'Node.js', 'TypeScript'] },
+  })
+  @IsOptional()
+  @IsObject()
+  metadata?: any;
+
+  @ApiPropertyOptional({
+    description: 'Highlights of the project.',
+    type: () => [HighlightItemDto],
+    example: [{ point: 'Improved performance by 20%.' }],
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HighlightItemDto)
+  highlights?: HighlightItemDto[];
+}

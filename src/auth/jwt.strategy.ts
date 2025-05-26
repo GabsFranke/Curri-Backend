@@ -47,9 +47,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         let kid: string | undefined;
         let parsedHeader: JwtHeader;
 
-        // this.logger.debug(
-        //   `[JwtStrategy] Raw JWT Token received in secretOrKeyProvider: ${rawJwtToken}`,
-        // );
+        this.logger.debug(
+          `[JwtStrategy] Raw JWT Token received in secretOrKeyProvider: ${rawJwtToken}`,
+        );
 
         if (!rawJwtToken) {
           this.logger.error('[JwtStrategy] No JWT token provided.');
@@ -70,13 +70,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             tokenParts[0],
             'base64url',
           ).toString();
-          // this.logger.debug(
-          //   `[JwtStrategy] Decoded header string: ${headerString}`,
-          // );
+          this.logger.debug(
+            `[JwtStrategy] Decoded header string: ${headerString}`,
+          );
           parsedHeader = JSON.parse(headerString) as JwtHeader;
-          // this.logger.debug(
-          //   `[JwtStrategy] Parsed JWT Header: ${JSON.stringify(parsedHeader)}`,
-          // );
+          this.logger.debug(
+            `[JwtStrategy] Parsed JWT Header: ${JSON.stringify(parsedHeader)}`,
+          );
           kid = parsedHeader.kid;
         } catch (e) {
           this.logger.error(
