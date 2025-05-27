@@ -5,7 +5,9 @@ import {
   CreateProjectItemDto,
   UpdateProjectItemDto,
   ProjectItemDto,
+  HighlightItemDto,
 } from './dto';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class ProfileProjectService {
@@ -47,8 +49,23 @@ export class ProfileProjectService {
         project_url: data.projectUrl,
         description: data.description,
         display_order: nextDisplayOrder,
-        metadata: data.metadata ?? undefined,
-        highlights: (data.highlights as any) ?? undefined,
+        metadata:
+          data.metadata === undefined
+            ? undefined
+            : data.metadata === null
+              ? Prisma.JsonNull
+              : (data.metadata as Prisma.InputJsonValue),
+        highlights:
+          data.highlights === undefined
+            ? undefined
+            : data.highlights === null ||
+                (Array.isArray(data.highlights) && data.highlights.length === 0)
+              ? Prisma.JsonNull
+              : (data.highlights.map((h) => ({
+                  id: h.id,
+                  text: h.text,
+                  metadata: h.metadata ? { ...h.metadata } : undefined,
+                })) as unknown as Prisma.JsonArray),
       },
     });
     return {
@@ -59,7 +76,9 @@ export class ProfileProjectService {
       description: newProject.description ?? undefined,
       display_order: newProject.display_order,
       metadata: newProject.metadata ?? undefined,
-      highlights: (newProject.highlights as any) ?? undefined,
+      highlights: newProject.highlights
+        ? (newProject.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: newProject.created_at,
       updatedAt: newProject.updated_at,
     };
@@ -79,7 +98,9 @@ export class ProfileProjectService {
       description: proj.description ?? undefined,
       display_order: proj.display_order,
       metadata: proj.metadata ?? undefined,
-      highlights: (proj.highlights as any) ?? undefined,
+      highlights: proj.highlights
+        ? (proj.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: proj.created_at,
       updatedAt: proj.updated_at,
     }));
@@ -107,7 +128,9 @@ export class ProfileProjectService {
       description: project.description ?? undefined,
       display_order: project.display_order,
       metadata: project.metadata ?? undefined,
-      highlights: (project.highlights as any) ?? undefined,
+      highlights: project.highlights
+        ? (project.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: project.created_at,
       updatedAt: project.updated_at,
     };
@@ -141,8 +164,23 @@ export class ProfileProjectService {
         role: data.role,
         project_url: data.projectUrl,
         description: data.description,
-        metadata: data.metadata ?? undefined,
-        highlights: (data.highlights as any) ?? undefined,
+        metadata:
+          data.metadata === undefined
+            ? undefined
+            : data.metadata === null
+              ? Prisma.JsonNull
+              : (data.metadata as Prisma.InputJsonValue),
+        highlights:
+          data.highlights === undefined
+            ? undefined
+            : data.highlights === null ||
+                (Array.isArray(data.highlights) && data.highlights.length === 0)
+              ? Prisma.JsonNull
+              : (data.highlights.map((h) => ({
+                  id: h.id,
+                  text: h.text,
+                  metadata: h.metadata ? { ...h.metadata } : undefined,
+                })) as unknown as Prisma.JsonArray),
       },
     });
     return {
@@ -153,7 +191,9 @@ export class ProfileProjectService {
       description: updatedProject.description ?? undefined,
       display_order: updatedProject.display_order,
       metadata: updatedProject.metadata ?? undefined,
-      highlights: (updatedProject.highlights as any) ?? undefined,
+      highlights: updatedProject.highlights
+        ? (updatedProject.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: updatedProject.created_at,
       updatedAt: updatedProject.updated_at,
     };

@@ -1,3 +1,5 @@
+import { Request } from 'express';
+import { AppUser } from '@prisma/client';
 import {
   Controller,
   Get,
@@ -54,9 +56,12 @@ export class ProfileVolunteerExperienceController {
   })
   async addVolunteerExperienceItem(
     @Body() createDto: CreateVolunteerExperienceItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<VolunteerExperienceItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `POST /users/me/profile/volunteer-experience called by user ${auth0UserId}`,
     );
@@ -76,9 +81,12 @@ export class ProfileVolunteerExperienceController {
     type: [VolunteerExperienceItemDto],
   })
   async getVolunteerExperienceItems(
-    @Req() req,
+    @Req() req: Request,
   ): Promise<VolunteerExperienceItemDto[]> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/volunteer-experience called by user ${auth0UserId}`,
     );
@@ -106,9 +114,12 @@ export class ProfileVolunteerExperienceController {
   })
   async getVolunteerExperienceItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<VolunteerExperienceItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/volunteer-experience/${itemId} called by user ${auth0UserId}`,
     );
@@ -147,9 +158,12 @@ export class ProfileVolunteerExperienceController {
   async updateVolunteerExperienceItem(
     @Param('itemId') itemId: string,
     @Body() updateDto: UpdateVolunteerExperienceItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<VolunteerExperienceItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `PUT /users/me/profile/volunteer-experience/${itemId} called by user ${auth0UserId}`,
     );
@@ -177,9 +191,12 @@ export class ProfileVolunteerExperienceController {
   })
   async deleteVolunteerExperienceItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<void> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `DELETE /users/me/profile/volunteer-experience/${itemId} called by user ${auth0UserId}`,
     );

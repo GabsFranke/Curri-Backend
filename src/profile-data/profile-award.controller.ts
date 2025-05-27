@@ -1,3 +1,5 @@
+import { AppUser } from '@prisma/client';
+import { Request } from 'express';
 import {
   Controller,
   Get,
@@ -44,9 +46,12 @@ export class ProfileAwardController {
   })
   async addAwardItem(
     @Body() createAwardDto: CreateAwardItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<AwardItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `POST /users/me/profile/awards called by user ${auth0UserId}`,
     );
@@ -60,8 +65,11 @@ export class ProfileAwardController {
     description: 'A list of award items.',
     type: [AwardItemDto],
   })
-  async getAwardItems(@Req() req): Promise<AwardItemDto[]> {
-    const auth0UserId = req.user.auth0_user_id;
+  async getAwardItems(@Req() req: Request): Promise<AwardItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/awards called by user ${auth0UserId}`,
     );
@@ -79,9 +87,12 @@ export class ProfileAwardController {
   @ApiResponse({ status: 404, description: 'Award item not found.' })
   async getAwardItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<AwardItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/awards/${itemId} called by user ${auth0UserId}`,
     );
@@ -114,9 +125,12 @@ export class ProfileAwardController {
   async updateAwardItem(
     @Param('itemId') itemId: string,
     @Body() updateAwardDto: UpdateAwardItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<AwardItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `PUT /users/me/profile/awards/${itemId} called by user ${auth0UserId}`,
     );
@@ -141,9 +155,12 @@ export class ProfileAwardController {
   @ApiResponse({ status: 404, description: 'Award item not found.' })
   async deleteAwardItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<void> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `DELETE /users/me/profile/awards/${itemId} called by user ${auth0UserId}`,
     );

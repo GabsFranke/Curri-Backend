@@ -1,3 +1,5 @@
+import { Request } from 'express';
+import { AppUser } from '@prisma/client';
 import {
   Controller,
   Get,
@@ -50,9 +52,12 @@ export class ProfileExperienceController {
   })
   async addExperienceItem(
     @Body() createExperienceDto: CreateExperienceItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<ExperienceItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `POST /users/me/profile/experience called by user ${auth0UserId}`,
     );
@@ -69,8 +74,11 @@ export class ProfileExperienceController {
     description: 'A list of experience items.',
     type: [ExperienceItemDto],
   })
-  async getExperienceItems(@Req() req): Promise<ExperienceItemDto[]> {
-    const auth0UserId = req.user.auth0_user_id;
+  async getExperienceItems(@Req() req: Request): Promise<ExperienceItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/experience called by user ${auth0UserId}`,
     );
@@ -88,9 +96,12 @@ export class ProfileExperienceController {
   @ApiResponse({ status: 404, description: 'Experience item not found.' })
   async getExperienceItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<ExperienceItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/experience/${itemId} called by user ${auth0UserId}`,
     );
@@ -126,9 +137,12 @@ export class ProfileExperienceController {
   async updateExperienceItem(
     @Param('itemId') itemId: string,
     @Body() updateExperienceDto: UpdateExperienceItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<ExperienceItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `PUT /users/me/profile/experience/${itemId} called by user ${auth0UserId}`,
     );
@@ -153,9 +167,12 @@ export class ProfileExperienceController {
   @ApiResponse({ status: 404, description: 'Experience item not found.' })
   async deleteExperienceItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<void> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `DELETE /users/me/profile/experience/${itemId} called by user ${auth0UserId}`,
     );

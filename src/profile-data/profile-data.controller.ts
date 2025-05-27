@@ -1,3 +1,5 @@
+import { Request } from 'express';
+import { AppUser } from '@prisma/client';
 import {
   Controller,
   Get,
@@ -42,8 +44,13 @@ export class ProfileDataController {
     description: 'The full user profile.',
     type: UserProfileResponseDto,
   })
-  async getFullUserProfile(@Req() req): Promise<UserProfileResponseDto> {
-    const auth0UserId = req.user.auth0_user_id;
+  async getFullUserProfile(
+    @Req() req: Request,
+  ): Promise<UserProfileResponseDto> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(`GET /users/me/profile called by user ${auth0UserId}`);
     return this.profileDataService.getFullUserProfile(auth0UserId);
   }
@@ -68,9 +75,12 @@ export class ProfileDataController {
   async updateProfileSection(
     @Param('sectionName') sectionName: string,
     @Body() data: UpdateAboutMeDto | UpdateSkillsSummaryDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<any> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `PATCH /users/me/profile/${sectionName} called by user ${auth0UserId}`,
     );
@@ -102,9 +112,12 @@ export class ProfileDataController {
   @ApiResponse({ status: 404, description: 'Profile section not found.' })
   async getAiSyncSuggestions(
     @Param('sectionName') sectionName: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<AgentResponseDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `POST /users/me/profile/${sectionName}/sync-suggestions called by user ${auth0UserId}`,
     );

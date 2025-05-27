@@ -1,3 +1,5 @@
+import { Request } from 'express';
+import { AppUser } from '@prisma/client';
 import {
   Controller,
   Get,
@@ -52,9 +54,12 @@ export class ProfileCertificationController {
   })
   async addCertificationItem(
     @Body() createCertificationDto: CreateCertificationItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<CertificationItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `POST /users/me/profile/certifications called by user ${auth0UserId}`,
     );
@@ -71,8 +76,13 @@ export class ProfileCertificationController {
     description: 'A list of certification items.',
     type: [CertificationItemDto],
   })
-  async getCertificationItems(@Req() req): Promise<CertificationItemDto[]> {
-    const auth0UserId = req.user.auth0_user_id;
+  async getCertificationItems(
+    @Req() req: Request,
+  ): Promise<CertificationItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/certifications called by user ${auth0UserId}`,
     );
@@ -93,9 +103,12 @@ export class ProfileCertificationController {
   @ApiResponse({ status: 404, description: 'Certification item not found.' })
   async getCertificationItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<CertificationItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/certifications/${itemId} called by user ${auth0UserId}`,
     );
@@ -131,9 +144,12 @@ export class ProfileCertificationController {
   async updateCertificationItem(
     @Param('itemId') itemId: string,
     @Body() updateCertificationDto: UpdateCertificationItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<CertificationItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `PUT /users/me/profile/certifications/${itemId} called by user ${auth0UserId}`,
     );
@@ -158,9 +174,12 @@ export class ProfileCertificationController {
   @ApiResponse({ status: 404, description: 'Certification item not found.' })
   async deleteCertificationItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<void> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `DELETE /users/me/profile/certifications/${itemId} called by user ${auth0UserId}`,
     );

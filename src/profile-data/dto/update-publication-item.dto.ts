@@ -77,7 +77,7 @@ export class UpdatePublicationItemDto {
     example: { isbn: '978-3-16-148410-0' },
   })
   @IsOptional()
-  metadata?: any;
+  metadata?: Record<string, any> | null;
 
   @ApiPropertyOptional({
     description: 'Array of highlights for the publication item.',

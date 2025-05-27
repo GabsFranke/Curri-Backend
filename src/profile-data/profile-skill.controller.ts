@@ -1,3 +1,5 @@
+import { Request } from 'express';
+import { AppUser } from '@prisma/client';
 import {
   Controller,
   Get,
@@ -44,9 +46,12 @@ export class ProfileSkillController {
   })
   async addSkillItem(
     @Body() createSkillDto: CreateSkillItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<SkillItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `POST /users/me/profile/skills called by user ${auth0UserId}`,
     );
@@ -60,8 +65,11 @@ export class ProfileSkillController {
     description: 'A list of skill items.',
     type: [SkillItemDto],
   })
-  async getSkillItems(@Req() req): Promise<SkillItemDto[]> {
-    const auth0UserId = req.user.auth0_user_id;
+  async getSkillItems(@Req() req: Request): Promise<SkillItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/skills called by user ${auth0UserId}`,
     );
@@ -79,9 +87,12 @@ export class ProfileSkillController {
   @ApiResponse({ status: 404, description: 'Skill item not found.' })
   async getSkillItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<SkillItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/skills/${itemId} called by user ${auth0UserId}`,
     );
@@ -114,9 +125,12 @@ export class ProfileSkillController {
   async updateSkillItem(
     @Param('itemId') itemId: string,
     @Body() updateSkillDto: UpdateSkillItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<SkillItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `PUT /users/me/profile/skills/${itemId} called by user ${auth0UserId}`,
     );
@@ -141,9 +155,12 @@ export class ProfileSkillController {
   @ApiResponse({ status: 404, description: 'Skill item not found.' })
   async deleteSkillItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<void> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `DELETE /users/me/profile/skills/${itemId} called by user ${auth0UserId}`,
     );

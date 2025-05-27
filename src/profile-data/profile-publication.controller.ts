@@ -1,3 +1,5 @@
+import { Request } from 'express';
+import { AppUser } from '@prisma/client';
 import {
   Controller,
   Get,
@@ -50,9 +52,12 @@ export class ProfilePublicationController {
   })
   async addPublicationItem(
     @Body() createPublicationDto: CreatePublicationItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<PublicationItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `POST /users/me/profile/publications called by user ${auth0UserId}`,
     );
@@ -69,8 +74,13 @@ export class ProfilePublicationController {
     description: 'A list of publication items.',
     type: [PublicationItemDto],
   })
-  async getPublicationItems(@Req() req): Promise<PublicationItemDto[]> {
-    const auth0UserId = req.user.auth0_user_id;
+  async getPublicationItems(
+    @Req() req: Request,
+  ): Promise<PublicationItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/publications called by user ${auth0UserId}`,
     );
@@ -88,9 +98,12 @@ export class ProfilePublicationController {
   @ApiResponse({ status: 404, description: 'Publication item not found.' })
   async getPublicationItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<PublicationItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/publications/${itemId} called by user ${auth0UserId}`,
     );
@@ -126,9 +139,12 @@ export class ProfilePublicationController {
   async updatePublicationItem(
     @Param('itemId') itemId: string,
     @Body() updatePublicationDto: UpdatePublicationItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<PublicationItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `PUT /users/me/profile/publications/${itemId} called by user ${auth0UserId}`,
     );
@@ -153,9 +169,12 @@ export class ProfilePublicationController {
   @ApiResponse({ status: 404, description: 'Publication item not found.' })
   async deletePublicationItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<void> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `DELETE /users/me/profile/publications/${itemId} called by user ${auth0UserId}`,
     );

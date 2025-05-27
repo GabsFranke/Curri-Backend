@@ -74,7 +74,7 @@ export class UpdateExperienceItemDto {
   })
   @IsOptional()
   @IsObject()
-  metadata?: any;
+  metadata?: Record<string, any> | null;
 
   @ApiPropertyOptional({
     description: 'Key highlights or achievements during the experience.',

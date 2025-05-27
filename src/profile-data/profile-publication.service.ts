@@ -5,6 +5,7 @@ import {
   CreatePublicationItemDto,
   PublicationItemDto,
   UpdatePublicationItemDto,
+  HighlightItemDto,
 } from './dto';
 // Prisma is not directly used for types here, but PrismaService is.
 import { Prisma } from '@prisma/client'; // Import Prisma for InputJsonValue
@@ -79,7 +80,9 @@ export class ProfilePublicationService {
       description: newPublication.description ?? undefined,
       display_order: newPublication.display_order,
       metadata: newPublication.metadata ?? undefined,
-      highlights: (newPublication.highlights as any) ?? undefined, // Cast to any for DTO compatibility
+      highlights: newPublication.highlights
+        ? (newPublication.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: newPublication.created_at,
       updatedAt: newPublication.updated_at,
     };
@@ -102,7 +105,9 @@ export class ProfilePublicationService {
       description: pub.description ?? undefined,
       display_order: pub.display_order,
       metadata: pub.metadata ?? undefined,
-      highlights: (pub.highlights as any) ?? undefined,
+      highlights: pub.highlights
+        ? (pub.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: pub.created_at,
       updatedAt: pub.updated_at,
     }));
@@ -134,7 +139,9 @@ export class ProfilePublicationService {
       description: publication.description ?? undefined,
       display_order: publication.display_order,
       metadata: publication.metadata ?? undefined,
-      highlights: (publication.highlights as any) ?? undefined,
+      highlights: publication.highlights
+        ? (publication.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: publication.created_at,
       updatedAt: publication.updated_at,
     };
@@ -174,14 +181,14 @@ export class ProfilePublicationService {
       // display_order is not part of UpdatePublicationItemDto, so it's not updated here
     };
 
-    if (data.hasOwnProperty('metadata')) {
+    if (Object.prototype.hasOwnProperty.call(data, 'metadata')) {
       updateData.metadata =
         data.metadata === null
           ? Prisma.JsonNull
           : (data.metadata as Prisma.InputJsonValue);
     }
     // For highlights, we also need to handle undefined for no-update, and empty array as JsonNull
-    if (data.hasOwnProperty('highlights')) {
+    if (Object.prototype.hasOwnProperty.call(data, 'highlights')) {
       if (
         data.highlights === null ||
         (Array.isArray(data.highlights) && data.highlights.length === 0)
@@ -214,7 +221,9 @@ export class ProfilePublicationService {
       description: updatedPublication.description ?? undefined,
       display_order: updatedPublication.display_order,
       metadata: updatedPublication.metadata ?? undefined,
-      highlights: (updatedPublication.highlights as any) ?? undefined,
+      highlights: updatedPublication.highlights
+        ? (updatedPublication.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: updatedPublication.created_at,
       updatedAt: updatedPublication.updated_at,
     };

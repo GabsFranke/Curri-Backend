@@ -5,6 +5,7 @@ import {
   CreateExperienceItemDto,
   UpdateExperienceItemDto,
   ExperienceItemDto,
+  HighlightItemDto,
 } from './dto';
 
 import { Prisma } from '@prisma/client';
@@ -78,7 +79,9 @@ export class ProfileExperienceService {
       description: newExperience.description ?? undefined,
       display_order: newExperience.display_order,
       metadata: newExperience.metadata ?? undefined,
-      highlights: (newExperience.highlights as any) ?? undefined,
+      highlights: newExperience.highlights
+        ? (newExperience.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: newExperience.created_at,
       updatedAt: newExperience.updated_at,
     };
@@ -100,7 +103,9 @@ export class ProfileExperienceService {
       description: exp.description ?? undefined,
       display_order: exp.display_order,
       metadata: exp.metadata ?? undefined,
-      highlights: (exp.highlights as any) ?? undefined,
+      highlights: exp.highlights
+        ? (exp.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: exp.created_at,
       updatedAt: exp.updated_at,
     }));
@@ -132,7 +137,9 @@ export class ProfileExperienceService {
       description: experience.description ?? undefined,
       display_order: experience.display_order,
       metadata: experience.metadata ?? undefined,
-      highlights: (experience.highlights as any) ?? undefined,
+      highlights: experience.highlights
+        ? (experience.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: experience.created_at,
       updatedAt: experience.updated_at,
     };
@@ -203,7 +210,9 @@ export class ProfileExperienceService {
       description: updatedExperience.description ?? undefined,
       display_order: updatedExperience.display_order,
       metadata: updatedExperience.metadata ?? undefined,
-      highlights: (updatedExperience.highlights as any) ?? undefined,
+      highlights: updatedExperience.highlights
+        ? (updatedExperience.highlights as unknown as HighlightItemDto[])
+        : undefined,
       createdAt: updatedExperience.created_at,
       updatedAt: updatedExperience.updated_at,
     };

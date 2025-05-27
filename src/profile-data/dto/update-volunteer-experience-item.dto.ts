@@ -91,7 +91,7 @@ export class UpdateVolunteerExperienceItemDto {
     additionalProperties: true,
   })
   @IsOptional()
-  metadata?: any;
+  metadata?: Record<string, any> | null;
 
   @ApiPropertyOptional({
     description: 'Highlights of the volunteer experience.',

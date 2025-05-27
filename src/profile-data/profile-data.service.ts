@@ -20,6 +20,7 @@ import {
   AwardItemDto,
   PublicationItemDto,
   VolunteerExperienceItemDto,
+  HighlightItemDto,
 } from './dto';
 import { Prisma } from '@prisma/client';
 
@@ -99,7 +100,10 @@ export class ProfileDataService {
         ? {
             description: user.profile_about_me.description ?? undefined, // Handle null from DB
             metadata: user.profile_about_me.metadata ?? undefined,
-            highlights: (user.profile_about_me.highlights as any) ?? undefined, // Cast to any to match DTO, Prisma returns JsonValue
+            highlights: user.profile_about_me.highlights
+              ? (user.profile_about_me
+                  .highlights as unknown as HighlightItemDto[])
+              : undefined,
           }
         : undefined,
       experience: user.profile_experience?.map(
@@ -125,8 +129,10 @@ export class ProfileDataService {
                 string,
                 unknown
               >) ?? undefined,
-            highlights:
-              (user.profile_skills_summary.highlights as any) ?? undefined,
+            highlights: user.profile_skills_summary.highlights
+              ? (user.profile_skills_summary
+                  .highlights as unknown as HighlightItemDto[])
+              : undefined,
           }
         : undefined,
       education: user.profile_education?.map(
@@ -277,7 +283,9 @@ export class ProfileDataService {
       return {
         description: updatedAboutMe.description ?? undefined,
         metadata: updatedAboutMe.metadata ?? undefined,
-        highlights: (updatedAboutMe.highlights as any) ?? undefined,
+        highlights: updatedAboutMe.highlights
+          ? (updatedAboutMe.highlights as unknown as HighlightItemDto[])
+          : undefined,
       }; // Return mapped DTO
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;
@@ -303,7 +311,9 @@ export class ProfileDataService {
       return {
         description: updatedSkillsSummary.description ?? undefined,
         metadata: updatedSkillsSummary.metadata ?? undefined,
-        highlights: (updatedSkillsSummary.highlights as any) ?? undefined,
+        highlights: updatedSkillsSummary.highlights
+          ? (updatedSkillsSummary.highlights as unknown as HighlightItemDto[])
+          : undefined,
       };
     }
     // Add other single-entry sections here
@@ -341,7 +351,7 @@ export class ProfileDataService {
       | null = null;
 
     switch (sectionName) {
-      case 'aboutMe':
+      case 'aboutMe': {
         const aboutMe = await this.prisma.profileAboutMe.findUnique({
           where: { auth0_user_id: auth0UserId },
         });
@@ -349,11 +359,14 @@ export class ProfileDataService {
           sectionData = {
             description: aboutMe.description ?? undefined,
             metadata: aboutMe.metadata ?? undefined,
-            highlights: (aboutMe.highlights as any) ?? undefined,
+            highlights: aboutMe.highlights
+              ? (aboutMe.highlights as unknown as HighlightItemDto[])
+              : undefined,
           };
         }
         break;
-      case 'experience':
+      }
+      case 'experience': {
         const experience = await this.prisma.profileExperience.findMany({
           where: { auth0_user_id: auth0UserId },
           orderBy: { display_order: 'asc' },
@@ -374,7 +387,8 @@ export class ProfileDataService {
             }) as ExperienceItemDto, // Ensure DTO type if not implicitly covered
         );
         break;
-      case 'skillsSummary':
+      }
+      case 'skillsSummary': {
         const skillsSummary = await this.prisma.profileSkillsSummary.findUnique(
           {
             where: { auth0_user_id: auth0UserId },
@@ -385,11 +399,14 @@ export class ProfileDataService {
             description: skillsSummary.description ?? undefined,
             metadata:
               (skillsSummary.metadata as Record<string, unknown>) ?? undefined,
-            highlights: (skillsSummary.highlights as any) ?? undefined,
+            highlights: skillsSummary.highlights
+              ? (skillsSummary.highlights as unknown as HighlightItemDto[])
+              : undefined,
           };
         }
         break;
-      case 'education':
+      }
+      case 'education': {
         const education = await this.prisma.profileEducation.findMany({
           where: { auth0_user_id: auth0UserId },
           orderBy: { display_order: 'asc' },
@@ -410,7 +427,8 @@ export class ProfileDataService {
             }) as EducationItemDto,
         );
         break;
-      case 'projects':
+      }
+      case 'projects': {
         const projects = await this.prisma.profileProject.findMany({
           where: { auth0_user_id: auth0UserId },
           orderBy: { display_order: 'asc' },
@@ -429,7 +447,8 @@ export class ProfileDataService {
             }) as ProjectItemDto,
         );
         break;
-      case 'skills':
+      }
+      case 'skills': {
         const skills = await this.prisma.profileSkill.findMany({
           where: { auth0_user_id: auth0UserId },
           orderBy: { display_order: 'asc' },
@@ -447,7 +466,8 @@ export class ProfileDataService {
             }) as SkillItemDto,
         );
         break;
-      case 'certifications':
+      }
+      case 'certifications': {
         const certifications = await this.prisma.profileCertification.findMany({
           where: { auth0_user_id: auth0UserId },
           orderBy: { display_order: 'asc' },
@@ -468,7 +488,8 @@ export class ProfileDataService {
             }) as CertificationItemDto,
         );
         break;
-      case 'awards':
+      }
+      case 'awards': {
         const awards = await this.prisma.profileAward.findMany({
           where: { auth0_user_id: auth0UserId },
           orderBy: { display_order: 'asc' },
@@ -487,7 +508,8 @@ export class ProfileDataService {
             }) as AwardItemDto,
         );
         break;
-      case 'publications':
+      }
+      case 'publications': {
         const publications = await this.prisma.profilePublication.findMany({
           where: { auth0_user_id: auth0UserId },
           orderBy: { display_order: 'asc' },
@@ -507,7 +529,8 @@ export class ProfileDataService {
             }) as PublicationItemDto,
         );
         break;
-      case 'volunteerExperience':
+      }
+      case 'volunteerExperience': {
         const volunteerExperience =
           await this.prisma.profileVolunteerExperience.findMany({
             where: { auth0_user_id: auth0UserId },
@@ -529,6 +552,7 @@ export class ProfileDataService {
             }) as VolunteerExperienceItemDto,
         );
         break;
+      }
       default:
         this.logger.warn(
           `Attempted to fetch unsupported section: ${sectionName} for user ${auth0UserId}`,
@@ -594,7 +618,9 @@ export class ProfileDataService {
       return {
         description: createdAboutMe.description ?? undefined,
         metadata: createdAboutMe.metadata ?? undefined,
-        highlights: (createdAboutMe.highlights as any) ?? undefined,
+        highlights: createdAboutMe.highlights
+          ? (createdAboutMe.highlights as unknown as HighlightItemDto[])
+          : undefined,
       };
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;
@@ -621,7 +647,9 @@ export class ProfileDataService {
       return {
         description: createdSkillsSummary.description ?? undefined,
         metadata: createdSkillsSummary.metadata ?? undefined,
-        highlights: (createdSkillsSummary.highlights as any) ?? undefined,
+        highlights: createdSkillsSummary.highlights
+          ? (createdSkillsSummary.highlights as unknown as HighlightItemDto[])
+          : undefined,
       };
     } else {
       const listBasedSections = [
@@ -693,7 +721,9 @@ export class ProfileDataService {
       return {
         description: updatedAboutMe.description ?? undefined,
         metadata: updatedAboutMe.metadata ?? undefined,
-        highlights: (updatedAboutMe.highlights as any) ?? undefined,
+        highlights: updatedAboutMe.highlights
+          ? (updatedAboutMe.highlights as unknown as HighlightItemDto[])
+          : undefined,
       };
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;
@@ -719,7 +749,9 @@ export class ProfileDataService {
       return {
         description: updatedSkillsSummary.description ?? undefined,
         metadata: updatedSkillsSummary.metadata ?? undefined,
-        highlights: (updatedSkillsSummary.highlights as any) ?? undefined,
+        highlights: updatedSkillsSummary.highlights
+          ? (updatedSkillsSummary.highlights as unknown as HighlightItemDto[])
+          : undefined,
       };
     } else {
       const listBasedSections = [

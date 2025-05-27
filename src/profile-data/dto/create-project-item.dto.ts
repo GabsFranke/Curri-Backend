@@ -70,7 +70,7 @@ export class CreateProjectItemDto {
   })
   @IsOptional()
   @IsObject()
-  metadata?: any;
+  metadata?: Record<string, any> | null;
 
   @ApiPropertyOptional({
     description: 'Highlights of the project.',

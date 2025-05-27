@@ -1,3 +1,5 @@
+import { Request } from 'express';
+import { AppUser } from '@prisma/client';
 import {
   Controller,
   Get,
@@ -49,9 +51,12 @@ export class ProfileEducationController {
   })
   async addEducationItem(
     @Body() createEducationDto: CreateEducationItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<EducationItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `POST /users/me/profile/education called by user ${auth0UserId}`,
     );
@@ -68,8 +73,11 @@ export class ProfileEducationController {
     description: 'A list of education items.',
     type: [EducationItemDto],
   })
-  async getEducationItems(@Req() req): Promise<EducationItemDto[]> {
-    const auth0UserId = req.user.auth0_user_id;
+  async getEducationItems(@Req() req: Request): Promise<EducationItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/education called by user ${auth0UserId}`,
     );
@@ -87,9 +95,12 @@ export class ProfileEducationController {
   @ApiResponse({ status: 404, description: 'Education item not found.' })
   async getEducationItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<EducationItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `GET /users/me/profile/education/${itemId} called by user ${auth0UserId}`,
     );
@@ -112,9 +123,12 @@ export class ProfileEducationController {
   async updateEducationItem(
     @Param('itemId') itemId: string,
     @Body() updateEducationDto: UpdateEducationItemDto,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<EducationItemDto> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `PUT /users/me/profile/education/${itemId} called by user ${auth0UserId}`,
     );
@@ -139,9 +153,12 @@ export class ProfileEducationController {
   @ApiResponse({ status: 404, description: 'Education item not found.' })
   async deleteEducationItem(
     @Param('itemId') itemId: string,
-    @Req() req,
+    @Req() req: Request,
   ): Promise<void> {
-    const auth0UserId = req.user.auth0_user_id;
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('User not authenticated or auth0_user_id not found.');
+    }
     this.logger.log(
       `DELETE /users/me/profile/education/${itemId} called by user ${auth0UserId}`,
     );

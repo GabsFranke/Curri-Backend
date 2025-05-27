@@ -68,7 +68,7 @@ export class UpdateAwardItemDto {
     additionalProperties: true,
   })
   @IsOptional()
-  metadata?: any;
+  metadata?: Record<string, any> | null;
 
   @ApiPropertyOptional({
     description: 'Optional highlights for the award item.',
