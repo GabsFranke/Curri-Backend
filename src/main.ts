@@ -113,7 +113,7 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter(httpAdapterHost));
 
   const port = process.env.PORT || 3001; // Default to 3001 if not set
-  const globalPrefix = process.env.GLOBAL_PREFIX || 'api'; // Default global prefix
+  const globalPrefix = process.env.GLOBAL_PREFIX || 'api/v1'; // Default global prefix
 
   app.setGlobalPrefix(globalPrefix);
 

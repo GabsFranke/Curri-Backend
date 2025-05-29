@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config'; // Import ConfigService
+import { ServeStaticModule } from '@nestjs/serve-static'; // Import ServeStaticModule
+import { join } from 'path'; // Import join
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
@@ -19,6 +21,34 @@ import { TestModule } from './test/test.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+    }),
+    ServeStaticModule.forRootAsync({
+      imports: [ConfigModule], // ConfigModule is already global, but explicit import is fine
+      useFactory: (configService: ConfigService) => {
+        const localStoragePath = configService.get<string>(
+          'LOCAL_STORAGE_PATH',
+          'uploads',
+        );
+        const localStoragePublicUrl = configService.get<string>(
+          'LOCAL_STORAGE_PUBLIC_URL',
+          '/static',
+        );
+
+        const serveRoot = localStoragePublicUrl.startsWith('/')
+          ? localStoragePublicUrl
+          : `/${localStoragePublicUrl}`;
+
+        return [
+          {
+            rootPath: join(__dirname, '..', localStoragePath), // Correctly resolves to project_root/dist/uploads if app is in dist
+            serveRoot: serveRoot,
+            serveStaticOptions: {
+              index: false, // Don't serve index.html by default from the uploads folder
+            },
+          },
+        ];
+      },
+      inject: [ConfigService],
     }),
     DatabaseModule,
     StorageModule,
