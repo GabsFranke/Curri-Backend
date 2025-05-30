@@ -897,7 +897,7 @@ export class ProfileDataService {
       sessionId: `mockSession_${Date.now()}`,
       agentMessages: [
         {
-          role: 'AGENT',
+          type: 'text', // Changed 'role' to 'type' and used 'text'
           content: `Mock AI suggestions for section '${sectionName}' would appear here. Current data: ${JSON.stringify(fetchedSectionData)}`,
         },
       ],

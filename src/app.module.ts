@@ -9,13 +9,13 @@ import { StorageModule } from './storage/storage.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ProfileDataModule } from './profile-data/profile-data.module';
-import { AgentOrchestratorModule } from './agent-orchestrator/agent-orchestrator.module';
 import { CvModule } from './cv/cv.module';
 import { PaddleIntegrationModule } from './paddle-integration/paddle-integration.module';
 import { SubscriptionModule } from './subscription/subscription.module';
 import { UsageTrackingModule } from './usage-tracking/usage-tracking.module';
 import { LlmProxyModule } from './llm-proxy/llm-proxy.module';
 import { TestModule } from './test/test.module';
+import { AgentOrchestratorModule } from './agent/agent-orchestrator/agent-orchestrator.module';
 
 @Module({
   imports: [
