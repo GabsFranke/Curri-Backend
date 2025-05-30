@@ -1,0 +1,169 @@
+/* Basic Placeholder Styles for Modern Professional v1 Template */
+body {
+    font-family: 'Arial', sans-serif;
+    line-height: 1.6;
+    color: #333;
+    margin: 0;
+    padding: 0;
+    background-color: #f4f4f4;
+}
+
+.cv-container {
+    width: 800px; /* Standard A4-like width */
+    margin: 20px auto;
+    padding: 30px;
+    background-color: #fff;
+    border: 1px solid #ddd;
+    box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+}
+
+.cv-header {
+    text-align: center;
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+    border-bottom: 2px solid #eee;
+}
+
+.cv-name {
+    font-size: 2.5em;
+    font-weight: bold;
+    color: #2c3e50;
+    margin-bottom: 5px;
+}
+
+.cv-title {
+    font-size: 1.5em;
+    color: #3498db;
+    margin-bottom: 10px;
+}
+
+.cv-contact {
+    font-size: 0.9em;
+    color: #555;
+}
+
+.cv-contact-item {
+    display: inline-block;
+    margin: 0 10px;
+}
+
+.cv-contact-item a {
+    color: #3498db;
+    text-decoration: none;
+}
+
+.cv-contact-item a:hover {
+    text-decoration: underline;
+}
+
+.section {
+    margin-bottom: 25px;
+}
+
+.section-title {
+    font-size: 1.4em;
+    font-weight: bold;
+    color: #3498db;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 5px;
+    margin-bottom: 15px;
+}
+
+.section-item {
+    margin-bottom: 15px;
+}
+
+.item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 5px;
+}
+
+.item-title {
+    font-size: 1.1em;
+    font-weight: bold;
+    color: #2c3e50;
+}
+
+.item-details {
+    text-align: right;
+}
+
+.item-subtitle {
+    font-size: 1em;
+    color: #555;
+    font-style: italic;
+}
+
+.item-date {
+    font-size: 0.9em;
+    color: #777;
+}
+
+.item-description {
+    font-size: 0.95em;
+    color: #444;
+    padding-left: 10px; /* Indent description slightly */
+}
+
+.item-description p {
+    margin-top: 5px;
+    margin-bottom: 5px;
+}
+
+.highlight-list {
+    list-style-type: disc;
+    margin-left: 20px;
+    padding-left: 5px;
+}
+
+.highlight-item {
+    margin-bottom: 3px;
+}
+
+.skills-container, .skill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.skill-item {
+    background-color: #ecf0f1;
+    color: #34495e;
+    padding: 5px 10px;
+    border-radius: 4px;
+    font-size: 0.9em;
+}
+
+.skill-category {
+    margin-bottom: 10px;
+    width: 100%;
+}
+
+.skill-category-title {
+    font-size: 1em;
+    font-weight: bold;
+    color: #34495e;
+    margin-bottom: 5px;
+}
+
+.language-section .section-item {
+    margin-bottom: 5px;
+}
+
+/* Links in general */
+a {
+    color: #3498db;
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+/* Utility for strong text in descriptions */
+.item-description strong {
+    font-weight: bold;
+    color: #34495e;
+}

@@ -42,8 +42,11 @@ enum UsageActionType {
 
 enum ChatRole {
   @@schema("user_content")
-  USER
-  AGENT
+  USER        // Message from the human user
+  ASSISTANT   // Message from an AI agent (final response OR intermediate thought)
+  SYSTEM      // System message to guide the AI (usually at the start of a session)
+  TOOL_CALL   // The agent's decision to call a tool
+  TOOL_RESULT // The output/observation from a tool execution
 }
 
 enum CvStatus {

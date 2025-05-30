@@ -1,24 +1,24 @@
 import {
   Controller,
-  Get,
-  Post,
+  // Get, // Commented out as methods using it are commented
+  // Post, // Commented out as methods using it are commented
   Body,
   Param,
-  Delete,
+  // Delete, // Commented out as methods using it are commented
   Put,
-  Query,
+  // Query, // Commented out as methods using it are commented
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
   UseGuards,
   Req, // To get user from request
-  DefaultValuePipe,
-  ParseIntPipe,
+  // DefaultValuePipe, // Commented out as methods using it are commented
+  // ParseIntPipe, // Commented out as methods using it are commented
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CvService } from './cv.service';
 import {
-  CreateCvRequestDto,
+  // CreateCvRequestDto, // Commented out as methods using it are commented
   UpdateCvMetadataDto,
   CvMetadataDto,
   PaginatedCvMetadataListDto,
@@ -45,30 +45,30 @@ export class CvController {
 
   // This endpoint might be more for direct creation if not handled by an agent flow initially.
   // The generateAndSaveCv in service expects auth0UserId.
-  @Post('generate')
-  @ApiOperation({ summary: 'Generate a new CV (HTML, PDF, and metadata)' })
-  @ApiResponse({
-    status: HttpStatus.CREATED,
-    description: 'The CV has been successfully generated and metadata saved.',
-    type: CvMetadataDto,
-  })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Invalid input data.',
-  })
-  async generateCv(
-    @Body() createCvDto: CreateCvRequestDto,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<CvMetadataDto> {
-    const auth0UserId = req.user.auth0_user_id; // Use actual user ID from AppUser
-    const cvMetadata = await this.cvService.generateAndSaveCv(
-      auth0UserId,
-      createCvDto,
-    );
-    return cvMetadata as CvMetadataDto; // Cast if service returns Prisma type
-  }
+  // @Post('generate')
+  // @ApiOperation({ summary: 'Generate a new CV (HTML, PDF, and metadata)' })
+  // @ApiResponse({
+  //   status: HttpStatus.CREATED,
+  //   description: 'The CV has been successfully generated and metadata saved.',
+  //   type: CvMetadataDto,
+  // })
+  // @ApiResponse({
+  //   status: HttpStatus.BAD_REQUEST,
+  //   description: 'Invalid input data.',
+  // })
+  // async generateCv(
+  //   @Body() createCvDto: CreateCvRequestDto,
+  //   @Req() req: AuthenticatedRequest,
+  // ): Promise<CvMetadataDto> {
+  //   const auth0UserId = req.user.auth0_user_id; // Use actual user ID from AppUser
+  //   const cvMetadata = await this.cvService.generateAndSaveCv(
+  //     auth0UserId,
+  //     createCvDto,
+  //   );
+  //   return cvMetadata as CvMetadataDto; // Cast if service returns Prisma type
+  // }
 
-  @Get()
+  // @Get()
   @ApiOperation({ summary: 'List all CVs for the authenticated user' })
   @ApiQuery({
     name: 'page',
@@ -89,16 +89,16 @@ export class CvController {
     description: 'A paginated list of CV metadata.',
     type: PaginatedCvMetadataListDto,
   })
-  async findAll(
-    @Req() req: AuthenticatedRequest,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
-  ): Promise<PaginatedCvMetadataListDto> {
-    const auth0UserId = req.user.auth0_user_id; // Use actual user ID
-    return this.cvService.listCvsForUser(auth0UserId, page, limit);
-  }
+  // async findAll(
+  //   @Req() req: AuthenticatedRequest,
+  //   @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+  //   @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+  // ): Promise<PaginatedCvMetadataListDto> {
+  //   const auth0UserId = req.user.auth0_user_id; // Use actual user ID
+  //   return this.cvService.listCvsForUser(auth0UserId, page, limit);
+  // }
 
-  @Get(':id')
+  // @Get(':id')
   @ApiOperation({ summary: 'Get metadata for a specific CV' })
   @ApiParam({
     name: 'id',
@@ -114,15 +114,15 @@ export class CvController {
     status: HttpStatus.NOT_FOUND,
     description: 'CV metadata not found.',
   })
-  async findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<CvMetadataDto> {
-    const auth0UserId = req.user.auth0_user_id; // Use actual user ID
-    return this.cvService.getCvMetadataById(id, auth0UserId);
-  }
+  // async findOne(
+  //   @Param('id', ParseUUIDPipe) id: string,
+  //   @Req() req: AuthenticatedRequest,
+  // ): Promise<CvMetadataDto> {
+  //   const auth0UserId = req.user.auth0_user_id; // Use actual user ID
+  //   return this.cvService.getCvMetadataById(id, auth0UserId);
+  // }
 
-  @Get(':id/download-url')
+  // @Get(':id/download-url')
   @ApiOperation({ summary: 'Get a secure download URL for a generated PDF CV' })
   @ApiParam({
     name: 'id',
@@ -138,16 +138,16 @@ export class CvController {
     status: HttpStatus.NOT_FOUND,
     description: 'CV or PDF not found.',
   })
-  async getDownloadUrl(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<CvDownloadUrlDto> {
-    const auth0UserId = req.user.auth0_user_id; // Use actual user ID
-    const url = await this.cvService.getCvDownloadUrl(id, auth0UserId);
-    return { downloadUrl: url };
-  }
+  // async getDownloadUrl(
+  //   @Param('id', ParseUUIDPipe) id: string,
+  //   @Req() req: AuthenticatedRequest,
+  // ): Promise<CvDownloadUrlDto> {
+  //   const auth0UserId = req.user.auth0_user_id; // Use actual user ID
+  //   const url = await this.cvService.getCvDownloadUrl(id, auth0UserId);
+  //   return { downloadUrl: url };
+  // }
 
-  @Put(':id')
+  // @Put(':id')
   @ApiOperation({ summary: 'Update CV metadata (e.g., name, favorite status)' })
   @ApiParam({
     name: 'id',
@@ -168,20 +168,20 @@ export class CvController {
     status: HttpStatus.BAD_REQUEST,
     description: 'Invalid input data.',
   })
-  async update(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() updateCvMetadataDto: UpdateCvMetadataDto,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<CvMetadataDto> {
-    const auth0UserId = req.user.auth0_user_id; // Use actual user ID
-    return this.cvService.updateCvMetadata(
-      id,
-      auth0UserId,
-      updateCvMetadataDto,
-    );
-  }
+  // async update(
+  //   @Param('id', ParseUUIDPipe) id: string,
+  //   @Body() updateCvMetadataDto: UpdateCvMetadataDto,
+  //   @Req() req: AuthenticatedRequest,
+  // ): Promise<CvMetadataDto> {
+  //   const auth0UserId = req.user.auth0_user_id; // Use actual user ID
+  //   return this.cvService.updateCvMetadata(
+  //     id,
+  //     auth0UserId,
+  //     updateCvMetadataDto,
+  //   );
+  // }
 
-  @Delete(':id')
+  // @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a CV (metadata and stored PDF)' })
   @ApiParam({
@@ -197,13 +197,13 @@ export class CvController {
     status: HttpStatus.NOT_FOUND,
     description: 'CV metadata not found.',
   })
-  async remove(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<void> {
-    const auth0UserId = req.user.auth0_user_id; // Use actual user ID
-    await this.cvService.deleteCv(id, auth0UserId);
-  }
+  // async remove(
+  //   @Param('id', ParseUUIDPipe) id: string,
+  //   @Req() req: AuthenticatedRequest,
+  // ): Promise<void> {
+  //   const auth0UserId = req.user.auth0_user_id; // Use actual user ID
+  //   await this.cvService.deleteCv(id, auth0UserId);
+  // }
 
   // Endpoint for updating preview content, potentially used by agents
   @Put(':id/preview-content')

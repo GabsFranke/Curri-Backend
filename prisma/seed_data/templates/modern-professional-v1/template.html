@@ -1,0 +1,320 @@
+<div class="cv-container">
+  <div class="cv-header">
+    {{#with personal_details}}
+    <div class="cv-name">{{full_name}}</div>
+    {{#if target_job_title}}
+    <div class="cv-title">{{target_job_title}}</div>
+    {{/if}}
+    <div class="cv-contact">
+      {{#if email}}
+      <div class="cv-contact-item">{{email}}</div>
+      {{/if}} {{#if phone}}
+      <div class="cv-contact-item">{{phone}}</div>
+      {{/if}} {{#if linkedin_url}}
+      <div class="cv-contact-item">
+        <a href="{{linkedin_url}}" target="_blank" rel="noopener noreferrer"
+          >{{linkedin_url}}</a
+        >
+      </div>
+      {{/if}} {{#if github_url}}
+      <div class="cv-contact-item">
+        <a href="{{github_url}}" target="_blank" rel="noopener noreferrer"
+          >{{github_url}}</a
+        >
+      </div>
+      {{/if}} {{#if portfolio_url}}
+      <div class="cv-contact-item">
+        <a href="{{portfolio_url}}" target="_blank" rel="noopener noreferrer"
+          >{{portfolio_url}}</a
+        >
+      </div>
+      {{/if}} {{#if website_url}}
+      <div class="cv-contact-item">
+        <a href="{{website_url}}" target="_blank" rel="noopener noreferrer"
+          >{{website_url}}</a
+        >
+      </div>
+      {{/if}}
+    </div>
+    {{/with}}
+  </div>
+
+  {{#if summary}}
+  <div class="section">
+    <div class="section-title">Professional Summary</div>
+    {{{summary}}}
+  </div>
+  {{/if}} {{#if experience.length}}
+  <div class="section">
+    <div class="section-title">Work Experience</div>
+    {{#each experience}}
+    <div class="section-item experience-item">
+      <div class="item-header">
+        <div class="item-title">{{job_title}}</div>
+        <div class="item-details">
+          <div class="item-subtitle">
+            {{company_name}}{{#if location}} | {{location}}{{/if}}
+          </div>
+          <div class="item-date">{{formatDate start_date end_date}}</div>
+        </div>
+      </div>
+      {{#if description}}
+      <div class="item-description">
+        {{{description}}} {{#if highlights.length}}
+        <ul class="highlight-list">
+          {{#each highlights}}
+          <li class="highlight-item">{{{this}}}</li>
+          {{/each}}
+        </ul>
+        {{/if}}
+      </div>
+      {{/if}}
+    </div>
+    {{/each}}
+  </div>
+  {{/if}} {{#if projects.length}}
+  <div class="section">
+    <div class="section-title">Project Experience</div>
+    {{#each projects}}
+    <div class="section-item project-item">
+      <div class="item-header">
+        <div class="item-title">{{project_name}}</div>
+        <div class="item-details">
+          <div class="item-subtitle">
+            {{#if role}}{{role}}{{else}}Personal Project{{/if}} {{#if
+            project_url}} |
+            <a href="{{project_url}}" target="_blank" rel="noopener noreferrer"
+              >{{project_url}}</a
+            >{{/if}} {{#if repository_url}} |
+            <a
+              href="{{repository_url}}"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{repository_url}}</a
+            >{{/if}}
+          </div>
+          {{#if start_date}}
+          <div class="item-date">{{formatDate start_date end_date}}</div>
+          {{/if}}
+        </div>
+      </div>
+      {{#if description}}
+      <div class="item-description">
+        {{{description}}} {{#if technologies_used.length}}
+        <p>
+          <strong>Technologies:</strong> {{joinArray technologies_used ", "}}
+        </p>
+        {{/if}} {{#if highlights.length}}
+        <ul class="highlight-list">
+          {{#each highlights}}
+          <li class="highlight-item">{{{this}}}</li>
+          {{/each}}
+        </ul>
+        {{/if}}
+      </div>
+      {{/if}}
+    </div>
+    {{/each}}
+  </div>
+  {{/if}} {{#if education.length}}
+  <div class="section">
+    <div class="section-title">Education</div>
+    {{#each education}}
+    <div class="section-item education-item">
+      <div class="item-header">
+        <div class="item-title">{{degree_name}}</div>
+        <div class="item-details">
+          <div class="item-subtitle">
+            {{institution_name}}{{#if field_of_study}} -
+            {{field_of_study}}{{/if}}
+          </div>
+          {{#if start_date}}
+          <div class="item-date">{{formatDate start_date end_date}}</div>
+          {{/if}}
+        </div>
+      </div>
+      {{#if description}}
+      <div class="item-description">
+        {{{description}}} {{#if gpa}} (GPA: {{gpa}}){{/if}}
+      </div>
+      {{/if}}
+    </div>
+    {{/each}}
+  </div>
+  {{/if}} {{#if certifications.length}} {{!-- Mapping "Courses" from HTML to
+  "certifications" in JSON --}}
+  <div class="section">
+    <div class="section-title">Courses & Certifications</div>
+    {{#each certifications}}
+    <div class="section-item course-item">
+      {{!-- Keeping original class for CSS compatibility --}}
+      <div class="item-header">
+        <div class="item-title">{{name}}</div>
+        <div class="item-details">
+          <div class="item-subtitle">{{issuing_organization}}</div>
+          {{#if date_obtained}}
+          <div class="item-date">{{formatDate date_obtained}}</div>
+          {{/if}}
+        </div>
+      </div>
+      {{#if credential_url}}
+      <div class="item-description">
+        <a href="{{credential_url}}" target="_blank" rel="noopener noreferrer"
+          >View Credential</a
+        >
+      </div>
+      {{/if}}
+    </div>
+    {{/each}}
+  </div>
+  {{/if}} {{#if languages.length}}
+  <div class="section">
+    <div class="section-title">Languages</div>
+    <div class="language-section">
+      {{#each languages}}
+      <div class="section-item language-item">
+        <div class="item-header">
+          <div class="item-title">{{language_name}}</div>
+          <div class="item-details">
+            <div class="item-subtitle">{{proficiency}}</div>
+            <div class="item-date"></div>
+            {{!-- Empty date in original HTML, kept for structure --}}
+          </div>
+        </div>
+      </div>
+      {{/each}}
+    </div>
+  </div>
+  {{/if}} {{#each skills.categorized}} {{#if (eq (toLowerCase
+  this.category_name) "soft skills")}}
+  <div class="section">
+    <div class="section-title">{{this.category_name}}</div>
+    <div class="skills-container">
+      {{#each this.skill_list}}
+      <div class="skill-item">{{{this}}}</div>
+      {{/each}}
+    </div>
+  </div>
+  {{/if}} {{/each}}
+
+  <div class="section">
+    <div class="section-title">Technical Skills</div>
+    {{#each skills.categorized}} {{#unless (eq (toLowerCase this.category_name)
+    "soft skills")}}
+    <div class="skill-category">
+      <div class="skill-category-title">{{this.category_name}}</div>
+      <div class="skill-list">
+        {{#each this.skill_list}}
+        <div class="skill-item">{{{this}}}</div>
+        {{/each}}
+      </div>
+    </div>
+    {{/unless}} {{/each}}
+  </div>
+
+  {{#if publications.length}}
+  <div class="section">
+    <div class="section-title">Publications</div>
+    {{#each publications}}
+    <div class="section-item publication-item">
+      <div class="item-header">
+        <div class="item-title">{{title}}</div>
+        <div class="item-details">
+          <div class="item-subtitle">{{publisher_or_conference}}</div>
+          <div class="item-date">{{formatDate publication_date}}</div>
+        </div>
+      </div>
+      {{#if description}}
+      <div class="item-description">
+        {{{description}}}{{#if url}} (<a
+          href="{{url}}"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Link</a
+        >){{/if}}
+      </div>
+      {{else}}{{#if url}}
+      <div class="item-description">
+        <a href="{{url}}" target="_blank" rel="noopener noreferrer">Link</a>
+      </div>
+      {{/if}}{{/if}}
+    </div>
+    {{/each}}
+  </div>
+  {{/if}} {{#if awards.length}}
+  <div class="section">
+    <div class="section-title">Awards</div>
+    {{#each awards}}
+    <div class="section-item award-item">
+      <div class="item-header">
+        <div class="item-title">{{name}}</div>
+        <div class="item-details">
+          <div class="item-subtitle">{{awarding_body}}</div>
+          <div class="item-date">{{formatDate date_awarded}}</div>
+        </div>
+      </div>
+      {{#if description}}
+      <div class="item-description">{{{description}}}</div>
+      {{/if}}
+    </div>
+    {{/each}}
+  </div>
+  {{/if}} {{#if volunteer_experience.length}}
+  <div class="section">
+    <div class="section-title">Volunteer Experience</div>
+    {{#each volunteer_experience}}
+    <div class="section-item volunteer-item">
+      <div class="item-header">
+        <div class="item-title">{{role}}</div>
+        <div class="item-details">
+          <div class="item-subtitle">
+            {{organization_name}}{{#if cause}} - {{cause}}{{/if}}
+          </div>
+          <div class="item-date">{{formatDate start_date end_date}}</div>
+        </div>
+      </div>
+      {{#if description}}
+      <div class="item-description">
+        {{{description}}} {{#if highlights.length}}
+        <ul class="highlight-list">
+          {{#each highlights}}
+          <li class="highlight-item">{{{this}}}</li>
+          {{/each}}
+        </ul>
+        {{/if}}
+      </div>
+      {{/if}}
+    </div>
+    {{/each}}
+  </div>
+  {{/if}} {{#if references.text}}
+  <div class="section">
+    <div class="section-title">References</div>
+    <p>{{{references.text}}}</p>
+  </div>
+  {{/if}} {{#if custom_sections.length}} {{#each custom_sections}}
+  <div class="section">
+    <div class="section-title">{{section_title}}</div>
+    {{#if (eq section_content_type "text")}}
+    <p>{{{content_text}}}</p>
+    {{else if (eq section_content_type "list_of_strings")}}
+    <ul>
+      {{#each content_list}}
+      <li>{{{this}}}</li>
+      {{/each}}
+    </ul>
+    {{else if (eq section_content_type "list_of_objects")}} {{#each
+    content_objects}}
+    <div class="section-item custom-object-item">
+      {{!-- Generic class --}} {{#if this.title}}
+      <h4>{{this.title}}</h4>
+      {{/if}} {{#if this.date}}
+      <p class="item-date">{{formatDate this.date}}</p>
+      {{/if}} {{#if this.description}}
+      <p>{{{this.description}}}</p>
+      {{/if}}
+    </div>
+    {{/each}} {{/if}}
+  </div>
+  {{/each}} {{/if}}
+</div>
