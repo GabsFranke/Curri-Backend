@@ -1,4 +1,3 @@
-import { BaseMessage } from '@langchain/core/messages';
 import {
   IsNotEmpty,
   IsString,
@@ -40,7 +39,7 @@ export class InvokeCvWriterAgentDto {
   @IsOptional()
   context?: InvokeCvWriterAgentDtoContext;
 
-  // @IsOptional()
-  // @IsArray()
-  // chatHistory?: BaseMessage[];
+  @IsOptional()
+  @IsArray()
+  chatHistory?: Record<string, any>[];
 }

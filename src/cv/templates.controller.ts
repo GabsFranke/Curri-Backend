@@ -19,7 +19,7 @@ import {
 @ApiTags('Templates')
 @ApiBearerAuth() // If authentication is required
 @UseGuards(AuthGuard('jwt')) // If authentication is required
-@Controller('api/v1/templates')
+@Controller('templates')
 export class TemplatesController {
   constructor(private readonly templatesService: TemplatesService) {}
 
