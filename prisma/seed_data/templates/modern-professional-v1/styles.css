@@ -1,169 +1,199 @@
-/* Basic Placeholder Styles for Modern Professional v1 Template */
-body {
-    font-family: 'Arial', sans-serif;
-    line-height: 1.6;
-    color: #333;
+:root {
+    --primary-color: #2d3748;
+    --secondary-color: #4a5568;
+    --accent-color: #3182ce;
+    --background-color: #ffffff;
+    --light-background: #dbecf5;
+    --text-color: #1a202c;
+    --light-text-color: #4a5568;
+    --spacing-unit: 0.20rem;
+  }
+  
+  body {
+    font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+    font-size: 10pt;
+    line-height: 1.5;
+    color: var(--text-color);
+    background-color: var(--background-color);
     margin: 0;
     padding: 0;
-    background-color: #f4f4f4;
-}
-
-.cv-container {
-    width: 800px; /* Standard A4-like width */
-    margin: 20px auto;
-    padding: 30px;
-    background-color: #fff;
-    border: 1px solid #ddd;
-    box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-}
-
-.cv-header {
-    text-align: center;
-    margin-bottom: 20px;
-    padding-bottom: 20px;
-    border-bottom: 2px solid #eee;
-}
-
-.cv-name {
-    font-size: 2.5em;
-    font-weight: bold;
-    color: #2c3e50;
-    margin-bottom: 5px;
-}
-
-.cv-title {
-    font-size: 1.5em;
-    color: #3498db;
-    margin-bottom: 10px;
-}
-
-.cv-contact {
-    font-size: 0.9em;
-    color: #555;
-}
-
-.cv-contact-item {
-    display: inline-block;
-    margin: 0 10px;
-}
-
-.cv-contact-item a {
-    color: #3498db;
+  }
+  
+  a {
+    color: var(--accent-color);
     text-decoration: none;
-}
-
-.cv-contact-item a:hover {
+  }
+  
+  a:hover {
     text-decoration: underline;
-}
-
-.section {
-    margin-bottom: 25px;
-}
-
-.section-title {
-    font-size: 1.4em;
-    font-weight: bold;
-    color: #3498db;
-    border-bottom: 1px solid #eee;
-    padding-bottom: 5px;
-    margin-bottom: 15px;
-}
-
-.section-item {
-    margin-bottom: 15px;
-}
-
-.item-header {
+  }
+  
+  .cv-container {
+    max-width: 210mm; /* A4 width */
+    margin: 0 auto;
+  }
+  
+  .cv-header {
+    text-align: center;
+  }
+  
+  .cv-name {
+    font-size: 20pt;
+    font-weight: 700;
+    color: var(--primary-color);
+    margin-bottom: var(--spacing-unit);
+  }
+  
+  .cv-title {
+    font-size: 14pt;
+    font-weight: 500;
+    color: var(--secondary-color);
+    margin-bottom: var(--spacing-unit);
+  }
+  
+  .cv-contact {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: calc(var(--spacing-unit) * 2);
+    font-size: 9pt;
+  }
+  
+  .cv-contact-item {
+    display: flex;
+    align-items: center;
+  }
+  
+  .section {
+    margin-top: var(--spacing-unit);
+    margin-bottom: calc(var(--spacing-unit) * 2);
+  }
+  
+  .section-title {
+    font-size: 12pt;
+    font-weight: 600;
+    color: var(--primary-color);
+    border-bottom: 2px solid var(--accent-color);
+    padding-bottom: var(--spacing-unit);
+    margin-bottom: calc(var(--spacing-unit) * 2);
+  }
+  
+  .section-item .experience-item, .education-item, .project-item {
+    margin-bottom: calc(var(--spacing-unit) * 2);
+  }
+  
+  .language-section {
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: calc(var(--spacing-unit) * 6);
+    margin-top: var(--spacing-unit);
+  }
+  
+  .language-section .section-item {
+    flex: 0 0 auto;
+    margin-bottom: 0;
+  }
+  
+  .language-section .item-header {
+    margin-bottom: 0;
+  }
+  
+  .item-header {
+    margin-bottom: var(--spacing-unit);
+  }
+  
+  .item-title {
+    font-weight: 600;
+    font-size: 11pt;
+    color: var(--primary-color);
+    margin: 0;
+  }
+  
+  .item-details {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 5px;
-}
-
-.item-title {
-    font-size: 1.1em;
-    font-weight: bold;
-    color: #2c3e50;
-}
-
-.item-details {
-    text-align: right;
-}
-
-.item-subtitle {
-    font-size: 1em;
-    color: #555;
+  }
+  
+  .item-subtitle {
+    font-weight: 500;
+    font-size: 10pt;
+    color: var(--secondary-color);
+    margin: var(--spacing-unit) 0;
+  }
+  
+  .item-date {
     font-style: italic;
-}
-
-.item-date {
-    font-size: 0.9em;
-    color: #777;
-}
-
-.item-description {
-    font-size: 0.95em;
-    color: #444;
-    padding-left: 10px; /* Indent description slightly */
-}
-
-.item-description p {
-    margin-top: 5px;
-    margin-bottom: 5px;
-}
-
-.highlight-list {
-    list-style-type: disc;
-    margin-left: 20px;
-    padding-left: 5px;
-}
-
-.highlight-item {
-    margin-bottom: 3px;
-}
-
-.skills-container, .skill-list {
+    font-size: 9pt;
+    color: var(--light-text-color);
+  }
+  
+  .item-description {
+    margin-top: var(--spacing-unit);
+    font-size: 9pt;
+  }
+  
+  .skills-container {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-}
-
-.skill-item {
-    background-color: #ecf0f1;
-    color: #34495e;
-    padding: 5px 10px;
-    border-radius: 4px;
-    font-size: 0.9em;
-}
-
-.skill-category {
-    margin-bottom: 10px;
+    gap: var(--spacing-unit);
+  }
+  
+  .skill-category {
+    margin-bottom: var(--spacing-unit);
     width: 100%;
-}
-
-.skill-category-title {
-    font-size: 1em;
-    font-weight: bold;
-    color: #34495e;
-    margin-bottom: 5px;
-}
-
-.language-section .section-item {
-    margin-bottom: 5px;
-}
-
-/* Links in general */
-a {
-    color: #3498db;
-    text-decoration: none;
-}
-
-a:hover {
-    text-decoration: underline;
-}
-
-/* Utility for strong text in descriptions */
-.item-description strong {
-    font-weight: bold;
-    color: #34495e;
-}
+    display: block;
+  }
+  
+  .skill-category-title {
+    font-weight: 600;
+    font-size: 10pt;
+    margin-bottom: var(--spacing-unit);
+  }
+  
+  .skill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-unit);
+  }
+  
+  .skill-item {
+    background-color: var(--light-background);
+    border-radius: var(--spacing-unit);
+    padding: var(--spacing-unit);
+    font-size: 8pt;
+  }
+  
+  .highlight-list {
+    list-style-type: disc;
+    padding-left: calc(var(--spacing-unit) * 6);
+    margin-top: var(--spacing-unit);
+  }
+  
+  .highlight-item {
+    margin-bottom: calc(var(--spacing-unit) / 3);
+    font-size: 9pt;
+  }
+  
+  .page-break {
+    page-break-after: always;
+    height: 0;
+    margin: 0;
+    border: 0;
+  }
+  
+  @media print {
+    body {
+      background-color: white;
+    }
+    
+    .cv-container {
+      max-width: 100%;
+      padding: 0;
+    }
+    
+    @page {
+      size: A4;
+      margin: 1.5cm;
+    }
+  } 
