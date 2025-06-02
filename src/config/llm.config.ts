@@ -1,5 +1,6 @@
 import { registerAs } from '@nestjs/config';
 
+// --- Configuration Interfaces ---
 export interface LlmCost {
   promptTokensPerDollar: number;
   completionTokensPerDollar: number;
@@ -9,69 +10,228 @@ export interface LlmProviderCosts {
   [modelName: string]: LlmCost;
 }
 
-export interface AllLlmCosts {
+export interface AllLlmProviderCosts {
+  // Renamed from AllLlmCosts to avoid conflict
   openai?: LlmProviderCosts;
   gemini?: LlmProviderCosts;
   // Add other providers as needed
 }
 
-export default registerAs('llm', (): AllLlmCosts => {
-  const costs: AllLlmCosts = {};
+export interface ModelMapping {
+  fast: string;
+  quality: string;
+}
 
-  // OpenAI Costs
-  if (process.env.OPENAI_API_KEY) {
+export interface ProviderConfig {
+  apiKey?: string;
+  models: ModelMapping;
+}
+
+export interface LlmConfiguration {
+  defaultProvider: string; // Allow string for future providers
+  providers: {
+    openai?: ProviderConfig;
+    gemini?: ProviderConfig;
+    // anthropic?: ProviderConfig; // Future
+  };
+  costs: AllLlmProviderCosts;
+}
+
+// --- Default Settings Object ---
+// DefaultModelDetail interface removed as it's equivalent to LlmCost
+interface DefaultProviderSettings {
+  models: {
+    fast: string;
+    quality: string;
+  };
+  costs: {
+    [modelName: string]: LlmCost;
+  };
+}
+
+const DEFAULT_LLM_SETTINGS: {
+  openai: DefaultProviderSettings;
+  gemini: DefaultProviderSettings;
+} = {
+  openai: {
+    models: {
+      fast: 'gpt-3.5-turbo',
+      quality: 'gpt-4o',
+    },
+    costs: {
+      'gpt-3.5-turbo': {
+        promptTokensPerDollar: 1000000,
+        completionTokensPerDollar: 500000,
+      },
+      'gpt-4o': {
+        promptTokensPerDollar: 200000, // Example: $5/1M
+        completionTokensPerDollar: 66666, // Example: $15/1M
+      },
+    },
+  },
+  gemini: {
+    models: {
+      fast: 'gemini-2.0-flash-lite',
+      quality: 'gemini-2.0-flash',
+    },
+    costs: {
+      'gemini-2.0-flash-lite': {
+        promptTokensPerDollar: 13981013.33,
+        completionTokensPerDollar: 3495253.33,
+      },
+      'gemini-2.0-flash': {
+        promptTokensPerDollar: 10485760,
+        completionTokensPerDollar: 2621440,
+      },
+    },
+  },
+};
+
+export default registerAs('llm', (): LlmConfiguration => {
+  const defaultProvider = process.env.DEFAULT_LLM_PROVIDER || 'gemini';
+
+  const openAiApiKey = process.env.OPENAI_API_KEY;
+  const googleApiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY; // Prefer GOOGLE_API_KEY
+
+  // --- Model Names from Env or Defaults ---
+  const openaiFastModel =
+    process.env.OPENAI_FAST_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS.openai.models.fast;
+  const openaiQualityModel =
+    process.env.OPENAI_QUALITY_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS.openai.models.quality;
+  const geminiFastModel =
+    process.env.GEMINI_FAST_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS.gemini.models.fast;
+  const geminiQualityModel =
+    process.env.GEMINI_QUALITY_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS.gemini.models.quality;
+
+  // --- Costs from Env or Defaults ---
+  const costs: AllLlmProviderCosts = {};
+
+  if (openAiApiKey) {
     costs.openai = {
-      gpt_3_5_turbo: {
+      [openaiFastModel]: {
         promptTokensPerDollar: parseFloat(
-          process.env.OPENAI_GPT_3_5_TURBO_PROMPT_TOKENS_PER_DOLLAR ||
-            '1000000',
-        ), // 1M tokens per $ (e.g., $0.000001 per token)
+          process.env.OPENAI_FAST_MODEL_PROMPT_TPD || // Generic env var for fast model
+            (
+              DEFAULT_LLM_SETTINGS.openai.costs[openaiFastModel]
+                ?.promptTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.openai.costs[
+                DEFAULT_LLM_SETTINGS.openai.models.fast
+              ].promptTokensPerDollar
+            ).toString(),
+        ),
         completionTokensPerDollar: parseFloat(
-          process.env.OPENAI_GPT_3_5_TURBO_COMPLETION_TOKENS_PER_DOLLAR ||
-            '500000',
-        ), // 0.5M tokens per $ (e.g., $0.000002 per token)
+          process.env.OPENAI_FAST_MODEL_COMPLETION_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.openai.costs[openaiFastModel]
+                ?.completionTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.openai.costs[
+                DEFAULT_LLM_SETTINGS.openai.models.fast
+              ].completionTokensPerDollar
+            ).toString(),
+        ),
       },
-      gpt_4: {
+      [openaiQualityModel]: {
         promptTokensPerDollar: parseFloat(
-          process.env.OPENAI_GPT_4_PROMPT_TOKENS_PER_DOLLAR || '33333',
-        ), // ~33k tokens per $ (e.g., $0.00003 per token)
+          process.env.OPENAI_QUALITY_MODEL_PROMPT_TPD || // Generic env var for quality model
+            (
+              DEFAULT_LLM_SETTINGS.openai.costs[openaiQualityModel]
+                ?.promptTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.openai.costs[
+                DEFAULT_LLM_SETTINGS.openai.models.quality
+              ].promptTokensPerDollar
+            ).toString(),
+        ),
         completionTokensPerDollar: parseFloat(
-          process.env.OPENAI_GPT_4_COMPLETION_TOKENS_PER_DOLLAR || '16666',
-        ), // ~16k tokens per $ (e.g., $0.00006 per token)
+          process.env.OPENAI_QUALITY_MODEL_COMPLETION_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.openai.costs[openaiQualityModel]
+                ?.completionTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.openai.costs[
+                DEFAULT_LLM_SETTINGS.openai.models.quality
+              ].completionTokensPerDollar
+            ).toString(),
+        ),
       },
-      gpt_4_turbo: {
-        promptTokensPerDollar: parseFloat(
-          process.env.OPENAI_GPT_4_TURBO_PROMPT_TOKENS_PER_DOLLAR || '100000',
-        ), // 100k tokens per $ (e.g., $0.00001 per token)
-        completionTokensPerDollar: parseFloat(
-          process.env.OPENAI_GPT_4_TURBO_COMPLETION_TOKENS_PER_DOLLAR ||
-            '33333',
-        ), // ~33k tokens per $ (e.g., $0.00003 per token)
-      },
-      // Add other OpenAI models as needed
     };
   }
 
-  // Gemini Costs (Example, adjust as per actual Gemini pricing if available via env vars)
-  if (process.env.GEMINI_API_KEY) {
+  if (googleApiKey) {
     costs.gemini = {
-      gemini_pro: {
+      [geminiFastModel]: {
         promptTokensPerDollar: parseFloat(
-          process.env.GEMINI_PRO_PROMPT_TOKENS_PER_DOLLAR || '1000000',
+          process.env.GEMINI_FAST_MODEL_PROMPT_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.gemini.costs[geminiFastModel]
+                ?.promptTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.gemini.costs[
+                DEFAULT_LLM_SETTINGS.gemini.models.fast
+              ].promptTokensPerDollar
+            ).toString(),
         ),
         completionTokensPerDollar: parseFloat(
-          process.env.GEMINI_PRO_COMPLETION_TOKENS_PER_DOLLAR || '500000',
+          process.env.GEMINI_FAST_MODEL_COMPLETION_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.gemini.costs[geminiFastModel]
+                ?.completionTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.gemini.costs[
+                DEFAULT_LLM_SETTINGS.gemini.models.fast
+              ].completionTokensPerDollar
+            ).toString(),
         ),
       },
-      // Add other Gemini models as needed
+      [geminiQualityModel]: {
+        promptTokensPerDollar: parseFloat(
+          process.env.GEMINI_QUALITY_MODEL_PROMPT_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.gemini.costs[geminiQualityModel]
+                ?.promptTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.gemini.costs[
+                DEFAULT_LLM_SETTINGS.gemini.models.quality
+              ].promptTokensPerDollar
+            ).toString(),
+        ),
+        completionTokensPerDollar: parseFloat(
+          process.env.GEMINI_QUALITY_MODEL_COMPLETION_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.gemini.costs[geminiQualityModel]
+                ?.completionTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.gemini.costs[
+                DEFAULT_LLM_SETTINGS.gemini.models.quality
+              ].completionTokensPerDollar
+            ).toString(),
+        ),
+      },
     };
   }
 
-  // Fallback or direct cost per token if preferred
-  // This structure is more detailed, the one above using tokensPerDollar is often easier to get from pricing pages.
-  // If you prefer direct cost per token:
-  // OPENAI_GPT_3_5_TURBO_PROMPT_COST_PER_TOKEN: parseFloat(process.env.OPENAI_GPT_3_5_TURBO_PROMPT_COST_PER_TOKEN || '0.0000005'), // Example: $0.50 / 1M tokens
-  // OPENAI_GPT_3_5_TURBO_COMPLETION_COST_PER_TOKEN: parseFloat(process.env.OPENAI_GPT_3_5_TURBO_COMPLETION_COST_PER_TOKEN || '0.0000015'), // Example: $1.50 / 1M tokens
+  const configuration: LlmConfiguration = {
+    defaultProvider,
+    providers: {
+      openai: openAiApiKey
+        ? {
+            apiKey: openAiApiKey,
+            models: {
+              fast: openaiFastModel,
+              quality: openaiQualityModel,
+            },
+          }
+        : undefined,
+      gemini: googleApiKey
+        ? {
+            apiKey: googleApiKey,
+            models: {
+              fast: geminiFastModel,
+              quality: geminiQualityModel,
+            },
+          }
+        : undefined,
+    },
+    costs,
+  };
 
-  return costs;
+  return configuration;
 });

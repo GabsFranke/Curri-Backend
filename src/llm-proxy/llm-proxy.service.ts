@@ -1,62 +1,108 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { ChatOpenAI } from '@langchain/openai'; // Example, can be made dynamic
+import { ChatOpenAI } from '@langchain/openai';
+import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import { LlmConfiguration } from '../config/llm.config'; // Adjusted path
 
-// Placeholder for LlmConfig if not already defined elsewhere
-export interface LlmConfig {
-  apiKeyOpenAI: string | undefined; // Allow undefined as per configService.get()
-  // Add other provider keys and configurations as needed
-}
+// Removed old LlmConfig interface
 
 @Injectable()
 export class LlmProxyService {
   private readonly logger = new Logger(LlmProxyService.name);
-  private llmConfig: LlmConfig;
+  // Removed private llmConfig property
 
   constructor(private readonly configService: ConfigService) {
-    this.llmConfig = {
-      apiKeyOpenAI: this.configService.get<string>('OPENAI_API_KEY'),
-      // Initialize other config values
-    };
-    if (!this.llmConfig.apiKeyOpenAI) {
-      this.logger.warn(
-        'OpenAI API key is not configured. LLM Proxy may not function correctly for OpenAI models.',
+    // Constructor can be simplified or used to pre-validate full config if needed
+    const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
+    if (!llmFullConfig) {
+      this.logger.error(
+        'LLM configuration (llm) not found. LlmProxyService may not function.',
       );
+    } else {
+      if (!llmFullConfig.providers?.openai?.apiKey) {
+        this.logger.warn('OpenAI API key is not configured.');
+      }
+      if (!llmFullConfig.providers?.gemini?.apiKey) {
+        this.logger.warn('Gemini API key (GOOGLE_API_KEY) is not configured.');
+      }
     }
   }
 
-  // This method will need to be more sophisticated to handle different providers
-  // and model groups ('fast', 'quality') as per design docs.
   getChatModel(
     modelGroup: 'fast' | 'quality',
-    overrideParams?: Partial<any>, // Allow overriding parameters like temperature
+    targetProviderName?: string, // Optional: allow specifying a provider
+    overrideParams?: Partial<any>,
   ): BaseChatModel {
-    this.logger.log(`Getting chat model for group: ${modelGroup}`);
-    // For now, returning a default OpenAI model.
-    // TODO: Implement logic to select model based on modelGroup and provider
-    // TODO: Handle API key management for different providers
+    this.logger.log(
+      `Getting chat model for group: ${modelGroup}, target provider: ${
+        targetProviderName || 'default'
+      }`,
+    );
 
-    let modelName = 'gpt-3.5-turbo'; // Default to a 'fast' model
-    if (modelGroup === 'quality') {
-      modelName = 'gpt-4o'; // Example 'quality' model
+    const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
+    if (!llmFullConfig) {
+      this.logger.error('LLM configuration is not loaded.');
+      throw new Error('LLM configuration is not loaded.');
+    }
+
+    const providerName = targetProviderName || llmFullConfig.defaultProvider;
+    const providerConfig =
+      llmFullConfig.providers[
+        providerName as keyof typeof llmFullConfig.providers
+      ];
+
+    if (!providerConfig || !providerConfig.apiKey) {
+      this.logger.error(
+        `API key for provider ${providerName} is not configured.`,
+      );
+      throw new Error(
+        `API key for provider ${providerName} is not configured.`,
+      );
+    }
+
+    const modelName = providerConfig.models[modelGroup];
+    if (!modelName) {
+      this.logger.error(
+        `Model name for group ${modelGroup} and provider ${providerName} is not configured.`,
+      );
+      throw new Error(
+        `Model name for group ${modelGroup} and provider ${providerName} is not configured.`,
+      );
     }
 
     const defaultParams = {
-      temperature: 0.7, // Default temperature
-      openAIApiKey: this.llmConfig.apiKeyOpenAI,
-      modelName: modelName,
-      // ... other default params
+      temperature: 0.7, // Common default
     };
 
-    const finalParams = { ...defaultParams, ...overrideParams };
+    // Ensure modelName is part of finalParams for the constructor
+    const finalParams = { ...defaultParams, ...overrideParams, modelName };
 
-    if (!finalParams.openAIApiKey) {
-      this.logger.error('OpenAI API Key is missing for getChatModel.');
-      throw new Error('OpenAI API Key is not configured.');
+    switch (providerName) {
+      case 'openai':
+        return new ChatOpenAI({
+          ...finalParams,
+          openAIApiKey: providerConfig.apiKey,
+        });
+      case 'gemini': {
+        // The ChatGoogleGenerativeAI constructor expects 'model' instead of 'modelName'
+        // Ensure 'modelName' from finalParams is correctly mapped to 'model'
+        const { modelName: geminiModelName, ...geminiRestParams } = finalParams;
+        return new ChatGoogleGenerativeAI({
+          ...geminiRestParams,
+          model: geminiModelName, // Corrected parameter name
+          apiKey: providerConfig.apiKey,
+        });
+      }
+      // case 'anthropic': // Future
+      //     return new ChatAnthropic({
+      //         ...finalParams,
+      //         anthropicApiKey: providerConfig.apiKey,
+      //     });
+      default:
+        this.logger.error(`Unsupported LLM provider: ${providerName}`);
+        throw new Error(`Unsupported LLM provider: ${providerName}`);
     }
-
-    return new ChatOpenAI(finalParams); // Removed @ts-expect-error
   }
 
   // Placeholder for invoke method - to be detailed as per design

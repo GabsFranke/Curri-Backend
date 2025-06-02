@@ -3,11 +3,15 @@ import {
   NotFoundException,
   InternalServerErrorException,
   Logger,
+  Inject,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { CvMetadata, Prisma } from '@prisma/client'; // Removed Template
 import * as Handlebars from 'handlebars';
-import { StorageService } from '../storage/storage.service.interface';
+import {
+  STORAGE_SERVICE,
+  StorageService,
+} from '../storage/storage.service.interface';
 import { PdfGenerationService } from './pdf-generation.service';
 import { TemplatesService } from './templates.service';
 import { PaginatedCvMetadataListDto, UpdateCvMetadataDto } from './dto/cv.dto'; // Added UpdateCvMetadataDto
@@ -18,7 +22,7 @@ export class CvService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storageService: StorageService,
+    @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly pdfGenerationService: PdfGenerationService,
     private readonly templatesService: TemplatesService,
   ) {

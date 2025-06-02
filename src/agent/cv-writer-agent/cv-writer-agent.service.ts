@@ -21,11 +21,11 @@ import {
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
-import { BaseMessage } from '@langchain/core/messages'; // AIMessage and HumanMessage removed as unused
 import {
   CvPreviewContentSchema,
   CvPreviewContentType,
 } from '../schemas/cv-preview-content.schema';
+import { BaseMessage } from '@langchain/core/messages';
 // import { z } from 'zod'; // Removed as unused
 
 // Define interfaces for better type safety with AgentExecutor results
@@ -33,6 +33,7 @@ interface AgentAction {
   tool: string;
   toolInput: unknown;
   log: string;
+  toolCallId?: string; // Langchain's AgentAction often includes this
 }
 
 interface AgentStep {
@@ -47,21 +48,21 @@ interface AgentResult {
 
 // Simplified string representation of the CV Preview Content Schema for the prompt
 const CV_PREVIEW_CONTENT_SCHEMA_STRING = `
-{
-  "personal_details": { "full_name": "string", "target_job_title": "string"?, "email": "string", "phone": "string", "address": "string"?, "linkedin_url": "string"?, "github_url": "string"?, "portfolio_url": "string"?, "website_url": "string"? },
+{{
+  "personal_details": {{ "full_name": "string", "target_job_title": "string"?, "email": "string", "phone": "string", "address": "string"?, "linkedin_url": "string"?, "github_url": "string"?, "portfolio_url": "string"?, "website_url": "string"? }},
   "summary": "string",
-  "experience": [ { "job_title": "string", "company_name": "string", "location": "string"?, "start_date": "string", "end_date": "string", "description": "string", "highlights": ["string"]? } ],
-  "education": [ { "institution_name": "string", "degree_name": "string", "field_of_study": "string"?, "start_date": "string"?, "end_date": "string"?, "gpa": "string"?, "description": "string"? } ],
-  "projects": [ { "project_name": "string", "role": "string"?, "project_url": "string"?, "repository_url": "string"?, "start_date": "string"?, "end_date": "string"?, "description": "string", "technologies_used": ["string"]?, "highlights": ["string"]? } ]?,
-  "skills": { "summary_text": "string"?, "categorized": [ { "category_name": "string", "skill_list": ["string"] } ] },
-  "certifications": [ { "name": "string", "issuing_organization": "string", "credential_id": "string"?, "credential_url": "string"?, "date_obtained": "string"?, "expiration_date": "string"? } ]?,
-  "awards": [ { "name": "string", "awarding_body": "string", "date_awarded": "string"?, "description": "string"? } ]?,
-  "publications": [ { "title": "string", "publisher_or_conference": "string", "publication_date": "string", "url": "string"?, "description": "string"? } ]?,
-  "volunteer_experience": [ { "organization_name": "string", "role": "string", "cause": "string"?, "start_date": "string"?, "end_date": "string"?, "description": "string", "highlights": ["string"]? } ]?,
-  "languages": [ { "language_name": "string", "proficiency": "string" } ]?,
-  "references": { "text": "string"? }?,
-  "custom_sections": [ { "section_title": "string", "section_content_type": "text" | "list_of_strings" | "list_of_objects", "content_text": "string"?, "content_list": ["string"]?, "content_objects": [ { "title": "string"?, "description": "string"?, "date": "string"? } ]? } ]?
-}
+  "experience": [ {{ "job_title": "string", "company_name": "string", "location": "string"?, "start_date": "string", "end_date": "string", "description": "string", "highlights": ["string"]? }} ],
+  "education": [ {{ "institution_name": "string", "degree_name": "string", "field_of_study": "string"?, "start_date": "string"?, "end_date": "string"?, "gpa": "string"?, "description": "string"? }} ],
+  "projects": [ {{ "project_name": "string", "role": "string"?, "project_url": "string"?, "repository_url": "string"?, "start_date": "string"?, "end_date": "string"?, "description": "string", "technologies_used": ["string"]?, "highlights": ["string"]? }} ]?,
+  "skills": {{ "summary_text": "string"?, "categorized": [ {{ "category_name": "string", "skill_list": ["string"] }} ] }},
+  "certifications": [ {{ "name": "string", "issuing_organization": "string", "credential_id": "string"?, "credential_url": "string"?, "date_obtained": "string"?, "expiration_date": "string"? }} ]?,
+  "awards": [ {{ "name": "string", "awarding_body": "string", "date_awarded": "string"?, "description": "string"? }} ]?,
+  "publications": [ {{ "title": "string", "publisher_or_conference": "string", "publication_date": "string", "url": "string"?, "description": "string"? }} ]?,
+  "volunteer_experience": [ {{ "organization_name": "string", "role": "string", "cause": "string"?, "start_date": "string"?, "end_date": "string"?, "description": "string", "highlights": ["string"]? }} ]?,
+  "languages": [ {{ "language_name": "string", "proficiency": "string" }} ]?,
+  "references": {{ "text": "string"? }}?,
+  "custom_sections": [ {{ "section_title": "string", "section_content_type": "text" | "list_of_strings" | "list_of_objects", "content_text": "string"?, "content_list": ["string"]?, "content_objects": [ {{ "title": "string"?, "description": "string"?, "date": "string"? }} ]? }} ]?
+}}
 `;
 
 const SYSTEM_PROMPT_TEMPLATE = `You are the TalentCV Expert CV Writer, a specialized AI assistant. Your primary goal is to help users create and refine professional, compelling, and tailored CVs (Resumes).
@@ -129,6 +130,18 @@ export class CvWriterAgentService {
     );
 
     try {
+      // let chatHistory: BaseMessage[];
+
+      // if (invokeDto.chatHistory && Array.isArray(invokeDto.chatHistory)) {
+      //   this.logger.debug('Using provided chat history.');
+      //   chatHistory = invokeDto.chatHistory;
+      // } else {
+      //   this.logger.debug('Fetching chat history from ChatService.');
+      //   chatHistory = await this.chatService.getFormattedHistoryForAgent(
+      //     invokeDto.sessionId,
+      //     20, // Keep a reasonable limit for history
+      //   );
+      // }
       const chatHistory: BaseMessage[] =
         await this.chatService.getFormattedHistoryForAgent(
           invokeDto.sessionId,
@@ -201,6 +214,7 @@ export class CvWriterAgentService {
               tool_name: action.tool,
               tool_input: action.toolInput,
               log: action.log,
+              tool_call_id: action.toolCallId, // Add toolCallId
             },
           });
           // Log tool result
@@ -216,6 +230,7 @@ export class CvWriterAgentService {
             metadata: {
               tool_name: action.tool,
               tool_output: observation,
+              tool_call_id: action.toolCallId, // Add toolCallId
             },
           });
         }
@@ -228,9 +243,17 @@ export class CvWriterAgentService {
       const currentAgentOutput = agentResult.output;
 
       if (typeof currentAgentOutput === 'string') {
+        let jsonStringToParse = currentAgentOutput;
+        // Strip markdown code fences if present
+        const markdownFenceRegex = /^```(?:json)?\s*\n([\s\S]*?)\n```$/;
+        const match = markdownFenceRegex.exec(jsonStringToParse.trim());
+        if (match && match[1]) {
+          jsonStringToParse = match[1];
+        }
+
         try {
           // Attempt to parse if it's a JSON string for CV content
-          const parsedOutput: unknown = JSON.parse(currentAgentOutput); // Explicitly type as unknown
+          const parsedOutput: unknown = JSON.parse(jsonStringToParse); // Use cleaned string
           const validationResult =
             CvPreviewContentSchema.safeParse(parsedOutput);
           if (validationResult.success) {
@@ -239,7 +262,7 @@ export class CvWriterAgentService {
             responseStatus = 'TASK_COMPLETED';
           } else {
             this.logger.warn(
-              `LLM output was JSON string but failed schema validation: ${JSON.stringify(validationResult.error.issues)}. Output: ${currentAgentOutput}`,
+              `LLM output was JSON string but failed schema validation: ${JSON.stringify(validationResult.error.issues)}. Cleaned Output: ${jsonStringToParse}. Original Output: ${currentAgentOutput}`,
             );
             agentResponseMessage =
               'The AI generated an invalid CV structure (from string). Please try rephrasing your request or try again.';
@@ -247,10 +270,10 @@ export class CvWriterAgentService {
           }
         } catch (_e: any) {
           // JSON.parse failed, so currentAgentOutput (which is a string) is a direct conversational message
-          agentResponseMessage = currentAgentOutput; // Safe, as currentAgentOutput is a string here
+          agentResponseMessage = currentAgentOutput; // Use original output for conversational messages
           responseStatus = 'AWAITING_USER_INPUT';
           this.logger.debug(
-            `CV Writer Agent output was a direct string (not JSON): ${agentResponseMessage}. JSON.parse error: ${(_e as Error)?.message}`,
+            `CV Writer Agent output was a direct string (not JSON): ${currentAgentOutput}. JSON.parse error on cleaned string ('${jsonStringToParse}'): ${(_e as Error)?.message}`,
           );
         }
       } else if (currentAgentOutput && typeof currentAgentOutput === 'object') {

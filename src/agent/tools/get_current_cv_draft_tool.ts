@@ -17,7 +17,6 @@ export class GetCurrentCvDraftTool extends DynamicStructuredTool {
       schema: z.object({
         cvId: z
           .string()
-          .uuid()
           .describe('The unique identifier (UUID) of the CV draft to fetch.'),
       }),
       func: async ({ cvId }: { cvId: string }) => {

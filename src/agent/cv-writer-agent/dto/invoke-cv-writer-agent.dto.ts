@@ -1,9 +1,11 @@
+import { BaseMessage } from '@langchain/core/messages';
 import {
   IsNotEmpty,
   IsString,
   IsOptional,
   IsIn,
   IsUUID,
+  IsArray,
 } from 'class-validator';
 
 export class InvokeCvWriterAgentDtoContext {
@@ -37,4 +39,8 @@ export class InvokeCvWriterAgentDto {
 
   @IsOptional()
   context?: InvokeCvWriterAgentDtoContext;
+
+  // @IsOptional()
+  // @IsArray()
+  // chatHistory?: BaseMessage[];
 }

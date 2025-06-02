@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config'; // Import ConfigService
+import appConfig from './config/app.config';
+import llmConfig from './config/llm.config';
 import { ServeStaticModule } from '@nestjs/serve-static'; // Import ServeStaticModule
 import { join } from 'path'; // Import join
 import { AppController } from './app.controller';
@@ -21,6 +23,11 @@ import { AgentOrchestratorModule } from './agent/agent-orchestrator/agent-orches
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      load: [
+        appConfig,
+        llmConfig,
+        // Add other custom config loaders here if you have them
+      ],
     }),
     ServeStaticModule.forRootAsync({
       imports: [ConfigModule], // ConfigModule is already global, but explicit import is fine

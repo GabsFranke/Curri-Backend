@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AllLlmCosts } from './config/llm.config'; // Adjust path as necessary
+import { LlmConfiguration } from './config/llm.config'; // Adjust path as necessary
 import { PrismaService } from './database/prisma.service';
 
 @Injectable()
@@ -26,14 +26,21 @@ export class AppService {
       );
     }
 
-    const llmCosts = this.configService.get<AllLlmCosts>('llm');
-    if (llmCosts?.openai?.gpt_4_turbo) {
-      this.logger.log(
-        `GPT-4 Turbo Prompt Tokens Per Dollar: ${llmCosts.openai.gpt_4_turbo.promptTokensPerDollar}`,
-      );
+    const llmConfig = this.configService.get<LlmConfiguration>('llm');
+    if (llmConfig?.providers?.openai?.models?.quality) {
+      const qualityModelName = llmConfig.providers.openai.models.quality;
+      if (llmConfig.costs?.openai?.[qualityModelName]?.promptTokensPerDollar) {
+        this.logger.log(
+          `OpenAI Quality Model (${qualityModelName}) Prompt Tokens Per Dollar: ${llmConfig.costs.openai[qualityModelName].promptTokensPerDollar}`,
+        );
+      } else {
+        this.logger.warn(
+          `LLM costs for configured OpenAI quality model (${qualityModelName}) not found.`,
+        );
+      }
     } else {
       this.logger.warn(
-        'LLM costs for OpenAI GPT-4 Turbo not found in configuration.',
+        'OpenAI quality model name or its costs not found in configuration.',
       );
     }
 

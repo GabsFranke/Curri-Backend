@@ -13,7 +13,6 @@ const InvokeCvWriterAgentToolInputSchema = z.object({
     ),
   cv_id: z
     .string()
-    .uuid()
     .optional()
     .describe(
       'The unique identifier (UUID) of the CV to be worked on, if known and applicable (e.g., for editing an existing CV). Should be omitted if creating a new CV and no ID exists yet.',

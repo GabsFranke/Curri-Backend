@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from './config.module';
 import { ConfigService } from '@nestjs/config';
 import appConfigLoader from './app.config'; // Default import
-import llmConfigLoader, { AllLlmCosts } from './llm.config'; // Default import and named type
+import llmConfigLoader, { LlmConfiguration } from './llm.config'; // Default import and named type
 
 // Infer AppConfig type from the loader
 type AppConfig = ReturnType<typeof appConfigLoader>;
@@ -36,27 +36,48 @@ describe('ConfigModule', () => {
   });
 
   it('should load llm configuration correctly', () => {
-    const llmConfig = configService.get<AllLlmCosts>('llm');
+    const llmConfig = configService.get<LlmConfiguration>('llm');
     const defaultLlmConfig = llmConfigLoader(); // Get defaults by calling the loader
 
     expect(llmConfig).toBeDefined();
-    // Check structure based on AllLlmCosts and how llmConfigLoader initializes it
-    if (process.env.OPENAI_API_KEY) {
-      expect(llmConfig?.openai).toBeDefined();
-      expect(llmConfig?.openai?.gpt_3_5_turbo?.promptTokensPerDollar).toEqual(
-        defaultLlmConfig.openai?.gpt_3_5_turbo?.promptTokensPerDollar,
-      );
-    } else {
-      expect(llmConfig?.openai).toBeUndefined();
-    }
 
-    if (process.env.GEMINI_API_KEY) {
-      expect(llmConfig?.gemini).toBeDefined();
-      expect(llmConfig?.gemini?.gemini_pro?.promptTokensPerDollar).toEqual(
-        defaultLlmConfig.gemini?.gemini_pro?.promptTokensPerDollar,
-      );
-    } else {
-      expect(llmConfig?.gemini).toBeUndefined();
+    if (llmConfig) {
+      // Add this check to satisfy TypeScript
+      expect(llmConfig.costs).toBeDefined(); // Costs are now nested
+
+      // Determine default model names from the defaultLlmConfig for robust testing
+      const defaultOpenAiFastModel =
+        defaultLlmConfig.providers.openai?.models.fast || 'gpt-3.5-turbo';
+      const defaultGeminiFastModel =
+        defaultLlmConfig.providers.gemini?.models.fast || 'gemini-1.0-pro';
+
+      // Check structure based on LlmConfiguration and how llmConfigLoader initializes it
+      if (process.env.OPENAI_API_KEY) {
+        expect(llmConfig.costs?.openai).toBeDefined(); // llmConfig is now guaranteed to be defined here
+        expect(
+          llmConfig.costs?.openai?.[defaultOpenAiFastModel]
+            ?.promptTokensPerDollar,
+        ).toEqual(
+          defaultLlmConfig.costs.openai?.[defaultOpenAiFastModel]
+            ?.promptTokensPerDollar,
+        );
+      } else {
+        expect(llmConfig.costs?.openai).toBeUndefined();
+      }
+
+      // Use GOOGLE_API_KEY as that's what llm.config.ts now prefers for Gemini API key check
+      if (process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY) {
+        expect(llmConfig.costs?.gemini).toBeDefined();
+        expect(
+          llmConfig.costs?.gemini?.[defaultGeminiFastModel]
+            ?.promptTokensPerDollar,
+        ).toEqual(
+          defaultLlmConfig.costs.gemini?.[defaultGeminiFastModel]
+            ?.promptTokensPerDollar,
+        );
+      } else {
+        expect(llmConfig.costs?.gemini).toBeUndefined();
+      }
     }
   });
 

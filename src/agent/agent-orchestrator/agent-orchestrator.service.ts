@@ -12,18 +12,20 @@ import { ChatService } from '../../chat/chat.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { CvWriterAgentService } from '../cv-writer-agent/cv-writer-agent.service';
 import { InvokeCvWriterAgentTool } from '../tools/orchestration/invoke_cv_writer_agent_tool';
+
+import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
+import { BaseMessage } from '@langchain/core/messages';
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
-import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
-import { BaseMessage } from '@langchain/core/messages';
 
 // Define interfaces for better type safety with AgentExecutor results
 interface AgentAction {
   tool: string;
   toolInput: unknown;
   log: string;
+  toolCallId?: string; // Langchain's AgentAction often includes this
 }
 
 interface AgentStep {
@@ -93,7 +95,8 @@ export class AgentOrchestratorService {
 
       const llm = this.llmProxyService.getChatModel(
         invokeDto.selectedModelGroup, // Orchestrator uses the selected group
-        { temperature: 0.2 }, // Lower temperature for more deterministic routing
+        undefined, // targetProviderName - use default from config
+        { temperature: 0.2 }, // overrideParams - Lower temperature for more deterministic routing
       );
 
       const tools = [
@@ -166,6 +169,7 @@ export class AgentOrchestratorService {
               tool_name: action.tool,
               tool_input: action.toolInput,
               log: action.log,
+              tool_call_id: action.toolCallId, // Add toolCallId
             },
           });
           await this.chatService.addMessage({
@@ -180,6 +184,7 @@ export class AgentOrchestratorService {
             metadata: {
               tool_name: action.tool,
               tool_output: observation,
+              tool_call_id: action.toolCallId, // Add toolCallId
               is_error:
                 typeof observation === 'string' &&
                 (observation.includes('"status":"ERROR') ||

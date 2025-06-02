@@ -18,7 +18,6 @@ export class UpdateCvDraftTool extends DynamicStructuredTool {
       schema: z.object({
         cvId: z
           .string()
-          .uuid()
           .describe('The unique identifier (UUID) of the CV draft to update.'),
         cvContent: CvPreviewContentSchema.describe(
           'A JSON object representing the complete CV content, adhering to the cvPreviewContent schema.',
