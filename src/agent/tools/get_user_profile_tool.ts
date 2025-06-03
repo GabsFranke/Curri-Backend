@@ -1,8 +1,12 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { ProfileDataService } from '../../profile-data/profile-data.service'; // Adjust path as needed
+import { Logger } from '@nestjs/common';
+import { getErrorMessage } from '../../common/utils/error.utils';
 
 export class GetUserProfileTool extends DynamicStructuredTool {
+  private readonly logger = new Logger(GetUserProfileTool.name);
+
   constructor(
     private profileDataService: ProfileDataService,
     private auth0UserId: string,
@@ -18,12 +22,23 @@ export class GetUserProfileTool extends DynamicStructuredTool {
             this.auth0UserId,
           );
           if (!userProfile) {
-            return 'User profile not found.';
+            // This case might be handled by the service throwing a NotFoundException,
+            // which would be caught below. If not, this is a valid path.
+            this.logger.warn(
+              `User profile not found for user ${this.auth0UserId} in GetUserProfileTool.`,
+            );
+            return 'User profile not found. Please ensure your profile is complete.';
           }
           return JSON.stringify(userProfile);
         } catch (error) {
-          console.error('Error in get_user_profile_tool:', error);
-          return 'Error: Could not retrieve user profile.';
+          const contextMessage = `Error in GetUserProfileTool for user ${this.auth0UserId}`;
+          const errorMessage = getErrorMessage(error, contextMessage);
+          this.logger.error(
+            errorMessage,
+            error instanceof Error ? error.stack : undefined,
+          );
+          // Return a user-friendly error message for the agent
+          return `Error: Could not retrieve user profile. Details: ${getErrorMessage(error)}`; // Provide a simpler message to the agent
         }
       },
     });

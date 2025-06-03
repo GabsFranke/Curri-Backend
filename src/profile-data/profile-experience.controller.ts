@@ -14,6 +14,7 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ProfileExperienceService } from './profile-experience.service';
@@ -56,7 +57,9 @@ export class ProfileExperienceController {
   ): Promise<ExperienceItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `POST /users/me/profile/experience called by user ${auth0UserId}`,
@@ -77,7 +80,9 @@ export class ProfileExperienceController {
   async getExperienceItems(@Req() req: Request): Promise<ExperienceItemDto[]> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/experience called by user ${auth0UserId}`,
@@ -100,7 +105,9 @@ export class ProfileExperienceController {
   ): Promise<ExperienceItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/experience/${itemId} called by user ${auth0UserId}`,
@@ -141,7 +148,9 @@ export class ProfileExperienceController {
   ): Promise<ExperienceItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `PUT /users/me/profile/experience/${itemId} called by user ${auth0UserId}`,
@@ -171,7 +180,9 @@ export class ProfileExperienceController {
   ): Promise<void> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `DELETE /users/me/profile/experience/${itemId} called by user ${auth0UserId}`,

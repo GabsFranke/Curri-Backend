@@ -5,8 +5,12 @@ import {
   CvPreviewContentSchema,
   CvPreviewContentType,
 } from '../schemas/cv-preview-content.schema';
+import { Logger } from '@nestjs/common';
+import { getErrorMessage } from '../../common/utils/error.utils';
 
 export class UpdateCvDraftTool extends DynamicStructuredTool {
+  private readonly logger = new Logger(UpdateCvDraftTool.name);
+
   constructor(
     private cvService: CvService,
     private auth0UserId: string,
@@ -33,54 +37,32 @@ export class UpdateCvDraftTool extends DynamicStructuredTool {
         try {
           // The cvContent is already parsed by Zod into a JavaScript object
           // due to the schema definition in DynamicStructuredTool.
-          // The CvService.updateCvPreviewContent should expect an object.
-          await this.cvService.updateCvPreviewContent(
+          const result = await this.cvService.updateCvPreviewContent(
             this.auth0UserId,
             cvId,
-            cvContent,
+            cvContent, // This is already a JS object
           );
-          return 'CV draft updated successfully.';
-        } catch (error) {
-          let errorMessage = 'Failed to update CV draft.';
-          let errorStackForLogging: string | undefined = undefined;
 
-          if (error instanceof Error) {
-            errorStackForLogging = error.stack;
-            if (error.message.toLowerCase().includes('not found')) {
-              errorMessage =
-                'Could not update CV draft. CV not found for the user.';
-            } else {
-              errorMessage = `Failed to update CV draft: ${error.message}`;
-            }
-          } else if (typeof error === 'string') {
-            if (error.toLowerCase().includes('not found')) {
-              errorMessage =
-                'Could not update CV draft. CV not found for the user.';
-            } else {
-              errorMessage = `Failed to update CV draft: ${error}`;
-            }
-          } else if (
-            error &&
-            typeof (error as Record<string, unknown>).message === 'string'
-          ) {
-            const specificErrorMessage = (error as Record<string, unknown>)
-              .message as string;
-            errorStackForLogging = (error as Record<string, unknown>).stack as
-              | string
-              | undefined;
-            if (specificErrorMessage.toLowerCase().includes('not found')) {
-              errorMessage =
-                'Could not update CV draft. CV not found for the user.';
-            } else {
-              errorMessage = `Failed to update CV draft: ${specificErrorMessage}`;
-            }
+          if (!result.success) {
+            const serviceErrorMessage = getErrorMessage(
+              result.error,
+              `Service error while updating CV draft for cvId ${cvId}, user ${this.auth0UserId}`,
+            );
+            this.logger.error(serviceErrorMessage, result.error.stack);
+            return `Error: Failed to update CV draft. Details: ${getErrorMessage(result.error)}`;
           }
 
-          console.error(
-            `Error in update_cv_draft_tool for user ${this.auth0UserId}: ${errorMessage}`,
-            errorStackForLogging || error, // Log original error if stack is not available
+          return 'CV draft updated successfully.';
+        } catch (error) {
+          // This catch block handles errors from the Zod parsing (less likely for cvContent if schema is robust)
+          // or other unexpected errors within the tool's func execution itself.
+          const contextMessage = `Error in UpdateCvDraftTool for cvId ${cvId}, user ${this.auth0UserId}`;
+          const errorMessage = getErrorMessage(error, contextMessage);
+          this.logger.error(
+            errorMessage,
+            error instanceof Error ? error.stack : undefined,
           );
-          return `Error: ${errorMessage}`;
+          return `Error: Failed to update CV draft. Details: ${getErrorMessage(error)}`;
         }
       },
     });

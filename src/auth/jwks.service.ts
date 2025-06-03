@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as jwksClient from 'jwks-rsa';
 
@@ -14,7 +19,7 @@ export class JwksService implements OnModuleInit {
       const errorMessage =
         'AUTH0_ISSUER_URL is not configured. JwksService cannot operate.';
       this.logger.error(errorMessage);
-      throw new Error(errorMessage); // Fail fast if essential config is missing
+      throw new InternalServerErrorException(errorMessage); // Fail fast if essential config is missing
     }
     this.jwksUri = `${issuerUrl}.well-known/jwks.json`;
 

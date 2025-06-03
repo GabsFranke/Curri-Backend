@@ -1,9 +1,6 @@
-import {
-  Injectable,
-  Logger,
-  // InternalServerErrorException, // Removed as unused
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
+import { getErrorMessage } from '../../common/utils/error.utils'; // Added import
 import {
   AgentResponseDto,
   AgentMessageOutput,
@@ -159,19 +156,29 @@ export class CvWriterAgentService {
             'Failed to map provided chat history. Falling back to fetching from ChatService.',
             error instanceof Error ? error.stack : String(error),
           );
-          chatHistory = await this.chatService.getFormattedHistoryForAgent(
-            invokeDto.sessionId,
-            20,
-          );
+          const historyResultFallback =
+            await this.chatService.getFormattedHistoryForAgent(
+              invokeDto.sessionId,
+              20,
+            );
+          if (!historyResultFallback.success) {
+            throw historyResultFallback.error;
+          }
+          chatHistory = historyResultFallback.data;
         }
       } else {
         this.logger.debug(
           'No chatHistory provided in DTO or it is empty, fetching from ChatService.',
         );
-        chatHistory = await this.chatService.getFormattedHistoryForAgent(
-          invokeDto.sessionId,
-          20, // Keep a reasonable limit for history
-        );
+        const historyResult =
+          await this.chatService.getFormattedHistoryForAgent(
+            invokeDto.sessionId,
+            20, // Keep a reasonable limit for history
+          );
+        if (!historyResult.success) {
+          throw historyResult.error;
+        }
+        chatHistory = historyResult.data;
       }
 
       const llm = this.llmProxyService.getChatModel(
@@ -394,26 +401,12 @@ export class CvWriterAgentService {
         suggestionData: cvPreviewData,
       };
     } catch (error) {
-      let errorMessage = 'Unknown error in CV Writer Agent';
-      let errorStack = 'No stack trace available';
-
-      if (error instanceof Error) {
-        errorMessage = error.message;
-        errorStack = error.stack ?? errorStack;
-      } else if (typeof error === 'string') {
-        errorMessage = error;
-      } else if (
-        error &&
-        typeof (error as Record<string, unknown>).message === 'string'
-      ) {
-        errorMessage = (error as Record<string, unknown>).message as string;
-        if (typeof (error as Record<string, unknown>).stack === 'string') {
-          errorStack = (error as Record<string, unknown>).stack as string;
-        }
-      }
+      const contextMessage = `Error in CvWriterAgentService.invoke for user ${authUserId}, session ${invokeDto.sessionId}`;
+      const errorMessage = getErrorMessage(error, contextMessage);
+      const errorStack = error instanceof Error ? error.stack : undefined;
 
       this.logger.error(
-        `Error in CvWriterAgentService.invoke: ${errorMessage}`,
+        errorMessage, // Log the formatted message
         errorStack,
       );
       return {
@@ -421,7 +414,9 @@ export class CvWriterAgentService {
         agentMessages: [
           {
             type: 'text',
-            content: 'An internal error occurred with the CV Writer Agent.',
+            // User-facing message should be generic
+            content:
+              'An internal error occurred with the CV Writer Agent. Please try again later.',
           } as AgentMessageOutput,
         ],
         status: 'ERROR',

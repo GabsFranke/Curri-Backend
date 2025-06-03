@@ -1,8 +1,12 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../cv/cv.service'; // Adjust path as needed
+import { Logger } from '@nestjs/common';
+import { getErrorMessage } from '../../common/utils/error.utils';
 
 export class ListUserCvsTool extends DynamicStructuredTool {
+  private readonly logger = new Logger(ListUserCvsTool.name);
+
   constructor(
     private cvService: CvService,
     private auth0UserId: string,
@@ -14,18 +18,35 @@ export class ListUserCvsTool extends DynamicStructuredTool {
       schema: z.object({}), // No input parameters from the LLM
       func: async () => {
         try {
-          const cvIdentifiers = await this.cvService.listUserCvIdentifiers(
+          const result = await this.cvService.listUserCvIdentifiers(
             this.auth0UserId,
           );
+
+          if (!result.success) {
+            const serviceErrorMessage = getErrorMessage(
+              result.error,
+              `Service error while listing CVs for user ${this.auth0UserId}`,
+            );
+            this.logger.error(
+              serviceErrorMessage,
+              result.error.stack, // result.error is an HttpException, so it should have a stack
+            );
+            return `Error: Could not retrieve the list of your CVs. Details: ${getErrorMessage(result.error)}`;
+          }
+
+          const cvIdentifiers = result.data;
           if (!cvIdentifiers || cvIdentifiers.length === 0) {
             return JSON.stringify([]); // Return empty array string if no CVs
           }
-          // The service already returns the desired structure: { cvId: string, cvName: string | null, lastUpdated: Date }[]
-          // We just need to stringify it.
           return JSON.stringify(cvIdentifiers);
         } catch (error) {
-          console.error('Error in list_user_cvs_tool:', error);
-          return 'Error: Could not retrieve the list of your CVs.';
+          const contextMessage = `Error in ListUserCvsTool for user ${this.auth0UserId}`;
+          const errorMessage = getErrorMessage(error, contextMessage);
+          this.logger.error(
+            errorMessage,
+            error instanceof Error ? error.stack : undefined,
+          );
+          return `Error: Could not retrieve the list of your CVs. Details: ${getErrorMessage(error)}`;
         }
       },
     });

@@ -10,6 +10,7 @@ import {
   Patch,
   Body,
   Logger,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ProfileDataService } from './profile-data.service';
@@ -49,7 +50,9 @@ export class ProfileDataController {
   ): Promise<UserProfileResponseDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(`GET /users/me/profile called by user ${auth0UserId}`);
     return this.profileDataService.getFullUserProfile(auth0UserId);
@@ -79,7 +82,9 @@ export class ProfileDataController {
   ): Promise<any> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `PATCH /users/me/profile/${sectionName} called by user ${auth0UserId}`,
@@ -116,7 +121,9 @@ export class ProfileDataController {
   ): Promise<AgentResponseDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `POST /users/me/profile/${sectionName}/sync-suggestions called by user ${auth0UserId}`,

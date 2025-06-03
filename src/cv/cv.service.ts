@@ -4,8 +4,10 @@ import {
   InternalServerErrorException,
   Logger,
   Inject,
+  HttpException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { Result, success, failure } from '../common/types/result.type';
 import { CvMetadata, Prisma } from '@prisma/client'; // Removed Template
 import * as Handlebars from 'handlebars';
 import {
@@ -115,16 +117,14 @@ export class CvService {
   }
 
   compileHtmlWithData(
-    // Removed async, returns string directly
     templateHtml: string,
     cvData: any, // Will be refined later if possible
-  ): string {
+  ): Result<string, InternalServerErrorException> {
     try {
       const compiledTemplate = Handlebars.compile(templateHtml);
       const finalHtml = compiledTemplate(cvData);
-      return finalHtml;
+      return success(finalHtml);
     } catch (error) {
-      // Use standard error handling pattern
       let errorMessage = 'Could not compile CV template.';
       let errorStack: string | undefined;
 
@@ -143,40 +143,54 @@ export class CvService {
           | undefined;
       }
       this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException(errorMessage);
+      return failure(new InternalServerErrorException(errorMessage));
     }
   }
 
   async getCvPreviewContent(
     auth0_user_id: string,
     cvId: string,
-  ): Promise<Prisma.JsonValue | null> {
+  ): Promise<Result<Prisma.JsonValue | null, HttpException>> {
     this.logger.log(
       `Fetching preview content for CV ID: ${cvId} for user ${auth0_user_id}`,
     );
-    const cvMetadata = await this.prisma.cvMetadata.findUnique({
-      where: {
-        id: cvId,
-        auth0_user_id: auth0_user_id,
-      },
-      select: {
-        preview_content: true,
-      },
-    });
+    try {
+      const cvMetadata = await this.prisma.cvMetadata.findUnique({
+        where: {
+          id: cvId,
+          auth0_user_id: auth0_user_id,
+        },
+        select: {
+          preview_content: true,
+        },
+      });
 
-    if (!cvMetadata) {
-      throw new NotFoundException(
-        `CV with ID "${cvId}" not found for this user.`,
+      if (!cvMetadata) {
+        return failure(
+          new NotFoundException(
+            `CV with ID "${cvId}" not found for this user.`,
+          ),
+        );
+      }
+      return success(cvMetadata.preview_content);
+    } catch (error) {
+      this.logger.error(
+        `Error fetching CV preview content for CV ID ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `An unexpected error occurred while fetching preview content for CV ID ${cvId}.`,
+        ),
       );
     }
-    return cvMetadata.preview_content;
   }
 
   async updateCvPreviewContent(
     auth0_user_id: string,
     cvId: string,
     cvContent: Prisma.JsonValue,
-  ): Promise<CvMetadata> {
+  ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Updating preview content for CV ID: ${cvId} for user ${auth0_user_id}`,
     );
@@ -186,8 +200,10 @@ export class CvService {
       });
 
       if (!existingCv) {
-        throw new NotFoundException(
-          `CV with ID "${cvId}" not found for this user. Cannot update preview content.`,
+        return failure(
+          new NotFoundException(
+            `CV with ID "${cvId}" not found for this user. Cannot update preview content.`,
+          ),
         );
       }
 
@@ -200,30 +216,20 @@ export class CvService {
           status: 'DRAFT',
         },
       });
-      return updatedCvMetadata;
+      return success(updatedCvMetadata);
     } catch (error) {
-      let errorMessage = 'Could not update CV preview content.';
-      let errorStack: string | undefined;
-
-      if (error instanceof NotFoundException) {
-        throw error;
+      if (error instanceof HttpException) {
+        return failure(error);
       }
-      if (error instanceof Error) {
-        errorMessage = `Failed to update CV preview content for cvId ${cvId}: ${error.message}`;
-        errorStack = error.stack;
-      } else if (typeof error === 'string') {
-        errorMessage = `Failed to update CV preview content for cvId ${cvId}: ${error}`;
-      } else if (
-        error &&
-        typeof (error as Record<string, unknown>).message === 'string'
-      ) {
-        errorMessage = `Failed to update CV preview content for cvId ${cvId}: ${(error as Record<string, unknown>).message as string}`;
-        errorStack = (error as Record<string, unknown>).stack as
-          | string
-          | undefined;
-      }
-      this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException(errorMessage);
+      this.logger.error(
+        `Error updating CV preview content for CV ID ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `An unexpected error occurred while updating preview content for CV ID ${cvId}.`,
+        ),
+      );
     }
   }
 
@@ -262,40 +268,70 @@ export class CvService {
 
   async listUserCvIdentifiers(
     auth0_user_id: string,
-  ): Promise<{ cvId: string; cvName: string | null; lastUpdated: Date }[]> {
+  ): Promise<
+    Result<
+      { cvId: string; cvName: string | null; lastUpdated: Date }[],
+      HttpException
+    >
+  > {
     this.logger.log(`Listing CV identifiers for user ${auth0_user_id}`);
-    const cvs = await this.prisma.cvMetadata.findMany({
-      where: { auth0_user_id },
-      select: {
-        id: true,
-        cv_name: true,
-        updated_at: true,
-      },
-      orderBy: { updated_at: 'desc' },
-    });
-    return cvs.map((cv) => ({
-      cvId: cv.id,
-      cvName: cv.cv_name,
-      lastUpdated: cv.updated_at,
-    }));
+    try {
+      const cvs = await this.prisma.cvMetadata.findMany({
+        where: { auth0_user_id },
+        select: {
+          id: true,
+          cv_name: true,
+          updated_at: true,
+        },
+        orderBy: { updated_at: 'desc' },
+      });
+      const mappedCvs = cvs.map((cv) => ({
+        cvId: cv.id,
+        cvName: cv.cv_name,
+        lastUpdated: cv.updated_at,
+      }));
+      return success(mappedCvs);
+    } catch (error) {
+      this.logger.error(
+        `Error listing CV identifiers for user ${auth0_user_id}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          'An unexpected error occurred while listing CV identifiers.',
+        ),
+      );
+    }
   }
 
   async getCvMetadataById(
     auth0_user_id: string,
     cvId: string,
-  ): Promise<CvMetadata | null> {
+  ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Fetching CV metadata for ID: ${cvId} for user ${auth0_user_id}`,
     );
-    const cvMetadata = await this.prisma.cvMetadata.findUnique({
-      where: { id: cvId, auth0_user_id },
-    });
-    if (!cvMetadata) {
-      throw new NotFoundException(
-        `CV with ID ${cvId} not found for this user.`,
+    try {
+      const cvMetadata = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+      });
+      if (!cvMetadata) {
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
+        );
+      }
+      return success(cvMetadata);
+    } catch (error) {
+      this.logger.error(
+        `Error fetching CV metadata for ID ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `An unexpected error occurred while fetching CV metadata for ID ${cvId}.`,
+        ),
       );
     }
-    return cvMetadata;
   }
 
   async createInitialCvMetadata(
@@ -303,15 +339,16 @@ export class CvService {
     template_id: string,
     cv_name?: string,
     job_description_context?: string,
-  ): Promise<CvMetadata> {
+  ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Creating initial CV metadata for user ${auth0_user_id} with template ${template_id}`,
     );
     try {
+      // Assuming templatesService.getTemplateById throws NotFoundException or returns null
       const template = await this.templatesService.getTemplateById(template_id);
       if (!template) {
-        throw new NotFoundException(
-          `Template with ID ${template_id} not found.`,
+        return failure(
+          new NotFoundException(`Template with ID ${template_id} not found.`),
         );
       }
 
@@ -345,55 +382,54 @@ export class CvService {
       this.logger.log(
         `Created new CV with ID: ${newCv.id} for user ${auth0_user_id}`,
       );
-      return newCv;
+      return success(newCv);
     } catch (error) {
-      let errorMessage = 'Could not create initial CV metadata.';
-      let errorStack: string | undefined;
-
-      if (error instanceof NotFoundException) {
-        throw error;
+      if (error instanceof HttpException) {
+        return failure(error); // Propagate if it's already an HttpException (e.g., from templatesService if it threw one)
       }
-      if (error instanceof Error) {
-        errorMessage = `Error creating initial CV metadata for user ${auth0_user_id}: ${error.message}`;
-        errorStack = error.stack;
-      } else if (typeof error === 'string') {
-        errorMessage = `Error creating initial CV metadata for user ${auth0_user_id}: ${error}`;
-      } else if (
-        error &&
-        typeof (error as Record<string, unknown>).message === 'string'
-      ) {
-        errorMessage = `Error creating initial CV metadata for user ${auth0_user_id}: ${(error as Record<string, unknown>).message as string}`;
-        errorStack = (error as Record<string, unknown>).stack as
-          | string
-          | undefined;
-      }
-      this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException(errorMessage);
+      this.logger.error(
+        `Error creating initial CV metadata for user ${auth0_user_id}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          'Could not create initial CV metadata.',
+        ),
+      );
     }
   }
 
   async generateAndStorePdf(
     auth0_user_id: string,
     cvId: string,
-  ): Promise<{ downloadUrl: string; pdfFileName: string }> {
+  ): Promise<
+    Result<{ downloadUrl: string; pdfFileName: string }, HttpException>
+  > {
     this.logger.log(
       `Generating PDF for CV ID: ${cvId} for user ${auth0_user_id}`,
     );
     try {
-      const cvMetadata = await this.getCvMetadataById(auth0_user_id, cvId);
-      if (
-        !cvMetadata ||
-        !cvMetadata.preview_content ||
-        !cvMetadata.template_id
-      ) {
+      const cvMetadataResult = await this.getCvMetadataById(
+        auth0_user_id,
+        cvId,
+      );
+      if (!cvMetadataResult.success) {
+        return cvMetadataResult; // Propagate failure
+      }
+      const cvMetadata = cvMetadataResult.data;
+
+      if (!cvMetadata.preview_content || !cvMetadata.template_id) {
         this.logger.error(
-          `CV Metadata or preview_content or template_id missing for CV ${cvId}`,
+          `CV Metadata, preview_content, or template_id missing for CV ${cvId}`,
         );
-        throw new NotFoundException(
-          `CV data incomplete for PDF generation for CV ID ${cvId}.`,
+        return failure(
+          new NotFoundException(
+            `CV data incomplete for PDF generation for CV ID ${cvId}.`,
+          ),
         );
       }
 
+      // Assuming templatesService.getTemplateById throws NotFoundException or returns null
       const templateDetails = await this.templatesService.getTemplateById(
         cvMetadata.template_id,
       );
@@ -401,12 +437,13 @@ export class CvService {
         this.logger.error(
           `Template details not found for template ID ${cvMetadata.template_id}`,
         );
-        throw new InternalServerErrorException(
-          'Could not retrieve template for PDF generation.',
+        return failure(
+          new InternalServerErrorException(
+            'Could not retrieve template for PDF generation.',
+          ),
         );
       }
 
-      // Ensure cvData is an object for Handlebars
       let cvDataForTemplate: object;
       if (
         cvMetadata.preview_content &&
@@ -418,14 +455,17 @@ export class CvService {
         this.logger.warn(
           `CV preview_content for CV ${cvId} is not a suitable object. Using empty object for template. Content: ${JSON.stringify(cvMetadata.preview_content)}`,
         );
-        cvDataForTemplate = {}; // Default to empty object if not a valid structure
+        cvDataForTemplate = {};
       }
 
-      const finalHtml = this.compileHtmlWithData(
-        // Removed await as compileHtmlWithData is now synchronous
+      const compileResult = this.compileHtmlWithData(
         templateDetails.html_structure,
         cvDataForTemplate,
       );
+      if (!compileResult.success) {
+        return failure(compileResult.error); // Propagate failure from compileHtmlWithData
+      }
+      const finalHtml = compileResult.data;
 
       const pdfBuffer = await this.pdfGenerationService.generatePdf(
         finalHtml,
@@ -457,79 +497,96 @@ export class CvService {
       this.logger.log(
         `PDF generated and stored for CV ID: ${cvId} at ${uploadResult.path}`,
       );
-      return { downloadUrl: uploadResult.url, pdfFileName };
+      return success({ downloadUrl: uploadResult.url, pdfFileName });
     } catch (error) {
-      let errorMessage = 'Could not generate or store PDF.';
-      let errorStack: string | undefined;
-
-      if (
-        error instanceof NotFoundException ||
-        error instanceof InternalServerErrorException
-      ) {
-        throw error;
+      if (error instanceof HttpException) {
+        return failure(error);
       }
-      if (error instanceof Error) {
-        errorMessage = `Error generating PDF for CV ${cvId}: ${error.message}`;
-        errorStack = error.stack;
-      } else if (typeof error === 'string') {
-        errorMessage = `Error generating PDF for CV ${cvId}: ${error}`;
-      } else if (
-        error &&
-        typeof (error as Record<string, unknown>).message === 'string'
-      ) {
-        errorMessage = `Error generating PDF for CV ${cvId}: ${(error as Record<string, unknown>).message as string}`;
-        errorStack = (error as Record<string, unknown>).stack as
-          | string
-          | undefined;
-      }
-      this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException(errorMessage);
+      this.logger.error(
+        `Error generating PDF for CV ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `An unexpected error occurred while generating or storing PDF for CV ID ${cvId}.`,
+        ),
+      );
     }
   }
 
-  async getCvDownloadUrl(auth0_user_id: string, cvId: string): Promise<string> {
+  async getCvDownloadUrl(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<Result<string, HttpException>> {
     this.logger.log(
       `Fetching download URL for CV ID: ${cvId} for user ${auth0_user_id}`,
     );
-    const cvMetadata = await this.getCvMetadataById(auth0_user_id, cvId);
+    try {
+      const cvMetadataResult = await this.getCvMetadataById(
+        auth0_user_id,
+        cvId,
+      );
+      if (!cvMetadataResult.success) {
+        return cvMetadataResult; // Propagate failure
+      }
+      const cvMetadata = cvMetadataResult.data;
 
-    if (!cvMetadata || !cvMetadata.pdf_storage_location_key) {
-      throw new NotFoundException(
-        `PDF not found for CV with ID ${cvId} for this user. Please generate the PDF first.`,
+      if (!cvMetadata.pdf_storage_location_key) {
+        return failure(
+          new NotFoundException(
+            `PDF not found for CV with ID ${cvId} for this user. Please generate the PDF first.`,
+          ),
+        );
+      }
+      // Assuming storageService.getDownloadUrl can throw, or returns a promise that can reject
+      const downloadUrl = await this.storageService.getDownloadUrl(
+        cvMetadata.pdf_storage_location_key,
+      );
+      return success(downloadUrl);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        return failure(error);
+      }
+      this.logger.error(
+        `Error getting CV download URL for CV ID ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `An unexpected error occurred while getting download URL for CV ID ${cvId}.`,
+        ),
       );
     }
-    return this.storageService.getDownloadUrl(
-      cvMetadata.pdf_storage_location_key,
-    );
   }
 
   async updateCvMetadata(
     auth0_user_id: string,
     cvId: string,
     updateDto: UpdateCvMetadataDto,
-  ): Promise<CvMetadata> {
+  ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Updating CV metadata for ID: ${cvId} for user ${auth0_user_id}`,
     );
     try {
-      // Ensure CV exists and belongs to the user
       const existingCv = await this.prisma.cvMetadata.findUnique({
         where: { id: cvId, auth0_user_id },
       });
       if (!existingCv) {
-        throw new NotFoundException(
-          `CV with ID ${cvId} not found for this user.`,
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
         );
       }
 
-      // If template_id is being updated, ensure the new template exists
       if (updateDto.template_id) {
+        // Assuming templatesService.getTemplateById throws NotFoundException or returns null
         const template = await this.templatesService.getTemplateById(
           updateDto.template_id,
         );
         if (!template) {
-          throw new NotFoundException(
-            `Template with ID ${updateDto.template_id} not found.`,
+          return failure(
+            new NotFoundException(
+              `Template with ID ${updateDto.template_id} not found.`,
+            ),
           );
         }
       }
@@ -542,37 +599,29 @@ export class CvService {
             is_favorite: updateDto.is_favorite,
           }),
           ...(updateDto.template_id && { template_id: updateDto.template_id }),
-          // Add other updatable fields from UpdateCvMetadataDto as needed
         },
       });
-      return updatedCv;
+      return success(updatedCv);
     } catch (error) {
-      let errorMessage = 'Could not update CV metadata.';
-      let errorStack: string | undefined;
-
-      if (error instanceof NotFoundException) {
-        throw error;
+      if (error instanceof HttpException) {
+        return failure(error);
       }
-      if (error instanceof Error) {
-        errorMessage = `Error updating CV metadata for ${cvId}: ${error.message}`;
-        errorStack = error.stack;
-      } else if (typeof error === 'string') {
-        errorMessage = `Error updating CV metadata for ${cvId}: ${error}`;
-      } else if (
-        error &&
-        typeof (error as Record<string, unknown>).message === 'string'
-      ) {
-        errorMessage = `Error updating CV metadata for ${cvId}: ${(error as Record<string, unknown>).message as string}`;
-        errorStack = (error as Record<string, unknown>).stack as
-          | string
-          | undefined;
-      }
-      this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException(errorMessage);
+      this.logger.error(
+        `Error updating CV metadata for ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `Could not update CV metadata for CV ID ${cvId}.`,
+        ),
+      );
     }
   }
 
-  async deleteCv(auth0_user_id: string, cvId: string): Promise<void> {
+  async deleteCv(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<Result<void, HttpException>> {
     this.logger.log(`Deleting CV with ID: ${cvId} for user ${auth0_user_id}`);
     try {
       const cvMetadata = await this.prisma.cvMetadata.findUnique({
@@ -580,12 +629,11 @@ export class CvService {
       });
 
       if (!cvMetadata) {
-        throw new NotFoundException(
-          `CV with ID ${cvId} not found for this user.`,
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
         );
       }
 
-      // Delete from storage if a key exists
       if (cvMetadata.pdf_storage_location_key) {
         try {
           await this.storageService.delete(cvMetadata.pdf_storage_location_key);
@@ -610,39 +658,28 @@ export class CvService {
               .stack as string | undefined;
           }
           this.logger.error(storageErrorMessage, storageErrorStack);
-          // Log the storage error but proceed to delete metadata to avoid orphaned records
+          // Log the storage error but proceed to delete metadata.
+          // The overall operation is still considered successful if DB delete succeeds.
         }
       }
 
-      // Delete metadata from database
       await this.prisma.cvMetadata.delete({
         where: { id: cvId, auth0_user_id },
       });
 
       this.logger.log(`Successfully deleted CV metadata for ID: ${cvId}`);
+      return success(undefined); // void success
     } catch (error) {
-      let errorMessage = 'Could not delete CV.';
-      let errorStack: string | undefined;
-
-      if (error instanceof NotFoundException) {
-        throw error;
+      if (error instanceof HttpException) {
+        return failure(error);
       }
-      if (error instanceof Error) {
-        errorMessage = `Error deleting CV ${cvId}: ${error.message}`;
-        errorStack = error.stack;
-      } else if (typeof error === 'string') {
-        errorMessage = `Error deleting CV ${cvId}: ${error}`;
-      } else if (
-        error &&
-        typeof (error as Record<string, unknown>).message === 'string'
-      ) {
-        errorMessage = `Error deleting CV ${cvId}: ${(error as Record<string, unknown>).message as string}`;
-        errorStack = (error as Record<string, unknown>).stack as
-          | string
-          | undefined;
-      }
-      this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException(errorMessage);
+      this.logger.error(
+        `Error deleting CV ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(`Could not delete CV ID ${cvId}.`),
+      );
     }
   }
 }

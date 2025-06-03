@@ -1,11 +1,16 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../cv/cv.service'; // Adjust path as needed
+import { Logger } from '@nestjs/common';
+import { getErrorMessage } from '../../common/utils/error.utils';
+import { CvPreviewContentSchema } from '../schemas/cv-preview-content.schema'; // For default empty structure
 
 // The actual CvPreviewContentSchema from '../schemas/cv-preview-content.schema'
 // is used by the agent service for validation, so this placeholder is not needed here.
 
 export class GetCurrentCvDraftTool extends DynamicStructuredTool {
+  private readonly logger = new Logger(GetCurrentCvDraftTool.name);
+
   constructor(
     private cvService: CvService,
     private auth0UserId: string,
@@ -21,34 +26,51 @@ export class GetCurrentCvDraftTool extends DynamicStructuredTool {
       }),
       func: async ({ cvId }: { cvId: string }) => {
         try {
-          const cvPreviewContent = await this.cvService.getCvPreviewContent(
+          const result = await this.cvService.getCvPreviewContent(
             this.auth0UserId,
             cvId,
           );
+
+          if (!result.success) {
+            // If the error is NotFoundException, it's a valid case where the CV might be new
+            // or content doesn't exist yet. Return a default empty structure.
+            if (result.error.name === 'NotFoundException') {
+              this.logger.warn(
+                `CV content not found for cvId ${cvId} in GetCurrentCvDraftTool (user: ${this.auth0UserId}). Returning default empty structure. Error: ${result.error.message}`,
+              );
+              // Return a default empty structure based on CvPreviewContentSchema
+              const defaultEmptyCv = CvPreviewContentSchema.parse({});
+              return JSON.stringify(defaultEmptyCv);
+            }
+            // For other errors, log and return an error message
+            const serviceErrorMessage = getErrorMessage(
+              result.error,
+              `Service error while getting CV draft for cvId ${cvId}, user ${this.auth0UserId}`,
+            );
+            this.logger.error(serviceErrorMessage, result.error.stack);
+            return `Error: Could not retrieve CV draft. Details: ${getErrorMessage(result.error)}`;
+          }
+
+          const cvPreviewContent = result.data;
+          // The service now returns a default empty object if content is null/undefined,
+          // so this explicit check might be redundant if the service guarantees a non-null/undefined object.
+          // However, keeping it for safety or if the service behavior changes.
           if (cvPreviewContent === null || cvPreviewContent === undefined) {
-            // Return a default empty structure if no content is found
-            // This should align with the full cvPreviewContent schema with empty/default values
-            // For now, returning a simple object. Replace with the actual empty schema.
-            return JSON.stringify({
-              personal_details: {},
-              summary: '',
-              experience: [],
-              education: [],
-              projects: [],
-              skills: { categorized: [] },
-              certifications: [],
-              awards: [],
-              publications: [],
-              volunteer_experience: [],
-              languages: [],
-              references: {},
-              custom_sections: [],
-            });
+            this.logger.warn(
+              `CV content was null/undefined for cvId ${cvId} (user: ${this.auth0UserId}) even after successful service call. Returning default empty structure.`,
+            );
+            const defaultEmptyCv = CvPreviewContentSchema.parse({});
+            return JSON.stringify(defaultEmptyCv);
           }
           return JSON.stringify(cvPreviewContent);
         } catch (error) {
-          console.error('Error in get_current_cv_draft_tool:', error);
-          return 'Error: Could not retrieve CV draft.';
+          const contextMessage = `Error in GetCurrentCvDraftTool for cvId ${cvId}, user ${this.auth0UserId}`;
+          const errorMessage = getErrorMessage(error, contextMessage);
+          this.logger.error(
+            errorMessage,
+            error instanceof Error ? error.stack : undefined,
+          );
+          return `Error: Could not retrieve CV draft. Details: ${getErrorMessage(error)}`;
         }
       },
     });

@@ -2,7 +2,9 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  HttpException,
 } from '@nestjs/common';
+import { Result, success, failure } from '../common/types/result.type';
 import { PrismaService } from '../database/prisma.service';
 import { ChatHistory, ChatRole, Prisma } from '@prisma/client';
 import { AddChatMessageDto } from './dto/add-chat-message.dto';
@@ -37,16 +39,10 @@ export class ChatService {
     // private readonly embeddingService: EmbeddingService, // For RAG
   ) {}
 
-  async addMessage(data: AddChatMessageDto): Promise<ChatHistory> {
+  async addMessage(
+    data: AddChatMessageDto,
+  ): Promise<Result<ChatHistory, HttpException>> {
     try {
-      // TODO: In RAG phase, call EmbeddingService if content is suitable
-      // let embedding;
-      // if (data.role === ChatRole.USER || (data.role === ChatRole.ASSISTANT && !data.metadata?.tool_calls)) {
-      //   if (data.content && data.content.trim().length > 0) {
-      //     // embedding = await this.embeddingService.generateEmbedding(data.content, 'RETRIEVAL_DOCUMENT');
-      //   }
-      // }
-
       const chatMessage = await this.prisma.chatHistory.create({
         data: {
           auth0_user_id: data.auth0_user_id,
@@ -55,24 +51,18 @@ export class ChatService {
           content: data.content,
           agent_type: data.agent_type,
           metadata: (data.metadata as Prisma.InputJsonValue) || undefined,
-          // content_embedding: embedding, // Add in RAG phase
         },
       });
-      return chatMessage;
+      return success(chatMessage);
     } catch (e: unknown) {
-      let errorMessage = 'An unknown error occurred';
-      let errorStack;
-      if (e instanceof Error) {
-        errorMessage = e.message;
-        errorStack = e.stack;
-      } else if (typeof e === 'string') {
-        errorMessage = e;
-      }
+      const error = e as Error;
       this.logger.error(
-        `Failed to add chat message for session ${data.session_id}: ${errorMessage}`,
-        errorStack,
+        `Failed to add chat message for session ${data.session_id}: ${error.message}`,
+        error.stack,
       );
-      throw new InternalServerErrorException('Could not save chat message.');
+      return failure(
+        new InternalServerErrorException('Could not save chat message.'),
+      );
     }
   }
 
@@ -80,9 +70,9 @@ export class ChatService {
     sessionId: string,
     limit?: number,
     beforeTimestamp?: Date,
-  ): Promise<ChatHistory[]> {
+  ): Promise<Result<ChatHistory[], HttpException>> {
     try {
-      return await this.prisma.chatHistory.findMany({
+      const messages = await this.prisma.chatHistory.findMany({
         where: {
           session_id: sessionId,
           timestamp: beforeTimestamp ? { lt: beforeTimestamp } : undefined,
@@ -92,21 +82,15 @@ export class ChatService {
         },
         take: limit,
       });
+      return success(messages);
     } catch (e: unknown) {
-      let errorMessage = 'An unknown error occurred';
-      let errorStack;
-      if (e instanceof Error) {
-        errorMessage = e.message;
-        errorStack = e.stack;
-      } else if (typeof e === 'string') {
-        errorMessage = e;
-      }
+      const error = e as Error;
       this.logger.error(
-        `Failed to get messages for session ${sessionId}: ${errorMessage}`,
-        errorStack,
+        `Failed to get messages for session ${sessionId}: ${error.message}`,
+        error.stack,
       );
-      throw new InternalServerErrorException(
-        'Could not retrieve chat messages.',
+      return failure(
+        new InternalServerErrorException('Could not retrieve chat messages.'),
       );
     }
   }
@@ -114,8 +98,12 @@ export class ChatService {
   async getFormattedHistoryForAgent(
     sessionId: string,
     limit = 20, // Default limit for agent history
-  ): Promise<BaseMessage[]> {
-    const messages = await this.getMessages(sessionId, limit);
+  ): Promise<Result<BaseMessage[], HttpException>> {
+    const messagesResult = await this.getMessages(sessionId, limit);
+    if (!messagesResult.success) {
+      return messagesResult; // Propagate failure
+    }
+    const messages = messagesResult.data;
     // Messages are fetched in desc order, reverse to get chronological for agent
     const reversedMessages = messages.reverse();
 
@@ -249,7 +237,7 @@ export class ChatService {
         }
       }
     }
-    return formattedMessages;
+    return success(formattedMessages);
   }
 
   // getOrCreateSessionId - as per AGENT_IMPLEMENTATION_DETAIL_PLAN.md, this logic

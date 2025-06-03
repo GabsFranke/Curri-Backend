@@ -14,6 +14,7 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ProfileCertificationService } from './profile-certification.service';
@@ -58,7 +59,9 @@ export class ProfileCertificationController {
   ): Promise<CertificationItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `POST /users/me/profile/certifications called by user ${auth0UserId}`,
@@ -81,7 +84,9 @@ export class ProfileCertificationController {
   ): Promise<CertificationItemDto[]> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/certifications called by user ${auth0UserId}`,
@@ -107,7 +112,9 @@ export class ProfileCertificationController {
   ): Promise<CertificationItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/certifications/${itemId} called by user ${auth0UserId}`,
@@ -148,7 +155,9 @@ export class ProfileCertificationController {
   ): Promise<CertificationItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `PUT /users/me/profile/certifications/${itemId} called by user ${auth0UserId}`,
@@ -178,7 +187,9 @@ export class ProfileCertificationController {
   ): Promise<void> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `DELETE /users/me/profile/certifications/${itemId} called by user ${auth0UserId}`,

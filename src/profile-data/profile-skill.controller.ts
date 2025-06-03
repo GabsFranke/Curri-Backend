@@ -14,6 +14,7 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ProfileSkillService } from './profile-skill.service';
@@ -50,7 +51,9 @@ export class ProfileSkillController {
   ): Promise<SkillItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `POST /users/me/profile/skills called by user ${auth0UserId}`,
@@ -68,7 +71,9 @@ export class ProfileSkillController {
   async getSkillItems(@Req() req: Request): Promise<SkillItemDto[]> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/skills called by user ${auth0UserId}`,
@@ -91,7 +96,9 @@ export class ProfileSkillController {
   ): Promise<SkillItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/skills/${itemId} called by user ${auth0UserId}`,
@@ -129,7 +136,9 @@ export class ProfileSkillController {
   ): Promise<SkillItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `PUT /users/me/profile/skills/${itemId} called by user ${auth0UserId}`,
@@ -159,7 +168,9 @@ export class ProfileSkillController {
   ): Promise<void> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `DELETE /users/me/profile/skills/${itemId} called by user ${auth0UserId}`,

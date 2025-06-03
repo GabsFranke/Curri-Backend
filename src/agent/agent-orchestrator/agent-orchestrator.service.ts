@@ -1,9 +1,6 @@
-import {
-  Injectable,
-  Logger,
-  // InternalServerErrorException, // Removed as it's unused
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InvokeAgentDto } from './dto/invoke-agent.dto';
+import { getErrorMessage } from '../../common/utils/error.utils'; // Added import
 import {
   AgentResponseDto,
   AgentMessageOutput,
@@ -87,11 +84,16 @@ export class AgentOrchestratorService {
     );
 
     try {
-      const chatHistory: BaseMessage[] =
-        await this.chatService.getFormattedHistoryForAgent(
-          invokeDto.sessionId,
-          20, // Limit history for orchestrator
-        );
+      const historyResult = await this.chatService.getFormattedHistoryForAgent(
+        invokeDto.sessionId,
+        20, // Limit history for orchestrator
+      );
+
+      if (!historyResult.success) {
+        // Propagate the error; the calling context (if any) or global filter will handle it
+        throw historyResult.error;
+      }
+      const chatHistory: BaseMessage[] = historyResult.data;
 
       const llm = this.llmProxyService.getChatModel(
         invokeDto.selectedModelGroup, // Orchestrator uses the selected group
@@ -281,27 +283,12 @@ export class AgentOrchestratorService {
         suggestionData: finalSuggestionData,
       };
     } catch (error) {
-      let errorMessage = 'Unknown error';
-      let errorStack = 'No stack trace available';
-
-      if (error instanceof Error) {
-        errorMessage = error.message;
-        errorStack = error.stack ?? errorStack; // Use nullish coalescing
-      } else if (typeof error === 'string') {
-        errorMessage = error;
-      } else if (
-        error &&
-        typeof (error as Record<string, unknown>).message === 'string'
-      ) {
-        // Type assertion for property access
-        errorMessage = (error as Record<string, unknown>).message as string;
-        if (typeof (error as Record<string, unknown>).stack === 'string') {
-          errorStack = (error as Record<string, unknown>).stack as string;
-        }
-      }
+      const contextMessage = `Error in AgentOrchestratorService.invoke for user ${authUserId}, session ${invokeDto.sessionId}`;
+      const errorMessage = getErrorMessage(error, contextMessage);
+      const errorStack = error instanceof Error ? error.stack : undefined;
 
       this.logger.error(
-        `Error in AgentOrchestratorService.invoke: ${errorMessage}`,
+        errorMessage, // Log the formatted message from getErrorMessage
         errorStack,
       );
       return {
@@ -309,7 +296,9 @@ export class AgentOrchestratorService {
         agentMessages: [
           {
             type: 'text',
-            content: 'An internal error occurred with the Agent Orchestrator.',
+            // User-facing message should be generic
+            content:
+              'An internal error occurred with the Agent Orchestrator. Please try again later.',
           } as AgentMessageOutput,
         ],
         status: 'ERROR',

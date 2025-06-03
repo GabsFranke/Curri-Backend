@@ -4,6 +4,7 @@ import { CvWriterAgentService } from '../../cv-writer-agent/cv-writer-agent.serv
 import { InvokeCvWriterAgentDto } from '../../cv-writer-agent/dto/invoke-cv-writer-agent.dto';
 import { AgentResponseDto } from '../../../profile-data/dto/agent-response.dto';
 import { Logger } from '@nestjs/common';
+import { getErrorMessage } from '../../../common/utils/error.utils'; // Added import
 
 const InvokeCvWriterAgentToolInputSchema = z.object({
   user_request_for_cv_writer: z
@@ -78,41 +79,29 @@ export class InvokeCvWriterAgentTool extends DynamicStructuredTool {
 
           return JSON.stringify(agentResponse);
         } catch (error) {
-          let errorMessage = 'Unknown error in InvokeCvWriterAgentTool';
-          let errorStack = 'No stack trace available';
-
-          if (error instanceof Error) {
-            errorMessage = error.message;
-            errorStack = error.stack ?? errorStack;
-          } else if (typeof error === 'string') {
-            errorMessage = error;
-          } else if (
-            error &&
-            typeof (error as Record<string, unknown>).message === 'string'
-          ) {
-            errorMessage = (error as Record<string, unknown>).message as string;
-            if (typeof (error as Record<string, unknown>).stack === 'string') {
-              errorStack = (error as Record<string, unknown>).stack as string;
-            }
-          }
+          const contextMessage = `Error in InvokeCvWriterAgentTool for user ${this.auth0UserId}, session ${this.sessionId}, args: ${JSON.stringify(args)}`;
+          const errorMessage = getErrorMessage(error, contextMessage);
+          const errorStack = error instanceof Error ? error.stack : undefined;
 
           this.logger.error(
-            `Error in InvokeCvWriterAgentTool for user ${this.auth0UserId}, session ${this.sessionId}: ${errorMessage}`,
+            errorMessage, // Log the formatted message
             errorStack,
           );
-          // Return a user-friendly error message string to the orchestrator's LLM
-          return JSON.stringify({
-            // sessionId: this.sessionId, // sessionId is part of AgentResponseDto
+
+          // Return a user-friendly error message string to the orchestrator's LLM,
+          // structured like an AgentResponseDto
+          const errorResponse: Partial<AgentResponseDto> = {
+            // sessionId: this.sessionId, // This will be part of the DTO if the service call fails later
             agentMessages: [
               {
                 type: 'text',
-                content:
-                  'Error: The CV writing assistant could not be reached or encountered a problem. Please try again.',
+                content: `Error: The CV writing assistant could not be reached or encountered a problem. Details: ${getErrorMessage(error)}`,
               },
             ],
             status: 'ERROR_DELEGATION', // Custom status to indicate delegation failure
-            // suggestionData: null, // Ensure all fields of AgentResponseDto are present if possible
-          } as Partial<AgentResponseDto>); // Using Partial as sessionId might not be available if error is early
+            suggestionData: null,
+          };
+          return JSON.stringify(errorResponse);
         }
       },
     });

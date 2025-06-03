@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatOpenAI } from '@langchain/openai';
@@ -43,7 +47,9 @@ export class LlmProxyService {
     const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
     if (!llmFullConfig) {
       this.logger.error('LLM configuration is not loaded.');
-      throw new Error('LLM configuration is not loaded.');
+      throw new InternalServerErrorException(
+        'LLM configuration is not loaded.',
+      );
     }
 
     const providerName = targetProviderName || llmFullConfig.defaultProvider;
@@ -56,7 +62,7 @@ export class LlmProxyService {
       this.logger.error(
         `API key for provider ${providerName} is not configured.`,
       );
-      throw new Error(
+      throw new InternalServerErrorException(
         `API key for provider ${providerName} is not configured.`,
       );
     }
@@ -66,7 +72,7 @@ export class LlmProxyService {
       this.logger.error(
         `Model name for group ${modelGroup} and provider ${providerName} is not configured.`,
       );
-      throw new Error(
+      throw new InternalServerErrorException(
         `Model name for group ${modelGroup} and provider ${providerName} is not configured.`,
       );
     }
@@ -101,7 +107,9 @@ export class LlmProxyService {
       //     });
       default:
         this.logger.error(`Unsupported LLM provider: ${providerName}`);
-        throw new Error(`Unsupported LLM provider: ${providerName}`);
+        throw new InternalServerErrorException(
+          `Unsupported LLM provider: ${providerName}`,
+        );
     }
   }
 

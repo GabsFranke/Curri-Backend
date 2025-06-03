@@ -14,6 +14,7 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ProfilePublicationService } from './profile-publication.service';
@@ -56,7 +57,9 @@ export class ProfilePublicationController {
   ): Promise<PublicationItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `POST /users/me/profile/publications called by user ${auth0UserId}`,
@@ -79,7 +82,9 @@ export class ProfilePublicationController {
   ): Promise<PublicationItemDto[]> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/publications called by user ${auth0UserId}`,
@@ -102,7 +107,9 @@ export class ProfilePublicationController {
   ): Promise<PublicationItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/publications/${itemId} called by user ${auth0UserId}`,
@@ -143,7 +150,9 @@ export class ProfilePublicationController {
   ): Promise<PublicationItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `PUT /users/me/profile/publications/${itemId} called by user ${auth0UserId}`,
@@ -173,7 +182,9 @@ export class ProfilePublicationController {
   ): Promise<void> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `DELETE /users/me/profile/publications/${itemId} called by user ${auth0UserId}`,

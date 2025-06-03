@@ -14,6 +14,7 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ProfileVolunteerExperienceService } from './profile-volunteer-experience.service';
@@ -60,7 +61,9 @@ export class ProfileVolunteerExperienceController {
   ): Promise<VolunteerExperienceItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `POST /users/me/profile/volunteer-experience called by user ${auth0UserId}`,
@@ -85,7 +88,9 @@ export class ProfileVolunteerExperienceController {
   ): Promise<VolunteerExperienceItemDto[]> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/volunteer-experience called by user ${auth0UserId}`,
@@ -118,7 +123,9 @@ export class ProfileVolunteerExperienceController {
   ): Promise<VolunteerExperienceItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `GET /users/me/profile/volunteer-experience/${itemId} called by user ${auth0UserId}`,
@@ -162,7 +169,9 @@ export class ProfileVolunteerExperienceController {
   ): Promise<VolunteerExperienceItemDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `PUT /users/me/profile/volunteer-experience/${itemId} called by user ${auth0UserId}`,
@@ -195,7 +204,9 @@ export class ProfileVolunteerExperienceController {
   ): Promise<void> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
-      throw new Error('User not authenticated or auth0_user_id not found.');
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
     }
     this.logger.log(
       `DELETE /users/me/profile/volunteer-experience/${itemId} called by user ${auth0UserId}`,

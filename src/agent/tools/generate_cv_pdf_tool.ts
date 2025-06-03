@@ -2,6 +2,7 @@ import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../cv/cv.service'; // Adjust path as necessary
 import { Logger } from '@nestjs/common';
+import { getErrorMessage } from '../../common/utils/error.utils'; // Added import
 
 export class GenerateCvPdfTool extends DynamicStructuredTool {
   private readonly logger = new Logger(GenerateCvPdfTool.name);
@@ -30,18 +31,35 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
             this.auth0UserId,
             cvId,
           );
-          return `Successfully generated PDF. Download here: ${result.downloadUrl}`;
-        } catch (error) {
-          let errorMessage = 'Failed to generate PDF.';
-          if (error instanceof Error) {
-            errorMessage = `Failed to generate PDF for cvId ${cvId}: ${error.message}`;
-          } else if (typeof error === 'string') {
-            errorMessage = `Failed to generate PDF for cvId ${cvId}: ${error}`;
+
+          if (!result.success) {
+            // result.error is an HttpException, re-throw it to be handled by higher-level error handlers
+            // or to be caught by this tool's own catch block if it's not an HttpException (though it should be)
+            this.logger.warn(
+              `Service error in generate_cv_pdf_tool for cvId ${cvId}, user ${this.auth0UserId}: ${result.error.message}`,
+              result.error.stack,
+            );
+            // For a Langchain tool, we typically return an error message string.
+            // If the error is an HttpException, its message is usually user-friendly.
+            // If not, getErrorMessage will provide a fallback.
+            const serviceErrorMessage = getErrorMessage(
+              result.error,
+              `Service error while generating PDF for CV ID ${cvId}`,
+            );
+            return `Error: ${serviceErrorMessage}`;
           }
+
+          return `Successfully generated PDF. Download here: ${result.data.downloadUrl}`;
+        } catch (error) {
+          // Catch unexpected errors during the tool's own execution or re-thrown HttpExceptions if not handled by an agent's framework
+          const contextMessage = `Unexpected error in PDF generation tool for cvId ${cvId}`;
+          const errorMessage = getErrorMessage(error, contextMessage);
+
           this.logger.error(
-            `Error in generate_cv_pdf_tool for user ${this.auth0UserId}, cvId ${cvId}: ${errorMessage}`,
-            error instanceof Error ? error.stack : error,
+            errorMessage, // Log the formatted message
+            error instanceof Error ? error.stack : undefined, // Log stack if available
           );
+          // Return a user-friendly error message for the agent
           return `Error: ${errorMessage}`;
         }
       },

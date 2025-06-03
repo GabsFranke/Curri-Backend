@@ -2,6 +2,7 @@ import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'; // Added for Swagger
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { ResultInterceptor } from './common/interceptors/result.interceptor';
 import * as winston from 'winston';
 import { transports, format, Logform } from 'winston'; // Import Logform
 
@@ -111,6 +112,7 @@ async function bootstrap() {
 
   const httpAdapterHost = app.get(HttpAdapterHost);
   app.useGlobalFilters(new AllExceptionsFilter(httpAdapterHost));
+  app.useGlobalInterceptors(new ResultInterceptor());
 
   const port = process.env.PORT || 3001; // Default to 3001 if not set
   const globalPrefix = process.env.GLOBAL_PREFIX || 'api/v1'; // Default global prefix
