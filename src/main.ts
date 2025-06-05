@@ -128,7 +128,10 @@ async function bootstrap() {
     .addBearerAuth() // If you use Bearer token authentication
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup(`${globalPrefix}/docs`, app, document); // Setup at /api/docs or similar
+  SwaggerModule.setup(`${globalPrefix}/docs`, app, document, {
+    jsonDocumentUrl: `${globalPrefix}/docs/json`,
+    yamlDocumentUrl: `${globalPrefix}/docs/yaml`,
+  });
 
   await app.listen(port);
   baseLogger.info(
