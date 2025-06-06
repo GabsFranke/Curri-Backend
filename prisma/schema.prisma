@@ -146,7 +146,7 @@ model ProfileAboutMe {
   app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id]) // Prisma requires this for the relation, but it's implicit via the PK/FK
   description   String?  @db.Text
   metadata      Json?    // AI-generated structured data from description
-  highlights     Json?    // JSONB array of objects: { "id": "uuid", "text": "narrative highlight...", "metadata": { ... } }
+  highlights    String[] // Array of string bullet points
   created_at    DateTime @default(now()) @map("created_at")
   updated_at    DateTime @updatedAt @map("updated_at")
 
@@ -165,7 +165,7 @@ model ProfileExperience {
   end_date       DateTime? @map("end_date")   // Nullable if current job
   description    String?  @db.Text // Narrative of responsibilities and achievements
   metadata       Json?    // AI-generated from description
-  highlights     Json?    // JSONB array of objects: { "id": "uuid", "text": "narrative highlight...", "metadata": { ... } }
+  highlights     String[] // Array of string bullet points
   display_order  Int      @map("display_order") // For display sequence
   created_at     DateTime @default(now()) @map("created_at")
   updated_at     DateTime @updatedAt @map("updated_at")
@@ -186,7 +186,7 @@ model ProfileEducation {
   end_date          DateTime? @map("end_date")
   description       String?  @db.Text // Optional, for details like thesis, activities
   metadata          Json?    // Optional, AI-generated from description
-  highlights        Json?    // JSONB array of objects: { "id": "uuid", "text": "narrative highlight...", "metadata": { ... } }
+  highlights        String[] // Array of string bullet points
   display_order     Int      @map("display_order")
   created_at        DateTime @default(now()) @map("created_at")
   updated_at        DateTime @updatedAt @map("updated_at")
@@ -205,7 +205,7 @@ model ProfileProject {
   project_url    String?  @map("project_url") @db.Text
   description    String?  @db.Text // Narrative of the project, role, outcomes
   metadata       Json?    // AI-generated from description
-  highlights     Json?    // JSONB array of objects, similar to experience
+  highlights     String[] // Array of string bullet points, similar to experience
   display_order  Int      @map("display_order")
   created_at     DateTime @default(now()) @map("created_at")
   updated_at     DateTime @updatedAt @map("updated_at")
@@ -220,7 +220,7 @@ model ProfileSkillsSummary {
   app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id]) // Implicit relation
   description   String?  @db.Text // Narrative summary of skills
   metadata      Json?    // AI-generated from description
-  highlights    Json?    // JSONB array of objects: { "id": "uuid", "text": "narrative highlight...", "metadata": { ... } }
+  highlights    String[] // Array of string bullet points
   created_at    DateTime @default(now()) @map("created_at")
   updated_at    DateTime @updatedAt @map("updated_at")
 
@@ -272,7 +272,7 @@ model ProfileAward {
   date          DateTime?
   description   String?  @db.Text
   metadata      Json?    // AI-generated from description
-  highlights    Json?    // JSONB array of objects: { "id": "uuid", "text": "narrative highlight...", "metadata": { ... } }
+  highlights    String[] // Array of string bullet points
   display_order Int      @map("display_order")
   created_at    DateTime @default(now()) @map("created_at")
   updated_at    DateTime @updatedAt @map("updated_at")
@@ -292,7 +292,7 @@ model ProfilePublication {
   url              String?  @db.Text
   description      String?  @db.Text
   metadata      Json?    // AI-generated from description
-  highlights    Json?    // JSONB array of objects: { "id": "uuid", "text": "narrative highlight...", "metadata": { ... } }
+  highlights    String[] // Array of string bullet points
   display_order    Int      @map("display_order")
   created_at       DateTime @default(now()) @map("created_at")
   updated_at       DateTime @updatedAt @map("updated_at")
@@ -313,7 +313,7 @@ model ProfileVolunteerExperience {
   end_date      DateTime? @map("end_date")
   description   String?  @db.Text
   metadata      Json?    // AI-generated from description
-  highlights    Json?    // JSONB array of objects: { "id": "uuid", "text": "narrative highlight...", "metadata": { ... } }
+  highlights    String[] // Array of string bullet points
   display_order Int      @map("display_order")
   created_at    DateTime @default(now()) @map("created_at")
   updated_at    DateTime @updatedAt @map("updated_at")

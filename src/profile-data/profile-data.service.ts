@@ -20,7 +20,7 @@ import {
   AwardItemDto,
   PublicationItemDto,
   VolunteerExperienceItemDto,
-  HighlightItemDto,
+  // HighlightItemDto, // Removed
 } from './dto';
 import { Prisma } from '@prisma/client';
 
@@ -101,8 +101,7 @@ export class ProfileDataService {
             description: user.profile_about_me.description ?? undefined, // Handle null from DB
             metadata: user.profile_about_me.metadata ?? undefined,
             highlights: user.profile_about_me.highlights
-              ? (user.profile_about_me
-                  .highlights as unknown as HighlightItemDto[])
+              ? [...user.profile_about_me.highlights] // Now string[]
               : undefined,
           }
         : undefined,
@@ -132,8 +131,7 @@ export class ProfileDataService {
                 unknown
               >) ?? undefined,
             highlights: user.profile_skills_summary.highlights
-              ? (user.profile_skills_summary
-                  .highlights as unknown as HighlightItemDto[])
+              ? [...user.profile_skills_summary.highlights] // Now string[]
               : undefined,
           }
         : undefined,
@@ -280,22 +278,20 @@ export class ProfileDataService {
         update: {
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights:
-            aboutMeData.highlights as unknown as Prisma.InputJsonValue,
+          highlights: aboutMeData.highlights, // Direct assignment string[] | undefined
         },
         create: {
           auth0_user_id: auth0UserId,
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights:
-            aboutMeData.highlights as unknown as Prisma.InputJsonValue,
+          highlights: aboutMeData.highlights, // Direct assignment string[] | undefined
         },
       });
       return {
         description: updatedAboutMe.description ?? undefined,
         metadata: updatedAboutMe.metadata ?? undefined,
         highlights: updatedAboutMe.highlights
-          ? (updatedAboutMe.highlights as unknown as HighlightItemDto[])
+          ? [...updatedAboutMe.highlights] // Now string[]
           : undefined,
       }; // Return mapped DTO
     } else if (sectionName === 'skillsSummary') {
@@ -307,23 +303,21 @@ export class ProfileDataService {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights:
-              skillsSummaryData.highlights as unknown as Prisma.InputJsonValue,
+            highlights: skillsSummaryData.highlights, // Direct assignment
           },
           create: {
             auth0_user_id: auth0UserId,
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights:
-              skillsSummaryData.highlights as unknown as Prisma.InputJsonValue,
+            highlights: skillsSummaryData.highlights, // Direct assignment
           },
         });
       return {
         description: updatedSkillsSummary.description ?? undefined,
         metadata: updatedSkillsSummary.metadata ?? undefined,
         highlights: updatedSkillsSummary.highlights
-          ? (updatedSkillsSummary.highlights as unknown as HighlightItemDto[])
+          ? [...updatedSkillsSummary.highlights] // Now string[]
           : undefined,
       };
     }
@@ -371,7 +365,7 @@ export class ProfileDataService {
             description: aboutMe.description ?? undefined,
             metadata: aboutMe.metadata ?? undefined,
             highlights: aboutMe.highlights
-              ? (aboutMe.highlights as unknown as HighlightItemDto[])
+              ? [...aboutMe.highlights] // Now string[]
               : undefined,
           };
         }
@@ -411,7 +405,7 @@ export class ProfileDataService {
             metadata:
               (skillsSummary.metadata as Record<string, unknown>) ?? undefined,
             highlights: skillsSummary.highlights
-              ? (skillsSummary.highlights as unknown as HighlightItemDto[])
+              ? [...skillsSummary.highlights] // Now string[]
               : undefined,
           };
         }
@@ -622,15 +616,14 @@ export class ProfileDataService {
           auth0_user_id: auth0UserId,
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights:
-            aboutMeData.highlights as unknown as Prisma.InputJsonValue,
+          highlights: aboutMeData.highlights, // Direct assignment
         },
       });
       return {
         description: createdAboutMe.description ?? undefined,
         metadata: createdAboutMe.metadata ?? undefined,
         highlights: createdAboutMe.highlights
-          ? (createdAboutMe.highlights as unknown as HighlightItemDto[])
+          ? [...createdAboutMe.highlights] // Now string[]
           : undefined,
       };
     } else if (sectionName === 'skillsSummary') {
@@ -651,15 +644,14 @@ export class ProfileDataService {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights:
-              skillsSummaryData.highlights as unknown as Prisma.InputJsonValue,
+            highlights: skillsSummaryData.highlights, // Direct assignment
           },
         });
       return {
         description: createdSkillsSummary.description ?? undefined,
         metadata: createdSkillsSummary.metadata ?? undefined,
         highlights: createdSkillsSummary.highlights
-          ? (createdSkillsSummary.highlights as unknown as HighlightItemDto[])
+          ? [...createdSkillsSummary.highlights] // Now string[]
           : undefined,
       };
     } else {
@@ -718,22 +710,20 @@ export class ProfileDataService {
         update: {
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights:
-            aboutMeData.highlights as unknown as Prisma.InputJsonValue,
+          highlights: aboutMeData.highlights, // Direct assignment
         },
         create: {
           auth0_user_id: auth0UserId,
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights:
-            aboutMeData.highlights as unknown as Prisma.InputJsonValue,
+          highlights: aboutMeData.highlights, // Direct assignment
         },
       });
       return {
         description: updatedAboutMe.description ?? undefined,
         metadata: updatedAboutMe.metadata ?? undefined,
         highlights: updatedAboutMe.highlights
-          ? (updatedAboutMe.highlights as unknown as HighlightItemDto[])
+          ? [...updatedAboutMe.highlights] // Now string[]
           : undefined,
       };
     } else if (sectionName === 'skillsSummary') {
@@ -745,23 +735,21 @@ export class ProfileDataService {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights:
-              skillsSummaryData.highlights as unknown as Prisma.InputJsonValue,
+            highlights: skillsSummaryData.highlights, // Direct assignment
           },
           create: {
             auth0_user_id: auth0UserId,
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights:
-              skillsSummaryData.highlights as unknown as Prisma.InputJsonValue,
+            highlights: skillsSummaryData.highlights, // Direct assignment
           },
         });
       return {
         description: updatedSkillsSummary.description ?? undefined,
         metadata: updatedSkillsSummary.metadata ?? undefined,
         highlights: updatedSkillsSummary.highlights
-          ? (updatedSkillsSummary.highlights as unknown as HighlightItemDto[])
+          ? [...updatedSkillsSummary.highlights] // Now string[]
           : undefined,
       };
     } else {

@@ -7,10 +7,8 @@ import {
   MinLength,
   IsObject,
   IsArray,
-  ValidateNested,
+  IsNumber,
 } from 'class-validator';
-import { Type } from 'class-transformer';
-import { HighlightItemDto } from './highlight-item.dto';
 
 export class UpdateEducationItemDto {
   @ApiPropertyOptional({
@@ -88,7 +86,7 @@ export class UpdateEducationItemDto {
     type: Number,
   })
   @IsOptional()
-  // @IsNumber() // Assuming IsNumber is available, if not, swagger type is primary
+  @IsNumber()
   display_order?: number;
 
   @ApiPropertyOptional({
@@ -103,11 +101,11 @@ export class UpdateEducationItemDto {
 
   @ApiPropertyOptional({
     description: 'Optional highlights for the education item.',
-    type: () => [HighlightItemDto],
+    type: [String],
+    example: ['Graduated with honors.', 'President of the Debate Club.'],
   })
   @IsOptional()
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HighlightItemDto)
-  highlights?: HighlightItemDto[];
+  @IsString({ each: true })
+  highlights?: string[];
 }

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { HighlightItemDto } from './highlight-item.dto';
+import { IsArray, IsOptional, IsString } from 'class-validator';
 
 export class AwardItemDto {
   @ApiProperty({
@@ -48,9 +48,13 @@ export class AwardItemDto {
 
   @ApiPropertyOptional({
     description: 'Optional highlights for the award item.',
-    type: [HighlightItemDto],
+    type: [String],
+    example: ['Top Performer Q1 2023.', 'Innovation Award 2022.'],
   })
-  highlights?: HighlightItemDto[];
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  highlights?: string[];
 
   @ApiProperty({
     description: 'Timestamp of when the award item was created.',

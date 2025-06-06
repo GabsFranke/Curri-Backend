@@ -1,13 +1,8 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
-import {
-  AwardItemDto,
-  CreateAwardItemDto,
-  UpdateAwardItemDto,
-  HighlightItemDto,
-} from './dto'; // Added HighlightItemDto for casting
-import { Prisma } from '@prisma/client'; // For Prisma.InputJsonValue if needed, though direct pass-through works for Json
+import { AwardItemDto, CreateAwardItemDto, UpdateAwardItemDto } from './dto';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class ProfileAwardService {
@@ -57,16 +52,7 @@ export class ProfileAwardService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights:
-          data.highlights &&
-          Array.isArray(data.highlights) &&
-          data.highlights.length > 0
-            ? (data.highlights.map((h) => ({
-                id: h.id,
-                text: h.text,
-                metadata: h.metadata ? { ...h.metadata } : undefined,
-              })) as unknown as Prisma.JsonArray)
-            : Prisma.JsonNull,
+        highlights: data.highlights, // Directly assign string[] | undefined
       },
     });
     return {
@@ -77,9 +63,7 @@ export class ProfileAwardService {
       description: newAward.description ?? undefined,
       display_order: newAward.display_order,
       metadata: newAward.metadata ?? undefined,
-      highlights: newAward.highlights
-        ? (newAward.highlights as unknown as HighlightItemDto[])
-        : undefined,
+      highlights: newAward.highlights ? [...newAward.highlights] : undefined,
       createdAt: newAward.created_at,
       updatedAt: newAward.updated_at,
     };
@@ -99,9 +83,7 @@ export class ProfileAwardService {
       description: award.description ?? undefined,
       display_order: award.display_order,
       metadata: award.metadata ?? undefined,
-      highlights: award.highlights
-        ? (award.highlights as unknown as HighlightItemDto[])
-        : undefined,
+      highlights: award.highlights ? [...award.highlights] : undefined,
       createdAt: award.created_at,
       updatedAt: award.updated_at,
     }));
@@ -140,9 +122,7 @@ export class ProfileAwardService {
       description: award.description ?? undefined,
       display_order: award.display_order,
       metadata: award.metadata ?? undefined,
-      highlights: award.highlights
-        ? (award.highlights as unknown as HighlightItemDto[])
-        : undefined,
+      highlights: award.highlights ? [...award.highlights] : undefined,
       createdAt: award.created_at,
       updatedAt: award.updated_at,
     };
@@ -188,18 +168,7 @@ export class ProfileAwardService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights:
-          data.highlights === undefined
-            ? undefined // Don't update if undefined
-            : data.highlights === null ||
-                (Array.isArray(data.highlights) && data.highlights.length === 0)
-              ? Prisma.JsonNull // Set to JSON null if DTO provides null or empty array
-              : (data.highlights.map((h) => ({
-                  // Otherwise, map the array
-                  id: h.id,
-                  text: h.text,
-                  metadata: h.metadata ? { ...h.metadata } : undefined,
-                })) as unknown as Prisma.JsonArray),
+        highlights: data.highlights, // Directly assign string[] | undefined. Prisma handles empty array as empty list.
       },
     });
     return {
@@ -211,7 +180,7 @@ export class ProfileAwardService {
       display_order: updatedAward.display_order,
       metadata: updatedAward.metadata ?? undefined,
       highlights: updatedAward.highlights
-        ? (updatedAward.highlights as unknown as HighlightItemDto[])
+        ? [...updatedAward.highlights]
         : undefined,
       createdAt: updatedAward.created_at,
       updatedAt: updatedAward.updated_at,

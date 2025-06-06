@@ -1,14 +1,11 @@
-import { ApiPropertyOptional, getSchemaPath } from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
   MaxLength,
   IsArray,
-  ValidateNested,
   IsObject,
 } from 'class-validator';
-import { Type } from 'class-transformer';
-import { HighlightItemDto } from './highlight-item.dto';
 
 export class UpdateSkillsSummaryDto {
   @ApiPropertyOptional({
@@ -38,11 +35,11 @@ export class UpdateSkillsSummaryDto {
     description:
       'Optional list of AI-generated highlights for the skills summary.',
     type: 'array',
-    items: { $ref: getSchemaPath(HighlightItemDto) },
+    items: { type: 'string' },
+    example: ['Proficient in project management.', 'Strong analytical skills.'],
   })
   @IsOptional()
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HighlightItemDto)
-  highlights?: HighlightItemDto[];
+  @IsString({ each: true })
+  highlights?: string[];
 }

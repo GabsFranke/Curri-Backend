@@ -5,7 +5,7 @@ import {
   CreateExperienceItemDto,
   UpdateExperienceItemDto,
   ExperienceItemDto,
-  HighlightItemDto,
+  // HighlightItemDto, // Removed
 } from './dto';
 
 import { Prisma } from '@prisma/client';
@@ -57,16 +57,7 @@ export class ProfileExperienceService {
           data.metadata === undefined || data.metadata === null
             ? Prisma.JsonNull
             : (data.metadata as Prisma.InputJsonValue),
-        highlights:
-          data.highlights &&
-          Array.isArray(data.highlights) &&
-          data.highlights.length > 0
-            ? (data.highlights.map((h) => ({
-                id: h.id,
-                text: h.text,
-                metadata: h.metadata ? { ...h.metadata } : undefined,
-              })) as unknown as Prisma.JsonArray)
-            : Prisma.JsonNull,
+        highlights: data.highlights, // Direct assignment
       },
     });
     return {
@@ -80,7 +71,7 @@ export class ProfileExperienceService {
       display_order: newExperience.display_order,
       metadata: newExperience.metadata ?? undefined,
       highlights: newExperience.highlights
-        ? (newExperience.highlights as unknown as HighlightItemDto[])
+        ? [...newExperience.highlights]
         : undefined,
       createdAt: newExperience.created_at,
       updatedAt: newExperience.updated_at,
@@ -103,9 +94,7 @@ export class ProfileExperienceService {
       description: exp.description ?? undefined,
       display_order: exp.display_order,
       metadata: exp.metadata ?? undefined,
-      highlights: exp.highlights
-        ? (exp.highlights as unknown as HighlightItemDto[])
-        : undefined,
+      highlights: exp.highlights ? [...exp.highlights] : undefined,
       createdAt: exp.created_at,
       updatedAt: exp.updated_at,
     }));
@@ -138,7 +127,7 @@ export class ProfileExperienceService {
       display_order: experience.display_order,
       metadata: experience.metadata ?? undefined,
       highlights: experience.highlights
-        ? (experience.highlights as unknown as HighlightItemDto[])
+        ? [...experience.highlights]
         : undefined,
       createdAt: experience.created_at,
       updatedAt: experience.updated_at,
@@ -186,18 +175,7 @@ export class ProfileExperienceService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights:
-          data.highlights === undefined
-            ? undefined // Don't update if undefined
-            : data.highlights === null ||
-                (Array.isArray(data.highlights) && data.highlights.length === 0)
-              ? Prisma.JsonNull // Set to JSON null if DTO provides null or empty array
-              : (data.highlights.map((h) => ({
-                  // Otherwise, map the array
-                  id: h.id,
-                  text: h.text,
-                  metadata: h.metadata ? { ...h.metadata } : undefined,
-                })) as unknown as Prisma.JsonArray),
+        highlights: data.highlights, // Direct assignment
       },
     });
     return {
@@ -211,7 +189,7 @@ export class ProfileExperienceService {
       display_order: updatedExperience.display_order,
       metadata: updatedExperience.metadata ?? undefined,
       highlights: updatedExperience.highlights
-        ? (updatedExperience.highlights as unknown as HighlightItemDto[])
+        ? [...updatedExperience.highlights]
         : undefined,
       createdAt: updatedExperience.created_at,
       updatedAt: updatedExperience.updated_at,

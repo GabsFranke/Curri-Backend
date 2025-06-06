@@ -7,10 +7,7 @@ import {
   IsDateString,
   IsNumber,
   IsArray,
-  ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
-import { HighlightItemDto } from './highlight-item.dto';
 
 export class UpdateAwardItemDto {
   @ApiPropertyOptional({
@@ -72,11 +69,11 @@ export class UpdateAwardItemDto {
 
   @ApiPropertyOptional({
     description: 'Optional highlights for the award item.',
-    type: [HighlightItemDto],
+    type: [String],
+    example: ['Employee of the Month.', 'Innovation Challenge Winner.'],
   })
   @IsOptional()
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HighlightItemDto)
-  highlights?: HighlightItemDto[];
+  @IsString({ each: true })
+  highlights?: string[];
 }

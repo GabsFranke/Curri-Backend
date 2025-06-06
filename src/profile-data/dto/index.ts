@@ -1,4 +1,3 @@
-export * from './highlight-item.dto';
 export * from './agent-response.dto';
 export * from './create-experience-item.dto';
 export * from './experience-item.dto';

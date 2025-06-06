@@ -5,7 +5,6 @@ import {
   CreateProjectItemDto,
   UpdateProjectItemDto,
   ProjectItemDto,
-  HighlightItemDto,
 } from './dto';
 import { Prisma } from '@prisma/client';
 
@@ -55,17 +54,7 @@ export class ProfileProjectService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights:
-          data.highlights === undefined
-            ? undefined
-            : data.highlights === null ||
-                (Array.isArray(data.highlights) && data.highlights.length === 0)
-              ? Prisma.JsonNull
-              : (data.highlights.map((h) => ({
-                  id: h.id,
-                  text: h.text,
-                  metadata: h.metadata ? { ...h.metadata } : undefined,
-                })) as unknown as Prisma.JsonArray),
+        highlights: data.highlights, // Direct assignment
       },
     });
     return {
@@ -77,7 +66,7 @@ export class ProfileProjectService {
       display_order: newProject.display_order,
       metadata: newProject.metadata ?? undefined,
       highlights: newProject.highlights
-        ? (newProject.highlights as unknown as HighlightItemDto[])
+        ? [...newProject.highlights]
         : undefined,
       createdAt: newProject.created_at,
       updatedAt: newProject.updated_at,
@@ -98,9 +87,7 @@ export class ProfileProjectService {
       description: proj.description ?? undefined,
       display_order: proj.display_order,
       metadata: proj.metadata ?? undefined,
-      highlights: proj.highlights
-        ? (proj.highlights as unknown as HighlightItemDto[])
-        : undefined,
+      highlights: proj.highlights ? [...proj.highlights] : undefined,
       createdAt: proj.created_at,
       updatedAt: proj.updated_at,
     }));
@@ -128,9 +115,7 @@ export class ProfileProjectService {
       description: project.description ?? undefined,
       display_order: project.display_order,
       metadata: project.metadata ?? undefined,
-      highlights: project.highlights
-        ? (project.highlights as unknown as HighlightItemDto[])
-        : undefined,
+      highlights: project.highlights ? [...project.highlights] : undefined,
       createdAt: project.created_at,
       updatedAt: project.updated_at,
     };
@@ -170,17 +155,7 @@ export class ProfileProjectService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights:
-          data.highlights === undefined
-            ? undefined
-            : data.highlights === null ||
-                (Array.isArray(data.highlights) && data.highlights.length === 0)
-              ? Prisma.JsonNull
-              : (data.highlights.map((h) => ({
-                  id: h.id,
-                  text: h.text,
-                  metadata: h.metadata ? { ...h.metadata } : undefined,
-                })) as unknown as Prisma.JsonArray),
+        highlights: data.highlights, // Direct assignment
       },
     });
     return {
@@ -192,7 +167,7 @@ export class ProfileProjectService {
       display_order: updatedProject.display_order,
       metadata: updatedProject.metadata ?? undefined,
       highlights: updatedProject.highlights
-        ? (updatedProject.highlights as unknown as HighlightItemDto[])
+        ? [...updatedProject.highlights]
         : undefined,
       createdAt: updatedProject.created_at,
       updatedAt: updatedProject.updated_at,

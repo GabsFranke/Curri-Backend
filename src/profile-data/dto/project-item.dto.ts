@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { HighlightItemDto } from './highlight-item.dto';
+import { IsArray, IsOptional, IsString } from 'class-validator';
 
 export class ProjectItemDto {
   @ApiProperty({
@@ -50,17 +50,13 @@ export class ProjectItemDto {
 
   @ApiPropertyOptional({
     description: 'AI-generated highlights for the project item.',
-    type: () => [HighlightItemDto],
-    example: [
-      { id: 'highlight1', text: 'Key achievement in project X' },
-      {
-        id: 'highlight2',
-        text: 'Another important contribution',
-        metadata: { sentiment: 'positive' },
-      },
-    ],
+    type: [String],
+    example: ['Key achievement in project X', 'Another important contribution'],
   })
-  highlights?: HighlightItemDto[];
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  highlights?: string[];
 
   @ApiProperty({
     description: 'Timestamp of when the project item was created.',

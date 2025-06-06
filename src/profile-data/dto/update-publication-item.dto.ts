@@ -1,5 +1,4 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
 import {
   IsString,
   IsOptional,
@@ -9,9 +8,7 @@ import {
   IsUrl,
   IsNumber,
   IsArray,
-  ValidateNested,
 } from 'class-validator';
-import { HighlightItemDto } from './highlight-item.dto';
 
 export class UpdatePublicationItemDto {
   @ApiPropertyOptional({
@@ -81,11 +78,11 @@ export class UpdatePublicationItemDto {
 
   @ApiPropertyOptional({
     description: 'Array of highlights for the publication item.',
-    type: () => [HighlightItemDto],
+    type: [String],
+    example: ['Groundbreaking research in field X.', 'Cited over 100 times.'],
   })
   @IsOptional()
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HighlightItemDto)
-  highlights?: HighlightItemDto[];
+  @IsString({ each: true })
+  highlights?: string[];
 }

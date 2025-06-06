@@ -6,7 +6,7 @@ import {
   CreateEducationItemDto,
   UpdateEducationItemDto,
   EducationItemDto,
-  HighlightItemDto, // Added for casting, though EducationItemDto already uses it
+  // HighlightItemDto, // Removed as it's no longer used
 } from './dto';
 
 @Injectable()
@@ -58,16 +58,7 @@ export class ProfileEducationService {
           data.metadata === undefined || data.metadata === null
             ? Prisma.JsonNull
             : (data.metadata as Prisma.InputJsonValue),
-        highlights:
-          data.highlights &&
-          Array.isArray(data.highlights) &&
-          data.highlights.length > 0
-            ? (data.highlights.map((h) => ({
-                id: h.id,
-                text: h.text,
-                metadata: h.metadata ? { ...h.metadata } : undefined,
-              })) as unknown as Prisma.JsonArray)
-            : Prisma.JsonNull,
+        highlights: data.highlights, // Direct assignment from DTO (string[] | undefined)
       },
     });
     return {
@@ -82,7 +73,7 @@ export class ProfileEducationService {
       display_order: newEducation.display_order,
       metadata: newEducation.metadata ?? undefined,
       highlights: newEducation.highlights
-        ? (newEducation.highlights as unknown as HighlightItemDto[])
+        ? [...newEducation.highlights] // Now string[]
         : undefined,
       createdAt: newEducation.created_at,
       updatedAt: newEducation.updated_at,
@@ -107,7 +98,7 @@ export class ProfileEducationService {
       display_order: edu.display_order,
       metadata: edu.metadata ?? undefined,
       highlights: edu.highlights
-        ? (edu.highlights as unknown as HighlightItemDto[])
+        ? [...edu.highlights] // Now string[]
         : undefined,
       createdAt: edu.created_at,
       updatedAt: edu.updated_at,
@@ -149,7 +140,7 @@ export class ProfileEducationService {
       display_order: education.display_order,
       metadata: education.metadata ?? undefined,
       highlights: education.highlights
-        ? (education.highlights as unknown as HighlightItemDto[])
+        ? [...education.highlights] // Now string[]
         : undefined,
       createdAt: education.created_at,
       updatedAt: education.updated_at,
@@ -199,18 +190,7 @@ export class ProfileEducationService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights:
-          data.highlights === undefined
-            ? undefined // Don't update if undefined
-            : data.highlights === null ||
-                (Array.isArray(data.highlights) && data.highlights.length === 0)
-              ? Prisma.JsonNull // Set to JSON null if DTO provides null or empty array
-              : (data.highlights.map((h) => ({
-                  // Otherwise, map the array
-                  id: h.id,
-                  text: h.text,
-                  metadata: h.metadata ? { ...h.metadata } : undefined,
-                })) as unknown as Prisma.JsonArray),
+        highlights: data.highlights, // Direct assignment from DTO (string[] | undefined)
       },
     });
     return {
@@ -225,7 +205,7 @@ export class ProfileEducationService {
       display_order: updatedEducation.display_order,
       metadata: updatedEducation.metadata ?? undefined,
       highlights: updatedEducation.highlights
-        ? (updatedEducation.highlights as unknown as HighlightItemDto[])
+        ? [...updatedEducation.highlights] // Now string[]
         : undefined,
       createdAt: updatedEducation.created_at,
       updatedAt: updatedEducation.updated_at,

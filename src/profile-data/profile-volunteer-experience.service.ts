@@ -5,7 +5,6 @@ import {
   CreateVolunteerExperienceItemDto,
   UpdateVolunteerExperienceItemDto,
   VolunteerExperienceItemDto,
-  HighlightItemDto,
 } from './dto';
 import { Prisma } from '@prisma/client';
 
@@ -60,16 +59,7 @@ export class ProfileVolunteerExperienceService {
             data.metadata === undefined || data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-          highlights:
-            data.highlights &&
-            Array.isArray(data.highlights) &&
-            data.highlights.length > 0
-              ? (data.highlights.map((h) => ({
-                  id: h.id,
-                  text: h.text,
-                  metadata: h.metadata ? { ...h.metadata } : undefined,
-                })) as unknown as Prisma.JsonArray)
-              : Prisma.JsonNull,
+          highlights: data.highlights, // Direct assignment
         },
       },
     );
@@ -84,7 +74,7 @@ export class ProfileVolunteerExperienceService {
       display_order: newVolunteerExp.display_order,
       metadata: newVolunteerExp.metadata ?? undefined,
       highlights: newVolunteerExp.highlights
-        ? (newVolunteerExp.highlights as unknown as HighlightItemDto[])
+        ? [...newVolunteerExp.highlights]
         : undefined,
       createdAt: newVolunteerExp.created_at,
       updatedAt: newVolunteerExp.updated_at,
@@ -127,9 +117,7 @@ export class ProfileVolunteerExperienceService {
       description: vol.description ?? undefined,
       display_order: vol.display_order,
       metadata: vol.metadata ?? undefined,
-      highlights: vol.highlights
-        ? (vol.highlights as unknown as HighlightItemDto[])
-        : undefined,
+      highlights: vol.highlights ? [...vol.highlights] : undefined,
       createdAt: vol.created_at,
       updatedAt: vol.updated_at,
     }));
@@ -177,7 +165,7 @@ export class ProfileVolunteerExperienceService {
       display_order: volunteerExp.display_order,
       metadata: volunteerExp.metadata ?? undefined,
       highlights: volunteerExp.highlights
-        ? (volunteerExp.highlights as unknown as HighlightItemDto[])
+        ? [...volunteerExp.highlights]
         : undefined,
       createdAt: volunteerExp.created_at,
       updatedAt: volunteerExp.updated_at,
@@ -226,18 +214,7 @@ export class ProfileVolunteerExperienceService {
               : data.metadata === null
                 ? Prisma.JsonNull
                 : (data.metadata as Prisma.InputJsonValue),
-          highlights:
-            data.highlights === undefined
-              ? undefined
-              : data.highlights === null ||
-                  (Array.isArray(data.highlights) &&
-                    data.highlights.length === 0)
-                ? Prisma.JsonNull
-                : (data.highlights.map((h) => ({
-                    id: h.id,
-                    text: h.text,
-                    metadata: h.metadata ? { ...h.metadata } : undefined,
-                  })) as unknown as Prisma.JsonArray),
+          highlights: data.highlights, // Direct assignment
           // display_order is not part of UpdateVolunteerExperienceItemDto, so it's not updated here.
         },
         select: {
@@ -266,7 +243,7 @@ export class ProfileVolunteerExperienceService {
       display_order: updatedVolunteerExp.display_order,
       metadata: updatedVolunteerExp.metadata ?? undefined,
       highlights: updatedVolunteerExp.highlights
-        ? (updatedVolunteerExp.highlights as unknown as HighlightItemDto[])
+        ? [...updatedVolunteerExp.highlights]
         : undefined,
       createdAt: updatedVolunteerExp.created_at,
       updatedAt: updatedVolunteerExp.updated_at,

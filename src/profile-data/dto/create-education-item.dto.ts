@@ -7,10 +7,9 @@ import {
   MinLength,
   IsObject,
   IsArray,
-  ValidateNested,
+  IsNumber,
+  Min,
 } from 'class-validator';
-import { Type } from 'class-transformer';
-import { HighlightItemDto } from './highlight-item.dto';
 
 export class CreateEducationItemDto {
   @ApiProperty({
@@ -88,8 +87,8 @@ export class CreateEducationItemDto {
     type: Number,
   })
   @IsOptional()
-  // @IsInt() // or @IsNumber() depending on whether it must be an integer
-  // @Min(0) // Optional: if you want to enforce non-negative
+  @IsNumber()
+  @Min(0)
   display_order?: number;
 
   @ApiPropertyOptional({
@@ -104,11 +103,11 @@ export class CreateEducationItemDto {
 
   @ApiPropertyOptional({
     description: 'Optional highlights for the education item.',
-    type: () => [HighlightItemDto],
+    type: [String],
+    example: ["Dean's List 2020-2022", 'Capston Project Lead'],
   })
   @IsOptional()
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HighlightItemDto)
-  highlights?: HighlightItemDto[];
+  @IsString({ each: true })
+  highlights?: string[];
 }

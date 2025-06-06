@@ -7,10 +7,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer'; // For @Type decorator
-import { HighlightItemDto } from './highlight-item.dto';
 
 export class ExperienceItemDto {
   @ApiProperty({
@@ -85,14 +82,13 @@ export class ExperienceItemDto {
 
   @ApiPropertyOptional({
     description: 'Key highlights or achievements during the experience.',
-    type: () => [HighlightItemDto],
-    example: [{ title: 'Led a team of 5 engineers', priority: 1 }],
+    type: [String],
+    example: ['Led a team of 5 engineers.', 'Successfully launched product X.'],
   })
   @IsOptional()
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HighlightItemDto)
-  highlights?: HighlightItemDto[]; // Added
+  @IsString({ each: true })
+  highlights?: string[]; // Added
 
   @ApiProperty({ description: 'The date and time the record was created.' })
   @IsDateString()

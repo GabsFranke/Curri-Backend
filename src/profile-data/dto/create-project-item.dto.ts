@@ -5,13 +5,10 @@ import {
   MaxLength,
   MinLength,
   IsUrl,
-  IsNumber, // Added IsNumber
+  IsNumber,
   IsObject,
   IsArray,
-  ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
-import { HighlightItemDto } from './highlight-item.dto';
 
 export class CreateProjectItemDto {
   @ApiProperty({
@@ -74,12 +71,14 @@ export class CreateProjectItemDto {
 
   @ApiPropertyOptional({
     description: 'Highlights of the project.',
-    type: () => [HighlightItemDto],
-    example: [{ point: 'Led a team of 5 developers.' }],
+    type: [String],
+    example: [
+      'Led a team of 5 developers.',
+      'Delivered project ahead of schedule.',
+    ],
   })
   @IsOptional()
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HighlightItemDto)
-  highlights?: HighlightItemDto[];
+  @IsString({ each: true })
+  highlights?: string[];
 }

@@ -1,6 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ValidateNested } from 'class-validator';
 import { ExperienceItemDto } from './experience-item.dto';
 import { EducationItemDto } from './education-item.dto';
 import { ProjectItemDto } from './project-item.dto';
@@ -9,10 +8,8 @@ import { CertificationItemDto } from './certification-item.dto';
 import { AwardItemDto } from './award-item.dto';
 import { PublicationItemDto } from './publication-item.dto';
 import { VolunteerExperienceItemDto } from './volunteer-experience-item.dto';
-import { HighlightItemDto } from './highlight-item.dto';
-// Import other DTOs for sections like AboutMe as they are created
+import { IsArray, IsOptional, IsString, ValidateNested } from 'class-validator'; // Added IsArray, IsOptional, IsString
 
-// Placeholder for AboutMeDto - to be defined properly later
 class AboutMeDto {
   @ApiPropertyOptional()
   description?: string;
@@ -23,12 +20,17 @@ class AboutMeDto {
   metadata?: any;
 
   @ApiPropertyOptional({
-    type: () => [HighlightItemDto],
+    type: [String],
     description: 'List of highlights for the about me section.',
+    example: [
+      'Passionate about web development.',
+      'Experienced in React and Node.js.',
+    ],
   })
-  @ValidateNested({ each: true })
-  @Type(() => HighlightItemDto)
-  highlights?: HighlightItemDto[];
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  highlights?: string[];
 }
 
 // Placeholder for SkillsSummaryDto - to be defined properly later
@@ -44,12 +46,14 @@ class SkillsSummaryDto {
   metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({
-    type: () => [HighlightItemDto],
+    type: [String],
     description: 'List of highlights for the skills summary.',
+    example: ['Expert in TypeScript.', 'Proficient in Agile methodologies.'],
   })
-  @ValidateNested({ each: true })
-  @Type(() => HighlightItemDto)
-  highlights?: HighlightItemDto[];
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  highlights?: string[];
   // detailedSkills: SkillCategoryDto[]; // Example
 }
 

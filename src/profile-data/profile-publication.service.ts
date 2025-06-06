@@ -5,7 +5,6 @@ import {
   CreatePublicationItemDto,
   PublicationItemDto,
   UpdatePublicationItemDto,
-  HighlightItemDto,
 } from './dto';
 // Prisma is not directly used for types here, but PrismaService is.
 import { Prisma } from '@prisma/client'; // Import Prisma for InputJsonValue
@@ -59,16 +58,7 @@ export class ProfilePublicationService {
           data.metadata === undefined || data.metadata === null
             ? Prisma.JsonNull
             : (data.metadata as Prisma.InputJsonValue),
-        highlights:
-          data.highlights &&
-          Array.isArray(data.highlights) &&
-          data.highlights.length > 0
-            ? (data.highlights.map((h) => ({
-                id: h.id,
-                text: h.text,
-                metadata: h.metadata ? { ...h.metadata } : undefined,
-              })) as unknown as Prisma.JsonArray)
-            : Prisma.JsonNull,
+        highlights: data.highlights, // Direct assignment
       },
     });
     return {
@@ -81,7 +71,7 @@ export class ProfilePublicationService {
       display_order: newPublication.display_order,
       metadata: newPublication.metadata ?? undefined,
       highlights: newPublication.highlights
-        ? (newPublication.highlights as unknown as HighlightItemDto[])
+        ? [...newPublication.highlights]
         : undefined,
       createdAt: newPublication.created_at,
       updatedAt: newPublication.updated_at,
@@ -105,9 +95,7 @@ export class ProfilePublicationService {
       description: pub.description ?? undefined,
       display_order: pub.display_order,
       metadata: pub.metadata ?? undefined,
-      highlights: pub.highlights
-        ? (pub.highlights as unknown as HighlightItemDto[])
-        : undefined,
+      highlights: pub.highlights ? [...pub.highlights] : undefined,
       createdAt: pub.created_at,
       updatedAt: pub.updated_at,
     }));
@@ -140,7 +128,7 @@ export class ProfilePublicationService {
       display_order: publication.display_order,
       metadata: publication.metadata ?? undefined,
       highlights: publication.highlights
-        ? (publication.highlights as unknown as HighlightItemDto[])
+        ? [...publication.highlights]
         : undefined,
       createdAt: publication.created_at,
       updatedAt: publication.updated_at,
@@ -187,26 +175,10 @@ export class ProfilePublicationService {
           ? Prisma.JsonNull
           : (data.metadata as Prisma.InputJsonValue);
     }
-    // For highlights, we also need to handle undefined for no-update, and empty array as JsonNull
+
     if (Object.prototype.hasOwnProperty.call(data, 'highlights')) {
-      if (
-        data.highlights === null ||
-        (Array.isArray(data.highlights) && data.highlights.length === 0)
-      ) {
-        updateData.highlights = Prisma.JsonNull;
-      } else if (Array.isArray(data.highlights)) {
-        updateData.highlights = data.highlights.map((h) => ({
-          id: h.id,
-          text: h.text,
-          metadata: h.metadata ? { ...h.metadata } : undefined,
-        })) as unknown as Prisma.JsonArray;
-      } else {
-        // This case implies data.highlights is something else (e.g. a non-null, non-array value if DTO is 'any')
-        // Depending on strictness, could throw error or default to JsonNull
-        updateData.highlights = Prisma.JsonNull;
-      }
+      updateData.highlights = data.highlights; // Direct assignment
     }
-    // If data.highlights is not present in data (i.e. undefined), updateData.highlights remains undefined, so Prisma won't update it.
 
     const updatedPublication = await this.prisma.profilePublication.update({
       where: { id: itemId },
@@ -222,7 +194,7 @@ export class ProfilePublicationService {
       display_order: updatedPublication.display_order,
       metadata: updatedPublication.metadata ?? undefined,
       highlights: updatedPublication.highlights
-        ? (updatedPublication.highlights as unknown as HighlightItemDto[])
+        ? [...updatedPublication.highlights]
         : undefined,
       createdAt: updatedPublication.created_at,
       updatedAt: updatedPublication.updated_at,

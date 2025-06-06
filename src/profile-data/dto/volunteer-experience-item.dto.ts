@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { HighlightItemDto } from './highlight-item.dto';
+import { IsArray, IsOptional, IsString } from 'class-validator';
 
 export class VolunteerExperienceItemDto {
   @ApiProperty({
@@ -57,16 +57,16 @@ export class VolunteerExperienceItemDto {
 
   @ApiPropertyOptional({
     description: 'AI-generated highlights of the volunteer experience.',
-    type: () => [HighlightItemDto],
+    type: [String],
     example: [
-      {
-        id: 'highlight_uuid_1',
-        text: 'Key achievement or responsibility.',
-        metadata: { relevance_score: 0.95 },
-      },
+      'Organized a successful fundraising event.',
+      'Recruited 20+ volunteers.',
     ],
   })
-  highlights?: HighlightItemDto[];
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  highlights?: string[];
 
   @ApiPropertyOptional({
     description:
