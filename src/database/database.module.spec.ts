@@ -18,10 +18,11 @@ describe('DatabaseModule', () => {
   });
 
   it('PrismaService should have $connect and $disconnect methods (indicative of a Prisma client)', () => {
-    // eslint-disable-next-line @typescript-eslint/unbound-method
-    expect(prismaService.$connect).toBeDefined();
-    // eslint-disable-next-line @typescript-eslint/unbound-method
-    expect(prismaService.$disconnect).toBeDefined();
+    expect(prismaService.$connect.bind(prismaService)).toBeInstanceOf(Function);
+
+    expect(prismaService.$disconnect.bind(prismaService)).toBeInstanceOf(
+      Function,
+    );
     // This is a basic check. A more thorough test might involve mocking these
     // methods and ensuring they are called during application lifecycle events if applicable.
   });

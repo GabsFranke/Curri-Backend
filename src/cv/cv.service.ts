@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
-import { CvMetadata, Prisma } from '@prisma/client'; // Removed Template
+import { CvMetadata, Prisma } from '@prisma/client';
 import * as Handlebars from 'handlebars';
 import {
   STORAGE_SERVICE,

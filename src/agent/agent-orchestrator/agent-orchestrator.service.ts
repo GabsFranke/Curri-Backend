@@ -118,7 +118,6 @@ export class AgentOrchestratorService {
       ]);
 
       const agent = createToolCallingAgent({
-        // Removed await, createToolCallingAgent is synchronous
         llm,
         tools,
         prompt,

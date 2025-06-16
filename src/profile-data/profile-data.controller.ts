@@ -133,7 +133,4 @@ export class ProfileDataController {
       sectionName,
     );
   }
-
-  // Removed old placeholder /:sectionName/latest as it's covered by getFullUserProfile or specific section GETs
-  // Removed old generic CRUD placeholders for /:sectionName as they are replaced by specific implementations
 }

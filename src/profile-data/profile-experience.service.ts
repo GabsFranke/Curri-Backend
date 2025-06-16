@@ -5,7 +5,6 @@ import {
   CreateExperienceItemDto,
   UpdateExperienceItemDto,
   ExperienceItemDto,
-  // HighlightItemDto, // Removed
 } from './dto';
 
 import { Prisma } from '@prisma/client';

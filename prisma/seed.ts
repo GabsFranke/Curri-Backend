@@ -1,5 +1,5 @@
 // prisma/seed.ts
-import { PrismaClient, SubscriptionTier } from '@prisma/client'; // Corrected enum import
+import { PrismaClient, SubscriptionTier } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -11,7 +11,7 @@ async function seedTemplate(
   displayName: string,
   description: string,
   previewImageUrl: string,
-  tier: SubscriptionTier, // Corrected enum type
+  tier: SubscriptionTier,
 ) {
   const templateDir = path.join(
     __dirname,

@@ -6,7 +6,6 @@ import {
   CreateEducationItemDto,
   UpdateEducationItemDto,
   EducationItemDto,
-  // HighlightItemDto, // Removed as it's no longer used
 } from './dto';
 
 @Injectable()

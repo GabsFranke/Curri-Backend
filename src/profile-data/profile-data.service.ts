@@ -20,7 +20,6 @@ import {
   AwardItemDto,
   PublicationItemDto,
   VolunteerExperienceItemDto,
-  // HighlightItemDto, // Removed
 } from './dto';
 import { Prisma } from '@prisma/client';
 
@@ -48,7 +47,7 @@ export class ProfileDataService {
         profile_about_me: true,
         profile_experience: {
           orderBy: {
-            start_date: 'desc', // Corrected field name from schema
+            start_date: 'desc',
           },
         },
         profile_education: {
@@ -95,13 +94,13 @@ export class ProfileDataService {
     }
 
     const profileResponse: UserProfileResponseDto = {
-      userId: user.auth0_user_id, // Corrected: Prisma AppUser model uses auth0_user_id
+      userId: user.auth0_user_id,
       aboutMe: user.profile_about_me
         ? {
             description: user.profile_about_me.description ?? undefined, // Handle null from DB
             metadata: user.profile_about_me.metadata ?? undefined,
             highlights: user.profile_about_me.highlights
-              ? [...user.profile_about_me.highlights] // Now string[]
+              ? [...user.profile_about_me.highlights]
               : undefined,
           }
         : undefined,

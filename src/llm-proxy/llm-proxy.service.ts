@@ -9,12 +9,9 @@ import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { LlmConfiguration } from '../config/llm.config'; // Adjusted path
 
-// Removed old LlmConfig interface
-
 @Injectable()
 export class LlmProxyService {
   private readonly logger = new Logger(LlmProxyService.name);
-  // Removed private llmConfig property
 
   constructor(private readonly configService: ConfigService) {
     // Constructor can be simplified or used to pre-validate full config if needed
@@ -96,7 +93,7 @@ export class LlmProxyService {
         const { modelName: geminiModelName, ...geminiRestParams } = finalParams;
         return new ChatGoogleGenerativeAI({
           ...geminiRestParams,
-          model: geminiModelName, // Corrected parameter name
+          model: geminiModelName,
           apiKey: providerConfig.apiKey,
         });
       }
@@ -115,7 +112,6 @@ export class LlmProxyService {
 
   // Placeholder for invoke method - to be detailed as per design
   invoke(): any {
-    // Removed unused parameters
     this.logger.log('LlmProxyService invoke called (implementation pending)');
     // TODO: Implement actual LLM invocation logic, error handling, retries, cost calculation, logging
     return { response: 'LLM response placeholder' };
@@ -123,7 +119,6 @@ export class LlmProxyService {
 
   // Placeholder for embedding generation
   generateEmbedding(): number[] {
-    // Removed unused parameters
     this.logger.log(
       `Generating embedding for task: RETRIEVAL_DOCUMENT (implementation pending)`, // Used a default value for logging
     );

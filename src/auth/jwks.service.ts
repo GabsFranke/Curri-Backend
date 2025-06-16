@@ -77,7 +77,7 @@ export class JwksService implements OnModuleInit {
     this.logger.debug(`Fetching signing key for KID: ${kid}`);
     try {
       const key = await this.client.getSigningKey(kid);
-      return key.getPublicKey(); // Correct method to get the public key
+      return key.getPublicKey();
     } catch (error) {
       if (error instanceof Error) {
         this.logger.error(

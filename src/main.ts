@@ -51,23 +51,22 @@ async function bootstrap() {
               ).length > 0
             ) {
               // Filter out keys already handled to avoid duplication
-              const filteredMeta = Object.entries(meta).reduce(
-                (acc, [key, value]) => {
-                  if (
-                    ![
-                      'level',
-                      'message',
-                      'timestamp',
-                      'context',
-                      'trace',
-                    ].includes(key)
-                  ) {
-                    acc[key] = value;
-                  }
-                  return acc;
-                },
-                {},
-              );
+              const filteredMeta = Object.entries(meta).reduce<
+                Record<string, unknown>
+              >((acc, [key, value]) => {
+                if (
+                  ![
+                    'level',
+                    'message',
+                    'timestamp',
+                    'context',
+                    'trace',
+                  ].includes(key)
+                ) {
+                  acc[key] = value;
+                }
+                return acc;
+              }, {});
               if (Object.keys(filteredMeta).length > 0) {
                 log += ` ${JSON.stringify(filteredMeta)}`;
               }

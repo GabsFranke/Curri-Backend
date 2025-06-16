@@ -5,7 +5,7 @@ import { AgentResponseDto } from '../../profile-data/dto/agent-response.dto';
 import { AuthenticatedRequest } from '../../auth/authenticated-request.interface';
 import { AuthGuard } from '@nestjs/passport';
 
-@Controller('agent') // General agent endpoint
+@Controller('agent/agent-orchestrator') // General agent endpoint
 export class AgentOrchestratorController {
   constructor(
     private readonly agentOrchestratorService: AgentOrchestratorService,

@@ -29,7 +29,6 @@ import {
   mapPlainMessagesToLangchain,
   PlainMessage,
 } from '../utils/message-mapper';
-// import { z } from 'zod'; // Removed as unused
 
 // Define interfaces for better type safety with AgentExecutor results
 interface AgentAction {
@@ -202,8 +201,6 @@ export class CvWriterAgentService {
       ]);
 
       const agent = createToolCallingAgent({
-        // Removed await
-        // Changed from createOpenAIFunctionsAgent
         llm,
         tools,
         prompt,

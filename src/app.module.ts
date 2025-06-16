@@ -47,7 +47,7 @@ import { AgentOrchestratorModule } from './agent/agent-orchestrator/agent-orches
 
         return [
           {
-            rootPath: join(__dirname, '..', localStoragePath), // Correctly resolves to project_root/dist/uploads if app is in dist
+            rootPath: join(__dirname, '..', localStoragePath),
             serveRoot: serveRoot,
             serveStaticOptions: {
               index: false, // Don't serve index.html by default from the uploads folder
