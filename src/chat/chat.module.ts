@@ -1,13 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ChatService } from './chat.service';
+import { ChatController } from './chat.controller';
 import { DatabaseModule } from '../database/database.module';
-// import { EmbeddingModule } from '../embedding/embedding.module'; // For RAG in later phase
 
 @Module({
-  imports: [
-    DatabaseModule,
-    // EmbeddingModule, // Add when EmbeddingService is implemented
-  ],
+  imports: [DatabaseModule],
+  controllers: [ChatController],
   providers: [ChatService],
   exports: [ChatService],
 })

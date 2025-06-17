@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InvokeAgentDto } from './dto/invoke-agent.dto';
-import { getErrorMessage } from '../../common/utils/error.utils'; // Added import
+import { getErrorMessage } from '../../common/utils/error.utils';
 import {
   AgentResponseDto,
   AgentMessageOutput,
@@ -17,12 +17,11 @@ import {
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 
-// Define interfaces for better type safety with AgentExecutor results
 interface AgentAction {
   tool: string;
   toolInput: unknown;
   log: string;
-  toolCallId?: string; // Langchain's AgentAction often includes this
+  toolCallId?: string;
 }
 
 interface AgentStep {
@@ -31,7 +30,7 @@ interface AgentStep {
 }
 
 interface AgentResult {
-  output?: string | Record<string, unknown>; // Made output optional
+  output?: string | Record<string, unknown>;
   intermediateSteps?: AgentStep[];
 }
 
@@ -72,7 +71,7 @@ export class AgentOrchestratorService {
   constructor(
     private readonly chatService: ChatService,
     private readonly llmProxyService: LlmProxyService,
-    private readonly cvWriterAgentService: CvWriterAgentService, // For the delegation tool
+    private readonly cvWriterAgentService: CvWriterAgentService,
   ) {}
 
   async invoke(
@@ -85,20 +84,20 @@ export class AgentOrchestratorService {
 
     try {
       const historyResult = await this.chatService.getFormattedHistoryForAgent(
+        authUserId,
         invokeDto.sessionId,
         20, // Limit history for orchestrator
       );
 
       if (!historyResult.success) {
-        // Propagate the error; the calling context (if any) or global filter will handle it
         throw historyResult.error;
       }
       const chatHistory: BaseMessage[] = historyResult.data;
 
       const llm = this.llmProxyService.getChatModel(
-        invokeDto.selectedModelGroup, // Orchestrator uses the selected group
-        undefined, // targetProviderName - use default from config
-        { temperature: 0.2 }, // overrideParams - Lower temperature for more deterministic routing
+        invokeDto.selectedModelGroup,
+        undefined,
+        { temperature: 0.2 },
       );
 
       const tools = [
@@ -107,7 +106,6 @@ export class AgentOrchestratorService {
           authUserId,
           invokeDto.sessionId,
         ),
-        // Add other delegation tools here as they are created
       ];
 
       const prompt = ChatPromptTemplate.fromMessages([
@@ -130,7 +128,6 @@ export class AgentOrchestratorService {
         returnIntermediateSteps: true,
       });
 
-      // Prepare input for the orchestrator, including context from the DTO
       let orchestratorInput = invokeDto.userMessage;
       if (invokeDto.context) {
         let contextString = 'Application Context:\n';
@@ -145,6 +142,17 @@ export class AgentOrchestratorService {
         orchestratorInput = `${contextString}\nUser Request: ${invokeDto.userMessage}`;
       }
 
+      await this.chatService.addMessage({
+        auth0_user_id: authUserId,
+        session_id: invokeDto.sessionId,
+        role: 'USER',
+        content: invokeDto.userMessage,
+        agent_type: 'UserInteraction',
+        metadata: invokeDto.context
+          ? { client_context: invokeDto.context }
+          : undefined,
+      });
+
       const agentResult: AgentResult = await agentExecutor.invoke({
         input: orchestratorInput,
         chat_history: chatHistory,
@@ -154,7 +162,6 @@ export class AgentOrchestratorService {
         `Orchestrator Agent Result: ${JSON.stringify(agentResult)}`,
       );
 
-      // Log intermediate steps (tool calls and results)
       if (agentResult.intermediateSteps) {
         for (const step of agentResult.intermediateSteps) {
           const action = step.action;
@@ -164,13 +171,13 @@ export class AgentOrchestratorService {
             auth0_user_id: authUserId,
             session_id: invokeDto.sessionId,
             role: 'TOOL_CALL',
-            content: `Orchestrator calling tool ${action.tool} with input ${JSON.stringify(action.toolInput)}`,
+            content: `Orchestrator calling tool: ${action.tool}`,
             agent_type: 'AgentOrchestrator',
             metadata: {
               tool_name: action.tool,
               tool_input: action.toolInput,
               log: action.log,
-              tool_call_id: action.toolCallId, // Add toolCallId
+              tool_call_id: action.toolCallId,
             },
           });
           await this.chatService.addMessage({
@@ -185,7 +192,7 @@ export class AgentOrchestratorService {
             metadata: {
               tool_name: action.tool,
               tool_output: observation,
-              tool_call_id: action.toolCallId, // Add toolCallId
+              tool_call_id: action.toolCallId,
               is_error:
                 typeof observation === 'string' &&
                 (observation.includes('"status":"ERROR') ||
@@ -238,8 +245,6 @@ export class AgentOrchestratorService {
           }
         }
       } else if (agentResult.output && typeof agentResult.output === 'object') {
-        // Handle cases where output might be an object, e.g. from a tool directly
-        // This part might need refinement based on actual agent behavior
         this.logger.warn(
           `Orchestrator LLM output was an object: ${JSON.stringify(agentResult.output)}`,
         );
@@ -257,7 +262,6 @@ export class AgentOrchestratorService {
         agentResult.output === null
       ) {
         this.logger.warn('Orchestrator LLM output was null or undefined.');
-        // finalAgentMessage remains 'Orchestrator: An unexpected error occurred.'
       } else {
         this.logger.warn(
           `Orchestrator LLM output was not a string or recognized object: ${JSON.stringify(agentResult.output)}`,
@@ -267,7 +271,7 @@ export class AgentOrchestratorService {
       await this.chatService.addMessage({
         auth0_user_id: authUserId,
         session_id: invokeDto.sessionId,
-        role: 'ASSISTANT',
+        role: 'AGENT',
         content: finalAgentMessage,
         agent_type: 'AgentOrchestrator',
         metadata: { final_output_from_llm: agentResult.output },
@@ -286,16 +290,12 @@ export class AgentOrchestratorService {
       const errorMessage = getErrorMessage(error, contextMessage);
       const errorStack = error instanceof Error ? error.stack : undefined;
 
-      this.logger.error(
-        errorMessage, // Log the formatted message from getErrorMessage
-        errorStack,
-      );
+      this.logger.error(errorMessage, errorStack);
       return {
         sessionId: invokeDto.sessionId,
         agentMessages: [
           {
             type: 'text',
-            // User-facing message should be generic
             content:
               'An internal error occurred with the Agent Orchestrator. Please try again later.',
           } as AgentMessageOutput,

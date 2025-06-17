@@ -1,20 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
-import { getErrorMessage } from '../../common/utils/error.utils'; // Added import
+import { getErrorMessage } from '../../common/utils/error.utils';
 import {
   AgentResponseDto,
   AgentMessageOutput,
 } from '../../profile-data/dto/agent-response.dto';
-import { Prisma } from '@prisma/client'; // Added for Prisma.JsonObject
+import { Prisma } from '@prisma/client';
 import { ChatService } from '../../chat/chat.service';
-import { LlmProxyService } from '../../llm-proxy/llm-proxy.service'; // Assuming this path is correct
+import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { CvService } from '../../cv/cv.service';
 import { ProfileDataService } from '../../profile-data/profile-data.service';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { GetCurrentCvDraftTool } from '../tools/get_current_cv_draft_tool';
 import { UpdateCvDraftTool } from '../tools/update_cv_draft_tool';
 import { ListUserCvsTool } from '../tools/list_user_cvs_tool';
-import { GenerateCvPdfTool } from '../tools/generate_cv_pdf_tool'; // Added
+import { GenerateCvPdfTool } from '../tools/generate_cv_pdf_tool';
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
@@ -30,12 +30,11 @@ import {
   PlainMessage,
 } from '../utils/message-mapper';
 
-// Define interfaces for better type safety with AgentExecutor results
 interface AgentAction {
   tool: string;
   toolInput: unknown;
   log: string;
-  toolCallId?: string; // Langchain's AgentAction often includes this
+  toolCallId?: string;
 }
 
 interface AgentStep {
@@ -48,7 +47,6 @@ interface AgentResult {
   intermediateSteps?: AgentStep[];
 }
 
-// Simplified string representation of the CV Preview Content Schema for the prompt
 const CV_PREVIEW_CONTENT_SCHEMA_STRING = `
 {{
   "personal_details": {{ "full_name": "string", "target_job_title": "string"?, "email": "string", "phone": "string", "address": "string"?, "linkedin_url": "string"?, "github_url": "string"?, "portfolio_url": "string"?, "website_url": "string"? }},
@@ -134,6 +132,17 @@ export class CvWriterAgentService {
     );
 
     try {
+      await this.chatService.addMessage({
+        auth0_user_id: authUserId,
+        session_id: invokeDto.sessionId,
+        role: 'USER',
+        content: invokeDto.userMessage,
+        agent_type: 'UserInteractionToCvWriter',
+        metadata: invokeDto.context
+          ? { client_context: invokeDto.context }
+          : undefined,
+      });
+
       let chatHistory: BaseMessage[];
 
       if (
@@ -145,8 +154,6 @@ export class CvWriterAgentService {
           'Received chatHistory in DTO, attempting to map to Langchain messages.',
         );
         try {
-          // Type assertion as invokeDto.chatHistory is Record<string, any>[]
-          // but mapPlainMessagesToLangchain expects PlainMessage[]
           chatHistory = mapPlainMessagesToLangchain(
             invokeDto.chatHistory as PlainMessage[],
           );
@@ -157,6 +164,7 @@ export class CvWriterAgentService {
           );
           const historyResultFallback =
             await this.chatService.getFormattedHistoryForAgent(
+              authUserId,
               invokeDto.sessionId,
               20,
             );
@@ -171,8 +179,9 @@ export class CvWriterAgentService {
         );
         const historyResult =
           await this.chatService.getFormattedHistoryForAgent(
+            authUserId,
             invokeDto.sessionId,
-            20, // Keep a reasonable limit for history
+            20,
           );
         if (!historyResult.success) {
           throw historyResult.error;
@@ -182,7 +191,6 @@ export class CvWriterAgentService {
 
       const llm = this.llmProxyService.getChatModel(
         invokeDto.selectedModelGroup,
-        // Add temperature or other params if needed, e.g., { temperature: 0.3 }
       );
 
       const tools = [
@@ -190,7 +198,7 @@ export class CvWriterAgentService {
         new GetCurrentCvDraftTool(this.cvService, authUserId),
         new UpdateCvDraftTool(this.cvService, authUserId),
         new ListUserCvsTool(this.cvService, authUserId),
-        new GenerateCvPdfTool(this.cvService, authUserId), // Added
+        new GenerateCvPdfTool(this.cvService, authUserId),
       ];
 
       const prompt = ChatPromptTemplate.fromMessages([
@@ -209,7 +217,7 @@ export class CvWriterAgentService {
       const agentExecutor = new AgentExecutor({
         agent,
         tools,
-        verbose: process.env.NODE_ENV !== 'production', // More verbose logging in dev
+        verbose: process.env.NODE_ENV !== 'production',
         returnIntermediateSteps: true,
       });
 
@@ -218,7 +226,6 @@ export class CvWriterAgentService {
         inputMessage = `Job Description: """${invokeDto.context.jobDescription}"""\n\nUser Request: ${invokeDto.userMessage}`;
       }
       if (invokeDto.context?.cvId) {
-        // Add cvId to context for the agent if available
         inputMessage = `Current CV ID: ${invokeDto.context.cvId}\n${inputMessage}`;
       }
 
@@ -229,26 +236,23 @@ export class CvWriterAgentService {
 
       this.logger.debug(`Agent Result: ${JSON.stringify(agentResult)}`);
 
-      // Process agentResult.intermediateSteps to log tool calls/results to ChatService
       if (agentResult.intermediateSteps) {
         for (const step of agentResult.intermediateSteps) {
           const action = step.action;
           const observation = step.observation;
-          // Log tool call
           await this.chatService.addMessage({
             auth0_user_id: authUserId,
             session_id: invokeDto.sessionId,
             role: 'TOOL_CALL',
-            content: `Calling tool ${action.tool} with input ${JSON.stringify(action.toolInput)}`,
+            content: `Calling tool: ${action.tool}`,
             agent_type: 'CvWriterAgent',
             metadata: {
               tool_name: action.tool,
               tool_input: action.toolInput,
               log: action.log,
-              tool_call_id: action.toolCallId, // Add toolCallId
+              tool_call_id: action.toolCallId,
             },
           });
-          // Log tool result
           await this.chatService.addMessage({
             auth0_user_id: authUserId,
             session_id: invokeDto.sessionId,
@@ -261,7 +265,7 @@ export class CvWriterAgentService {
             metadata: {
               tool_name: action.tool,
               tool_output: observation,
-              tool_call_id: action.toolCallId, // Add toolCallId
+              tool_call_id: action.toolCallId,
             },
           });
         }
@@ -275,7 +279,6 @@ export class CvWriterAgentService {
 
       if (typeof currentAgentOutput === 'string') {
         let jsonStringToParse = currentAgentOutput;
-        // Strip markdown code fences if present
         const markdownFenceRegex = /^```(?:json)?\s*\n([\s\S]*?)\n```$/;
         const match = markdownFenceRegex.exec(jsonStringToParse.trim());
         if (match && match[1]) {
@@ -283,8 +286,7 @@ export class CvWriterAgentService {
         }
 
         try {
-          // Attempt to parse if it's a JSON string for CV content
-          const parsedOutput: unknown = JSON.parse(jsonStringToParse); // Use cleaned string
+          const parsedOutput: unknown = JSON.parse(jsonStringToParse);
           const validationResult =
             CvPreviewContentSchema.safeParse(parsedOutput);
           if (validationResult.success) {
@@ -300,15 +302,13 @@ export class CvWriterAgentService {
             responseStatus = 'ERROR_INVALID_STRUCTURE';
           }
         } catch (_e: any) {
-          // JSON.parse failed, so currentAgentOutput (which is a string) is a direct conversational message
-          agentResponseMessage = currentAgentOutput; // Use original output for conversational messages
+          agentResponseMessage = currentAgentOutput;
           responseStatus = 'AWAITING_USER_INPUT';
           this.logger.debug(
             `CV Writer Agent output was a direct string (not JSON): ${currentAgentOutput}. JSON.parse error on cleaned string ('${jsonStringToParse}'): ${(_e as Error)?.message}`,
           );
         }
       } else if (currentAgentOutput && typeof currentAgentOutput === 'object') {
-        // currentAgentOutput is an object, attempt to validate directly
         const validationResult =
           CvPreviewContentSchema.safeParse(currentAgentOutput);
         if (validationResult.success) {
@@ -329,18 +329,13 @@ export class CvWriterAgentService {
         currentAgentOutput === undefined
       ) {
         this.logger.warn('CV Writer Agent LLM output was null or undefined.');
-        // agentResponseMessage remains 'An unexpected error occurred.'
-        // responseStatus remains 'ERROR'
       }
-      // If currentAgentOutput is of a type not handled above (e.g. number, boolean),
-      // agentResponseMessage will remain 'An unexpected error occurred.' and status 'ERROR'.
 
-      // Task 1.1: Explicitly save cvPreviewData if valid and cvId exists
       if (
         cvPreviewData &&
         invokeDto.context?.cvId &&
         (responseStatus === 'TASK_COMPLETED' ||
-          responseStatus === 'CV_CONTENT_GENERATED') // CV_CONTENT_GENERATED is hypothetical, TASK_COMPLETED is current
+          responseStatus === 'CV_CONTENT_GENERATED')
       ) {
         try {
           this.logger.log(
@@ -349,12 +344,11 @@ export class CvWriterAgentService {
           await this.cvService.updateCvPreviewContent(
             authUserId,
             invokeDto.context.cvId,
-            cvPreviewData as Prisma.JsonObject, // Cast to Prisma.JsonObject
+            cvPreviewData as Prisma.JsonObject,
           );
           this.logger.log(
             `Successfully performed explicit save of cvPreviewData for CV ID: ${invokeDto.context.cvId}`,
           );
-          // Optionally adjust agentResponseMessage to confirm save
           if (
             agentResponseMessage ===
               'CV content generated/updated successfully.' ||
@@ -369,26 +363,18 @@ export class CvWriterAgentService {
             `Failed to explicitly save cvPreviewData for CV ID ${invokeDto.context.cvId} after successful generation. Error: ${saveError instanceof Error ? saveError.message : String(saveError)}`,
             saveError instanceof Error ? saveError.stack : undefined,
           );
-          // Option: Update response to reflect save failure.
-          // For now, we'll log the error and proceed with the agent's original response status
-          // regarding content generation, but this could be changed to:
-          // agentResponseMessage = "CV content was generated, but an error occurred while saving it. Please try saving again or contact support.";
-          // responseStatus = 'ERROR_SAVE_FAILED'; // Requires adding this status to an enum if used
         }
       }
 
       await this.chatService.addMessage({
         auth0_user_id: authUserId,
         session_id: invokeDto.sessionId,
-        role: 'ASSISTANT',
+        role: 'AGENT',
         content: agentResponseMessage,
         agent_type: 'CvWriterAgent',
-        metadata: { final_output_from_llm: agentResult.output }, // Store raw LLM output for debugging
+        metadata: { final_output_from_llm: agentResult.output },
       });
 
-      // TODO: Align AgentResponseDto with the design document.
-      // For now, adapting to the existing DTO.
-      // The design doc specifies: agentMessage (string), cvPreviewData (object), status (enum), taskCompletionDetails, errorDetails.
       return {
         sessionId: invokeDto.sessionId,
         agentMessages: [
@@ -402,16 +388,12 @@ export class CvWriterAgentService {
       const errorMessage = getErrorMessage(error, contextMessage);
       const errorStack = error instanceof Error ? error.stack : undefined;
 
-      this.logger.error(
-        errorMessage, // Log the formatted message
-        errorStack,
-      );
+      this.logger.error(errorMessage, errorStack);
       return {
         sessionId: invokeDto.sessionId,
         agentMessages: [
           {
             type: 'text',
-            // User-facing message should be generic
             content:
               'An internal error occurred with the CV Writer Agent. Please try again later.',
           } as AgentMessageOutput,

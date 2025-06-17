@@ -8,6 +8,7 @@ import { Result, success, failure } from '../common/types/result.type';
 import { PrismaService } from '../database/prisma.service';
 import { ChatHistory, ChatRole, Prisma } from '@prisma/client';
 import { AddChatMessageDto } from './dto/add-chat-message.dto';
+import { SessionSummaryDto } from './dto/session-summary.dto';
 import {
   AIMessage,
   BaseMessage,
@@ -15,18 +16,17 @@ import {
   SystemMessage,
   ToolMessage,
 } from '@langchain/core/messages';
-// import { EmbeddingService } from '../embedding/embedding.service'; // For RAG in later phase
 
 interface ToolCallMetadata {
   tool_name: string;
-  tool_input: Record<string, unknown>; // Or a more specific type if known
+  tool_input: Record<string, unknown>;
   tool_call_id: string;
 }
 
 interface ToolResultMetadata {
   tool_call_id: string;
-  tool_output: string | Record<string, unknown> | Array<unknown>; // Output can be complex
-  tool_name?: string; // Optional, as per ToolMessage constructor
+  tool_output: string | Record<string, unknown> | Array<unknown>;
+  tool_name?: string;
   is_error?: boolean;
 }
 
@@ -34,10 +34,7 @@ interface ToolResultMetadata {
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
-  constructor(
-    private readonly prisma: PrismaService,
-    // private readonly embeddingService: EmbeddingService, // For RAG
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async addMessage(
     data: AddChatMessageDto,
@@ -67,6 +64,7 @@ export class ChatService {
   }
 
   async getMessages(
+    auth0_user_id: string,
     sessionId: string,
     limit?: number,
     beforeTimestamp?: Date,
@@ -74,11 +72,12 @@ export class ChatService {
     try {
       const messages = await this.prisma.chatHistory.findMany({
         where: {
+          auth0_user_id: auth0_user_id,
           session_id: sessionId,
           timestamp: beforeTimestamp ? { lt: beforeTimestamp } : undefined,
         },
         orderBy: {
-          timestamp: 'desc',
+          timestamp: 'asc',
         },
         take: limit,
       });
@@ -96,15 +95,19 @@ export class ChatService {
   }
 
   async getFormattedHistoryForAgent(
+    auth0_user_id: string,
     sessionId: string,
-    limit = 20, // Default limit for agent history
+    limit = 20,
   ): Promise<Result<BaseMessage[], HttpException>> {
-    const messagesResult = await this.getMessages(sessionId, limit);
+    const messagesResult = await this.getMessages(
+      auth0_user_id,
+      sessionId,
+      limit,
+    );
     if (!messagesResult.success) {
-      return messagesResult; // Propagate failure
+      return messagesResult;
     }
     const messages = messagesResult.data;
-    // Messages are fetched in desc order, reverse to get chronological for agent
     const reversedMessages = messages.reverse();
 
     const formattedMessages: BaseMessage[] = [];
@@ -117,22 +120,7 @@ export class ChatService {
         case ChatRole.SYSTEM:
           formattedMessages.push(new SystemMessage({ content: msg.content }));
           break;
-        case ChatRole.ASSISTANT:
-          // Check for tool calls in metadata, as per AGENT_IMPLEMENTATION_DETAIL_PLAN.md
-          // metadata: { tool_name: string, tool_input: object, tool_call_id?: string } for TOOL_CALL
-          // For ASSISTANT role, if it made a tool call, it should be stored as TOOL_CALL role.
-          // If it's a pure text response from assistant, it's AIMessage.
-          // The plan states:
-          // TOOL_CALL role -> AIMessage with tool_calls property
-          // This means the AIMessage itself can represent the decision to call a tool.
-          // Let's assume if metadata contains tool_calls, it's an AIMessage that made tool calls.
-          // However, the schema has a dedicated TOOL_CALL role.
-          // Re-interpreting based on plan:
-          // ChatHistory.role = TOOL_CALL -> AIMessage with tool_calls
-          // ChatHistory.role = ASSISTANT -> AIMessage (text response)
-
-          // For now, assuming ASSISTANT role in DB is always a text response.
-          // Tool calls will be handled by TOOL_CALL case.
+        case ChatRole.AGENT:
           formattedMessages.push(new AIMessage({ content: msg.content }));
           break;
         case ChatRole.TOOL_CALL:
@@ -141,7 +129,6 @@ export class ChatService {
             typeof msg.metadata === 'object' &&
             !Array.isArray(msg.metadata)
           ) {
-            // Ensure it's an object, not an array
             const toolCallMetadata =
               msg.metadata as unknown as ToolCallMetadata;
             if (
@@ -151,7 +138,7 @@ export class ChatService {
             ) {
               formattedMessages.push(
                 new AIMessage({
-                  content: msg.content || '', // Content might be an agent thought leading to tool call
+                  content: msg.content || '',
                   tool_calls: [
                     {
                       name: toolCallMetadata.tool_name,
@@ -188,7 +175,6 @@ export class ChatService {
             typeof msg.metadata === 'object' &&
             !Array.isArray(msg.metadata)
           ) {
-            // Ensure it's an object, not an array
             const toolResultMetadata =
               msg.metadata as unknown as ToolResultMetadata;
             if (toolResultMetadata.tool_call_id) {
@@ -240,14 +226,76 @@ export class ChatService {
     return success(formattedMessages);
   }
 
-  // getOrCreateSessionId - as per AGENT_IMPLEMENTATION_DETAIL_PLAN.md, this logic
-  // might be more tied to how sessions are initiated (e.g., linked to a CvMetadata.id).
-  // For now, assuming session_id is provided by the calling service.
-  // async getOrCreateSessionId(userId: string, associatedCvId?: string): Promise<string> {
-  //   // Implementation depends on session scoping rules
-  //   if (associatedCvId) return associatedCvId; // Example: session is the CV id
-  //   // Or generate a new UUID if sessions are independent
-  //   // return randomUUID();
-  //   throw new Error('Session ID generation/retrieval logic not fully defined.');
-  // }
+  async getSessionsForUser(
+    auth0_user_id: string,
+  ): Promise<Result<SessionSummaryDto[], HttpException>> {
+    try {
+      const sessionsData = await this.prisma.chatHistory.groupBy({
+        by: ['session_id'],
+        where: {
+          auth0_user_id: auth0_user_id,
+        },
+        _min: {
+          timestamp: true,
+          content: true,
+        },
+        _max: {
+          timestamp: true,
+        },
+        _count: {
+          id: true,
+        },
+        orderBy: {
+          _max: {
+            timestamp: 'desc',
+          },
+        },
+      });
+
+      if (!sessionsData || sessionsData.length === 0) {
+        return success([]);
+      }
+
+      // Fetch the actual first message content for a better preview
+      const sessionSummaries: SessionSummaryDto[] = await Promise.all(
+        sessionsData.map(async (session) => {
+          let titlePreview = 'Chat session';
+          if (session._min.timestamp) {
+            const firstMessage = await this.prisma.chatHistory.findFirst({
+              where: {
+                session_id: session.session_id,
+                auth0_user_id: auth0_user_id,
+              },
+              orderBy: {
+                timestamp: 'asc',
+              },
+            });
+            if (firstMessage && firstMessage.content) {
+              titlePreview =
+                firstMessage.content.substring(0, 50) +
+                (firstMessage.content.length > 50 ? '...' : '');
+            }
+          }
+
+          return {
+            id: session.session_id,
+            titlePreview: titlePreview,
+            lastActivity: session._max.timestamp || new Date(),
+            messageCount: session._count.id,
+          };
+        }),
+      );
+
+      return success(sessionSummaries);
+    } catch (e: unknown) {
+      const error = e as Error;
+      this.logger.error(
+        `Failed to get sessions for user ${auth0_user_id}: ${error.message}`,
+        error.stack,
+      );
+      return failure(
+        new InternalServerErrorException('Could not retrieve chat sessions.'),
+      );
+    }
+  }
 }
