@@ -79,7 +79,7 @@ export class ProfileDataController {
     @Param('sectionName') sectionName: string,
     @Body() data: UpdateAboutMeDto | UpdateSkillsSummaryDto,
     @Req() req: Request,
-  ): Promise<any> {
+  ): Promise<UpdateAboutMeDto | UpdateSkillsSummaryDto> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException(

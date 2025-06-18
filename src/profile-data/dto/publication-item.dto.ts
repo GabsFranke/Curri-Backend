@@ -50,7 +50,7 @@ export class PublicationItemDto {
     description: 'AI-generated metadata for the publication item.',
     example: { summary_keywords: ['AI', 'future', 'development'] },
   })
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({
     description: 'Array of highlights for the publication item.',

@@ -17,7 +17,7 @@ class AboutMeDto {
   @ApiPropertyOptional({
     description: 'Additional metadata for the about me section.',
   })
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({
     type: [String],
@@ -33,12 +33,11 @@ class AboutMeDto {
   highlights?: string[];
 }
 
-// Placeholder for SkillsSummaryDto - to be defined properly later
 class SkillsSummaryDto {
   @ApiPropertyOptional({
     description: 'The main description for the skills summary.',
   })
-  description?: string; // Renamed from summary
+  description?: string;
 
   @ApiPropertyOptional({
     description: 'Additional metadata for the skills summary.',
@@ -54,7 +53,6 @@ class SkillsSummaryDto {
   @IsArray()
   @IsString({ each: true })
   highlights?: string[];
-  // detailedSkills: SkillCategoryDto[]; // Example
 }
 
 export class UserProfileResponseDto {
@@ -144,6 +142,4 @@ export class UserProfileResponseDto {
   @ValidateNested({ each: true })
   @Type(() => VolunteerExperienceItemDto)
   volunteerExperience?: VolunteerExperienceItemDto[];
-
-  // Add other sections as needed
 }

@@ -9,6 +9,18 @@ import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { LlmConfiguration } from '../config/llm.config'; // Adjusted path
 
+export interface LlmModelConfig {
+  temperature?: number;
+  topP?: number;
+  topK?: number;
+  maxTokens?: number; // For OpenAI
+  maxOutputTokens?: number; // For Gemini & Anthropic
+  // Add other common model parameters as needed
+  modelName?: string; // modelName is often part of the config passed to Langchain models
+  model?: string; // For Gemini
+  [key: string]: unknown; // Allow other specific model params, but prefer unknown over any
+}
+
 @Injectable()
 export class LlmProxyService {
   private readonly logger = new Logger(LlmProxyService.name);
@@ -33,7 +45,7 @@ export class LlmProxyService {
   getChatModel(
     modelGroup: 'fast' | 'quality',
     targetProviderName?: string, // Optional: allow specifying a provider
-    overrideParams?: Partial<any>,
+    overrideParams?: Partial<LlmModelConfig>,
   ): BaseChatModel {
     this.logger.log(
       `Getting chat model for group: ${modelGroup}, target provider: ${
@@ -111,7 +123,7 @@ export class LlmProxyService {
   }
 
   // Placeholder for invoke method - to be detailed as per design
-  invoke(): any {
+  invoke(): unknown {
     this.logger.log('LlmProxyService invoke called (implementation pending)');
     // TODO: Implement actual LLM invocation logic, error handling, retries, cost calculation, logging
     return { response: 'LLM response placeholder' };

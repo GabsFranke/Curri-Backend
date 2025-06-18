@@ -7,6 +7,7 @@ import {
   ProjectItemDto,
 } from './dto';
 import { Prisma } from '@prisma/client';
+import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
 
 @Injectable()
 export class ProfileProjectService {
@@ -54,7 +55,7 @@ export class ProfileProjectService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights: data.highlights, // Direct assignment
+        highlights: data.highlights,
       },
     });
     return {
@@ -64,7 +65,11 @@ export class ProfileProjectService {
       projectUrl: newProject.project_url ?? undefined,
       description: newProject.description ?? undefined,
       display_order: newProject.display_order,
-      metadata: newProject.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        newProject.metadata,
+        newProject.id,
+        'Project',
+      ),
       highlights: newProject.highlights
         ? [...newProject.highlights]
         : undefined,
@@ -86,7 +91,7 @@ export class ProfileProjectService {
       projectUrl: proj.project_url ?? undefined,
       description: proj.description ?? undefined,
       display_order: proj.display_order,
-      metadata: proj.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(proj.metadata, proj.id, 'Project'),
       highlights: proj.highlights ? [...proj.highlights] : undefined,
       createdAt: proj.created_at,
       updatedAt: proj.updated_at,
@@ -114,7 +119,11 @@ export class ProfileProjectService {
       projectUrl: project.project_url ?? undefined,
       description: project.description ?? undefined,
       display_order: project.display_order,
-      metadata: project.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        project.metadata,
+        project.id,
+        'Project',
+      ),
       highlights: project.highlights ? [...project.highlights] : undefined,
       createdAt: project.created_at,
       updatedAt: project.updated_at,
@@ -155,7 +164,7 @@ export class ProfileProjectService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights: data.highlights, // Direct assignment
+        highlights: data.highlights,
       },
     });
     return {
@@ -165,7 +174,11 @@ export class ProfileProjectService {
       projectUrl: updatedProject.project_url ?? undefined,
       description: updatedProject.description ?? undefined,
       display_order: updatedProject.display_order,
-      metadata: updatedProject.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        updatedProject.metadata,
+        updatedProject.id,
+        'Project',
+      ),
       highlights: updatedProject.highlights
         ? [...updatedProject.highlights]
         : undefined,

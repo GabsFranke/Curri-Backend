@@ -7,6 +7,7 @@ import {
   UpdateEducationItemDto,
   EducationItemDto,
 } from './dto';
+import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
 
 @Injectable()
 export class ProfileEducationService {
@@ -14,12 +15,10 @@ export class ProfileEducationService {
 
   constructor(
     private prisma: PrismaService,
-    private configService: ConfigService, // Added ConfigService injection
+    private configService: ConfigService,
   ) {
     this.logger.log('ProfileEducationService initialized');
   }
-
-  // --- Education Section CRUD ---
 
   async addEducationItem(
     auth0UserId: string,
@@ -50,14 +49,14 @@ export class ProfileEducationService {
         field_of_study: data.fieldOfStudy,
         start_date: data.startDate ? new Date(data.startDate) : null,
         end_date: data.endDate ? new Date(data.endDate) : null,
-        // grade: data.grade, // Grade not in Prisma model
+
         description: data.description,
         display_order: nextDisplayOrder,
         metadata:
           data.metadata === undefined || data.metadata === null
             ? Prisma.JsonNull
             : (data.metadata as Prisma.InputJsonValue),
-        highlights: data.highlights, // Direct assignment from DTO (string[] | undefined)
+        highlights: data.highlights,
       },
     });
     return {
@@ -67,12 +66,16 @@ export class ProfileEducationService {
       fieldOfStudy: newEducation.field_of_study ?? undefined,
       startDate: newEducation.start_date ?? undefined,
       endDate: newEducation.end_date ?? undefined,
-      // grade: newEducation.grade ?? undefined, // Grade not in Prisma model
+
       description: newEducation.description ?? undefined,
       display_order: newEducation.display_order,
-      metadata: newEducation.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        newEducation.metadata,
+        newEducation.id,
+        'Education',
+      ),
       highlights: newEducation.highlights
-        ? [...newEducation.highlights] // Now string[]
+        ? [...newEducation.highlights]
         : undefined,
       createdAt: newEducation.created_at,
       updatedAt: newEducation.updated_at,
@@ -92,13 +95,11 @@ export class ProfileEducationService {
       fieldOfStudy: edu.field_of_study ?? undefined,
       startDate: edu.start_date ?? undefined,
       endDate: edu.end_date ?? undefined,
-      // grade: edu.grade ?? undefined, // Grade not in Prisma model
+
       description: edu.description ?? undefined,
       display_order: edu.display_order,
-      metadata: edu.metadata ?? undefined,
-      highlights: edu.highlights
-        ? [...edu.highlights] // Now string[]
-        : undefined,
+      metadata: mapPrismaJsonToDtoMetadata(edu.metadata, edu.id, 'Education'),
+      highlights: edu.highlights ? [...edu.highlights] : undefined,
       createdAt: edu.created_at,
       updatedAt: edu.updated_at,
     }));
@@ -108,7 +109,6 @@ export class ProfileEducationService {
     auth0UserId: string,
     itemId: string,
   ): Promise<EducationItemDto> {
-    // Return type corrected to match original
     this.logger.log(`Getting education item ${itemId} for user ${auth0UserId}`);
     const education = await this.prisma.profileEducation.findUnique({
       where: { id: itemId, auth0_user_id: auth0UserId },
@@ -117,14 +117,7 @@ export class ProfileEducationService {
       this.logger.warn(
         `Education item ${itemId} not found for user ${auth0UserId}`,
       );
-      // As per original method, it can return null if not found, so not throwing NotFoundException here.
-      // However, the original getEducationItem in profile-data.service.ts *does* throw.
-      // For consistency with the *original* method signature and behavior for *this specific method*,
-      // we should throw NotFoundException if the goal is to exactly replicate.
-      // The prompt says "Ensure the method signatures, DTOs, and return types remain identical"
-      // The original `getEducationItem` in `profile-data.service.ts` (lines 545-572) *does* throw NotFoundException
-      // and its return type is `Promise<EducationItemDto>`, not `Promise<EducationItemDto | null>`.
-      // Reverting to throw NotFoundException and non-nullable return type.
+
       throw new NotFoundException(`Education item not found.`);
     }
     return {
@@ -134,13 +127,15 @@ export class ProfileEducationService {
       fieldOfStudy: education.field_of_study ?? undefined,
       startDate: education.start_date ?? undefined,
       endDate: education.end_date ?? undefined,
-      // grade: education.grade ?? undefined, // Grade not in Prisma model
+
       description: education.description ?? undefined,
       display_order: education.display_order,
-      metadata: education.metadata ?? undefined,
-      highlights: education.highlights
-        ? [...education.highlights] // Now string[]
-        : undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        education.metadata,
+        education.id,
+        'Education',
+      ),
+      highlights: education.highlights ? [...education.highlights] : undefined,
       createdAt: education.created_at,
       updatedAt: education.updated_at,
     };
@@ -179,17 +174,16 @@ export class ProfileEducationService {
           : data.endDate === null
             ? null
             : undefined,
-        // grade: data.grade, // Grade not in Prisma model
+
         description: data.description,
-        // display_order is not part of UpdateEducationItemDto, so it's not updated here.
-        // If it needs to be updatable, it should be added to the DTO and this data object.
+
         metadata:
           data.metadata === undefined
             ? undefined
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights: data.highlights, // Direct assignment from DTO (string[] | undefined)
+        highlights: data.highlights,
       },
     });
     return {
@@ -199,12 +193,16 @@ export class ProfileEducationService {
       fieldOfStudy: updatedEducation.field_of_study ?? undefined,
       startDate: updatedEducation.start_date ?? undefined,
       endDate: updatedEducation.end_date ?? undefined,
-      // grade: updatedEducation.grade ?? undefined, // Grade not in Prisma model
+
       description: updatedEducation.description ?? undefined,
       display_order: updatedEducation.display_order,
-      metadata: updatedEducation.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        updatedEducation.metadata,
+        updatedEducation.id,
+        'Education',
+      ),
       highlights: updatedEducation.highlights
-        ? [...updatedEducation.highlights] // Now string[]
+        ? [...updatedEducation.highlights]
         : undefined,
       createdAt: updatedEducation.created_at,
       updatedAt: updatedEducation.updated_at,

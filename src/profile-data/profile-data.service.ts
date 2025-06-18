@@ -6,7 +6,7 @@ import {
   NotImplementedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../database/prisma.service'; // Adjusted path
+import { PrismaService } from '../database/prisma.service';
 import {
   ExperienceItemDto,
   UserProfileResponseDto,
@@ -22,6 +22,7 @@ import {
   VolunteerExperienceItemDto,
 } from './dto';
 import { Prisma } from '@prisma/client';
+import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
 
 @Injectable()
 export class ProfileDataService {
@@ -84,7 +85,6 @@ export class ProfileDataService {
             display_order: 'asc',
           },
         },
-        // Add other profile sections here as they are defined in Prisma schema
       },
     });
 
@@ -97,8 +97,12 @@ export class ProfileDataService {
       userId: user.auth0_user_id,
       aboutMe: user.profile_about_me
         ? {
-            description: user.profile_about_me.description ?? undefined, // Handle null from DB
-            metadata: user.profile_about_me.metadata ?? undefined,
+            description: user.profile_about_me.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              user.profile_about_me.metadata,
+              user.auth0_user_id,
+              'AboutMe_FullProfile',
+            ),
             highlights: user.profile_about_me.highlights
               ? [...user.profile_about_me.highlights]
               : undefined,
@@ -111,10 +115,14 @@ export class ProfileDataService {
             job_title: exp.job_title,
             company_name: exp.company_name,
             location: exp.location ?? undefined,
-            startDate: exp.start_date ?? undefined, // Handle null from DB
+            startDate: exp.start_date ?? undefined,
             endDate: exp.end_date ?? undefined,
             description: exp.description ?? undefined,
-            metadata: exp.metadata ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              exp.metadata,
+              exp.id,
+              'Experience_FullProfile',
+            ),
             highlights: exp.highlights ?? undefined,
             display_order: exp.display_order,
             createdAt: exp.created_at,
@@ -124,13 +132,13 @@ export class ProfileDataService {
       skillsSummary: user.profile_skills_summary
         ? {
             description: user.profile_skills_summary.description ?? undefined,
-            metadata:
-              (user.profile_skills_summary.metadata as Record<
-                string,
-                unknown
-              >) ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              user.profile_skills_summary.metadata,
+              user.auth0_user_id,
+              'SkillsSummary_FullProfile',
+            ),
             highlights: user.profile_skills_summary.highlights
-              ? [...user.profile_skills_summary.highlights] // Now string[]
+              ? [...user.profile_skills_summary.highlights]
               : undefined,
           }
         : undefined,
@@ -143,10 +151,14 @@ export class ProfileDataService {
             fieldOfStudy: edu.field_of_study ?? undefined,
             startDate: edu.start_date ?? undefined,
             endDate: edu.end_date ?? undefined,
-            metadata: edu.metadata ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              edu.metadata,
+              edu.id,
+              'Education_FullProfile',
+            ),
             highlights: edu.highlights ?? undefined,
             description: edu.description ?? undefined,
-            display_order: edu.display_order, // Added display_order
+            display_order: edu.display_order,
             createdAt: edu.created_at,
             updatedAt: edu.updated_at,
           }) as EducationItemDto,
@@ -159,7 +171,11 @@ export class ProfileDataService {
             role: proj.role ?? undefined,
             projectUrl: proj.project_url ?? undefined,
             description: proj.description ?? undefined,
-            metadata: proj.metadata ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              proj.metadata,
+              proj.id,
+              'Project_FullProfile',
+            ),
             highlights: proj.highlights ?? undefined,
             display_order: proj.display_order,
             createdAt: proj.created_at,
@@ -201,7 +217,11 @@ export class ProfileDataService {
             awarder: award.awarder ?? undefined,
             date: award.date ?? undefined,
             description: award.description ?? undefined,
-            metadata: award.metadata ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              award.metadata,
+              award.id,
+              'Award_FullProfile',
+            ),
             highlights: award.highlights ?? undefined,
             display_order: award.display_order,
             createdAt: award.created_at,
@@ -217,7 +237,11 @@ export class ProfileDataService {
             publicationDate: pub.publication_date ?? undefined,
             url: pub.url ?? undefined,
             description: pub.description ?? undefined,
-            metadata: pub.metadata ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              pub.metadata,
+              pub.id,
+              'Publication_FullProfile',
+            ),
             highlights: pub.highlights ?? undefined,
             display_order: pub.display_order,
             createdAt: pub.created_at,
@@ -234,7 +258,11 @@ export class ProfileDataService {
             startDate: vol.start_date ?? undefined,
             endDate: vol.end_date ?? undefined,
             description: vol.description ?? undefined,
-            metadata: vol.metadata ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              vol.metadata,
+              vol.id,
+              'VolunteerExp_FullProfile',
+            ),
             highlights: vol.highlights ?? undefined,
             display_order: vol.display_order,
             createdAt: vol.created_at,
@@ -249,17 +277,14 @@ export class ProfileDataService {
   async updateProfileSection(
     auth0UserId: string,
     sectionName: string,
-    // For now, using UpdateAboutMeDto as an example. This should be a union of all single-section DTOs
-    // e.g. data: UpdateAboutMeDto | UpdateSkillsSummaryDto
-    data: UpdateAboutMeDto | UpdateSkillsSummaryDto, // Updated to be a union type
-  ): Promise<any> {
-    // Should return the updated section DTO. Consider specific return types for each section.
+
+    data: UpdateAboutMeDto | UpdateSkillsSummaryDto,
+  ): Promise<UpdateAboutMeDto | UpdateSkillsSummaryDto> {
     this.logger.log(
       `Updating profile section: ${sectionName} for user: ${auth0UserId} with data:`,
       data,
     );
 
-    // Ensure user exists
     const user = await this.prisma.appUser.findUnique({
       where: { auth0_user_id: auth0UserId },
     });
@@ -277,22 +302,26 @@ export class ProfileDataService {
         update: {
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights, // Direct assignment string[] | undefined
+          highlights: aboutMeData.highlights,
         },
         create: {
           auth0_user_id: auth0UserId,
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights, // Direct assignment string[] | undefined
+          highlights: aboutMeData.highlights,
         },
       });
       return {
         description: updatedAboutMe.description ?? undefined,
-        metadata: updatedAboutMe.metadata ?? undefined,
+        metadata: mapPrismaJsonToDtoMetadata(
+          updatedAboutMe.metadata,
+          auth0UserId,
+          'AboutMe_Update',
+        ),
         highlights: updatedAboutMe.highlights
-          ? [...updatedAboutMe.highlights] // Now string[]
+          ? [...updatedAboutMe.highlights]
           : undefined,
-      }; // Return mapped DTO
+      };
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;
       const updatedSkillsSummary =
@@ -302,25 +331,28 @@ export class ProfileDataService {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights, // Direct assignment
+            highlights: skillsSummaryData.highlights,
           },
           create: {
             auth0_user_id: auth0UserId,
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights, // Direct assignment
+            highlights: skillsSummaryData.highlights,
           },
         });
       return {
         description: updatedSkillsSummary.description ?? undefined,
-        metadata: updatedSkillsSummary.metadata ?? undefined,
+        metadata: mapPrismaJsonToDtoMetadata(
+          updatedSkillsSummary.metadata,
+          auth0UserId,
+          'SkillsSummary_Update',
+        ),
         highlights: updatedSkillsSummary.highlights
-          ? [...updatedSkillsSummary.highlights] // Now string[]
+          ? [...updatedSkillsSummary.highlights]
           : undefined,
       };
     }
-    // Add other single-entry sections here
 
     this.logger.warn(`Update for section '${sectionName}' not implemented.`);
     throw new NotFoundException(
@@ -329,13 +361,13 @@ export class ProfileDataService {
   }
 
   async getProfileSection(
-    userId: string, // auth0UserId
+    userId: string,
     sectionName: string,
   ): Promise<UserProfileResponseDto[keyof UserProfileResponseDto] | null> {
     this.logger.log(
       `Fetching profile section: ${sectionName} for user: ${userId}`,
     );
-    const auth0UserId = userId; // Treat userId as auth0UserId
+    const auth0UserId = userId;
 
     const user = await this.prisma.appUser.findUnique({
       where: { auth0_user_id: auth0UserId },
@@ -362,9 +394,13 @@ export class ProfileDataService {
         if (aboutMe) {
           sectionData = {
             description: aboutMe.description ?? undefined,
-            metadata: aboutMe.metadata ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              aboutMe.metadata,
+              auth0UserId,
+              'AboutMe_GetSection',
+            ),
             highlights: aboutMe.highlights
-              ? [...aboutMe.highlights] // Now string[]
+              ? [...aboutMe.highlights]
               : undefined,
           };
         }
@@ -385,10 +421,15 @@ export class ProfileDataService {
               startDate: exp.start_date ?? undefined,
               endDate: exp.end_date ?? undefined,
               description: exp.description ?? undefined,
+              metadata: mapPrismaJsonToDtoMetadata(
+                exp.metadata,
+                exp.id,
+                'Experience_GetSection',
+              ),
               display_order: exp.display_order,
               createdAt: exp.created_at,
               updatedAt: exp.updated_at,
-            }) as ExperienceItemDto, // Ensure DTO type if not implicitly covered
+            }) as ExperienceItemDto,
         );
         break;
       }
@@ -401,10 +442,13 @@ export class ProfileDataService {
         if (skillsSummary) {
           sectionData = {
             description: skillsSummary.description ?? undefined,
-            metadata:
-              (skillsSummary.metadata as Record<string, unknown>) ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              skillsSummary.metadata,
+              auth0UserId,
+              'SkillsSummary_GetSection',
+            ),
             highlights: skillsSummary.highlights
-              ? [...skillsSummary.highlights] // Now string[]
+              ? [...skillsSummary.highlights]
               : undefined,
           };
         }
@@ -425,6 +469,11 @@ export class ProfileDataService {
               startDate: edu.start_date ?? undefined,
               endDate: edu.end_date ?? undefined,
               description: edu.description ?? undefined,
+              metadata: mapPrismaJsonToDtoMetadata(
+                edu.metadata,
+                edu.id,
+                'Education_GetSection',
+              ),
               display_order: edu.display_order,
               createdAt: edu.created_at,
               updatedAt: edu.updated_at,
@@ -445,6 +494,11 @@ export class ProfileDataService {
               role: proj.role ?? undefined,
               projectUrl: proj.project_url ?? undefined,
               description: proj.description ?? undefined,
+              metadata: mapPrismaJsonToDtoMetadata(
+                proj.metadata,
+                proj.id,
+                'Project_GetSection',
+              ),
               display_order: proj.display_order,
               createdAt: proj.created_at,
               updatedAt: proj.updated_at,
@@ -464,6 +518,7 @@ export class ProfileDataService {
               skillName: skill.skill_name,
               category: skill.category ?? undefined,
               proficiency: skill.proficiency ?? undefined,
+
               display_order: skill.display_order,
               createdAt: skill.created_at,
               updatedAt: skill.updated_at,
@@ -486,6 +541,7 @@ export class ProfileDataService {
               expirationDate: cert.expiration_date ?? undefined,
               credentialId: cert.credential_id ?? undefined,
               credentialUrl: cert.credential_url ?? undefined,
+
               display_order: cert.display_order,
               createdAt: cert.created_at,
               updatedAt: cert.updated_at,
@@ -506,6 +562,11 @@ export class ProfileDataService {
               awarder: award.awarder ?? undefined,
               date: award.date ?? undefined,
               description: award.description ?? undefined,
+              metadata: mapPrismaJsonToDtoMetadata(
+                award.metadata,
+                award.id,
+                'Award_GetSection',
+              ),
               display_order: award.display_order,
               createdAt: award.created_at,
               updatedAt: award.updated_at,
@@ -527,6 +588,11 @@ export class ProfileDataService {
               publicationDate: pub.publication_date ?? undefined,
               url: pub.url ?? undefined,
               description: pub.description ?? undefined,
+              metadata: mapPrismaJsonToDtoMetadata(
+                pub.metadata,
+                pub.id,
+                'Publication_GetSection',
+              ),
               display_order: pub.display_order,
               createdAt: pub.created_at,
               updatedAt: pub.updated_at,
@@ -550,6 +616,11 @@ export class ProfileDataService {
               startDate: vol.start_date ?? undefined,
               endDate: vol.end_date ?? undefined,
               description: vol.description ?? undefined,
+              metadata: mapPrismaJsonToDtoMetadata(
+                vol.metadata,
+                vol.id,
+                'VolunteerExp_GetSection',
+              ),
               display_order: vol.display_order,
               createdAt: vol.created_at,
               updatedAt: vol.updated_at,
@@ -582,10 +653,10 @@ export class ProfileDataService {
     userId: string,
     sectionName: string,
     data: UpdateAboutMeDto | UpdateSkillsSummaryDto,
-  ): Promise<any> {
+  ): Promise<UpdateAboutMeDto | UpdateSkillsSummaryDto> {
     this.logger.log(
       `Creating profile section: ${sectionName} for user: ${userId} with data:`,
-      JSON.stringify(data), // Log data safely
+      JSON.stringify(data),
     );
     const auth0UserId = userId;
 
@@ -601,7 +672,7 @@ export class ProfileDataService {
 
     if (sectionName === 'aboutMe') {
       const aboutMeData = data as UpdateAboutMeDto;
-      // Check if already exists, as create will fail if unique constraint violated
+
       const existingAboutMe = await this.prisma.profileAboutMe.findUnique({
         where: { auth0_user_id: auth0UserId },
       });
@@ -615,14 +686,18 @@ export class ProfileDataService {
           auth0_user_id: auth0UserId,
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights, // Direct assignment
+          highlights: aboutMeData.highlights,
         },
       });
       return {
         description: createdAboutMe.description ?? undefined,
-        metadata: createdAboutMe.metadata ?? undefined,
+        metadata: mapPrismaJsonToDtoMetadata(
+          createdAboutMe.metadata,
+          auth0UserId,
+          'AboutMe_Create',
+        ),
         highlights: createdAboutMe.highlights
-          ? [...createdAboutMe.highlights] // Now string[]
+          ? [...createdAboutMe.highlights]
           : undefined,
       };
     } else if (sectionName === 'skillsSummary') {
@@ -643,14 +718,18 @@ export class ProfileDataService {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights, // Direct assignment
+            highlights: skillsSummaryData.highlights,
           },
         });
       return {
         description: createdSkillsSummary.description ?? undefined,
-        metadata: createdSkillsSummary.metadata ?? undefined,
+        metadata: mapPrismaJsonToDtoMetadata(
+          createdSkillsSummary.metadata,
+          auth0UserId,
+          'SkillsSummary_Create',
+        ),
         highlights: createdSkillsSummary.highlights
-          ? [...createdSkillsSummary.highlights] // Now string[]
+          ? [...createdSkillsSummary.highlights]
           : undefined,
       };
     } else {
@@ -685,10 +764,10 @@ export class ProfileDataService {
     userId: string,
     sectionName: string,
     data: UpdateAboutMeDto | UpdateSkillsSummaryDto,
-  ): Promise<any> {
+  ): Promise<UpdateAboutMeDto | UpdateSkillsSummaryDto> {
     this.logger.log(
       `Replacing profile section: ${sectionName} for user: ${userId} with data:`,
-      JSON.stringify(data), // Log data safely
+      JSON.stringify(data),
     );
     const auth0UserId = userId;
 
@@ -709,20 +788,24 @@ export class ProfileDataService {
         update: {
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights, // Direct assignment
+          highlights: aboutMeData.highlights,
         },
         create: {
           auth0_user_id: auth0UserId,
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights, // Direct assignment
+          highlights: aboutMeData.highlights,
         },
       });
       return {
         description: updatedAboutMe.description ?? undefined,
-        metadata: updatedAboutMe.metadata ?? undefined,
+        metadata: mapPrismaJsonToDtoMetadata(
+          updatedAboutMe.metadata,
+          auth0UserId,
+          'AboutMe_Replace',
+        ),
         highlights: updatedAboutMe.highlights
-          ? [...updatedAboutMe.highlights] // Now string[]
+          ? [...updatedAboutMe.highlights]
           : undefined,
       };
     } else if (sectionName === 'skillsSummary') {
@@ -734,21 +817,25 @@ export class ProfileDataService {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights, // Direct assignment
+            highlights: skillsSummaryData.highlights,
           },
           create: {
             auth0_user_id: auth0UserId,
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights, // Direct assignment
+            highlights: skillsSummaryData.highlights,
           },
         });
       return {
         description: updatedSkillsSummary.description ?? undefined,
-        metadata: updatedSkillsSummary.metadata ?? undefined,
+        metadata: mapPrismaJsonToDtoMetadata(
+          updatedSkillsSummary.metadata,
+          auth0UserId,
+          'SkillsSummary_Replace',
+        ),
         highlights: updatedSkillsSummary.highlights
-          ? [...updatedSkillsSummary.highlights] // Now string[]
+          ? [...updatedSkillsSummary.highlights]
           : undefined,
       };
     } else {
@@ -782,7 +869,7 @@ export class ProfileDataService {
   async deleteProfileSection(
     userId: string,
     sectionName: string,
-  ): Promise<any> {
+  ): Promise<{ message: string }> {
     this.logger.log(
       `Deleting profile section: ${sectionName} for user: ${userId}`,
     );
@@ -809,7 +896,7 @@ export class ProfileDataService {
       } catch (error) {
         if (
           error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === 'P2025' // "Record to delete not found"
+          error.code === 'P2025'
         ) {
           this.logger.warn(
             `AboutMe section for user ${auth0UserId} not found for deletion.`,
@@ -821,7 +908,7 @@ export class ProfileDataService {
         this.logger.error(
           `Error deleting AboutMe for ${auth0UserId}: ${error}`,
         );
-        throw error; // Re-throw other errors
+        throw error;
       }
     } else if (sectionName === 'skillsSummary') {
       try {
@@ -876,7 +963,6 @@ export class ProfileDataService {
     }
   }
 
-  // TODO
   async getAiSyncSuggestions(
     auth0UserId: string,
     sectionName: string,
@@ -890,17 +976,16 @@ export class ProfileDataService {
       sectionName,
     );
 
-    // Mock AgentOrchestratorService interaction
     const mockResponse: AgentResponseDto = {
       sessionId: `mockSession_${Date.now()}`,
       agentMessages: [
         {
-          type: 'text', // Changed 'role' to 'type' and used 'text'
+          type: 'text',
           content: `Mock AI suggestions for section '${sectionName}' would appear here. Current data: ${JSON.stringify(fetchedSectionData)}`,
         },
       ],
       status: 'TASK_COMPLETED',
-      suggestionData: fetchedSectionData,
+      suggestionData: fetchedSectionData as AgentResponseDto['suggestionData'],
     };
 
     this.logger.log(

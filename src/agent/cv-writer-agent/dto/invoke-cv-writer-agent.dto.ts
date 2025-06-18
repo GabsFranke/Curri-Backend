@@ -6,6 +6,7 @@ import {
   IsUUID,
   IsArray,
 } from 'class-validator';
+import { PlainMessage } from '../../utils/message-mapper';
 
 export class InvokeCvWriterAgentDtoContext {
   @IsOptional()
@@ -41,5 +42,5 @@ export class InvokeCvWriterAgentDto {
 
   @IsOptional()
   @IsArray()
-  chatHistory?: Record<string, any>[];
+  chatHistory?: PlainMessage[];
 }

@@ -13,9 +13,9 @@ export interface PlainMessage {
   type: 'human' | 'ai' | 'system' | 'tool' | 'generic';
   content: string | null;
   role?: string; // For 'generic' type using ChatMessage
-  tool_calls?: { name: string; args: Record<string, any>; id?: string }[];
+  tool_calls?: { name: string; args: Record<string, unknown>; id?: string }[];
   tool_call_id?: string;
-  additional_kwargs?: Record<string, any>;
+  additional_kwargs?: Record<string, unknown>;
   name?: string; // For AIMessage (optional name for the AI)
 }
 

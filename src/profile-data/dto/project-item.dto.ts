@@ -46,7 +46,7 @@ export class ProjectItemDto {
     type: 'object', // Keep type for Swagger, but allow 'any' in code
     additionalProperties: true,
   })
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({
     description: 'AI-generated highlights for the project item.',

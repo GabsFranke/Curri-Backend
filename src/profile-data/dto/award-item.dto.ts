@@ -44,7 +44,7 @@ export class AwardItemDto {
     description: 'AI-generated metadata for the award item.',
     example: { source: 'linkedin_import', confidence: 0.9 },
   })
-  metadata?: any; // Prisma Json can be any, Record<string, unknown> is too restrictive
+  metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({
     description: 'Optional highlights for the award item.',

@@ -7,7 +7,8 @@ import {
   UpdatePublicationItemDto,
 } from './dto';
 // Prisma is not directly used for types here, but PrismaService is.
-import { Prisma } from '@prisma/client'; // Import Prisma for InputJsonValue
+import { Prisma } from '@prisma/client';
+import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
 
 @Injectable()
 export class ProfilePublicationService {
@@ -15,12 +16,10 @@ export class ProfilePublicationService {
 
   constructor(
     private prisma: PrismaService,
-    private configService: ConfigService, // Added ConfigService injection
+    private configService: ConfigService,
   ) {
     this.logger.log('ProfilePublicationService initialized');
   }
-
-  // --- Publication Section CRUD ---
 
   async addPublicationItem(
     auth0UserId: string,
@@ -58,7 +57,7 @@ export class ProfilePublicationService {
           data.metadata === undefined || data.metadata === null
             ? Prisma.JsonNull
             : (data.metadata as Prisma.InputJsonValue),
-        highlights: data.highlights, // Direct assignment
+        highlights: data.highlights,
       },
     });
     return {
@@ -69,7 +68,11 @@ export class ProfilePublicationService {
       url: newPublication.url ?? undefined,
       description: newPublication.description ?? undefined,
       display_order: newPublication.display_order,
-      metadata: newPublication.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        newPublication.metadata,
+        newPublication.id,
+        'Publication',
+      ),
       highlights: newPublication.highlights
         ? [...newPublication.highlights]
         : undefined,
@@ -94,7 +97,7 @@ export class ProfilePublicationService {
       url: pub.url ?? undefined,
       description: pub.description ?? undefined,
       display_order: pub.display_order,
-      metadata: pub.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(pub.metadata, pub.id, 'Publication'),
       highlights: pub.highlights ? [...pub.highlights] : undefined,
       createdAt: pub.created_at,
       updatedAt: pub.updated_at,
@@ -105,7 +108,6 @@ export class ProfilePublicationService {
     auth0UserId: string,
     itemId: string,
   ): Promise<PublicationItemDto | null> {
-    // Return type includes null as per original
     this.logger.log(
       `Getting publication item ${itemId} for user ${auth0UserId}`,
     );
@@ -126,7 +128,11 @@ export class ProfilePublicationService {
       url: publication.url ?? undefined,
       description: publication.description ?? undefined,
       display_order: publication.display_order,
-      metadata: publication.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        publication.metadata,
+        publication.id,
+        'Publication',
+      ),
       highlights: publication.highlights
         ? [...publication.highlights]
         : undefined,
@@ -166,7 +172,6 @@ export class ProfilePublicationService {
           : undefined,
       url: data.url,
       description: data.description,
-      // display_order is not part of UpdatePublicationItemDto, so it's not updated here
     };
 
     if (Object.prototype.hasOwnProperty.call(data, 'metadata')) {
@@ -177,7 +182,7 @@ export class ProfilePublicationService {
     }
 
     if (Object.prototype.hasOwnProperty.call(data, 'highlights')) {
-      updateData.highlights = data.highlights; // Direct assignment
+      updateData.highlights = data.highlights;
     }
 
     const updatedPublication = await this.prisma.profilePublication.update({
@@ -192,7 +197,11 @@ export class ProfilePublicationService {
       url: updatedPublication.url ?? undefined,
       description: updatedPublication.description ?? undefined,
       display_order: updatedPublication.display_order,
-      metadata: updatedPublication.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        updatedPublication.metadata,
+        updatedPublication.id,
+        'Publication',
+      ),
       highlights: updatedPublication.highlights
         ? [...updatedPublication.highlights]
         : undefined,

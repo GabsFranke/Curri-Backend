@@ -23,7 +23,7 @@ export class ExperienceItemDto {
   })
   @IsString()
   @IsNotEmpty()
-  job_title: string; // Renamed from title
+  job_title: string;
 
   @ApiProperty({
     description: 'The company name.',
@@ -31,7 +31,7 @@ export class ExperienceItemDto {
   })
   @IsString()
   @IsNotEmpty()
-  company_name: string; // Renamed from company
+  company_name: string;
 
   @ApiPropertyOptional({
     description: 'The location of the company.',
@@ -47,7 +47,7 @@ export class ExperienceItemDto {
   })
   @IsOptional()
   @IsNumber()
-  display_order?: number; // Added
+  display_order?: number;
 
   @ApiPropertyOptional({
     description: 'The start date of the experience.',
@@ -63,7 +63,7 @@ export class ExperienceItemDto {
   })
   @IsOptional()
   @IsDateString()
-  endDate?: Date; // Verified
+  endDate?: Date;
 
   @ApiPropertyOptional({
     description: 'A description of the role and responsibilities.',
@@ -78,7 +78,7 @@ export class ExperienceItemDto {
     example: { project_type: 'Internal Tool' },
   })
   @IsOptional()
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({
     description: 'Key highlights or achievements during the experience.',
@@ -88,7 +88,7 @@ export class ExperienceItemDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  highlights?: string[]; // Added
+  highlights?: string[];
 
   @ApiProperty({ description: 'The date and time the record was created.' })
   @IsDateString()

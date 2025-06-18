@@ -99,7 +99,7 @@ export class CreateEducationItemDto {
   })
   @IsOptional()
   @IsObject()
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({
     description: 'Optional highlights for the education item.',

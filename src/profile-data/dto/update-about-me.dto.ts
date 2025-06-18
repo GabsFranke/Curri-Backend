@@ -19,7 +19,7 @@ export class UpdateAboutMeDto {
     example: { generationSource: 'llm-v2', confidenceScore: 0.85 },
   })
   @IsOptional()
-  metadata?: any; // Or Record<string, unknown>
+  metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({
     description: 'AI-generated highlights for the about me section.',

@@ -72,7 +72,7 @@ export class EducationItemDto {
     type: 'object',
     additionalProperties: true,
   })
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({
     description:

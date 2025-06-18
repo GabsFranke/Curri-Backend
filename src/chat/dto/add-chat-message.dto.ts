@@ -30,5 +30,5 @@ export class AddChatMessageDto {
 
   @IsObject()
   @IsOptional()
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 }

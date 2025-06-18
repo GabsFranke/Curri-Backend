@@ -25,10 +25,7 @@ import {
   CvPreviewContentType,
 } from '../schemas/cv-preview-content.schema';
 import { BaseMessage } from '@langchain/core/messages';
-import {
-  mapPlainMessagesToLangchain,
-  PlainMessage,
-} from '../utils/message-mapper';
+import { mapPlainMessagesToLangchain } from '../utils/message-mapper';
 
 interface AgentAction {
   tool: string;
@@ -154,9 +151,7 @@ export class CvWriterAgentService {
           'Received chatHistory in DTO, attempting to map to Langchain messages.',
         );
         try {
-          chatHistory = mapPlainMessagesToLangchain(
-            invokeDto.chatHistory as PlainMessage[],
-          );
+          chatHistory = mapPlainMessagesToLangchain(invokeDto.chatHistory);
         } catch (error) {
           this.logger.error(
             'Failed to map provided chat history. Falling back to fetching from ChatService.',
@@ -301,11 +296,11 @@ export class CvWriterAgentService {
               'The AI generated an invalid CV structure (from string). Please try rephrasing your request or try again.';
             responseStatus = 'ERROR_INVALID_STRUCTURE';
           }
-        } catch (_e: any) {
+        } catch (e: unknown) {
           agentResponseMessage = currentAgentOutput;
           responseStatus = 'AWAITING_USER_INPUT';
           this.logger.debug(
-            `CV Writer Agent output was a direct string (not JSON): ${currentAgentOutput}. JSON.parse error on cleaned string ('${jsonStringToParse}'): ${(_e as Error)?.message}`,
+            `CV Writer Agent output was a direct string (not JSON): ${currentAgentOutput}. JSON.parse error on cleaned string ('${jsonStringToParse}'): ${e instanceof Error ? e.message : String(e)}`,
           );
         }
       } else if (currentAgentOutput && typeof currentAgentOutput === 'object') {

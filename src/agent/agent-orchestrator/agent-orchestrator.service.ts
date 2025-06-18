@@ -237,9 +237,9 @@ export class AgentOrchestratorService {
               }
               finalStatus = specializedAgentResponse.status;
               finalSuggestionData = specializedAgentResponse.suggestionData;
-            } catch (_e: any) {
+            } catch (e: unknown) {
               this.logger.warn(
-                `Could not parse specialized agent response from orchestrator tool observation. Error: ${(_e as Error)?.message}`,
+                `Could not parse specialized agent response from orchestrator tool observation. Error: ${e instanceof Error ? e.message : String(e)}`,
               );
             }
           }
@@ -248,7 +248,7 @@ export class AgentOrchestratorService {
         this.logger.warn(
           `Orchestrator LLM output was an object: ${JSON.stringify(agentResult.output)}`,
         );
-        const outputObj = agentResult.output as Record<string, any>;
+        const outputObj = agentResult.output;
         if (typeof outputObj.message === 'string') {
           finalAgentMessage = outputObj.message;
         } else if (typeof outputObj.content === 'string') {
@@ -283,7 +283,8 @@ export class AgentOrchestratorService {
           { type: 'text', content: finalAgentMessage } as AgentMessageOutput,
         ],
         status: finalStatus,
-        suggestionData: finalSuggestionData,
+        suggestionData:
+          finalSuggestionData as AgentResponseDto['suggestionData'], // Cast to the DTO's expected type
       };
     } catch (error) {
       const contextMessage = `Error in AgentOrchestratorService.invoke for user ${authUserId}, session ${invokeDto.sessionId}`;

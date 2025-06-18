@@ -79,7 +79,7 @@ export class VolunteerExperienceItemDto {
     type: 'object',
     additionalProperties: true,
   })
-  metadata?: any;
+  metadata?: Record<string, unknown>;
   @ApiProperty({
     description: 'Timestamp of when the volunteer experience item was created.',
     example: '2022-06-01T09:00:00.000Z',

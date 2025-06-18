@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { AwardItemDto, CreateAwardItemDto, UpdateAwardItemDto } from './dto';
 import { Prisma } from '@prisma/client';
+import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
 
 @Injectable()
 export class ProfileAwardService {
@@ -10,7 +11,7 @@ export class ProfileAwardService {
 
   constructor(
     private prisma: PrismaService,
-    private configService: ConfigService, // Added ConfigService injection
+    private configService: ConfigService,
   ) {
     this.logger.log('ProfileAwardService initialized');
   }
@@ -52,7 +53,7 @@ export class ProfileAwardService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights: data.highlights, // Directly assign string[] | undefined
+        highlights: data.highlights,
       },
     });
     return {
@@ -62,7 +63,11 @@ export class ProfileAwardService {
       date: newAward.date ?? undefined,
       description: newAward.description ?? undefined,
       display_order: newAward.display_order,
-      metadata: newAward.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        newAward.metadata,
+        newAward.id,
+        'Award',
+      ),
       highlights: newAward.highlights ? [...newAward.highlights] : undefined,
       createdAt: newAward.created_at,
       updatedAt: newAward.updated_at,
@@ -82,7 +87,7 @@ export class ProfileAwardService {
       date: award.date ?? undefined,
       description: award.description ?? undefined,
       display_order: award.display_order,
-      metadata: award.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(award.metadata, award.id, 'Award'),
       highlights: award.highlights ? [...award.highlights] : undefined,
       createdAt: award.created_at,
       updatedAt: award.updated_at,
@@ -93,7 +98,6 @@ export class ProfileAwardService {
     auth0UserId: string,
     itemId: string,
   ): Promise<AwardItemDto | null> {
-    // Return type updated to include null
     this.logger.log(`Getting award item ${itemId} for user ${auth0UserId}`);
     const award = await this.prisma.profileAward.findUnique({
       where: { id: itemId, auth0_user_id: auth0UserId },
@@ -102,16 +106,6 @@ export class ProfileAwardService {
       this.logger.warn(
         `Award item ${itemId} not found for user ${auth0UserId}`,
       );
-      // As per original method, it can return null if not found,
-      // but the provided signature in instructions says Promise<AwardItemDto>.
-      // For now, matching the original behavior and allowing null.
-      // If strict adherence to `Promise<AwardItemDto>` is needed,
-      // this should throw NotFoundException.
-      // For this task, I will keep it as it was in the original file, which implies it can return null.
-      // However, the instructions specify `Promise<AwardItemDto | null>` for `getAwardItem`
-      // The original code for `getAwardItem` in `profile-data.service.ts` (line 1183) has `Promise<AwardItemDto>`
-      // and throws `NotFoundException` if not found (line 1192).
-      // I will follow the instruction's signature `Promise<AwardItemDto | null>` and return null.
       return null;
     }
     return {
@@ -121,7 +115,7 @@ export class ProfileAwardService {
       date: award.date ?? undefined,
       description: award.description ?? undefined,
       display_order: award.display_order,
-      metadata: award.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(award.metadata, award.id, 'Award'),
       highlights: award.highlights ? [...award.highlights] : undefined,
       createdAt: award.created_at,
       updatedAt: award.updated_at,
@@ -158,17 +152,15 @@ export class ProfileAwardService {
           ? new Date(data.date)
           : data.date === null
             ? null
-            : undefined, // Allow setting to null or undefined
+            : undefined,
         description: data.description,
-        // display_order is not part of UpdateAwardItemDto, so it's not updated here
-        // metadata and highlights can be set to null by passing Prisma.JsonNull
         metadata:
           data.metadata === undefined
             ? undefined
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights: data.highlights, // Directly assign string[] | undefined. Prisma handles empty array as empty list.
+        highlights: data.highlights,
       },
     });
     return {
@@ -178,7 +170,11 @@ export class ProfileAwardService {
       date: updatedAward.date ?? undefined,
       description: updatedAward.description ?? undefined,
       display_order: updatedAward.display_order,
-      metadata: updatedAward.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        updatedAward.metadata,
+        updatedAward.id,
+        'Award',
+      ),
       highlights: updatedAward.highlights
         ? [...updatedAward.highlights]
         : undefined,

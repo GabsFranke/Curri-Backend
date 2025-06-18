@@ -8,6 +8,7 @@ import {
 } from './dto';
 
 import { Prisma } from '@prisma/client';
+import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
 
 @Injectable()
 export class ProfileExperienceService {
@@ -15,7 +16,7 @@ export class ProfileExperienceService {
 
   constructor(
     private prisma: PrismaService,
-    private configService: ConfigService, // Added ConfigService injection
+    private configService: ConfigService,
   ) {
     this.logger.log('ProfileExperienceService initialized');
   }
@@ -35,7 +36,6 @@ export class ProfileExperienceService {
       throw new NotFoundException(`User not found.`);
     }
 
-    // Determine the next display_order
     const maxOrderResult = await this.prisma.profileExperience.aggregate({
       _max: { display_order: true },
       where: { auth0_user_id: auth0UserId },
@@ -56,7 +56,7 @@ export class ProfileExperienceService {
           data.metadata === undefined || data.metadata === null
             ? Prisma.JsonNull
             : (data.metadata as Prisma.InputJsonValue),
-        highlights: data.highlights, // Direct assignment
+        highlights: data.highlights,
       },
     });
     return {
@@ -68,7 +68,11 @@ export class ProfileExperienceService {
       endDate: newExperience.end_date ?? undefined,
       description: newExperience.description ?? undefined,
       display_order: newExperience.display_order,
-      metadata: newExperience.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        newExperience.metadata,
+        newExperience.id,
+        'Experience',
+      ),
       highlights: newExperience.highlights
         ? [...newExperience.highlights]
         : undefined,
@@ -92,7 +96,7 @@ export class ProfileExperienceService {
       endDate: exp.end_date ?? undefined,
       description: exp.description ?? undefined,
       display_order: exp.display_order,
-      metadata: exp.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(exp.metadata, exp.id, 'Experience'),
       highlights: exp.highlights ? [...exp.highlights] : undefined,
       createdAt: exp.created_at,
       updatedAt: exp.updated_at,
@@ -124,7 +128,11 @@ export class ProfileExperienceService {
       endDate: experience.end_date ?? undefined,
       description: experience.description ?? undefined,
       display_order: experience.display_order,
-      metadata: experience.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        experience.metadata,
+        experience.id,
+        'Experience',
+      ),
       highlights: experience.highlights
         ? [...experience.highlights]
         : undefined,
@@ -174,7 +182,7 @@ export class ProfileExperienceService {
             : data.metadata === null
               ? Prisma.JsonNull
               : (data.metadata as Prisma.InputJsonValue),
-        highlights: data.highlights, // Direct assignment
+        highlights: data.highlights,
       },
     });
     return {
@@ -186,7 +194,11 @@ export class ProfileExperienceService {
       endDate: updatedExperience.end_date ?? undefined,
       description: updatedExperience.description ?? undefined,
       display_order: updatedExperience.display_order,
-      metadata: updatedExperience.metadata ?? undefined,
+      metadata: mapPrismaJsonToDtoMetadata(
+        updatedExperience.metadata,
+        updatedExperience.id,
+        'Experience',
+      ),
       highlights: updatedExperience.highlights
         ? [...updatedExperience.highlights]
         : undefined,

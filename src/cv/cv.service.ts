@@ -24,7 +24,8 @@ export class CvService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
+    @Inject(STORAGE_SERVICE)
+    private readonly storageService: StorageService,
     private readonly pdfGenerationService: PdfGenerationService,
     private readonly templatesService: TemplatesService,
   ) {
@@ -87,10 +88,10 @@ export class CvService {
         ) {
           output += ' – Present';
         }
-      } catch (_e: any) {
+      } catch (e: unknown) {
         this.logger.warn(
           // 'this' now refers to CvService instance
-          `Handlebars 'formatDate' helper caught an error: ${(_e as Error)?.message || String(_e)}`,
+          `Handlebars 'formatDate' helper caught an error: ${e instanceof Error ? e.message : String(e)}`,
         );
         output = dateString;
         if (typeof endDateString === 'string' && endDateString !== '') {
@@ -118,7 +119,7 @@ export class CvService {
 
   compileHtmlWithData(
     templateHtml: string,
-    cvData: any, // Will be refined later if possible
+    cvData: Record<string, unknown>,
   ): Result<string, InternalServerErrorException> {
     try {
       const compiledTemplate = Handlebars.compile(templateHtml);
@@ -460,7 +461,7 @@ export class CvService {
 
       const compileResult = this.compileHtmlWithData(
         templateDetails.html_structure,
-        cvDataForTemplate,
+        cvDataForTemplate as Record<string, unknown>, // Cast to Record<string, unknown>
       );
       if (!compileResult.success) {
         return failure(compileResult.error); // Propagate failure from compileHtmlWithData
