@@ -11,7 +11,7 @@ export class SkillItemDto {
     description: 'Name of the skill.',
     example: 'TypeScript',
   })
-  skillName: string;
+  skill_name: string;
 
   @ApiPropertyOptional({
     description: 'Category of the skill.',

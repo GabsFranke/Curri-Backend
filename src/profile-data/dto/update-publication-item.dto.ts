@@ -46,7 +46,7 @@ export class UpdatePublicationItemDto {
   })
   @IsOptional()
   @IsDateString()
-  publicationDate?: string;
+  publication_date?: string;
 
   @ApiPropertyOptional({
     description: 'URL of the publication if available online.',

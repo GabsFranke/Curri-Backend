@@ -30,7 +30,7 @@ export class CreateCertificationItemDto {
   @IsString()
   @MinLength(2)
   @MaxLength(255)
-  issuingOrganization: string;
+  issuing_organization: string;
 
   @ApiPropertyOptional({
     description: 'Date the certification was issued (ISO 8601 format).',
@@ -38,7 +38,7 @@ export class CreateCertificationItemDto {
   })
   @IsOptional()
   @IsDateString()
-  issueDate?: string;
+  issue_date?: string;
 
   @ApiPropertyOptional({
     description:
@@ -47,7 +47,7 @@ export class CreateCertificationItemDto {
   })
   @IsOptional()
   @IsDateString()
-  expirationDate?: string;
+  expiration_date?: string;
 
   @ApiPropertyOptional({
     description: 'Order in which the certification should be displayed.',
@@ -65,7 +65,7 @@ export class CreateCertificationItemDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
-  credentialId?: string;
+  credential_id?: string;
 
   @ApiPropertyOptional({
     description: 'URL to verify the certification.',
@@ -74,5 +74,5 @@ export class CreateCertificationItemDto {
   @IsOptional()
   @IsUrl()
   @MaxLength(500)
-  credentialUrl?: string;
+  credential_url?: string;
 }

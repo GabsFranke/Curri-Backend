@@ -38,7 +38,7 @@ export class ProfileSkillService {
     const newSkill = await this.prisma.profileSkill.create({
       data: {
         auth0_user_id: auth0UserId,
-        skill_name: data.skillName,
+        skill_name: data.skill_name,
         category: data.category,
         proficiency: data.proficiency,
         display_order: nextDisplayOrder,
@@ -46,7 +46,7 @@ export class ProfileSkillService {
     });
     return {
       id: newSkill.id,
-      skillName: newSkill.skill_name,
+      skill_name: newSkill.skill_name,
       category: newSkill.category ?? undefined,
       proficiency: newSkill.proficiency ?? undefined,
       display_order: newSkill.display_order,
@@ -63,7 +63,7 @@ export class ProfileSkillService {
     });
     return skills.map((skill) => ({
       id: skill.id,
-      skillName: skill.skill_name,
+      skill_name: skill.skill_name,
       category: skill.category ?? undefined,
       proficiency: skill.proficiency ?? undefined,
       display_order: skill.display_order,
@@ -98,7 +98,7 @@ export class ProfileSkillService {
     }
     return {
       id: skill.id,
-      skillName: skill.skill_name,
+      skill_name: skill.skill_name,
       category: skill.category ?? undefined,
       proficiency: skill.proficiency ?? undefined,
       display_order: skill.display_order,
@@ -131,7 +131,7 @@ export class ProfileSkillService {
     const updatedSkill = await this.prisma.profileSkill.update({
       where: { id: itemId },
       data: {
-        skill_name: data.skillName,
+        skill_name: data.skill_name,
         category: data.category,
         proficiency: data.proficiency,
         // display_order is not part of UpdateSkillItemDto, so it's not updated here
@@ -140,7 +140,7 @@ export class ProfileSkillService {
     });
     return {
       id: updatedSkill.id,
-      skillName: updatedSkill.skill_name,
+      skill_name: updatedSkill.skill_name,
       category: updatedSkill.category ?? undefined,
       proficiency: updatedSkill.proficiency ?? undefined,
       display_order: updatedSkill.display_order, // display_order is returned

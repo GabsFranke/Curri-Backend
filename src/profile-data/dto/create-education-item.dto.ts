@@ -41,7 +41,7 @@ export class CreateEducationItemDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)
-  fieldOfStudy?: string;
+  field_of_study?: string;
 
   @ApiPropertyOptional({
     description: 'Start date of education (ISO 8601 format).',
@@ -49,7 +49,7 @@ export class CreateEducationItemDto {
   })
   @IsOptional()
   @IsDateString()
-  startDate?: string;
+  start_date?: string;
 
   @ApiPropertyOptional({
     description:
@@ -58,7 +58,7 @@ export class CreateEducationItemDto {
   })
   @IsOptional()
   @IsDateString()
-  endDate?: string | null;
+  end_date?: string | null;
 
   @ApiPropertyOptional({
     description: 'Grade or GPA obtained.',

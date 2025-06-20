@@ -17,7 +17,7 @@ export class CreateSkillItemDto {
   @IsString()
   @MinLength(1)
   @MaxLength(255)
-  skillName: string;
+  skill_name: string;
 
   @ApiPropertyOptional({
     description:

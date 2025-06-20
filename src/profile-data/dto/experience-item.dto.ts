@@ -55,7 +55,7 @@ export class ExperienceItemDto {
   })
   @IsOptional()
   @IsDateString()
-  startDate?: Date;
+  start_date?: Date;
 
   @ApiPropertyOptional({
     description: 'The end date of the experience. Null if current.',
@@ -63,7 +63,7 @@ export class ExperienceItemDto {
   })
   @IsOptional()
   @IsDateString()
-  endDate?: Date;
+  end_date?: Date;
 
   @ApiPropertyOptional({
     description: 'A description of the role and responsibilities.',

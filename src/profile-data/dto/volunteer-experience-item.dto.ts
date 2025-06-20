@@ -38,7 +38,7 @@ export class VolunteerExperienceItemDto {
     example: '2022-07-01T00:00:00.000Z',
     nullable: true,
   })
-  startDate?: Date | null;
+  start_date?: Date | null;
 
   @ApiPropertyOptional({
     description:
@@ -46,7 +46,7 @@ export class VolunteerExperienceItemDto {
     example: '2023-01-01T00:00:00.000Z',
     nullable: true,
   })
-  endDate?: Date | null;
+  end_date?: Date | null;
 
   @ApiPropertyOptional({
     description: 'Description of your responsibilities and achievements.',

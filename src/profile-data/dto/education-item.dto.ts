@@ -26,13 +26,13 @@ export class EducationItemDto {
     description: 'Field of study.',
     example: 'Computer Science',
   })
-  fieldOfStudy?: string;
+  field_of_study?: string;
 
   @ApiPropertyOptional({
     description: 'Start date of education (ISO 8601 format).',
     example: '2018-09-01T00:00:00.000Z',
   })
-  startDate?: Date;
+  start_date?: Date;
 
   @ApiPropertyOptional({
     description:
@@ -40,7 +40,7 @@ export class EducationItemDto {
     example: '2022-06-01T00:00:00.000Z',
     nullable: true,
   })
-  endDate?: Date | null;
+  end_date?: Date | null;
 
   @ApiPropertyOptional({
     description: 'Grade or GPA obtained.',

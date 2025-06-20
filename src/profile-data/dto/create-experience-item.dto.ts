@@ -39,7 +39,7 @@ export class CreateExperienceItemDto {
     example: '2020-01-15',
   })
   @IsDateString()
-  startDate: string; // Changed to string to match common API input, will be Date object in DB
+  start_date: string; // Changed to string to match common API input, will be Date object in DB
 
   @ApiPropertyOptional({
     description: 'The end date of the experience. Null if current.',
@@ -47,7 +47,7 @@ export class CreateExperienceItemDto {
   })
   @IsOptional()
   @IsDateString()
-  endDate?: string; // Changed to string
+  end_date?: string; // Changed to string
 
   @ApiPropertyOptional({
     description: 'A description of the role and responsibilities.',

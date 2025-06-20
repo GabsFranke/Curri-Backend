@@ -181,7 +181,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"job_title\": \"Lead Developer\",\n    \"company_name\": \"Innovate Solutions Ltd.\",\n    \"location\": \"Remote\",\n    \"startDate\": \"2023-05-01\",\n    \"endDate\": null,\n    \"description\": \"Leading a team of developers on cutting-edge projects.\"\n}"
+              "raw": "{\n    \"job_title\": \"Lead Developer\",\n    \"company_name\": \"Innovate Solutions Ltd.\",\n    \"location\": \"Remote\",\n    \"start_date\": \"2023-05-01\",\n    \"end_date\": null,\n    \"description\": \"Leading a team of developers on cutting-edge projects.\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/experience",
@@ -332,7 +332,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"institution_name\": \"Tech University\",\n    \"degree_name\": \"Master of Science\",\n    \"fieldOfStudy\": \"Advanced Computing\",\n    \"startDate\": \"2022-09-01\",\n    \"endDate\": \"2024-06-15\",\n    \"description\": \"Focused on machine learning and distributed systems.\"\n}"
+              "raw": "{\n    \"institution_name\": \"Tech University\",\n    \"degree_name\": \"Master of Science\",\n    \"field_of_study\": \"Advanced Computing\",\n    \"start_date\": \"2022-09-01\",\n    \"end_date\": \"2024-06-15\",\n    \"description\": \"Focused on machine learning and distributed systems.\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/education",
@@ -468,7 +468,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"projectName\": \"AI-Powered Code Review Tool\",\n    \"role\": \"Lead Developer\",\n    \"projectUrl\": \"https://github.com/example/ai-code-reviewer\",\n    \"description\": \"Developed a tool that uses LLMs to automatically review code for potential bugs and style issues.\"\n}"
+              "raw": "{\n    \"project_name\": \"AI-Powered Code Review Tool\",\n    \"role\": \"Lead Developer\",\n    \"project_url\": \"https://github.com/example/ai-code-reviewer\",\n    \"description\": \"Developed a tool that uses LLMs to automatically review code for potential bugs and style issues.\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/projects",
@@ -524,7 +524,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"projectName\": \"Advanced AI Code Reviewer\",\n    \"description\": \"Enhanced the tool with new language support and deeper analysis capabilities.\"\n}"
+              "raw": "{\n    \"project_name\": \"Advanced AI Code Reviewer\",\n    \"description\": \"Enhanced the tool with new language support and deeper analysis capabilities.\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/projects/{{projectId}}",
@@ -586,7 +586,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"skillName\": \"NestJS\",\n    \"category\": \"Framework\",\n    \"proficiency\": \"Advanced\"\n}"
+              "raw": "{\n    \"skill_name\": \"NestJS\",\n    \"category\": \"Framework\",\n    \"proficiency\": \"Advanced\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/skills",
@@ -704,7 +704,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"name\": \"AWS Certified Solutions Architect - Associate\",\n    \"issuingOrganization\": \"Amazon Web Services\",\n    \"issueDate\": \"2023-03-15\",\n    \"credentialId\": \"AWS-SAA-12345\",\n    \"credentialUrl\": \"https://aws.amazon.com/verification\"\n}"
+              "raw": "{\n    \"name\": \"AWS Certified Solutions Architect - Associate\",\n    \"issuing_organization\": \"Amazon Web Services\",\n    \"issue_date\": \"2023-03-15\",\n    \"credential_id\": \"AWS-SAA-12345\",\n    \"credential_url\": \"https://aws.amazon.com/verification\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/certifications",
@@ -766,7 +766,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"expirationDate\": \"2026-03-15\"\n}"
+              "raw": "{\n    \"expiration_date\": \"2026-03-15\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/certifications/{{certificationId}}",
@@ -958,7 +958,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"title\": \"Scaling Microservices with Kubernetes\",\n    \"publisher\": \"Cloud Native Computing Foundation Blog\",\n    \"publicationDate\": \"2023-07-22\",\n    \"url\": \"https://cncf.io/blog/scaling-microservices\",\n    \"description\": \"A comprehensive guide to best practices for scaling microservice architectures.\"\n}"
+              "raw": "{\n    \"title\": \"Scaling Microservices with Kubernetes\",\n    \"publisher\": \"Cloud Native Computing Foundation Blog\",\n    \"publication_date\": \"2023-07-22\",\n    \"url\": \"https://cncf.io/blog/scaling-microservices\",\n    \"description\": \"A comprehensive guide to best practices for scaling microservice architectures.\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/publications",
@@ -1094,7 +1094,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"organization\": \"Code for Community\",\n    \"role\": \"Mentor\",\n    \"cause\": \"Education & Tech Literacy\",\n    \"startDate\": \"2023-01-01\",\n    \"description\": \"Mentored aspiring developers in a 6-month coding bootcamp.\"\n}"
+              "raw": "{\n    \"organization\": \"Code for Community\",\n    \"role\": \"Mentor\",\n    \"cause\": \"Education & Tech Literacy\",\n    \"start_date\": \"2023-01-01\",\n    \"description\": \"Mentored aspiring developers in a 6-month coding bootcamp.\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/volunteer-experience",
@@ -1156,7 +1156,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"endDate\": \"2023-06-30\"\n}"
+              "raw": "{\n    \"end_date\": \"2023-06-30\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/users/me/profile/volunteer-experience/{{volunteerExperienceId}}",
@@ -1596,7 +1596,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"cv_name\": \"My First Generated CV\",\n    \"template_id\": \"{{templateId}}\",\n    \"job_description_context\": \"Seeking a dynamic software engineer with experience in NestJS and React.\",\n    \"preview_content\": { \n        \"name\": \"Jane Doe\", \n        \"title\": \"Senior Software Engineer\", \n        \"summary\": \"A highly skilled and motivated software engineer...\",\n        \"contact\": {\n            \"email\": \"jane.doe@example.com\",\n            \"phone\": \"+1234567890\",\n            \"linkedin\": \"linkedin.com/in/janedoe\",\n            \"github\": \"github.com/janedoe\"\n        },\n        \"experience\": [\n            {\n                \"job_title\": \"Software Engineer\",\n                \"company_name\": \"Tech Solutions Inc.\",\n                \"location\": \"New York, NY\",\n                \"startDate\": \"2020-01-01\",\n                \"endDate\": \"Present\",\n                \"description\": \"Developed and maintained web applications...\"\n            }\n        ],\n        \"education\": [\n            {\n                \"institution_name\": \"State University\",\n                \"degree_name\": \"B.S. Computer Science\",\n                \"fieldOfStudy\": \"Computer Science\",\n                \"startDate\": \"2016-09-01\",\n                \"endDate\": \"2020-05-01\",\n                \"description\": \"Graduated with honors...\"\n            }\n        ],\n        \"skills\": [\"JavaScript\", \"TypeScript\", \"React\", \"Node.js\", \"NestJS\"],\n        \"projects\": [\n            {\n                \"projectName\": \"Personal Portfolio\",\n                \"role\": \"Developer\",\n                \"projectUrl\": \"portfolio.example.com\",\n                \"description\": \"Developed a personal portfolio website...\"\n            }\n        ]\n    }\n}"
+              "raw": "{\n    \"cv_name\": \"My First Generated CV\",\n    \"template_id\": \"{{templateId}}\",\n    \"job_description_context\": \"Seeking a dynamic software engineer with experience in NestJS and React.\",\n    \"preview_content\": { \n        \"name\": \"Jane Doe\", \n        \"title\": \"Senior Software Engineer\", \n        \"summary\": \"A highly skilled and motivated software engineer...\",\n        \"contact\": {\n            \"email\": \"jane.doe@example.com\",\n            \"phone\": \"+1234567890\",\n            \"linkedin\": \"linkedin.com/in/janedoe\",\n            \"github\": \"github.com/janedoe\"\n        },\n        \"experience\": [\n            {\n                \"job_title\": \"Software Engineer\",\n                \"company_name\": \"Tech Solutions Inc.\",\n                \"location\": \"New York, NY\",\n                \"start_date\": \"2020-01-01\",\n                \"end_date\": \"Present\",\n                \"description\": \"Developed and maintained web applications...\"\n            }\n        ],\n        \"education\": [\n            {\n                \"institution_name\": \"State University\",\n                \"degree_name\": \"B.S. Computer Science\",\n                \"field_of_study\": \"Computer Science\",\n                \"start_date\": \"2016-09-01\",\n                \"end_date\": \"2020-05-01\",\n                \"description\": \"Graduated with honors...\"\n            }\n        ],\n        \"skills\": [\"JavaScript\", \"TypeScript\", \"React\", \"Node.js\", \"NestJS\"],\n        \"projects\": [\n            {\n                \"project_name\": \"Personal Portfolio\",\n                \"role\": \"Developer\",\n                \"project_url\": \"portfolio.example.com\",\n                \"description\": \"Developed a personal portfolio website...\"\n            }\n        ]\n    }\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/cvs/generate",

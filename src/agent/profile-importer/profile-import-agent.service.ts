@@ -8,6 +8,7 @@ import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { InvokeProfileImporterAgentDto } from './dto/invoke-profile-importer-agent.dto';
 import { AgentResponseDto } from '../../profile-data/dto/agent-response.dto';
 import { UserProfileDataForImportDto } from './dto/user-profile-data-for-import.dto';
+import { userProfileForImportJsonSchema } from './schemas/user-profile-for-import.schema';
 
 @Injectable()
 export class ProfileImportAgentService {
@@ -45,26 +46,23 @@ export class ProfileImportAgentService {
 
     const pdfBase64String = file.buffer.toString('base64');
 
-    const textualPrompt = `You are an expert assistant specializing in parsing resumes (CVs). Your task is to extract structured information from the provided PDF document and format it as a JSON object. The JSON object must strictly adhere to the following TypeScript interface:
+    const schemaAsJsonString = JSON.stringify(
+      userProfileForImportJsonSchema,
+      null,
+      2,
+    );
+    const textualPrompt = `You are an expert assistant specializing in parsing resumes (CVs). Your task is to extract structured information from the provided PDF document and format it as a JSON object. The JSON object must strictly adhere to the following JSON schema:
 
-      \`\`\`typescript
-      // All fields are optional. If a section is not found in the PDF, omit it or set it to null.
-      // For arrays (like experience, education), if no items are found, provide an empty array.
-      interface UserProfileDataForImportDto {
-        aboutMe?: { description?: string; highlights?: string[]; };
-        experience?: { job_title?: string; company_name?: string; location?: string; startDate?: string; endDate?: string; description?: string; highlights?: string[]; }[];
-        education?: { institution_name?: string; degree_name?: string; fieldOfStudy?: string; startDate?: string; endDate?: string; grade?: string; description?: string; highlights?: string[]; }[];
-        skills?: { skillName?: string; category?: string; proficiency?: string; }[];
-        skillsSummary?: { description?: string; highlights?: string[]; };
-        certifications?: { name?: string; issuingOrganization?: string; issueDate?: string; expirationDate?: string; credentialId?: string; credentialUrl?:string; }[];
-        projects?: { projectName?: string; role?: string; projectUrl?: string; description?: string; highlights?: string[]; }[];
-        publications?: { title?: string; publisher?: string; publicationDate?: string; url?: string; description?: string; highlights?: string[]; }[];
-        awards?: { title?: string; awarder?: string; date?: string; description?: string; highlights?: string[]; }[];
-        volunteerExperience?: { organization?: string; role?: string; cause?: string; startDate?: string; endDate?: string; description?: string; highlights?: string[]; }[];
-      }
+      \`\`\`json
+      ${schemaAsJsonString}
       \`\`\`
 
-      Please analyze the document carefully and extract the data into the specified JSON format. Pay close attention to field names like 'fieldOfStudy' and 'projectName'. For dates, use ISO 8601 format (YYYY-MM-DD) if possible, otherwise use the format present in the document.`;
+      Please analyze the document carefully and extract the data into the specified JSON format.
+      For all date fields as described in the schema, ALWAYS convert to ISO 8601 format (YYYY-MM-DD). Examples:
+      - "mayo de 2023" → "2023-05-01"
+      - "Spring 2023" → "2023-03-01"
+      - "2023" → "2023-01-01"
+      Never return dates in any other format. If you cannot determine the exact day, use the 1st of the month.`;
 
     const messages = [
       new HumanMessage({

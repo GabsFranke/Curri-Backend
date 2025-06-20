@@ -25,7 +25,7 @@ export class PublicationItemDto {
     example: '2023-10-01T00:00:00.000Z',
     nullable: true,
   })
-  publicationDate?: Date | null;
+  publication_date?: Date | null;
 
   @ApiPropertyOptional({
     description: 'URL of the publication if available online.',

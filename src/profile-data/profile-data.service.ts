@@ -136,8 +136,8 @@ export class ProfileDataService {
             job_title: exp.job_title,
             company_name: exp.company_name,
             location: exp.location ?? undefined,
-            startDate: exp.start_date ?? undefined,
-            endDate: exp.end_date ?? undefined,
+            start_date: exp.start_date ?? undefined,
+            end_date: exp.end_date ?? undefined,
             description: exp.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               exp.metadata,
@@ -169,9 +169,9 @@ export class ProfileDataService {
             id: edu.id,
             institution_name: edu.institution_name,
             degree_name: edu.degree_name ?? undefined,
-            fieldOfStudy: edu.field_of_study ?? undefined,
-            startDate: edu.start_date ?? undefined,
-            endDate: edu.end_date ?? undefined,
+            field_of_study: edu.field_of_study ?? undefined,
+            start_date: edu.start_date ?? undefined,
+            end_date: edu.end_date ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               edu.metadata,
               edu.id,
@@ -188,9 +188,9 @@ export class ProfileDataService {
         (proj) =>
           ({
             id: proj.id,
-            projectName: proj.project_name,
+            project_name: proj.project_name,
             role: proj.role ?? undefined,
-            projectUrl: proj.project_url ?? undefined,
+            project_url: proj.project_url ?? undefined,
             description: proj.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               proj.metadata,
@@ -207,7 +207,7 @@ export class ProfileDataService {
         (skill) =>
           ({
             id: skill.id,
-            skillName: skill.skill_name,
+            skill_name: skill.skill_name,
             category: skill.category ?? undefined,
             proficiency: skill.proficiency ?? undefined,
             display_order: skill.display_order,
@@ -220,11 +220,11 @@ export class ProfileDataService {
           ({
             id: cert.id,
             name: cert.name,
-            issuingOrganization: cert.issuing_organization,
-            issueDate: cert.issue_date ?? undefined,
-            expirationDate: cert.expiration_date ?? undefined,
-            credentialId: cert.credential_id ?? undefined,
-            credentialUrl: cert.credential_url ?? undefined,
+            issuing_organization: cert.issuing_organization,
+            issue_date: cert.issue_date ?? undefined,
+            expiration_date: cert.expiration_date ?? undefined,
+            credential_id: cert.credential_id ?? undefined,
+            credential_url: cert.credential_url ?? undefined,
             display_order: cert.display_order,
             createdAt: cert.created_at,
             updatedAt: cert.updated_at,
@@ -255,7 +255,7 @@ export class ProfileDataService {
             id: pub.id,
             title: pub.title,
             publisher: pub.publisher ?? undefined,
-            publicationDate: pub.publication_date ?? undefined,
+            publication_date: pub.publication_date ?? undefined,
             url: pub.url ?? undefined,
             description: pub.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
@@ -276,8 +276,8 @@ export class ProfileDataService {
             organization: vol.organization,
             role: vol.role,
             cause: vol.cause ?? undefined,
-            startDate: vol.start_date ?? undefined,
-            endDate: vol.end_date ?? undefined,
+            start_date: vol.start_date ?? undefined,
+            end_date: vol.end_date ?? undefined,
             description: vol.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               vol.metadata,
@@ -495,8 +495,8 @@ export class ProfileDataService {
               job_title: exp.job_title,
               company_name: exp.company_name,
               location: exp.location ?? undefined,
-              startDate: exp.start_date ?? undefined,
-              endDate: exp.end_date ?? undefined,
+              start_date: exp.start_date ?? undefined,
+              end_date: exp.end_date ?? undefined,
               description: exp.description ?? undefined,
               metadata: mapPrismaJsonToDtoMetadata(
                 exp.metadata,
@@ -542,9 +542,9 @@ export class ProfileDataService {
               id: edu.id,
               institution_name: edu.institution_name,
               degree_name: edu.degree_name ?? undefined,
-              fieldOfStudy: edu.field_of_study ?? undefined,
-              startDate: edu.start_date ?? undefined,
-              endDate: edu.end_date ?? undefined,
+              field_of_study: edu.field_of_study ?? undefined,
+              start_date: edu.start_date ?? undefined,
+              end_date: edu.end_date ?? undefined,
               description: edu.description ?? undefined,
               metadata: mapPrismaJsonToDtoMetadata(
                 edu.metadata,
@@ -567,9 +567,9 @@ export class ProfileDataService {
           (proj) =>
             ({
               id: proj.id,
-              projectName: proj.project_name,
+              project_name: proj.project_name,
               role: proj.role ?? undefined,
-              projectUrl: proj.project_url ?? undefined,
+              project_url: proj.project_url ?? undefined,
               description: proj.description ?? undefined,
               metadata: mapPrismaJsonToDtoMetadata(
                 proj.metadata,
@@ -592,7 +592,7 @@ export class ProfileDataService {
           (skill) =>
             ({
               id: skill.id,
-              skillName: skill.skill_name,
+              skill_name: skill.skill_name,
               category: skill.category ?? undefined,
               proficiency: skill.proficiency ?? undefined,
 
@@ -613,11 +613,11 @@ export class ProfileDataService {
             ({
               id: cert.id,
               name: cert.name,
-              issuingOrganization: cert.issuing_organization,
-              issueDate: cert.issue_date ?? undefined,
-              expirationDate: cert.expiration_date ?? undefined,
-              credentialId: cert.credential_id ?? undefined,
-              credentialUrl: cert.credential_url ?? undefined,
+              issuing_organization: cert.issuing_organization,
+              issue_date: cert.issue_date ?? undefined,
+              expiration_date: cert.expiration_date ?? undefined,
+              credential_id: cert.credential_id ?? undefined,
+              credential_url: cert.credential_url ?? undefined,
 
               display_order: cert.display_order,
               createdAt: cert.created_at,
@@ -662,7 +662,7 @@ export class ProfileDataService {
               id: pub.id,
               title: pub.title,
               publisher: pub.publisher ?? undefined,
-              publicationDate: pub.publication_date ?? undefined,
+              publication_date: pub.publication_date ?? undefined,
               url: pub.url ?? undefined,
               description: pub.description ?? undefined,
               metadata: mapPrismaJsonToDtoMetadata(
@@ -690,8 +690,8 @@ export class ProfileDataService {
               organization: vol.organization,
               role: vol.role,
               cause: vol.cause ?? undefined,
-              startDate: vol.start_date ?? undefined,
-              endDate: vol.end_date ?? undefined,
+              start_date: vol.start_date ?? undefined,
+              end_date: vol.end_date ?? undefined,
               description: vol.description ?? undefined,
               metadata: mapPrismaJsonToDtoMetadata(
                 vol.metadata,
@@ -1163,8 +1163,8 @@ export class ProfileDataService {
             where: { id: id, auth0_user_id: auth0UserId },
             data: {
               ...dataToUpdate,
-              start_date: dataToUpdate.startDate,
-              end_date: dataToUpdate.endDate,
+              start_date: dataToUpdate.start_date,
+              end_date: dataToUpdate.end_date,
               metadata:
                 dataToUpdate.metadata === undefined ||
                 dataToUpdate.metadata === null
@@ -1179,12 +1179,12 @@ export class ProfileDataService {
       if (itemsToCreate?.length) {
         await tx.profileExperience.createMany({
           data: itemsToCreate.map((item, index) => {
-            const { startDate, endDate, ...rest } = item;
+            const { start_date, end_date, ...rest } = item;
             return {
               ...rest,
               auth0_user_id: auth0UserId,
-              start_date: startDate,
-              end_date: endDate,
+              start_date: start_date,
+              end_date: end_date,
               display_order: item.display_order ?? index, // Ensure display_order is set
               metadata:
                 item.metadata === undefined || item.metadata === null
@@ -1208,8 +1208,8 @@ export class ProfileDataService {
             job_title: exp.job_title,
             company_name: exp.company_name,
             location: exp.location ?? undefined,
-            startDate: exp.start_date ?? undefined,
-            endDate: exp.end_date ?? undefined,
+            start_date: exp.start_date ?? undefined,
+            end_date: exp.end_date ?? undefined,
             description: exp.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               exp.metadata,
@@ -1246,9 +1246,9 @@ export class ProfileDataService {
             where: { id: id, auth0_user_id: auth0UserId },
             data: {
               ...dataToUpdate,
-              start_date: dataToUpdate.startDate,
-              end_date: dataToUpdate.endDate,
-              field_of_study: dataToUpdate.fieldOfStudy,
+              start_date: dataToUpdate.start_date,
+              end_date: dataToUpdate.end_date,
+              field_of_study: dataToUpdate.field_of_study,
               metadata:
                 dataToUpdate.metadata === undefined ||
                 dataToUpdate.metadata === null
@@ -1263,13 +1263,13 @@ export class ProfileDataService {
       if (itemsToCreate?.length) {
         await tx.profileEducation.createMany({
           data: itemsToCreate.map((item, index) => {
-            const { startDate, endDate, fieldOfStudy, ...rest } = item;
+            const { start_date, end_date, field_of_study, ...rest } = item;
             return {
               ...rest,
               auth0_user_id: auth0UserId,
-              start_date: startDate,
-              end_date: endDate,
-              field_of_study: fieldOfStudy,
+              start_date: start_date,
+              end_date: end_date,
+              field_of_study: field_of_study,
               display_order: item.display_order ?? index, // Ensure display_order is set
               metadata:
                 item.metadata === undefined || item.metadata === null
@@ -1292,9 +1292,9 @@ export class ProfileDataService {
             id: edu.id,
             institution_name: edu.institution_name,
             degree_name: edu.degree_name ?? undefined,
-            fieldOfStudy: edu.field_of_study ?? undefined,
-            startDate: edu.start_date ?? undefined,
-            endDate: edu.end_date ?? undefined,
+            field_of_study: edu.field_of_study ?? undefined,
+            start_date: edu.start_date ?? undefined,
+            end_date: edu.end_date ?? undefined,
             description: edu.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               edu.metadata,
@@ -1332,7 +1332,7 @@ export class ProfileDataService {
             where: { id: id, auth0_user_id: auth0UserId },
             data: {
               ...dataToUpdate,
-              skill_name: dataToUpdate.skillName,
+              skill_name: dataToUpdate.skill_name,
             },
           });
         }
@@ -1342,11 +1342,11 @@ export class ProfileDataService {
       if (itemsToCreate?.length) {
         await tx.profileSkill.createMany({
           data: itemsToCreate.map((item, index) => {
-            const { skillName, ...rest } = item;
+            const { skill_name, ...rest } = item;
             return {
               ...rest,
               auth0_user_id: auth0UserId,
-              skill_name: skillName,
+              skill_name: skill_name,
               display_order: item.display_order ?? index,
             };
           }),
@@ -1363,7 +1363,7 @@ export class ProfileDataService {
         (skill) =>
           ({
             id: skill.id,
-            skillName: skill.skill_name,
+            skill_name: skill.skill_name,
             category: skill.category ?? undefined,
             proficiency: skill.proficiency ?? undefined,
             display_order: skill.display_order,
@@ -1396,11 +1396,11 @@ export class ProfileDataService {
             where: { id: id, auth0_user_id: auth0UserId },
             data: {
               ...dataToUpdate,
-              issue_date: dataToUpdate.issueDate,
-              expiration_date: dataToUpdate.expirationDate,
-              credential_id: dataToUpdate.credentialId,
-              credential_url: dataToUpdate.credentialUrl,
-              issuing_organization: dataToUpdate.issuingOrganization,
+              issue_date: dataToUpdate.issue_date,
+              expiration_date: dataToUpdate.expiration_date,
+              credential_id: dataToUpdate.credential_id,
+              credential_url: dataToUpdate.credential_url,
+              issuing_organization: dataToUpdate.issuing_organization,
             },
           });
         }
@@ -1411,21 +1411,21 @@ export class ProfileDataService {
         await tx.profileCertification.createMany({
           data: itemsToCreate.map((item, index) => {
             const {
-              issueDate,
-              expirationDate,
-              credentialId,
-              credentialUrl,
-              issuingOrganization,
+              issue_date,
+              expiration_date,
+              credential_id,
+              credential_url,
+              issuing_organization,
               ...rest
             } = item;
             return {
               ...rest,
               auth0_user_id: auth0UserId,
-              issue_date: issueDate,
-              expiration_date: expirationDate,
-              credential_id: credentialId,
-              credential_url: credentialUrl,
-              issuing_organization: issuingOrganization,
+              issue_date: issue_date,
+              expiration_date: expiration_date,
+              credential_id: credential_id,
+              credential_url: credential_url,
+              issuing_organization: issuing_organization,
               display_order: item.display_order ?? index,
             };
           }),
@@ -1443,11 +1443,11 @@ export class ProfileDataService {
           ({
             id: cert.id,
             name: cert.name,
-            issuingOrganization: cert.issuing_organization,
-            issueDate: cert.issue_date ?? undefined,
-            expirationDate: cert.expiration_date ?? undefined,
-            credentialId: cert.credential_id ?? undefined,
-            credentialUrl: cert.credential_url ?? undefined,
+            issuing_organization: cert.issuing_organization,
+            issue_date: cert.issue_date ?? undefined,
+            expiration_date: cert.expiration_date ?? undefined,
+            credential_id: cert.credential_id ?? undefined,
+            credential_url: cert.credential_url ?? undefined,
             display_order: cert.display_order,
             createdAt: cert.created_at,
             updatedAt: cert.updated_at,
@@ -1478,8 +1478,8 @@ export class ProfileDataService {
             where: { id: id, auth0_user_id: auth0UserId },
             data: {
               ...dataToUpdate,
-              project_name: dataToUpdate.projectName,
-              project_url: dataToUpdate.projectUrl,
+              project_name: dataToUpdate.project_name,
+              project_url: dataToUpdate.project_url,
               metadata:
                 dataToUpdate.metadata === undefined ||
                 dataToUpdate.metadata === null
@@ -1494,12 +1494,12 @@ export class ProfileDataService {
       if (itemsToCreate?.length) {
         await tx.profileProject.createMany({
           data: itemsToCreate.map((item, index) => {
-            const { projectName, projectUrl, ...rest } = item;
+            const { project_name, project_url, ...rest } = item;
             return {
               ...rest,
               auth0_user_id: auth0UserId,
-              project_name: projectName,
-              project_url: projectUrl,
+              project_name: project_name,
+              project_url: project_url,
               display_order: item.display_order ?? index,
               metadata:
                 item.metadata === undefined || item.metadata === null
@@ -1520,9 +1520,9 @@ export class ProfileDataService {
         (proj) =>
           ({
             id: proj.id,
-            projectName: proj.project_name,
+            project_name: proj.project_name,
             role: proj.role ?? undefined,
-            projectUrl: proj.project_url ?? undefined,
+            project_url: proj.project_url ?? undefined,
             description: proj.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               proj.metadata,
@@ -1560,7 +1560,7 @@ export class ProfileDataService {
             where: { id: id, auth0_user_id: auth0UserId },
             data: {
               ...dataToUpdate,
-              publication_date: dataToUpdate.publicationDate,
+              publication_date: dataToUpdate.publication_date,
               metadata:
                 dataToUpdate.metadata === undefined ||
                 dataToUpdate.metadata === null
@@ -1575,11 +1575,11 @@ export class ProfileDataService {
       if (itemsToCreate?.length) {
         await tx.profilePublication.createMany({
           data: itemsToCreate.map((item, index) => {
-            const { publicationDate, ...rest } = item;
+            const { publication_date, ...rest } = item;
             return {
               ...rest,
               auth0_user_id: auth0UserId,
-              publication_date: publicationDate,
+              publication_date: publication_date,
               display_order: index,
               metadata:
                 item.metadata === undefined || item.metadata === null
@@ -1602,7 +1602,7 @@ export class ProfileDataService {
             id: pub.id,
             title: pub.title,
             publisher: pub.publisher ?? undefined,
-            publicationDate: pub.publication_date ?? undefined,
+            publication_date: pub.publication_date ?? undefined,
             url: pub.url ?? undefined,
             description: pub.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
@@ -1718,8 +1718,8 @@ export class ProfileDataService {
             where: { id: id, auth0_user_id: auth0UserId },
             data: {
               ...dataToUpdate,
-              start_date: dataToUpdate.startDate,
-              end_date: dataToUpdate.endDate,
+              start_date: dataToUpdate.start_date,
+              end_date: dataToUpdate.end_date,
               metadata:
                 dataToUpdate.metadata === undefined ||
                 dataToUpdate.metadata === null
@@ -1734,12 +1734,12 @@ export class ProfileDataService {
       if (itemsToCreate?.length) {
         await tx.profileVolunteerExperience.createMany({
           data: itemsToCreate.map((item, index) => {
-            const { startDate, endDate, ...rest } = item;
+            const { start_date, end_date, ...rest } = item;
             return {
               ...rest,
               auth0_user_id: auth0UserId,
-              start_date: startDate,
-              end_date: endDate,
+              start_date: start_date,
+              end_date: end_date,
               display_order: item.display_order ?? index,
               metadata:
                 item.metadata === undefined || item.metadata === null
@@ -1764,8 +1764,8 @@ export class ProfileDataService {
             organization: vol.organization,
             role: vol.role,
             cause: vol.cause ?? undefined,
-            startDate: vol.start_date ?? undefined,
-            endDate: vol.end_date ?? undefined,
+            start_date: vol.start_date ?? undefined,
+            end_date: vol.end_date ?? undefined,
             description: vol.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               vol.metadata,

@@ -43,24 +43,24 @@ export class ProfileCertificationService {
       data: {
         auth0_user_id: auth0UserId,
         name: data.name,
-        issuing_organization: data.issuingOrganization,
-        issue_date: data.issueDate ? new Date(data.issueDate) : null,
-        expiration_date: data.expirationDate
-          ? new Date(data.expirationDate)
+        issuing_organization: data.issuing_organization,
+        issue_date: data.issue_date ? new Date(data.issue_date) : null,
+        expiration_date: data.expiration_date
+          ? new Date(data.expiration_date)
           : null,
-        credential_id: data.credentialId,
-        credential_url: data.credentialUrl,
+        credential_id: data.credential_id,
+        credential_url: data.credential_url,
         display_order: nextDisplayOrder,
       },
     });
     return {
       id: newCertification.id,
       name: newCertification.name,
-      issuingOrganization: newCertification.issuing_organization,
-      issueDate: newCertification.issue_date ?? undefined,
-      expirationDate: newCertification.expiration_date ?? undefined,
-      credentialId: newCertification.credential_id ?? undefined,
-      credentialUrl: newCertification.credential_url ?? undefined,
+      issuing_organization: newCertification.issuing_organization,
+      issue_date: newCertification.issue_date ?? undefined,
+      expiration_date: newCertification.expiration_date ?? undefined,
+      credential_id: newCertification.credential_id ?? undefined,
+      credential_url: newCertification.credential_url ?? undefined,
       display_order: newCertification.display_order,
       createdAt: newCertification.created_at,
       updatedAt: newCertification.updated_at,
@@ -78,11 +78,11 @@ export class ProfileCertificationService {
     return certifications.map((cert) => ({
       id: cert.id,
       name: cert.name,
-      issuingOrganization: cert.issuing_organization,
-      issueDate: cert.issue_date ?? undefined,
-      expirationDate: cert.expiration_date ?? undefined,
-      credentialId: cert.credential_id ?? undefined,
-      credentialUrl: cert.credential_url ?? undefined,
+      issuing_organization: cert.issuing_organization,
+      issue_date: cert.issue_date ?? undefined,
+      expiration_date: cert.expiration_date ?? undefined,
+      credential_id: cert.credential_id ?? undefined,
+      credential_url: cert.credential_url ?? undefined,
       display_order: cert.display_order,
       createdAt: cert.created_at,
       updatedAt: cert.updated_at,
@@ -113,11 +113,11 @@ export class ProfileCertificationService {
     return {
       id: certification.id,
       name: certification.name,
-      issuingOrganization: certification.issuing_organization,
-      issueDate: certification.issue_date ?? undefined,
-      expirationDate: certification.expiration_date ?? undefined,
-      credentialId: certification.credential_id ?? undefined,
-      credentialUrl: certification.credential_url ?? undefined,
+      issuing_organization: certification.issuing_organization,
+      issue_date: certification.issue_date ?? undefined,
+      expiration_date: certification.expiration_date ?? undefined,
+      credential_id: certification.credential_id ?? undefined,
+      credential_url: certification.credential_url ?? undefined,
       display_order: certification.display_order,
       createdAt: certification.created_at,
       updatedAt: certification.updated_at,
@@ -149,15 +149,15 @@ export class ProfileCertificationService {
       where: { id: itemId },
       data: {
         name: data.name,
-        issuing_organization: data.issuingOrganization,
-        issue_date: data.issueDate ? new Date(data.issueDate) : undefined,
-        expiration_date: data.expirationDate
-          ? new Date(data.expirationDate)
-          : data.expirationDate === null
+        issuing_organization: data.issuing_organization,
+        issue_date: data.issue_date ? new Date(data.issue_date) : undefined,
+        expiration_date: data.expiration_date
+          ? new Date(data.expiration_date)
+          : data.expiration_date === null
             ? null
             : undefined,
-        credential_id: data.credentialId,
-        credential_url: data.credentialUrl,
+        credential_id: data.credential_id,
+        credential_url: data.credential_url,
         // display_order is not part of UpdateCertificationItemDto, so it's not updated here.
         // If display_order needs to be updatable, it should be added to the DTO.
       },
@@ -165,11 +165,11 @@ export class ProfileCertificationService {
     return {
       id: updatedCertification.id,
       name: updatedCertification.name,
-      issuingOrganization: updatedCertification.issuing_organization,
-      issueDate: updatedCertification.issue_date ?? undefined,
-      expirationDate: updatedCertification.expiration_date ?? undefined,
-      credentialId: updatedCertification.credential_id ?? undefined,
-      credentialUrl: updatedCertification.credential_url ?? undefined,
+      issuing_organization: updatedCertification.issuing_organization,
+      issue_date: updatedCertification.issue_date ?? undefined,
+      expiration_date: updatedCertification.expiration_date ?? undefined,
+      credential_id: updatedCertification.credential_id ?? undefined,
+      credential_url: updatedCertification.credential_url ?? undefined,
       display_order: updatedCertification.display_order,
       createdAt: updatedCertification.created_at,
       updatedAt: updatedCertification.updated_at,

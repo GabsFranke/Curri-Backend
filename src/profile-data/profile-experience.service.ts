@@ -48,8 +48,8 @@ export class ProfileExperienceService {
         job_title: data.job_title,
         company_name: data.company_name,
         location: data.location,
-        start_date: data.startDate ? new Date(data.startDate) : null,
-        end_date: data.endDate ? new Date(data.endDate) : null,
+        start_date: data.start_date ? new Date(data.start_date) : null,
+        end_date: data.end_date ? new Date(data.end_date) : null,
         description: data.description,
         display_order: nextDisplayOrder,
         metadata:
@@ -64,8 +64,8 @@ export class ProfileExperienceService {
       job_title: newExperience.job_title,
       company_name: newExperience.company_name,
       location: newExperience.location ?? undefined,
-      startDate: newExperience.start_date ?? undefined,
-      endDate: newExperience.end_date ?? undefined,
+      start_date: newExperience.start_date ?? undefined,
+      end_date: newExperience.end_date ?? undefined,
       description: newExperience.description ?? undefined,
       display_order: newExperience.display_order,
       metadata: mapPrismaJsonToDtoMetadata(
@@ -92,8 +92,8 @@ export class ProfileExperienceService {
       job_title: exp.job_title,
       company_name: exp.company_name,
       location: exp.location ?? undefined,
-      startDate: exp.start_date ?? undefined,
-      endDate: exp.end_date ?? undefined,
+      start_date: exp.start_date ?? undefined,
+      end_date: exp.end_date ?? undefined,
       description: exp.description ?? undefined,
       display_order: exp.display_order,
       metadata: mapPrismaJsonToDtoMetadata(exp.metadata, exp.id, 'Experience'),
@@ -124,8 +124,8 @@ export class ProfileExperienceService {
       job_title: experience.job_title,
       company_name: experience.company_name,
       location: experience.location ?? undefined,
-      startDate: experience.start_date ?? undefined,
-      endDate: experience.end_date ?? undefined,
+      start_date: experience.start_date ?? undefined,
+      end_date: experience.end_date ?? undefined,
       description: experience.description ?? undefined,
       display_order: experience.display_order,
       metadata: mapPrismaJsonToDtoMetadata(
@@ -168,10 +168,10 @@ export class ProfileExperienceService {
         job_title: data.job_title,
         company_name: data.company_name,
         location: data.location,
-        start_date: data.startDate ? new Date(data.startDate) : undefined,
-        end_date: data.endDate
-          ? new Date(data.endDate)
-          : data.endDate === null
+        start_date: data.start_date ? new Date(data.start_date) : undefined,
+        end_date: data.end_date
+          ? new Date(data.end_date)
+          : data.end_date === null
             ? null
             : undefined,
         description: data.description,
@@ -190,8 +190,8 @@ export class ProfileExperienceService {
       job_title: updatedExperience.job_title,
       company_name: updatedExperience.company_name,
       location: updatedExperience.location ?? undefined,
-      startDate: updatedExperience.start_date ?? undefined,
-      endDate: updatedExperience.end_date ?? undefined,
+      start_date: updatedExperience.start_date ?? undefined,
+      end_date: updatedExperience.end_date ?? undefined,
       description: updatedExperience.description ?? undefined,
       display_order: updatedExperience.display_order,
       metadata: mapPrismaJsonToDtoMetadata(

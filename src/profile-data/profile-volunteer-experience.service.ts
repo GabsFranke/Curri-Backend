@@ -52,8 +52,8 @@ export class ProfileVolunteerExperienceService {
           organization: data.organization,
           role: data.role,
           cause: data.cause,
-          start_date: data.startDate ? new Date(data.startDate) : null,
-          end_date: data.endDate ? new Date(data.endDate) : null,
+          start_date: data.start_date ? new Date(data.start_date) : null,
+          end_date: data.end_date ? new Date(data.end_date) : null,
           description: data.description,
           display_order: nextDisplayOrder,
           metadata:
@@ -69,8 +69,8 @@ export class ProfileVolunteerExperienceService {
       organization: newVolunteerExp.organization,
       role: newVolunteerExp.role,
       cause: newVolunteerExp.cause ?? undefined,
-      startDate: newVolunteerExp.start_date ?? undefined,
-      endDate: newVolunteerExp.end_date ?? undefined,
+      start_date: newVolunteerExp.start_date ?? undefined,
+      end_date: newVolunteerExp.end_date ?? undefined,
       description: newVolunteerExp.description ?? undefined,
       display_order: newVolunteerExp.display_order,
       metadata: mapPrismaJsonToDtoMetadata(
@@ -117,8 +117,8 @@ export class ProfileVolunteerExperienceService {
       organization: vol.organization,
       role: vol.role,
       cause: vol.cause ?? undefined,
-      startDate: vol.start_date ?? undefined,
-      endDate: vol.end_date ?? undefined,
+      start_date: vol.start_date ?? undefined,
+      end_date: vol.end_date ?? undefined,
       description: vol.description ?? undefined,
       display_order: vol.display_order,
       metadata: mapPrismaJsonToDtoMetadata(
@@ -168,8 +168,8 @@ export class ProfileVolunteerExperienceService {
       organization: volunteerExp.organization,
       role: volunteerExp.role,
       cause: volunteerExp.cause ?? undefined,
-      startDate: volunteerExp.start_date ?? undefined,
-      endDate: volunteerExp.end_date ?? undefined,
+      start_date: volunteerExp.start_date ?? undefined,
+      end_date: volunteerExp.end_date ?? undefined,
       description: volunteerExp.description ?? undefined,
       display_order: volunteerExp.display_order,
       metadata: mapPrismaJsonToDtoMetadata(
@@ -214,10 +214,10 @@ export class ProfileVolunteerExperienceService {
           organization: data.organization,
           role: data.role,
           cause: data.cause,
-          start_date: data.startDate ? new Date(data.startDate) : undefined,
-          end_date: data.endDate
-            ? new Date(data.endDate)
-            : data.endDate === null
+          start_date: data.start_date ? new Date(data.start_date) : undefined,
+          end_date: data.end_date
+            ? new Date(data.end_date)
+            : data.end_date === null
               ? null
               : undefined,
           description: data.description,
@@ -249,8 +249,8 @@ export class ProfileVolunteerExperienceService {
       organization: updatedVolunteerExp.organization,
       role: updatedVolunteerExp.role,
       cause: updatedVolunteerExp.cause ?? undefined,
-      startDate: updatedVolunteerExp.start_date ?? undefined,
-      endDate: updatedVolunteerExp.end_date ?? undefined,
+      start_date: updatedVolunteerExp.start_date ?? undefined,
+      end_date: updatedVolunteerExp.end_date ?? undefined,
       description: updatedVolunteerExp.description ?? undefined,
       display_order: updatedVolunteerExp.display_order,
       metadata: mapPrismaJsonToDtoMetadata(

@@ -12,7 +12,7 @@ export class ProjectItemDto {
     description: 'Name of the project.',
     example: 'Personal Portfolio Website',
   })
-  projectName: string;
+  project_name: string;
 
   @ApiPropertyOptional({
     description: 'Your role in the project.',
@@ -24,7 +24,7 @@ export class ProjectItemDto {
     description: 'URL of the project if available.',
     example: 'https://myportfolio.example.com',
   })
-  projectUrl?: string;
+  project_url?: string;
 
   @ApiPropertyOptional({
     description:

@@ -46,9 +46,9 @@ export class ProfileEducationService {
         auth0_user_id: auth0UserId,
         institution_name: data.institution_name,
         degree_name: data.degree_name,
-        field_of_study: data.fieldOfStudy,
-        start_date: data.startDate ? new Date(data.startDate) : null,
-        end_date: data.endDate ? new Date(data.endDate) : null,
+        field_of_study: data.field_of_study,
+        start_date: data.start_date ? new Date(data.start_date) : null,
+        end_date: data.end_date ? new Date(data.end_date) : null,
 
         description: data.description,
         display_order: nextDisplayOrder,
@@ -63,9 +63,9 @@ export class ProfileEducationService {
       id: newEducation.id,
       institution_name: newEducation.institution_name,
       degree_name: newEducation.degree_name ?? undefined,
-      fieldOfStudy: newEducation.field_of_study ?? undefined,
-      startDate: newEducation.start_date ?? undefined,
-      endDate: newEducation.end_date ?? undefined,
+      field_of_study: newEducation.field_of_study ?? undefined,
+      start_date: newEducation.start_date ?? undefined,
+      end_date: newEducation.end_date ?? undefined,
 
       description: newEducation.description ?? undefined,
       display_order: newEducation.display_order,
@@ -92,9 +92,9 @@ export class ProfileEducationService {
       id: edu.id,
       institution_name: edu.institution_name,
       degree_name: edu.degree_name ?? undefined,
-      fieldOfStudy: edu.field_of_study ?? undefined,
-      startDate: edu.start_date ?? undefined,
-      endDate: edu.end_date ?? undefined,
+      field_of_study: edu.field_of_study ?? undefined,
+      start_date: edu.start_date ?? undefined,
+      end_date: edu.end_date ?? undefined,
 
       description: edu.description ?? undefined,
       display_order: edu.display_order,
@@ -124,9 +124,9 @@ export class ProfileEducationService {
       id: education.id,
       institution_name: education.institution_name,
       degree_name: education.degree_name ?? undefined,
-      fieldOfStudy: education.field_of_study ?? undefined,
-      startDate: education.start_date ?? undefined,
-      endDate: education.end_date ?? undefined,
+      field_of_study: education.field_of_study ?? undefined,
+      start_date: education.start_date ?? undefined,
+      end_date: education.end_date ?? undefined,
 
       description: education.description ?? undefined,
       display_order: education.display_order,
@@ -167,11 +167,11 @@ export class ProfileEducationService {
       data: {
         institution_name: data.institution_name,
         degree_name: data.degree_name,
-        field_of_study: data.fieldOfStudy,
-        start_date: data.startDate ? new Date(data.startDate) : undefined,
-        end_date: data.endDate
-          ? new Date(data.endDate)
-          : data.endDate === null
+        field_of_study: data.field_of_study,
+        start_date: data.start_date ? new Date(data.start_date) : undefined,
+        end_date: data.end_date
+          ? new Date(data.end_date)
+          : data.end_date === null
             ? null
             : undefined,
 
@@ -190,9 +190,9 @@ export class ProfileEducationService {
       id: updatedEducation.id,
       institution_name: updatedEducation.institution_name,
       degree_name: updatedEducation.degree_name ?? undefined,
-      fieldOfStudy: updatedEducation.field_of_study ?? undefined,
-      startDate: updatedEducation.start_date ?? undefined,
-      endDate: updatedEducation.end_date ?? undefined,
+      field_of_study: updatedEducation.field_of_study ?? undefined,
+      start_date: updatedEducation.start_date ?? undefined,
+      end_date: updatedEducation.end_date ?? undefined,
 
       description: updatedEducation.description ?? undefined,
       display_order: updatedEducation.display_order,

@@ -48,7 +48,7 @@ export class CreateVolunteerExperienceItemDto {
   })
   @IsOptional()
   @IsDateString()
-  startDate?: string;
+  start_date?: string;
 
   @ApiPropertyOptional({
     description:
@@ -57,7 +57,7 @@ export class CreateVolunteerExperienceItemDto {
   })
   @IsOptional()
   @IsDateString()
-  endDate?: string | null;
+  end_date?: string | null;
 
   @ApiPropertyOptional({
     description: 'Description of your responsibilities and achievements.',

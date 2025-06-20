@@ -47,8 +47,8 @@ export class ProfilePublicationService {
         auth0_user_id: auth0UserId,
         title: data.title,
         publisher: data.publisher,
-        publication_date: data.publicationDate
-          ? new Date(data.publicationDate)
+        publication_date: data.publication_date
+          ? new Date(data.publication_date)
           : null,
         url: data.url,
         description: data.description,
@@ -64,7 +64,7 @@ export class ProfilePublicationService {
       id: newPublication.id,
       title: newPublication.title,
       publisher: newPublication.publisher ?? undefined,
-      publicationDate: newPublication.publication_date ?? undefined,
+      publication_date: newPublication.publication_date ?? undefined,
       url: newPublication.url ?? undefined,
       description: newPublication.description ?? undefined,
       display_order: newPublication.display_order,
@@ -93,7 +93,7 @@ export class ProfilePublicationService {
       id: pub.id,
       title: pub.title,
       publisher: pub.publisher ?? undefined,
-      publicationDate: pub.publication_date ?? undefined,
+      publication_date: pub.publication_date ?? undefined,
       url: pub.url ?? undefined,
       description: pub.description ?? undefined,
       display_order: pub.display_order,
@@ -124,7 +124,7 @@ export class ProfilePublicationService {
       id: publication.id,
       title: publication.title,
       publisher: publication.publisher ?? undefined,
-      publicationDate: publication.publication_date ?? undefined,
+      publication_date: publication.publication_date ?? undefined,
       url: publication.url ?? undefined,
       description: publication.description ?? undefined,
       display_order: publication.display_order,
@@ -165,9 +165,9 @@ export class ProfilePublicationService {
     const updateData: Prisma.ProfilePublicationUpdateInput = {
       title: data.title,
       publisher: data.publisher,
-      publication_date: data.publicationDate
-        ? new Date(data.publicationDate)
-        : data.publicationDate === null
+      publication_date: data.publication_date
+        ? new Date(data.publication_date)
+        : data.publication_date === null
           ? null
           : undefined,
       url: data.url,
@@ -193,7 +193,7 @@ export class ProfilePublicationService {
       id: updatedPublication.id,
       title: updatedPublication.title,
       publisher: updatedPublication.publisher ?? undefined,
-      publicationDate: updatedPublication.publication_date ?? undefined,
+      publication_date: updatedPublication.publication_date ?? undefined,
       url: updatedPublication.url ?? undefined,
       description: updatedPublication.description ?? undefined,
       display_order: updatedPublication.display_order,

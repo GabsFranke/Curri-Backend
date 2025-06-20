@@ -58,7 +58,7 @@ export class UpdateVolunteerExperienceItemDto {
   })
   @IsOptional()
   @IsDateString()
-  startDate?: string;
+  start_date?: string;
 
   @ApiPropertyOptional({
     description:
@@ -67,7 +67,7 @@ export class UpdateVolunteerExperienceItemDto {
   })
   @IsOptional()
   @IsDateString()
-  endDate?: string | null;
+  end_date?: string | null;
 
   @ApiPropertyOptional({
     description: 'Order in which this item should be displayed.',

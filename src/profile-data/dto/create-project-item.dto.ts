@@ -20,7 +20,7 @@ export class CreateProjectItemDto {
   @IsString()
   @MinLength(2)
   @MaxLength(255)
-  projectName: string;
+  project_name: string;
 
   @ApiPropertyOptional({
     description: 'Your role in the project.',
@@ -39,7 +39,7 @@ export class CreateProjectItemDto {
   @IsOptional()
   @IsUrl()
   @MaxLength(500)
-  projectUrl?: string;
+  project_url?: string;
 
   @ApiPropertyOptional({
     description:

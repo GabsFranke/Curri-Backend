@@ -10,8 +10,8 @@ export class ExperienceItemDto {
   job_title?: string;
   company_name?: string;
   location?: string;
-  startDate?: string;
-  endDate?: string;
+  start_date?: string;
+  end_date?: string;
   description?: string;
   highlights?: string[];
 }
@@ -19,16 +19,15 @@ export class ExperienceItemDto {
 export class EducationItemDto {
   institution_name?: string;
   degree_name?: string;
-  fieldOfStudy?: string;
-  startDate?: string;
-  endDate?: string;
-  grade?: string;
+  field_of_study?: string;
+  start_date?: string;
+  end_date?: string;
   description?: string;
   highlights?: string[];
 }
 
 export class SkillItemDto {
-  skillName?: string;
+  skill_name?: string;
   category?: string;
   proficiency?: string;
 }
@@ -40,17 +39,17 @@ export class SkillsSummaryDataDto {
 
 export class CertificationItemDto {
   name?: string;
-  issuingOrganization?: string;
-  issueDate?: string;
-  expirationDate?: string;
-  credentialId?: string;
-  credentialUrl?: string;
+  issuing_organization?: string;
+  issue_date?: string;
+  expiration_date?: string;
+  credential_id?: string;
+  credential_url?: string;
 }
 
 export class ProjectItemDto {
-  projectName?: string;
+  project_name?: string;
   role?: string;
-  projectUrl?: string;
+  project_url?: string;
   description?: string;
   highlights?: string[];
 }
@@ -58,7 +57,7 @@ export class ProjectItemDto {
 export class PublicationItemDto {
   title?: string;
   publisher?: string;
-  publicationDate?: string;
+  publication_date?: string;
   url?: string;
   description?: string;
   highlights?: string[];
@@ -76,8 +75,8 @@ export class VolunteerExperienceItemDto {
   organization?: string;
   role?: string;
   cause?: string;
-  startDate?: string;
-  endDate?: string;
+  start_date?: string;
+  end_date?: string;
   description?: string;
   highlights?: string[];
 }

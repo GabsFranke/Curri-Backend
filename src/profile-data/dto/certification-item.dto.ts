@@ -24,40 +24,32 @@ export class CertificationItemDto {
     description: 'Organization that issued the certification.',
     example: 'The Linux Foundation',
   })
-  issuingOrganization: string;
+  issuing_organization: string;
 
   @ApiPropertyOptional({
     description: 'Date the certification was issued (ISO 8601 format).',
     example: '2023-01-15T00:00:00.000Z',
   })
-  issueDate?: Date;
-
-  @ApiPropertyOptional({
-    description:
-      'Date the certification expires (ISO 8601 format), if applicable. Phase 2 field.',
-    example: '2026-01-15T00:00:00.000Z',
-  })
-  expiration_date?: Date;
+  issue_date?: Date;
 
   @ApiPropertyOptional({
     description:
       'Date the certification expires (ISO 8601 format), if applicable.',
     example: '2026-01-15T00:00:00.000Z',
-    nullable: true,
   })
-  expirationDate?: Date | null;
+  expiration_date?: Date;
 
   @ApiPropertyOptional({
     description: 'Credential ID or number.',
     example: 'LF-CKA-123456',
   })
-  credentialId?: string;
+  credential_id?: string;
 
   @ApiPropertyOptional({
     description: 'URL to verify the certification.',
     example: 'https://certs.linuxfoundation.org/verify/cka-123456',
   })
-  credentialUrl?: string;
+  credential_url?: string;
 
   @ApiProperty({
     description: 'Timestamp of when the certification item was created.',

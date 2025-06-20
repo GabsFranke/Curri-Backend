@@ -44,9 +44,9 @@ export class ProfileProjectService {
     const newProject = await this.prisma.profileProject.create({
       data: {
         auth0_user_id: auth0UserId,
-        project_name: data.projectName,
+        project_name: data.project_name,
         role: data.role,
-        project_url: data.projectUrl,
+        project_url: data.project_url,
         description: data.description,
         display_order: nextDisplayOrder,
         metadata:
@@ -60,9 +60,9 @@ export class ProfileProjectService {
     });
     return {
       id: newProject.id,
-      projectName: newProject.project_name,
+      project_name: newProject.project_name,
       role: newProject.role ?? undefined,
-      projectUrl: newProject.project_url ?? undefined,
+      project_url: newProject.project_url ?? undefined,
       description: newProject.description ?? undefined,
       display_order: newProject.display_order,
       metadata: mapPrismaJsonToDtoMetadata(
@@ -86,9 +86,9 @@ export class ProfileProjectService {
     });
     return projects.map((proj) => ({
       id: proj.id,
-      projectName: proj.project_name,
+      project_name: proj.project_name,
       role: proj.role ?? undefined,
-      projectUrl: proj.project_url ?? undefined,
+      project_url: proj.project_url ?? undefined,
       description: proj.description ?? undefined,
       display_order: proj.display_order,
       metadata: mapPrismaJsonToDtoMetadata(proj.metadata, proj.id, 'Project'),
@@ -114,9 +114,9 @@ export class ProfileProjectService {
     }
     return {
       id: project.id,
-      projectName: project.project_name,
+      project_name: project.project_name,
       role: project.role ?? undefined,
-      projectUrl: project.project_url ?? undefined,
+      project_url: project.project_url ?? undefined,
       description: project.description ?? undefined,
       display_order: project.display_order,
       metadata: mapPrismaJsonToDtoMetadata(
@@ -154,9 +154,9 @@ export class ProfileProjectService {
     const updatedProject = await this.prisma.profileProject.update({
       where: { id: itemId },
       data: {
-        project_name: data.projectName,
+        project_name: data.project_name,
         role: data.role,
-        project_url: data.projectUrl,
+        project_url: data.project_url,
         description: data.description,
         metadata:
           data.metadata === undefined
@@ -169,9 +169,9 @@ export class ProfileProjectService {
     });
     return {
       id: updatedProject.id,
-      projectName: updatedProject.project_name,
+      project_name: updatedProject.project_name,
       role: updatedProject.role ?? undefined,
-      projectUrl: updatedProject.project_url ?? undefined,
+      project_url: updatedProject.project_url ?? undefined,
       description: updatedProject.description ?? undefined,
       display_order: updatedProject.display_order,
       metadata: mapPrismaJsonToDtoMetadata(
