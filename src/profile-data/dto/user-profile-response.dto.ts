@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { ProfileLinkDto } from './profile-link.dto';
 import { ExperienceItemDto } from './experience-item.dto';
 import { EducationItemDto } from './education-item.dto';
 import { ProjectItemDto } from './project-item.dto';
@@ -11,6 +12,29 @@ import { VolunteerExperienceItemDto } from './volunteer-experience-item.dto';
 import { IsArray, IsOptional, IsString, ValidateNested } from 'class-validator'; // Added IsArray, IsOptional, IsString
 
 class AboutMeDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  lastName: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  location?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  email?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  phone?: string;
+
   @ApiPropertyOptional()
   description?: string;
 
@@ -31,6 +55,16 @@ class AboutMeDto {
   @IsArray()
   @IsString({ each: true })
   highlights?: string[];
+
+  @ApiPropertyOptional({
+    type: () => [ProfileLinkDto],
+    description: 'List of links for the about me section.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ProfileLinkDto)
+  links?: ProfileLinkDto[];
 }
 
 class SkillsSummaryDto {

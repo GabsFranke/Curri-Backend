@@ -53,7 +53,11 @@ export class ProfileDataService {
     const user = await this.prisma.appUser.findUnique({
       where: { auth0_user_id: auth0UserId },
       include: {
-        profile_about_me: true,
+        profile_about_me: {
+          include: {
+            links: true,
+          },
+        },
         profile_experience: {
           orderBy: {
             start_date: 'desc',
@@ -105,6 +109,11 @@ export class ProfileDataService {
       userId: user.auth0_user_id,
       aboutMe: user.profile_about_me
         ? {
+            name: user.profile_about_me.name,
+            lastName: user.profile_about_me.lastName,
+            location: user.profile_about_me.location ?? undefined,
+            email: user.profile_about_me.email ?? undefined,
+            phone: user.profile_about_me.phone ?? undefined,
             description: user.profile_about_me.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               user.profile_about_me.metadata,
@@ -114,6 +123,10 @@ export class ProfileDataService {
             highlights: user.profile_about_me.highlights
               ? [...user.profile_about_me.highlights]
               : [],
+            links: user.profile_about_me.links.map((link) => ({
+              key: link.key,
+              value: link.value,
+            })),
           }
         : undefined,
       experience: user.profile_experience?.map(
@@ -305,23 +318,63 @@ export class ProfileDataService {
 
     if (sectionName === 'aboutMe') {
       const aboutMeData = data as UpdateAboutMeDto;
-      const updatedAboutMe = await this.prisma.profileAboutMe.upsert({
-        where: { auth0_user_id: auth0UserId },
-        update: {
-          description: aboutMeData.description,
-          metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights || [],
-        },
-        create: {
-          description: aboutMeData.description,
-          metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights || [],
-          app_user: {
-            connect: { auth0_user_id: auth0UserId },
+      const { links, ...aboutMeFields } = aboutMeData;
+
+      const updatedAboutMe = await this.prisma.$transaction(async (tx) => {
+        await tx.profileAboutMe.upsert({
+          where: { auth0_user_id: auth0UserId },
+          update: {
+            ...aboutMeFields,
+            metadata:
+              aboutMeFields.metadata as unknown as Prisma.InputJsonValue,
           },
-        },
+          create: {
+            ...aboutMeFields,
+            auth0_user_id: auth0UserId,
+            metadata:
+              aboutMeFields.metadata as unknown as Prisma.InputJsonValue,
+          },
+          include: {
+            links: true,
+          },
+        });
+
+        if (links) {
+          await tx.profileLink.deleteMany({
+            where: { profile_about_me_auth0_user_id: auth0UserId },
+          });
+
+          if (links.length > 0) {
+            await tx.profileLink.createMany({
+              data: links.map((link) => ({
+                ...link,
+                profile_about_me_auth0_user_id: auth0UserId,
+              })),
+            });
+          }
+        }
+
+        return tx.profileAboutMe.findUnique({
+          where: { auth0_user_id: auth0UserId },
+          include: { links: true },
+        });
       });
+
+      if (!updatedAboutMe) {
+        this.logger.error(
+          `Failed to find the 'aboutMe' profile section for user ${auth0UserId} after an update operation.`,
+        );
+        throw new NotFoundException(
+          `Could not find the 'aboutMe' profile section after update.`,
+        );
+      }
+
       return {
+        name: updatedAboutMe.name,
+        lastName: updatedAboutMe.lastName,
+        location: updatedAboutMe.location ?? undefined,
+        email: updatedAboutMe.email ?? undefined,
+        phone: updatedAboutMe.phone ?? undefined,
         description: updatedAboutMe.description ?? undefined,
         metadata: mapPrismaJsonToDtoMetadata(
           updatedAboutMe.metadata,
@@ -331,6 +384,10 @@ export class ProfileDataService {
         highlights: updatedAboutMe.highlights
           ? [...updatedAboutMe.highlights]
           : [],
+        links: updatedAboutMe.links.map((link) => ({
+          key: link.key,
+          value: link.value,
+        })),
       };
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;
@@ -402,9 +459,15 @@ export class ProfileDataService {
       case 'aboutMe': {
         const aboutMe = await this.prisma.profileAboutMe.findUnique({
           where: { auth0_user_id: auth0UserId },
+          include: { links: true },
         });
         if (aboutMe) {
           sectionData = {
+            name: aboutMe.name,
+            lastName: aboutMe.lastName,
+            location: aboutMe.location ?? undefined,
+            email: aboutMe.email ?? undefined,
+            phone: aboutMe.phone ?? undefined,
             description: aboutMe.description ?? undefined,
             metadata: mapPrismaJsonToDtoMetadata(
               aboutMe.metadata,
@@ -412,6 +475,10 @@ export class ProfileDataService {
               'AboutMe_GetSection',
             ),
             highlights: aboutMe.highlights ? [...aboutMe.highlights] : [],
+            links: aboutMe.links.map((link) => ({
+              key: link.key,
+              value: link.value,
+            })),
           };
         }
         break;
@@ -682,6 +749,7 @@ export class ProfileDataService {
 
     if (sectionName === 'aboutMe') {
       const aboutMeData = data as UpdateAboutMeDto;
+      const { links, ...aboutMeFields } = aboutMeData;
 
       const existingAboutMe = await this.prisma.profileAboutMe.findUnique({
         where: { auth0_user_id: auth0UserId },
@@ -691,15 +759,32 @@ export class ProfileDataService {
           `Section '${sectionName}' already exists for this user. Use replace/update instead.`,
         );
       }
+
       const createdAboutMe = await this.prisma.profileAboutMe.create({
         data: {
+          ...aboutMeFields,
           auth0_user_id: auth0UserId,
-          description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights,
+          links: links
+            ? {
+                create: links.map((link) => ({
+                  key: link.key,
+                  value: link.value,
+                })),
+              }
+            : undefined,
+        },
+        include: {
+          links: true,
         },
       });
+
       return {
+        name: createdAboutMe.name,
+        lastName: createdAboutMe.lastName,
+        location: createdAboutMe.location ?? undefined,
+        email: createdAboutMe.email ?? undefined,
+        phone: createdAboutMe.phone ?? undefined,
         description: createdAboutMe.description ?? undefined,
         metadata: mapPrismaJsonToDtoMetadata(
           createdAboutMe.metadata,
@@ -709,6 +794,10 @@ export class ProfileDataService {
         highlights: createdAboutMe.highlights
           ? [...createdAboutMe.highlights]
           : [],
+        links: createdAboutMe.links.map((link) => ({
+          key: link.key,
+          value: link.value,
+        })),
       };
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;
@@ -793,21 +882,63 @@ export class ProfileDataService {
 
     if (sectionName === 'aboutMe') {
       const aboutMeData = data as UpdateAboutMeDto;
-      const updatedAboutMe = await this.prisma.profileAboutMe.upsert({
-        where: { auth0_user_id: auth0UserId },
-        update: {
-          description: aboutMeData.description,
-          metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights || [],
-        },
-        create: {
-          auth0_user_id: auth0UserId,
-          description: aboutMeData.description,
-          metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights || [],
-        },
+      const { links, ...aboutMeFields } = aboutMeData;
+
+      const updatedAboutMe = await this.prisma.$transaction(async (tx) => {
+        await tx.profileAboutMe.upsert({
+          where: { auth0_user_id: auth0UserId },
+          update: {
+            ...aboutMeFields,
+            metadata:
+              aboutMeFields.metadata as unknown as Prisma.InputJsonValue,
+          },
+          create: {
+            ...aboutMeFields,
+            auth0_user_id: auth0UserId,
+            metadata:
+              aboutMeFields.metadata as unknown as Prisma.InputJsonValue,
+          },
+          include: {
+            links: true,
+          },
+        });
+
+        if (links) {
+          await tx.profileLink.deleteMany({
+            where: { profile_about_me_auth0_user_id: auth0UserId },
+          });
+
+          if (links.length > 0) {
+            await tx.profileLink.createMany({
+              data: links.map((link) => ({
+                ...link,
+                profile_about_me_auth0_user_id: auth0UserId,
+              })),
+            });
+          }
+        }
+
+        return tx.profileAboutMe.findUnique({
+          where: { auth0_user_id: auth0UserId },
+          include: { links: true },
+        });
       });
+
+      if (!updatedAboutMe) {
+        this.logger.error(
+          `Failed to find the 'aboutMe' profile section for user ${auth0UserId} after a replace operation.`,
+        );
+        throw new NotFoundException(
+          `Could not find the 'aboutMe' profile section after replace.`,
+        );
+      }
+
       return {
+        name: updatedAboutMe.name,
+        lastName: updatedAboutMe.lastName,
+        location: updatedAboutMe.location ?? undefined,
+        email: updatedAboutMe.email ?? undefined,
+        phone: updatedAboutMe.phone ?? undefined,
         description: updatedAboutMe.description ?? undefined,
         metadata: mapPrismaJsonToDtoMetadata(
           updatedAboutMe.metadata,
@@ -817,6 +948,10 @@ export class ProfileDataService {
         highlights: updatedAboutMe.highlights
           ? [...updatedAboutMe.highlights]
           : [],
+        links: updatedAboutMe.links.map((link) => ({
+          key: link.key,
+          value: link.value,
+        })),
       };
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;

@@ -144,9 +144,15 @@ model ProcessedPaddleEvent {
 model ProfileAboutMe {
   auth0_user_id String   @id @map("auth0_user_id") // This is a one-to-one relation with AppUser
   app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id]) // Prisma requires this for the relation, but it's implicit via the PK/FK
+  name          String   @default("")
+  lastName      String   @default("")
+  location      String?
+  email         String?
+  phone         String?
   description   String?  @db.Text
   metadata      Json?    // AI-generated structured data from description
   highlights    String[] // Array of string bullet points
+  links         ProfileLink[]
   created_at    DateTime @default(now()) @map("created_at")
   updated_at    DateTime @updatedAt @map("updated_at")
 
@@ -320,6 +326,18 @@ model ProfileVolunteerExperience {
 
   @@index([auth0_user_id])
   @@map("profile_volunteer_experience")
+  @@schema("user_content")
+}
+
+model ProfileLink {
+  id                             String         @id @default(uuid())
+  key                            String
+  value                          String
+  profile_about_me_auth0_user_id String         @map("profile_about_me_auth0_user_id")
+  profile_about_me               ProfileAboutMe @relation(fields: [profile_about_me_auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+
+  @@index([profile_about_me_auth0_user_id])
+  @@map("profile_links")
   @@schema("user_content")
 }
 
