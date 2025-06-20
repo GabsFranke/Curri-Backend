@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
@@ -6,9 +6,16 @@ import {
   IsNumber,
   IsObject,
   IsArray,
+  IsUUID,
 } from 'class-validator';
 
 export class UpdateExperienceItemDto {
+  @ApiProperty({
+    description: 'The unique identifier of the experience item to update.',
+    example: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+  })
+  @IsUUID()
+  id: string;
   @ApiPropertyOptional({
     description: 'The job title or role.',
     example: 'Senior Software Engineer',

@@ -19,6 +19,22 @@ import {
   UserProfileResponseDto,
   AgentResponseDto,
   UpdateSkillsSummaryDto,
+  BulkUpdateExperienceDto,
+  ExperienceItemDto,
+  BulkUpdateEducationDto,
+  EducationItemDto,
+  BulkUpdateSkillsDto,
+  SkillItemDto,
+  BulkUpdateCertificationsDto,
+  CertificationItemDto,
+  BulkUpdateProjectsDto,
+  ProjectItemDto,
+  BulkUpdatePublicationsDto,
+  PublicationItemDto,
+  BulkUpdateAwardsDto,
+  AwardItemDto,
+  BulkUpdateVolunteerExperienceDto,
+  VolunteerExperienceItemDto,
 } from './dto';
 import {
   ApiTags,
@@ -56,6 +72,216 @@ export class ProfileDataController {
     }
     this.logger.log(`GET /users/me/profile called by user ${auth0UserId}`);
     return this.profileDataService.getFullUserProfile(auth0UserId);
+  }
+
+  @Patch('experience')
+  @ApiOperation({ summary: "Bulk update the user's work experience" })
+  @ApiBody({ type: BulkUpdateExperienceDto })
+  @ApiResponse({
+    status: 200,
+    description: 'The updated experience section.',
+    type: [ExperienceItemDto],
+  })
+  async bulkUpdateExperience(
+    @Req() req: Request,
+    @Body() bulkUpdateDto: BulkUpdateExperienceDto,
+  ): Promise<ExperienceItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `PATCH /users/me/profile/experience called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.bulkUpdateExperience(
+      auth0UserId,
+      bulkUpdateDto,
+    );
+  }
+
+  @Patch('education')
+  @ApiOperation({ summary: "Bulk update the user's education" })
+  @ApiBody({ type: BulkUpdateEducationDto })
+  @ApiResponse({
+    status: 200,
+    description: 'The updated education section.',
+    type: [EducationItemDto],
+  })
+  async bulkUpdateEducation(
+    @Req() req: Request,
+    @Body() bulkUpdateDto: BulkUpdateEducationDto,
+  ): Promise<EducationItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `PATCH /users/me/profile/education called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.bulkUpdateEducation(
+      auth0UserId,
+      bulkUpdateDto,
+    );
+  }
+
+  @Patch('skills')
+  @ApiOperation({ summary: "Bulk update the user's skills" })
+  @ApiBody({ type: BulkUpdateSkillsDto })
+  @ApiResponse({
+    status: 200,
+    description: 'The updated skills section.',
+    type: [SkillItemDto],
+  })
+  async bulkUpdateSkills(
+    @Req() req: Request,
+    @Body() bulkUpdateDto: BulkUpdateSkillsDto,
+  ): Promise<SkillItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `PATCH /users/me/profile/skills called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.bulkUpdateSkills(auth0UserId, bulkUpdateDto);
+  }
+
+  @Patch('certifications')
+  @ApiOperation({ summary: "Bulk update the user's certifications" })
+  @ApiBody({ type: BulkUpdateCertificationsDto })
+  @ApiResponse({
+    status: 200,
+    description: 'The updated certifications section.',
+    type: [CertificationItemDto],
+  })
+  async bulkUpdateCertifications(
+    @Req() req: Request,
+    @Body() bulkUpdateDto: BulkUpdateCertificationsDto,
+  ): Promise<CertificationItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `PATCH /users/me/profile/certifications called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.bulkUpdateCertifications(
+      auth0UserId,
+      bulkUpdateDto,
+    );
+  }
+
+  @Patch('projects')
+  @ApiOperation({ summary: "Bulk update the user's projects" })
+  @ApiBody({ type: BulkUpdateProjectsDto })
+  @ApiResponse({
+    status: 200,
+    description: 'The updated projects section.',
+    type: [ProjectItemDto],
+  })
+  async bulkUpdateProjects(
+    @Req() req: Request,
+    @Body() bulkUpdateDto: BulkUpdateProjectsDto,
+  ): Promise<ProjectItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `PATCH /users/me/profile/projects called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.bulkUpdateProjects(
+      auth0UserId,
+      bulkUpdateDto,
+    );
+  }
+
+  @Patch('publications')
+  @ApiOperation({ summary: "Bulk update the user's publications" })
+  @ApiBody({ type: BulkUpdatePublicationsDto })
+  @ApiResponse({
+    status: 200,
+    description: 'The updated publications section.',
+    type: [PublicationItemDto],
+  })
+  async bulkUpdatePublications(
+    @Req() req: Request,
+    @Body() bulkUpdateDto: BulkUpdatePublicationsDto,
+  ): Promise<PublicationItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `PATCH /users/me/profile/publications called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.bulkUpdatePublications(
+      auth0UserId,
+      bulkUpdateDto,
+    );
+  }
+
+  @Patch('awards')
+  @ApiOperation({ summary: "Bulk update the user's awards" })
+  @ApiBody({ type: BulkUpdateAwardsDto })
+  @ApiResponse({
+    status: 200,
+    description: 'The updated awards section.',
+    type: [AwardItemDto],
+  })
+  async bulkUpdateAwards(
+    @Req() req: Request,
+    @Body() bulkUpdateDto: BulkUpdateAwardsDto,
+  ): Promise<AwardItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `PATCH /users/me/profile/awards called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.bulkUpdateAwards(auth0UserId, bulkUpdateDto);
+  }
+
+  @Patch('volunteer-experience')
+  @ApiOperation({ summary: "Bulk update the user's volunteer experience" })
+  @ApiBody({ type: BulkUpdateVolunteerExperienceDto })
+  @ApiResponse({
+    status: 200,
+    description: 'The updated volunteer experience section.',
+    type: [VolunteerExperienceItemDto],
+  })
+  async bulkUpdateVolunteerExperience(
+    @Req() req: Request,
+    @Body() bulkUpdateDto: BulkUpdateVolunteerExperienceDto,
+  ): Promise<VolunteerExperienceItemDto[]> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `PATCH /users/me/profile/volunteer-experience called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.bulkUpdateVolunteerExperience(
+      auth0UserId,
+      bulkUpdateDto,
+    );
   }
 
   @Patch(':sectionName')

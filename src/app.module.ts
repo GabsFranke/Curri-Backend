@@ -18,6 +18,7 @@ import { UsageTrackingModule } from './usage-tracking/usage-tracking.module';
 import { LlmProxyModule } from './llm-proxy/llm-proxy.module';
 import { TestModule } from './test/test.module';
 import { AgentOrchestratorModule } from './agent/agent-orchestrator/agent-orchestrator.module';
+import { ProfileImportAgentModule } from './agent/profile-importer/profile-import-agent.module';
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { AgentOrchestratorModule } from './agent/agent-orchestrator/agent-orches
     UsersModule,
     ProfileDataModule,
     AgentOrchestratorModule,
+    ProfileImportAgentModule,
     CvModule,
     PaddleIntegrationModule,
     SubscriptionModule,

@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
@@ -8,9 +8,16 @@ import {
   IsUrl,
   IsNumber,
   IsArray,
+  IsUUID,
 } from 'class-validator';
 
 export class UpdatePublicationItemDto {
+  @ApiProperty({
+    description: 'The unique identifier of the publication item to update.',
+    example: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+  })
+  @IsUUID()
+  id: string;
   @ApiPropertyOptional({
     description: 'Title of the publication.',
     example: 'The Evolving Landscape of AI in Modern Software Engineering',

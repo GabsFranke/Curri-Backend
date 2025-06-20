@@ -20,6 +20,14 @@ import {
   AwardItemDto,
   PublicationItemDto,
   VolunteerExperienceItemDto,
+  BulkUpdateExperienceDto,
+  BulkUpdateEducationDto,
+  BulkUpdateSkillsDto,
+  BulkUpdateCertificationsDto,
+  BulkUpdateProjectsDto,
+  BulkUpdatePublicationsDto,
+  BulkUpdateAwardsDto,
+  BulkUpdateVolunteerExperienceDto,
 } from './dto';
 import { Prisma } from '@prisma/client';
 import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
@@ -105,7 +113,7 @@ export class ProfileDataService {
             ),
             highlights: user.profile_about_me.highlights
               ? [...user.profile_about_me.highlights]
-              : undefined,
+              : [],
           }
         : undefined,
       experience: user.profile_experience?.map(
@@ -123,7 +131,7 @@ export class ProfileDataService {
               exp.id,
               'Experience_FullProfile',
             ),
-            highlights: exp.highlights ?? undefined,
+            highlights: exp.highlights ?? [],
             display_order: exp.display_order,
             createdAt: exp.created_at,
             updatedAt: exp.updated_at,
@@ -139,7 +147,7 @@ export class ProfileDataService {
             ),
             highlights: user.profile_skills_summary.highlights
               ? [...user.profile_skills_summary.highlights]
-              : undefined,
+              : [],
           }
         : undefined,
       education: user.profile_education?.map(
@@ -156,7 +164,7 @@ export class ProfileDataService {
               edu.id,
               'Education_FullProfile',
             ),
-            highlights: edu.highlights ?? undefined,
+            highlights: edu.highlights ?? [],
             description: edu.description ?? undefined,
             display_order: edu.display_order,
             createdAt: edu.created_at,
@@ -176,7 +184,7 @@ export class ProfileDataService {
               proj.id,
               'Project_FullProfile',
             ),
-            highlights: proj.highlights ?? undefined,
+            highlights: proj.highlights ?? [],
             display_order: proj.display_order,
             createdAt: proj.created_at,
             updatedAt: proj.updated_at,
@@ -222,7 +230,7 @@ export class ProfileDataService {
               award.id,
               'Award_FullProfile',
             ),
-            highlights: award.highlights ?? undefined,
+            highlights: award.highlights ?? [],
             display_order: award.display_order,
             createdAt: award.created_at,
             updatedAt: award.updated_at,
@@ -242,7 +250,7 @@ export class ProfileDataService {
               pub.id,
               'Publication_FullProfile',
             ),
-            highlights: pub.highlights ?? undefined,
+            highlights: pub.highlights ?? [],
             display_order: pub.display_order,
             createdAt: pub.created_at,
             updatedAt: pub.updated_at,
@@ -263,7 +271,7 @@ export class ProfileDataService {
               vol.id,
               'VolunteerExp_FullProfile',
             ),
-            highlights: vol.highlights ?? undefined,
+            highlights: vol.highlights ?? [],
             display_order: vol.display_order,
             createdAt: vol.created_at,
             updatedAt: vol.updated_at,
@@ -302,13 +310,15 @@ export class ProfileDataService {
         update: {
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights,
+          highlights: aboutMeData.highlights || [],
         },
         create: {
-          auth0_user_id: auth0UserId,
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights,
+          highlights: aboutMeData.highlights || [],
+          app_user: {
+            connect: { auth0_user_id: auth0UserId },
+          },
         },
       });
       return {
@@ -320,7 +330,7 @@ export class ProfileDataService {
         ),
         highlights: updatedAboutMe.highlights
           ? [...updatedAboutMe.highlights]
-          : undefined,
+          : [],
       };
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;
@@ -334,11 +344,13 @@ export class ProfileDataService {
             highlights: skillsSummaryData.highlights,
           },
           create: {
-            auth0_user_id: auth0UserId,
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
             highlights: skillsSummaryData.highlights,
+            app_user: {
+              connect: { auth0_user_id: auth0UserId },
+            },
           },
         });
       return {
@@ -350,7 +362,7 @@ export class ProfileDataService {
         ),
         highlights: updatedSkillsSummary.highlights
           ? [...updatedSkillsSummary.highlights]
-          : undefined,
+          : [],
       };
     }
 
@@ -399,9 +411,7 @@ export class ProfileDataService {
               auth0UserId,
               'AboutMe_GetSection',
             ),
-            highlights: aboutMe.highlights
-              ? [...aboutMe.highlights]
-              : undefined,
+            highlights: aboutMe.highlights ? [...aboutMe.highlights] : [],
           };
         }
         break;
@@ -449,7 +459,7 @@ export class ProfileDataService {
             ),
             highlights: skillsSummary.highlights
               ? [...skillsSummary.highlights]
-              : undefined,
+              : [],
           };
         }
         break;
@@ -698,7 +708,7 @@ export class ProfileDataService {
         ),
         highlights: createdAboutMe.highlights
           ? [...createdAboutMe.highlights]
-          : undefined,
+          : [],
       };
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;
@@ -730,7 +740,7 @@ export class ProfileDataService {
         ),
         highlights: createdSkillsSummary.highlights
           ? [...createdSkillsSummary.highlights]
-          : undefined,
+          : [],
       };
     } else {
       const listBasedSections = [
@@ -788,13 +798,13 @@ export class ProfileDataService {
         update: {
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights,
+          highlights: aboutMeData.highlights || [],
         },
         create: {
           auth0_user_id: auth0UserId,
           description: aboutMeData.description,
           metadata: aboutMeData.metadata as unknown as Prisma.InputJsonValue,
-          highlights: aboutMeData.highlights,
+          highlights: aboutMeData.highlights || [],
         },
       });
       return {
@@ -806,7 +816,7 @@ export class ProfileDataService {
         ),
         highlights: updatedAboutMe.highlights
           ? [...updatedAboutMe.highlights]
-          : undefined,
+          : [],
       };
     } else if (sectionName === 'skillsSummary') {
       const skillsSummaryData = data as UpdateSkillsSummaryDto;
@@ -836,7 +846,7 @@ export class ProfileDataService {
         ),
         highlights: updatedSkillsSummary.highlights
           ? [...updatedSkillsSummary.highlights]
-          : undefined,
+          : [],
       };
     } else {
       const listBasedSections = [
@@ -981,7 +991,9 @@ export class ProfileDataService {
       agentMessages: [
         {
           type: 'text',
-          content: `Mock AI suggestions for section '${sectionName}' would appear here. Current data: ${JSON.stringify(fetchedSectionData)}`,
+          content: `Mock AI suggestions for section '${sectionName}' would appear here. Current data: ${JSON.stringify(
+            fetchedSectionData,
+          )}`,
         },
       ],
       status: 'TASK_COMPLETED',
@@ -992,5 +1004,645 @@ export class ProfileDataService {
       `Returning mock AI suggestions for ${sectionName}, user: ${auth0UserId}`,
     );
     return mockResponse;
+  }
+
+  async bulkUpdateExperience(
+    auth0UserId: string,
+    dto: BulkUpdateExperienceDto,
+  ): Promise<ExperienceItemDto[]> {
+    const { itemsToCreate, itemsToUpdate, itemIdsToDelete } = dto;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Delete items marked for deletion
+      if (itemIdsToDelete?.length) {
+        await tx.profileExperience.deleteMany({
+          where: { id: { in: itemIdsToDelete }, auth0_user_id: auth0UserId },
+        });
+      }
+
+      // 2. Update existing items
+      if (itemsToUpdate?.length) {
+        for (const item of itemsToUpdate) {
+          const { id, ...dataToUpdate } = item;
+          await tx.profileExperience.update({
+            where: { id: id, auth0_user_id: auth0UserId },
+            data: {
+              ...dataToUpdate,
+              start_date: dataToUpdate.startDate,
+              end_date: dataToUpdate.endDate,
+              metadata:
+                dataToUpdate.metadata === undefined ||
+                dataToUpdate.metadata === null
+                  ? Prisma.JsonNull
+                  : (dataToUpdate.metadata as Prisma.InputJsonValue),
+            },
+          });
+        }
+      }
+
+      // 3. Create new items
+      if (itemsToCreate?.length) {
+        await tx.profileExperience.createMany({
+          data: itemsToCreate.map((item, index) => {
+            const { startDate, endDate, ...rest } = item;
+            return {
+              ...rest,
+              auth0_user_id: auth0UserId,
+              start_date: startDate,
+              end_date: endDate,
+              display_order: item.display_order ?? index, // Ensure display_order is set
+              metadata:
+                item.metadata === undefined || item.metadata === null
+                  ? Prisma.JsonNull
+                  : (item.metadata as Prisma.InputJsonValue),
+            };
+          }),
+        });
+      }
+
+      // 4. Return the new, authoritative state of the entire section
+      const updatedExperience = await tx.profileExperience.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { display_order: 'asc' },
+      });
+
+      return updatedExperience.map(
+        (exp) =>
+          ({
+            id: exp.id,
+            job_title: exp.job_title,
+            company_name: exp.company_name,
+            location: exp.location ?? undefined,
+            startDate: exp.start_date ?? undefined,
+            endDate: exp.end_date ?? undefined,
+            description: exp.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              exp.metadata,
+              exp.id,
+              'Experience_BulkUpdate',
+            ),
+            highlights: exp.highlights ?? [],
+            display_order: exp.display_order,
+            createdAt: exp.created_at,
+            updatedAt: exp.updated_at,
+          }) as ExperienceItemDto,
+      );
+    });
+  }
+  async bulkUpdateEducation(
+    auth0UserId: string,
+    dto: BulkUpdateEducationDto,
+  ): Promise<EducationItemDto[]> {
+    const { itemsToCreate, itemsToUpdate, itemIdsToDelete } = dto;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Delete items marked for deletion
+      if (itemIdsToDelete?.length) {
+        await tx.profileEducation.deleteMany({
+          where: { id: { in: itemIdsToDelete }, auth0_user_id: auth0UserId },
+        });
+      }
+
+      // 2. Update existing items
+      if (itemsToUpdate?.length) {
+        for (const item of itemsToUpdate) {
+          const { id, ...dataToUpdate } = item;
+          await tx.profileEducation.update({
+            where: { id: id, auth0_user_id: auth0UserId },
+            data: {
+              ...dataToUpdate,
+              start_date: dataToUpdate.startDate,
+              end_date: dataToUpdate.endDate,
+              field_of_study: dataToUpdate.fieldOfStudy,
+              metadata:
+                dataToUpdate.metadata === undefined ||
+                dataToUpdate.metadata === null
+                  ? Prisma.JsonNull
+                  : (dataToUpdate.metadata as Prisma.InputJsonValue),
+            },
+          });
+        }
+      }
+
+      // 3. Create new items
+      if (itemsToCreate?.length) {
+        await tx.profileEducation.createMany({
+          data: itemsToCreate.map((item, index) => {
+            const { startDate, endDate, fieldOfStudy, ...rest } = item;
+            return {
+              ...rest,
+              auth0_user_id: auth0UserId,
+              start_date: startDate,
+              end_date: endDate,
+              field_of_study: fieldOfStudy,
+              display_order: item.display_order ?? index, // Ensure display_order is set
+              metadata:
+                item.metadata === undefined || item.metadata === null
+                  ? Prisma.JsonNull
+                  : (item.metadata as Prisma.InputJsonValue),
+            };
+          }),
+        });
+      }
+
+      // 4. Return the new, authoritative state of the entire section
+      const updatedEducation = await tx.profileEducation.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { display_order: 'asc' },
+      });
+
+      return updatedEducation.map(
+        (edu) =>
+          ({
+            id: edu.id,
+            institution_name: edu.institution_name,
+            degree_name: edu.degree_name ?? undefined,
+            fieldOfStudy: edu.field_of_study ?? undefined,
+            startDate: edu.start_date ?? undefined,
+            endDate: edu.end_date ?? undefined,
+            description: edu.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              edu.metadata,
+              edu.id,
+              'Education_BulkUpdate',
+            ),
+            highlights: edu.highlights ?? [],
+            display_order: edu.display_order,
+            createdAt: edu.created_at,
+            updatedAt: edu.updated_at,
+          }) as EducationItemDto,
+      );
+    });
+  }
+
+  async bulkUpdateSkills(
+    auth0UserId: string,
+    dto: BulkUpdateSkillsDto,
+  ): Promise<SkillItemDto[]> {
+    const { itemsToCreate, itemsToUpdate, itemIdsToDelete } = dto;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Delete items marked for deletion
+      if (itemIdsToDelete?.length) {
+        await tx.profileSkill.deleteMany({
+          where: { id: { in: itemIdsToDelete }, auth0_user_id: auth0UserId },
+        });
+      }
+
+      // 2. Update existing items
+      if (itemsToUpdate?.length) {
+        for (const item of itemsToUpdate) {
+          const { id, ...dataToUpdate } = item;
+          await tx.profileSkill.update({
+            where: { id: id, auth0_user_id: auth0UserId },
+            data: {
+              ...dataToUpdate,
+              skill_name: dataToUpdate.skillName,
+            },
+          });
+        }
+      }
+
+      // 3. Create new items
+      if (itemsToCreate?.length) {
+        await tx.profileSkill.createMany({
+          data: itemsToCreate.map((item, index) => {
+            const { skillName, ...rest } = item;
+            return {
+              ...rest,
+              auth0_user_id: auth0UserId,
+              skill_name: skillName,
+              display_order: item.display_order ?? index,
+            };
+          }),
+        });
+      }
+
+      // 4. Return the new, authoritative state of the entire section
+      const updatedSkills = await tx.profileSkill.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { display_order: 'asc' },
+      });
+
+      return updatedSkills.map(
+        (skill) =>
+          ({
+            id: skill.id,
+            skillName: skill.skill_name,
+            category: skill.category ?? undefined,
+            proficiency: skill.proficiency ?? undefined,
+            display_order: skill.display_order,
+            createdAt: skill.created_at,
+            updatedAt: skill.updated_at,
+          }) as SkillItemDto,
+      );
+    });
+  }
+
+  async bulkUpdateCertifications(
+    auth0UserId: string,
+    dto: BulkUpdateCertificationsDto,
+  ): Promise<CertificationItemDto[]> {
+    const { itemsToCreate, itemsToUpdate, itemIdsToDelete } = dto;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Delete items marked for deletion
+      if (itemIdsToDelete?.length) {
+        await tx.profileCertification.deleteMany({
+          where: { id: { in: itemIdsToDelete }, auth0_user_id: auth0UserId },
+        });
+      }
+
+      // 2. Update existing items
+      if (itemsToUpdate?.length) {
+        for (const item of itemsToUpdate) {
+          const { id, ...dataToUpdate } = item;
+          await tx.profileCertification.update({
+            where: { id: id, auth0_user_id: auth0UserId },
+            data: {
+              ...dataToUpdate,
+              issue_date: dataToUpdate.issueDate,
+              expiration_date: dataToUpdate.expirationDate,
+              credential_id: dataToUpdate.credentialId,
+              credential_url: dataToUpdate.credentialUrl,
+              issuing_organization: dataToUpdate.issuingOrganization,
+            },
+          });
+        }
+      }
+
+      // 3. Create new items
+      if (itemsToCreate?.length) {
+        await tx.profileCertification.createMany({
+          data: itemsToCreate.map((item, index) => {
+            const {
+              issueDate,
+              expirationDate,
+              credentialId,
+              credentialUrl,
+              issuingOrganization,
+              ...rest
+            } = item;
+            return {
+              ...rest,
+              auth0_user_id: auth0UserId,
+              issue_date: issueDate,
+              expiration_date: expirationDate,
+              credential_id: credentialId,
+              credential_url: credentialUrl,
+              issuing_organization: issuingOrganization,
+              display_order: item.display_order ?? index,
+            };
+          }),
+        });
+      }
+
+      // 4. Return the new, authoritative state of the entire section
+      const updatedCertifications = await tx.profileCertification.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { display_order: 'asc' },
+      });
+
+      return updatedCertifications.map(
+        (cert) =>
+          ({
+            id: cert.id,
+            name: cert.name,
+            issuingOrganization: cert.issuing_organization,
+            issueDate: cert.issue_date ?? undefined,
+            expirationDate: cert.expiration_date ?? undefined,
+            credentialId: cert.credential_id ?? undefined,
+            credentialUrl: cert.credential_url ?? undefined,
+            display_order: cert.display_order,
+            createdAt: cert.created_at,
+            updatedAt: cert.updated_at,
+          }) as CertificationItemDto,
+      );
+    });
+  }
+
+  async bulkUpdateProjects(
+    auth0UserId: string,
+    dto: BulkUpdateProjectsDto,
+  ): Promise<ProjectItemDto[]> {
+    const { itemsToCreate, itemsToUpdate, itemIdsToDelete } = dto;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Delete items marked for deletion
+      if (itemIdsToDelete?.length) {
+        await tx.profileProject.deleteMany({
+          where: { id: { in: itemIdsToDelete }, auth0_user_id: auth0UserId },
+        });
+      }
+
+      // 2. Update existing items
+      if (itemsToUpdate?.length) {
+        for (const item of itemsToUpdate) {
+          const { id, ...dataToUpdate } = item;
+          await tx.profileProject.update({
+            where: { id: id, auth0_user_id: auth0UserId },
+            data: {
+              ...dataToUpdate,
+              project_name: dataToUpdate.projectName,
+              project_url: dataToUpdate.projectUrl,
+              metadata:
+                dataToUpdate.metadata === undefined ||
+                dataToUpdate.metadata === null
+                  ? Prisma.JsonNull
+                  : (dataToUpdate.metadata as Prisma.InputJsonValue),
+            },
+          });
+        }
+      }
+
+      // 3. Create new items
+      if (itemsToCreate?.length) {
+        await tx.profileProject.createMany({
+          data: itemsToCreate.map((item, index) => {
+            const { projectName, projectUrl, ...rest } = item;
+            return {
+              ...rest,
+              auth0_user_id: auth0UserId,
+              project_name: projectName,
+              project_url: projectUrl,
+              display_order: item.display_order ?? index,
+              metadata:
+                item.metadata === undefined || item.metadata === null
+                  ? Prisma.JsonNull
+                  : (item.metadata as Prisma.InputJsonValue),
+            };
+          }),
+        });
+      }
+
+      // 4. Return the new, authoritative state of the entire section
+      const updatedProjects = await tx.profileProject.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { display_order: 'asc' },
+      });
+
+      return updatedProjects.map(
+        (proj) =>
+          ({
+            id: proj.id,
+            projectName: proj.project_name,
+            role: proj.role ?? undefined,
+            projectUrl: proj.project_url ?? undefined,
+            description: proj.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              proj.metadata,
+              proj.id,
+              'Project_BulkUpdate',
+            ),
+            highlights: proj.highlights ?? [],
+            display_order: proj.display_order,
+            createdAt: proj.created_at,
+            updatedAt: proj.updated_at,
+          }) as ProjectItemDto,
+      );
+    });
+  }
+
+  async bulkUpdatePublications(
+    auth0UserId: string,
+    dto: BulkUpdatePublicationsDto,
+  ): Promise<PublicationItemDto[]> {
+    const { itemsToCreate, itemsToUpdate, itemIdsToDelete } = dto;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Delete items marked for deletion
+      if (itemIdsToDelete?.length) {
+        await tx.profilePublication.deleteMany({
+          where: { id: { in: itemIdsToDelete }, auth0_user_id: auth0UserId },
+        });
+      }
+
+      // 2. Update existing items
+      if (itemsToUpdate?.length) {
+        for (const item of itemsToUpdate) {
+          const { id, ...dataToUpdate } = item;
+          await tx.profilePublication.update({
+            where: { id: id, auth0_user_id: auth0UserId },
+            data: {
+              ...dataToUpdate,
+              publication_date: dataToUpdate.publicationDate,
+              metadata:
+                dataToUpdate.metadata === undefined ||
+                dataToUpdate.metadata === null
+                  ? Prisma.JsonNull
+                  : (dataToUpdate.metadata as Prisma.InputJsonValue),
+            },
+          });
+        }
+      }
+
+      // 3. Create new items
+      if (itemsToCreate?.length) {
+        await tx.profilePublication.createMany({
+          data: itemsToCreate.map((item, index) => {
+            const { publicationDate, ...rest } = item;
+            return {
+              ...rest,
+              auth0_user_id: auth0UserId,
+              publication_date: publicationDate,
+              display_order: index,
+              metadata:
+                item.metadata === undefined || item.metadata === null
+                  ? Prisma.JsonNull
+                  : (item.metadata as Prisma.InputJsonValue),
+            };
+          }),
+        });
+      }
+
+      // 4. Return the new, authoritative state of the entire section
+      const updatedPublications = await tx.profilePublication.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { display_order: 'asc' },
+      });
+
+      return updatedPublications.map(
+        (pub) =>
+          ({
+            id: pub.id,
+            title: pub.title,
+            publisher: pub.publisher ?? undefined,
+            publicationDate: pub.publication_date ?? undefined,
+            url: pub.url ?? undefined,
+            description: pub.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              pub.metadata,
+              pub.id,
+              'Publication_BulkUpdate',
+            ),
+            highlights: pub.highlights ?? [],
+            display_order: pub.display_order,
+            createdAt: pub.created_at,
+            updatedAt: pub.updated_at,
+          }) as PublicationItemDto,
+      );
+    });
+  }
+
+  async bulkUpdateAwards(
+    auth0UserId: string,
+    dto: BulkUpdateAwardsDto,
+  ): Promise<AwardItemDto[]> {
+    const { itemsToCreate, itemsToUpdate, itemIdsToDelete } = dto;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Delete items marked for deletion
+      if (itemIdsToDelete?.length) {
+        await tx.profileAward.deleteMany({
+          where: { id: { in: itemIdsToDelete }, auth0_user_id: auth0UserId },
+        });
+      }
+
+      // 2. Update existing items
+      if (itemsToUpdate?.length) {
+        for (const item of itemsToUpdate) {
+          const { id, ...dataToUpdate } = item;
+          await tx.profileAward.update({
+            where: { id: id, auth0_user_id: auth0UserId },
+            data: {
+              ...dataToUpdate,
+              metadata:
+                dataToUpdate.metadata === undefined ||
+                dataToUpdate.metadata === null
+                  ? Prisma.JsonNull
+                  : (dataToUpdate.metadata as Prisma.InputJsonValue),
+            },
+          });
+        }
+      }
+
+      // 3. Create new items
+      if (itemsToCreate?.length) {
+        await tx.profileAward.createMany({
+          data: itemsToCreate.map((item, index) => {
+            return {
+              ...item,
+              auth0_user_id: auth0UserId,
+              display_order: index,
+              metadata:
+                item.metadata === undefined || item.metadata === null
+                  ? Prisma.JsonNull
+                  : (item.metadata as Prisma.InputJsonValue),
+            };
+          }),
+        });
+      }
+
+      // 4. Return the new, authoritative state of the entire section
+      const updatedAwards = await tx.profileAward.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { display_order: 'asc' },
+      });
+
+      return updatedAwards.map(
+        (award) =>
+          ({
+            id: award.id,
+            title: award.title,
+            awarder: award.awarder ?? undefined,
+            date: award.date ?? undefined,
+            description: award.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              award.metadata,
+              award.id,
+              'Award_BulkUpdate',
+            ),
+            highlights: award.highlights ?? [],
+            display_order: award.display_order,
+            createdAt: award.created_at,
+            updatedAt: award.updated_at,
+          }) as AwardItemDto,
+      );
+    });
+  }
+
+  async bulkUpdateVolunteerExperience(
+    auth0UserId: string,
+    dto: BulkUpdateVolunteerExperienceDto,
+  ): Promise<VolunteerExperienceItemDto[]> {
+    const { itemsToCreate, itemsToUpdate, itemIdsToDelete } = dto;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Delete items marked for deletion
+      if (itemIdsToDelete?.length) {
+        await tx.profileVolunteerExperience.deleteMany({
+          where: { id: { in: itemIdsToDelete }, auth0_user_id: auth0UserId },
+        });
+      }
+
+      // 2. Update existing items
+      if (itemsToUpdate?.length) {
+        for (const item of itemsToUpdate) {
+          const { id, ...dataToUpdate } = item;
+          await tx.profileVolunteerExperience.update({
+            where: { id: id, auth0_user_id: auth0UserId },
+            data: {
+              ...dataToUpdate,
+              start_date: dataToUpdate.startDate,
+              end_date: dataToUpdate.endDate,
+              metadata:
+                dataToUpdate.metadata === undefined ||
+                dataToUpdate.metadata === null
+                  ? Prisma.JsonNull
+                  : (dataToUpdate.metadata as Prisma.InputJsonValue),
+            },
+          });
+        }
+      }
+
+      // 3. Create new items
+      if (itemsToCreate?.length) {
+        await tx.profileVolunteerExperience.createMany({
+          data: itemsToCreate.map((item, index) => {
+            const { startDate, endDate, ...rest } = item;
+            return {
+              ...rest,
+              auth0_user_id: auth0UserId,
+              start_date: startDate,
+              end_date: endDate,
+              display_order: item.display_order ?? index,
+              metadata:
+                item.metadata === undefined || item.metadata === null
+                  ? Prisma.JsonNull
+                  : (item.metadata as Prisma.InputJsonValue),
+            };
+          }),
+        });
+      }
+
+      // 4. Return the new, authoritative state of the entire section
+      const updatedVolunteerExperience =
+        await tx.profileVolunteerExperience.findMany({
+          where: { auth0_user_id: auth0UserId },
+          orderBy: { display_order: 'asc' },
+        });
+
+      return updatedVolunteerExperience.map(
+        (vol) =>
+          ({
+            id: vol.id,
+            organization: vol.organization,
+            role: vol.role,
+            cause: vol.cause ?? undefined,
+            startDate: vol.start_date ?? undefined,
+            endDate: vol.end_date ?? undefined,
+            description: vol.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              vol.metadata,
+              vol.id,
+              'VolunteerExp_BulkUpdate',
+            ),
+            highlights: vol.highlights ?? [],
+            display_order: vol.display_order,
+            createdAt: vol.created_at,
+            updatedAt: vol.updated_at,
+          }) as VolunteerExperienceItemDto,
+      );
+    });
   }
 }

@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
@@ -7,9 +7,16 @@ import {
   IsDateString,
   IsUrl,
   IsNumber, // Added IsNumber
+  IsUUID,
 } from 'class-validator';
 
 export class UpdateCertificationItemDto {
+  @ApiProperty({
+    description: 'The unique identifier of the certification item to update.',
+    example: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+  })
+  @IsUUID()
+  id: string;
   @ApiPropertyOptional({
     description: 'Name of the certification.',
     example: 'Certified Kubernetes Administrator (CKA) - Renewed',
