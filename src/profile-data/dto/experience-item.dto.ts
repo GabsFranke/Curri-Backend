@@ -88,7 +88,7 @@ export class ExperienceItemDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  highlights?: string[];
+  highlights?: string[] | null;
 
   @ApiProperty({ description: 'The date and time the record was created.' })
   @IsDateString()

@@ -1,9 +1,8 @@
 import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 
 // Define Zod schemas for each section, mirroring the DTO structure
 
-const aboutMeSchema = z.object({
+export const aboutMeSchema = z.object({
   description: z
     .string()
     .optional()
@@ -11,10 +10,15 @@ const aboutMeSchema = z.object({
   highlights: z
     .array(z.string())
     .optional()
+    .nullable()
     .describe('A list of key skills or achievements.'),
 });
 
-const experienceSchema = z.object({
+export const experienceSchema = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The ID of the existing item, if updating.'),
   job_title: z.string().optional(),
   company_name: z.string().optional(),
   location: z.string().optional(),
@@ -29,10 +33,14 @@ const experienceSchema = z.object({
       'The end date of the employment, in YYYY-MM-DD format. Null if current.',
     ),
   description: z.string().optional(),
-  highlights: z.array(z.string()).optional(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
 
-const educationSchema = z.object({
+export const educationSchema = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The ID of the existing item, if updating.'),
   institution_name: z.string().optional(),
   degree_name: z.string().optional(),
   field_of_study: z.string().optional(),
@@ -45,21 +53,29 @@ const educationSchema = z.object({
     .optional()
     .describe('The end date of the education, in YYYY-MM-DD format.'),
   description: z.string().optional(),
-  highlights: z.array(z.string()).optional(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
 
-const skillSchema = z.object({
+export const skillSchema = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The ID of the existing item, if updating.'),
   skill_name: z.string().optional(),
   category: z.string().optional(),
   proficiency: z.string().optional(),
 });
 
-const skillsSummarySchema = z.object({
+export const skillsSummarySchema = z.object({
   description: z.string().optional(),
-  highlights: z.array(z.string()).optional(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
 
-const certificationSchema = z.object({
+export const certificationSchema = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The ID of the existing item, if updating.'),
   name: z.string().optional(),
   issuing_organization: z.string().optional(),
   issue_date: z
@@ -76,15 +92,23 @@ const certificationSchema = z.object({
   credential_url: z.string().optional(),
 });
 
-const projectSchema = z.object({
+export const projectSchema = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The ID of the existing item, if updating.'),
   project_name: z.string().optional(),
   role: z.string().optional(),
   project_url: z.string().optional(),
   description: z.string().optional(),
-  highlights: z.array(z.string()).optional(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
 
-const publicationSchema = z.object({
+export const publicationSchema = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The ID of the existing item, if updating.'),
   title: z.string().optional(),
   publisher: z.string().optional(),
   publication_date: z
@@ -93,10 +117,14 @@ const publicationSchema = z.object({
     .describe('The publication date, in YYYY-MM-DD format.'),
   url: z.string().optional(),
   description: z.string().optional(),
-  highlights: z.array(z.string()).optional(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
 
-const awardSchema = z.object({
+export const awardSchema = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The ID of the existing item, if updating.'),
   title: z.string().optional(),
   awarder: z.string().optional(),
   date: z
@@ -104,10 +132,14 @@ const awardSchema = z.object({
     .optional()
     .describe('The date of the award, in YYYY-MM-DD format.'),
   description: z.string().optional(),
-  highlights: z.array(z.string()).optional(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
 
-const volunteerExperienceSchema = z.object({
+export const volunteerExperienceSchema = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The ID of the existing item, if updating.'),
   organization: z.string().optional(),
   role: z.string().optional(),
   cause: z.string().optional(),
@@ -120,24 +152,5 @@ const volunteerExperienceSchema = z.object({
     .optional()
     .describe('The end date of the volunteer work, in YYYY-MM-DD format.'),
   description: z.string().optional(),
-  highlights: z.array(z.string()).optional(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
-
-// Main schema for the entire profile
-const userProfileForImportSchema = z.object({
-  aboutMe: aboutMeSchema.optional().nullable(),
-  experience: z.array(experienceSchema).optional().nullable(),
-  education: z.array(educationSchema).optional().nullable(),
-  skills: z.array(skillSchema).optional().nullable(),
-  skillsSummary: skillsSummarySchema.optional().nullable(),
-  certifications: z.array(certificationSchema).optional().nullable(),
-  projects: z.array(projectSchema).optional().nullable(),
-  publications: z.array(publicationSchema).optional().nullable(),
-  awards: z.array(awardSchema).optional().nullable(),
-  volunteerExperience: z.array(volunteerExperienceSchema).optional().nullable(),
-});
-// Generate and export the JSON schema
-export const userProfileForImportJsonSchema = zodToJsonSchema(
-  userProfileForImportSchema,
-  'userProfileForImportSchema',
-);

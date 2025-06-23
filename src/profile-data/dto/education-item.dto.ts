@@ -86,7 +86,7 @@ export class EducationItemDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  highlights?: string[];
+  highlights?: string[] | null;
 
   @ApiProperty({
     description: 'Timestamp of when the education item was created.',

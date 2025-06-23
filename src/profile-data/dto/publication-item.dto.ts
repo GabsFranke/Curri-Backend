@@ -60,7 +60,7 @@ export class PublicationItemDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  highlights?: string[];
+  highlights?: string[] | null;
 
   @ApiProperty({
     description: 'Timestamp of when the publication item was created.',

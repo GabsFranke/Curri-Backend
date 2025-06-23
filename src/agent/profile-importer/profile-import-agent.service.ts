@@ -1,132 +1,141 @@
-import 'multer';
 import { Injectable, Logger } from '@nestjs/common';
-import { HumanMessage } from '@langchain/core/messages';
-import { v4 as uuidv4 } from 'uuid';
-import { ChatService } from '../../chat/chat.service';
-import { ChatRole } from '@prisma/client';
-import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
+import { AgentResponseDto } from 'src/profile-data/dto';
+import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
+import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { InvokeProfileImporterAgentDto } from './dto/invoke-profile-importer-agent.dto';
-import { AgentResponseDto } from '../../profile-data/dto/agent-response.dto';
-import { UserProfileDataForImportDto } from './dto/user-profile-data-for-import.dto';
-import { userProfileForImportJsonSchema } from './schemas/user-profile-for-import.schema';
+import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import {
+  ChatPromptTemplate,
+  MessagesPlaceholder,
+} from '@langchain/core/prompts';
+import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
+import { SubmitProfileSuggestionsTool } from '../tools/submit_profile_suggestions_tool';
+import { agentOutputSchema } from '../schemas/suggestions.schema';
+import { z } from 'zod';
+
+type AgentOutput = z.infer<typeof agentOutputSchema>;
 
 @Injectable()
 export class ProfileImportAgentService {
   private readonly logger = new Logger(ProfileImportAgentService.name);
 
   constructor(
-    private readonly chatService: ChatService,
     private readonly llmProxyService: LlmProxyService,
-  ) {}
+    private readonly profileDataService: ProfileDataService,
+  ) {
+    this.logger.log('ProfileImportAgentService initialized');
+  }
 
   async invoke(
-    invokeDto: InvokeProfileImporterAgentDto,
     auth0UserId: string,
+    invokeDto: InvokeProfileImporterAgentDto,
     file: Express.Multer.File,
   ): Promise<AgentResponseDto> {
-    const { sessionId: existingSessionId, userMessage } = invokeDto;
-    const sessionId = existingSessionId || uuidv4();
+    this.logger.log(`Invoking ProfileImportAgent for user ${auth0UserId}`);
 
-    const fileInfo = `File: ${file.originalname} (${(file.size / 1024).toFixed(
-      2,
-    )} KB)`;
-    const messageToSave = userMessage
-      ? `${userMessage}\n\n${fileInfo}`
-      : fileInfo;
-
-    await this.chatService.addMessage({
-      auth0_user_id: auth0UserId,
-      session_id: sessionId,
-      agent_type: 'profile-importer',
-      role: ChatRole.USER,
-      content: messageToSave,
-    });
-
-    const llm = this.llmProxyService.getChatModel(invokeDto.selectedModelGroup);
-
-    const pdfBase64String = file.buffer.toString('base64');
-
-    const schemaAsJsonString = JSON.stringify(
-      userProfileForImportJsonSchema,
-      null,
-      2,
+    // 1. Get user profile
+    const getUserProfileTool = new GetUserProfileTool(
+      this.profileDataService,
+      auth0UserId,
     );
-    const textualPrompt = `You are an expert assistant specializing in parsing resumes (CVs). Your task is to extract structured information from the provided PDF document and format it as a JSON object. The JSON object must strictly adhere to the following JSON schema:
+    const userProfileJson = (await getUserProfileTool.call({})) as string;
 
-      \`\`\`json
-      ${schemaAsJsonString}
-      \`\`\`
+    // 2. Initialize agent components
+    const llm = this.llmProxyService.getChatModel(invokeDto.selectedModelGroup);
+    const tools = [new SubmitProfileSuggestionsTool()];
 
-      Please analyze the document carefully and extract the data into the specified JSON format.
-      For all date fields as described in the schema, ALWAYS convert to ISO 8601 format (YYYY-MM-DD). Examples:
-      - "mayo de 2023" → "2023-05-01"
-      - "Spring 2023" → "2023-03-01"
-      - "2023" → "2023-01-01"
-      Never return dates in any other format. If you cannot determine the exact day, use the 1st of the month.`;
+    const systemPrompt = `You are an expert HR assistant and career profile specialist. Your task is to analyze the provided resume, compare its contents to the user's existing profile JSON, and generate a structured list of suggested additions and updates.
 
-    const messages = [
+- First, meticulously read the entire resume. Extract all professional information, including experience, education, skills, projects, and any other relevant sections.
+- Next, compare the extracted information to the data in the provided profile JSON. Determine if an item is new, an update to an existing one, or a duplicate. For updates, merge the information from both sources to create the most complete entry.
+- If the resume has fewer items than the existing profile, only suggest changes for the items present in the resume.
+- After identifying all changes, generate a brief, friendly, natural language summary of the suggestions.
+- Finally, and most importantly, you MUST call the \`submit_profile_suggestions\` tool with the complete summary, all new items, and all updated items.
+- Your response MUST be a call to the 'submit_profile_suggestions' tool. Do not provide any other conversational text or pleasantries. Your only valid action is to call the tool.`;
+
+    const prompt = ChatPromptTemplate.fromMessages([
+      new SystemMessage(systemPrompt),
+      new MessagesPlaceholder('chat_history'),
       new HumanMessage({
         content: [
-          { type: 'text', text: textualPrompt },
+          {
+            type: 'text',
+            text: `Here is the user's existing profile data: ${userProfileJson}`,
+          },
+          {
+            type: 'text',
+            text: 'Please analyze this resume and provide your suggestions.',
+          },
           {
             type: 'image_url',
-            image_url: `data:application/pdf;base64,${pdfBase64String}`,
+            image_url: {
+              url: `data:${file.mimetype};base64,${file.buffer.toString(
+                'base64',
+              )}`,
+            },
           },
         ],
       }),
-    ];
+      new MessagesPlaceholder('agent_scratchpad'),
+    ]);
 
-    const llmResponse = await llm.invoke(messages);
-    let profileSuggestionData: UserProfileDataForImportDto | undefined =
-      undefined;
-
-    if (typeof llmResponse.content === 'string') {
-      let jsonString = llmResponse.content;
-
-      // Proactively strip markdown fences if they exist
-      const jsonMatch = jsonString.match(/```json\n([\s\S]*?)\n```/);
-      if (jsonMatch && jsonMatch[1]) {
-        jsonString = jsonMatch[1];
-      }
-
-      try {
-        profileSuggestionData = JSON.parse(
-          jsonString,
-        ) as UserProfileDataForImportDto;
-      } catch (parseError) {
-        this.logger.error(
-          'Failed to parse LLM response content into JSON.',
-          parseError,
-        );
-        this.logger.debug(`Raw LLM response: ${llmResponse.content}`);
-      }
-    } else {
-      this.logger.warn(
-        'LLM response content was not a string.',
-        llmResponse.content,
-      );
-    }
-
-    const agentResponseMessage =
-      'Profile data extracted. Please review the suggestions.';
-    await this.chatService.addMessage({
-      auth0_user_id: auth0UserId,
-      session_id: sessionId,
-      agent_type: 'profile-importer',
-      role: ChatRole.AGENT,
-      content: agentResponseMessage,
-      metadata: { profileSuggestionData },
+    const agent = createToolCallingAgent({
+      llm,
+      tools,
+      prompt,
     });
 
-    const agentMessages = [
-      { type: 'assistant', content: agentResponseMessage },
-    ];
+    const agentExecutor = new AgentExecutor({
+      agent,
+      tools,
+      verbose: process.env.NODE_ENV !== 'production',
+      returnIntermediateSteps: true,
+    });
+
+    // 3. Invoke the agent
+    const agentResult = await agentExecutor.invoke({
+      input: '', // Input is constructed in the prompt messages
+      chat_history: [],
+    });
+
+    // 4. Parse the agent's response and format it
+    let parsedResponse: AgentOutput;
+    try {
+      // The output from the tool call is a stringified JSON
+      const intermediateSteps = agentResult.intermediateSteps;
+      if (
+        !Array.isArray(intermediateSteps) ||
+        intermediateSteps.length === 0 ||
+        typeof intermediateSteps[0].observation !== 'string'
+      ) {
+        this.logger.error(
+          'Invalid agent response: intermediateSteps is not in the expected format.',
+          intermediateSteps,
+        );
+        throw new Error('Invalid agent response');
+      }
+      const toolOutput = intermediateSteps[0].observation;
+      parsedResponse = agentOutputSchema.parse(JSON.parse(toolOutput));
+    } catch (error) {
+      this.logger.error('Failed to parse agent response JSON', error);
+      throw new Error('Failed to parse agent response');
+    }
 
     return {
-      sessionId,
-      agentMessages,
-      status: 'AWAITING_USER_INPUT',
-      profileSuggestionData,
+      sessionId: invokeDto.sessionId ?? 'mock-session-id',
+      agentMessages: [
+        {
+          type: 'text',
+          content: parsedResponse.summary,
+        },
+      ],
+      status: 'TASK_COMPLETED',
+      profileImportSuggestions: {
+        summary: parsedResponse.summary,
+        newItems: parsedResponse.newItems,
+        updatedItems: parsedResponse.updatedItems,
+      },
     };
   }
 }

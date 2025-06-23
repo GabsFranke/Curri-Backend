@@ -56,7 +56,7 @@ export class ProjectItemDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  highlights?: string[];
+  highlights?: string[] | null;
 
   @ApiProperty({
     description: 'Timestamp of when the project item was created.',

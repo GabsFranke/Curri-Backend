@@ -1,26 +1,32 @@
 import {
   Controller,
   Post,
-  Body,
-  UploadedFile,
-  UseInterceptors,
-  Req,
   UseGuards,
+  Req,
+  Body,
+  UseInterceptors,
+  UploadedFile,
   ParseFilePipe,
   MaxFileSizeValidator,
   FileTypeValidator,
-  HttpException,
-  HttpStatus,
 } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiConsumes, ApiBody, ApiTags, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiConsumes,
+  ApiBody,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
+import { AuthenticatedRequest } from '../../auth/authenticated-request.interface';
+import { AgentResponseDto } from 'src/profile-data/dto';
 import { ProfileImportAgentService } from './profile-import-agent.service';
 import { InvokeProfileImporterAgentDto } from './dto/invoke-profile-importer-agent.dto';
-import { AgentResponseDto } from '../../profile-data/dto/agent-response.dto';
-import { AuthGuard } from '@nestjs/passport';
-import { AuthenticatedRequest } from '../../auth/authenticated-request.interface';
 
-@ApiTags('Agent - Profile Importer')
+@ApiTags('Agents')
+@ApiBearerAuth()
 @Controller('agent/profile-importer')
 @UseGuards(AuthGuard('jwt'))
 export class ProfileImportAgentController {
@@ -30,47 +36,18 @@ export class ProfileImportAgentController {
 
   @Post('invoke')
   @UseInterceptors(FileInterceptor('file'))
+  @ApiOperation({
+    summary: 'Invoke the profile importer agent with a resume PDF.',
+  })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
-    description:
-      'Invoke Profile Importer Agent with PDF file and parameters. The DTO fields should be sent as form parts alongside the file.',
-    schema: {
-      type: 'object',
-      properties: {
-        file: {
-          type: 'string',
-          format: 'binary',
-          description: 'The PDF file to import.',
-        },
-        sessionId: {
-          type: 'string',
-          description: 'Existing chat session ID.',
-        },
-        userMessage: {
-          type: 'string',
-          description: 'Initial user message.',
-        },
-        selectedModelGroup: {
-          type: 'string',
-          enum: ['fast', 'quality'],
-          description: 'Selected model group.',
-        },
-        context: {
-          type: 'object',
-          description: 'UI-derived context.',
-        },
-      },
-      required: ['file', 'selectedModelGroup'],
-    },
+    description: 'Resume PDF file and agent invocation data.',
+    type: InvokeProfileImporterAgentDto,
   })
   @ApiResponse({
     status: 200,
     description: 'Agent processing initiated or completed.',
     type: AgentResponseDto,
-  })
-  @ApiResponse({
-    status: 400,
-    description: 'Bad Request - e.g., file missing or invalid DTO fields.',
   })
   async invoke(
     @Req() req: AuthenticatedRequest,
@@ -78,23 +55,14 @@ export class ProfileImportAgentController {
     @UploadedFile(
       new ParseFilePipe({
         validators: [
-          new MaxFileSizeValidator({ maxSize: 2 * 1024 * 1024 }), // 2MB
+          new MaxFileSizeValidator({ maxSize: 1024 * 1024 * 5 }), // 5MB
           new FileTypeValidator({ fileType: 'application/pdf' }),
         ],
-        exceptionFactory: (error) => {
-          throw new HttpException(
-            `File validation failed: ${error}`,
-            HttpStatus.BAD_REQUEST,
-          );
-        },
       }),
     )
     file: Express.Multer.File,
   ): Promise<AgentResponseDto> {
     const auth0UserId = req.user.auth0_user_id;
-    if (!auth0UserId) {
-      throw new HttpException('User not found', HttpStatus.UNAUTHORIZED);
-    }
-    return this.profileImportAgentService.invoke(invokeDto, auth0UserId, file);
+    return this.profileImportAgentService.invoke(auth0UserId, invokeDto, file);
   }
 }

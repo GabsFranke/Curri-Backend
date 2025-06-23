@@ -54,7 +54,7 @@ export class AwardItemDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  highlights?: string[];
+  highlights?: string[] | null;
 
   @ApiProperty({
     description: 'Timestamp of when the award item was created.',

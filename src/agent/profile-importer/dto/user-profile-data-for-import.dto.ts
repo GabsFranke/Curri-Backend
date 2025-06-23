@@ -3,7 +3,7 @@
 
 export class AboutMeDataDto {
   description?: string;
-  highlights?: string[];
+  highlights?: string[] | null;
 }
 
 export class ExperienceItemDto {
@@ -13,7 +13,7 @@ export class ExperienceItemDto {
   start_date?: string;
   end_date?: string;
   description?: string;
-  highlights?: string[];
+  highlights?: string[] | null;
 }
 
 export class EducationItemDto {
@@ -23,7 +23,7 @@ export class EducationItemDto {
   start_date?: string;
   end_date?: string;
   description?: string;
-  highlights?: string[];
+  highlights?: string[] | null;
 }
 
 export class SkillItemDto {
@@ -34,7 +34,7 @@ export class SkillItemDto {
 
 export class SkillsSummaryDataDto {
   description?: string;
-  highlights?: string[];
+  highlights?: string[] | null;
 }
 
 export class CertificationItemDto {
@@ -51,7 +51,7 @@ export class ProjectItemDto {
   role?: string;
   project_url?: string;
   description?: string;
-  highlights?: string[];
+  highlights?: string[] | null;
 }
 
 export class PublicationItemDto {
@@ -60,7 +60,7 @@ export class PublicationItemDto {
   publication_date?: string;
   url?: string;
   description?: string;
-  highlights?: string[];
+  highlights?: string[] | null;
 }
 
 export class AwardItemDto {
@@ -68,7 +68,7 @@ export class AwardItemDto {
   awarder?: string;
   date?: string;
   description?: string;
-  highlights?: string[];
+  highlights?: string[] | null;
 }
 
 export class VolunteerExperienceItemDto {
@@ -78,7 +78,7 @@ export class VolunteerExperienceItemDto {
   start_date?: string;
   end_date?: string;
   description?: string;
-  highlights?: string[];
+  highlights?: string[] | null;
 }
 
 // This is the main structure the ProfileImportAgent should aim to produce.

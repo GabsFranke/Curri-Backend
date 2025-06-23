@@ -66,7 +66,7 @@ export class VolunteerExperienceItemDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  highlights?: string[];
+  highlights?: string[] | null;
 
   @ApiPropertyOptional({
     description:

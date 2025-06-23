@@ -398,13 +398,13 @@ export class ProfileDataService {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights,
+            highlights: skillsSummaryData.highlights ?? [],
           },
           create: {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights,
+            highlights: skillsSummaryData.highlights ?? [],
             app_user: {
               connect: { auth0_user_id: auth0UserId },
             },
@@ -817,7 +817,7 @@ export class ProfileDataService {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights,
+            highlights: skillsSummaryData.highlights ?? [],
           },
         });
       return {
@@ -962,14 +962,14 @@ export class ProfileDataService {
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights,
+            highlights: skillsSummaryData.highlights ?? [],
           },
           create: {
             auth0_user_id: auth0UserId,
             description: skillsSummaryData.description,
             metadata:
               skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
-            highlights: skillsSummaryData.highlights,
+            highlights: skillsSummaryData.highlights ?? [],
           },
         });
       return {

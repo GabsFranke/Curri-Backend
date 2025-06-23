@@ -41,5 +41,5 @@ export class UpdateSkillsSummaryDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  highlights?: string[];
+  highlights?: string[] | null;
 }

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { UserProfileDataForImportDto } from '../../agent/profile-importer/dto/user-profile-data-for-import.dto';
 import { CvPreviewContentType } from '../../agent/schemas/cv-preview-content.schema';
+import { ProfileImportSuggestionsDto } from '../../agent/profile-importer/dto/profile-import-suggestions.dto';
 
 export class AgentMessageOutput {
   @ApiProperty({
@@ -42,8 +42,8 @@ export class AgentResponseDto {
 
   @ApiPropertyOptional({
     description:
-      'Structured profile data extracted from a resume by the profile importer agent.',
+      'Structured profile data suggestions from the profile importer agent.',
     nullable: true,
   })
-  profileSuggestionData?: UserProfileDataForImportDto;
+  profileImportSuggestions?: ProfileImportSuggestionsDto;
 }
