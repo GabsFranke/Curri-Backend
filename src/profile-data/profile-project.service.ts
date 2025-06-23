@@ -73,8 +73,8 @@ export class ProfileProjectService {
       highlights: newProject.highlights
         ? [...newProject.highlights]
         : undefined,
-      createdAt: newProject.created_at,
-      updatedAt: newProject.updated_at,
+      created_at: newProject.created_at,
+      updated_at: newProject.updated_at,
     };
   }
 
@@ -93,8 +93,8 @@ export class ProfileProjectService {
       display_order: proj.display_order,
       metadata: mapPrismaJsonToDtoMetadata(proj.metadata, proj.id, 'Project'),
       highlights: proj.highlights ? [...proj.highlights] : undefined,
-      createdAt: proj.created_at,
-      updatedAt: proj.updated_at,
+      created_at: proj.created_at,
+      updated_at: proj.updated_at,
     }));
   }
 
@@ -125,8 +125,8 @@ export class ProfileProjectService {
         'Project',
       ),
       highlights: project.highlights ? [...project.highlights] : undefined,
-      createdAt: project.created_at,
-      updatedAt: project.updated_at,
+      created_at: project.created_at,
+      updated_at: project.updated_at,
     };
   }
 
@@ -182,8 +182,8 @@ export class ProfileProjectService {
       highlights: updatedProject.highlights
         ? [...updatedProject.highlights]
         : undefined,
-      createdAt: updatedProject.created_at,
-      updatedAt: updatedProject.updated_at,
+      created_at: updatedProject.created_at,
+      updated_at: updatedProject.updated_at,
     };
   }
 

@@ -84,12 +84,12 @@ export class VolunteerExperienceItemDto {
     description: 'Timestamp of when the volunteer experience item was created.',
     example: '2022-06-01T09:00:00.000Z',
   })
-  createdAt: Date;
+  created_at: Date;
 
   @ApiProperty({
     description:
       'Timestamp of when the volunteer experience item was last updated.',
     example: '2022-06-05T15:00:00.000Z',
   })
-  updatedAt: Date;
+  updated_at: Date;
 }

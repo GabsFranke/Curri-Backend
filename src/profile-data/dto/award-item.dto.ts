@@ -60,11 +60,11 @@ export class AwardItemDto {
     description: 'Timestamp of when the award item was created.',
     example: '2023-05-01T11:00:00.000Z',
   })
-  createdAt: Date;
+  created_at: Date;
 
   @ApiProperty({
     description: 'Timestamp of when the award item was last updated.',
     example: '2023-05-02T12:00:00.000Z',
   })
-  updatedAt: Date;
+  updated_at: Date;
 }

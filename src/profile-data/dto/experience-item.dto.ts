@@ -92,11 +92,11 @@ export class ExperienceItemDto {
 
   @ApiProperty({ description: 'The date and time the record was created.' })
   @IsDateString()
-  createdAt: Date;
+  created_at: Date;
 
   @ApiProperty({
     description: 'The date and time the record was last updated.',
   })
   @IsDateString()
-  updatedAt: Date;
+  updated_at: Date;
 }

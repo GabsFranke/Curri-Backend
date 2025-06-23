@@ -146,8 +146,8 @@ export class ProfileDataService {
             ),
             highlights: exp.highlights ?? [],
             display_order: exp.display_order,
-            createdAt: exp.created_at,
-            updatedAt: exp.updated_at,
+            created_at: exp.created_at,
+            updated_at: exp.updated_at,
           }) as ExperienceItemDto,
       ),
       skillsSummary: user.profile_skills_summary
@@ -180,8 +180,8 @@ export class ProfileDataService {
             highlights: edu.highlights ?? [],
             description: edu.description ?? undefined,
             display_order: edu.display_order,
-            createdAt: edu.created_at,
-            updatedAt: edu.updated_at,
+            created_at: edu.created_at,
+            updated_at: edu.updated_at,
           }) as EducationItemDto,
       ),
       projects: user.profile_projects?.map(
@@ -199,8 +199,8 @@ export class ProfileDataService {
             ),
             highlights: proj.highlights ?? [],
             display_order: proj.display_order,
-            createdAt: proj.created_at,
-            updatedAt: proj.updated_at,
+            created_at: proj.created_at,
+            updated_at: proj.updated_at,
           }) as ProjectItemDto,
       ),
       skills: user.profile_skills?.map(
@@ -211,8 +211,8 @@ export class ProfileDataService {
             category: skill.category ?? undefined,
             proficiency: skill.proficiency ?? undefined,
             display_order: skill.display_order,
-            createdAt: skill.created_at,
-            updatedAt: skill.updated_at,
+            created_at: skill.created_at,
+            updated_at: skill.updated_at,
           }) as SkillItemDto,
       ),
       certifications: user.profile_certifications?.map(
@@ -226,8 +226,8 @@ export class ProfileDataService {
             credential_id: cert.credential_id ?? undefined,
             credential_url: cert.credential_url ?? undefined,
             display_order: cert.display_order,
-            createdAt: cert.created_at,
-            updatedAt: cert.updated_at,
+            created_at: cert.created_at,
+            updated_at: cert.updated_at,
           }) as CertificationItemDto,
       ),
       awards: user.profile_awards?.map(
@@ -245,8 +245,8 @@ export class ProfileDataService {
             ),
             highlights: award.highlights ?? [],
             display_order: award.display_order,
-            createdAt: award.created_at,
-            updatedAt: award.updated_at,
+            created_at: award.created_at,
+            updated_at: award.updated_at,
           }) as AwardItemDto,
       ),
       publications: user.profile_publications?.map(
@@ -265,8 +265,8 @@ export class ProfileDataService {
             ),
             highlights: pub.highlights ?? [],
             display_order: pub.display_order,
-            createdAt: pub.created_at,
-            updatedAt: pub.updated_at,
+            created_at: pub.created_at,
+            updated_at: pub.updated_at,
           }) as PublicationItemDto,
       ),
       volunteerExperience: user.profile_volunteer_exp?.map(
@@ -286,8 +286,8 @@ export class ProfileDataService {
             ),
             highlights: vol.highlights ?? [],
             display_order: vol.display_order,
-            createdAt: vol.created_at,
-            updatedAt: vol.updated_at,
+            created_at: vol.created_at,
+            updated_at: vol.updated_at,
           }) as VolunteerExperienceItemDto,
       ),
     };
@@ -504,8 +504,8 @@ export class ProfileDataService {
                 'Experience_GetSection',
               ),
               display_order: exp.display_order,
-              createdAt: exp.created_at,
-              updatedAt: exp.updated_at,
+              created_at: exp.created_at,
+              updated_at: exp.updated_at,
             }) as ExperienceItemDto,
         );
         break;
@@ -552,8 +552,8 @@ export class ProfileDataService {
                 'Education_GetSection',
               ),
               display_order: edu.display_order,
-              createdAt: edu.created_at,
-              updatedAt: edu.updated_at,
+              created_at: edu.created_at,
+              updated_at: edu.updated_at,
             }) as EducationItemDto,
         );
         break;
@@ -577,8 +577,8 @@ export class ProfileDataService {
                 'Project_GetSection',
               ),
               display_order: proj.display_order,
-              createdAt: proj.created_at,
-              updatedAt: proj.updated_at,
+              created_at: proj.created_at,
+              updated_at: proj.updated_at,
             }) as ProjectItemDto,
         );
         break;
@@ -597,8 +597,8 @@ export class ProfileDataService {
               proficiency: skill.proficiency ?? undefined,
 
               display_order: skill.display_order,
-              createdAt: skill.created_at,
-              updatedAt: skill.updated_at,
+              created_at: skill.created_at,
+              updated_at: skill.updated_at,
             }) as SkillItemDto,
         );
         break;
@@ -620,8 +620,8 @@ export class ProfileDataService {
               credential_url: cert.credential_url ?? undefined,
 
               display_order: cert.display_order,
-              createdAt: cert.created_at,
-              updatedAt: cert.updated_at,
+              created_at: cert.created_at,
+              updated_at: cert.updated_at,
             }) as CertificationItemDto,
         );
         break;
@@ -645,8 +645,8 @@ export class ProfileDataService {
                 'Award_GetSection',
               ),
               display_order: award.display_order,
-              createdAt: award.created_at,
-              updatedAt: award.updated_at,
+              created_at: award.created_at,
+              updated_at: award.updated_at,
             }) as AwardItemDto,
         );
         break;
@@ -671,8 +671,8 @@ export class ProfileDataService {
                 'Publication_GetSection',
               ),
               display_order: pub.display_order,
-              createdAt: pub.created_at,
-              updatedAt: pub.updated_at,
+              created_at: pub.created_at,
+              updated_at: pub.updated_at,
             }) as PublicationItemDto,
         );
         break;
@@ -699,8 +699,8 @@ export class ProfileDataService {
                 'VolunteerExp_GetSection',
               ),
               display_order: vol.display_order,
-              createdAt: vol.created_at,
-              updatedAt: vol.updated_at,
+              created_at: vol.created_at,
+              updated_at: vol.updated_at,
             }) as VolunteerExperienceItemDto,
         );
         break;
@@ -1218,8 +1218,8 @@ export class ProfileDataService {
             ),
             highlights: exp.highlights ?? [],
             display_order: exp.display_order,
-            createdAt: exp.created_at,
-            updatedAt: exp.updated_at,
+            created_at: exp.created_at,
+            updated_at: exp.updated_at,
           }) as ExperienceItemDto,
       );
     });
@@ -1303,8 +1303,8 @@ export class ProfileDataService {
             ),
             highlights: edu.highlights ?? [],
             display_order: edu.display_order,
-            createdAt: edu.created_at,
-            updatedAt: edu.updated_at,
+            created_at: edu.created_at,
+            updated_at: edu.updated_at,
           }) as EducationItemDto,
       );
     });
@@ -1367,8 +1367,8 @@ export class ProfileDataService {
             category: skill.category ?? undefined,
             proficiency: skill.proficiency ?? undefined,
             display_order: skill.display_order,
-            createdAt: skill.created_at,
-            updatedAt: skill.updated_at,
+            created_at: skill.created_at,
+            updated_at: skill.updated_at,
           }) as SkillItemDto,
       );
     });
@@ -1449,8 +1449,8 @@ export class ProfileDataService {
             credential_id: cert.credential_id ?? undefined,
             credential_url: cert.credential_url ?? undefined,
             display_order: cert.display_order,
-            createdAt: cert.created_at,
-            updatedAt: cert.updated_at,
+            created_at: cert.created_at,
+            updated_at: cert.updated_at,
           }) as CertificationItemDto,
       );
     });
@@ -1531,8 +1531,8 @@ export class ProfileDataService {
             ),
             highlights: proj.highlights ?? [],
             display_order: proj.display_order,
-            createdAt: proj.created_at,
-            updatedAt: proj.updated_at,
+            created_at: proj.created_at,
+            updated_at: proj.updated_at,
           }) as ProjectItemDto,
       );
     });
@@ -1612,8 +1612,8 @@ export class ProfileDataService {
             ),
             highlights: pub.highlights ?? [],
             display_order: pub.display_order,
-            createdAt: pub.created_at,
-            updatedAt: pub.updated_at,
+            created_at: pub.created_at,
+            updated_at: pub.updated_at,
           }) as PublicationItemDto,
       );
     });
@@ -1689,8 +1689,8 @@ export class ProfileDataService {
             ),
             highlights: award.highlights ?? [],
             display_order: award.display_order,
-            createdAt: award.created_at,
-            updatedAt: award.updated_at,
+            created_at: award.created_at,
+            updated_at: award.updated_at,
           }) as AwardItemDto,
       );
     });
@@ -1774,8 +1774,8 @@ export class ProfileDataService {
             ),
             highlights: vol.highlights ?? [],
             display_order: vol.display_order,
-            createdAt: vol.created_at,
-            updatedAt: vol.updated_at,
+            created_at: vol.created_at,
+            updated_at: vol.updated_at,
           }) as VolunteerExperienceItemDto,
       );
     });

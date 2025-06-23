@@ -92,11 +92,11 @@ export class EducationItemDto {
     description: 'Timestamp of when the education item was created.',
     example: '2023-01-15T10:30:00.000Z',
   })
-  createdAt: Date;
+  created_at: Date;
 
   @ApiProperty({
     description: 'Timestamp of when the education item was last updated.',
     example: '2023-01-16T11:00:00.000Z',
   })
-  updatedAt: Date;
+  updated_at: Date;
 }

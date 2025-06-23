@@ -69,8 +69,8 @@ export class ProfileAwardService {
         'Award',
       ),
       highlights: newAward.highlights ? [...newAward.highlights] : undefined,
-      createdAt: newAward.created_at,
-      updatedAt: newAward.updated_at,
+      created_at: newAward.created_at,
+      updated_at: newAward.updated_at,
     };
   }
 
@@ -89,8 +89,8 @@ export class ProfileAwardService {
       display_order: award.display_order,
       metadata: mapPrismaJsonToDtoMetadata(award.metadata, award.id, 'Award'),
       highlights: award.highlights ? [...award.highlights] : undefined,
-      createdAt: award.created_at,
-      updatedAt: award.updated_at,
+      created_at: award.created_at,
+      updated_at: award.updated_at,
     }));
   }
 
@@ -117,8 +117,8 @@ export class ProfileAwardService {
       display_order: award.display_order,
       metadata: mapPrismaJsonToDtoMetadata(award.metadata, award.id, 'Award'),
       highlights: award.highlights ? [...award.highlights] : undefined,
-      createdAt: award.created_at,
-      updatedAt: award.updated_at,
+      created_at: award.created_at,
+      updated_at: award.updated_at,
     };
   }
 
@@ -178,8 +178,8 @@ export class ProfileAwardService {
       highlights: updatedAward.highlights
         ? [...updatedAward.highlights]
         : undefined,
-      createdAt: updatedAward.created_at,
-      updatedAt: updatedAward.updated_at,
+      created_at: updatedAward.created_at,
+      updated_at: updatedAward.updated_at,
     };
   }
 

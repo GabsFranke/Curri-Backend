@@ -62,8 +62,8 @@ export class ProfileCertificationService {
       credential_id: newCertification.credential_id ?? undefined,
       credential_url: newCertification.credential_url ?? undefined,
       display_order: newCertification.display_order,
-      createdAt: newCertification.created_at,
-      updatedAt: newCertification.updated_at,
+      created_at: newCertification.created_at,
+      updated_at: newCertification.updated_at,
     };
   }
 
@@ -84,8 +84,8 @@ export class ProfileCertificationService {
       credential_id: cert.credential_id ?? undefined,
       credential_url: cert.credential_url ?? undefined,
       display_order: cert.display_order,
-      createdAt: cert.created_at,
-      updatedAt: cert.updated_at,
+      created_at: cert.created_at,
+      updated_at: cert.updated_at,
     }));
   }
 
@@ -119,8 +119,8 @@ export class ProfileCertificationService {
       credential_id: certification.credential_id ?? undefined,
       credential_url: certification.credential_url ?? undefined,
       display_order: certification.display_order,
-      createdAt: certification.created_at,
-      updatedAt: certification.updated_at,
+      created_at: certification.created_at,
+      updated_at: certification.updated_at,
     };
   }
 
@@ -171,8 +171,8 @@ export class ProfileCertificationService {
       credential_id: updatedCertification.credential_id ?? undefined,
       credential_url: updatedCertification.credential_url ?? undefined,
       display_order: updatedCertification.display_order,
-      createdAt: updatedCertification.created_at,
-      updatedAt: updatedCertification.updated_at,
+      created_at: updatedCertification.created_at,
+      updated_at: updatedCertification.updated_at,
     };
   }
 

@@ -77,8 +77,8 @@ export class ProfileEducationService {
       highlights: newEducation.highlights
         ? [...newEducation.highlights]
         : undefined,
-      createdAt: newEducation.created_at,
-      updatedAt: newEducation.updated_at,
+      created_at: newEducation.created_at,
+      updated_at: newEducation.updated_at,
     };
   }
 
@@ -100,8 +100,8 @@ export class ProfileEducationService {
       display_order: edu.display_order,
       metadata: mapPrismaJsonToDtoMetadata(edu.metadata, edu.id, 'Education'),
       highlights: edu.highlights ? [...edu.highlights] : undefined,
-      createdAt: edu.created_at,
-      updatedAt: edu.updated_at,
+      created_at: edu.created_at,
+      updated_at: edu.updated_at,
     }));
   }
 
@@ -136,8 +136,8 @@ export class ProfileEducationService {
         'Education',
       ),
       highlights: education.highlights ? [...education.highlights] : undefined,
-      createdAt: education.created_at,
-      updatedAt: education.updated_at,
+      created_at: education.created_at,
+      updated_at: education.updated_at,
     };
   }
 
@@ -204,8 +204,8 @@ export class ProfileEducationService {
       highlights: updatedEducation.highlights
         ? [...updatedEducation.highlights]
         : undefined,
-      createdAt: updatedEducation.created_at,
-      updatedAt: updatedEducation.updated_at,
+      created_at: updatedEducation.created_at,
+      updated_at: updatedEducation.updated_at,
     };
   }
 

@@ -62,11 +62,11 @@ export class ProjectItemDto {
     description: 'Timestamp of when the project item was created.',
     example: '2023-02-01T10:00:00.000Z',
   })
-  createdAt: Date;
+  created_at: Date;
 
   @ApiProperty({
     description: 'Timestamp of when the project item was last updated.',
     example: '2023-02-05T12:30:00.000Z',
   })
-  updatedAt: Date;
+  updated_at: Date;
 }

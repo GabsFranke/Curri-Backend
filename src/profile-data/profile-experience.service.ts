@@ -76,8 +76,8 @@ export class ProfileExperienceService {
       highlights: newExperience.highlights
         ? [...newExperience.highlights]
         : undefined,
-      createdAt: newExperience.created_at,
-      updatedAt: newExperience.updated_at,
+      created_at: newExperience.created_at,
+      updated_at: newExperience.updated_at,
     };
   }
 
@@ -98,8 +98,8 @@ export class ProfileExperienceService {
       display_order: exp.display_order,
       metadata: mapPrismaJsonToDtoMetadata(exp.metadata, exp.id, 'Experience'),
       highlights: exp.highlights ? [...exp.highlights] : undefined,
-      createdAt: exp.created_at,
-      updatedAt: exp.updated_at,
+      created_at: exp.created_at,
+      updated_at: exp.updated_at,
     }));
   }
 
@@ -136,8 +136,8 @@ export class ProfileExperienceService {
       highlights: experience.highlights
         ? [...experience.highlights]
         : undefined,
-      createdAt: experience.created_at,
-      updatedAt: experience.updated_at,
+      created_at: experience.created_at,
+      updated_at: experience.updated_at,
     };
   }
 
@@ -202,8 +202,8 @@ export class ProfileExperienceService {
       highlights: updatedExperience.highlights
         ? [...updatedExperience.highlights]
         : undefined,
-      createdAt: updatedExperience.created_at,
-      updatedAt: updatedExperience.updated_at,
+      created_at: updatedExperience.created_at,
+      updated_at: updatedExperience.updated_at,
     };
   }
 

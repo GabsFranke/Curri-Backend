@@ -66,11 +66,11 @@ export class PublicationItemDto {
     description: 'Timestamp of when the publication item was created.',
     example: '2023-09-01T10:00:00.000Z',
   })
-  createdAt: Date;
+  created_at: Date;
 
   @ApiProperty({
     description: 'Timestamp of when the publication item was last updated.',
     example: '2023-09-05T11:30:00.000Z',
   })
-  updatedAt: Date;
+  updated_at: Date;
 }

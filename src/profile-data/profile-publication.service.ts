@@ -76,8 +76,8 @@ export class ProfilePublicationService {
       highlights: newPublication.highlights
         ? [...newPublication.highlights]
         : undefined,
-      createdAt: newPublication.created_at,
-      updatedAt: newPublication.updated_at,
+      created_at: newPublication.created_at,
+      updated_at: newPublication.updated_at,
     };
   }
 
@@ -99,8 +99,8 @@ export class ProfilePublicationService {
       display_order: pub.display_order,
       metadata: mapPrismaJsonToDtoMetadata(pub.metadata, pub.id, 'Publication'),
       highlights: pub.highlights ? [...pub.highlights] : undefined,
-      createdAt: pub.created_at,
-      updatedAt: pub.updated_at,
+      created_at: pub.created_at,
+      updated_at: pub.updated_at,
     }));
   }
 
@@ -136,8 +136,8 @@ export class ProfilePublicationService {
       highlights: publication.highlights
         ? [...publication.highlights]
         : undefined,
-      createdAt: publication.created_at,
-      updatedAt: publication.updated_at,
+      created_at: publication.created_at,
+      updated_at: publication.updated_at,
     };
   }
 
@@ -162,7 +162,7 @@ export class ProfilePublicationService {
       );
     }
 
-    const updateData: Prisma.ProfilePublicationUpdateInput = {
+    const updated_ata: Prisma.ProfilePublicationUpdateInput = {
       title: data.title,
       publisher: data.publisher,
       publication_date: data.publication_date
@@ -175,19 +175,19 @@ export class ProfilePublicationService {
     };
 
     if (Object.prototype.hasOwnProperty.call(data, 'metadata')) {
-      updateData.metadata =
+      updated_ata.metadata =
         data.metadata === null
           ? Prisma.JsonNull
           : (data.metadata as Prisma.InputJsonValue);
     }
 
     if (Object.prototype.hasOwnProperty.call(data, 'highlights')) {
-      updateData.highlights = data.highlights;
+      updated_ata.highlights = data.highlights;
     }
 
     const updatedPublication = await this.prisma.profilePublication.update({
       where: { id: itemId },
-      data: updateData,
+      data: updated_ata,
     });
     return {
       id: updatedPublication.id,
@@ -205,8 +205,8 @@ export class ProfilePublicationService {
       highlights: updatedPublication.highlights
         ? [...updatedPublication.highlights]
         : undefined,
-      createdAt: updatedPublication.created_at,
-      updatedAt: updatedPublication.updated_at,
+      created_at: updatedPublication.created_at,
+      updated_at: updatedPublication.updated_at,
     };
   }
 

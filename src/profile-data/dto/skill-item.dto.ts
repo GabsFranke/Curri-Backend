@@ -36,11 +36,11 @@ export class SkillItemDto {
     description: 'Timestamp of when the skill item was created.',
     example: '2023-03-01T09:00:00.000Z',
   })
-  createdAt: Date;
+  created_at: Date;
 
   @ApiProperty({
     description: 'Timestamp of when the skill item was last updated.',
     example: '2023-03-02T14:30:00.000Z',
   })
-  updatedAt: Date;
+  updated_at: Date;
 }

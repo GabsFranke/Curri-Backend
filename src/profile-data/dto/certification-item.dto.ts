@@ -55,11 +55,11 @@ export class CertificationItemDto {
     description: 'Timestamp of when the certification item was created.',
     example: '2023-04-01T08:00:00.000Z',
   })
-  createdAt: Date;
+  created_at: Date;
 
   @ApiProperty({
     description: 'Timestamp of when the certification item was last updated.',
     example: '2023-04-05T10:20:00.000Z',
   })
-  updatedAt: Date;
+  updated_at: Date;
 }

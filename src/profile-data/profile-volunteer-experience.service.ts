@@ -81,8 +81,8 @@ export class ProfileVolunteerExperienceService {
       highlights: newVolunteerExp.highlights
         ? [...newVolunteerExp.highlights]
         : undefined,
-      createdAt: newVolunteerExp.created_at,
-      updatedAt: newVolunteerExp.updated_at,
+      created_at: newVolunteerExp.created_at,
+      updated_at: newVolunteerExp.updated_at,
     };
   }
 
@@ -127,8 +127,8 @@ export class ProfileVolunteerExperienceService {
         'VolunteerExperience',
       ),
       highlights: vol.highlights ? [...vol.highlights] : undefined,
-      createdAt: vol.created_at,
-      updatedAt: vol.updated_at,
+      created_at: vol.created_at,
+      updated_at: vol.updated_at,
     }));
   }
 
@@ -180,8 +180,8 @@ export class ProfileVolunteerExperienceService {
       highlights: volunteerExp.highlights
         ? [...volunteerExp.highlights]
         : undefined,
-      createdAt: volunteerExp.created_at,
-      updatedAt: volunteerExp.updated_at,
+      created_at: volunteerExp.created_at,
+      updated_at: volunteerExp.updated_at,
     };
   }
 
@@ -261,8 +261,8 @@ export class ProfileVolunteerExperienceService {
       highlights: updatedVolunteerExp.highlights
         ? [...updatedVolunteerExp.highlights]
         : undefined,
-      createdAt: updatedVolunteerExp.created_at,
-      updatedAt: updatedVolunteerExp.updated_at,
+      created_at: updatedVolunteerExp.created_at,
+      updated_at: updatedVolunteerExp.updated_at,
     };
   }
 

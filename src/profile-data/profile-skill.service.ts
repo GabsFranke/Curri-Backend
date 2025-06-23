@@ -50,8 +50,8 @@ export class ProfileSkillService {
       category: newSkill.category ?? undefined,
       proficiency: newSkill.proficiency ?? undefined,
       display_order: newSkill.display_order,
-      createdAt: newSkill.created_at,
-      updatedAt: newSkill.updated_at,
+      created_at: newSkill.created_at,
+      updated_at: newSkill.updated_at,
     };
   }
 
@@ -67,8 +67,8 @@ export class ProfileSkillService {
       category: skill.category ?? undefined,
       proficiency: skill.proficiency ?? undefined,
       display_order: skill.display_order,
-      createdAt: skill.created_at,
-      updatedAt: skill.updated_at,
+      created_at: skill.created_at,
+      updated_at: skill.updated_at,
     }));
   }
 
@@ -102,8 +102,8 @@ export class ProfileSkillService {
       category: skill.category ?? undefined,
       proficiency: skill.proficiency ?? undefined,
       display_order: skill.display_order,
-      createdAt: skill.created_at,
-      updatedAt: skill.updated_at,
+      created_at: skill.created_at,
+      updated_at: skill.updated_at,
     };
   }
 
@@ -144,8 +144,8 @@ export class ProfileSkillService {
       category: updatedSkill.category ?? undefined,
       proficiency: updatedSkill.proficiency ?? undefined,
       display_order: updatedSkill.display_order, // display_order is returned
-      createdAt: updatedSkill.created_at,
-      updatedAt: updatedSkill.updated_at,
+      created_at: updatedSkill.created_at,
+      updated_at: updatedSkill.updated_at,
     };
   }
 
