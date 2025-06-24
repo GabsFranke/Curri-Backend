@@ -30,6 +30,33 @@ interface ToolResultMetadata {
   is_error?: boolean;
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isToolCallMetadata(metadata: unknown): metadata is ToolCallMetadata {
+  if (!isObject(metadata)) return false;
+  return (
+    'tool_name' in metadata &&
+    typeof metadata.tool_name === 'string' &&
+    'tool_input' in metadata &&
+    isObject(metadata.tool_input) &&
+    'tool_call_id' in metadata &&
+    typeof metadata.tool_call_id === 'string'
+  );
+}
+
+function isToolResultMetadata(
+  metadata: unknown,
+): metadata is ToolResultMetadata {
+  if (!isObject(metadata)) return false;
+  return (
+    'tool_call_id' in metadata &&
+    typeof metadata.tool_call_id === 'string' &&
+    'tool_output' in metadata
+  );
+}
+
 @Injectable()
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
@@ -107,38 +134,44 @@ export class ChatService {
     if (!messagesResult.success) {
       return messagesResult;
     }
-    const messages = messagesResult.data;
-    const reversedMessages = messages.reverse();
-
+    const messages = messagesResult.data; // Already sorted by timestamp asc
     const formattedMessages: BaseMessage[] = [];
-
-    for (const msg of reversedMessages) {
+    let i = 0;
+    while (i < messages.length) {
+      const msg = messages[i];
       switch (msg.role) {
         case ChatRole.USER:
           formattedMessages.push(new HumanMessage({ content: msg.content }));
+          i++;
           break;
         case ChatRole.SYSTEM:
           formattedMessages.push(new SystemMessage({ content: msg.content }));
+          i++;
           break;
         case ChatRole.AGENT:
           formattedMessages.push(new AIMessage({ content: msg.content }));
+          i++;
           break;
-        case ChatRole.TOOL_CALL:
+        case ChatRole.TOOL_CALL: {
+          const toolCallMsg = msg;
+          const toolResultMsg = messages[i + 1];
+
           if (
-            msg.metadata &&
-            typeof msg.metadata === 'object' &&
-            !Array.isArray(msg.metadata)
+            toolResultMsg &&
+            toolResultMsg.role === ChatRole.TOOL_RESULT &&
+            isToolCallMetadata(toolCallMsg.metadata) &&
+            isToolResultMetadata(toolResultMsg.metadata) &&
+            toolCallMsg.metadata.tool_call_id ===
+              toolResultMsg.metadata.tool_call_id
           ) {
-            const toolCallMetadata =
-              msg.metadata as unknown as ToolCallMetadata;
-            if (
-              toolCallMetadata.tool_name &&
-              toolCallMetadata.tool_input &&
-              toolCallMetadata.tool_call_id
-            ) {
+            const toolCallMetadata = toolCallMsg.metadata;
+            const toolResultMetadata = toolResultMsg.metadata;
+
+            if (toolCallMetadata.tool_name) {
+              // Add the AI message that made the tool call
               formattedMessages.push(
                 new AIMessage({
-                  content: msg.content || '',
+                  content: toolCallMsg.content || '',
                   tool_calls: [
                     {
                       name: toolCallMetadata.tool_name,
@@ -148,36 +181,8 @@ export class ChatService {
                   ],
                 }),
               );
-            } else {
-              this.logger.warn(
-                `TOOL_CALL message for session ${sessionId} (ID: ${msg.id}) has incomplete metadata.`,
-              );
-              formattedMessages.push(
-                new AIMessage({
-                  content: msg.content || 'Tool call with malformed metadata',
-                }),
-              );
-            }
-          } else {
-            this.logger.warn(
-              `TOOL_CALL message for session ${sessionId} (ID: ${msg.id}) is missing metadata.`,
-            );
-            formattedMessages.push(
-              new AIMessage({
-                content: msg.content || 'Tool call without metadata',
-              }),
-            );
-          }
-          break;
-        case ChatRole.TOOL_RESULT:
-          if (
-            msg.metadata &&
-            typeof msg.metadata === 'object' &&
-            !Array.isArray(msg.metadata)
-          ) {
-            const toolResultMetadata =
-              msg.metadata as unknown as ToolResultMetadata;
-            if (toolResultMetadata.tool_call_id) {
+
+              // Add the corresponding tool result
               const toolOutput =
                 typeof toolResultMetadata.tool_output === 'string'
                   ? toolResultMetadata.tool_output
@@ -187,38 +192,36 @@ export class ChatService {
                 new ToolMessage({
                   content: toolOutput,
                   tool_call_id: toolResultMetadata.tool_call_id,
-                  additional_kwargs: toolResultMetadata.tool_name
-                    ? { name: toolResultMetadata.tool_name }
-                    : {},
+                  name: toolCallMetadata.tool_name,
                 }),
               );
             } else {
               this.logger.warn(
-                `TOOL_RESULT message for session ${sessionId} (ID: ${msg.id}) is missing tool_call_id in metadata.`,
-              );
-              formattedMessages.push(
-                new AIMessage({
-                  content: msg.content || 'Tool result with malformed metadata',
-                }),
+                `Incomplete metadata for paired TOOL_CALL/TOOL_RESULT. Call ID: ${toolCallMsg.id}, Result ID: ${toolResultMsg.id}`,
               );
             }
+            i += 2; // Move past both the call and the result
           } else {
             this.logger.warn(
-              `TOOL_RESULT message for session ${sessionId} (ID: ${msg.id}) is missing metadata.`,
+              `Found an orphaned TOOL_CALL message (ID: ${toolCallMsg.id}) without a matching result. Skipping it.`,
             );
-            formattedMessages.push(
-              new AIMessage({
-                content: msg.content || 'Tool result without metadata',
-              }),
-            );
+            i++; // Skip the orphaned tool call
           }
           break;
+        }
+        case ChatRole.TOOL_RESULT:
+          // This should be handled by the TOOL_CALL case. If we see it here, it's an orphan.
+          this.logger.warn(
+            `Found an orphaned TOOL_RESULT message (ID: ${msg.id}). Skipping it.`,
+          );
+          i++;
+          break;
         default: {
-          // Ensure msg.role is treated as a string for the template literal
           const roleString = String(msg.role);
           this.logger.warn(
             `Unknown chat role "${roleString}" encountered for message ID ${msg.id}`,
           );
+          i++;
           break;
         }
       }

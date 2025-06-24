@@ -1,10 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AgentResponseDto } from 'src/profile-data/dto';
+import { AgentResponseDto, AgentMessageOutput } from 'src/profile-data/dto';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { InvokeProfileImporterAgentDto } from './dto/invoke-profile-importer-agent.dto';
-import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import {
+  HumanMessage,
+  SystemMessage,
+  BaseMessage,
+} from '@langchain/core/messages';
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
@@ -13,8 +17,26 @@ import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
 import { SubmitProfileSuggestionsTool } from '../tools/submit_profile_suggestions_tool';
 import { agentOutputSchema } from '../schemas/suggestions.schema';
 import { z } from 'zod';
+import { ChatService } from 'src/chat/chat.service';
 
 type AgentOutput = z.infer<typeof agentOutputSchema>;
+
+interface AgentAction {
+  tool: string;
+  toolInput: unknown;
+  log: string;
+  toolCallId?: string;
+}
+
+interface AgentStep {
+  action: AgentAction;
+  observation: unknown;
+}
+
+interface AgentResult {
+  output?: string | Record<string, unknown>;
+  intermediateSteps?: AgentStep[];
+}
 
 @Injectable()
 export class ProfileImportAgentService {
@@ -23,6 +45,7 @@ export class ProfileImportAgentService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly profileDataService: ProfileDataService,
+    private readonly chatService: ChatService,
   ) {
     this.logger.log('ProfileImportAgentService initialized');
   }
@@ -32,7 +55,27 @@ export class ProfileImportAgentService {
     invokeDto: InvokeProfileImporterAgentDto,
     file: Express.Multer.File,
   ): Promise<AgentResponseDto> {
-    this.logger.log(`Invoking ProfileImportAgent for user ${auth0UserId}`);
+    this.logger.log(
+      `Invoking ProfileImportAgent for user ${auth0UserId} with session ${invokeDto.sessionId}`,
+    );
+
+    const sessionId = invokeDto.sessionId;
+    if (!sessionId) {
+      // This case should ideally not happen if the frontend is correctly implemented
+      this.logger.error(
+        'No session ID provided by the client for profile import.',
+      );
+      throw new Error('Session ID is required for profile import.');
+    }
+
+    await this.chatService.addMessage({
+      auth0_user_id: auth0UserId,
+      session_id: sessionId,
+      role: 'USER',
+      content:
+        invokeDto.userMessage || 'User initiated profile import with a PDF.',
+      agent_type: 'UserInteractionToProfileImportAgent',
+    });
 
     // 1. Get user profile
     const getUserProfileTool = new GetUserProfileTool(
@@ -49,10 +92,13 @@ export class ProfileImportAgentService {
 
 - First, meticulously read the entire resume. Extract all professional information, including experience, education, skills, projects, and any other relevant sections.
 - Next, compare the extracted information to the data in the provided profile JSON. Determine if an item is new, an update to an existing one, or a duplicate. For updates, merge the information from both sources to create the most complete entry.
-- If the resume has fewer items than the existing profile, only suggest changes for the items present in the resume.
-- After identifying all changes, generate a brief, friendly, natural language summary of the suggestions.
-- Finally, and most importantly, you MUST call the \`submit_profile_suggestions\` tool with the complete summary, all new items, and all updated items.
-- Your response MUST be a call to the 'submit_profile_suggestions' tool. Do not provide any other conversational text or pleasantries. Your only valid action is to call the tool.`;
+- Review the chat history to understand the context of the conversation. If you have already provided suggestions, do not provide them again unless the user asks for a modification.
+- After identifying all changes, generate a brief, friendly, natural language summary of the changes.
+- For each new or updated item, you MUST provide all the required fields as defined in the tool's schema. For example, every work experience entry must include a 'job_title' and a 'company_name'.
+- If a field is not required and you don't have information for it, omit it from the output. Do not use placeholders like 'N/A' or empty strings.
+- If you have already called the 'submit_profile_suggestions' tool and the results are in the history, formulate a final, natural language response to the user instead of calling the tool again, unless the user provides new instructions.
+- If the user provides new instructions (e.g., "you missed my certification"), re-evaluate and call the tool again if necessary.
+- Otherwise, you MUST call the \`submit_profile_suggestions\` tool with the complete summary, all new items, and all updated items.`;
 
     const prompt = ChatPromptTemplate.fromMessages([
       new SystemMessage(systemPrompt),
@@ -93,12 +139,55 @@ export class ProfileImportAgentService {
       returnIntermediateSteps: true,
     });
 
-    // 3. Invoke the agent
-    const agentResult = await agentExecutor.invoke({
-      input: '', // Input is constructed in the prompt messages
-      chat_history: [],
-    });
+    const historyResult = await this.chatService.getFormattedHistoryForAgent(
+      auth0UserId,
+      sessionId,
+      20,
+    );
+    if (!historyResult.success) {
+      throw historyResult.error;
+    }
+    const chatHistory: BaseMessage[] = historyResult.data;
 
+    // 3. Invoke the agent
+    const agentResult: AgentResult = await agentExecutor.invoke({
+      input: '', // Input is constructed in the prompt messages
+      chat_history: chatHistory,
+    });
+    if (agentResult.intermediateSteps) {
+      for (const step of agentResult.intermediateSteps) {
+        const action = step.action;
+        const observation = step.observation;
+        await this.chatService.addMessage({
+          auth0_user_id: auth0UserId,
+          session_id: sessionId,
+          role: 'TOOL_CALL',
+          content: `Calling tool: ${action.tool}`,
+          agent_type: 'ProfileImportAgent',
+          metadata: {
+            tool_name: action.tool,
+            tool_input: action.toolInput,
+            log: action.log,
+            tool_call_id: action.toolCallId,
+          },
+        });
+        await this.chatService.addMessage({
+          auth0_user_id: auth0UserId,
+          session_id: sessionId,
+          role: 'TOOL_RESULT',
+          content:
+            typeof observation === 'string'
+              ? observation
+              : JSON.stringify(observation),
+          agent_type: 'ProfileImportAgent',
+          metadata: {
+            tool_name: action.tool,
+            tool_output: observation,
+            tool_call_id: action.toolCallId,
+          },
+        });
+      }
+    }
     // 4. Parse the agent's response and format it
     let parsedResponse: AgentOutput;
     try {
@@ -122,13 +211,22 @@ export class ProfileImportAgentService {
       throw new Error('Failed to parse agent response');
     }
 
+    await this.chatService.addMessage({
+      auth0_user_id: auth0UserId,
+      session_id: sessionId,
+      role: 'AGENT',
+      content: parsedResponse.summary,
+      agent_type: 'ProfileImportAgent',
+      metadata: { final_output_from_llm: agentResult.output },
+    });
+
     return {
-      sessionId: invokeDto.sessionId ?? 'mock-session-id',
+      sessionId: sessionId,
       agentMessages: [
         {
           type: 'text',
           content: parsedResponse.summary,
-        },
+        } as AgentMessageOutput,
       ],
       status: 'TASK_COMPLETED',
       profileImportSuggestions: {

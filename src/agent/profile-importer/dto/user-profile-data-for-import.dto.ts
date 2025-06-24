@@ -2,82 +2,82 @@
 // Using classes for potential future use with decorators (e.g., class-validator).
 
 export class AboutMeDataDto {
-  description?: string;
+  description?: string | null;
   highlights?: string[] | null;
 }
 
 export class ExperienceItemDto {
-  job_title?: string;
-  company_name?: string;
-  location?: string;
-  start_date?: string;
-  end_date?: string;
-  description?: string;
+  job_title: string;
+  company_name: string;
+  location?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  description?: string | null;
   highlights?: string[] | null;
 }
 
 export class EducationItemDto {
-  institution_name?: string;
-  degree_name?: string;
-  field_of_study?: string;
-  start_date?: string;
-  end_date?: string;
-  description?: string;
+  institution_name: string;
+  degree_name?: string | null;
+  field_of_study?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  description?: string | null;
   highlights?: string[] | null;
 }
 
 export class SkillItemDto {
-  skill_name?: string;
-  category?: string;
-  proficiency?: string;
+  skill_name: string;
+  category?: string | null;
+  proficiency?: string | null;
 }
 
 export class SkillsSummaryDataDto {
-  description?: string;
+  description?: string | null;
   highlights?: string[] | null;
 }
 
 export class CertificationItemDto {
-  name?: string;
-  issuing_organization?: string;
-  issue_date?: string;
-  expiration_date?: string;
-  credential_id?: string;
-  credential_url?: string;
+  name: string;
+  issuing_organization: string;
+  issue_date?: string | null;
+  expiration_date?: string | null;
+  credential_id?: string | null;
+  credential_url?: string | null;
 }
 
 export class ProjectItemDto {
-  project_name?: string;
-  role?: string;
-  project_url?: string;
-  description?: string;
+  project_name: string;
+  role?: string | null;
+  project_url?: string | null;
+  description?: string | null;
   highlights?: string[] | null;
 }
 
 export class PublicationItemDto {
-  title?: string;
-  publisher?: string;
-  publication_date?: string;
-  url?: string;
-  description?: string;
+  title: string;
+  publisher?: string | null;
+  publication_date?: string | null;
+  url?: string | null;
+  description?: string | null;
   highlights?: string[] | null;
 }
 
 export class AwardItemDto {
-  title?: string;
-  awarder?: string;
-  date?: string;
-  description?: string;
+  title: string;
+  awarder?: string | null;
+  date?: string | null;
+  description?: string | null;
   highlights?: string[] | null;
 }
 
 export class VolunteerExperienceItemDto {
-  organization?: string;
-  role?: string;
-  cause?: string;
-  start_date?: string;
-  end_date?: string;
-  description?: string;
+  organization: string;
+  role: string;
+  cause?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  description?: string | null;
   highlights?: string[] | null;
 }
 
