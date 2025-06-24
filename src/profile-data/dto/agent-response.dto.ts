@@ -13,6 +13,10 @@ export class AgentMessageOutput {
   content: string; // Assuming content is always string for simplicity here, adjust if it can be Record<string, unknown>
 }
 
+/**
+ * Data transfer object representing the response from an AI agent interaction.
+ * Contains details about the agent's messages, session, status, and optional suggestions.
+ */
 export class AgentResponseDto {
   @ApiProperty({
     description: 'The session ID for the chat.',

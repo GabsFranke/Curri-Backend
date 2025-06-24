@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { UserProfileDataForImportDto } from './user-profile-data-for-import.dto';
+import { SuggestionsType } from '../../schemas/suggestions.schema';
 
 export class ProfileImportSuggestionsDto {
   @ApiProperty({
@@ -11,10 +11,10 @@ export class ProfileImportSuggestionsDto {
   @ApiProperty({
     description: 'Data for items that are entirely new.',
   })
-  newItems: UserProfileDataForImportDto;
+  newItems: SuggestionsType;
 
   @ApiProperty({
     description: 'Data for items that are updates to existing entries.',
   })
-  updatedItems: UserProfileDataForImportDto;
+  updatedItems: SuggestionsType;
 }
