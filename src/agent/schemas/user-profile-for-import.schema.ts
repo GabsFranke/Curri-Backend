@@ -12,7 +12,6 @@ export const aboutMeSchema = z.object({
     .describe("The person's location/address."),
   email: z
     .string()
-    .email()
     .optional()
     .nullable()
     .describe("The person's email address."),
@@ -37,7 +36,7 @@ export const aboutMeSchema = z.object({
         key: z
           .string()
           .describe("Link type (e.g., 'LinkedIn', 'GitHub', 'Portfolio')"),
-        value: z.string().url().describe('The URL'),
+        value: z.string().describe('The URL'),
       }),
     )
     .optional()
@@ -217,7 +216,6 @@ export const certificationSchema = z.object({
     .describe('Credential ID or number (max 100 characters).'),
   credential_url: z
     .string()
-    .url()
     .max(500)
     .optional()
     .nullable()
@@ -241,7 +239,6 @@ export const projectSchema = z.object({
   role: z.string().optional().nullable().describe('Your role in the project.'),
   project_url: z
     .string()
-    .url()
     .optional()
     .nullable()
     .describe('URL to the project (if available).'),
@@ -278,12 +275,7 @@ export const publicationSchema = z.object({
     .optional()
     .nullable()
     .describe('The publication date, in YYYY-MM-DD format.'),
-  url: z
-    .string()
-    .url()
-    .optional()
-    .nullable()
-    .describe('URL to the publication.'),
+  url: z.string().optional().nullable().describe('URL to the publication.'),
   description: z
     .string()
     .optional()
