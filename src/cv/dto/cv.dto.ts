@@ -79,16 +79,14 @@ export class CvMetadataDto {
   updated_at: Date;
 }
 
-// For creating a new CV - initial request, content generation will be handled by agent
-export class CreateCvRequestDto {
+export class CreateCvDraftDto {
   @ApiProperty({
     example: 'My First CV',
-    description: 'Optional name for the new CV',
+    description: 'A descriptive name for the new CV',
   })
-  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  cv_name?: string;
+  cv_name: string;
 
   @ApiProperty({
     example: 't1p2l3t4-e5f6-7890-1234-567890template',
@@ -98,7 +96,6 @@ export class CreateCvRequestDto {
   @IsNotEmpty()
   template_id: string;
 
-  // job_description_context might be passed to an agent later, not necessarily at initial CV metadata creation
   @ApiProperty({
     example: 'Software Engineer position at Tech Corp',
     required: false,
@@ -107,6 +104,15 @@ export class CreateCvRequestDto {
   @IsOptional()
   @IsString()
   job_description_context?: string;
+
+  @ApiProperty({
+    description: 'Optional initial JSON object for the CV content.',
+    type: Object,
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  initial_content?: Prisma.JsonValue;
 }
 
 // For updating CV metadata (name, favorite status, etc., but not preview_content directly via this DTO)

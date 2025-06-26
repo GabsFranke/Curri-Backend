@@ -50,4 +50,10 @@ export class AgentResponseDto {
     nullable: true,
   })
   profileImportSuggestions?: ProfileImportSuggestionsDto;
+
+  @ApiPropertyOptional({
+    description: 'The agent that should be active on the frontend.',
+    example: 'CVWriterAgent',
+  })
+  activeAgent?: 'Orchestrator' | 'CVWriterAgent';
 }

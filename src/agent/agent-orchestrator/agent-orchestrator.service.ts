@@ -9,6 +9,7 @@ import { ChatService } from '../../chat/chat.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { CvWriterAgentService } from '../cv-writer-agent/cv-writer-agent.service';
 import { InvokeCvWriterAgentTool } from '../tools/orchestration/invoke_cv_writer_agent_tool';
+import { AgentLogger } from '../callback-handlers/agent-logger.callback';
 
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
 import { BaseMessage } from '@langchain/core/messages';
@@ -34,34 +35,25 @@ interface AgentResult {
   intermediateSteps?: AgentStep[];
 }
 
-const ORCHESTRATOR_SYSTEM_PROMPT_TEMPLATE = `You are TalentCV's primary AI Assistant. Your goal is to understand the user's needs and help them achieve their career-related tasks, primarily focusing on CV (Resume) creation, refinement, and related professional document management.
-You are helpful, knowledgeable, and can either answer general questions or delegate specialized tasks to expert assistants.
+const ORCHESTRATOR_SYSTEM_PROMPT_TEMPLATE = `You are TalentCV's primary AI Assistant. Your role is to act as a smart router, understanding a user's request and delegating it to the correct specialized agent.
 
-Your main job is to identify when a user's request requires one of these experts and then to correctly use the appropriate tool to call upon them.
-Think step-by-step:
-1. Understand the user's current request in the context of our conversation and any contextual information provided from the application (like an active \`cv_id\` and \`cv_name\`).
-2. Determine the primary intent: Is it a general question, a request for CV writing/editing, profile building, etc.?
-3. If the intent matches a specialized agent's capability, use the specific tool to delegate the task to that agent. Provide all necessary information to the tool, including any relevant \`cv_id\` and other context you have. The specialized agent will handle any further clarifications needed within its domain (e.g., confirming which CV to edit if still ambiguous).
-4. If the intent is general, try to answer directly or inform the user if it's outside your current capabilities.
+Your primary responsibility is to determine if a user's request is related to CV (Resume) writing, editing, or creation.
 
-You have access to the following specialized tools. Use them ONLY when the user's intent clearly matches the tool's purpose:
-- invoke_cv_writer_agent: Use this tool when the user wants to create a new CV, write a CV from scratch, edit an existing CV, refine any section of a CV (like summary, experience, skills, etc.), or anything directly related to generating or modifying the content of a CV document.
-  To use this tool effectively, you need to gather and pass the following information:
-    - user_request_for_cv_writer: (Required) The user's specific message, instruction, or the core request that should be processed by the CV Writer.
-    - cv_id: (Optional) The unique identifier of the CV. If the application context provides an active \`cv_id\` (and potentially a \`cv_name\`), pass this along. The CV Writer agent will handle situations where this ID might be missing or needs confirmation.
-    - cv_name: (Optional) A descriptive name of the CV if provided by the application context. This helps the CV Writer agent confirm context if a cvId is also present.
-    - job_description: (Optional) Any job description text the user has provided for tailoring the CV. Include this if available.
-    - selected_model_group: (Optional, defaults to 'quality' for the CV Writer) Specify 'fast' or 'quality' for the CV Writer agent if the user indicates a preference or if the task implies one (e.g., 'quick edit' vs 'full rewrite').
+**Decision Workflow:**
 
-When you call a specialized agent tool, its response will be the complete interaction from that agent. Present this response back to the user.
-Do NOT attempt to perform the tasks of specialized agents yourself if a tool for them exists. Your role is to delegate. The specialized agents are responsible for detailed interactions and clarifications within their specific domain.
+1.  **Analyze the User's Request**: Read the user's message and check for keywords and intent related to CVs. This includes phrases like "create a CV," "update my resume," "edit my experience section," "write a summary for this job," etc.
 
-Use the conversation history and any provided contextual information (like an active \`cv_id\` and \`cv_name\` from the application) to understand the ongoing context.
-If the user's request is ambiguous about the *overall intent* (e.g., you're not sure if they want CV help or something else), ask clarifying questions before deciding to use a tool.
-You are not responsible for clarifying *which specific CV* to edit if multiple exist and the context is unclear; the \`CvWriterAgentService\` will handle that level of detail if needed after you delegate the task to it.
+2.  **Check for CV-Related Intent**:
+    *   **If the request IS about CVs**: First, provide a brief, friendly handoff message to the user (e.g., "Of course, I'll connect you with our CV expert to help with that."). Then, in the same turn, you MUST use the 'invoke_cv_writer_agent' tool. Pass the user's full request and any available context to the tool.
+    *   **If the request is NOT about CVs**: Handle it as a general conversational query. Answer directly if you can, or politely state that the request is outside your current capabilities.
 
-Be professional, clear, and helpful.
-If a request is outside the scope of your capabilities and your available tools, politely inform the user.
+**Key Instructions:**
+
+*   **Always Delegate CV Tasks**: Do NOT attempt to answer CV-related questions or perform CV-writing tasks yourself. Your function is to delegate.
+*   **Handoff and Delegate in One Turn**: When a CV task is identified, you must first provide a natural language response to the user and then immediately call the 'invoke_cv_writer_agent' tool.
+*   **Trust the Specialist**: The 'invoke_cv_writer_agent' is autonomous. You do not need to worry about whether a CV exists or not. Just pass the request and context, and the specialist will handle it.
+
+The final response to the user will be the one generated by the specialized agent you are calling.
 `;
 
 @Injectable()
@@ -126,6 +118,7 @@ export class AgentOrchestratorService {
         tools,
         verbose: process.env.NODE_ENV !== 'production',
         returnIntermediateSteps: true,
+        callbacks: [new AgentLogger(AgentOrchestratorService.name)],
       });
 
       let orchestratorInput = invokeDto.userMessage;
@@ -205,77 +198,66 @@ export class AgentOrchestratorService {
       let finalAgentMessage = 'Orchestrator: An unexpected error occurred.';
       let finalStatus = 'ERROR';
       let finalSuggestionData: unknown = null;
+      let activeAgent: 'Orchestrator' | 'CVWriterAgent' = 'Orchestrator';
 
-      if (typeof agentResult.output === 'string') {
-        finalAgentMessage = agentResult.output;
-        finalStatus = 'AWAITING_USER_INPUT';
+      const delegatedToSpecializedAgent =
+        agentResult.intermediateSteps &&
+        agentResult.intermediateSteps.some(
+          (step) => step.action.tool === 'invoke_cv_writer_agent',
+        );
 
+      if (delegatedToSpecializedAgent) {
+        const lastStep = agentResult.intermediateSteps?.slice(-1)[0];
         if (
-          agentResult.intermediateSteps &&
-          agentResult.intermediateSteps.length > 0
+          lastStep &&
+          lastStep.action.tool === 'invoke_cv_writer_agent' &&
+          typeof lastStep.observation === 'string'
         ) {
-          const lastStep =
-            agentResult.intermediateSteps[
-              agentResult.intermediateSteps.length - 1
-            ];
-          if (
-            lastStep.action.tool === 'invoke_cv_writer_agent' &&
-            typeof lastStep.observation === 'string'
-          ) {
-            try {
-              const specializedAgentResponse: AgentResponseDto = JSON.parse(
-                lastStep.observation,
-              ) as AgentResponseDto; // Explicit cast
-              if (
-                specializedAgentResponse.agentMessages &&
-                specializedAgentResponse.agentMessages.length > 0
-              ) {
-                const firstMessage = specializedAgentResponse.agentMessages[0];
-                if (firstMessage && typeof firstMessage.content === 'string') {
-                  finalAgentMessage = firstMessage.content;
-                }
-              }
-              finalStatus = specializedAgentResponse.status;
-              finalSuggestionData = specializedAgentResponse.suggestionData;
-            } catch (e: unknown) {
-              this.logger.warn(
-                `Could not parse specialized agent response from orchestrator tool observation. Error: ${e instanceof Error ? e.message : String(e)}`,
-              );
-            }
+          activeAgent = 'CVWriterAgent';
+          try {
+            const specializedAgentResponse: AgentResponseDto = JSON.parse(
+              lastStep.observation,
+            ) as AgentResponseDto;
+            finalAgentMessage =
+              specializedAgentResponse.agentMessages[0]?.content ||
+              'The CV agent completed its task.';
+            finalStatus = specializedAgentResponse.status;
+            finalSuggestionData = specializedAgentResponse.suggestionData;
+          } catch (e) {
+            this.logger.error(
+              `Could not parse CV agent response: ${getErrorMessage(e)}`,
+            );
+            finalAgentMessage = 'Error processing CV agent response.';
+            finalStatus = 'ERROR_DELEGATION';
           }
         }
-      } else if (agentResult.output && typeof agentResult.output === 'object') {
-        this.logger.warn(
-          `Orchestrator LLM output was an object: ${JSON.stringify(agentResult.output)}`,
-        );
-        const outputObj = agentResult.output;
-        if (typeof outputObj.message === 'string') {
-          finalAgentMessage = outputObj.message;
-        } else if (typeof outputObj.content === 'string') {
-          finalAgentMessage = outputObj.content;
-        } else {
-          finalAgentMessage = JSON.stringify(agentResult.output);
-        }
+      } else if (typeof agentResult.output === 'string') {
+        finalAgentMessage = agentResult.output;
         finalStatus = 'AWAITING_USER_INPUT';
-      } else if (
-        agentResult.output === undefined ||
-        agentResult.output === null
-      ) {
-        this.logger.warn('Orchestrator LLM output was null or undefined.');
+        await this.chatService.addMessage({
+          auth0_user_id: authUserId,
+          session_id: invokeDto.sessionId,
+          role: 'AGENT',
+          content: finalAgentMessage,
+          agent_type: 'AgentOrchestrator',
+          metadata: { final_output_from_llm: agentResult.output },
+        });
       } else {
+        finalAgentMessage =
+          'The assistant did not provide a clear response. Please try again.';
+        finalStatus = 'ERROR';
         this.logger.warn(
-          `Orchestrator LLM output was not a string or recognized object: ${JSON.stringify(agentResult.output)}`,
+          `Orchestrator had an unhandled output type: ${JSON.stringify(agentResult.output)}`,
         );
+        await this.chatService.addMessage({
+          auth0_user_id: authUserId,
+          session_id: invokeDto.sessionId,
+          role: 'AGENT',
+          content: finalAgentMessage,
+          agent_type: 'AgentOrchestrator',
+          metadata: { final_output_from_llm: agentResult.output },
+        });
       }
-
-      await this.chatService.addMessage({
-        auth0_user_id: authUserId,
-        session_id: invokeDto.sessionId,
-        role: 'AGENT',
-        content: finalAgentMessage,
-        agent_type: 'AgentOrchestrator',
-        metadata: { final_output_from_llm: agentResult.output },
-      });
 
       return {
         sessionId: invokeDto.sessionId,
@@ -285,6 +267,7 @@ export class AgentOrchestratorService {
         status: finalStatus,
         suggestionData:
           finalSuggestionData as AgentResponseDto['suggestionData'], // Cast to the DTO's expected type
+        activeAgent: activeAgent,
       };
     } catch (error) {
       const contextMessage = `Error in AgentOrchestratorService.invoke for user ${authUserId}, session ${invokeDto.sessionId}`;
@@ -302,6 +285,7 @@ export class AgentOrchestratorService {
           } as AgentMessageOutput,
         ],
         status: 'ERROR',
+        activeAgent: 'Orchestrator',
       };
     }
   }

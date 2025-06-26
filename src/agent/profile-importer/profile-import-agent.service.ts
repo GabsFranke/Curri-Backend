@@ -18,6 +18,7 @@ import { SubmitProfileSuggestionsTool } from '../tools/submit_profile_suggestion
 import { agentOutputSchema } from '../schemas/suggestions.schema';
 import { z } from 'zod';
 import { ChatService } from 'src/chat/chat.service';
+import { AgentLogger } from '../callback-handlers/agent-logger.callback';
 
 type AgentOutput = z.infer<typeof agentOutputSchema>;
 
@@ -177,6 +178,7 @@ Remember: Every entry you create will be validated against strict requirements. 
       tools,
       verbose: process.env.NODE_ENV !== 'production',
       returnIntermediateSteps: true,
+      callbacks: [new AgentLogger(ProfileImportAgentService.name)],
     });
 
     const historyResult = await this.chatService.getFormattedHistoryForAgent(

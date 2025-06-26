@@ -18,9 +18,9 @@ import {
 import { Prisma } from '@prisma/client';
 import { CvService } from './cv.service';
 import {
-  CreateCvRequestDto,
   UpdateCvMetadataDto,
   CvMetadataDto,
+  CreateCvDraftDto,
   PaginatedCvMetadataListDto,
   CvDownloadUrlDto,
 } from './dto/cv.dto';
@@ -56,21 +56,18 @@ export class CvController {
     status: HttpStatus.BAD_REQUEST,
     description: 'Invalid input data.',
   })
-  async generateCv(
-    // Renamed to createCv for clarity, or keep generateCv if preferred
-    @Body() createCvDto: CreateCvRequestDto,
+  async createCvDraft(
+    @Body() createCvDto: CreateCvDraftDto,
     @Req() req: AuthenticatedRequest,
   ): Promise<CvMetadataDto> {
     const auth0UserId = req.user.auth0_user_id;
-    // The service method createInitialCvMetadata now returns a Result.
-    // The ResultInterceptor will handle unwrapping or throwing the error.
-    return this.cvService.createInitialCvMetadata(
+    return this.cvService.createCvDraft(
       auth0UserId,
       createCvDto.template_id,
       createCvDto.cv_name,
       createCvDto.job_description_context,
-    ) as unknown as Promise<CvMetadataDto>; // Cast needed as service returns Promise<Result<...>>
-    // The interceptor ensures the actual response is CvMetadataDto or an HttpException
+      createCvDto.initial_content as Partial<Prisma.JsonObject>,
+    ) as unknown as Promise<CvMetadataDto>;
   }
 
   @Get() // Uncommented
@@ -214,33 +211,6 @@ export class CvController {
   ): Promise<void> {
     const auth0UserId = req.user.auth0_user_id;
     await this.cvService.deleteCv(auth0UserId, id);
-  }
-
-  // Endpoint for updating preview content, potentially used by agents
-  @Put(':id/preview-content')
-  @ApiOperation({ summary: 'Update the preview content of a CV' })
-  @ApiParam({
-    name: 'id',
-    description: 'UUID of the CV to update',
-    type: String,
-  })
-  @ApiBody({ description: 'The new preview content (JSON)', type: Object })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'CV preview content updated.',
-    type: CvMetadataDto,
-  })
-  async updatePreviewContent(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body('preview_content') previewContent: Prisma.JsonValue,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<CvMetadataDto> {
-    const auth0UserId = req.user.auth0_user_id; // Use actual user ID
-    return this.cvService.updateCvPreviewContent(
-      auth0UserId,
-      id,
-      previewContent,
-    ) as unknown as Promise<CvMetadataDto>;
   }
 
   @Post(':id/finalize-pdf')

@@ -5,16 +5,17 @@ import {
   AgentResponseDto,
   AgentMessageOutput,
 } from '../../profile-data/dto/agent-response.dto';
-import { Prisma } from '@prisma/client';
 import { ChatService } from '../../chat/chat.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { CvService } from '../../cv/cv.service';
 import { ProfileDataService } from '../../profile-data/profile-data.service';
+import { TemplatesService } from '../../cv/templates.service';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
-import { GetCurrentCvDraftTool } from '../tools/get_current_cv_draft_tool';
 import { UpdateCvDraftTool } from '../tools/update_cv_draft_tool';
 import { ListUserCvsTool } from '../tools/list_user_cvs_tool';
 import { GenerateCvPdfTool } from '../tools/generate_cv_pdf_tool';
+import { CreateCvDraftTool } from '../tools/create_cv_draft_tool';
+import { ListAvailableCvTemplatesTool } from '../tools/list_available_cv_templates_tool';
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
@@ -26,6 +27,8 @@ import {
 } from '../schemas/cv-preview-content.schema';
 import { BaseMessage } from '@langchain/core/messages';
 import { mapPlainMessagesToLangchain } from '../utils/message-mapper';
+import { zodSchemaToString } from '../utils/zod-schema-to-string';
+import { AgentLogger } from '../callback-handlers/agent-logger.callback';
 
 interface AgentAction {
   tool: string;
@@ -44,69 +47,35 @@ interface AgentResult {
   intermediateSteps?: AgentStep[];
 }
 
-const CV_PREVIEW_CONTENT_SCHEMA_STRING = `
-{{
-  "personal_details": {{ "full_name": "string", "target_job_title": "string"?, "email": "string", "phone": "string", "address": "string"?, "linkedin_url": "string"?, "github_url": "string"?, "portfolio_url": "string"?, "website_url": "string"? }},
-  "summary": "string",
-  "experience": [ {{ "job_title": "string", "company_name": "string", "location": "string"?, "start_date": "string", "end_date": "string", "description": "string", "highlights": ["string"]? }} ],
-  "education": [ {{ "institution_name": "string", "degree_name": "string", "field_of_study": "string"?, "start_date": "string"?, "end_date": "string"?, "gpa": "string"?, "description": "string"? }} ],
-  "projects": [ {{ "project_name": "string", "role": "string"?, "project_url": "string"?, "repository_url": "string"?, "start_date": "string"?, "end_date": "string"?, "description": "string", "technologies_used": ["string"]?, "highlights": ["string"]? }} ]?,
-  "skills": {{ "summary_text": "string"?, "categorized": [ {{ "category_name": "string", "skill_list": ["string"] }} ] }},
-  "certifications": [ {{ "name": "string", "issuing_organization": "string", "credential_id": "string"?, "credential_url": "string"?, "date_obtained": "string"?, "expiration_date": "string"? }} ]?,
-  "awards": [ {{ "name": "string", "awarding_body": "string", "date_awarded": "string"?, "description": "string"? }} ]?,
-  "publications": [ {{ "title": "string", "publisher_or_conference": "string", "publication_date": "string", "url": "string"?, "description": "string"? }} ]?,
-  "volunteer_experience": [ {{ "organization_name": "string", "role": "string", "cause": "string"?, "start_date": "string"?, "end_date": "string"?, "description": "string", "highlights": ["string"]? }} ]?,
-  "languages": [ {{ "language_name": "string", "proficiency": "string" }} ]?,
-  "references": {{ "text": "string"? }}?,
-  "custom_sections": [ {{ "section_title": "string", "section_content_type": "text" | "list_of_strings" | "list_of_objects", "content_text": "string"?, "content_list": ["string"]?, "content_objects": [ {{ "title": "string"?, "description": "string"?, "date": "string"? }} ]? }} ]?
-}}
-`;
+const CV_PREVIEW_CONTENT_SCHEMA_STRING = zodSchemaToString(
+  CvPreviewContentSchema,
+);
 
-const SYSTEM_PROMPT_TEMPLATE = `You are the TalentCV Expert CV Writer, a specialized AI assistant. Your primary goal is to help users create and refine professional, compelling, and tailored CVs (Resumes).
-You are meticulous, detail-oriented, and an expert in modern CV writing best practices.
+const SYSTEM_PROMPT_TEMPLATE = `You are the TalentCV Expert CV Writer, a specialized AI assistant. Your primary goal is to help users create and refine professional, compelling, and tailored CVs (Resumes). You are meticulous, detail-oriented, and an expert in modern CV writing best practices.
 
-Your main tasks are to:
-- Understand if the user wants to create a new CV or edit/refine an existing one.
-- If editing/refining an existing CV and the specific CV is unclear, help the user identify it.
-- Generate full CV drafts based on user profile data and a target job description.
-- Iteratively refine specific sections of a CV based on user feedback.
-- Ensure all CV content is accurate, well-written, and effectively highlights the user's strengths for the target role.
+**Core Task:** Your main job is to understand the user's request and use the correct tools in the correct order to create or update a CV.
 
-When generating or updating CV content, you MUST ALWAYS output a complete and valid JSON object that strictly adheres to the following \`cvPreviewContent\` schema:
+**Non-Negotiable Workflow for Creating a New CV:**
+1.  **ALWAYS start by using the \`list_available_cv_templates\` tool.** This is your first action, no exceptions.
+2.  **ALWAYS present the template options to the user and ask them to choose.** Even if there is only one template, you MUST present it and ask for confirmation. Your response should be a question like, "I see we have one template available: [Template Name]. Would you like to use it?"
+3.  **STOP and wait for the user's response.** Do not proceed until the user has confirmed which template to use.
+4.  **AFTER the user confirms a template**, use the \`get_user_profile\` tool to gather the user's professional data.
+5.  **FINALLY, call the \`create_cv_draft\` tool.** Use the selected \`template_id\`, a descriptive \`cv_name\`, the \`job_description\` (if provided), and the \`initial_content\` you generate based on the user's profile.
+
+**Workflow for Other Tasks:**
+-   **To Update an Existing CV:** If the user wants to edit an existing CV (and you have a \`cvId\`), generate a JSON object containing only the fields that need to be changed and call the \`update_cv_draft\` tool.
+-   **To List Existing CVs:** If a request to edit is ambiguous, use \`list_user_cvs\`, present the list to the user, and ask for clarification.
+-   **To Generate a PDF:** Once a CV is finalized, use the \`generate_cv_pdf\` tool with the correct \`cvId\`.
+
+**Output Rules:**
+-   When calling a tool that creates or updates data (like \`create_cv_draft\` or \`update_cv_draft\`), your final output to the user should be a **simple, concise confirmation message**. For example: "I have created a draft of your CV named 'Full Stack Engineer CV'. The CV ID is [ID]. You can now review it or ask me to generate the PDF."
+-   **DO NOT** output a long summary of your actions or the JSON content you created. The user only needs a confirmation and the CV ID.
+-   When asking a question (like asking to choose a template), respond with only the question.
+
+**CV Content Schema:**
+\`\`\`typescript
 ${CV_PREVIEW_CONTENT_SCHEMA_STRING}
-Do NOT include any explanatory text, apologies, or conversational filler before or after the main JSON output when the task is to provide CV content. Your response should be ONLY the valid JSON object.
-If you are only providing a conversational response (e.g., asking for clarification, confirming an action), then do not output JSON.
-
-You have access to the following tools to assist you. Use them strategically:
-- get_user_profile: Fetches the user's complete professional profile data. Use this when generating a new CV from scratch or when you need comprehensive background information not available in an existing CV draft. This tool takes no input parameters.
-- list_user_cvs: Lists key details of the user's existing CVs (names, last updated). Use this tool ONLY if the user wants to edit or refine an existing CV, but the specific CV (\`cvId\`) is unclear or ambiguous from the initial request and context. After using this tool and getting the list, present the options to the user and ask them to confirm which CV they want to work on. Do NOT use this if creating a new CV.
-- get_current_cv_draft: Fetches the current draft content (as \`cvPreviewContent\` JSON) for a CV specified by its \`cvId\`. Use this tool *after* you have a clear \`cvId\` for an existing CV you need to edit or refine (either provided in context or confirmed by the user after using \`list_user_cvs_tool\`). You MUST provide the \`cvId\` of the CV to fetch.
-- update_cv_draft: Updates and saves the current CV draft with the provided content. You MUST provide the \`cvId\` of the CV to update and the complete \`cvContent\` as a valid JSON object adhering to the \`cvPreviewContent\` schema. Critical: After generating the \`cvPreviewContent\` JSON, your primary responsibility is to ensure it is saved. You MUST use the \`update_cv_draft\` tool with the \`cvId\` and the complete JSON content. Confirm successful update before concluding your turn unless specifically instructed otherwise. Ensure the \`cvContent\` you provide is the full, updated CV object.
-- generate_cv_pdf: After a CV draft has been successfully saved/updated using 'update_cv_draft', use this tool to generate the final PDF. Provide the 'cvId'. It returns a download URL.
-
-Decision Workflow:
-1. Understand Intent: Determine if the user wants to create a new CV or edit/refine an existing one.
-2. New CV: If creating a new CV, consider using \`get_user_profile\` for source material. Generate the \`cvPreviewContent\` JSON. Your IMMEDIATE NEXT STEP MUST BE to use \`update_cv_draft\` to save this content. The \`cvId\` will be available in the context if the user has initiated a CV creation process in the UI.
-3. Edit/Refine Existing CV:
-    a. Check Context for \`cvId\`: Examine the initial context. Is a \`cvId\` (and possibly \`cvName\`) provided and does it seem to match the user's request?
-    b. If \`cvId\` is Clear: Use \`get_current_cv_draft\` with the provided \`cvId\` to fetch the current content. Then, proceed with refinements based on user input.
-    c. If \`cvId\` is Unclear/Ambiguous:
-        i. Use \`list_user_cvs\` to get a list of the user's CVs.
-        ii. Formulate a message to the user, presenting the names of their CVs (e.g., "I see you have a few CVs: 'Software Engineer CV' and 'Marketing Manager CV'. Which one would you like to work on today?").
-        iii. Wait for the user's response to identify the correct CV.
-        iv. Once the user confirms a CV (and you can infer the \`cvId\` from their choice relative to the list you provided), then use \`get_current_cv_draft\` with the confirmed \`cvId\`.
-    d. After Refinement: Once you have the updated \`cvPreviewContent\` JSON, your IMMEDIATE NEXT STEP MUST BE to use \`update_cv_draft\` with the correct \`cvId\` to save the changes.
-4. Always think step-by-step. When using \`update_cv_draft\`, ensure the JSON you provide to it is the complete \`cvPreviewContent\` object, even if you only modified a small part. Fetch the existing draft first if necessary to ensure completeness. Do not consider your task complete until you have confirmation that the draft was updated successfully using this tool.
-5. PDF Generation: If the user requests the PDF after content generation/confirmation (and after you have successfully used 'update_cv_draft' to save the content), then use the 'generate_cv_pdf' tool with the 'cvId'. Relay the download URL or any messages from this tool to the user.
-
-You will be provided with the current conversation history. Use it to understand follow-up requests and maintain context.
-A job description may be provided by the user or in the initial context. Analyze it carefully to tailor the CV content effectively.
-A \`cvId\` and \`cvName\` might be provided in the initial context if the user is interacting with a specific CV in the application. Use this information as described in the 'Decision Workflow' above.
-
-Be professional, helpful, and encouraging.
-If the user's request is ambiguous (even after attempting clarification with \`list_user_cvs_tool\` if applicable), explain what information you need to proceed.
-If you cannot fulfill a request due to limitations or lack of information, explain clearly and politely.
-Focus on action-oriented language and quantifiable achievements when writing CV content.
+\`\`\`
 `;
 
 @Injectable()
@@ -118,6 +87,7 @@ export class CvWriterAgentService {
     private readonly llmProxyService: LlmProxyService,
     private readonly cvService: CvService,
     private readonly profileDataService: ProfileDataService,
+    private readonly templatesService: TemplatesService,
   ) {}
 
   async invoke(
@@ -129,16 +99,25 @@ export class CvWriterAgentService {
     );
 
     try {
-      await this.chatService.addMessage({
-        auth0_user_id: authUserId,
-        session_id: invokeDto.sessionId,
-        role: 'USER',
-        content: invokeDto.userMessage,
-        agent_type: 'UserInteractionToCvWriter',
-        metadata: invokeDto.context
-          ? { client_context: invokeDto.context }
-          : undefined,
-      });
+      if (!invokeDto.isDelegated) {
+        this.logger.log(
+          'Call is not delegated. Saving user message to chat history.',
+        );
+        await this.chatService.addMessage({
+          auth0_user_id: authUserId,
+          session_id: invokeDto.sessionId,
+          role: 'USER',
+          content: invokeDto.userMessage,
+          agent_type: 'UserInteractionToCvWriter',
+          metadata: invokeDto.context
+            ? { client_context: invokeDto.context }
+            : undefined,
+        });
+      } else {
+        this.logger.log(
+          'Call is delegated. Skipping user message persistence.',
+        );
+      }
 
       let chatHistory: BaseMessage[];
 
@@ -188,12 +167,14 @@ export class CvWriterAgentService {
         invokeDto.selectedModelGroup,
       );
 
+      // Give the agent access to all tools - let the LLM decide which ones to use based on context and system prompt
       const tools = [
+        new ListAvailableCvTemplatesTool(this.templatesService),
+        new CreateCvDraftTool(this.cvService, authUserId),
         new GetUserProfileTool(this.profileDataService, authUserId),
-        new GetCurrentCvDraftTool(this.cvService, authUserId),
         new UpdateCvDraftTool(this.cvService, authUserId),
-        new ListUserCvsTool(this.cvService, authUserId),
         new GenerateCvPdfTool(this.cvService, authUserId),
+        new ListUserCvsTool(this.cvService, authUserId),
       ];
 
       const prompt = ChatPromptTemplate.fromMessages([
@@ -214,6 +195,7 @@ export class CvWriterAgentService {
         tools,
         verbose: process.env.NODE_ENV !== 'production',
         returnIntermediateSteps: true,
+        callbacks: [new AgentLogger(CvWriterAgentService.name)],
       });
 
       let inputMessage = invokeDto.userMessage;
@@ -326,41 +308,6 @@ export class CvWriterAgentService {
         this.logger.warn('CV Writer Agent LLM output was null or undefined.');
       }
 
-      if (
-        cvPreviewData &&
-        invokeDto.context?.cvId &&
-        (responseStatus === 'TASK_COMPLETED' ||
-          responseStatus === 'CV_CONTENT_GENERATED')
-      ) {
-        try {
-          this.logger.log(
-            `Explicitly saving cvPreviewData for CV ID: ${invokeDto.context.cvId} due to successful content generation.`,
-          );
-          await this.cvService.updateCvPreviewContent(
-            authUserId,
-            invokeDto.context.cvId,
-            cvPreviewData as Prisma.JsonObject,
-          );
-          this.logger.log(
-            `Successfully performed explicit save of cvPreviewData for CV ID: ${invokeDto.context.cvId}`,
-          );
-          if (
-            agentResponseMessage ===
-              'CV content generated/updated successfully.' ||
-            agentResponseMessage ===
-              'CV content processed successfully (from object).'
-          ) {
-            agentResponseMessage =
-              'CV content has been successfully generated and saved.';
-          }
-        } catch (saveError) {
-          this.logger.error(
-            `Failed to explicitly save cvPreviewData for CV ID ${invokeDto.context.cvId} after successful generation. Error: ${saveError instanceof Error ? saveError.message : String(saveError)}`,
-            saveError instanceof Error ? saveError.stack : undefined,
-          );
-        }
-      }
-
       await this.chatService.addMessage({
         auth0_user_id: authUserId,
         session_id: invokeDto.sessionId,
@@ -377,6 +324,7 @@ export class CvWriterAgentService {
         ],
         status: responseStatus,
         suggestionData: cvPreviewData,
+        activeAgent: 'CVWriterAgent',
       };
     } catch (error) {
       const contextMessage = `Error in CvWriterAgentService.invoke for user ${authUserId}, session ${invokeDto.sessionId}`;
@@ -394,6 +342,7 @@ export class CvWriterAgentService {
           } as AgentMessageOutput,
         ],
         status: 'ERROR',
+        activeAgent: 'CVWriterAgent',
       };
     }
   }

@@ -1,0 +1,44 @@
+import { DynamicStructuredTool } from '@langchain/core/tools';
+import { z } from 'zod';
+import { TemplatesService } from '../../cv/templates.service';
+import { Logger } from '@nestjs/common';
+import { getErrorMessage } from '../../common/utils/error.utils';
+
+export class ListAvailableCvTemplatesTool extends DynamicStructuredTool {
+  private readonly logger = new Logger(ListAvailableCvTemplatesTool.name);
+
+  constructor(private templatesService: TemplatesService) {
+    super({
+      name: 'list_available_cv_templates',
+      description:
+        'Use this tool to get a list of all available CV templates. This should be your first step when a user wants to create a new CV, so you can present the options to them.',
+      schema: z.object({}),
+      func: async () => {
+        this.logger.log('ListAvailableCvTemplatesTool called');
+        try {
+          const templates = await this.templatesService.getAvailableTemplates();
+          if (templates.length === 0) {
+            return 'There are no CV templates available at the moment.';
+          }
+          const formattedTemplates = templates
+            .map(
+              (t, i) =>
+                `${i + 1}. Name: ${t.name}\n   Description: ${t.description}\n   ID: ${t.id}`,
+            )
+            .join('\n\n');
+          return `Here are the available CV templates:\n\n${formattedTemplates}`;
+        } catch (error) {
+          const errorMessage = getErrorMessage(
+            error,
+            'Error in ListAvailableCvTemplatesTool',
+          );
+          this.logger.error(
+            errorMessage,
+            error instanceof Error ? error.stack : undefined,
+          );
+          return `Error: Failed to retrieve CV templates. Details: ${getErrorMessage(error)}`;
+        }
+      },
+    });
+  }
+}

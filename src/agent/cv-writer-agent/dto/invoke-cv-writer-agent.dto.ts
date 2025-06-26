@@ -43,4 +43,7 @@ export class InvokeCvWriterAgentDto {
   @IsOptional()
   @IsArray()
   chatHistory?: PlainMessage[];
+
+  @IsOptional()
+  isDelegated?: boolean;
 }

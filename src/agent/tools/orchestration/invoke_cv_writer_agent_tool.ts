@@ -69,6 +69,7 @@ export class InvokeCvWriterAgentTool extends DynamicStructuredTool {
               cvName: args.cv_name,
               jobDescription: args.job_description,
             },
+            isDelegated: true,
           };
 
           const agentResponse: AgentResponseDto =

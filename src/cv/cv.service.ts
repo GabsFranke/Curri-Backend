@@ -16,7 +16,9 @@ import {
 } from '../storage/storage.service.interface';
 import { PdfGenerationService } from './pdf-generation.service';
 import { TemplatesService } from './templates.service';
-import { PaginatedCvMetadataListDto, UpdateCvMetadataDto } from './dto/cv.dto'; // Added UpdateCvMetadataDto
+import { PaginatedCvMetadataListDto, UpdateCvMetadataDto } from './dto/cv.dto';
+import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
+import { merge } from 'lodash';
 
 @Injectable()
 export class CvService {
@@ -39,11 +41,13 @@ export class CvService {
       let output = '';
       try {
         // Ensure dateString is a string before calling string methods
-        const parseableStartDate = dateString.match(/^\d{4}$/)
-          ? `${dateString}-01-02`
-          : dateString.includes(' ')
-            ? dateString
-            : dateString + '-02';
+        const parseableStartDate = dateString.match(/^\d{4}-\d{2}-\d{2}$/)
+          ? dateString // Handle YYYY-MM-DD format
+          : dateString.match(/^\d{4}$/)
+            ? `${dateString}-01-02`
+            : dateString.includes(' ')
+              ? dateString
+              : dateString + '-02';
 
         const startDateInput =
           typeof parseableStartDate === 'string' ||
@@ -66,11 +70,13 @@ export class CvService {
           endDateString.toLowerCase() !== 'present' &&
           endDateString !== ''
         ) {
-          const parseableEndDate = endDateString.match(/^\d{4}$/)
-            ? `${endDateString}-01-02`
-            : endDateString.includes(' ')
-              ? endDateString
-              : endDateString + '-02';
+          const parseableEndDate = endDateString.match(/^\d{4}-\d{2}-\d{2}$/)
+            ? endDateString // Handle YYYY-MM-DD format
+            : endDateString.match(/^\d{4}$/)
+              ? `${endDateString}-01-02`
+              : endDateString.includes(' ')
+                ? endDateString
+                : endDateString + '-02';
           const endDateObj = new Date(parseableEndDate);
           let formattedEndDate = endDateObj.toLocaleDateString('en-US', {
             month: 'long',
@@ -187,13 +193,85 @@ export class CvService {
     }
   }
 
-  async updateCvPreviewContent(
+  async createCvDraft(
     auth0_user_id: string,
-    cvId: string,
-    cvContent: Prisma.JsonValue,
+    template_id: string,
+    cv_name: string,
+    job_description_context?: string,
+    initial_content?: Partial<CvPreviewContentType>,
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
-      `Updating preview content for CV ID: ${cvId} for user ${auth0_user_id}`,
+      `Creating new CV draft for user ${auth0_user_id} with template ${template_id}`,
+    );
+    try {
+      const template = await this.templatesService.getTemplateById(template_id);
+      if (!template) {
+        return failure(
+          new NotFoundException(`Template with ID ${template_id} not found.`),
+        );
+      }
+
+      const defaultContent: CvPreviewContentType = {
+        personal_details: {
+          full_name: '',
+          target_job_title: '',
+          email: '',
+          phone: '',
+        },
+        summary: '',
+        experience: [],
+        education: [],
+        projects: [],
+        skills: { categorized: [] },
+        certifications: [],
+        awards: [],
+        publications: [],
+        volunteer_experience: [],
+        languages: [],
+        references: {},
+        custom_sections: [],
+      };
+
+      const finalContent = merge(defaultContent, initial_content);
+
+      const newCv = await this.prisma.cvMetadata.create({
+        data: {
+          auth0_user_id,
+          template_id,
+          cv_name: cv_name || 'Untitled CV',
+          status: 'DRAFT',
+          preview_content: finalContent as Prisma.JsonObject,
+          job_description_context: job_description_context,
+          is_favorite: false,
+        },
+      });
+      this.logger.log(
+        `Created new CV with ID: ${newCv.id} for user ${auth0_user_id}`,
+      );
+      return success(newCv);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        return failure(error);
+      }
+      this.logger.error(
+        `Error creating CV draft for user ${auth0_user_id}: ${
+          (error as Error).message
+        }`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException('Could not create CV draft.'),
+      );
+    }
+  }
+
+  async updateCvDraft(
+    auth0_user_id: string,
+    cvId: string,
+    updates: Partial<CvPreviewContentType>,
+  ): Promise<Result<CvMetadata, HttpException>> {
+    this.logger.log(
+      `Updating CV draft for ID: ${cvId} for user ${auth0_user_id}`,
     );
     try {
       const existingCv = await this.prisma.cvMetadata.findUnique({
@@ -203,17 +281,21 @@ export class CvService {
       if (!existingCv) {
         return failure(
           new NotFoundException(
-            `CV with ID "${cvId}" not found for this user. Cannot update preview content.`,
+            `CV with ID "${cvId}" not found for this user. Cannot update draft.`,
           ),
         );
       }
+
+      const currentContent =
+        (existingCv.preview_content as CvPreviewContentType) || {};
+      const newContent = merge(currentContent, updates);
 
       const updatedCvMetadata = await this.prisma.cvMetadata.update({
         where: {
           id: cvId,
         },
         data: {
-          preview_content: cvContent === null ? Prisma.DbNull : cvContent,
+          preview_content: newContent as Prisma.JsonObject,
           status: 'DRAFT',
         },
       });
@@ -223,12 +305,14 @@ export class CvService {
         return failure(error);
       }
       this.logger.error(
-        `Error updating CV preview content for CV ID ${cvId}: ${(error as Error).message}`,
+        `Error updating CV draft for CV ID ${cvId}: ${
+          (error as Error).message
+        }`,
         (error as Error).stack,
       );
       return failure(
         new InternalServerErrorException(
-          `An unexpected error occurred while updating preview content for CV ID ${cvId}.`,
+          `An unexpected error occurred while updating draft for CV ID ${cvId}.`,
         ),
       );
     }
@@ -330,71 +414,6 @@ export class CvService {
       return failure(
         new InternalServerErrorException(
           `An unexpected error occurred while fetching CV metadata for ID ${cvId}.`,
-        ),
-      );
-    }
-  }
-
-  async createInitialCvMetadata(
-    auth0_user_id: string,
-    template_id: string,
-    cv_name?: string,
-    job_description_context?: string,
-  ): Promise<Result<CvMetadata, HttpException>> {
-    this.logger.log(
-      `Creating initial CV metadata for user ${auth0_user_id} with template ${template_id}`,
-    );
-    try {
-      // Assuming templatesService.getTemplateById throws NotFoundException or returns null
-      const template = await this.templatesService.getTemplateById(template_id);
-      if (!template) {
-        return failure(
-          new NotFoundException(`Template with ID ${template_id} not found.`),
-        );
-      }
-
-      const initialPreviewContent: Prisma.JsonObject = {
-        personal_details: {},
-        summary: '',
-        experience: [],
-        education: [],
-        projects: [],
-        skills: { categorized: [] },
-        certifications: [],
-        awards: [],
-        publications: [],
-        volunteer_experience: [],
-        languages: [],
-        references: {},
-        custom_sections: [],
-      };
-
-      const newCv = await this.prisma.cvMetadata.create({
-        data: {
-          auth0_user_id,
-          template_id,
-          cv_name: cv_name || 'Untitled CV',
-          status: 'DRAFT',
-          preview_content: initialPreviewContent,
-          job_description_context: job_description_context,
-          is_favorite: false,
-        },
-      });
-      this.logger.log(
-        `Created new CV with ID: ${newCv.id} for user ${auth0_user_id}`,
-      );
-      return success(newCv);
-    } catch (error) {
-      if (error instanceof HttpException) {
-        return failure(error); // Propagate if it's already an HttpException (e.g., from templatesService if it threw one)
-      }
-      this.logger.error(
-        `Error creating initial CV metadata for user ${auth0_user_id}: ${(error as Error).message}`,
-        (error as Error).stack,
-      );
-      return failure(
-        new InternalServerErrorException(
-          'Could not create initial CV metadata.',
         ),
       );
     }

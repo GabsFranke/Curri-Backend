@@ -30,4 +30,23 @@ export class TemplatesService {
       updated_at: template.updated_at,
     };
   }
+  async getAvailableTemplates(): Promise<DetailedTemplateDto[]> {
+    const templates: Template[] = await this.prisma.template.findMany({
+      orderBy: {
+        name: 'asc',
+      },
+    });
+
+    return templates.map((template) => ({
+      id: template.id,
+      name: template.name,
+      description: template.description,
+      html_structure: template.html_structure,
+      css_styles: template.css_styles,
+      preview_image_url: template.preview_image_url,
+      required_tier: template.required_tier,
+      created_at: template.created_at,
+      updated_at: template.updated_at,
+    }));
+  }
 }
