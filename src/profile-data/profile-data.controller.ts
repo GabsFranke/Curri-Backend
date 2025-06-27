@@ -11,6 +11,7 @@ import {
   Body,
   Logger,
   UnauthorizedException,
+  Delete,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ProfileDataService } from './profile-data.service';
@@ -319,6 +320,38 @@ export class ProfileDataController {
       auth0UserId,
       sectionName,
       data,
+    );
+  }
+
+  @Delete(':sectionName')
+  @ApiOperation({ summary: "Delete a specific section of the user's profile" })
+  @ApiParam({
+    name: 'sectionName',
+    description:
+      "The name of the profile section to delete (e.g., 'aboutMe', 'skillsSummary')",
+    example: 'aboutMe',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'The profile section was deleted successfully.',
+  })
+  @ApiResponse({ status: 404, description: 'Profile section not found.' })
+  async deleteProfileSection(
+    @Param('sectionName') sectionName: string,
+    @Req() req: Request,
+  ): Promise<{ message: string }> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `DELETE /users/me/profile/${sectionName} called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.deleteProfileSection(
+      auth0UserId,
+      sectionName,
     );
   }
 
