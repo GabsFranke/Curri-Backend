@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
-import { CvMetadata, Prisma } from '@prisma/client';
+import { CvMetadata, Prisma, CvStatus } from '@prisma/client';
 import * as Handlebars from 'handlebars';
 import {
   STORAGE_SERVICE,
@@ -749,6 +749,92 @@ export class CvService {
       );
       return failure(
         new InternalServerErrorException(`Could not delete CV ID ${cvId}.`),
+      );
+    }
+  }
+  async updateCvStatus(
+    auth0_user_id: string,
+    cvId: string,
+    status: CvStatus,
+  ): Promise<Result<CvMetadata, HttpException>> {
+    this.logger.log(
+      `Updating status for CV ID: ${cvId} to ${status} for user ${auth0_user_id}`,
+    );
+    try {
+      // Ensure the CV exists and belongs to the user before updating
+      const existingCv = await this.prisma.cvMetadata.findFirst({
+        where: { id: cvId, auth0_user_id },
+      });
+
+      if (!existingCv) {
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
+        );
+      }
+
+      const updatedCv = await this.prisma.cvMetadata.update({
+        where: { id: cvId },
+        data: { status },
+      });
+      return success(updatedCv);
+    } catch (error) {
+      this.logger.error(
+        `Error updating status for CV ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `Could not update status for CV ID ${cvId}.`,
+        ),
+      );
+    }
+  }
+
+  async duplicateCv(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<Result<CvMetadata, HttpException>> {
+    this.logger.log(`Duplicating CV ID: ${cvId} for user ${auth0_user_id}`);
+    try {
+      const originalCv = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+      });
+
+      if (!originalCv) {
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
+        );
+      }
+
+      const newCv = await this.prisma.cvMetadata.create({
+        data: {
+          auth0_user_id,
+          template_id: originalCv.template_id,
+          cv_name: `${originalCv.cv_name || 'Untitled CV'} (Copy)`,
+          status: 'DRAFT',
+          preview_content:
+            originalCv.preview_content === null
+              ? Prisma.JsonNull
+              : originalCv.preview_content,
+          job_description_context: originalCv.job_description_context,
+          is_favorite: false, // Duplicates are not favorited by default
+        },
+      });
+
+      this.logger.log(
+        `Created new CV with ID: ${newCv.id} as a duplicate of ${cvId}`,
+      );
+      return success(newCv);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        return failure(error);
+      }
+      this.logger.error(
+        `Error duplicating CV ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(`Could not duplicate CV ID ${cvId}.`),
       );
     }
   }

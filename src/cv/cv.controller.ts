@@ -15,7 +15,7 @@ import {
   DefaultValuePipe,
   ParseIntPipe,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, CvStatus } from '@prisma/client';
 import { CvService } from './cv.service';
 import {
   UpdateCvMetadataDto,
@@ -273,5 +273,62 @@ export class CvController {
       auth0UserId,
       id,
     ) as unknown as Promise<{ downloadUrl: string; pdfFileName: string }>;
+  }
+  @Post(':id/finalize')
+  @ApiOperation({ summary: 'Finalize a CV (sets status to FINALIZED)' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'The CV has been successfully finalized.',
+    type: CvMetadataDto,
+  })
+  async finalize(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    // Note: In a real app, this might also trigger PDF generation if not already done.
+    // For now, it just updates the status.
+    return this.cvService.updateCvStatus(
+      auth0UserId,
+      id,
+      CvStatus.FINALIZED,
+    ) as unknown as Promise<CvMetadataDto>;
+  }
+
+  @Post(':id/archive')
+  @ApiOperation({ summary: 'Archive a CV' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'The CV has been successfully archived.',
+    type: CvMetadataDto,
+  })
+  async archive(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    return this.cvService.updateCvStatus(
+      auth0UserId,
+      id,
+      CvStatus.ARCHIVED,
+    ) as unknown as Promise<CvMetadataDto>;
+  }
+
+  @Post(':id/duplicate')
+  @ApiOperation({ summary: 'Duplicate a CV' })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: 'The CV has been successfully duplicated.',
+    type: CvMetadataDto,
+  })
+  async duplicate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    return this.cvService.duplicateCv(
+      auth0UserId,
+      id,
+    ) as unknown as Promise<CvMetadataDto>;
   }
 }
