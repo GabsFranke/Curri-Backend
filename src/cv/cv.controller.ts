@@ -23,6 +23,7 @@ import {
   CreateCvDraftDto,
   PaginatedCvMetadataListDto,
   CvDownloadUrlDto,
+  CvWithTemplateDto,
 } from './dto/cv.dto';
 import {
   ApiTags,
@@ -125,6 +126,35 @@ export class CvController {
       auth0UserId,
       id,
     ) as unknown as Promise<CvMetadataDto>;
+  }
+
+  @Get(':id/view')
+  @ApiOperation({
+    summary: 'Get full CV data with template for preview rendering',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the CV to retrieve for viewing',
+    type: String,
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'The CV metadata with its full template.',
+    type: CvWithTemplateDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'CV not found.',
+  })
+  async findOneWithTemplate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvWithTemplateDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    return this.cvService.getCvWithTemplate(
+      auth0UserId,
+      id,
+    ) as unknown as Promise<CvWithTemplateDto>;
   }
 
   @Get(':id/download-url')

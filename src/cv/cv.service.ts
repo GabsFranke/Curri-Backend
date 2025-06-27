@@ -16,7 +16,11 @@ import {
 } from '../storage/storage.service.interface';
 import { PdfGenerationService } from './pdf-generation.service';
 import { TemplatesService } from './templates.service';
-import { PaginatedCvMetadataListDto, UpdateCvMetadataDto } from './dto/cv.dto';
+import {
+  PaginatedCvMetadataListDto,
+  UpdateCvMetadataDto,
+  CvWithTemplateDto,
+} from './dto/cv.dto';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
 import { merge } from 'lodash';
 
@@ -414,6 +418,52 @@ export class CvService {
       return failure(
         new InternalServerErrorException(
           `An unexpected error occurred while fetching CV metadata for ID ${cvId}.`,
+        ),
+      );
+    }
+  }
+
+  async getCvWithTemplate(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<Result<CvWithTemplateDto, HttpException>> {
+    this.logger.log(
+      `Fetching CV with template for ID: ${cvId} for user ${auth0_user_id}`,
+    );
+    try {
+      const cvWithTemplate = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+        include: {
+          template: {
+            select: {
+              id: true,
+              name: true,
+              html_structure: true,
+              css_styles: true,
+            },
+          },
+        },
+      });
+
+      if (!cvWithTemplate) {
+        return failure(
+          new NotFoundException(
+            `CV with ID "${cvId}" not found for this user.`,
+          ),
+        );
+      }
+
+      // The result from Prisma should match the structure of CvWithTemplateDto
+      // if the select statement is crafted correctly.
+      return success(cvWithTemplate as unknown as CvWithTemplateDto);
+    } catch (error) {
+      this.logger.error(
+        `Error fetching CV with template for ID ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `An unexpected error occurred while fetching CV with template for ID ${cvId}.`,
         ),
       );
     }

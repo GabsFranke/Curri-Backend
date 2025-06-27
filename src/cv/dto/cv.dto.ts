@@ -186,3 +186,30 @@ export class CvDownloadUrlDto {
   @IsString()
   pdfFileName?: string;
 }
+
+// This DTO is for the template details needed for rendering
+export class DetailedTemplateDto {
+  @ApiProperty({ example: 't1p2l3t4-e5f6-7890-1234-567890template' })
+  @IsUUID()
+  id: string;
+
+  @ApiProperty({ example: 'Classic Modern' })
+  @IsString()
+  name: string;
+
+  @ApiProperty({ example: '<div>...</div>' })
+  @IsString()
+  html_structure: string;
+
+  @ApiProperty({ example: 'body { font-family: "Arial"; }' })
+  @IsString()
+  css_styles: string;
+}
+
+// This DTO combines CV metadata with its full template for rendering previews efficiently.
+export class CvWithTemplateDto extends CvMetadataDto {
+  @ApiProperty({ type: () => DetailedTemplateDto })
+  @ValidateNested()
+  @Type(() => DetailedTemplateDto)
+  template: DetailedTemplateDto;
+}
