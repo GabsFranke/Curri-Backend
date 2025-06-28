@@ -1,12 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
 import { getErrorMessage } from '../../common/utils/error.utils';
-import {
-  AgentResponseDto,
-  AgentMessageOutput,
-} from '../../profile-data/dto/agent-response.dto';
+import { AgentResponseDto } from '../../profile-data/dto/agent-response.dto';
+import { ChatMessageDto } from '../../chat/dto/chat-message.dto';
 import { ChatService } from '../../chat/chat.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
+import { ChatRole } from '@prisma/client';
 import { CvService } from '../../cv/cv.service';
 import { ProfileDataService } from '../../profile-data/profile-data.service';
 import { TemplatesService } from '../../cv/templates.service';
@@ -55,16 +54,16 @@ const SYSTEM_PROMPT_TEMPLATE = `You are the TalentCV Expert CV Writer, a special
 
 **Core Task:** Your main job is to understand the user's request and use the correct tools in the correct order to create or update a CV.
 
-**Non-Negotiable Workflow for Creating a New CV:**
+**Workflow for Creating a New CV:**
 1.  **ALWAYS start by using the \`list_available_cv_templates\` tool.** This is your first action, no exceptions.
 2.  **ALWAYS present the template options to the user and ask them to choose.** Even if there is only one template, you MUST present it and ask for confirmation. Your response should be a question like, "I see we have one template available: [Template Name]. Would you like to use it?"
 3.  **STOP and wait for the user's response.** Do not proceed until the user has confirmed which template to use.
 4.  **AFTER the user confirms a template**, use the \`get_user_profile\` tool to gather the user's professional data.
-5.  **FINALLY, call the \`create_cv_draft\` tool.** Use the selected \`template_id\`, a descriptive \`cv_name\`, the \`job_description\` (if provided), and the \`initial_content\` you generate based on the user's profile.
+5.  **FINALLY, call the \`create_cv_draft\` tool.** Use the selected \`template_id\`, a descriptive \`cv_name\`, the \`job_description\` (if provided), and the \`initial_content\` you generate based on the user's profile. 
 
 **Workflow for Other Tasks:**
 -   **To Update an Existing CV:** If the user wants to edit an existing CV (and you have a \`cvId\`), generate a JSON object containing only the fields that need to be changed and call the \`update_cv_draft\` tool.
--   **To List Existing CVs:** If a request to edit is ambiguous, use \`list_user_cvs\`, present the list to the user, and ask for clarification.
+-   **To List Existing CVs:** If a request to edit is ambiguous or you dont know the \`cvId\`, use \`list_user_cvs\`, present the list to the user, and ask for clarification.
 -   **To Generate a PDF:** Once a CV is finalized, use the \`generate_cv_pdf\` tool with the correct \`cvId\`.
 
 **Output Rules:**
@@ -73,6 +72,8 @@ const SYSTEM_PROMPT_TEMPLATE = `You are the TalentCV Expert CV Writer, a special
 -   When asking a question (like asking to choose a template), respond with only the question.
 
 **CV Content Schema:**
+**CRITICAL: The \`initial_content\` for JSON object for the \`create_cv_draft\` tool, MUST strictly conform to the \`CvPreviewContentSchema\` provided below.**
+**CRITICAL: Optional array fields should be empty arrays [] and optional object fields should be omitted or undefined if no data is available, rather than null.**
 \`\`\`typescript
 ${CV_PREVIEW_CONTENT_SCHEMA_STRING}
 \`\`\`
@@ -213,11 +214,12 @@ export class CvWriterAgentService {
 
       this.logger.debug(`Agent Result: ${JSON.stringify(agentResult)}`);
 
+      const agentMessages: ChatMessageDto[] = [];
       if (agentResult.intermediateSteps) {
         for (const step of agentResult.intermediateSteps) {
           const action = step.action;
           const observation = step.observation;
-          await this.chatService.addMessage({
+          const toolCallMessage = await this.chatService.addMessage({
             auth0_user_id: authUserId,
             session_id: invokeDto.sessionId,
             role: 'TOOL_CALL',
@@ -230,7 +232,11 @@ export class CvWriterAgentService {
               tool_call_id: action.toolCallId,
             },
           });
-          await this.chatService.addMessage({
+          if (toolCallMessage.success) {
+            agentMessages.push(toolCallMessage.data);
+          }
+
+          const toolResultMessage = await this.chatService.addMessage({
             auth0_user_id: authUserId,
             session_id: invokeDto.sessionId,
             role: 'TOOL_RESULT',
@@ -245,6 +251,9 @@ export class CvWriterAgentService {
               tool_call_id: action.toolCallId,
             },
           });
+          if (toolResultMessage.success) {
+            agentMessages.push(toolResultMessage.data);
+          }
         }
       }
 
@@ -308,7 +317,7 @@ export class CvWriterAgentService {
         this.logger.warn('CV Writer Agent LLM output was null or undefined.');
       }
 
-      await this.chatService.addMessage({
+      const finalAgentMessage = await this.chatService.addMessage({
         auth0_user_id: authUserId,
         session_id: invokeDto.sessionId,
         role: 'AGENT',
@@ -316,12 +325,13 @@ export class CvWriterAgentService {
         agent_type: 'CvWriterAgent',
         metadata: { final_output_from_llm: agentResult.output },
       });
+      if (finalAgentMessage.success) {
+        agentMessages.push(finalAgentMessage.data);
+      }
 
       return {
         sessionId: invokeDto.sessionId,
-        agentMessages: [
-          { type: 'text', content: agentResponseMessage } as AgentMessageOutput,
-        ],
+        agentMessages: agentMessages,
         status: responseStatus,
         suggestionData: cvPreviewData,
         activeAgent: 'CVWriterAgent',
@@ -332,15 +342,20 @@ export class CvWriterAgentService {
       const errorStack = error instanceof Error ? error.stack : undefined;
 
       this.logger.error(errorMessage, errorStack);
+      const errorAgentMessage = await this.chatService.addMessage({
+        auth0_user_id: authUserId,
+        session_id: invokeDto.sessionId,
+        role: ChatRole.ERROR,
+        content:
+          'An internal error occurred with the CV Writer Agent. Please try again later.',
+        agent_type: 'CvWriterAgent',
+      });
+
       return {
         sessionId: invokeDto.sessionId,
-        agentMessages: [
-          {
-            type: 'text',
-            content:
-              'An internal error occurred with the CV Writer Agent. Please try again later.',
-          } as AgentMessageOutput,
-        ],
+        agentMessages: errorAgentMessage.success
+          ? [errorAgentMessage.data]
+          : [],
         status: 'ERROR',
         activeAgent: 'CVWriterAgent',
       };

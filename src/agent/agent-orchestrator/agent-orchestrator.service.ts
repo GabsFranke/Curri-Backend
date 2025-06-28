@@ -1,10 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InvokeAgentDto } from './dto/invoke-agent.dto';
 import { getErrorMessage } from '../../common/utils/error.utils';
-import {
-  AgentResponseDto,
-  AgentMessageOutput,
-} from '../../profile-data/dto/agent-response.dto';
+import { AgentResponseDto } from '../../profile-data/dto/agent-response.dto';
+import { ChatMessageDto } from '../../chat/dto/chat-message.dto';
 import { ChatService } from '../../chat/chat.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { CvWriterAgentService } from '../cv-writer-agent/cv-writer-agent.service';
@@ -155,12 +153,13 @@ export class AgentOrchestratorService {
         `Orchestrator Agent Result: ${JSON.stringify(agentResult)}`,
       );
 
+      const agentMessages: ChatMessageDto[] = [];
       if (agentResult.intermediateSteps) {
         for (const step of agentResult.intermediateSteps) {
           const action = step.action;
           const observation = step.observation;
 
-          await this.chatService.addMessage({
+          const toolCallMessage = await this.chatService.addMessage({
             auth0_user_id: authUserId,
             session_id: invokeDto.sessionId,
             role: 'TOOL_CALL',
@@ -173,7 +172,11 @@ export class AgentOrchestratorService {
               tool_call_id: action.toolCallId,
             },
           });
-          await this.chatService.addMessage({
+          if (toolCallMessage.success) {
+            agentMessages.push(toolCallMessage.data);
+          }
+
+          const toolResultMessage = await this.chatService.addMessage({
             auth0_user_id: authUserId,
             session_id: invokeDto.sessionId,
             role: 'TOOL_RESULT',
@@ -192,6 +195,9 @@ export class AgentOrchestratorService {
                   observation.includes('"status":"ERROR_DELEGATION')),
             },
           });
+          if (toolResultMessage.success) {
+            agentMessages.push(toolResultMessage.data);
+          }
         }
       }
 
@@ -218,9 +224,17 @@ export class AgentOrchestratorService {
             const specializedAgentResponse: AgentResponseDto = JSON.parse(
               lastStep.observation,
             ) as AgentResponseDto;
+            // The orchestrator does not return the messages from the specialized agent,
+            // because the specialized agent already saved them to the DB and they will be fetched by the client.
+            // However, we do need to return the *final* message from the specialized agent to the user.
+            const lastMessage =
+              specializedAgentResponse.agentMessages[
+                specializedAgentResponse.agentMessages.length - 1
+              ];
             finalAgentMessage =
-              specializedAgentResponse.agentMessages[0]?.content ||
-              'The CV agent completed its task.';
+              typeof lastMessage?.content === 'string'
+                ? lastMessage.content
+                : 'The CV agent completed its task.';
             finalStatus = specializedAgentResponse.status;
             finalSuggestionData = specializedAgentResponse.suggestionData;
           } catch (e) {
@@ -234,7 +248,7 @@ export class AgentOrchestratorService {
       } else if (typeof agentResult.output === 'string') {
         finalAgentMessage = agentResult.output;
         finalStatus = 'AWAITING_USER_INPUT';
-        await this.chatService.addMessage({
+        const finalMessage = await this.chatService.addMessage({
           auth0_user_id: authUserId,
           session_id: invokeDto.sessionId,
           role: 'AGENT',
@@ -242,6 +256,9 @@ export class AgentOrchestratorService {
           agent_type: 'AgentOrchestrator',
           metadata: { final_output_from_llm: agentResult.output },
         });
+        if (finalMessage.success) {
+          agentMessages.push(finalMessage.data);
+        }
       } else {
         finalAgentMessage =
           'The assistant did not provide a clear response. Please try again.';
@@ -249,7 +266,7 @@ export class AgentOrchestratorService {
         this.logger.warn(
           `Orchestrator had an unhandled output type: ${JSON.stringify(agentResult.output)}`,
         );
-        await this.chatService.addMessage({
+        const finalMessage = await this.chatService.addMessage({
           auth0_user_id: authUserId,
           session_id: invokeDto.sessionId,
           role: 'AGENT',
@@ -257,13 +274,14 @@ export class AgentOrchestratorService {
           agent_type: 'AgentOrchestrator',
           metadata: { final_output_from_llm: agentResult.output },
         });
+        if (finalMessage.success) {
+          agentMessages.push(finalMessage.data);
+        }
       }
 
       return {
         sessionId: invokeDto.sessionId,
-        agentMessages: [
-          { type: 'text', content: finalAgentMessage } as AgentMessageOutput,
-        ],
+        agentMessages: agentMessages,
         status: finalStatus,
         suggestionData:
           finalSuggestionData as AgentResponseDto['suggestionData'], // Cast to the DTO's expected type
@@ -277,13 +295,7 @@ export class AgentOrchestratorService {
       this.logger.error(errorMessage, errorStack);
       return {
         sessionId: invokeDto.sessionId,
-        agentMessages: [
-          {
-            type: 'text',
-            content:
-              'An internal error occurred with the Agent Orchestrator. Please try again later.',
-          } as AgentMessageOutput,
-        ],
+        agentMessages: [],
         status: 'ERROR',
         activeAgent: 'Orchestrator',
       };

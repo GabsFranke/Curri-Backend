@@ -9,6 +9,8 @@ import { PrismaService } from '../database/prisma.service';
 import { ChatHistory, ChatRole, Prisma } from '@prisma/client';
 import { AddChatMessageDto } from './dto/add-chat-message.dto';
 import { SessionSummaryDto } from './dto/session-summary.dto';
+import { ChatMessageDto } from './dto/chat-message.dto';
+import { mapChatHistoryToDto } from './utils/chat-message-mapper';
 import {
   AIMessage,
   BaseMessage,
@@ -65,9 +67,9 @@ export class ChatService {
 
   async addMessage(
     data: AddChatMessageDto,
-  ): Promise<Result<ChatHistory, HttpException>> {
+  ): Promise<Result<ChatMessageDto, HttpException>> {
     try {
-      const chatMessage = await this.prisma.chatHistory.create({
+      const chatMessageEntity = await this.prisma.chatHistory.create({
         data: {
           auth0_user_id: data.auth0_user_id,
           session_id: data.session_id,
@@ -77,7 +79,7 @@ export class ChatService {
           metadata: (data.metadata as Prisma.InputJsonValue) || undefined,
         },
       });
-      return success(chatMessage);
+      return success(mapChatHistoryToDto(chatMessageEntity));
     } catch (e: unknown) {
       const error = e as Error;
       this.logger.error(

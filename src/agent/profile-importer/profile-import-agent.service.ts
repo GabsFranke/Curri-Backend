@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AgentResponseDto, AgentMessageOutput } from 'src/profile-data/dto';
+import { AgentResponseDto } from 'src/profile-data/dto';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
@@ -262,14 +262,18 @@ Remember: Every entry you create will be validated against strict requirements. 
       metadata: { final_output_from_llm: agentResult.output },
     });
 
+    const finalMessage = await this.chatService.addMessage({
+      auth0_user_id: auth0UserId,
+      session_id: sessionId,
+      role: 'AGENT',
+      content: parsedResponse.summary,
+      agent_type: 'ProfileImportAgent',
+      metadata: { final_output_from_llm: agentResult.output },
+    });
+
     return {
       sessionId: sessionId,
-      agentMessages: [
-        {
-          type: 'text',
-          content: parsedResponse.summary,
-        } as AgentMessageOutput,
-      ],
+      agentMessages: finalMessage.success ? [finalMessage.data] : [],
       status: 'TASK_COMPLETED',
       profileImportSuggestions: {
         summary: parsedResponse.summary,

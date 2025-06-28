@@ -95,8 +95,12 @@ export class InvokeCvWriterAgentTool extends DynamicStructuredTool {
             // sessionId: this.sessionId, // This will be part of the DTO if the service call fails later
             agentMessages: [
               {
-                type: 'text',
+                role: 'ERROR',
                 content: `Error: The CV writing assistant could not be reached or encountered a problem. Details: ${getErrorMessage(error)}`,
+                id: '',
+                timestamp: new Date().toISOString(),
+                agent_type: 'CvWriterAgent',
+                metadata: {},
               },
             ],
             status: 'ERROR_DELEGATION', // Custom status to indicate delegation failure

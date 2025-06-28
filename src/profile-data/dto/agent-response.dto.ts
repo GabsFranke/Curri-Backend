@@ -1,17 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CvPreviewContentType } from '../../agent/schemas/cv-preview-content.schema';
 import { ProfileImportSuggestionsDto } from '../../agent/profile-importer/dto/profile-import-suggestions.dto';
-
-export class AgentMessageOutput {
-  @ApiProperty({
-    description: "Type of the agent message, e.g., 'text', 'tool_call_result'.",
-    example: 'text',
-  })
-  type: string;
-
-  @ApiProperty({ description: 'Content of the agent message.' })
-  content: string; // Assuming content is always string for simplicity here, adjust if it can be Record<string, unknown>
-}
+import { ChatMessageDto } from '../../chat/dto/chat-message.dto';
 
 /**
  * Data transfer object representing the response from an AI agent interaction.
@@ -25,10 +15,10 @@ export class AgentResponseDto {
   sessionId: string;
 
   @ApiProperty({
-    type: [AgentMessageOutput],
+    type: [ChatMessageDto],
     description: 'Array of messages from the agent.',
   })
-  agentMessages: AgentMessageOutput[];
+  agentMessages: ChatMessageDto[];
 
   @ApiProperty({
     description: 'Current status of the agent interaction.',

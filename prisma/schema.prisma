@@ -47,6 +47,7 @@ enum ChatRole {
   SYSTEM      // System message to guide the AI (usually at the start of a session)
   TOOL_CALL   // The agent's decision to call a tool
   TOOL_RESULT // The output/observation from a tool execution
+  ERROR       // Represents an error message in the chat
 }
 
 enum CvStatus {

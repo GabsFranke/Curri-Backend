@@ -1125,10 +1125,14 @@ export class ProfileDataService {
       sessionId: `mockSession_${Date.now()}`,
       agentMessages: [
         {
-          type: 'text',
+          role: 'AGENT',
           content: `Mock AI suggestions for section '${sectionName}' would appear here. Current data: ${JSON.stringify(
             fetchedSectionData,
           )}`,
+          id: '',
+          timestamp: new Date().toISOString(),
+          agent_type: 'ProfileDataService',
+          metadata: {},
         },
       ],
       status: 'TASK_COMPLETED',
