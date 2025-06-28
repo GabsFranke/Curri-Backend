@@ -3,6 +3,7 @@ import { InvokeAgentDto } from './dto/invoke-agent.dto';
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { AgentResponseDto } from '../../profile-data/dto/agent-response.dto';
 import { ChatMessageDto } from '../../chat/dto/chat-message.dto';
+import { UiActionDto } from '../../common/dto/ui-action.dto';
 import { ChatService } from '../../chat/chat.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { CvWriterAgentService } from '../cv-writer-agent/cv-writer-agent.service';
@@ -205,6 +206,7 @@ export class AgentOrchestratorService {
       let finalStatus = 'ERROR';
       let finalSuggestionData: unknown = null;
       let activeAgent: 'Orchestrator' | 'CVWriterAgent' = 'Orchestrator';
+      let uiAction: UiActionDto | undefined = undefined;
 
       const delegatedToSpecializedAgent =
         agentResult.intermediateSteps &&
@@ -220,6 +222,10 @@ export class AgentOrchestratorService {
           typeof lastStep.observation === 'string'
         ) {
           activeAgent = 'CVWriterAgent';
+          uiAction = {
+            type: 'SET_AGENT_SELECTOR',
+            payload: { agentId: 'cv-writer' },
+          };
           try {
             const specializedAgentResponse: AgentResponseDto = JSON.parse(
               lastStep.observation,
@@ -286,6 +292,7 @@ export class AgentOrchestratorService {
         suggestionData:
           finalSuggestionData as AgentResponseDto['suggestionData'], // Cast to the DTO's expected type
         activeAgent: activeAgent,
+        uiAction: uiAction,
       };
     } catch (error) {
       const contextMessage = `Error in AgentOrchestratorService.invoke for user ${authUserId}, session ${invokeDto.sessionId}`;

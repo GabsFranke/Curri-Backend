@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CvPreviewContentType } from '../../agent/schemas/cv-preview-content.schema';
 import { ProfileImportSuggestionsDto } from '../../agent/profile-importer/dto/profile-import-suggestions.dto';
 import { ChatMessageDto } from '../../chat/dto/chat-message.dto';
+import { UiActionDto } from '../../common/dto/ui-action.dto';
 
 /**
  * Data transfer object representing the response from an AI agent interaction.
@@ -46,4 +47,10 @@ export class AgentResponseDto {
     example: 'CVWriterAgent',
   })
   activeAgent?: 'Orchestrator' | 'CVWriterAgent';
+
+  @ApiPropertyOptional({
+    description: 'Optional UI action to be performed by the client.',
+    type: UiActionDto,
+  })
+  uiAction?: UiActionDto;
 }

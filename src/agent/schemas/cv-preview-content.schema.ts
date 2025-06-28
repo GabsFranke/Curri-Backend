@@ -93,10 +93,6 @@ const LanguageItemSchema = z.object({
   proficiency: z.string(), // e.g., "Native", "Fluent", "Conversational"
 });
 
-const ReferencesSchema = z.object({
-  text: z.string().optional(), // e.g., "Available upon request"
-});
-
 const CustomSectionObjectSchema = z.object({
   title: z.string().optional(),
   description: z.string().optional(),
@@ -123,7 +119,6 @@ export const CvPreviewContentSchema = z.object({
   publications: z.array(PublicationItemSchema).optional(),
   volunteer_experience: z.array(VolunteerExperienceItemSchema).optional(),
   languages: z.array(LanguageItemSchema).optional(),
-  references: ReferencesSchema.optional(),
   custom_sections: z.array(CustomSectionSchema).optional(),
 });
 

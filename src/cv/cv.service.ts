@@ -232,7 +232,6 @@ export class CvService {
         publications: [],
         volunteer_experience: [],
         languages: [],
-        references: {},
         custom_sections: [],
       };
 

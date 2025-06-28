@@ -265,21 +265,35 @@ export class ChatService {
       const sessionSummaries: SessionSummaryDto[] = await Promise.all(
         sessionsData.map(async (session) => {
           let titlePreview = 'Chat session';
-          if (session._min.timestamp) {
-            const firstMessage = await this.prisma.chatHistory.findFirst({
+          let lastAgentType: string | null = null;
+
+          const [firstMessage, lastAgentMessage] = await Promise.all([
+            this.prisma.chatHistory.findFirst({
               where: {
                 session_id: session.session_id,
                 auth0_user_id: auth0_user_id,
               },
-              orderBy: {
-                timestamp: 'asc',
+              orderBy: { timestamp: 'asc' },
+            }),
+            this.prisma.chatHistory.findFirst({
+              where: {
+                session_id: session.session_id,
+                auth0_user_id: auth0_user_id,
+                role: 'AGENT',
+                agent_type: { not: null },
               },
-            });
-            if (firstMessage && firstMessage.content) {
-              titlePreview =
-                firstMessage.content.substring(0, 50) +
-                (firstMessage.content.length > 50 ? '...' : '');
-            }
+              orderBy: { timestamp: 'desc' },
+            }),
+          ]);
+
+          if (firstMessage?.content) {
+            titlePreview =
+              firstMessage.content.substring(0, 50) +
+              (firstMessage.content.length > 50 ? '...' : '');
+          }
+
+          if (lastAgentMessage) {
+            lastAgentType = lastAgentMessage.agent_type;
           }
 
           return {
@@ -287,6 +301,7 @@ export class ChatService {
             titlePreview: titlePreview,
             lastActivity: session._max.timestamp || new Date(),
             messageCount: session._count.id,
+            lastAgentType: lastAgentType,
           };
         }),
       );

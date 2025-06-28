@@ -3,6 +3,7 @@ import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { AgentResponseDto } from '../../profile-data/dto/agent-response.dto';
 import { ChatMessageDto } from '../../chat/dto/chat-message.dto';
+import { UiActionDto } from '../../common/dto/ui-action.dto';
 import { ChatService } from '../../chat/chat.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { ChatRole } from '@prisma/client';
@@ -100,6 +101,7 @@ export class CvWriterAgentService {
     );
 
     try {
+      let uiAction: UiActionDto | undefined = undefined;
       if (!invokeDto.isDelegated) {
         this.logger.log(
           'Call is not delegated. Saving user message to chat history.',
@@ -254,6 +256,32 @@ export class CvWriterAgentService {
           if (toolResultMessage.success) {
             agentMessages.push(toolResultMessage.data);
           }
+
+          if (
+            (action.tool === 'create_cv_draft' ||
+              action.tool === 'update_cv_draft') &&
+            observation &&
+            typeof observation === 'string'
+          ) {
+            try {
+              // Define a type for the expected data to satisfy linter rules
+              type CvToolOutput = { id: string };
+              const cvData = JSON.parse(observation) as CvToolOutput;
+              if (cvData && typeof cvData.id === 'string') {
+                this.logger.debug(
+                  `Detected CV update/creation. CV ID: ${cvData.id}. Preparing REDIRECT uiAction.`,
+                );
+                uiAction = {
+                  type: 'REDIRECT',
+                  payload: { path: '/dashboard/my-cvs', cvId: cvData.id },
+                };
+              }
+            } catch (error) {
+              this.logger.warn(
+                `Could not parse tool result for ${action.tool} to find CV ID. Observation: ${observation}. Error: ${getErrorMessage(error)}`,
+              );
+            }
+          }
         }
       }
 
@@ -335,6 +363,7 @@ export class CvWriterAgentService {
         status: responseStatus,
         suggestionData: cvPreviewData,
         activeAgent: 'CVWriterAgent',
+        uiAction: uiAction,
       };
     } catch (error) {
       const contextMessage = `Error in CvWriterAgentService.invoke for user ${authUserId}, session ${invokeDto.sessionId}`;
