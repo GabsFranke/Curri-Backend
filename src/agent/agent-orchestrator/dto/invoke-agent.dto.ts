@@ -1,29 +1,5 @@
-import {
-  IsNotEmpty,
-  IsString,
-  IsOptional,
-  IsIn,
-  IsUUID,
-} from 'class-validator';
-
-// This context can be expanded as more agents are added or more complex context is needed.
-export class InvokeAgentContextDto {
-  @IsOptional()
-  @IsUUID()
-  currentCvId?: string;
-
-  @IsOptional()
-  @IsString()
-  currentCvName?: string;
-
-  @IsOptional()
-  @IsString()
-  jobDescription?: string;
-
-  @IsOptional()
-  @IsString()
-  targetAgentId?: string; // To hint which specialized agent might be relevant, if known
-}
+import { IsNotEmpty, IsString, IsOptional, IsIn } from 'class-validator';
+import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
 
 export class InvokeAgentDto {
   @IsNotEmpty()

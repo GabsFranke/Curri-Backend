@@ -65,8 +65,8 @@ export class InvokeCvWriterAgentTool extends DynamicStructuredTool {
             userMessage: args.user_request_for_cv_writer,
             selectedModelGroup: args.selected_model_group || 'quality',
             context: {
-              cvId: args.cv_id,
-              cvName: args.cv_name,
+              currentCvId: args.cv_id,
+              currentCvName: args.cv_name,
               jobDescription: args.job_description,
             },
             isDelegated: true,

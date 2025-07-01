@@ -3,26 +3,10 @@ import {
   IsString,
   IsOptional,
   IsIn,
-  IsUUID,
   IsArray,
 } from 'class-validator';
 import { PlainMessage } from '../../utils/message-mapper';
-
-export class InvokeCvWriterAgentDtoContext {
-  @IsOptional()
-  @IsUUID()
-  cvId?: string;
-
-  @IsOptional()
-  @IsString()
-  jobDescription?: string;
-
-  @IsOptional()
-  @IsString()
-  cvName?: string;
-
-  // Add other relevant context fields as needed
-}
+import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
 
 export class InvokeCvWriterAgentDto {
   @IsNotEmpty()
@@ -38,7 +22,7 @@ export class InvokeCvWriterAgentDto {
   selectedModelGroup: 'fast' | 'quality';
 
   @IsOptional()
-  context?: InvokeCvWriterAgentDtoContext;
+  context?: InvokeAgentContextDto;
 
   @IsOptional()
   @IsArray()

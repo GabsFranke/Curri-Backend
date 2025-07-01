@@ -8,6 +8,7 @@ import {
   HumanMessage,
   SystemMessage,
   BaseMessage,
+  AIMessage,
 } from '@langchain/core/messages';
 import {
   ChatPromptTemplate,
@@ -16,9 +17,12 @@ import {
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
 import { SubmitProfileSuggestionsTool } from '../tools/submit_profile_suggestions_tool';
 import { agentOutputSchema } from '../schemas/suggestions.schema';
-import { z } from 'zod';
+import { z, ZodError } from 'zod';
 import { ChatService } from 'src/chat/chat.service';
 import { AgentLogger } from '../callback-handlers/agent-logger.callback';
+import { getErrorMessage } from 'src/common/utils/error.utils';
+
+const MAX_RETRIES = 3;
 
 type AgentOutput = z.infer<typeof agentOutputSchema>;
 
@@ -56,37 +60,34 @@ export class ProfileImportAgentService {
     invokeDto: InvokeProfileImporterAgentDto,
     file: Express.Multer.File,
   ): Promise<AgentResponseDto> {
+    const { sessionId, userMessage, selectedModelGroup } = invokeDto;
     this.logger.log(
-      `Invoking ProfileImportAgent for user ${auth0UserId} with session ${invokeDto.sessionId}`,
+      `Invoking ProfileImportAgent for user ${auth0UserId} with session ${sessionId}`,
     );
 
-    const sessionId = invokeDto.sessionId;
     if (!sessionId) {
-      // This case should ideally not happen if the frontend is correctly implemented
-      this.logger.error(
-        'No session ID provided by the client for profile import.',
-      );
+      this.logger.error('No session ID provided for profile import.');
       throw new Error('Session ID is required for profile import.');
     }
 
+    // Persist the user's message to start the interaction
     await this.chatService.addMessage({
       auth0_user_id: auth0UserId,
       session_id: sessionId,
       role: 'USER',
-      content:
-        invokeDto.userMessage || 'User initiated profile import with a PDF.',
+      content: userMessage || 'User initiated profile import with a PDF.',
       agent_type: 'UserInteractionToProfileImportAgent',
     });
 
-    // 1. Get user profile
+    // Get user profile to provide as context
     const getUserProfileTool = new GetUserProfileTool(
       this.profileDataService,
       auth0UserId,
     );
     const userProfileJson = (await getUserProfileTool.call({})) as string;
 
-    // 2. Initialize agent components
-    const llm = this.llmProxyService.getChatModel(invokeDto.selectedModelGroup);
+    // Initialize agent components
+    const llm = this.llmProxyService.getChatModel(selectedModelGroup);
     const tools = [new SubmitProfileSuggestionsTool()];
 
     const systemPrompt = `You are an expert HR assistant and career profile specialist. Your task is to analyze the provided resume, compare its contents to the user's existing profile JSON, and generate a structured list of suggested additions and updates.
@@ -155,30 +156,23 @@ Remember: Every entry you create will be validated against strict requirements. 
             text: 'Please analyze this resume and provide your suggestions.',
           },
           {
-            type: 'image_url',
-            image_url: {
-              url: `data:${file.mimetype};base64,${file.buffer.toString(
-                'base64',
-              )}`,
-            },
+            type: 'media',
+            mimeType: file.mimetype,
+            data: file.buffer.toString('base64'),
           },
         ],
       }),
       new MessagesPlaceholder('agent_scratchpad'),
     ]);
 
-    const agent = createToolCallingAgent({
-      llm,
-      tools,
-      prompt,
-    });
-
+    const agent = createToolCallingAgent({ llm, tools, prompt });
     const agentExecutor = new AgentExecutor({
       agent,
       tools,
       verbose: process.env.NODE_ENV !== 'production',
       returnIntermediateSteps: true,
       callbacks: [new AgentLogger(ProfileImportAgentService.name)],
+      maxIterations: 5, // Prevent infinite loops
     });
 
     const historyResult = await this.chatService.getFormattedHistoryForAgent(
@@ -186,21 +180,61 @@ Remember: Every entry you create will be validated against strict requirements. 
       sessionId,
       20,
     );
-    if (!historyResult.success) {
-      throw historyResult.error;
-    }
-    const chatHistory: BaseMessage[] = historyResult.data;
+    if (!historyResult.success) throw historyResult.error;
+    const langchainChatHistory: BaseMessage[] = historyResult.data;
 
-    // 3. Invoke the agent
-    const agentResult: AgentResult = await agentExecutor.invoke({
-      input: '', // Input is constructed in the prompt messages
-      chat_history: chatHistory,
-    });
+    let agentResult: AgentResult | null = null;
+    let lastError: Error | null = null;
+
+    for (let i = 0; i < MAX_RETRIES; i++) {
+      try {
+        this.logger.log(`Agent invocation attempt ${i + 1}/${MAX_RETRIES}`);
+        agentResult = await agentExecutor.invoke({
+          chat_history: langchainChatHistory,
+        });
+        lastError = null; // Clear last error on success
+        break; // Exit loop on success
+      } catch (error) {
+        lastError = error;
+        const errorMessage = getErrorMessage(error, 'Agent invocation failed');
+        this.logger.warn(`Attempt ${i + 1} failed with error: ${errorMessage}`);
+
+        // TODO: Fix. This isn't working.
+        if (error instanceof ZodError) {
+          const validationErrors = error.errors
+            .map((e) => `- Path: ${e.path.join('.')}, Error: ${e.message}`)
+            .join('\n');
+          const correctionMessage = `The previous attempt failed due to a schema validation error. Please correct the output. Errors:\n${validationErrors}`;
+          this.logger.debug(`${correctionMessage}`);
+          langchainChatHistory.push(new AIMessage(correctionMessage));
+        } else if (i < MAX_RETRIES - 1) {
+          // For other errors, add a generic message to retry
+          langchainChatHistory.push(
+            new AIMessage(
+              'The previous attempt failed. Please review the context and try again.',
+            ),
+          );
+        }
+      }
+    }
+
+    if (lastError) {
+      this.logger.error(
+        `Agent failed after ${MAX_RETRIES} attempts.`,
+        lastError,
+      );
+      throw lastError; // Re-throw the last error if all retries fail
+    }
+
+    if (!agentResult) {
+      throw new Error('Agent execution resulted in no output after retries.');
+    }
+
+    const agentMessages = [];
     if (agentResult.intermediateSteps) {
       for (const step of agentResult.intermediateSteps) {
-        const action = step.action;
-        const observation = step.observation;
-        await this.chatService.addMessage({
+        const { action, observation } = step;
+        const toolCallMsg = await this.chatService.addMessage({
           auth0_user_id: auth0UserId,
           session_id: sessionId,
           role: 'TOOL_CALL',
@@ -213,7 +247,9 @@ Remember: Every entry you create will be validated against strict requirements. 
             tool_call_id: action.toolCallId,
           },
         });
-        await this.chatService.addMessage({
+        if (toolCallMsg.success) agentMessages.push(toolCallMsg.data);
+
+        const toolResultMsg = await this.chatService.addMessage({
           auth0_user_id: auth0UserId,
           session_id: sessionId,
           role: 'TOOL_RESULT',
@@ -228,40 +264,24 @@ Remember: Every entry you create will be validated against strict requirements. 
             tool_call_id: action.toolCallId,
           },
         });
+        if (toolResultMsg.success) agentMessages.push(toolResultMsg.data);
       }
     }
-    // 4. Parse the agent's response and format it
+
+    // Parse the final response from the tool call
     let parsedResponse: AgentOutput;
     try {
-      // The output from the tool call is a stringified JSON
-      const intermediateSteps = agentResult.intermediateSteps;
-      if (
-        !Array.isArray(intermediateSteps) ||
-        intermediateSteps.length === 0 ||
-        typeof intermediateSteps[0].observation !== 'string'
-      ) {
-        this.logger.error(
-          'Invalid agent response: intermediateSteps is not in the expected format.',
-          intermediateSteps,
-        );
-        throw new Error('Invalid agent response');
+      const toolOutput = agentResult.intermediateSteps?.[0]?.observation;
+      if (typeof toolOutput !== 'string') {
+        throw new Error('Agent did not return a valid tool output string.');
       }
-      const toolOutput = intermediateSteps[0].observation;
       parsedResponse = agentOutputSchema.parse(JSON.parse(toolOutput));
     } catch (error) {
       this.logger.error('Failed to parse agent response JSON', error);
       throw new Error('Failed to parse agent response');
     }
 
-    await this.chatService.addMessage({
-      auth0_user_id: auth0UserId,
-      session_id: sessionId,
-      role: 'AGENT',
-      content: parsedResponse.summary,
-      agent_type: 'ProfileImportAgent',
-      metadata: { final_output_from_llm: agentResult.output },
-    });
-
+    // Persist the final agent message
     const finalMessage = await this.chatService.addMessage({
       auth0_user_id: auth0UserId,
       session_id: sessionId,
@@ -270,15 +290,21 @@ Remember: Every entry you create will be validated against strict requirements. 
       agent_type: 'ProfileImportAgent',
       metadata: { final_output_from_llm: agentResult.output },
     });
+    if (finalMessage.success) agentMessages.push(finalMessage.data);
 
     return {
       sessionId: sessionId,
-      agentMessages: finalMessage.success ? [finalMessage.data] : [],
+      agentMessages: agentMessages,
       status: 'TASK_COMPLETED',
-      profileImportSuggestions: {
-        summary: parsedResponse.summary,
-        newItems: parsedResponse.newItems,
-        updatedItems: parsedResponse.updatedItems,
+      uiAction: {
+        type: 'UPDATE_STATE',
+        payload: {
+          profileImportSuggestions: {
+            summary: parsedResponse.summary,
+            newItems: parsedResponse.newItems,
+            updatedItems: parsedResponse.updatedItems,
+          },
+        },
       },
     };
   }

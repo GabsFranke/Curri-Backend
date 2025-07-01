@@ -1,8 +1,10 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { agentOutputSchema } from '../schemas/suggestions.schema';
 import { zodToJsonSchema } from 'zod-to-json-schema';
+import { Logger } from '@nestjs/common';
 
 export class SubmitProfileSuggestionsTool extends DynamicStructuredTool {
+  private readonly logger = new Logger('SubmitProfileSuggestionsTool');
   constructor() {
     const jsonSchema = zodToJsonSchema(agentOutputSchema, {
       $refStrategy: 'none',
@@ -18,5 +20,6 @@ export class SubmitProfileSuggestionsTool extends DynamicStructuredTool {
         return Promise.resolve(JSON.stringify(data));
       },
     });
+    this.logger.log(jsonSchema);
   }
 }

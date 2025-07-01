@@ -1,6 +1,14 @@
-import { IsString, IsOptional, IsEnum, IsArray } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsEnum,
+  IsArray,
+  ValidateNested,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PlainMessage } from 'src/agent/utils/message-mapper';
+import { Type } from 'class-transformer';
+import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
 
 export class InvokeProfileImporterAgentDto {
   @ApiPropertyOptional({ description: 'Existing chat session ID.' })
@@ -25,4 +33,13 @@ export class InvokeProfileImporterAgentDto {
   @IsOptional()
   @IsArray()
   chatHistory?: PlainMessage[];
+
+  @ApiPropertyOptional({
+    description: 'Context for the agent invocation',
+    type: () => InvokeAgentContextDto,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => InvokeAgentContextDto)
+  context?: InvokeAgentContextDto;
 }

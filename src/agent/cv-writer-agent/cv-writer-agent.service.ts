@@ -25,10 +25,13 @@ import {
   CvPreviewContentSchema,
   CvPreviewContentType,
 } from '../schemas/cv-preview-content.schema';
-import { BaseMessage } from '@langchain/core/messages';
+import { AIMessage, BaseMessage } from '@langchain/core/messages';
 import { mapPlainMessagesToLangchain } from '../utils/message-mapper';
 import { zodSchemaToString } from '../utils/zod-schema-to-string';
 import { AgentLogger } from '../callback-handlers/agent-logger.callback';
+import { ZodError } from 'zod';
+
+const MAX_RETRIES = 3;
 
 interface AgentAction {
   tool: string;
@@ -63,9 +66,9 @@ const SYSTEM_PROMPT_TEMPLATE = `You are the TalentCV Expert CV Writer, a special
 5.  **FINALLY, call the \`create_cv_draft\` tool.** Use the selected \`template_id\`, a descriptive \`cv_name\`, the \`job_description\` (if provided), and the \`initial_content\` you generate based on the user's profile. 
 
 **Workflow for Other Tasks:**
--   **To Update an Existing CV:** If the user wants to edit an existing CV (and you have a \`cvId\`), generate a JSON object containing only the fields that need to be changed and call the \`update_cv_draft\` tool.
--   **To List Existing CVs:** If a request to edit is ambiguous or you dont know the \`cvId\`, use \`list_user_cvs\`, present the list to the user, and ask for clarification.
--   **To Generate a PDF:** Once a CV is finalized, use the \`generate_cv_pdf\` tool with the correct \`cvId\`.
+-   **To Update an Existing CV:** If the user wants to edit an existing CV (and you have a \`currentCvId\`), generate a JSON object containing only the fields that need to be changed and call the \`update_cv_draft\` tool.
+-   **To List Existing CVs:** If a request to edit is ambiguous or you dont know the \`currentCvId\`, use \`list_user_cvs\`, present the list to the user, and ask for clarification.
+-   **To Generate a PDF:** Once a CV is finalized, use the \`generate_cv_pdf\` tool with the correct \`currentCvId\`.
 
 **Output Rules:**
 -   When calling a tool that creates or updates data (like \`create_cv_draft\` or \`update_cv_draft\`), your final output to the user should be a **simple, concise confirmation message**. For example: "I have created a draft of your CV named 'Full Stack Engineer CV'. The CV ID is [ID]. You can now review it or ask me to generate the PDF."
@@ -97,7 +100,7 @@ export class CvWriterAgentService {
     invokeDto: InvokeCvWriterAgentDto,
   ): Promise<AgentResponseDto> {
     this.logger.log(
-      `Invoking CvWriterAgent for user ${authUserId} with session ${invokeDto.sessionId} and CV ID ${invokeDto.context?.cvId}`,
+      `Invoking CvWriterAgent for user ${authUserId} with session ${invokeDto.sessionId} and CV ID ${invokeDto.context?.currentCvId}`,
     );
 
     try {
@@ -199,20 +202,68 @@ export class CvWriterAgentService {
         verbose: process.env.NODE_ENV !== 'production',
         returnIntermediateSteps: true,
         callbacks: [new AgentLogger(CvWriterAgentService.name)],
+        maxIterations: 5,
       });
 
       let inputMessage = invokeDto.userMessage;
       if (invokeDto.context?.jobDescription) {
         inputMessage = `Job Description: """${invokeDto.context.jobDescription}"""\n\nUser Request: ${invokeDto.userMessage}`;
       }
-      if (invokeDto.context?.cvId) {
-        inputMessage = `Current CV ID: ${invokeDto.context.cvId}\n${inputMessage}`;
+      if (invokeDto.context?.currentCvId) {
+        inputMessage = `Current CV ID: ${invokeDto.context.currentCvId}\n${inputMessage}`;
       }
 
-      const agentResult: AgentResult = await agentExecutor.invoke({
-        input: inputMessage,
-        chat_history: chatHistory,
-      });
+      let agentResult: AgentResult | null = null;
+      let lastError: Error | null = null;
+
+      for (let i = 0; i < MAX_RETRIES; i++) {
+        try {
+          this.logger.log(`Agent invocation attempt ${i + 1}/${MAX_RETRIES}`);
+          agentResult = await agentExecutor.invoke({
+            input: inputMessage,
+            chat_history: chatHistory,
+          });
+          lastError = null; // Clear last error on success
+          break; // Exit loop on success
+        } catch (error) {
+          lastError = error;
+          const errorMessage = getErrorMessage(
+            error,
+            'CV Writer Agent invocation failed',
+          );
+          this.logger.warn(
+            `Attempt ${i + 1} failed with error: ${errorMessage}`,
+          );
+
+          // TODO: Fix. This isn't working.
+          if (error instanceof ZodError) {
+            const validationErrors = error.errors
+              .map((e) => `- Path: ${e.path.join('.')}, Error: ${e.message}`)
+              .join('\n');
+            const correctionMessage = `The previous attempt failed due to a schema validation error. Please correct the output. Errors:\n${validationErrors}`;
+            chatHistory.push(new AIMessage(correctionMessage));
+          } else if (i < MAX_RETRIES - 1) {
+            // For other errors, add a generic message to retry
+            chatHistory.push(
+              new AIMessage(
+                'The previous attempt failed. Please review the context and try again.',
+              ),
+            );
+          }
+        }
+      }
+
+      if (lastError) {
+        this.logger.error(
+          `CV Writer Agent failed after ${MAX_RETRIES} attempts.`,
+          lastError,
+        );
+        throw lastError; // Re-throw the last error if all retries fail
+      }
+
+      if (!agentResult) {
+        throw new Error('Agent execution resulted in no output after retries.');
+      }
 
       this.logger.debug(`Agent Result: ${JSON.stringify(agentResult)}`);
 
@@ -273,7 +324,10 @@ export class CvWriterAgentService {
                 );
                 uiAction = {
                   type: 'REDIRECT',
-                  payload: { path: '/dashboard/my-cvs', cvId: cvData.id },
+                  payload: {
+                    path: '/dashboard/my-cvs',
+                    currentCvId: cvData.id,
+                  },
                 };
               }
             } catch (error) {
