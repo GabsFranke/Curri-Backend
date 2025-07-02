@@ -112,7 +112,7 @@ WORKFLOW:
     -   Example: If you find two new jobs, call \`SubmitExperienceDataTool\` with an array of those two job objects.
     -   Example: If you find ten new skills, call \`SubmitSkillsDataTool\` with an array of those ten skill objects.
 3.  **Handle Failures**: If a tool call fails due to a validation error, the error message will be provided to you. You MUST correct the data based on the error and try calling the tool again.
-4.  **Finalize**: After you have successfully called all the necessary data submission tools, you MUST call the \`FinalizeImportTool\`. This is your final step and signals that the process is complete.
+4.  **Finalize**: After you have successfully called all the necessary data submission tools, you MUST call the \`FinalizeImportTool\`. After this tool is called, your task is complete. You MUST then provide a final, natural-language summary of the changes as your answer. Do not call any more tools.
 
 CRITICAL RULES:
 -   You MUST first compare the data from the resume with the user's existing profile data. Do NOT submit any data that is already present and identical in the user's profile. Only call a tool if you find new information or changes to existing information.
