@@ -226,7 +226,7 @@ export class CvWriterAgentService {
           lastError = null; // Clear last error on success
           break; // Exit loop on success
         } catch (error) {
-          lastError = error;
+          lastError = error as Error;
           const errorMessage = getErrorMessage(
             error,
             'CV Writer Agent invocation failed',

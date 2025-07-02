@@ -15,7 +15,10 @@ import {
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
-import { ProfileImportType } from '../schemas/profile-import.schema';
+import {
+  ProfileImportType,
+  profileImportSchema,
+} from '../schemas/profile-import.schema';
 import { ZodError } from 'zod';
 import { ChatService } from 'src/chat/chat.service';
 import { AgentLogger } from '../callback-handlers/agent-logger.callback';
@@ -181,7 +184,7 @@ When you find an item in the resume that corresponds to an existing item in the 
         lastError = null;
         break;
       } catch (error) {
-        lastError = error;
+        lastError = error as Error;
         const errorMessage = getErrorMessage(error, 'Agent invocation failed');
         this.logger.warn(`Attempt ${i + 1} failed with error: ${errorMessage}`);
 
@@ -234,13 +237,19 @@ CRITICAL REMINDER: Your task is to respond with a valid JSON object to call one 
     }
 
     // Accumulate data and differentiate between new and updated items
-    const initialProfile = JSON.parse(userProfileJson);
+    const initialProfile = profileImportSchema.parse(
+      JSON.parse(userProfileJson),
+    );
     const existingIds = new Set<string>();
-    Object.values(initialProfile).forEach((section: any[]) => {
+    for (const section of Object.values(initialProfile)) {
       if (Array.isArray(section)) {
-        section.forEach((item) => item.id && existingIds.add(item.id));
+        for (const item of section) {
+          if (item && typeof item === 'object' && 'id' in item && item.id) {
+            existingIds.add(String(item.id));
+          }
+        }
       }
-    });
+    }
 
     const newItems: ProfileImportType = {};
     const updatedItems: ProfileImportType = {};
@@ -299,22 +308,36 @@ CRITICAL REMINDER: Your task is to respond with a valid JSON object to call one 
       // The tool input is an object like { experience: [...] }
       // We need to get the key (e.g., 'experience') and the array of items
       const sectionKey = Object.keys(toolInput)[0] as keyof ProfileImportType;
-      const items = toolInput[sectionKey];
+      const items = toolInput[sectionKey] as { id?: string }[] | undefined;
 
-      // Ensure we only process array-based sections with this logic
-      if (Array.isArray(items)) {
-        if (!(newItems as any)[sectionKey]) {
-          (newItems as any)[sectionKey] = [];
+      const isKeyOfProfileImport = (
+        key: string,
+      ): key is keyof ProfileImportType => {
+        return key in profileImportSchema.shape;
+      };
+
+      if (isKeyOfProfileImport(sectionKey) && Array.isArray(items)) {
+        const newItemsRecord = newItems as Record<
+          string,
+          unknown[] | null | undefined
+        >;
+        const updatedItemsRecord = updatedItems as Record<
+          string,
+          unknown[] | null | undefined
+        >;
+
+        if (!newItemsRecord[sectionKey]) {
+          newItemsRecord[sectionKey] = [];
         }
-        if (!(updatedItems as any)[sectionKey]) {
-          (updatedItems as any)[sectionKey] = [];
+        if (!updatedItemsRecord[sectionKey]) {
+          updatedItemsRecord[sectionKey] = [];
         }
 
         for (const item of items) {
           if (item.id && existingIds.has(item.id)) {
-            ((updatedItems as any)[sectionKey] as any[]).push(item);
+            updatedItemsRecord[sectionKey]?.push(item);
           } else {
-            ((newItems as any)[sectionKey] as any[]).push(item);
+            newItemsRecord[sectionKey]?.push(item);
           }
         }
       }
