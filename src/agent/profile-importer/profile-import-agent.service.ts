@@ -15,20 +15,27 @@ import {
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
-import { SubmitProfileSuggestionsTool } from '../tools/submit_profile_suggestions_tool';
-import { agentOutputSchema } from '../schemas/suggestions.schema';
-import { z, ZodError } from 'zod';
+import { ProfileImportType } from '../schemas/profile-import.schema';
+import { ZodError } from 'zod';
 import { ChatService } from 'src/chat/chat.service';
 import { AgentLogger } from '../callback-handlers/agent-logger.callback';
+import { ChatMessageDto } from 'src/chat/dto/chat-message.dto';
 import { getErrorMessage } from 'src/common/utils/error.utils';
+import { SubmitExperienceDataTool } from '../tools/profile-importer/submit-experience-data.tool';
+import { SubmitEducationDataTool } from '../tools/profile-importer/submit-education-data.tool';
+import { SubmitSkillsDataTool } from '../tools/profile-importer/submit-skills-data.tool';
+import { SubmitCertificationsDataTool } from '../tools/profile-importer/submit-certifications-data.tool';
+import { SubmitProjectsDataTool } from '../tools/profile-importer/submit-projects-data.tool';
+import { SubmitPublicationsDataTool } from '../tools/profile-importer/submit-publications-data.tool';
+import { SubmitAwardsDataTool } from '../tools/profile-importer/submit-awards-data.tool';
+import { SubmitVolunteerExperienceDataTool } from '../tools/profile-importer/submit-volunteer-experience-data.tool';
+import { FinalizeImportTool } from '../tools/profile-importer/finalize-import.tool';
 
 const MAX_RETRIES = 3;
 
-type AgentOutput = z.infer<typeof agentOutputSchema>;
-
 interface AgentAction {
   tool: string;
-  toolInput: unknown;
+  toolInput: Record<string, unknown>;
   log: string;
   toolCallId?: string;
 }
@@ -70,7 +77,6 @@ export class ProfileImportAgentService {
       throw new Error('Session ID is required for profile import.');
     }
 
-    // Persist the user's message to start the interaction
     await this.chatService.addMessage({
       auth0_user_id: auth0UserId,
       session_id: sessionId,
@@ -79,68 +85,47 @@ export class ProfileImportAgentService {
       agent_type: 'UserInteractionToProfileImportAgent',
     });
 
-    // Get user profile to provide as context
     const getUserProfileTool = new GetUserProfileTool(
       this.profileDataService,
       auth0UserId,
     );
     const userProfileJson = (await getUserProfileTool.call({})) as string;
 
-    // Initialize agent components
     const llm = this.llmProxyService.getChatModel(selectedModelGroup);
-    const tools = [new SubmitProfileSuggestionsTool()];
+    const tools = [
+      SubmitExperienceDataTool,
+      SubmitEducationDataTool,
+      SubmitSkillsDataTool,
+      SubmitCertificationsDataTool,
+      SubmitProjectsDataTool,
+      SubmitPublicationsDataTool,
+      SubmitAwardsDataTool,
+      SubmitVolunteerExperienceDataTool,
+      FinalizeImportTool,
+    ];
 
-    const systemPrompt = `You are an expert HR assistant and career profile specialist. Your task is to analyze the provided resume, compare its contents to the user's existing profile JSON, and generate a structured list of suggested additions and updates.
+    const systemPrompt = `You are a "Data Import Specialist" agent. Your sole purpose is to extract structured data from a user's resume and submit it using a specific set of tools. You MUST NOT respond directly to the user. Your only output should be tool calls.
 
-ANALYSIS PROCESS:
-1. Meticulously read the entire resume and extract all professional information
-2. Compare extracted information to the existing profile JSON
-3. Identify what is new, what needs updating, and what is duplicate
-4. Review chat history to understand conversation context
+WORKFLOW:
+1.  **Analyze**: Meticulously read the resume and compare it against the user's existing profile data.
+2.  **Extract & Submit**: For EACH section of the profile (Experience, Education, Skills, etc.) that has new or updated information, you MUST call the corresponding tool to submit the data for that section.
+    -   Example: If you find two new jobs, call \`SubmitExperienceDataTool\` with an array of those two job objects.
+    -   Example: If you find ten new skills, call \`SubmitSkillsDataTool\` with an array of those ten skill objects.
+3.  **Handle Failures**: If a tool call fails due to a validation error, the error message will be provided to you. You MUST correct the data based on the error and try calling the tool again.
+4.  **Finalize**: After you have successfully called all the necessary data submission tools, you MUST call the \`FinalizeImportTool\`. This is your final step and signals that the process is complete.
 
-CRITICAL: REQUIRED FIELDS MUST ALWAYS BE PROVIDED
-The following fields are absolutely required and cannot be empty:
+CRITICAL RULES:
+-   You MUST first compare the data from the resume with the user's existing profile data. Do NOT submit any data that is already present and identical in the user's profile. Only call a tool if you find new information or changes to existing information.
+-   You MUST call the specific tool for each piece of data. Do not try to group different data types.
+-   You MUST preserve the existing 'id' when submitting an update.
+-   If the resume is empty or contains no relevant information, call \`FinalizeImportTool\` with a summary indicating that no data was found.
 
-EXPERIENCE ENTRIES:
-- job_title: REQUIRED (minimum 1 character)
-- company_name: REQUIRED (minimum 1 character)
-
-EDUCATION ENTRIES:
-- institution_name: REQUIRED (minimum 2 characters)
-
-CERTIFICATION ENTRIES:
-- name: REQUIRED (2-255 characters)
-- issuing_organization: REQUIRED (2-255 characters)
-
-SKILLS ENTRIES:
-- skill_name: REQUIRED (minimum 1 character)
-
-PROJECTS ENTRIES:
-- project_name: REQUIRED (minimum 1 character)
-
-PUBLICATIONS ENTRIES:
-- title: REQUIRED (minimum 1 character)
-
-AWARDS ENTRIES:
-- title: REQUIRED (minimum 1 character)
-
-VOLUNTEER EXPERIENCE ENTRIES:
-- organization: REQUIRED (minimum 1 character)
-- role: REQUIRED (minimum 1 character)
-
-HANDLING MISSING INFORMATION:
-When required information is not clearly stated in the resume:
-- For job titles: Infer from context, responsibilities, or use "Professional Role at [Company]"
-- For company names: Look for any organizational context, never leave empty
-- For certification names: Use the full certification title as written
-- For organizations: Use the exact issuing body name
-
-RESPONSE GENERATION:
-- Generate a brief, friendly summary of all suggested changes
-- If you've already provided suggestions in this conversation, provide a natural language response instead of calling the tool again (unless user requests modifications or provides new instructions)
-- Otherwise, call the submit_profile_suggestions tool with complete data
-
-Remember: Every entry you create will be validated against strict requirements. Ensure all required fields are meaningful and complete.`;
+HANDLING UPDATES:
+When you find an item in the resume that corresponds to an existing item in the user's profile (it will have an 'id'), your goal is to ENRICH the existing data, not replace it.
+-   **NEVER** remove or overwrite existing data with an empty or null value if the resume is simply missing that piece of information.
+-   **ALWAYS** preserve the existing 'id' when submitting an update.
+-   **Example 1: Updating a Description.** The user's profile has an experience entry with an 'id' and a 'job_title' but no 'description'. The resume provides a detailed description for that same job. You should call \`SubmitExperienceDataTool\` with the original 'id', 'job_title', and the NEW 'description' from the resume.
+-   **Example 2: Updating a Date.** The user's profile has a project with an 'id' and a 'description', but the 'end_date' is null. The resume indicates the project is now finished and provides an end date. You should call \`SubmitProjectsDataTool\` with the original 'id', 'description', and the NEW 'end_date'.`;
 
     const prompt = ChatPromptTemplate.fromMessages([
       new SystemMessage(systemPrompt),
@@ -153,7 +138,7 @@ Remember: Every entry you create will be validated against strict requirements. 
           },
           {
             type: 'text',
-            text: 'Please analyze this resume and provide your suggestions.',
+            text: 'Please analyze this resume and import the data.',
           },
           {
             type: 'media',
@@ -172,7 +157,7 @@ Remember: Every entry you create will be validated against strict requirements. 
       verbose: process.env.NODE_ENV !== 'production',
       returnIntermediateSteps: true,
       callbacks: [new AgentLogger(ProfileImportAgentService.name)],
-      maxIterations: 5, // Prevent infinite loops
+      maxIterations: 10,
     });
 
     const historyResult = await this.chatService.getFormattedHistoryForAgent(
@@ -183,6 +168,7 @@ Remember: Every entry you create will be validated against strict requirements. 
     if (!historyResult.success) throw historyResult.error;
     const langchainChatHistory: BaseMessage[] = historyResult.data;
 
+    const agentMessages: ChatMessageDto[] = [];
     let agentResult: AgentResult | null = null;
     let lastError: Error | null = null;
 
@@ -192,28 +178,26 @@ Remember: Every entry you create will be validated against strict requirements. 
         agentResult = await agentExecutor.invoke({
           chat_history: langchainChatHistory,
         });
-        lastError = null; // Clear last error on success
-        break; // Exit loop on success
+        lastError = null;
+        break;
       } catch (error) {
         lastError = error;
         const errorMessage = getErrorMessage(error, 'Agent invocation failed');
         this.logger.warn(`Attempt ${i + 1} failed with error: ${errorMessage}`);
 
-        // TODO: Fix. This isn't working.
         if (error instanceof ZodError) {
           const validationErrors = error.errors
             .map((e) => `- Path: ${e.path.join('.')}, Error: ${e.message}`)
             .join('\n');
           const correctionMessage = `The previous attempt failed due to a schema validation error. Please correct the output. Errors:\n${validationErrors}`;
-          this.logger.debug(`${correctionMessage}`);
+          this.logger.warn(`${correctionMessage}`);
           langchainChatHistory.push(new AIMessage(correctionMessage));
         } else if (i < MAX_RETRIES - 1) {
-          // For other errors, add a generic message to retry
-          langchainChatHistory.push(
-            new AIMessage(
-              'The previous attempt failed. Please review the context and try again.',
-            ),
-          );
+          const correctionMessage = `The previous attempt failed with an unexpected error: ${errorMessage}.
+
+CRITICAL REMINDER: Your task is to respond with a valid JSON object to call one of the available tools. Do not respond with conversational text. Please review the available tools and the required data structure, then try again.`;
+          this.logger.warn(`${correctionMessage}`);
+          langchainChatHistory.push(new AIMessage(correctionMessage));
         }
       }
     }
@@ -223,62 +207,122 @@ Remember: Every entry you create will be validated against strict requirements. 
         `Agent failed after ${MAX_RETRIES} attempts.`,
         lastError,
       );
-      throw lastError; // Re-throw the last error if all retries fail
+      await this.chatService.addMessage({
+        auth0_user_id: auth0UserId,
+        session_id: sessionId,
+        role: 'AGENT',
+        content:
+          'I encountered an unexpected issue while trying to import your profile. Please try again later.',
+        agent_type: 'ProfileImportAgent',
+      });
+      return {
+        sessionId: sessionId,
+        agentMessages: agentMessages, // Return the partial history
+        status: 'TASK_FAILED',
+        uiAction: {
+          type: 'SHOW_SNACKBAR',
+          payload: {
+            message: 'Failed to import profile data after multiple attempts.',
+            color: 'error',
+          },
+        },
+      };
     }
 
-    if (!agentResult) {
+    if (!agentResult || !agentResult.intermediateSteps) {
       throw new Error('Agent execution resulted in no output after retries.');
     }
 
-    const agentMessages = [];
-    if (agentResult.intermediateSteps) {
-      for (const step of agentResult.intermediateSteps) {
-        const { action, observation } = step;
-        const toolCallMsg = await this.chatService.addMessage({
-          auth0_user_id: auth0UserId,
-          session_id: sessionId,
-          role: 'TOOL_CALL',
-          content: `Calling tool: ${action.tool}`,
-          agent_type: 'ProfileImportAgent',
-          metadata: {
-            tool_name: action.tool,
-            tool_input: action.toolInput,
-            log: action.log,
-            tool_call_id: action.toolCallId,
-          },
-        });
-        if (toolCallMsg.success) agentMessages.push(toolCallMsg.data);
-
-        const toolResultMsg = await this.chatService.addMessage({
-          auth0_user_id: auth0UserId,
-          session_id: sessionId,
-          role: 'TOOL_RESULT',
-          content:
-            typeof observation === 'string'
-              ? observation
-              : JSON.stringify(observation),
-          agent_type: 'ProfileImportAgent',
-          metadata: {
-            tool_name: action.tool,
-            tool_output: observation,
-            tool_call_id: action.toolCallId,
-          },
-        });
-        if (toolResultMsg.success) agentMessages.push(toolResultMsg.data);
+    // Accumulate data and differentiate between new and updated items
+    const initialProfile = JSON.parse(userProfileJson);
+    const existingIds = new Set<string>();
+    Object.values(initialProfile).forEach((section: any[]) => {
+      if (Array.isArray(section)) {
+        section.forEach((item) => item.id && existingIds.add(item.id));
       }
+    });
+
+    const newItems: ProfileImportType = {};
+    const updatedItems: ProfileImportType = {};
+    let finalSummary =
+      'Profile import complete. The data has been added to your profile.';
+    let isFinalized = false;
+
+    for (const step of agentResult.intermediateSteps) {
+      const { action, observation } = step;
+      const { tool, toolInput, toolCallId, log } = action;
+
+      // Persist TOOL_CALL message
+      const toolCallMessage = await this.chatService.addMessage({
+        auth0_user_id: auth0UserId,
+        session_id: sessionId,
+        role: 'TOOL_CALL',
+        content: `Calling tool: ${tool}`,
+        agent_type: 'ProfileImportAgent',
+        metadata: {
+          tool_name: tool,
+          tool_input: toolInput,
+          log: log,
+          tool_call_id: toolCallId,
+        },
+      });
+      if (toolCallMessage.success) {
+        agentMessages.push(toolCallMessage.data);
+      }
+
+      // Persist TOOL_RESULT message
+      const toolResultMessage = await this.chatService.addMessage({
+        auth0_user_id: auth0UserId,
+        session_id: sessionId,
+        role: 'TOOL_RESULT',
+        content:
+          typeof observation === 'string'
+            ? observation
+            : JSON.stringify(observation),
+        agent_type: 'ProfileImportAgent',
+        metadata: {
+          tool_name: tool,
+          tool_output: observation,
+          tool_call_id: toolCallId,
+        },
+      });
+      if (toolResultMessage.success) {
+        agentMessages.push(toolResultMessage.data);
+      }
+
+      if (tool === 'FinalizeImportTool') {
+        finalSummary = (toolInput.summary as string) || finalSummary;
+        isFinalized = true;
+        continue;
+      }
+
+      // The tool input is an object like { experience: [...] }
+      // We need to get the key (e.g., 'experience') and the array of items
+      const sectionKey = Object.keys(toolInput)[0] as keyof ProfileImportType;
+      const items = toolInput[sectionKey];
+
+      // Ensure we only process array-based sections with this logic
+      if (Array.isArray(items)) {
+        if (!(newItems as any)[sectionKey]) {
+          (newItems as any)[sectionKey] = [];
+        }
+        if (!(updatedItems as any)[sectionKey]) {
+          (updatedItems as any)[sectionKey] = [];
+        }
+
+        for (const item of items) {
+          if (item.id && existingIds.has(item.id)) {
+            ((updatedItems as any)[sectionKey] as any[]).push(item);
+          } else {
+            ((newItems as any)[sectionKey] as any[]).push(item);
+          }
+        }
+      }
+      // Note: Logic for non-array sections like 'aboutMe' could be added here if needed.
     }
 
-    // Parse the final response from the tool call
-    let parsedResponse: AgentOutput;
-    try {
-      const toolOutput = agentResult.intermediateSteps?.[0]?.observation;
-      if (typeof toolOutput !== 'string') {
-        throw new Error('Agent did not return a valid tool output string.');
-      }
-      parsedResponse = agentOutputSchema.parse(JSON.parse(toolOutput));
-    } catch (error) {
-      this.logger.error('Failed to parse agent response JSON', error);
-      throw new Error('Failed to parse agent response');
+    if (!isFinalized) {
+      this.logger.warn('Agent finished without calling FinalizeImportTool.');
     }
 
     // Persist the final agent message
@@ -286,7 +330,7 @@ Remember: Every entry you create will be validated against strict requirements. 
       auth0_user_id: auth0UserId,
       session_id: sessionId,
       role: 'AGENT',
-      content: parsedResponse.summary,
+      content: finalSummary,
       agent_type: 'ProfileImportAgent',
       metadata: { final_output_from_llm: agentResult.output },
     });
@@ -299,10 +343,10 @@ Remember: Every entry you create will be validated against strict requirements. 
       uiAction: {
         type: 'UPDATE_STATE',
         payload: {
-          profileImportSuggestions: {
-            summary: parsedResponse.summary,
-            newItems: parsedResponse.newItems,
-            updatedItems: parsedResponse.updatedItems,
+          profileImportData: {
+            summary: finalSummary,
+            newItems: newItems,
+            updatedItems: updatedItems,
           },
         },
       },

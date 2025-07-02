@@ -12,12 +12,13 @@ import {
   volunteerExperienceSchema,
 } from './user-profile-for-import.schema';
 
-// Define the suggestions schema to match all profile sections from Prisma
-export const suggestionsSchema = z.object({
+// Defines the schema for a complete user profile import.
+// This is used to accumulate data from various granular import tools.
+export const profileImportSchema = z.object({
   aboutMe: aboutMeSchema
     .optional()
     .nullable()
-    .describe('About Me section updates (personal info, summary, links)'),
+    .describe('About Me section (personal info, summary, links)'),
   experience: z
     .array(experienceSchema)
     .optional()
@@ -60,21 +61,5 @@ export const suggestionsSchema = z.object({
     .describe('Volunteer experience entries'),
 });
 
-export const agentOutputSchema = z.object({
-  summary: z
-    .string()
-    .min(1)
-    .describe(
-      'REQUIRED: A brief, friendly, natural language summary of the changes you are suggesting. Must not be empty.',
-    ),
-  newItems: suggestionsSchema.describe(
-    'An object containing arrays of completely new items for each profile section. Only include sections where you found new information.',
-  ),
-  updatedItems: suggestionsSchema.describe(
-    'An object containing arrays of updated items for each profile section. Each updated item MUST include the existing ID field for identification.',
-  ),
-});
-
-// Export the inferred types for use in DTOs
-export type SuggestionsType = z.infer<typeof suggestionsSchema>;
-export type AgentOutputType = z.infer<typeof agentOutputSchema>;
+// Export the inferred type for use in DTOs and services.
+export type ProfileImportType = z.infer<typeof profileImportSchema>;

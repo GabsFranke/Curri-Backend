@@ -72,14 +72,15 @@ const DEFAULT_LLM_SETTINGS: {
   gemini: {
     models: {
       fast: 'gemini-2.5-flash-lite-preview-06-17',
-      quality: 'gemini-2.5-flash',
+      // quality: 'gemini-2.5-flash',
+      quality: 'gemini-2.5-pro',
     },
     costs: {
       'gemini-2.5-flash-lite-preview-06-17': {
         promptTokensPerDollar: 13981013.33,
         completionTokensPerDollar: 3495253.33,
       },
-      'gemini-2.5-flash': {
+      'gemini-2.5-pro': {
         promptTokensPerDollar: 10485760,
         completionTokensPerDollar: 2621440,
       },

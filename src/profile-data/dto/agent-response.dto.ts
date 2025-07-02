@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CvPreviewContentType } from '../../agent/schemas/cv-preview-content.schema';
-import { ProfileImportSuggestionsDto } from '../../agent/profile-importer/dto/profile-import-suggestions.dto';
+import { ProfileImportDto } from '../../agent/profile-importer/dto/profile-import.dto';
 import { ChatMessageDto } from '../../chat/dto/chat-message.dto';
 import { UiActionDto } from '../../common/dto/ui-action.dto';
 
@@ -40,7 +40,7 @@ export class AgentResponseDto {
       'Structured profile data suggestions from the profile importer agent.',
     nullable: true,
   })
-  profileImportSuggestions?: ProfileImportSuggestionsDto;
+  profileImportData?: ProfileImportDto;
 
   @ApiPropertyOptional({
     description: 'The agent that should be active on the frontend.',
