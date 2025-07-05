@@ -13,12 +13,24 @@ export const SubmitCertificationsDataTool = new DynamicStructuredTool({
       ),
   }),
   func: async ({ certifications }) => {
-    const entryCount = certifications.length;
-    if (entryCount === 0) {
-      return 'No certification data was submitted. Please provide an array of certification entries.';
-    }
-    return `Successfully submitted ${entryCount} certification ${
-      entryCount > 1 ? 'entries' : 'entry'
-    }.`;
+    const newItems = certifications.filter((item) => !item.id);
+    const updatedItems = certifications.filter((item) => !!item.id);
+
+    const uiAction = {
+      type: 'UPDATE_STATE',
+      payload: {
+        certifications: {
+          newItems,
+          updatedItems,
+        },
+      },
+    };
+
+    const summary = `Successfully processed ${certifications.length} certification entries.`;
+
+    return JSON.stringify({
+      summary,
+      uiAction,
+    });
   },
 });

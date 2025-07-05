@@ -1,32 +1,11 @@
-import {
-  IsNotEmpty,
-  IsString,
-  IsOptional,
-  IsIn,
-  IsArray,
-} from 'class-validator';
-import { PlainMessage } from '../../utils/message-mapper';
-import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
+import { IsOptional, IsArray } from 'class-validator';
+import { InvokeAgentDto } from 'src/agent/dto/invoke-agent.dto';
+import { BaseMessage } from '@langchain/core/messages';
 
-export class InvokeCvWriterAgentDto {
-  @IsNotEmpty()
-  @IsString()
-  sessionId: string;
-
-  @IsNotEmpty()
-  @IsString()
-  userMessage: string;
-
-  @IsNotEmpty()
-  @IsIn(['fast', 'quality'])
-  selectedModelGroup: 'fast' | 'quality';
-
-  @IsOptional()
-  context?: InvokeAgentContextDto;
-
+export class InvokeCvWriterAgentDto extends InvokeAgentDto {
   @IsOptional()
   @IsArray()
-  chatHistory?: PlainMessage[];
+  chatHistory?: BaseMessage[];
 
   @IsOptional()
   isDelegated?: boolean;

@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import { ChatAnthropic } from '@langchain/anthropic';
 import { LlmConfiguration } from '../config/llm.config'; // Adjusted path
 
 export interface LlmModelConfig {
@@ -15,7 +16,7 @@ export interface LlmModelConfig {
   topK?: number;
   maxTokens?: number; // For OpenAI
   maxOutputTokens?: number; // For Gemini & Anthropic
-  // Add other common model parameters as needed
+  streaming?: boolean; // To enable streaming from the provider
   modelName?: string; // modelName is often part of the config passed to Langchain models
   model?: string; // For Gemini
   [key: string]: unknown; // Allow other specific model params, but prefer unknown over any
@@ -109,11 +110,11 @@ export class LlmProxyService {
           apiKey: providerConfig.apiKey,
         });
       }
-      // case 'anthropic': // Future
-      //     return new ChatAnthropic({
-      //         ...finalParams,
-      //         anthropicApiKey: providerConfig.apiKey,
-      //     });
+      case 'anthropic':
+        return new ChatAnthropic({
+          ...finalParams,
+          anthropicApiKey: providerConfig.apiKey,
+        });
       default:
         this.logger.error(`Unsupported LLM provider: ${providerName}`);
         throw new InternalServerErrorException(

@@ -13,12 +13,24 @@ export const SubmitVolunteerExperienceDataTool = new DynamicStructuredTool({
       ),
   }),
   func: async ({ volunteerExperience }) => {
-    const entryCount = volunteerExperience.length;
-    if (entryCount === 0) {
-      return 'No volunteer experience data was submitted. Please provide an array of volunteer experience entries.';
-    }
-    return `Successfully submitted ${entryCount} volunteer experience ${
-      entryCount > 1 ? 'entries' : 'entry'
-    }.`;
+    const newItems = volunteerExperience.filter((item) => !item.id);
+    const updatedItems = volunteerExperience.filter((item) => !!item.id);
+
+    const uiAction = {
+      type: 'UPDATE_STATE',
+      payload: {
+        volunteerExperience: {
+          newItems,
+          updatedItems,
+        },
+      },
+    };
+
+    const summary = `Successfully processed ${volunteerExperience.length} volunteer experience entries.`;
+
+    return JSON.stringify({
+      summary,
+      uiAction,
+    });
   },
 });

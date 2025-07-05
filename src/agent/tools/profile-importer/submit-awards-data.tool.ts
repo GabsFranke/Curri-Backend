@@ -13,12 +13,24 @@ export const SubmitAwardsDataTool = new DynamicStructuredTool({
       ),
   }),
   func: async ({ awards }) => {
-    const entryCount = awards.length;
-    if (entryCount === 0) {
-      return 'No award data was submitted. Please provide an array of award entries.';
-    }
-    return `Successfully submitted ${entryCount} award ${
-      entryCount > 1 ? 'entries' : 'entry'
-    }.`;
+    const newItems = awards.filter((item) => !item.id);
+    const updatedItems = awards.filter((item) => !!item.id);
+
+    const uiAction = {
+      type: 'UPDATE_STATE',
+      payload: {
+        awards: {
+          newItems,
+          updatedItems,
+        },
+      },
+    };
+
+    const summary = `Successfully processed ${awards.length} award entries.`;
+
+    return JSON.stringify({
+      summary,
+      uiAction,
+    });
   },
 });

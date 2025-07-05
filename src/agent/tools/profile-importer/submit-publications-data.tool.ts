@@ -13,12 +13,24 @@ export const SubmitPublicationsDataTool = new DynamicStructuredTool({
       ),
   }),
   func: async ({ publications }) => {
-    const entryCount = publications.length;
-    if (entryCount === 0) {
-      return 'No publication data was submitted. Please provide an array of publication entries.';
-    }
-    return `Successfully submitted ${entryCount} publication ${
-      entryCount > 1 ? 'entries' : 'entry'
-    }.`;
+    const newItems = publications.filter((item) => !item.id);
+    const updatedItems = publications.filter((item) => !!item.id);
+
+    const uiAction = {
+      type: 'UPDATE_STATE',
+      payload: {
+        publications: {
+          newItems,
+          updatedItems,
+        },
+      },
+    };
+
+    const summary = `Successfully processed ${publications.length} publication entries.`;
+
+    return JSON.stringify({
+      summary,
+      uiAction,
+    });
   },
 });

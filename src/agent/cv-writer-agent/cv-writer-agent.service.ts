@@ -1,12 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
-import { getErrorMessage } from '../../common/utils/error.utils';
-import { AgentResponseDto } from '../../profile-data/dto/agent-response.dto';
-import { ChatMessageDto } from '../../chat/dto/chat-message.dto';
-import { UiActionDto } from '../../common/dto/ui-action.dto';
 import { ChatService } from '../../chat/chat.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
-import { ChatRole } from '@prisma/client';
 import { CvService } from '../../cv/cv.service';
 import { ProfileDataService } from '../../profile-data/profile-data.service';
 import { TemplatesService } from '../../cv/templates.service';
@@ -21,34 +16,9 @@ import {
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
-import {
-  CvPreviewContentSchema,
-  CvPreviewContentType,
-} from '../schemas/cv-preview-content.schema';
-import { AIMessage, BaseMessage } from '@langchain/core/messages';
-import { mapPlainMessagesToLangchain } from '../utils/message-mapper';
+import { CvPreviewContentSchema } from '../schemas/cv-preview-content.schema';
 import { zodSchemaToString } from '../utils/zod-schema-to-string';
-import { AgentLogger } from '../callback-handlers/agent-logger.callback';
-import { ZodError } from 'zod';
-
-const MAX_RETRIES = 3;
-
-interface AgentAction {
-  tool: string;
-  toolInput: unknown;
-  log: string;
-  toolCallId?: string;
-}
-
-interface AgentStep {
-  action: AgentAction;
-  observation: unknown;
-}
-
-interface AgentResult {
-  output?: string | Record<string, unknown>;
-  intermediateSteps?: AgentStep[];
-}
+import { Runnable } from '@langchain/core/runnables';
 
 const CV_PREVIEW_CONTENT_SCHEMA_STRING = zodSchemaToString(
   CvPreviewContentSchema,
@@ -95,353 +65,42 @@ export class CvWriterAgentService {
     private readonly templatesService: TemplatesService,
   ) {}
 
-  async invoke(
-    authUserId: string,
-    invokeDto: InvokeCvWriterAgentDto,
-  ): Promise<AgentResponseDto> {
-    this.logger.log(
-      `Invoking CvWriterAgent for user ${authUserId} with session ${invokeDto.sessionId} and CV ID ${invokeDto.context?.currentCvId}`,
+  createGraph(authUserId: string, invokeDto: InvokeCvWriterAgentDto): Runnable {
+    const llm = this.llmProxyService.getChatModel(
+      invokeDto.selected_model_group,
+      undefined,
+      { streaming: true },
     );
 
-    try {
-      let uiAction: UiActionDto | undefined = undefined;
-      if (!invokeDto.isDelegated) {
-        this.logger.log(
-          'Call is not delegated. Saving user message to chat history.',
-        );
-        await this.chatService.addMessage({
-          auth0_user_id: authUserId,
-          session_id: invokeDto.sessionId,
-          role: 'USER',
-          content: invokeDto.userMessage,
-          agent_type: 'UserInteractionToCvWriter',
-          metadata: invokeDto.context
-            ? { client_context: invokeDto.context }
-            : undefined,
-        });
-      } else {
-        this.logger.log(
-          'Call is delegated. Skipping user message persistence.',
-        );
-      }
+    const tools = [
+      new ListAvailableCvTemplatesTool(this.templatesService),
+      new CreateCvDraftTool(this.cvService, authUserId),
+      new GetUserProfileTool(this.profileDataService, authUserId),
+      new UpdateCvDraftTool(this.cvService, authUserId),
+      new GenerateCvPdfTool(this.cvService, authUserId),
+      new ListUserCvsTool(this.cvService, authUserId),
+    ];
 
-      let chatHistory: BaseMessage[];
+    const prompt = ChatPromptTemplate.fromMessages([
+      ['system', SYSTEM_PROMPT_TEMPLATE],
+      new MessagesPlaceholder('chat_history'),
+      ['human', '{input}'],
+      new MessagesPlaceholder('agent_scratchpad'),
+    ]);
 
-      if (
-        invokeDto.chatHistory &&
-        Array.isArray(invokeDto.chatHistory) &&
-        invokeDto.chatHistory.length > 0
-      ) {
-        this.logger.debug(
-          'Received chatHistory in DTO, attempting to map to Langchain messages.',
-        );
-        try {
-          chatHistory = mapPlainMessagesToLangchain(invokeDto.chatHistory);
-        } catch (error) {
-          this.logger.error(
-            'Failed to map provided chat history. Falling back to fetching from ChatService.',
-            error instanceof Error ? error.stack : String(error),
-          );
-          const historyResultFallback =
-            await this.chatService.getFormattedHistoryForAgent(
-              authUserId,
-              invokeDto.sessionId,
-              20,
-            );
-          if (!historyResultFallback.success) {
-            throw historyResultFallback.error;
-          }
-          chatHistory = historyResultFallback.data;
-        }
-      } else {
-        this.logger.debug(
-          'No chatHistory provided in DTO or it is empty, fetching from ChatService.',
-        );
-        const historyResult =
-          await this.chatService.getFormattedHistoryForAgent(
-            authUserId,
-            invokeDto.sessionId,
-            20,
-          );
-        if (!historyResult.success) {
-          throw historyResult.error;
-        }
-        chatHistory = historyResult.data;
-      }
+    const agent = createToolCallingAgent({
+      llm,
+      tools,
+      prompt,
+    });
 
-      const llm = this.llmProxyService.getChatModel(
-        invokeDto.selectedModelGroup,
-      );
+    const agentExecutor = new AgentExecutor({
+      agent,
+      tools,
+      verbose: process.env.NODE_ENV !== 'production',
+      returnIntermediateSteps: true,
+    });
 
-      // Give the agent access to all tools - let the LLM decide which ones to use based on context and system prompt
-      const tools = [
-        new ListAvailableCvTemplatesTool(this.templatesService),
-        new CreateCvDraftTool(this.cvService, authUserId),
-        new GetUserProfileTool(this.profileDataService, authUserId),
-        new UpdateCvDraftTool(this.cvService, authUserId),
-        new GenerateCvPdfTool(this.cvService, authUserId),
-        new ListUserCvsTool(this.cvService, authUserId),
-      ];
-
-      const prompt = ChatPromptTemplate.fromMessages([
-        ['system', SYSTEM_PROMPT_TEMPLATE],
-        new MessagesPlaceholder('chat_history'),
-        ['human', '{input}'],
-        new MessagesPlaceholder('agent_scratchpad'),
-      ]);
-
-      const agent = createToolCallingAgent({
-        llm,
-        tools,
-        prompt,
-      });
-
-      const agentExecutor = new AgentExecutor({
-        agent,
-        tools,
-        verbose: process.env.NODE_ENV !== 'production',
-        returnIntermediateSteps: true,
-        callbacks: [new AgentLogger(CvWriterAgentService.name)],
-        maxIterations: 5,
-      });
-
-      let inputMessage = invokeDto.userMessage;
-      if (invokeDto.context?.jobDescription) {
-        inputMessage = `Job Description: """${invokeDto.context.jobDescription}"""\n\nUser Request: ${invokeDto.userMessage}`;
-      }
-      if (invokeDto.context?.currentCvId) {
-        inputMessage = `Current CV ID: ${invokeDto.context.currentCvId}\n${inputMessage}`;
-      }
-
-      let agentResult: AgentResult | null = null;
-      let lastError: Error | null = null;
-
-      for (let i = 0; i < MAX_RETRIES; i++) {
-        try {
-          this.logger.log(`Agent invocation attempt ${i + 1}/${MAX_RETRIES}`);
-          agentResult = await agentExecutor.invoke({
-            input: inputMessage,
-            chat_history: chatHistory,
-          });
-          lastError = null; // Clear last error on success
-          break; // Exit loop on success
-        } catch (error) {
-          lastError = error as Error;
-          const errorMessage = getErrorMessage(
-            error,
-            'CV Writer Agent invocation failed',
-          );
-          this.logger.warn(
-            `Attempt ${i + 1} failed with error: ${errorMessage}`,
-          );
-
-          // TODO: Fix. This isn't working.
-          if (error instanceof ZodError) {
-            const validationErrors = error.errors
-              .map((e) => `- Path: ${e.path.join('.')}, Error: ${e.message}`)
-              .join('\n');
-            const correctionMessage = `The previous attempt failed due to a schema validation error. Please correct the output. Errors:\n${validationErrors}`;
-            chatHistory.push(new AIMessage(correctionMessage));
-          } else if (i < MAX_RETRIES - 1) {
-            // For other errors, add a generic message to retry
-            chatHistory.push(
-              new AIMessage(
-                'The previous attempt failed. Please review the context and try again.',
-              ),
-            );
-          }
-        }
-      }
-
-      if (lastError) {
-        this.logger.error(
-          `CV Writer Agent failed after ${MAX_RETRIES} attempts.`,
-          lastError,
-        );
-        throw lastError; // Re-throw the last error if all retries fail
-      }
-
-      if (!agentResult) {
-        throw new Error('Agent execution resulted in no output after retries.');
-      }
-
-      this.logger.debug(`Agent Result: ${JSON.stringify(agentResult)}`);
-
-      const agentMessages: ChatMessageDto[] = [];
-      if (agentResult.intermediateSteps) {
-        for (const step of agentResult.intermediateSteps) {
-          const action = step.action;
-          const observation = step.observation;
-          const toolCallMessage = await this.chatService.addMessage({
-            auth0_user_id: authUserId,
-            session_id: invokeDto.sessionId,
-            role: 'TOOL_CALL',
-            content: `Calling tool: ${action.tool}`,
-            agent_type: 'CvWriterAgent',
-            metadata: {
-              tool_name: action.tool,
-              tool_input: action.toolInput,
-              log: action.log,
-              tool_call_id: action.toolCallId,
-            },
-          });
-          if (toolCallMessage.success) {
-            agentMessages.push(toolCallMessage.data);
-          }
-
-          const toolResultMessage = await this.chatService.addMessage({
-            auth0_user_id: authUserId,
-            session_id: invokeDto.sessionId,
-            role: 'TOOL_RESULT',
-            content:
-              typeof observation === 'string'
-                ? observation
-                : JSON.stringify(observation),
-            agent_type: 'CvWriterAgent',
-            metadata: {
-              tool_name: action.tool,
-              tool_output: observation,
-              tool_call_id: action.toolCallId,
-            },
-          });
-          if (toolResultMessage.success) {
-            agentMessages.push(toolResultMessage.data);
-          }
-
-          if (
-            (action.tool === 'create_cv_draft' ||
-              action.tool === 'update_cv_draft') &&
-            observation &&
-            typeof observation === 'string'
-          ) {
-            try {
-              // Define a type for the expected data to satisfy linter rules
-              type CvToolOutput = { id: string };
-              const cvData = JSON.parse(observation) as CvToolOutput;
-              if (cvData && typeof cvData.id === 'string') {
-                this.logger.debug(
-                  `Detected CV update/creation. CV ID: ${cvData.id}. Preparing REDIRECT uiAction.`,
-                );
-                uiAction = {
-                  type: 'REDIRECT',
-                  payload: {
-                    path: '/dashboard/my-cvs',
-                    currentCvId: cvData.id,
-                  },
-                };
-              }
-            } catch (error) {
-              this.logger.warn(
-                `Could not parse tool result for ${action.tool} to find CV ID. Observation: ${observation}. Error: ${getErrorMessage(error)}`,
-              );
-            }
-          }
-        }
-      }
-
-      let agentResponseMessage = 'An unexpected error occurred.';
-      let cvPreviewData: CvPreviewContentType | null = null;
-      let responseStatus = 'ERROR'; // Default to error
-
-      const currentAgentOutput = agentResult.output;
-
-      if (typeof currentAgentOutput === 'string') {
-        let jsonStringToParse = currentAgentOutput;
-        const markdownFenceRegex = /^```(?:json)?\s*\n([\s\S]*?)\n```$/;
-        const match = markdownFenceRegex.exec(jsonStringToParse.trim());
-        if (match && match[1]) {
-          jsonStringToParse = match[1];
-        }
-
-        try {
-          const parsedOutput: unknown = JSON.parse(jsonStringToParse);
-          const validationResult =
-            CvPreviewContentSchema.safeParse(parsedOutput);
-          if (validationResult.success) {
-            cvPreviewData = validationResult.data;
-            agentResponseMessage = 'CV content generated/updated successfully.';
-            responseStatus = 'TASK_COMPLETED';
-          } else {
-            this.logger.warn(
-              `LLM output was JSON string but failed schema validation: ${JSON.stringify(validationResult.error.issues)}. Cleaned Output: ${jsonStringToParse}. Original Output: ${currentAgentOutput}`,
-            );
-            agentResponseMessage =
-              'The AI generated an invalid CV structure (from string). Please try rephrasing your request or try again.';
-            responseStatus = 'ERROR_INVALID_STRUCTURE';
-          }
-        } catch (e: unknown) {
-          agentResponseMessage = currentAgentOutput;
-          responseStatus = 'AWAITING_USER_INPUT';
-          this.logger.debug(
-            `CV Writer Agent output was a direct string (not JSON): ${currentAgentOutput}. JSON.parse error on cleaned string ('${jsonStringToParse}'): ${e instanceof Error ? e.message : String(e)}`,
-          );
-        }
-      } else if (currentAgentOutput && typeof currentAgentOutput === 'object') {
-        const validationResult =
-          CvPreviewContentSchema.safeParse(currentAgentOutput);
-        if (validationResult.success) {
-          cvPreviewData = validationResult.data;
-          agentResponseMessage =
-            'CV content processed successfully (from object).';
-          responseStatus = 'TASK_COMPLETED';
-        } else {
-          this.logger.warn(
-            `LLM output was object but failed schema validation: ${JSON.stringify(validationResult.error.issues)}. Output: ${JSON.stringify(currentAgentOutput)}`,
-          );
-          agentResponseMessage =
-            'The AI generated an invalid CV structure (from object). Please try rephrasing your request or try again.';
-          responseStatus = 'ERROR_INVALID_STRUCTURE';
-        }
-      } else if (
-        currentAgentOutput === null ||
-        currentAgentOutput === undefined
-      ) {
-        this.logger.warn('CV Writer Agent LLM output was null or undefined.');
-      }
-
-      const finalAgentMessage = await this.chatService.addMessage({
-        auth0_user_id: authUserId,
-        session_id: invokeDto.sessionId,
-        role: 'AGENT',
-        content: agentResponseMessage,
-        agent_type: 'CvWriterAgent',
-        metadata: { final_output_from_llm: agentResult.output },
-      });
-      if (finalAgentMessage.success) {
-        agentMessages.push(finalAgentMessage.data);
-      }
-
-      return {
-        sessionId: invokeDto.sessionId,
-        agentMessages: agentMessages,
-        status: responseStatus,
-        suggestionData: cvPreviewData,
-        activeAgent: 'CVWriterAgent',
-        uiAction: uiAction,
-      };
-    } catch (error) {
-      const contextMessage = `Error in CvWriterAgentService.invoke for user ${authUserId}, session ${invokeDto.sessionId}`;
-      const errorMessage = getErrorMessage(error, contextMessage);
-      const errorStack = error instanceof Error ? error.stack : undefined;
-
-      this.logger.error(errorMessage, errorStack);
-      const errorAgentMessage = await this.chatService.addMessage({
-        auth0_user_id: authUserId,
-        session_id: invokeDto.sessionId,
-        role: ChatRole.ERROR,
-        content:
-          'An internal error occurred with the CV Writer Agent. Please try again later.',
-        agent_type: 'CvWriterAgent',
-      });
-
-      return {
-        sessionId: invokeDto.sessionId,
-        agentMessages: errorAgentMessage.success
-          ? [errorAgentMessage.data]
-          : [],
-        status: 'ERROR',
-        activeAgent: 'CVWriterAgent',
-      };
-    }
+    return agentExecutor;
   }
 }

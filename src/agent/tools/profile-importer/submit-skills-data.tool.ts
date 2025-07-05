@@ -13,12 +13,24 @@ export const SubmitSkillsDataTool = new DynamicStructuredTool({
       ),
   }),
   func: async ({ skills }) => {
-    const entryCount = skills.length;
-    if (entryCount === 0) {
-      return 'No skill data was submitted. Please provide an array of skill entries.';
-    }
-    return `Successfully submitted ${entryCount} skill ${
-      entryCount > 1 ? 'entries' : 'entry'
-    }.`;
+    const newItems = skills.filter((item) => !item.id);
+    const updatedItems = skills.filter((item) => !!item.id);
+
+    const uiAction = {
+      type: 'UPDATE_STATE',
+      payload: {
+        skills: {
+          newItems,
+          updatedItems,
+        },
+      },
+    };
+
+    const summary = `Successfully processed ${skills.length} skill entries.`;
+
+    return JSON.stringify({
+      summary,
+      uiAction,
+    });
   },
 });

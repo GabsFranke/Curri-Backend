@@ -32,7 +32,7 @@ export interface LlmConfiguration {
   providers: {
     openai?: ProviderConfig;
     gemini?: ProviderConfig;
-    // anthropic?: ProviderConfig; // Future
+    anthropic?: ProviderConfig;
   };
   costs: AllLlmProviderCosts;
 }
@@ -93,6 +93,7 @@ export default registerAs('llm', (): LlmConfiguration => {
 
   const openAiApiKey = process.env.OPENAI_API_KEY;
   const googleApiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY; // Prefer GOOGLE_API_KEY
+  const anthropicApiKey = process.env.ANTHROPIC_API_KEY;
 
   // --- Model Names from Env or Defaults ---
   const openaiFastModel =
@@ -107,6 +108,11 @@ export default registerAs('llm', (): LlmConfiguration => {
   const geminiQualityModel =
     process.env.GEMINI_QUALITY_MODEL_NAME ||
     DEFAULT_LLM_SETTINGS.gemini.models.quality;
+
+  const anthropicFastModel =
+    process.env.ANTHROPIC_FAST_MODEL_NAME || 'claude-3-haiku-20240307';
+  const anthropicQualityModel =
+    process.env.ANTHROPIC_QUALITY_MODEL_NAME || 'claude-3-5-sonnet-20241022';
 
   // --- Costs from Env or Defaults ---
   const costs: AllLlmProviderCosts = {};
@@ -227,6 +233,15 @@ export default registerAs('llm', (): LlmConfiguration => {
             models: {
               fast: geminiFastModel,
               quality: geminiQualityModel,
+            },
+          }
+        : undefined,
+      anthropic: anthropicApiKey
+        ? {
+            apiKey: anthropicApiKey,
+            models: {
+              fast: anthropicFastModel,
+              quality: anthropicQualityModel,
             },
           }
         : undefined,

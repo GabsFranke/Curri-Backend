@@ -13,12 +13,24 @@ export const SubmitProjectsDataTool = new DynamicStructuredTool({
       ),
   }),
   func: async ({ projects }) => {
-    const entryCount = projects.length;
-    if (entryCount === 0) {
-      return 'No project data was submitted. Please provide an array of project entries.';
-    }
-    return `Successfully submitted ${entryCount} project ${
-      entryCount > 1 ? 'entries' : 'entry'
-    }.`;
+    const newItems = projects.filter((item) => !item.id);
+    const updatedItems = projects.filter((item) => !!item.id);
+
+    const uiAction = {
+      type: 'UPDATE_STATE',
+      payload: {
+        projects: {
+          newItems,
+          updatedItems,
+        },
+      },
+    };
+
+    const summary = `Successfully processed ${projects.length} project entries.`;
+
+    return JSON.stringify({
+      summary,
+      uiAction,
+    });
   },
 });

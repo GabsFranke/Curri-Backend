@@ -17,8 +17,9 @@ import { SubscriptionModule } from './subscription/subscription.module';
 import { UsageTrackingModule } from './usage-tracking/usage-tracking.module';
 import { LlmProxyModule } from './llm-proxy/llm-proxy.module';
 import { TestModule } from './test/test.module';
-import { AgentOrchestratorModule } from './agent/agent-orchestrator/agent-orchestrator.module';
 import { ProfileImportAgentModule } from './agent/profile-importer/profile-import-agent.module';
+import { AgentStreamingModule } from './agent/agent-streaming/agent-streaming.module';
+import { AgentRouterModule } from './agent/agent-router/agent-router.module';
 
 @Module({
   imports: [
@@ -63,7 +64,6 @@ import { ProfileImportAgentModule } from './agent/profile-importer/profile-impor
     AuthModule,
     UsersModule,
     ProfileDataModule,
-    AgentOrchestratorModule,
     ProfileImportAgentModule,
     CvModule,
     PaddleIntegrationModule,
@@ -71,6 +71,8 @@ import { ProfileImportAgentModule } from './agent/profile-importer/profile-impor
     UsageTrackingModule,
     LlmProxyModule,
     TestModule,
+    AgentStreamingModule,
+    AgentRouterModule,
   ],
   controllers: [AppController],
   providers: [AppService],

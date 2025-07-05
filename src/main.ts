@@ -101,12 +101,14 @@ async function bootstrap() {
     },
   });
 
-  // Enable CORS
+  // Enable CORS with support for Server-Sent Events
   app.enableCors({
     origin: 'http://localhost:3000', // Allow requests from your frontend origin
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS', // Specify allowed methods
-    allowedHeaders: 'Content-Type, Accept, Authorization', // Specify allowed headers, including Authorization for your token
+    allowedHeaders:
+      'Content-Type, Accept, Authorization, Cache-Control, X-Requested-With', // Additional headers for SSE
     credentials: true, // Important if your frontend needs to send cookies or Authorization headers
+    exposedHeaders: 'Cache-Control', // Expose cache control headers
   });
 
   const httpAdapterHost = app.get(HttpAdapterHost);

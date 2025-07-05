@@ -14,6 +14,8 @@ export const FinalizeImportTool = new DynamicStructuredTool({
       ),
   }),
   func: async ({ summary }) => {
-    return `Import complete. Summary: ${summary}`;
+    // The uiActions are now sent by the individual data submission tools.
+    // This tool's only job is to provide the final summary to the user.
+    return summary;
   },
 });

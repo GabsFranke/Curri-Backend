@@ -7,6 +7,13 @@ import { UsersService } from '../users/users.service';
 import { JwksService } from './jwks.service';
 import { Request } from 'express';
 
+const fromUrl = (request: Request): string | null => {
+  if (request?.params?.token) {
+    return request.params.token;
+  }
+  return null;
+};
+
 interface JwtHeader {
   kid?: string;
   alg?: string;
@@ -36,7 +43,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const issuerUrl = configService.get<string>('AUTH0_ISSUER_URL');
     const audience = configService.get<string>('AUTH0_AUDIENCE');
     const jwtFromRequestFunction: JwtFromRequestFunction =
-      ExtractJwt.fromAuthHeaderAsBearerToken();
+      ExtractJwt.fromExtractors([
+        ExtractJwt.fromAuthHeaderAsBearerToken(),
+        fromUrl,
+      ]);
 
     super({
       secretOrKeyProvider: (

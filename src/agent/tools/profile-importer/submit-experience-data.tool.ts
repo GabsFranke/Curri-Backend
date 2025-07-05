@@ -13,15 +13,25 @@ export const SubmitExperienceDataTool = new DynamicStructuredTool({
       ),
   }),
   func: async ({ experience }) => {
-    // In a real-world scenario, this is where you might interact with a database.
-    // For this agent, the data is collected by the service from the intermediate steps,
-    // so we just need to return a confirmation message to the agent.
-    const entryCount = experience.length;
-    if (entryCount === 0) {
-      return 'No experience data was submitted. Please provide an array of experience entries.';
-    }
-    return `Successfully submitted ${entryCount} work experience ${
-      entryCount > 1 ? 'entries' : 'entry'
-    }.`;
+    const newItems = experience.filter((item) => !item.id);
+    const updatedItems = experience.filter((item) => !!item.id);
+
+    const uiAction = {
+      type: 'UPDATE_STATE',
+      payload: {
+        experience: {
+          newItems,
+          updatedItems,
+        },
+      },
+    };
+
+    const summary = `Successfully processed ${experience.length} experience entries.`;
+
+    // Return a stringified JSON object so the streaming service can parse it
+    return JSON.stringify({
+      summary,
+      uiAction,
+    });
   },
 });
