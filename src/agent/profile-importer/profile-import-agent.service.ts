@@ -47,15 +47,15 @@ export class ProfileImportAgentService {
       },
     );
     const tools = [
-      SubmitExperienceDataTool,
-      SubmitEducationDataTool,
-      SubmitSkillsDataTool,
-      SubmitCertificationsDataTool,
-      SubmitProjectsDataTool,
-      SubmitPublicationsDataTool,
-      SubmitAwardsDataTool,
-      SubmitVolunteerExperienceDataTool,
-      FinalizeImportTool,
+      new SubmitExperienceDataTool(),
+      new SubmitEducationDataTool(),
+      new SubmitSkillsDataTool(),
+      new SubmitCertificationsDataTool(),
+      new SubmitProjectsDataTool(),
+      new SubmitPublicationsDataTool(),
+      new SubmitAwardsDataTool(),
+      new SubmitVolunteerExperienceDataTool(),
+      new FinalizeImportTool(),
     ];
 
     const systemPrompt = `You are a "Data Import Specialist" agent. Your sole purpose is to extract structured data from a user's resume and submit it using a specific set of tools. You MUST NOT respond directly to the user. Your only output should be tool calls.

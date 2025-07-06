@@ -4,6 +4,8 @@ import { ChatService } from 'src/chat/chat.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { ChatRole } from '@prisma/client';
 import { Runnable } from '@langchain/core/runnables';
+import { StreamChunk } from '../types/agent-stream.types';
+import { AddChatMessageDto } from 'src/chat/dto/add-chat-message.dto';
 
 @Injectable()
 export class AgentStreamingService {
@@ -23,12 +25,10 @@ export class AgentStreamingService {
       `Executing and streaming agent executor ${agentType} for user ${authUserId} in session ${sessionId}.`,
     );
 
-    const toolCalls: any[] = [];
-    const persistedMessages: any[] = [];
+    const persistedMessages: AddChatMessageDto[] = [];
     const processedToolCalls = new Set<string>();
 
     try {
-      // Build the input for AgentExecutor
       const agentInput = {
         input: initialState.input,
         chat_history: initialState.messages || [],
@@ -36,20 +36,20 @@ export class AgentStreamingService {
 
       this.logger.debug(`Agent input: ${JSON.stringify(agentInput)}`);
 
-      // Stream the agent execution
       const stream = await agentExecutor.stream(agentInput);
 
-      for await (const chunk of stream) {
+      for await (const chunk of stream as AsyncIterable<StreamChunk>) {
         this.logger.debug(`--- STREAM CHUNK ---`);
         this.logger.debug(JSON.stringify(chunk, null, 2));
         this.logger.debug('--------------------');
 
-        // If this is the final output chunk, we only care about the 'output'
-        // because 'intermediateSteps' will be a full recap of what we've already processed.
-        if (chunk.output) {
-          const agentMessage = {
+        if ('output' in chunk) {
+          const agentMessage: AddChatMessageDto = {
+            auth0_user_id: authUserId,
+            session_id: sessionId,
             role: ChatRole.AGENT,
             content: chunk.output,
+            agent_type: agentType,
             metadata: {
               type: 'agent_response',
               agent_type: agentType,
@@ -62,12 +62,10 @@ export class AgentStreamingService {
             }),
           );
           persistedMessages.push(agentMessage);
-          // We are done with this chunk, as it's the final one.
           continue;
         }
 
-        // For streaming content tokens (not part of a tool call)
-        if (chunk.content) {
+        if ('content' in chunk && chunk.content) {
           subscriber.next(
             JSON.stringify({
               event: 'token',
@@ -76,27 +74,32 @@ export class AgentStreamingService {
           );
         }
 
-        // Process intermediate steps as they come, before the final output
-        if (chunk.intermediateSteps && chunk.intermediateSteps.length > 0) {
+        if (
+          'intermediateSteps' in chunk &&
+          chunk.intermediateSteps.length > 0
+        ) {
           for (const step of chunk.intermediateSteps) {
             if (
               step.action &&
               !processedToolCalls.has(step.action.toolCallId)
             ) {
               processedToolCalls.add(step.action.toolCallId);
-              // Tool call message
-              const toolCallMessage = {
+
+              const toolCallMessage: AddChatMessageDto = {
+                auth0_user_id: authUserId,
+                session_id: sessionId,
                 role: ChatRole.TOOL_CALL,
                 content: `🔧 Using tool: ${step.action.tool}`,
-                tool_call: {
-                  id: step.action.toolCallId,
-                  name: step.action.tool,
-                  args: step.action.toolInput,
-                },
+                agent_type: agentType,
                 metadata: {
                   type: 'tool_call',
                   tool_name: step.action.tool,
                   tool_input: step.action.toolInput,
+                  tool_call: {
+                    id: step.action.toolCallId,
+                    name: step.action.tool,
+                    args: step.action.toolInput,
+                  },
                 },
               };
 
@@ -107,13 +110,17 @@ export class AgentStreamingService {
                 }),
               );
               persistedMessages.push(toolCallMessage);
-              toolCalls.push(step.action);
 
               if (step.observation) {
-                // Tool result message
                 let toolResultContent = step.observation;
                 try {
-                  const parsedObservation = JSON.parse(step.observation);
+                  const parsedObservation: {
+                    uiAction?: unknown;
+                    summary?: string;
+                  } = JSON.parse(step.observation) as {
+                    uiAction?: unknown;
+                    summary?: string;
+                  };
                   if (parsedObservation.uiAction) {
                     subscriber.next(
                       JSON.stringify({
@@ -122,20 +129,23 @@ export class AgentStreamingService {
                       }),
                     );
                     toolResultContent =
-                      parsedObservation.summary || 'Tool execution complete.';
+                      parsedObservation.summary ?? 'Tool execution complete.';
                   }
-                } catch (e) {
+                } catch {
                   // Not a JSON object, treat as plain text
                 }
 
-                const toolResultMessage = {
+                const toolResultMessage: AddChatMessageDto = {
+                  auth0_user_id: authUserId,
+                  session_id: sessionId,
                   role: ChatRole.TOOL_RESULT,
-                  content: `Result from: ${step.action?.tool}`,
-                  tool_call_id: step.action?.toolCallId,
+                  content: `Result from: ${step.action.tool}`,
+                  agent_type: agentType,
                   metadata: {
                     type: 'tool_result',
-                    tool_name: step.action?.tool,
+                    tool_name: step.action.tool,
                     tool_output: toolResultContent,
+                    tool_call_id: step.action.toolCallId,
                   },
                 };
 
@@ -166,21 +176,9 @@ export class AgentStreamingService {
     } finally {
       this.logger.log('Stream finished. Persisting messages to database.');
 
-      // Persist all messages (tool calls, tool results, and agent responses) to database
       for (const message of persistedMessages) {
         try {
-          await this.chatService.addMessage({
-            auth0_user_id: authUserId,
-            session_id: sessionId,
-            role: message.role,
-            content: message.content,
-            agent_type: agentType,
-            metadata: {
-              ...message.metadata,
-              tool_call: message.tool_call,
-              tool_call_id: message.tool_call_id,
-            },
-          });
+          await this.chatService.addMessage(message);
         } catch (error) {
           this.logger.error('Failed to persist message:', error);
         }

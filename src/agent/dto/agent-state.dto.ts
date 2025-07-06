@@ -1,7 +1,17 @@
-import { BaseMessage } from '@langchain/core/messages';
+import { type BaseMessage } from '@langchain/core/messages';
 import { Annotation } from '@langchain/langgraph';
-import { AgentAction, AgentFinish } from 'langchain/agents';
-import { ToolsAgentStep } from 'node_modules/langchain/dist/agents/openai_tools';
+import { type AgentAction, type AgentFinish } from 'langchain/agents';
+import { type TypedAgentStep } from '../types/agent-stream.types';
+
+/**
+ * Defines the shape of the context object passed to agents.
+ * It can contain various pieces of information relevant to the agent's task.
+ */
+export interface AgentContext {
+  cv_id?: string;
+  // Allow other dynamic properties to align with DTOs
+  [key: string]: unknown;
+}
 
 export const AgentStateAnnotation = Annotation.Root({
   input: Annotation<string>(),
@@ -9,9 +19,9 @@ export const AgentStateAnnotation = Annotation.Root({
     reducer: (x, y) => x.concat(y),
     default: () => [],
   }),
-  context: Annotation<Record<string, any> | undefined>(),
+  context: Annotation<AgentContext | undefined>(),
   agent_outcome: Annotation<AgentAction | AgentFinish | undefined>(),
-  intermediate_steps: Annotation<ToolsAgentStep[]>({
+  intermediate_steps: Annotation<TypedAgentStep[]>({
     reducer: (x, y) => x.concat(y),
     default: () => [],
   }),

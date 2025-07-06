@@ -65,13 +65,13 @@ export class AgentRouterService {
 
   async getRoute(state: AgentState): Promise<string> {
     this.logger.debug(
-      `Routing request with latest message: "${state.messages[state.messages.length - 1]?.content}"`,
+      `Routing request with ${state.messages.length} messages in state.`,
     );
-    const { route } = (await this.router.invoke({
+    const result = (await this.router.invoke({
       messages: state.messages,
     })) as { route: string };
 
-    this.logger.log(`LLM router decided route: ${route}`);
-    return route;
+    this.logger.log(`LLM router decided route: ${result.route}`);
+    return result.route;
   }
 }

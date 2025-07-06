@@ -78,7 +78,11 @@ export class AgentStreamingController {
     // Manually parse context if it's a string (from multipart/form-data)
     if (invokeDto.context && typeof invokeDto.context === 'string') {
       try {
-        invokeDto.context = JSON.parse(invokeDto.context);
+        const parsedContext = JSON.parse(invokeDto.context) as Record<
+          string,
+          unknown
+        >;
+        invokeDto.context = parsedContext;
       } catch (error) {
         this.logger.error('Failed to parse context JSON string', error);
         throw new HttpException(
@@ -120,7 +124,8 @@ export class AgentStreamingController {
   stream(
     @Req() req: AuthenticatedRequest,
     @Param('streamId') streamId: string,
-    @Param('token') _token: string, // Token is captured by the extractor
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    @Param('token') _token: string,
   ): Observable<MessageEvent> {
     return new Observable((subscriber) => {
       const processRequest = async () => {
@@ -231,7 +236,7 @@ export class AgentStreamingController {
           }
 
           // We don't await this. It runs in the background and uses the subscriber.
-          this.agentStreamingService.executeAndStream(
+          void this.agentStreamingService.executeAndStream(
             subscriber,
             auth0UserId,
             session_id,
@@ -244,7 +249,7 @@ export class AgentStreamingController {
         }
       };
 
-      processRequest();
+      void processRequest();
 
       // Cleanup on client disconnect
       return () => {

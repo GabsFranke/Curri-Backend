@@ -25,4 +25,6 @@ export class InvokeAgentContextDto {
   @IsOptional()
   @IsString()
   targetAgentId?: string; // To hint which specialized agent might be relevant, if known
+  // Allow other dynamic properties to be passed through
+  [key: string]: unknown;
 }
