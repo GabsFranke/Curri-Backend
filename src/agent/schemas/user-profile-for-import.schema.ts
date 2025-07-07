@@ -93,6 +93,11 @@ export const experienceSchema = z.object({
     .describe('The display order of the experience item.'),
 });
 
+export const createExperienceSchema = experienceSchema.omit({ id: true });
+export const updateExperienceSchema = experienceSchema.extend({
+  id: z.string().describe('REQUIRED: The ID of the existing item to update.'),
+});
+
 export const educationSchema = z.object({
   id: z
     .string()
@@ -139,6 +144,11 @@ export const educationSchema = z.object({
     .describe('The display order of the education item.'),
 });
 
+export const createEducationSchema = educationSchema.omit({ id: true });
+export const updateEducationSchema = educationSchema.extend({
+  id: z.string().describe('REQUIRED: The ID of the existing item to update.'),
+});
+
 export const skillSchema = z.object({
   id: z
     .string()
@@ -164,6 +174,11 @@ export const skillSchema = z.object({
     .int()
     .optional()
     .describe('The display order of the skill item.'),
+});
+
+export const createSkillSchema = skillSchema.omit({ id: true });
+export const updateSkillSchema = skillSchema.extend({
+  id: z.string().describe('REQUIRED: The ID of the existing item to update.'),
 });
 
 export const skillsSummarySchema = z.object({
@@ -227,6 +242,11 @@ export const certificationSchema = z.object({
     .describe('The display order of the certification item.'),
 });
 
+export const createCertificationSchema = certificationSchema.omit({ id: true });
+export const updateCertificationSchema = certificationSchema.extend({
+  id: z.string().describe('REQUIRED: The ID of the existing item to update.'),
+});
+
 export const projectSchema = z.object({
   id: z
     .string()
@@ -257,6 +277,11 @@ export const projectSchema = z.object({
     .int()
     .optional()
     .describe('The display order of the project item.'),
+});
+
+export const createProjectSchema = projectSchema.omit({ id: true });
+export const updateProjectSchema = projectSchema.extend({
+  id: z.string().describe('REQUIRED: The ID of the existing item to update.'),
 });
 
 export const publicationSchema = z.object({
@@ -293,6 +318,11 @@ export const publicationSchema = z.object({
     .describe('The display order of the publication item.'),
 });
 
+export const createPublicationSchema = publicationSchema.omit({ id: true });
+export const updatePublicationSchema = publicationSchema.extend({
+  id: z.string().describe('REQUIRED: The ID of the existing item to update.'),
+});
+
 export const awardSchema = z.object({
   id: z
     .string()
@@ -324,6 +354,11 @@ export const awardSchema = z.object({
     .int()
     .optional()
     .describe('The display order of the award item.'),
+});
+
+export const createAwardSchema = awardSchema.omit({ id: true });
+export const updateAwardSchema = awardSchema.extend({
+  id: z.string().describe('REQUIRED: The ID of the existing item to update.'),
 });
 
 export const volunteerExperienceSchema = z.object({
@@ -370,3 +405,12 @@ export const volunteerExperienceSchema = z.object({
     .optional()
     .describe('The display order of the volunteer experience item.'),
 });
+
+export const createVolunteerExperienceSchema = volunteerExperienceSchema.omit({
+  id: true,
+});
+export const updateVolunteerExperienceSchema = volunteerExperienceSchema.extend(
+  {
+    id: z.string().describe('REQUIRED: The ID of the existing item to update.'),
+  },
+);
