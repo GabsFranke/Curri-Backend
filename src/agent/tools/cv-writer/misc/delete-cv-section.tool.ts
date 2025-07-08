@@ -12,7 +12,6 @@ const OptionalCvSectionEnum = z.enum([
   'publications',
   'volunteer_experience',
   'languages',
-  'custom_sections',
 ]);
 
 const DeleteCvSectionToolSchema = z.object({

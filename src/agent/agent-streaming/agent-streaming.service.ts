@@ -95,6 +95,7 @@ export class AgentStreamingService {
                   type: 'tool_call',
                   tool_name: step.action.tool,
                   tool_input: step.action.toolInput,
+                  tool_call_id: step.action.toolCallId,
                   tool_call: {
                     id: step.action.toolCallId,
                     name: step.action.tool,

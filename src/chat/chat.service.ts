@@ -141,6 +141,10 @@ export class ChatService {
     let i = 0;
     while (i < messages.length) {
       const msg = messages[i];
+      this.logger.debug(`[getFormattedHistoryForAgent] ChatRole: ${msg.role}`);
+      this.logger.debug(
+        `[getFormattedHistoryForAgent] Message: ${JSON.stringify(msg)}`,
+      );
       switch (msg.role) {
         case ChatRole.USER:
           formattedMessages.push(new HumanMessage({ content: msg.content }));
