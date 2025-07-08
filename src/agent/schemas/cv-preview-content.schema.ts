@@ -3,13 +3,13 @@ import { z } from 'zod';
 export const PersonalDetailsSchema = z.object({
   full_name: z.string(),
   target_job_title: z.string().optional(),
-  email: z.string(),
-  phone: z.string(),
+  email: z.string().optional(),
+  phone: z.string().optional(),
   address: z.string().optional(),
-  linkedin_url: z.string().optional(),
-  github_url: z.string().optional(),
-  portfolio_url: z.string().optional(),
-  website_url: z.string().optional(),
+  links: z
+    .array(z.object({ key: z.string(), value: z.string() }))
+    .optional()
+    .describe('A list of social or professional links.'),
 });
 
 export const ExperienceItemSchema = z.object({

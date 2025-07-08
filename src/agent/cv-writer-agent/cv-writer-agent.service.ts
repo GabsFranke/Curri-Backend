@@ -13,7 +13,6 @@ import { UpdateSummaryTool } from '../tools/cv-writer/summary/update-summary.too
 import { UpdateSkillsSummaryTool } from '../tools/cv-writer/skills/update-skills-summary.tool';
 import { DeleteCvSectionTool } from '../tools/cv-writer/misc/delete-cv-section.tool';
 import { UpdateAboutMeTool } from '../tools/cv-writer/about-me/update-about-me.tool';
-import { DeleteAboutMeFieldTool } from '../tools/cv-writer/about-me/delete-about-me-field.tool';
 import { AddExperienceItemTool } from '../tools/cv-writer/experience/add-item.tool';
 import { UpdateExperienceItemTool } from '../tools/cv-writer/experience/update-item.tool';
 import { DeleteExperienceItemTool } from '../tools/cv-writer/experience/delete-item.tool';
@@ -49,7 +48,7 @@ import {
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
 import { Runnable } from '@langchain/core/runnables';
 
-const SYSTEM_PROMPT_TEMPLATE = `You are the TalentCV Expert Tailor, a specialized AI assistant. Your mission is to transform a user's general profile into a CV perfectly tailored for a specific job opportunity.
+const BASE_SYSTEM_PROMPT = `You are the TalentCV Expert Tailor, a specialized AI assistant. Your mission is to transform a user's general profile into a CV perfectly tailored for a specific job opportunity.
 
 **The Golden Rule: Analyze, Draft, and Refine.**
 
@@ -111,6 +110,21 @@ export class CvWriterAgentService {
       { streaming: true },
     );
 
+    const context = invokeDto.context || {};
+    const contextEntries = Object.entries(context)
+      .filter(
+        ([key, value]) =>
+          key !== 'userProfile' && value !== null && value !== undefined,
+      )
+      .map(([key, value]) => `- ${key}: ${JSON.stringify(value)}`)
+      .join('\n');
+    const dynamicSystemPrompt = `${BASE_SYSTEM_PROMPT}
+
+**Initial Context:**
+${
+  contextEntries.length > 0 ? contextEntries : '- No specific context provided.'
+}
+`;
     const tools = [
       new ListAvailableCvTemplatesTool(this.templatesService),
       new CreateCvDraftTool(this.cvService, authUserId),
@@ -121,7 +135,6 @@ export class CvWriterAgentService {
       new UpdateSkillsSummaryTool(this.cvService, authUserId),
       new DeleteCvSectionTool(this.cvService, authUserId),
       new UpdateAboutMeTool(this.cvService, authUserId),
-      new DeleteAboutMeFieldTool(this.cvService, authUserId),
       new AddExperienceItemTool(this.cvService, authUserId),
       new UpdateExperienceItemTool(this.cvService, authUserId),
       new DeleteExperienceItemTool(this.cvService, authUserId),
@@ -152,7 +165,7 @@ export class CvWriterAgentService {
     ];
 
     const prompt = ChatPromptTemplate.fromMessages([
-      ['system', SYSTEM_PROMPT_TEMPLATE],
+      ['system', dynamicSystemPrompt],
       new MessagesPlaceholder('chat_history'),
       ['human', '{input}'],
       new MessagesPlaceholder('agent_scratchpad'),

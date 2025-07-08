@@ -1,4 +1,12 @@
-import { IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  ValidateNested,
+} from 'class-validator';
+import { UserProfileResponseDto } from 'src/profile-data/dto';
+import { Type } from 'class-transformer';
 
 // This context can be expanded as more agents are added or more complex context is needed.
 export class InvokeAgentContextDto {
@@ -25,6 +33,14 @@ export class InvokeAgentContextDto {
   @IsOptional()
   @IsString()
   targetAgentId?: string; // To hint which specialized agent might be relevant, if known
-  // Allow other dynamic properties to be passed through
-  [key: string]: unknown;
+
+  @IsOptional()
+  @IsString()
+  templateId?: string;
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => UserProfileResponseDto)
+  userProfile?: UserProfileResponseDto;
 }

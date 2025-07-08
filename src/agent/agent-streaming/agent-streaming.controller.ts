@@ -98,6 +98,9 @@ export class AgentStreamingController {
       session_id: invokeDto.session_id,
       role: ChatRole.USER,
       content: invokeDto.user_message,
+      metadata: {
+        context: invokeDto.context,
+      },
     });
 
     if (!addMessageResult.success) {
@@ -165,12 +168,19 @@ export class AgentStreamingController {
           let agentType: string;
           let route: string;
 
+          const userProfile =
+            await this.profileDataService.getFullUserProfile(auth0UserId);
+
           const agentState: AgentState = {
             input: user_message,
             messages: chatHistory,
-            context,
+            context: {
+              ...context,
+              userProfile,
+            },
             agent_outcome: undefined,
             intermediate_steps: [],
+            steps: [],
           };
 
           if (target_agent_id && target_agent_id !== 'auto') {

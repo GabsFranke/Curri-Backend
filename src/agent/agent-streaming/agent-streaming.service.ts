@@ -32,9 +32,13 @@ export class AgentStreamingService {
       const agentInput = {
         input: initialState.input,
         chat_history: initialState.messages || [],
+        ...(typeof initialState.context === 'object' &&
+        initialState.context !== null
+          ? initialState.context
+          : {}),
       };
 
-      this.logger.debug(`Agent input: ${JSON.stringify(agentInput)}`);
+      this.logger.debug(`Agent Input: ${JSON.stringify(agentInput, null, 2)}`);
 
       const stream = await agentExecutor.stream(agentInput);
 

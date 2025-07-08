@@ -34,11 +34,7 @@ import {
 export class ProfileImportAgentService {
   private readonly logger = new Logger(ProfileImportAgentService.name);
 
-  constructor(
-    private readonly llmProxyService: LlmProxyService,
-    private readonly profileDataService: ProfileDataService,
-    private readonly chatService: ChatService,
-  ) {
+  constructor(private readonly llmProxyService: LlmProxyService) {
     this.logger.log('ProfileImportAgentService initialized');
   }
 
@@ -88,22 +84,11 @@ Trust your judgment. It is better to merge two similar items than to create a du
 
 After processing the entire resume, call the \`FinalizeImportTool\` to complete the process.`;
 
-    const userProfileData =
-      await this.profileDataService.getFullUserProfile(auth0UserId);
-
-    this.logger.debug(`getFullUserProfile: ${JSON.stringify(userProfileData)}`);
-
     const prompt = ChatPromptTemplate.fromMessages([
       new SystemMessage(systemPrompt),
       new MessagesPlaceholder('chat_history'),
       new HumanMessage({
         content: [
-          {
-            type: 'text',
-            text: `Here is the user's existing profile data: ${JSON.stringify(
-              userProfileData,
-            )}`,
-          },
           {
             type: 'text',
             text: 'Please analyze this resume and import the data.',

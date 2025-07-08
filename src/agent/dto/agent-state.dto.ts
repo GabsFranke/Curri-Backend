@@ -25,6 +25,10 @@ export const AgentStateAnnotation = Annotation.Root({
     reducer: (x, y) => x.concat(y),
     default: () => [],
   }),
+  steps: Annotation<TypedAgentStep[]>({
+    reducer: (x, y) => x.concat(y),
+    default: () => [],
+  }),
 });
 
 export type AgentState = typeof AgentStateAnnotation.State;
