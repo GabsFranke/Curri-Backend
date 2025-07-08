@@ -23,6 +23,7 @@ import {
 } from './dto/cv.dto';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
 import { merge } from 'lodash';
+import { DeepPartial } from 'src/common/types/deep-partial.type';
 
 @Injectable()
 export class CvService {
@@ -232,7 +233,6 @@ export class CvService {
         publications: [],
         volunteer_experience: [],
         languages: [],
-        custom_sections: [],
       };
 
       const finalContent = merge(defaultContent, initial_content);
@@ -316,6 +316,68 @@ export class CvService {
       return failure(
         new InternalServerErrorException(
           `An unexpected error occurred while updating draft for CV ID ${cvId}.`,
+        ),
+      );
+    }
+  }
+  async updateCvSection(
+    auth0_user_id: string,
+    cvId: string,
+    updates: DeepPartial<CvPreviewContentType>,
+  ): Promise<
+    Result<
+      CvMetadata & { preview_content: CvPreviewContentType },
+      HttpException
+    >
+  > {
+    this.logger.log(
+      `Updating CV section for ID: ${cvId} for user ${auth0_user_id}`,
+    );
+    try {
+      const existingCv = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id: auth0_user_id },
+      });
+
+      if (!existingCv) {
+        return failure(
+          new NotFoundException(
+            `CV with ID "${cvId}" not found for this user. Cannot update section.`,
+          ),
+        );
+      }
+
+      const currentContent =
+        (existingCv.preview_content as CvPreviewContentType) || {};
+
+      const newContent = merge({}, currentContent, updates);
+
+      const updatedCvMetadata = await this.prisma.cvMetadata.update({
+        where: {
+          id: cvId,
+        },
+        data: {
+          preview_content: newContent as Prisma.JsonObject,
+          status: 'DRAFT',
+        },
+      });
+      return success(
+        updatedCvMetadata as CvMetadata & {
+          preview_content: CvPreviewContentType;
+        },
+      );
+    } catch (error) {
+      if (error instanceof HttpException) {
+        return failure(error);
+      }
+      this.logger.error(
+        `Error updating CV section for CV ID ${cvId}: ${
+          (error as Error).message
+        }`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `An unexpected error occurred while updating section for CV ID ${cvId}.`,
         ),
       );
     }

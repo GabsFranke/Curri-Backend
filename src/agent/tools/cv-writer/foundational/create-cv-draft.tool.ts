@@ -1,9 +1,9 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { CvService } from '../../cv/cv.service';
+import { CvService } from '../../../../cv/cv.service';
 import { Logger } from '@nestjs/common';
-import { getErrorMessage } from '../../common/utils/error.utils';
-import { CvPreviewContentSchema } from '../schemas/cv-preview-content.schema';
+import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { UiActionDto } from 'src/common/dto/ui-action.dto';
 
 const CreateCvDraftToolSchema = z.object({
   template_id: z
@@ -20,9 +20,6 @@ const CreateCvDraftToolSchema = z.object({
     .describe(
       'Any job description text provided by the user that the CV should be tailored to.',
     ),
-  initial_content: CvPreviewContentSchema.optional().describe(
-    'An optional initial JSON object for the CV content. If not provided, a default empty structure will be used.',
-  ),
 });
 
 type CreateCvDraftToolType = z.infer<typeof CreateCvDraftToolSchema>;
@@ -37,11 +34,13 @@ export class CreateCvDraftTool extends DynamicStructuredTool {
     super({
       name: 'create_cv_draft',
       description:
-        'Use this tool to create a new CV draft. It creates the initial CV record and its content in the system, returning the full CV object.',
+        'Use this tool to create a new CV draft. It creates the initial CV record and returns a redirect action to the new CV editor.',
       schema: CreateCvDraftToolSchema,
       func: async (args: CreateCvDraftToolType) => {
         this.logger.log(
-          `CreateCvDraftTool called with args: ${JSON.stringify(args)} by user ${this.auth0UserId}`,
+          `CreateCvDraftTool called with args: ${JSON.stringify(args)} by user ${
+            this.auth0UserId
+          }`,
         );
         try {
           const result = await this.cvService.createCvDraft(
@@ -49,7 +48,6 @@ export class CreateCvDraftTool extends DynamicStructuredTool {
             args.template_id,
             args.cv_name,
             args.job_description,
-            args.initial_content,
           );
 
           if (!result.success) {
@@ -58,7 +56,18 @@ export class CreateCvDraftTool extends DynamicStructuredTool {
 
           const newCv = result.data;
           this.logger.log(`Successfully created new CV with ID: ${newCv.id}`);
-          return JSON.stringify(newCv);
+
+          const uiAction: UiActionDto = {
+            type: 'REDIRECT',
+            payload: {
+              path: `/dashboard/my-cvs/${newCv.id}`,
+            },
+          };
+
+          return JSON.stringify({
+            uiAction,
+            summary: `Successfully created a new CV named "${newCv.cv_name}". You will be redirected to the editor shortly.`,
+          });
         } catch (error) {
           const errorMessage = getErrorMessage(
             error,
@@ -68,7 +77,9 @@ export class CreateCvDraftTool extends DynamicStructuredTool {
             errorMessage,
             error instanceof Error ? error.stack : undefined,
           );
-          return `Error: Failed to create a new CV draft. Details: ${getErrorMessage(error)}`;
+          return `Error: Failed to create a new CV draft. Details: ${getErrorMessage(
+            error,
+          )}`;
         }
       },
     });

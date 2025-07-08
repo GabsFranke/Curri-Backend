@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const PersonalDetailsSchema = z.object({
+export const PersonalDetailsSchema = z.object({
   full_name: z.string(),
   target_job_title: z.string().optional(),
   email: z.string(),
@@ -12,7 +12,8 @@ const PersonalDetailsSchema = z.object({
   website_url: z.string().optional(),
 });
 
-const ExperienceItemSchema = z.object({
+export const ExperienceItemSchema = z.object({
+  id: z.string().optional(),
   job_title: z.string(),
   company_name: z.string(),
   location: z.string().optional(),
@@ -22,7 +23,8 @@ const ExperienceItemSchema = z.object({
   highlights: z.array(z.string()).optional(),
 });
 
-const EducationItemSchema = z.object({
+export const EducationItemSchema = z.object({
+  id: z.string().optional(),
   institution_name: z.string(),
   degree_name: z.string(),
   field_of_study: z.string().optional(),
@@ -32,7 +34,8 @@ const EducationItemSchema = z.object({
   description: z.string().optional(),
 });
 
-const ProjectItemSchema = z.object({
+export const ProjectItemSchema = z.object({
+  id: z.string().optional(),
   project_name: z.string(),
   role: z.string().optional(),
   project_url: z.string().optional(),
@@ -44,17 +47,19 @@ const ProjectItemSchema = z.object({
   highlights: z.array(z.string()).optional(),
 });
 
-const SkillCategorySchema = z.object({
+export const SkillCategorySchema = z.object({
+  id: z.string().optional(),
   category_name: z.string(),
   skill_list: z.array(z.string()),
 });
 
-const SkillsSchema = z.object({
+export const SkillsSchema = z.object({
   summary_text: z.string().optional(),
-  categorized: z.array(SkillCategorySchema),
+  categorized: z.array(SkillCategorySchema).optional(),
 });
 
-const CertificationItemSchema = z.object({
+export const CertificationItemSchema = z.object({
+  id: z.string().optional(),
   name: z.string(),
   issuing_organization: z.string(),
   credential_id: z.string().optional(),
@@ -63,14 +68,16 @@ const CertificationItemSchema = z.object({
   expiration_date: z.string().optional(),
 });
 
-const AwardItemSchema = z.object({
+export const AwardItemSchema = z.object({
+  id: z.string().optional(),
   name: z.string(),
   awarding_body: z.string(),
   date_awarded: z.string().optional(),
   description: z.string().optional(),
 });
 
-const PublicationItemSchema = z.object({
+export const PublicationItemSchema = z.object({
+  id: z.string().optional(),
   title: z.string(),
   publisher_or_conference: z.string(),
   publication_date: z.string(),
@@ -78,7 +85,8 @@ const PublicationItemSchema = z.object({
   description: z.string().optional(),
 });
 
-const VolunteerExperienceItemSchema = z.object({
+export const VolunteerExperienceItemSchema = z.object({
+  id: z.string().optional(),
   organization_name: z.string(),
   role: z.string(),
   cause: z.string().optional(),
@@ -88,23 +96,10 @@ const VolunteerExperienceItemSchema = z.object({
   highlights: z.array(z.string()).optional(),
 });
 
-const LanguageItemSchema = z.object({
+export const LanguageItemSchema = z.object({
+  id: z.string().optional(),
   language_name: z.string(),
   proficiency: z.string(), // e.g., "Native", "Fluent", "Conversational"
-});
-
-const CustomSectionObjectSchema = z.object({
-  title: z.string().optional(),
-  description: z.string().optional(),
-  date: z.string().optional(),
-});
-
-const CustomSectionSchema = z.object({
-  section_title: z.string(),
-  section_content_type: z.enum(['text', 'list_of_strings', 'list_of_objects']),
-  content_text: z.string().optional(),
-  content_list: z.array(z.string()).optional(),
-  content_objects: z.array(CustomSectionObjectSchema).optional(),
 });
 
 export const CvPreviewContentSchema = z.object({
@@ -119,7 +114,6 @@ export const CvPreviewContentSchema = z.object({
   publications: z.array(PublicationItemSchema).optional(),
   volunteer_experience: z.array(VolunteerExperienceItemSchema).optional(),
   languages: z.array(LanguageItemSchema).optional(),
-  custom_sections: z.array(CustomSectionSchema).optional(),
 });
 
 export type CvPreviewContentType = z.infer<typeof CvPreviewContentSchema>;

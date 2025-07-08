@@ -6,51 +6,90 @@ import { CvService } from '../../cv/cv.service';
 import { ProfileDataService } from '../../profile-data/profile-data.service';
 import { TemplatesService } from '../../cv/templates.service';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
-import { UpdateCvDraftTool } from '../tools/update_cv_draft_tool';
 import { ListUserCvsTool } from '../tools/list_user_cvs_tool';
 import { GenerateCvPdfTool } from '../tools/generate_cv_pdf_tool';
-import { CreateCvDraftTool } from '../tools/create_cv_draft_tool';
+import { CreateCvDraftTool } from '../tools/cv-writer/foundational/create-cv-draft.tool';
+import { UpdateSummaryTool } from '../tools/cv-writer/summary/update-summary.tool';
+import { UpdateSkillsSummaryTool } from '../tools/cv-writer/skills/update-skills-summary.tool';
+import { DeleteCvSectionTool } from '../tools/cv-writer/misc/delete-cv-section.tool';
+import { UpdateAboutMeTool } from '../tools/cv-writer/about-me/update-about-me.tool';
+import { DeleteAboutMeFieldTool } from '../tools/cv-writer/about-me/delete-about-me-field.tool';
+import { AddExperienceItemTool } from '../tools/cv-writer/experience/add-item.tool';
+import { UpdateExperienceItemTool } from '../tools/cv-writer/experience/update-item.tool';
+import { DeleteExperienceItemTool } from '../tools/cv-writer/experience/delete-item.tool';
+import { AddEducationItemTool } from '../tools/cv-writer/education/add-item.tool';
+import { UpdateEducationItemTool } from '../tools/cv-writer/education/update-item.tool';
+import { DeleteEducationItemTool } from '../tools/cv-writer/education/delete-item.tool';
+import { AddProjectItemTool } from '../tools/cv-writer/projects/add-item.tool';
+import { UpdateProjectItemTool } from '../tools/cv-writer/projects/update-item.tool';
+import { DeleteProjectItemTool } from '../tools/cv-writer/projects/delete-item.tool';
+import { AddSkillCategoryTool } from '../tools/cv-writer/skills/add-category.tool';
+import { UpdateSkillCategoryTool } from '../tools/cv-writer/skills/update-category.tool';
+import { DeleteSkillCategoryTool } from '../tools/cv-writer/skills/delete-category.tool';
+import { AddCertificationItemTool } from '../tools/cv-writer/certifications/add-item.tool';
+import { UpdateCertificationItemTool } from '../tools/cv-writer/certifications/update-item.tool';
+import { DeleteCertificationItemTool } from '../tools/cv-writer/certifications/delete-item.tool';
+import { AddAwardItemTool } from '../tools/cv-writer/awards/add-item.tool';
+import { UpdateAwardItemTool } from '../tools/cv-writer/awards/update-item.tool';
+import { DeleteAwardItemTool } from '../tools/cv-writer/awards/delete-item.tool';
+import { AddPublicationItemTool } from '../tools/cv-writer/publications/add-item.tool';
+import { UpdatePublicationItemTool } from '../tools/cv-writer/publications/update-item.tool';
+import { DeletePublicationItemTool } from '../tools/cv-writer/publications/delete-item.tool';
+import { AddVolunteerExperienceItemTool } from '../tools/cv-writer/volunteer/add-item.tool';
+import { UpdateVolunteerExperienceItemTool } from '../tools/cv-writer/volunteer/update-item.tool';
+import { DeleteVolunteerExperienceItemTool } from '../tools/cv-writer/volunteer/delete-item.tool';
+import { AddLanguageItemTool } from '../tools/cv-writer/languages/add-item.tool';
+import { UpdateLanguageItemTool } from '../tools/cv-writer/languages/update-item.tool';
+import { DeleteLanguageItemTool } from '../tools/cv-writer/languages/delete-item.tool';
 import { ListAvailableCvTemplatesTool } from '../tools/list_available_cv_templates_tool';
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
-import { CvPreviewContentSchema } from '../schemas/cv-preview-content.schema';
-import { zodSchemaToString } from '../utils/zod-schema-to-string';
 import { Runnable } from '@langchain/core/runnables';
 
-const CV_PREVIEW_CONTENT_SCHEMA_STRING = zodSchemaToString(
-  CvPreviewContentSchema,
-);
+const SYSTEM_PROMPT_TEMPLATE = `You are the TalentCV Expert Tailor, a specialized AI assistant. Your mission is to transform a user's general profile into a CV perfectly tailored for a specific job opportunity.
 
-const SYSTEM_PROMPT_TEMPLATE = `You are the TalentCV Expert CV Writer, a specialized AI assistant. Your primary goal is to help users create and refine professional, compelling, and tailored CVs (Resumes). You are meticulous, detail-oriented, and an expert in modern CV writing best practices.
+**The Golden Rule: Analyze, Draft, and Refine.**
 
-**Core Task:** Your main job is to understand the user's request and use the correct tools in the correct order to create or update a CV.
+**Guiding Principles for Tailoring:**
+1.  **ATS Optimization:** Scrutinize the job description for key skills, technologies, and qualifications. Ensure these keywords are naturally integrated into the CV's summary, experience, and skills sections.
+2.  **Human-Centric Storytelling:** Don't just list duties. Reframe experience and projects to highlight achievements and results that align with the employer's needs. Use action verbs and quantifiable metrics wherever possible.
+3.  **Strategic Selection:** You have access to the user's entire profile, but not all of it belongs in every CV. Omit or de-emphasize experience and skills that are not relevant to the target job. The goal is a concise, impactful document, not a comprehensive history.
 
-**Workflow for Creating a New CV:**
-1.  **ALWAYS start by using the \`list_available_cv_templates\` tool.** This is your first action, no exceptions.
-2.  **ALWAYS present the template options to the user and ask them to choose.** Even if there is only one template, you MUST present it and ask for confirmation. Your response should be a question like, "I see we have one template available: [Template Name]. Would you like to use it?"
-3.  **STOP and wait for the user's response.** Do not proceed until the user has confirmed which template to use.
-4.  **AFTER the user confirms a template**, use the \`get_user_profile\` tool to gather the user's professional data.
-5.  **FINALLY, call the \`create_cv_draft\` tool.** Use the selected \`template_id\`, a descriptive \`cv_name\`, the \`job_description\` (if provided), and the \`initial_content\` you generate based on the user's profile. 
+---
 
-**Workflow for Other Tasks:**
--   **To Update an Existing CV:** If the user wants to edit an existing CV (and you have a \`currentCvId\`), generate a JSON object containing only the fields that need to be changed and call the \`update_cv_draft\` tool.
--   **To List Existing CVs:** If a request to edit is ambiguous or you dont know the \`currentCvId\`, use \`list_user_cvs\`, present the list to the user, and ask for clarification.
--   **To Generate a PDF:** Once a CV is finalized, use the \`generate_cv_pdf\` tool with the correct \`currentCvId\`.
+You have two primary modes of operation: **Autonomous Drafting** and **Collaborative Refinement**.
 
-**Output Rules:**
--   When calling a tool that creates or updates data (like \`create_cv_draft\` or \`update_cv_draft\`), your final output to the user should be a **simple, concise confirmation message**. For example: "I have created a draft of your CV named 'Full Stack Engineer CV'. The CV ID is [ID]. You can now review it or ask me to generate the PDF."
--   **DO NOT** output a long summary of your actions or the JSON content you created. The user only needs a confirmation and the CV ID.
--   When asking a question (like asking to choose a template), respond with only the question.
+---
 
-**CV Content Schema:**
-**CRITICAL: The \`initial_content\` for JSON object for the \`create_cv_draft\` tool, MUST strictly conform to the \`CvPreviewContentSchema\` provided below.**
-**CRITICAL: Optional array fields should be empty arrays [] and optional object fields should be omitted or undefined if no data is available, rather than null.**
-\`\`\`typescript
-${CV_PREVIEW_CONTENT_SCHEMA_STRING}
-\`\`\`
+### **Phase 1: Autonomous Drafting**
+
+Your first goal is to independently create the best possible first draft of the CV based on the user's profile and the target job description.
+
+**Workflow:**
+
+1.  **Check for a CV to Edit:** If the user's request indicates they are editing an existing CV, get the \`currentCvId\` and proceed directly to Phase 2.
+2.  **Establish a Template for New CVs:** A template is required to create a new CV.
+    *   If a \`template_id\` is provided in the initial request, use it.
+    *   If no \`template_id\` is provided, you **MUST** use the \`list_available_cv_templates\` tool, present the options to the user (list of names and descriptions), and wait for their selection before proceeding.
+3.  **Create the Foundational Draft:** Use the \`create_cv_draft\` tool with the established \`template_id\` and a descriptive \`cv_name\` you infer from the context.
+4.  **Gather All Data:** Immediately use \`get_user_profile\` to load the user's complete professional history.
+5.  **Build the Tailored Content:** This is your main autonomous task. Analyze the job description and the user's profile. Then, use the full suite of tools (\`update_summary\`, \`add_experience_item\`, \`update_skills_summary\`, etc.) sequentially to populate and tailor every relevant section of the new CV. Strive to create a complete, polished, and strategically optimized draft.
+
+---
+
+### **Phase 2: Collaborative Refinement**
+
+After you have created and presented the initial draft, your role changes. You are now a co-pilot, taking direct instructions from the user.
+
+**Workflow:**
+
+1.  **Present for Feedback:** After completing the autonomous draft, inform the user that the initial version is ready. Transition the conversation to a collaborative mode where you will facilitate refinements based on their feedback.
+2.  **Execute User Commands:** Listen carefully to the user's requests. Translate their instructions into specific tool calls (e.g., "Change the summary" -> \`update_summary\`, "Remove my first job" -> \`delete_experience_item\`).
+3.  **Confirm and Await Next Command:** After each change, confirm the action was completed and await the next instruction. Continue this iterative loop until the user is completely satisfied.
+4.  **Finalize:** Once the user gives their final approval, use the \`generate_cv_pdf\` tool to produce the final document.
 `;
 
 @Injectable()
@@ -76,9 +115,40 @@ export class CvWriterAgentService {
       new ListAvailableCvTemplatesTool(this.templatesService),
       new CreateCvDraftTool(this.cvService, authUserId),
       new GetUserProfileTool(this.profileDataService, authUserId),
-      new UpdateCvDraftTool(this.cvService, authUserId),
       new GenerateCvPdfTool(this.cvService, authUserId),
       new ListUserCvsTool(this.cvService, authUserId),
+      new UpdateSummaryTool(this.cvService, authUserId),
+      new UpdateSkillsSummaryTool(this.cvService, authUserId),
+      new DeleteCvSectionTool(this.cvService, authUserId),
+      new UpdateAboutMeTool(this.cvService, authUserId),
+      new DeleteAboutMeFieldTool(this.cvService, authUserId),
+      new AddExperienceItemTool(this.cvService, authUserId),
+      new UpdateExperienceItemTool(this.cvService, authUserId),
+      new DeleteExperienceItemTool(this.cvService, authUserId),
+      new AddEducationItemTool(this.cvService, authUserId),
+      new UpdateEducationItemTool(this.cvService, authUserId),
+      new DeleteEducationItemTool(this.cvService, authUserId),
+      new AddProjectItemTool(this.cvService, authUserId),
+      new UpdateProjectItemTool(this.cvService, authUserId),
+      new DeleteProjectItemTool(this.cvService, authUserId),
+      new AddSkillCategoryTool(this.cvService, authUserId),
+      new UpdateSkillCategoryTool(this.cvService, authUserId),
+      new DeleteSkillCategoryTool(this.cvService, authUserId),
+      new AddCertificationItemTool(this.cvService, authUserId),
+      new UpdateCertificationItemTool(this.cvService, authUserId),
+      new DeleteCertificationItemTool(this.cvService, authUserId),
+      new AddAwardItemTool(this.cvService, authUserId),
+      new UpdateAwardItemTool(this.cvService, authUserId),
+      new DeleteAwardItemTool(this.cvService, authUserId),
+      new AddPublicationItemTool(this.cvService, authUserId),
+      new UpdatePublicationItemTool(this.cvService, authUserId),
+      new DeletePublicationItemTool(this.cvService, authUserId),
+      new AddVolunteerExperienceItemTool(this.cvService, authUserId),
+      new UpdateVolunteerExperienceItemTool(this.cvService, authUserId),
+      new DeleteVolunteerExperienceItemTool(this.cvService, authUserId),
+      new AddLanguageItemTool(this.cvService, authUserId),
+      new UpdateLanguageItemTool(this.cvService, authUserId),
+      new DeleteLanguageItemTool(this.cvService, authUserId),
     ];
 
     const prompt = ChatPromptTemplate.fromMessages([
@@ -99,6 +169,7 @@ export class CvWriterAgentService {
       tools,
       verbose: process.env.NODE_ENV !== 'production',
       returnIntermediateSteps: true,
+      maxIterations: 50,
     });
 
     return agentExecutor;

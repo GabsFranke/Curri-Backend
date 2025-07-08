@@ -1,0 +1,93 @@
+import { DynamicStructuredTool } from '@langchain/core/tools';
+import { z } from 'zod';
+import { CvService } from '../../../../cv/cv.service';
+import { Logger } from '@nestjs/common';
+import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { UiActionDto } from 'src/common/dto/ui-action.dto';
+import { CvPreviewContentSchema } from 'src/agent/schemas/cv-preview-content.schema';
+
+const DeleteProjectItemToolSchema = z.object({
+  cvId: z.string().describe('The ID of the CV to update.'),
+  item_id: z.string().describe('The ID of the project item to delete.'),
+});
+
+type DeleteProjectItemToolType = z.infer<typeof DeleteProjectItemToolSchema>;
+
+export class DeleteProjectItemTool extends DynamicStructuredTool {
+  private readonly logger = new Logger(DeleteProjectItemTool.name);
+
+  constructor(
+    private cvService: CvService,
+    private auth0UserId: string,
+  ) {
+    super({
+      name: 'delete_project_item',
+      description: 'Use this tool to delete a project item from a CV.',
+      schema: DeleteProjectItemToolSchema,
+      func: async (args: DeleteProjectItemToolType) => {
+        this.logger.log(
+          `DeleteProjectItemTool called with args: ${JSON.stringify(
+            args,
+          )} by user ${this.auth0UserId}`,
+        );
+        try {
+          const cvResult = await this.cvService.getCvPreviewContent(
+            this.auth0UserId,
+            args.cvId,
+          );
+
+          if (!cvResult.success) {
+            throw cvResult.error;
+          }
+          const cvContent = cvResult.data as z.infer<
+            typeof CvPreviewContentSchema
+          >;
+
+          const updatedProjects = (cvContent.projects || []).filter(
+            (item) => item.id !== args.item_id,
+          );
+
+          const result = await this.cvService.updateCvSection(
+            this.auth0UserId,
+            args.cvId,
+            { projects: updatedProjects },
+          );
+
+          if (!result.success) {
+            throw result.error;
+          }
+
+          const updatedCv = result.data;
+          this.logger.log(
+            `Successfully deleted project item from CV with ID: ${updatedCv.id}`,
+          );
+
+          const uiAction: UiActionDto = {
+            type: 'UPDATE_CV_SECTION',
+            payload: {
+              section: 'projects',
+              content: updatedCv.preview_content.projects,
+            },
+          };
+
+          return JSON.stringify({
+            uiAction,
+            summary: `Successfully deleted the project item.`,
+          });
+        } catch (error) {
+          const errorMessage = getErrorMessage(
+            error,
+            `Error in DeleteProjectItemTool for user ${this.auth0UserId}`,
+          );
+          this.logger.error(
+            errorMessage,
+            error instanceof Error ? error.stack : undefined,
+          );
+          return `Error: Failed to delete project item. Details: ${getErrorMessage(
+            error,
+          )}`;
+        }
+      },
+    });
+  }
+}
