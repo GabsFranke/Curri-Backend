@@ -12,7 +12,7 @@ import { Type } from 'class-transformer';
 export class InvokeAgentContextDto {
   @IsOptional()
   @IsUUID()
-  currentCvId?: string;
+  cvId?: string;
 
   @IsOptional()
   @IsString()

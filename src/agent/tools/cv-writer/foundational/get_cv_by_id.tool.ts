@@ -21,8 +21,8 @@ export class GetCvByIdTool extends DynamicStructuredTool {
       func: async ({ cv_id }: { cv_id: string }) => {
         try {
           const result = await this.cvService.getCvWithTemplate(
-            cv_id,
             this.auth0UserId,
+            cv_id,
           );
 
           if (!result.success) {

@@ -203,7 +203,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"sessionId\": \"{{session_id}}\",\n  \"userMessage\": \"Please help me create a CV. My name is 'Jane Postman'. My target job title is 'Lead Test Engineer'. Add a summary section saying 'Dedicated and meticulous Lead Test Engineer with 5 years of experience in ensuring software quality.' Also, add a work experience entry for 'TestCorp Inc.' as 'QA Lead' from 'Jan 2020' to 'Dec 2023' with the description 'Led a team of 5 testers.'\",\n  \"selectedModelGroup\": \"fast\",\n  \"context\": {\n    \"currentCvId\": \"{{created_cv_id}}\",\n    \"currentCvName\": \"My Postman Test CV\",\n    \"jobDescription\": \"Seeking a Lead Test Engineer with extensive experience.\",\n    \"targetAgentId\": \"CvWriterAgentService\"\n  }\n}",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\",\n  \"userMessage\": \"Please help me create a CV. My name is 'Jane Postman'. My target job title is 'Lead Test Engineer'. Add a summary section saying 'Dedicated and meticulous Lead Test Engineer with 5 years of experience in ensuring software quality.' Also, add a work experience entry for 'TestCorp Inc.' as 'QA Lead' from 'Jan 2020' to 'Dec 2023' with the description 'Led a team of 5 testers.'\",\n  \"selectedModelGroup\": \"fast\",\n  \"context\": {\n    \"cvId\": \"{{created_cv_id}}\",\n    \"currentCvName\": \"My Postman Test CV\",\n    \"jobDescription\": \"Seeking a Lead Test Engineer with extensive experience.\",\n    \"targetAgentId\": \"CvWriterAgentService\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"

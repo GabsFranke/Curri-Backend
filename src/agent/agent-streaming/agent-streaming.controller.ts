@@ -27,7 +27,6 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole } from '@prisma/client';
 import { BaseMessage } from '@langchain/core/messages';
-import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { AgentState } from '../dto/agent-state.dto';
 
 interface StreamPayload {
@@ -48,7 +47,6 @@ export class AgentStreamingController {
     private readonly profileImportAgentService: ProfileImportAgentService,
     private readonly agentRouterService: AgentRouterService,
     private readonly chatService: ChatService,
-    private readonly profileDataService: ProfileDataService,
   ) {}
 
   @Post('initiate')
@@ -168,15 +166,11 @@ export class AgentStreamingController {
           let agentType: string;
           let route: string;
 
-          const userProfile =
-            await this.profileDataService.getFullUserProfile(auth0UserId);
-
           const agentState: AgentState = {
             input: user_message,
             messages: chatHistory,
             context: {
               ...context,
-              userProfile,
             },
             agent_outcome: undefined,
             intermediate_steps: [],

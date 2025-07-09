@@ -22,7 +22,7 @@ import {
   CvWithTemplateDto,
 } from './dto/cv.dto';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
-import { merge } from 'lodash';
+import { merge, mergeWith } from 'lodash';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
 
 @Injectable()
@@ -291,7 +291,16 @@ export class CvService {
 
       const currentContent =
         (existingCv.preview_content as CvPreviewContentType) || {};
-      const newContent = merge(currentContent, updates);
+      const newContent = mergeWith(
+        {},
+        currentContent,
+        updates,
+        (objValue, srcValue) => {
+          if (Array.isArray(objValue)) {
+            return srcValue as unknown;
+          }
+        },
+      );
 
       const updatedCvMetadata = await this.prisma.cvMetadata.update({
         where: {
@@ -349,7 +358,16 @@ export class CvService {
       const currentContent =
         (existingCv.preview_content as CvPreviewContentType) || {};
 
-      const newContent = merge({}, currentContent, updates);
+      const newContent = mergeWith(
+        {},
+        currentContent,
+        updates,
+        (objValue, srcValue) => {
+          if (Array.isArray(objValue)) {
+            return srcValue as unknown;
+          }
+        },
+      );
 
       const updatedCvMetadata = await this.prisma.cvMetadata.update({
         where: {
