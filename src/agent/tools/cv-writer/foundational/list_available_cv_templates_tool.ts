@@ -1,8 +1,8 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { TemplatesService } from '../../cv/templates.service';
+import { TemplatesService } from '../../../../cv/templates.service';
 import { Logger } from '@nestjs/common';
-import { getErrorMessage } from '../../common/utils/error.utils';
+import { getErrorMessage } from '../../../../common/utils/error.utils';
 
 export class ListAvailableCvTemplatesTool extends DynamicStructuredTool {
   private readonly logger = new Logger(ListAvailableCvTemplatesTool.name);

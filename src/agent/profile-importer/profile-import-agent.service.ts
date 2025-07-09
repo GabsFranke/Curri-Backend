@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { InvokeProfileImporterAgentDto } from './dto/invoke-profile-importer-agent.dto';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import {
@@ -8,7 +7,6 @@ import {
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
-import { ChatService } from 'src/chat/chat.service';
 import { Runnable } from '@langchain/core/runnables';
 import {
   AddNewExperienceDataTool,
@@ -38,11 +36,11 @@ export class ProfileImportAgentService {
     this.logger.log('ProfileImportAgentService initialized');
   }
 
-  async createGraph(
+  createGraph(
     auth0UserId: string,
     invokeDto: InvokeProfileImporterAgentDto,
     file: Express.Multer.File,
-  ): Promise<Runnable> {
+  ): Runnable {
     const { selected_model_group } = invokeDto;
     const llm = this.llmProxyService.getChatModel(
       selected_model_group,

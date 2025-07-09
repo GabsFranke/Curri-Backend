@@ -1,8 +1,8 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { CvService } from '../../cv/cv.service'; // Adjust path as needed
+import { CvService } from '../../../../cv/cv.service'; // Adjust path as needed
 import { Logger } from '@nestjs/common';
-import { getErrorMessage } from '../../common/utils/error.utils';
+import { getErrorMessage } from '../../../../common/utils/error.utils';
 
 export class ListUserCvsTool extends DynamicStructuredTool {
   private readonly logger = new Logger(ListUserCvsTool.name);

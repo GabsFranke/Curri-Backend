@@ -206,7 +206,7 @@ export class AgentStreamingController {
                   HttpStatus.BAD_REQUEST,
                 );
               }
-              agentGraph = await this.profileImportAgentService.createGraph(
+              agentGraph = this.profileImportAgentService.createGraph(
                 auth0UserId,
                 dto,
                 file,
