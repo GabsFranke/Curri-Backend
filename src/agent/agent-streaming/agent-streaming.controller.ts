@@ -161,6 +161,7 @@ export class AgentStreamingController {
         agent_outcome: undefined,
         intermediate_steps: [],
         steps: [],
+        parts: [],
       };
 
       if (target_agent_id && target_agent_id !== 'auto') {
