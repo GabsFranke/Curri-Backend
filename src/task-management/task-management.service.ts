@@ -1,0 +1,186 @@
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ReplaySubject } from 'rxjs';
+import { AgentTask, TaskStatus } from './task.interface';
+import { PrismaService } from 'src/database/prisma.service';
+import { Prisma } from '@prisma/client';
+
+@Injectable()
+export class TaskManagementService implements OnModuleInit {
+  private readonly logger = new Logger(TaskManagementService.name);
+  private readonly activeTasks = new Map<string, AgentTask>();
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async onModuleInit() {
+    // Cleanup interval
+    setInterval(() => void this.cleanupTasks(), 1000 * 60 * 5); // Every 5 minutes
+    await this.recoverStaleTasks();
+  }
+
+  async createTask(
+    auth0UserId: string,
+    payload?: Prisma.JsonValue,
+  ): Promise<AgentTask> {
+    const dbTask = await this.prisma.agentTask.create({
+      data: {
+        auth0_user_id: auth0UserId,
+        status: 'pending',
+        payload: payload || Prisma.JsonNull,
+      },
+    });
+
+    const abortController = new AbortController();
+    const stream = new ReplaySubject<string>(100); // Buffer last 100 events
+
+    const task: AgentTask = {
+      taskId: dbTask.id,
+      status: 'pending',
+      abortController,
+      stream,
+      createdAt: dbTask.createdAt,
+      updatedAt: dbTask.updatedAt,
+    };
+
+    this.activeTasks.set(task.taskId, task);
+    this.logger.log(`Task created and persisted: ${task.taskId}`);
+    return task;
+  }
+
+  getTask(taskId: string): AgentTask {
+    const task = this.activeTasks.get(taskId);
+    if (!task) {
+      throw new NotFoundException(
+        `Task with ID ${taskId} not found or is not active.`,
+      );
+    }
+    return task;
+  }
+
+  async updateTaskStatus(taskId: string, status: TaskStatus) {
+    const task = this.activeTasks.get(taskId);
+    if (!task) {
+      this.logger.warn(
+        `Task ${taskId} not found in active tasks for status update. It might have been completed or cancelled.`,
+      );
+      // Still attempt to update the DB record as it might be the final status update
+      const dbTask = await this.prisma.agentTask.findUnique({
+        where: { id: taskId },
+      });
+      if (dbTask) {
+        await this.prisma.agentTask.update({
+          where: { id: taskId },
+          data: { status: status, updatedAt: new Date() },
+        });
+        this.logger.log(
+          `Task ${taskId} status updated to: ${status} in DB directly.`,
+        );
+      }
+      return;
+    }
+    task.status = status;
+    task.updatedAt = new Date();
+
+    await this.prisma.agentTask.update({
+      where: { id: taskId },
+      data: { status: status, updatedAt: task.updatedAt },
+    });
+
+    this.logger.log(`Task ${taskId} status updated to: ${status}`);
+  }
+
+  async getTaskStatusFromDb(taskId: string): Promise<TaskStatus | null> {
+    const task = await this.prisma.agentTask.findUnique({
+      where: { id: taskId },
+      select: { status: true },
+    });
+    return (task?.status as TaskStatus) || null;
+  }
+
+  async cancelTask(taskId: string) {
+    const task = this.getTask(taskId);
+    this.logger.log(`Task cancellation requested: ${taskId}`);
+    if (task.status === 'running' || task.status === 'pending') {
+      await this.updateTaskStatus(taskId, 'cancelled');
+      task.abortController.abort();
+      task.stream.next(
+        JSON.stringify({
+          event: 'ui_action',
+          data: {
+            type: 'SHOW_SNACKBAR',
+            payload: { message: 'Agent task cancelled.' },
+          },
+        }),
+      );
+      this.logger.log(`Task cancellation processed: ${taskId}`);
+    } else {
+      this.logger.warn(
+        `Attempted to cancel task ${taskId} which is not in a cancellable state (${task.status})`,
+      );
+    }
+  }
+
+  deleteTask(taskId: string) {
+    const task = this.activeTasks.get(taskId);
+    if (task) {
+      task.stream.complete();
+      this.activeTasks.delete(taskId);
+      this.logger.log(`Task ${taskId} removed from active tasks.`);
+    } else {
+      this.logger.warn(
+        `Attempted to delete task ${taskId} which is not in active tasks.`,
+      );
+    }
+  }
+
+  private async cleanupTasks() {
+    const now = new Date();
+    const timeout = 1000 * 60 * 30; // 30 minutes
+    this.logger.log('Running cleanup for stale active tasks...');
+    for (const [taskId, task] of this.activeTasks.entries()) {
+      const age = now.getTime() - task.createdAt.getTime();
+      if (age > timeout) {
+        this.logger.warn(`Stale active task ${taskId} is being aborted.`);
+        if (task.status === 'running' || task.status === 'pending') {
+          task.abortController.abort();
+          await this.updateTaskStatus(taskId, 'failed');
+        }
+        this.deleteTask(taskId);
+        this.logger.log(`Cleaned up stale active task: ${taskId}`);
+      }
+    }
+  }
+
+  private async recoverStaleTasks() {
+    this.logger.log('Recovering stale tasks from previous session...');
+    const staleTasks = await this.prisma.agentTask.findMany({
+      where: {
+        status: {
+          in: ['pending', 'running'],
+        },
+      },
+    });
+
+    if (staleTasks.length > 0) {
+      this.logger.log(
+        `Found ${staleTasks.length} stale tasks. Marking as failed.`,
+      );
+      await this.prisma.agentTask.updateMany({
+        where: {
+          id: {
+            in: staleTasks.map((t: { id: string }) => t.id),
+          },
+        },
+        data: {
+          status: 'failed',
+        },
+      });
+    } else {
+      this.logger.log('No stale tasks found.');
+    }
+  }
+}

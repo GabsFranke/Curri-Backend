@@ -16,27 +16,23 @@ import {
   FileTypeValidator,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { SseAuthGuard } from 'src/auth/guards/sse-auth.guard';
 import { AgentStreamingService } from './agent-streaming.service';
 import { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
 import { Observable, map } from 'rxjs';
+import { Request } from 'express';
 import { InvokeAgentDto } from '../dto/invoke-agent.dto';
 import { CvWriterAgentService } from '../cv-writer-agent/cv-writer-agent.service';
 import { AgentRouterService } from '../agent-router/agent-router.service';
 import { ProfileImportAgentService } from '../profile-importer/profile-import-agent.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
-import { ChatRole } from '@prisma/client';
+import { ChatRole, Prisma } from '@prisma/client';
 import { BaseMessage } from '@langchain/core/messages';
 import { AgentState } from '../dto/agent-state.dto';
+import { TaskManagementService } from 'src/task-management/task-management.service';
 
-interface StreamPayload {
-  dto: InvokeAgentDto;
-  file?: Express.Multer.File;
-}
-
-const streamPayloads = new Map<string, StreamPayload>();
-
-@Controller('agent/stream')
+@Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
 export class AgentStreamingController {
   private readonly logger = new Logger(AgentStreamingController.name);
@@ -47,11 +43,12 @@ export class AgentStreamingController {
     private readonly profileImportAgentService: ProfileImportAgentService,
     private readonly agentRouterService: AgentRouterService,
     private readonly chatService: ChatService,
+    private readonly taskManagementService: TaskManagementService,
   ) {}
 
-  @Post('initiate')
+  @Post()
   @UseInterceptors(FileInterceptor('file'))
-  async initiateStream(
+  async createTask(
     @Req() req: AuthenticatedRequest,
     @Body() invokeDto: InvokeAgentDto,
     @UploadedFile(
@@ -64,7 +61,7 @@ export class AgentStreamingController {
       }),
     )
     file?: Express.Multer.File,
-  ): Promise<{ streamId: string }> {
+  ): Promise<{ taskId: string }> {
     const auth0UserId = req.user?.auth0_user_id;
     if (!auth0UserId) {
       throw new HttpException(
@@ -73,192 +70,176 @@ export class AgentStreamingController {
       );
     }
 
-    // Manually parse context if it's a string (from multipart/form-data)
     if (invokeDto.context && typeof invokeDto.context === 'string') {
       try {
-        const parsedContext = JSON.parse(invokeDto.context) as Record<
+        invokeDto.context = JSON.parse(invokeDto.context) as Record<
           string,
           unknown
         >;
-        invokeDto.context = parsedContext;
-      } catch (error) {
-        this.logger.error('Failed to parse context JSON string', error);
+      } catch (e) {
         throw new HttpException(
-          'Invalid context format',
+          `Invalid context format, ${e}`,
           HttpStatus.BAD_REQUEST,
         );
       }
     }
 
-    // Persist user message to the database
-    const addMessageResult = await this.chatService.addMessage({
+    await this.chatService.addMessage({
       auth0_user_id: auth0UserId,
       session_id: invokeDto.session_id,
       role: ChatRole.USER,
       content: invokeDto.user_message,
-      metadata: {
-        context: invokeDto.context,
-      },
+      metadata: { context: invokeDto.context },
     });
 
-    if (!addMessageResult.success) {
-      this.logger.error(
-        `Failed to persist user message for session ${invokeDto.session_id}`,
-        addMessageResult.error,
-      );
-      throw addMessageResult.error;
-    }
+    const task = await this.taskManagementService.createTask(
+      auth0UserId,
+      invokeDto as unknown as Prisma.JsonObject,
+    );
+    this.logger.log(`Starting agent execution for task: ${task.taskId}`);
 
-    const safeAuth0UserId = auth0UserId.replace(/\|/g, '-');
-    const streamId = `${safeAuth0UserId}-${Date.now()}`;
-    streamPayloads.set(streamId, { dto: invokeDto, file });
+    void this.executeAgent(auth0UserId, invokeDto, task.taskId, file);
 
-    setTimeout(() => {
-      streamPayloads.delete(streamId);
-    }, 30000); // Reduced timeout
-
-    this.logger.log(`Stream initiated with ID: ${streamId}`);
-    return { streamId };
+    return { taskId: task.taskId };
   }
 
-  @Sse('connect/:streamId/:token')
+  @Sse(':taskId/stream/:token')
+  @UseGuards(SseAuthGuard)
   stream(
-    @Req() req: AuthenticatedRequest,
-    @Param('streamId') streamId: string,
+    @Req() req: AuthenticatedRequest & Request,
+    @Param('taskId') taskId: string,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     @Param('token') _token: string,
   ): Observable<MessageEvent> {
-    return new Observable((subscriber) => {
-      const processRequest = async () => {
-        try {
-          const auth0UserId = req.user?.auth0_user_id;
-          if (!auth0UserId) {
+    const task = this.taskManagementService.getTask(taskId);
+
+    req.on('close', () => {
+      this.logger.log(`Client disconnected from task stream: ${taskId}`);
+    });
+
+    return task.stream.pipe(
+      map((data) => new MessageEvent('message', { data })),
+    );
+  }
+
+  @Post(':taskId/cancel')
+  cancelTask(@Param('taskId') taskId: string): { status: string } {
+    void this.taskManagementService.cancelTask(taskId);
+    return { status: 'Cancellation requested' };
+  }
+
+  private async executeAgent(
+    auth0UserId: string,
+    dto: InvokeAgentDto,
+    taskId: string,
+    file?: Express.Multer.File,
+  ) {
+    const { stream: subscriber, abortController } =
+      this.taskManagementService.getTask(taskId);
+    const { signal } = abortController;
+
+    try {
+      await this.taskManagementService.updateTaskStatus(taskId, 'running');
+
+      const { session_id, user_message, context, target_agent_id } = dto;
+
+      const historyResult = await this.chatService.getFormattedHistoryForAgent(
+        auth0UserId,
+        session_id,
+      );
+      if (!historyResult.success) throw historyResult.error;
+      const chatHistory: BaseMessage[] = historyResult.data;
+
+      let agentGraph;
+      let agentType: string;
+      let route: string;
+
+      const agentState: AgentState = {
+        input: user_message,
+        messages: chatHistory,
+        context: { ...context },
+        agent_outcome: undefined,
+        intermediate_steps: [],
+        steps: [],
+      };
+
+      if (target_agent_id && target_agent_id !== 'auto') {
+        route = target_agent_id;
+      } else {
+        route = await this.agentRouterService.getRoute(agentState);
+      }
+
+      switch (route) {
+        case 'cv-writer':
+          agentGraph = this.cvWriterAgentService.createGraph(auth0UserId, dto);
+          agentType = 'CvWriterAgent';
+          break;
+        case 'profile-importer':
+          if (!file)
             throw new HttpException(
-              'User not authenticated',
-              HttpStatus.UNAUTHORIZED,
+              'File is required for profile importer',
+              HttpStatus.BAD_REQUEST,
             );
-          }
-
-          const payload = streamPayloads.get(streamId);
-          if (!payload) {
-            throw new HttpException(
-              'Stream ID not found or expired',
-              HttpStatus.NOT_FOUND,
-            );
-          }
-          streamPayloads.delete(streamId);
-
-          // Send connected event to client
-          subscriber.next(JSON.stringify({ event: 'connected' }));
-
-          const { dto, file } = payload;
-          const { session_id, user_message, context, target_agent_id } = dto;
-
-          const historyResult =
-            await this.chatService.getFormattedHistoryForAgent(
-              auth0UserId,
-              session_id,
-            );
-          if (!historyResult.success) throw historyResult.error;
-          const chatHistory: BaseMessage[] = historyResult.data;
-
-          let agentGraph;
-          let agentType: string;
-          let route: string;
-
-          const agentState: AgentState = {
-            input: user_message,
-            messages: chatHistory,
-            context: {
-              ...context,
-            },
-            agent_outcome: undefined,
-            intermediate_steps: [],
-            steps: [],
-          };
-
-          if (target_agent_id && target_agent_id !== 'auto') {
-            route = target_agent_id;
-            this.logger.log(`Routing directly to ${route}`);
-          } else {
-            this.logger.log(`Routing with Agent Router`);
-            route = await this.agentRouterService.getRoute(agentState);
-          }
-
-          switch (route) {
-            case 'cv-writer':
-              agentGraph = this.cvWriterAgentService.createGraph(
-                auth0UserId,
-                dto,
-              );
-              agentType = 'CvWriterAgent';
-              break;
-            case 'profile-importer':
-              if (!file) {
-                throw new HttpException(
-                  'File is required for profile importer',
-                  HttpStatus.BAD_REQUEST,
-                );
-              }
-              agentGraph = this.profileImportAgentService.createGraph(
-                auth0UserId,
-                dto,
-                file,
-              );
-              agentType = 'ProfileImportAgent';
-              break;
-            case 'no-match':
-            default: {
-              // Handle no-match: save message to DB, send to client, and close stream
-              const noMatchContent =
-                "Hi, how can I assist you? Please select a specialized agent or clarify your request, and I'll do my best to help.";
-
-              await this.chatService.addMessage({
-                auth0_user_id: auth0UserId,
-                session_id: session_id,
-                role: ChatRole.AGENT,
-                content: noMatchContent,
-                agent_type: 'Router',
-              });
-
-              subscriber.next(
-                JSON.stringify({
-                  event: 'message',
-                  data: {
-                    role: 'assistant',
-                    content: noMatchContent,
-                    metadata: { type: 'agent_response', agent_type: 'Router' },
-                  },
-                }),
-              );
-              subscriber.next(
-                JSON.stringify({ event: 'end', data: { status: 'COMPLETE' } }),
-              );
-              subscriber.complete();
-              return; // Stop further execution
-            }
-          }
-
-          // We don't await this. It runs in the background and uses the subscriber.
-          void this.agentStreamingService.executeAndStream(
-            subscriber,
+          agentGraph = this.profileImportAgentService.createGraph(
             auth0UserId,
-            session_id,
-            agentType,
-            agentGraph,
-            agentState,
+            dto,
+            file,
           );
-        } catch (error) {
-          subscriber.error(error);
+          agentType = 'ProfileImportAgent';
+          break;
+        default: {
+          const noMatchContent =
+            "Hi, how can I assist you? Please select a specialized agent or clarify your request, and I'll do my best to help.";
+          await this.chatService.addMessage({
+            auth0_user_id: auth0UserId,
+            session_id: session_id,
+            role: ChatRole.AGENT,
+            content: noMatchContent,
+            agent_type: 'Router',
+          });
+          subscriber.next(
+            JSON.stringify({
+              event: 'message',
+              data: {
+                role: 'assistant',
+                content: noMatchContent,
+                metadata: { type: 'agent_response', agent_type: 'Router' },
+              },
+            }),
+          );
+          await this.taskManagementService.updateTaskStatus(
+            taskId,
+            'completed',
+          );
+          return;
         }
-      };
+      }
 
-      void processRequest();
+      await this.agentStreamingService.executeAndStream(
+        subscriber,
+        auth0UserId,
+        session_id,
+        agentType,
+        agentGraph,
+        agentState,
+        signal,
+      );
 
-      // Cleanup on client disconnect
-      return () => {
-        this.logger.log(`Client disconnected from stream ${streamId}`);
-      };
-    }).pipe(map((data) => new MessageEvent('message', { data })));
+      if (!signal.aborted) {
+        await this.taskManagementService.updateTaskStatus(taskId, 'completed');
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        this.logger.log(
+          `Task ${taskId} was cancelled by the user. Supressing AbortError.`,
+        );
+      } else {
+        this.logger.error(`Task ${taskId} failed:`, error);
+        await this.taskManagementService.updateTaskStatus(taskId, 'failed');
+        subscriber.error(error);
+      }
+    } finally {
+      this.taskManagementService.deleteTask(taskId);
+    }
   }
 }

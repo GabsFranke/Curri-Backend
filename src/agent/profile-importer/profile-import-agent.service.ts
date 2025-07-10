@@ -108,6 +108,7 @@ After processing the entire resume, call the \`FinalizeImportTool\` to complete 
       tools,
       verbose: process.env.NODE_ENV !== 'production',
       returnIntermediateSteps: true,
+      earlyStoppingMethod: 'force',
     });
 
     return agentExecutor;

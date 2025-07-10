@@ -89,6 +89,7 @@ model AppUser {
   profile_volunteer_exp ProfileVolunteerExperience[]
   chat_history          ChatHistory[]
   cv_metadata           CvMetadata[]
+  agent_tasks           AgentTask[]
 
   @@map("app_users")
   @@schema("identity_billing")
@@ -399,5 +400,19 @@ model CvMetadata {
   @@index([auth0_user_id])
   @@index([template_id])
   @@map("cv_metadata")
+  @@schema("user_content")
+}
+
+model AgentTask {
+  id            String   @id @default(uuid())
+  auth0_user_id String   @map("auth0_user_id")
+  app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  status        String // e.g., 'pending', 'running', 'completed', 'failed', 'cancelled'
+  payload       Json? // To store initial DTO if needed for recovery
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([auth0_user_id])
+  @@map("agent_tasks")
   @@schema("user_content")
 }

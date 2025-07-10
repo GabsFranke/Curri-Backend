@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Subscriber } from 'rxjs';
+import { ReplaySubject } from 'rxjs';
 import { ChatService } from 'src/chat/chat.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { ChatRole } from '@prisma/client';
@@ -14,12 +14,13 @@ export class AgentStreamingService {
   constructor(private readonly chatService: ChatService) {}
 
   async executeAndStream(
-    subscriber: Subscriber<string>,
+    subscriber: ReplaySubject<string>,
     authUserId: string,
     sessionId: string,
     agentType: string,
     agentExecutor: Runnable,
     initialState: Record<string, unknown>,
+    signal: AbortSignal,
   ) {
     this.logger.log(
       `Executing and streaming agent executor ${agentType} for user ${authUserId} in session ${sessionId}.`,
@@ -39,8 +40,9 @@ export class AgentStreamingService {
       };
 
       this.logger.debug(`Agent Input: ${JSON.stringify(agentInput, null, 2)}`);
+      this.logger.debug(`Signal: ${JSON.stringify(signal, null, 2)}`);
 
-      const stream = await agentExecutor.stream(agentInput);
+      const stream = await agentExecutor.stream(agentInput, { signal });
 
       for await (const chunk of stream as AsyncIterable<StreamChunk>) {
         this.logger.debug(`--- STREAM CHUNK ---`);
@@ -167,17 +169,21 @@ export class AgentStreamingService {
         }
       }
     } catch (error) {
-      const errorMessage = getErrorMessage(error, 'Agent stream failed');
-      this.logger.error(
-        errorMessage,
-        error instanceof Error ? error.stack : '',
-      );
-      subscriber.next(
-        JSON.stringify({
-          event: 'error',
-          data: { message: 'An error occurred during the stream.' },
-        }),
-      );
+      if (error instanceof Error && error.message.includes('AbortError')) {
+        this.logger.log('Stream aborted by user cancellation.');
+      } else {
+        const errorMessage = getErrorMessage(error, 'Agent stream failed');
+        this.logger.error(
+          errorMessage,
+          error instanceof Error ? error.stack : '',
+        );
+        subscriber.next(
+          JSON.stringify({
+            event: 'error',
+            data: { message: 'An error occurred during the stream.' },
+          }),
+        );
+      }
     } finally {
       this.logger.log('Stream finished. Persisting messages to database.');
 

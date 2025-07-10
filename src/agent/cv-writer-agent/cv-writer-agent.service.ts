@@ -133,6 +133,7 @@ ${
       verbose: process.env.NODE_ENV !== 'production',
       returnIntermediateSteps: true,
       maxIterations: 50,
+      earlyStoppingMethod: 'force',
     });
 
     return agentExecutor;
