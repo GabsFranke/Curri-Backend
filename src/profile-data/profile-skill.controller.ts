@@ -10,7 +10,6 @@ import {
   Put,
   Delete,
   Body,
-  Logger,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -27,15 +26,19 @@ import {
   ApiBody,
   ApiResponse,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('User Profile - Skills')
 @ApiBearerAuth()
 @Controller('users/me/profile/skills')
 @UseGuards(AuthGuard('jwt'))
 export class ProfileSkillController {
-  private readonly logger = new Logger(ProfileSkillController.name);
-
-  constructor(private readonly profileSkillService: ProfileSkillService) {}
+  constructor(
+    private readonly profileSkillService: ProfileSkillService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('profile-data/skill');
+  }
 
   @Post()
   @ApiOperation({ summary: "Add a new skill item to the user's profile" })

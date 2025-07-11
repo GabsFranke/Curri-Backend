@@ -5,18 +5,23 @@ import {
   CallHandler,
   HttpException, // Import HttpException
   InternalServerErrorException, // Import for safety
-  Logger, // For logging unexpected non-HttpException errors
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Result } from '../types/result.type'; // Adjusted path
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable() // Default E to HttpException for clarity
 // Input can be Result<T,E> or T
 export class ResultInterceptor<T, E extends Error = HttpException>
   implements NestInterceptor<Result<T, E> | T, T>
 {
-  private readonly logger = new Logger(ResultInterceptor.name);
+  private readonly logger = new LoggerService();
+
+  constructor() {
+    this.logger.setPath('common/interceptors');
+    this.logger.setContext(ResultInterceptor.name);
+  }
 
   intercept(
     context: ExecutionContext,
@@ -42,8 +47,7 @@ export class ResultInterceptor<T, E extends Error = HttpException>
               // This case should be rare if services adhere to the pattern.
               // Log it and throw a generic InternalServerErrorException.
               this.logger.error(
-                'ResultInterceptor: Non-HttpException error encountered in Result:',
-                result.error?.message,
+                `ResultInterceptor: Non-HttpException error encountered in Result: ${result.error?.message}`,
                 result.error?.stack,
               );
               throw new InternalServerErrorException(

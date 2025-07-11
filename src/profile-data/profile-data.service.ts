@@ -1,6 +1,5 @@
 import {
   Injectable,
-  Logger,
   NotFoundException,
   BadRequestException,
   NotImplementedException,
@@ -31,15 +30,16 @@ import {
 } from './dto';
 import { Prisma } from '@prisma/client';
 import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class ProfileDataService {
-  private readonly logger = new Logger(ProfileDataService.name);
-
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
+    private readonly logger: LoggerService,
   ) {
+    this.logger.setPath('profile-data');
     this.logger.log('ProfileDataService initialized');
   }
 
@@ -302,8 +302,9 @@ export class ProfileDataService {
     data: UpdateAboutMeDto | UpdateSkillsSummaryDto,
   ): Promise<UpdateAboutMeDto | UpdateSkillsSummaryDto> {
     this.logger.log(
-      `Updating profile section: ${sectionName} for user: ${auth0UserId} with data:`,
-      data,
+      `Updating profile section: ${sectionName} for user: ${auth0UserId} with data: ${JSON.stringify(
+        data,
+      )}`,
     );
 
     const user = await this.prisma.appUser.findUnique({
@@ -732,8 +733,9 @@ export class ProfileDataService {
     data: UpdateAboutMeDto | UpdateSkillsSummaryDto,
   ): Promise<UpdateAboutMeDto | UpdateSkillsSummaryDto> {
     this.logger.log(
-      `Creating profile section: ${sectionName} for user: ${userId} with data:`,
-      JSON.stringify(data),
+      `Creating profile section: ${sectionName} for user: ${userId} with data: ${JSON.stringify(
+        data,
+      )}`,
     );
     const auth0UserId = userId;
 
@@ -865,8 +867,9 @@ export class ProfileDataService {
     data: UpdateAboutMeDto | UpdateSkillsSummaryDto,
   ): Promise<UpdateAboutMeDto | UpdateSkillsSummaryDto> {
     this.logger.log(
-      `Replacing profile section: ${sectionName} for user: ${userId} with data:`,
-      JSON.stringify(data),
+      `Replacing profile section: ${sectionName} for user: ${userId} with data: ${JSON.stringify(
+        data,
+      )}`,
     );
     const auth0UserId = userId;
 

@@ -1,7 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/common/dto/ui-action.dto';
 import {
@@ -9,6 +8,7 @@ import {
   SkillCategorySchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { v4 as uuidv4 } from 'uuid';
+import { LoggerService } from 'src/logger/logger.service';
 
 const AddSkillCategoryToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
@@ -20,7 +20,7 @@ const AddSkillCategoryToolSchema = z.object({
 type AddSkillCategoryToolType = z.infer<typeof AddSkillCategoryToolSchema>;
 
 export class AddSkillCategoryTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(AddSkillCategoryTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -103,5 +103,7 @@ export class AddSkillCategoryTool extends DynamicStructuredTool {
         }
       },
     });
+    this.logger.setContext(AddSkillCategoryTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }

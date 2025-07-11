@@ -10,7 +10,6 @@ import {
   Put,
   Delete,
   Body,
-  Logger,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -31,15 +30,19 @@ import {
   ApiBody,
   ApiResponse,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('User Profile - Projects')
 @ApiBearerAuth()
 @Controller('users/me/profile/projects')
 @UseGuards(AuthGuard('jwt'))
 export class ProfileProjectController {
-  private readonly logger = new Logger(ProfileProjectController.name);
-
-  constructor(private readonly profileProjectService: ProfileProjectService) {}
+  constructor(
+    private readonly profileProjectService: ProfileProjectService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('profile-data/project');
+  }
 
   @Post()
   @ApiOperation({ summary: "Add a new project item to the user's profile" })

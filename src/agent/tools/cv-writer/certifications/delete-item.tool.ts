@@ -1,10 +1,10 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/common/dto/ui-action.dto';
 import { CvPreviewContentSchema } from 'src/agent/schemas/cv-preview-content.schema';
+import { LoggerService } from 'src/logger/logger.service';
 
 const DeleteCertificationItemToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
@@ -16,7 +16,7 @@ type DeleteCertificationItemToolType = z.infer<
 >;
 
 export class DeleteCertificationItemTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(DeleteCertificationItemTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -91,5 +91,7 @@ export class DeleteCertificationItemTool extends DynamicStructuredTool {
         }
       },
     });
+    this.logger.setContext(DeleteCertificationItemTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }

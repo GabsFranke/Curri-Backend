@@ -5,6 +5,7 @@ import { ConfigModule } from '@nestjs/config'; // Import ConfigModule
 import { UsersModule } from '../users/users.module';
 import { JwtStrategy } from './jwt.strategy';
 import { JwksService } from './jwks.service'; // Import JwksService
+import { LoggerModule } from 'src/logger/logger.module';
 
 @Global() // Make AuthModule globally available
 @Module({
@@ -15,6 +16,7 @@ import { JwksService } from './jwks.service'; // Import JwksService
       // Options can be configured here if needed, but JwtStrategy handles validation
     }),
     UsersModule,
+    LoggerModule,
   ],
   providers: [JwtStrategy, JwksService], // Add JwksService to providers
   exports: [PassportModule, JwtStrategy, JwksService], // Export JwksService

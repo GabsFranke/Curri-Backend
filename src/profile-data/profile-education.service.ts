@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '@prisma/client';
@@ -8,15 +8,16 @@ import {
   EducationItemDto,
 } from './dto';
 import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class ProfileEducationService {
-  private readonly logger = new Logger(ProfileEducationService.name);
-
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
+    private readonly logger: LoggerService,
   ) {
+    this.logger.setPath('profile-data/education');
     this.logger.log('ProfileEducationService initialized');
   }
 
@@ -24,7 +25,11 @@ export class ProfileEducationService {
     auth0UserId: string,
     data: CreateEducationItemDto,
   ): Promise<EducationItemDto> {
-    this.logger.log(`Adding education item for user ${auth0UserId}`, data);
+    this.logger.log(
+      `Adding education item for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
+    );
     const user = await this.prisma.appUser.findUnique({
       where: { auth0_user_id: auth0UserId },
     });
@@ -147,8 +152,9 @@ export class ProfileEducationService {
     data: UpdateEducationItemDto,
   ): Promise<EducationItemDto> {
     this.logger.log(
-      `Updating education item ${itemId} for user ${auth0UserId}`,
-      data,
+      `Updating education item ${itemId} for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
     );
     const existingItem = await this.prisma.profileEducation.findUnique({
       where: { id: itemId, auth0_user_id: auth0UserId },

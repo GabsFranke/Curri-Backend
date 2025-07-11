@@ -10,7 +10,6 @@ import {
   Put,
   Delete,
   Body,
-  Logger,
   HttpCode,
   HttpStatus,
   UnauthorizedException,
@@ -30,17 +29,19 @@ import {
   ApiBody,
   ApiResponse,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('User Profile - Education')
 @ApiBearerAuth()
 @Controller('users/me/profile/education')
 @UseGuards(AuthGuard('jwt'))
 export class ProfileEducationController {
-  private readonly logger = new Logger(ProfileEducationController.name);
-
   constructor(
     private readonly profileEducationService: ProfileEducationService,
-  ) {}
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('profile-data/education');
+  }
 
   @Post()
   @ApiOperation({ summary: "Add a new education item to the user's profile" })

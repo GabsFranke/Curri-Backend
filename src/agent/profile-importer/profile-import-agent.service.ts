@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
+import { LoggerService } from 'src/logger/logger.service';
 import { InvokeProfileImporterAgentDto } from './dto/invoke-profile-importer-agent.dto';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import {
@@ -30,9 +31,11 @@ import {
 
 @Injectable()
 export class ProfileImportAgentService {
-  private readonly logger = new Logger(ProfileImportAgentService.name);
-
-  constructor(private readonly llmProxyService: LlmProxyService) {
+  constructor(
+    private readonly llmProxyService: LlmProxyService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('agent/profile-importer');
     this.logger.log('ProfileImportAgentService initialized');
   }
 

@@ -3,27 +3,24 @@ import { ConfigModule, ConfigService } from '@nestjs/config'; // Import ConfigSe
 import { LocalStorageService } from './local-storage.service';
 import { GcsStorageService } from './gcs-storage.service'; // Import GcsStorageService
 import { STORAGE_SERVICE } from './storage.service.interface';
+import { LoggerModule } from 'src/logger/logger.module';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, LoggerModule],
   providers: [
-    LocalStorageService, // Provide both services so NestJS can instantiate them for the factory
-    GcsStorageService, // if they have their own dependencies injected via constructor
+    LocalStorageService,
+    GcsStorageService,
     {
       provide: STORAGE_SERVICE,
-      useFactory: (
-        configService: ConfigService,
-        localStorageService: LocalStorageService,
-        gcsStorageService: GcsStorageService,
-      ) => {
+      useFactory: (configService: ConfigService, logger: LoggerService) => {
         const provider = configService.get<string>('STORAGE_PROVIDER');
         if (provider === 'gcs') {
-          return gcsStorageService;
+          return new GcsStorageService(configService, logger);
         }
-        // Default to local storage if not specified or different value
-        return localStorageService;
+        return new LocalStorageService(configService, logger);
       },
-      inject: [ConfigService, LocalStorageService, GcsStorageService],
+      inject: [ConfigService, LoggerService],
     },
   ],
   exports: [STORAGE_SERVICE],

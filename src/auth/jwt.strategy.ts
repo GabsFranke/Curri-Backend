@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy, JwtFromRequestFunction } from 'passport-jwt';
 import { AppUser } from '@prisma/client';
@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service';
 import { JwksService } from './jwks.service';
 import { Request } from 'express';
+import { LoggerService } from 'src/logger/logger.service';
 
 const fromUrl = (request: Request): string | null => {
   if (request?.params?.token) {
@@ -33,12 +34,11 @@ interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  private readonly logger = new Logger(JwtStrategy.name);
-
   constructor(
     private configService: ConfigService,
     private usersService: UsersService,
     private jwksService: JwksService,
+    private readonly logger: LoggerService,
   ) {
     const issuerUrl = configService.get<string>('AUTH0_ISSUER_URL');
     const audience = configService.get<string>('AUTH0_AUDIENCE');
@@ -58,11 +58,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         let parsedHeader: JwtHeader;
 
         this.logger.debug(
-          `[JwtStrategy] Raw JWT Token received in secretOrKeyProvider: ${rawJwtToken}`,
+          `Raw JWT Token received in secretOrKeyProvider: ${rawJwtToken}`,
         );
 
         if (!rawJwtToken) {
-          this.logger.error('[JwtStrategy] No JWT token provided.');
+          this.logger.error('No JWT token provided.');
           const err = new UnauthorizedException('No token provided.');
           return done(err, undefined);
         }
@@ -71,7 +71,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           const tokenParts = rawJwtToken.split('.');
           if (tokenParts.length < 2) {
             this.logger.error(
-              `[JwtStrategy] Invalid JWT token format. Token: ${rawJwtToken}`,
+              `Invalid JWT token format. Token: ${rawJwtToken}`,
             );
             const err = new UnauthorizedException('Invalid token format.');
             return done(err, undefined);
@@ -80,21 +80,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             tokenParts[0],
             'base64url',
           ).toString();
-          this.logger.debug(
-            `[JwtStrategy] Decoded header string: ${headerString}`,
-          );
+          this.logger.debug(`Decoded header string: ${headerString}`);
           parsedHeader = JSON.parse(headerString) as JwtHeader;
           this.logger.debug(
-            `[JwtStrategy] Parsed JWT Header: ${JSON.stringify(parsedHeader)}`,
+            `Parsed JWT Header: ${JSON.stringify(parsedHeader)}`,
           );
           kid = parsedHeader.kid;
         } catch (e) {
           this.logger.error(
-            '[JwtStrategy] Failed to decode JWT header or parse it to get KID.',
+            'Failed to decode JWT header or parse it to get KID.',
             e instanceof Error ? e.stack : String(e),
           );
           this.logger.error(
-            `[JwtStrategy] Problematic rawJwtToken for header decoding was: ${rawJwtToken}`,
+            `Problematic rawJwtToken for header decoding was: ${rawJwtToken}`,
           );
           const err = new UnauthorizedException(
             'Failed to decode JWT header or parse it.',
@@ -102,12 +100,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           return done(err, undefined);
         }
 
-        this.logger.debug(
-          `[JwtStrategy] Extracted KID: ${kid ?? 'N/A'} from token header.`,
-        );
+        this.logger.debug(`Extracted KID: ${kid ?? 'N/A'} from token header.`);
 
         if (!kid) {
-          this.logger.error('[JwtStrategy] No KID found in token header.');
+          this.logger.error('No KID found in token header.');
           const err = new UnauthorizedException('No KID found in token header');
           return done(err, undefined);
         }
@@ -116,7 +112,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           .getSigningKey(kid)
           .then((key) => {
             this.logger.debug(
-              `[JwtStrategy] Signing key successfully retrieved for KID: ${kid}`,
+              `Signing key successfully retrieved for KID: ${kid}`,
             );
             done(null, key);
           })
@@ -126,7 +122,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             const errorStack =
               jwksErr instanceof Error ? jwksErr.stack : undefined;
             this.logger.error(
-              `[JwtStrategy] Error retrieving signing key for KID ${kid}: ${errorMessage}`,
+              `Error retrieving signing key for KID ${kid}: ${errorMessage}`,
               errorStack,
             );
             const passportError = new UnauthorizedException(
@@ -140,10 +136,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       issuer: issuerUrl,
       algorithms: ['RS256'],
     });
+    this.logger.setPath('auth');
 
-    this.logger.log('[JwtStrategy] Initialized.');
-    this.logger.debug(`[JwtStrategy] Configured Issuer URL: ${issuerUrl}`);
-    this.logger.debug(`[JwtStrategy] Configured Audience: ${audience}`);
+    this.logger.log('Initialized.');
+    this.logger.debug(`Configured Issuer URL: ${issuerUrl}`);
+    this.logger.debug(`Configured Audience: ${audience}`);
   }
 
   async validate(payload: JwtPayload): Promise<AppUser> {
@@ -152,12 +149,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const emailFromClaim = payload[emailClaimName];
 
     this.logger.debug(
-      `[JwtStrategy] Validating payload for sub: ${sub ?? 'N/A'}. Attempting to use email from claim: "${emailClaimName}"`,
+      `Validating payload for sub: ${sub ?? 'N/A'}. Attempting to use email from claim: "${emailClaimName}"`,
     );
 
     if (typeof sub !== 'string' || !sub) {
       this.logger.error(
-        `[JwtStrategy] 'sub' (subject) claim is missing or not a string in the token. Payload: ${JSON.stringify(payload)}`,
+        `'sub' (subject) claim is missing or not a string in the token. Payload: ${JSON.stringify(payload)}`,
       );
       throw new UnauthorizedException(
         'Subject claim (sub) is missing or invalid in token.',
@@ -166,7 +163,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (typeof emailFromClaim !== 'string' || !emailFromClaim) {
       this.logger.error(
-        `[JwtStrategy] Email custom claim ("${emailClaimName}") is missing, not a string, or undefined in the access token for sub: ${sub}. ` +
+        `Email custom claim ("${emailClaimName}") is missing, not a string, or undefined in the access token for sub: ${sub}. ` +
           `Ensure Auth0 Action is configured correctly and deployed to the Login flow. ` +
           `Payload received: ${JSON.stringify(payload)}`,
       );
@@ -179,7 +176,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (!user) {
       this.logger.warn(
-        `[JwtStrategy] User not found or created by UsersService for sub: ${sub}`,
+        `User not found or created by UsersService for sub: ${sub}`,
       );
       throw new UnauthorizedException(
         `User with sub ${sub} could not be processed.`,
@@ -187,7 +184,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     this.logger.debug(
-      `[JwtStrategy] Payload validated. User Auth0 ID: ${user.auth0_user_id}`,
+      `Payload validated. User Auth0 ID: ${user.auth0_user_id}`,
     );
 
     return user;

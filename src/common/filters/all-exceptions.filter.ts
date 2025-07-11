@@ -4,17 +4,20 @@ import {
   ArgumentsHost,
   HttpException,
   HttpStatus,
-  Logger, // Import NestJS Logger
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Request, Response } from 'express'; // Import Request and Response from express
+import { LoggerService } from 'src/logger/logger.service';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   // Inject Logger. Replace with Winston logger if available globally or via DI
-  private readonly logger = new Logger(AllExceptionsFilter.name);
+  private readonly logger = new LoggerService();
 
-  constructor(private readonly httpAdapterHost: HttpAdapterHost) {}
+  constructor(private readonly httpAdapterHost: HttpAdapterHost) {
+    this.logger.setPath('common/filters');
+    this.logger.setContext(AllExceptionsFilter.name);
+  }
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const { httpAdapter } = this.httpAdapterHost;

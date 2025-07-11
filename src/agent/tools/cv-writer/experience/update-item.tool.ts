@@ -1,13 +1,13 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/common/dto/ui-action.dto';
 import {
   CvPreviewContentSchema,
   ExperienceItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
+import { LoggerService } from 'src/logger/logger.service';
 
 const UpdateExperienceItemToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
@@ -21,7 +21,7 @@ type UpdateExperienceItemToolType = z.infer<
 >;
 
 export class UpdateExperienceItemTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(UpdateExperienceItemTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -96,5 +96,7 @@ export class UpdateExperienceItemTool extends DynamicStructuredTool {
         }
       },
     });
+    this.logger.setContext(UpdateExperienceItemTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }

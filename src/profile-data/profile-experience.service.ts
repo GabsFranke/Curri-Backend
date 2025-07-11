@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -9,15 +9,16 @@ import {
 
 import { Prisma } from '@prisma/client';
 import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class ProfileExperienceService {
-  private readonly logger = new Logger(ProfileExperienceService.name);
-
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
+    private readonly logger: LoggerService,
   ) {
+    this.logger.setPath('profile-data/experience');
     this.logger.log('ProfileExperienceService initialized');
   }
 
@@ -25,7 +26,11 @@ export class ProfileExperienceService {
     auth0UserId: string,
     data: CreateExperienceItemDto,
   ): Promise<ExperienceItemDto> {
-    this.logger.log(`Adding experience item for user ${auth0UserId}`, data);
+    this.logger.log(
+      `Adding experience item for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
+    );
     const user = await this.prisma.appUser.findUnique({
       where: { auth0_user_id: auth0UserId },
     });
@@ -147,8 +152,9 @@ export class ProfileExperienceService {
     data: UpdateExperienceItemDto,
   ): Promise<ExperienceItemDto> {
     this.logger.log(
-      `Updating experience item ${itemId} for user ${auth0UserId}`,
-      data,
+      `Updating experience item ${itemId} for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
     );
     const existingItem = await this.prisma.profileExperience.findUnique({
       where: { id: itemId, auth0_user_id: auth0UserId },

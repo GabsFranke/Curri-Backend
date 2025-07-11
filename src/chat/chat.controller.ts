@@ -7,7 +7,6 @@ import {
   Req,
   HttpException,
   HttpStatus,
-  Logger,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ChatService } from './chat.service';
@@ -15,13 +14,17 @@ import { SessionSummaryDto } from './dto/session-summary.dto';
 import { ChatHistory } from '@prisma/client';
 import { Result } from '../common/types/result.type';
 import { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Controller('chat')
 @UseGuards(AuthGuard('jwt'))
 export class ChatController {
-  private readonly logger = new Logger(ChatController.name);
-
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('chat');
+  }
 
   @Get('sessions')
   async getUserSessions(

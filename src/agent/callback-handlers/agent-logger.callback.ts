@@ -1,15 +1,13 @@
-import { Logger } from '@nestjs/common';
 import { BaseCallbackHandler } from '@langchain/core/callbacks/base';
+import { LoggerService } from 'src/logger/logger.service';
 import { Serialized } from '@langchain/core/load/serializable';
 import { AgentAction, AgentFinish } from '@langchain/core/agents';
 
 export class AgentLogger extends BaseCallbackHandler {
-  private logger: Logger;
   name = 'agent_logger';
 
-  constructor(serviceName: string) {
+  constructor(private readonly logger: LoggerService) {
     super();
-    this.logger = new Logger(serviceName);
   }
 
   handleLLMStart(llm: Serialized, prompts: string[]) {

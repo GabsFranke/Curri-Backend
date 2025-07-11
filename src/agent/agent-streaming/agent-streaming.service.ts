@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ReplaySubject } from 'rxjs';
+import { LoggerService } from 'src/logger/logger.service';
 import { ChatService } from 'src/chat/chat.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { ChatRole } from '@prisma/client';
@@ -9,9 +10,12 @@ import { AddChatMessageDto } from 'src/chat/dto/add-chat-message.dto';
 
 @Injectable()
 export class AgentStreamingService {
-  private readonly logger = new Logger(AgentStreamingService.name);
-
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('agent/agent-streaming');
+  }
 
   async executeAndStream(
     subscriber: ReplaySubject<string>,
@@ -39,14 +43,13 @@ export class AgentStreamingService {
           : {}),
       };
 
-      this.logger.debug(`Agent Input: ${JSON.stringify(agentInput, null, 2)}`);
-      this.logger.debug(`Signal: ${JSON.stringify(signal, null, 2)}`);
+      this.logger.debug({ message: 'Agent Input:', agentInput });
+      this.logger.debug({ message: 'Signal:', signal });
 
       const stream = await agentExecutor.stream(agentInput, { signal });
 
       for await (const chunk of stream as AsyncIterable<StreamChunk>) {
-        this.logger.debug(`--- STREAM CHUNK ---`);
-        this.logger.debug(JSON.stringify(chunk, null, 2));
+        this.logger.debug({ message: '--- STREAM CHUNK ---', chunk });
         this.logger.debug('--------------------');
 
         if ('output' in chunk) {
@@ -191,7 +194,12 @@ export class AgentStreamingService {
         try {
           await this.chatService.addMessage(message);
         } catch (error) {
-          this.logger.error('Failed to persist message:', error);
+          this.logger.error(
+            `Failed to persist message: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+            error instanceof Error ? error.stack : undefined,
+          );
         }
       }
 

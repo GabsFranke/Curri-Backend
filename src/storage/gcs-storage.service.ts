@@ -1,7 +1,6 @@
 import {
   Injectable,
   InternalServerErrorException,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -10,14 +9,18 @@ import {
   StorageService,
   UploadedFileResponse,
 } from './storage.service.interface';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class GcsStorageService implements StorageService {
-  private readonly logger = new Logger(GcsStorageService.name);
   private readonly storage: GcsStorageClient;
   private readonly bucketName: string;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('storage');
     const storageProvider = this.configService.get<string>('STORAGE_PROVIDER');
     const bucketNameFromConfig =
       this.configService.get<string>('GCS_BUCKET_NAME');

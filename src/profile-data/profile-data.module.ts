@@ -20,12 +20,14 @@ import { ProfileVolunteerExperienceService } from './profile-volunteer-experienc
 import { AuthModule } from '../auth/auth.module'; // For AuthGuard
 import { DatabaseModule } from '../database/database.module'; // For PrismaService
 import { ConfigModule as NestConfigModule } from '@nestjs/config'; // For ConfigService, aliased to avoid name clash if we have a local ConfigModule
+import { LoggerModule } from 'src/logger/logger.module';
 
 @Module({
   imports: [
     AuthModule, // Make sure AuthModule exports JwtStrategy and necessary Passport setup
     DatabaseModule, // Make sure DatabaseModule exports PrismaService
     NestConfigModule, // For ConfigService
+    LoggerModule,
   ],
   controllers: [
     ProfileDataController,

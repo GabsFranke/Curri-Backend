@@ -1,16 +1,17 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LlmConfiguration } from './config/llm.config'; // Adjust path as necessary
 import { PrismaService } from './database/prisma.service';
+import { LoggerService } from './logger/logger.service';
 
 @Injectable()
 export class AppService {
-  private readonly logger = new Logger(AppService.name);
-
   constructor(
     private configService: ConfigService,
     private prisma: PrismaService,
+    private readonly logger: LoggerService,
   ) {
+    this.logger.setPath('app');
     this.logger.log('PrismaService injected into AppService.');
     if (this.prisma) {
       this.logger.log('PrismaClient instance is available in AppService.');

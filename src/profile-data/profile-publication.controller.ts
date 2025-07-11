@@ -10,7 +10,6 @@ import {
   Put,
   Delete,
   Body,
-  Logger,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -31,17 +30,19 @@ import {
   ApiBody,
   ApiResponse,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('User Profile - Publications')
 @ApiBearerAuth()
 @Controller('users/me/profile/publications')
 @UseGuards(AuthGuard('jwt'))
 export class ProfilePublicationController {
-  private readonly logger = new Logger(ProfilePublicationController.name);
-
   constructor(
     private readonly profilePublicationService: ProfilePublicationService,
-  ) {}
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('profile-data/publication');
+  }
 
   @Post()
   @ApiOperation({ summary: "Add a new publication item to the user's profile" })

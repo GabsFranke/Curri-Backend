@@ -1,19 +1,22 @@
 import {
   Injectable,
-  Logger,
   OnModuleInit,
   InternalServerErrorException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as jwksClient from 'jwks-rsa';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class JwksService implements OnModuleInit {
-  private readonly logger = new Logger(JwksService.name);
   private client: jwksClient.JwksClient;
   private jwksUri: string;
 
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('auth');
     const issuerUrl = this.configService.get<string>('AUTH0_ISSUER_URL');
     if (!issuerUrl) {
       const errorMessage =

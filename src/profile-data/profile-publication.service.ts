@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -9,15 +9,16 @@ import {
 // Prisma is not directly used for types here, but PrismaService is.
 import { Prisma } from '@prisma/client';
 import { mapPrismaJsonToDtoMetadata } from 'src/common/utils/prisma-mapper.utils';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class ProfilePublicationService {
-  private readonly logger = new Logger(ProfilePublicationService.name);
-
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
+    private readonly logger: LoggerService,
   ) {
+    this.logger.setPath('profile-data/publication');
     this.logger.log('ProfilePublicationService initialized');
   }
 
@@ -25,7 +26,11 @@ export class ProfilePublicationService {
     auth0UserId: string,
     data: CreatePublicationItemDto,
   ): Promise<PublicationItemDto> {
-    this.logger.log(`Adding publication item for user ${auth0UserId}`, data);
+    this.logger.log(
+      `Adding publication item for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
+    );
     const user = await this.prisma.appUser.findUnique({
       where: { auth0_user_id: auth0UserId },
     });
@@ -147,8 +152,9 @@ export class ProfilePublicationService {
     data: UpdatePublicationItemDto,
   ): Promise<PublicationItemDto> {
     this.logger.log(
-      `Updating publication item ${itemId} for user ${auth0UserId}`,
-      data,
+      `Updating publication item ${itemId} for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
     );
     const existingItem = await this.prisma.profilePublication.findUnique({
       where: { id: itemId, auth0_user_id: auth0UserId },

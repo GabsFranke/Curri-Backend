@@ -7,6 +7,7 @@ import { join } from 'path'; // Import join
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
+import { LoggerModule } from './logger/logger.module';
 import { StorageModule } from './storage/storage.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
@@ -73,6 +74,7 @@ import { AgentRouterModule } from './agent/agent-router/agent-router.module';
     TestModule,
     AgentStreamingModule,
     AgentRouterModule,
+    LoggerModule,
   ],
   controllers: [AppController],
   providers: [AppService],

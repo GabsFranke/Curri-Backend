@@ -1,11 +1,11 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service'; // Adjust path as needed
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { LoggerService } from 'src/logger/logger.service';
 
 export class ListUserCvsTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(ListUserCvsTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -50,5 +50,7 @@ export class ListUserCvsTool extends DynamicStructuredTool {
         }
       },
     });
+    this.logger.setContext(ListUserCvsTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }

@@ -2,20 +2,29 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { DetailedTemplateDto } from './dto/template.dto';
 import { Template } from '@prisma/client';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class TemplatesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('cv');
+  }
 
   async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
+    this.logger.log(`Fetching template with ID: ${templateId}`);
     const template: Template | null = await this.prisma.template.findUnique({
       where: { id: templateId },
     });
 
     if (!template) {
+      this.logger.warn(`Template with ID "${templateId}" not found`);
       throw new NotFoundException(`Template with ID "${templateId}" not found`);
     }
 
+    this.logger.log(`Found template: ${template.name}`);
     // Map Prisma model to DTO
     // This is a direct mapping for now, but could include transformations if needed
     return {
@@ -31,12 +40,14 @@ export class TemplatesService {
     };
   }
   async getAvailableTemplates(): Promise<DetailedTemplateDto[]> {
+    this.logger.log('Fetching all available templates');
     const templates: Template[] = await this.prisma.template.findMany({
       orderBy: {
         name: 'asc',
       },
     });
 
+    this.logger.log(`Found ${templates.length} templates`);
     return templates.map((template) => ({
       id: template.id,
       name: template.name,

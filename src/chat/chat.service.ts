@@ -1,7 +1,6 @@
 import {
   Injectable,
   InternalServerErrorException,
-  Logger,
   HttpException,
 } from '@nestjs/common';
 import { Result, success, failure } from '../common/types/result.type';
@@ -18,6 +17,7 @@ import {
   SystemMessage,
   ToolMessage,
 } from '@langchain/core/messages';
+import { LoggerService } from 'src/logger/logger.service';
 
 interface ToolCallMetadata {
   tool_name: string;
@@ -61,9 +61,12 @@ function isToolResultMetadata(
 
 @Injectable()
 export class ChatService {
-  private readonly logger = new Logger(ChatService.name);
-
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('chat');
+  }
 
   async addMessage(
     data: AddChatMessageDto,
@@ -142,9 +145,10 @@ export class ChatService {
     while (i < messages.length) {
       const msg = messages[i];
       this.logger.debug(`[getFormattedHistoryForAgent] ChatRole: ${msg.role}`);
-      this.logger.debug(
-        `[getFormattedHistoryForAgent] Message: ${JSON.stringify(msg)}`,
-      );
+      this.logger.debug({
+        message: '[getFormattedHistoryForAgent] Message:',
+        msg,
+      });
       switch (msg.role) {
         case ChatRole.USER:
           formattedMessages.push(new HumanMessage({ content: msg.content }));

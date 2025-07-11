@@ -8,7 +8,6 @@ import {
   UseGuards,
   HttpException,
   HttpStatus,
-  Logger,
   UseInterceptors,
   UploadedFile,
   ParseFilePipe,
@@ -31,20 +30,22 @@ import { ChatRole, Prisma } from '@prisma/client';
 import { BaseMessage } from '@langchain/core/messages';
 import { AgentState } from '../dto/agent-state.dto';
 import { TaskManagementService } from 'src/task-management/task-management.service';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
 export class AgentStreamingController {
-  private readonly logger = new Logger(AgentStreamingController.name);
-
   constructor(
+    private readonly logger: LoggerService,
     private readonly agentStreamingService: AgentStreamingService,
     private readonly cvWriterAgentService: CvWriterAgentService,
     private readonly profileImportAgentService: ProfileImportAgentService,
     private readonly agentRouterService: AgentRouterService,
     private readonly chatService: ChatService,
     private readonly taskManagementService: TaskManagementService,
-  ) {}
+  ) {
+    this.logger.setPath('agent/agent-streaming');
+  }
 
   @Post()
   @UseInterceptors(FileInterceptor('file'))
@@ -235,7 +236,12 @@ export class AgentStreamingController {
           `Task ${taskId} was cancelled by the user. Supressing AbortError.`,
         );
       } else {
-        this.logger.error(`Task ${taskId} failed:`, error);
+        this.logger.error(
+          `Task ${taskId} failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          error instanceof Error ? error.stack : undefined,
+        );
         await this.taskManagementService.updateTaskStatus(taskId, 'failed');
         subscriber.error(error);
       }

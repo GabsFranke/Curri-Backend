@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -6,15 +6,16 @@ import {
   CreateCertificationItemDto,
   UpdateCertificationItemDto,
 } from './dto';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class ProfileCertificationService {
-  private readonly logger = new Logger(ProfileCertificationService.name);
-
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
+    private readonly logger: LoggerService,
   ) {
+    this.logger.setPath('profile-data/certification');
     this.logger.log('ProfileCertificationService initialized');
   }
 
@@ -22,7 +23,11 @@ export class ProfileCertificationService {
     auth0UserId: string,
     data: CreateCertificationItemDto,
   ): Promise<CertificationItemDto> {
-    this.logger.log(`Adding certification item for user ${auth0UserId}`, data);
+    this.logger.log(
+      `Adding certification item for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
+    );
     const user = await this.prisma.appUser.findUnique({
       where: { auth0_user_id: auth0UserId },
     });
@@ -130,8 +135,9 @@ export class ProfileCertificationService {
     data: UpdateCertificationItemDto,
   ): Promise<CertificationItemDto> {
     this.logger.log(
-      `Updating certification item ${itemId} for user ${auth0UserId}`,
-      data,
+      `Updating certification item ${itemId} for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
     );
     const existingItem = await this.prisma.profileCertification.findUnique({
       where: { id: itemId, auth0_user_id: auth0UserId },

@@ -1,20 +1,20 @@
-import {
-  Injectable,
-  Logger,
-  NotFoundException,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { ReplaySubject } from 'rxjs';
 import { AgentTask, TaskStatus } from './task.interface';
 import { PrismaService } from 'src/database/prisma.service';
 import { Prisma } from '@prisma/client';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class TaskManagementService implements OnModuleInit {
-  private readonly logger = new Logger(TaskManagementService.name);
   private readonly activeTasks = new Map<string, AgentTask>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('task-management');
+  }
 
   async onModuleInit() {
     // Cleanup interval

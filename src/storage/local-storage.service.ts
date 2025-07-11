@@ -1,7 +1,6 @@
 import {
   Injectable,
   InternalServerErrorException,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -12,14 +11,18 @@ import {
   StorageService,
   UploadedFileResponse,
 } from './storage.service.interface';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class LocalStorageService implements StorageService {
-  private readonly logger = new Logger(LocalStorageService.name);
   private readonly baseStoragePath: string;
   private readonly publicBaseUrl: string;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('storage');
     this.baseStoragePath = this.configService.get<string>(
       'LOCAL_STORAGE_PATH',
       'uploads',

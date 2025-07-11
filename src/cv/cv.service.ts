@@ -2,7 +2,6 @@ import {
   Injectable,
   NotFoundException,
   InternalServerErrorException,
-  Logger,
   Inject,
   HttpException,
 } from '@nestjs/common';
@@ -24,18 +23,19 @@ import {
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
 import { merge, mergeWith } from 'lodash';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class CvService {
-  private readonly logger = new Logger(CvService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     @Inject(STORAGE_SERVICE)
     private readonly storageService: StorageService,
     private readonly pdfGenerationService: PdfGenerationService,
     private readonly templatesService: TemplatesService,
+    private readonly logger: LoggerService,
   ) {
+    this.logger.setPath('cv');
     this.registerHandlebarsHelpers();
   }
 

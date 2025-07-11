@@ -1,16 +1,17 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { CreateSkillItemDto, SkillItemDto, UpdateSkillItemDto } from './dto';
+import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()
 export class ProfileSkillService {
-  private readonly logger = new Logger(ProfileSkillService.name);
-
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService, // Added ConfigService injection
+    private readonly logger: LoggerService,
   ) {
+    this.logger.setPath('profile-data/skill');
     this.logger.log('ProfileSkillService initialized');
   }
 
@@ -18,7 +19,11 @@ export class ProfileSkillService {
     auth0UserId: string,
     data: CreateSkillItemDto,
   ): Promise<SkillItemDto> {
-    this.logger.log(`Adding skill item for user ${auth0UserId}`, data);
+    this.logger.log(
+      `Adding skill item for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
+    );
     const user = await this.prisma.appUser.findUnique({
       where: { auth0_user_id: auth0UserId },
     });
@@ -113,8 +118,9 @@ export class ProfileSkillService {
     data: UpdateSkillItemDto,
   ): Promise<SkillItemDto> {
     this.logger.log(
-      `Updating skill item ${itemId} for user ${auth0UserId}`,
-      data,
+      `Updating skill item ${itemId} for user ${auth0UserId}, data: ${JSON.stringify(
+        data,
+      )}`,
     );
     const existingItem = await this.prisma.profileSkill.findUnique({
       where: { id: itemId, auth0_user_id: auth0UserId },

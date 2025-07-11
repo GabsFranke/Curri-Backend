@@ -10,7 +10,6 @@ import {
   Put,
   Delete,
   Body,
-  Logger,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -27,15 +26,19 @@ import {
   ApiBody,
   ApiResponse,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('User Profile - Awards')
 @ApiBearerAuth()
 @Controller('users/me/profile/awards')
 @UseGuards(AuthGuard('jwt'))
 export class ProfileAwardController {
-  private readonly logger = new Logger(ProfileAwardController.name);
-
-  constructor(private readonly profileAwardService: ProfileAwardService) {}
+  constructor(
+    private readonly profileAwardService: ProfileAwardService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('profile-data/award');
+  }
 
   @Post()
   @ApiOperation({ summary: "Add a new award item to the user's profile" })

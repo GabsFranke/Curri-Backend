@@ -1,7 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/common/dto/ui-action.dto';
 import {
@@ -21,8 +20,9 @@ type AddVolunteerExperienceItemToolType = z.infer<
   typeof AddVolunteerExperienceItemToolSchema
 >;
 
+import { LoggerService } from 'src/logger/logger.service';
 export class AddVolunteerExperienceItemTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(AddVolunteerExperienceItemTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -102,5 +102,7 @@ export class AddVolunteerExperienceItemTool extends DynamicStructuredTool {
         }
       },
     });
+    this.logger.setContext(AddVolunteerExperienceItemTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }

@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
+import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { CvService } from '../../cv/cv.service';
 import { ProfileDataService } from '../../profile-data/profile-data.service';
@@ -58,14 +59,15 @@ When the user gives their final approval, use the \`generate_cv_pdf\` tool to pr
 
 @Injectable()
 export class CvWriterAgentService {
-  private readonly logger = new Logger(CvWriterAgentService.name);
-
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly cvService: CvService,
     private readonly profileDataService: ProfileDataService,
     private readonly templatesService: TemplatesService,
-  ) {}
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('agent/cv-writer');
+  }
 
   createGraph(authUserId: string, invokeDto: InvokeCvWriterAgentDto): Runnable {
     const llm = this.llmProxyService.getChatModel(
@@ -119,7 +121,7 @@ ${
       new MessagesPlaceholder('agent_scratchpad'),
     ]);
 
-    this.logger.debug(`PROMPT: ${JSON.stringify(prompt, null, 2)}`);
+    this.logger.debug({ message: 'PROMPT:', prompt });
 
     const agent = createToolCallingAgent({
       llm,

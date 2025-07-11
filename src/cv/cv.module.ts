@@ -9,11 +9,14 @@ import { CvService } from './cv.service';
 import { CvController } from './cv.controller';
 import { PrismaService } from '../database/prisma.service'; // Import PrismaService if not provided by DatabaseModule
 
+import { LoggerModule } from 'src/logger/logger.module';
+
 @Module({
   imports: [
     ConfigModule,
     StorageModule, // To access StorageService via its exported token
     // DatabaseModule, // Only if PrismaService is scoped and exported by DatabaseModule
+    LoggerModule,
   ],
   controllers: [TemplatesController, CvController],
   providers: [

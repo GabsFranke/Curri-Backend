@@ -15,13 +15,19 @@ import {
   ApiBearerAuth,
   ApiParam,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('Templates')
 @ApiBearerAuth() // If authentication is required
 @UseGuards(AuthGuard('jwt')) // If authentication is required
 @Controller('templates')
 export class TemplatesController {
-  constructor(private readonly templatesService: TemplatesService) {}
+  constructor(
+    private readonly templatesService: TemplatesService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('cv');
+  }
 
   @Get(':templateId')
   @ApiOperation({ summary: 'Get a single CV template by its ID' })
@@ -43,6 +49,7 @@ export class TemplatesController {
   async getTemplateById(
     @Param('templateId', ParseUUIDPipe) templateId: string,
   ): Promise<DetailedTemplateDto> {
+    this.logger.log(`Request to get template by ID: ${templateId}`);
     return this.templatesService.getTemplateById(templateId);
   }
 }

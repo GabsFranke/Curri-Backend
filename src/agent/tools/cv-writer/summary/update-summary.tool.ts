@@ -1,7 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/common/dto/ui-action.dto';
 
@@ -12,8 +11,9 @@ const UpdateSummaryToolSchema = z.object({
 
 type UpdateSummaryToolType = z.infer<typeof UpdateSummaryToolSchema>;
 
+import { LoggerService } from 'src/logger/logger.service';
 export class UpdateSummaryTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(UpdateSummaryTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -72,5 +72,7 @@ export class UpdateSummaryTool extends DynamicStructuredTool {
         }
       },
     });
+    this.logger.setContext(UpdateSummaryTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }

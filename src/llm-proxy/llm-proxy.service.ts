@@ -1,14 +1,11 @@
-import {
-  Injectable,
-  Logger,
-  InternalServerErrorException,
-} from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { LlmConfiguration } from '../config/llm.config'; // Adjusted path
+import { LoggerService } from 'src/logger/logger.service';
 
 export interface LlmModelConfig {
   temperature?: number;
@@ -24,9 +21,11 @@ export interface LlmModelConfig {
 
 @Injectable()
 export class LlmProxyService {
-  private readonly logger = new Logger(LlmProxyService.name);
-
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('llm-proxy');
     // Constructor can be simplified or used to pre-validate full config if needed
     const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
     if (!llmFullConfig) {

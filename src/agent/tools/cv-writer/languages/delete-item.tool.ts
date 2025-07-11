@@ -1,10 +1,10 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/common/dto/ui-action.dto';
 import { CvPreviewContentSchema } from 'src/agent/schemas/cv-preview-content.schema';
+import { LoggerService } from 'src/logger/logger.service';
 
 const DeleteLanguageItemToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
@@ -14,7 +14,7 @@ const DeleteLanguageItemToolSchema = z.object({
 type DeleteLanguageItemToolType = z.infer<typeof DeleteLanguageItemToolSchema>;
 
 export class DeleteLanguageItemTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(DeleteLanguageItemTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -89,5 +89,7 @@ export class DeleteLanguageItemTool extends DynamicStructuredTool {
         }
       },
     });
+    this.logger.setContext(DeleteLanguageItemTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }

@@ -10,7 +10,6 @@ import {
   Put,
   Delete,
   Body,
-  Logger,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -31,19 +30,19 @@ import {
   ApiBody,
   ApiResponse,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('User Profile - Volunteer Experience')
 @ApiBearerAuth()
 @Controller('users/me/profile/volunteer-experience')
 @UseGuards(AuthGuard('jwt'))
 export class ProfileVolunteerExperienceController {
-  private readonly logger = new Logger(
-    ProfileVolunteerExperienceController.name,
-  );
-
   constructor(
     private readonly profileVolunteerExperienceService: ProfileVolunteerExperienceService,
-  ) {}
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('profile-data/volunteer');
+  }
 
   @Post()
   @ApiOperation({

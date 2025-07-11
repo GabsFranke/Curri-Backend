@@ -10,7 +10,6 @@ import {
   Put,
   Delete,
   Body,
-  Logger,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -31,17 +30,19 @@ import {
   ApiBody,
   ApiResponse,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('User Profile - Certifications')
 @ApiBearerAuth()
 @Controller('users/me/profile/certifications')
 @UseGuards(AuthGuard('jwt'))
 export class ProfileCertificationController {
-  private readonly logger = new Logger(ProfileCertificationController.name);
-
   constructor(
     private readonly profileCertificationService: ProfileCertificationService,
-  ) {}
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('profile-data/certification');
+  }
 
   @Post()
   @ApiOperation({

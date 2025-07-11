@@ -1,8 +1,10 @@
 import { Prisma } from '@prisma/client';
-import { Logger } from '@nestjs/common';
+import { LoggerService } from 'src/logger/logger.service';
 
 // Logger instance for this utility module
-const logger = new Logger('PrismaMapperUtils');
+const logger = new LoggerService();
+logger.setContext('PrismaMapperUtils');
+logger.setPath('common/utils');
 
 /**
  * Maps a Prisma.JsonValue (typically from a JSON field in Prisma) to a Record<string, unknown> | undefined

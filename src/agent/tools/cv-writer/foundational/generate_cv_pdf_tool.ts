@@ -1,11 +1,11 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service'; // Adjust path as necessary
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils'; // Added import
+import { LoggerService } from 'src/logger/logger.service';
 
 export class GenerateCvPdfTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(GenerateCvPdfTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -36,8 +36,7 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
             // result.error is an HttpException, re-throw it to be handled by higher-level error handlers
             // or to be caught by this tool's own catch block if it's not an HttpException (though it should be)
             this.logger.warn(
-              `Service error in generate_cv_pdf_tool for cvId ${cvId}, user ${this.auth0UserId}: ${result.error.message}`,
-              result.error.stack,
+              `Service error in generate_cv_pdf_tool for cvId ${cvId}, user ${this.auth0UserId}: ${result.error.message} \n ${result.error.stack}`,
             );
             // For a Langchain tool, we typically return an error message string.
             // If the error is an HttpException, its message is usually user-friendly.
@@ -56,13 +55,16 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
           const errorMessage = getErrorMessage(error, contextMessage);
 
           this.logger.error(
-            errorMessage, // Log the formatted message
-            error instanceof Error ? error.stack : undefined, // Log stack if available
+            `${errorMessage} \n ${
+              error instanceof Error ? error.stack : undefined
+            }`,
           );
           // Return a user-friendly error message for the agent
           return `Error: ${errorMessage}`;
         }
       },
     });
+    this.logger.setContext(GenerateCvPdfTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }

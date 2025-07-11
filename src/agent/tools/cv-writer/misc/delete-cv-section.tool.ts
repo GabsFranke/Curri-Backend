@@ -1,9 +1,9 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/common/dto/ui-action.dto';
+import { LoggerService } from 'src/logger/logger.service';
 
 const OptionalCvSectionEnum = z.enum([
   'projects',
@@ -24,7 +24,7 @@ const DeleteCvSectionToolSchema = z.object({
 type DeleteCvSectionToolType = z.infer<typeof DeleteCvSectionToolSchema>;
 
 export class DeleteCvSectionTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(DeleteCvSectionTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -84,5 +84,7 @@ export class DeleteCvSectionTool extends DynamicStructuredTool {
         }
       },
     });
+    this.logger.setContext(DeleteCvSectionTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }

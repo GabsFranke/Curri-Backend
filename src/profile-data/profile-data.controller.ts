@@ -9,7 +9,6 @@ import {
   Post,
   Patch,
   Body,
-  Logger,
   UnauthorizedException,
   Delete,
 } from '@nestjs/common';
@@ -45,15 +44,19 @@ import {
   ApiBody,
   ApiResponse,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('User Profile')
 @ApiBearerAuth()
 @Controller('users/me/profile')
 @UseGuards(AuthGuard('jwt'))
 export class ProfileDataController {
-  private readonly logger = new Logger(ProfileDataController.name);
-
-  constructor(private readonly profileDataService: ProfileDataService) {}
+  constructor(
+    private readonly profileDataService: ProfileDataService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('profile-data');
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get the full user profile' })

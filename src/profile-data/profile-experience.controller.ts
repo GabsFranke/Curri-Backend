@@ -10,7 +10,6 @@ import {
   Put,
   Delete,
   Body,
-  Logger,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -31,17 +30,19 @@ import {
   ApiBody,
   ApiResponse,
 } from '@nestjs/swagger';
+import { LoggerService } from 'src/logger/logger.service';
 
 @ApiTags('User Profile - Experience')
 @ApiBearerAuth()
 @Controller('users/me/profile/experience') // Specific route for experience
 @UseGuards(AuthGuard('jwt'))
 export class ProfileExperienceController {
-  private readonly logger = new Logger(ProfileExperienceController.name);
-
   constructor(
     private readonly profileExperienceService: ProfileExperienceService,
-  ) {}
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('profile-data/experience');
+  }
 
   @Post()
   @ApiOperation({ summary: "Add a new experience item to the user's profile" })

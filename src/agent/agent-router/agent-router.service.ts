@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
+import { LoggerService } from 'src/logger/logger.service';
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
@@ -29,10 +30,13 @@ You MUST respond with a JSON object that specifies the chosen route.`;
 
 @Injectable()
 export class AgentRouterService {
-  private readonly logger = new Logger(AgentRouterService.name);
   private router: Runnable;
 
-  constructor(private readonly llmProxyService: LlmProxyService) {
+  constructor(
+    private readonly llmProxyService: LlmProxyService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('agent/agent-router');
     this.router = this.createRouter();
   }
 

@@ -1,9 +1,9 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { Logger } from '@nestjs/common';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/common/dto/ui-action.dto';
+import { LoggerService } from 'src/logger/logger.service';
 
 const CreateCvDraftToolSchema = z.object({
   template_id: z
@@ -25,7 +25,7 @@ const CreateCvDraftToolSchema = z.object({
 type CreateCvDraftToolType = z.infer<typeof CreateCvDraftToolSchema>;
 
 export class CreateCvDraftTool extends DynamicStructuredTool {
-  private readonly logger = new Logger(CreateCvDraftTool.name);
+  private readonly logger = new LoggerService();
 
   constructor(
     private cvService: CvService,
@@ -83,5 +83,7 @@ export class CreateCvDraftTool extends DynamicStructuredTool {
         }
       },
     });
+    this.logger.setContext(CreateCvDraftTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }
