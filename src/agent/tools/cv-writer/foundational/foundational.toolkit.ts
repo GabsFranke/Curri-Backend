@@ -4,7 +4,7 @@ import { TemplatesService } from 'src/cv/templates.service';
 import { CreateCvDraftTool } from './create-cv-draft.tool';
 import { GenerateCvPdfTool } from './generate_cv_pdf_tool';
 import { GetCvByIdTool } from './get_cv_by_id.tool';
-import { GetUserProfileTool } from './get_user_profile_tool';
+import { GetUserProfileTool } from '../../get_user_profile_tool';
 import { ListAvailableCvTemplatesTool } from './list_available_cv_templates_tool';
 import { ListUserCvsTool } from './list_user_cvs_tool';
 

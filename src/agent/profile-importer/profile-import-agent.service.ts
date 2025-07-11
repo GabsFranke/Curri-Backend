@@ -28,11 +28,14 @@ import {
   UpdateVolunteerExperienceDataTool,
   FinalizeImportTool,
 } from '../tools/profile-importer';
+import { GetUserProfileTool } from '../tools/get_user_profile_tool';
+import { ProfileDataService } from 'src/profile-data/profile-data.service';
 
 @Injectable()
 export class ProfileImportAgentService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
+    private readonly profileDataService: ProfileDataService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/profile-importer');
@@ -53,6 +56,7 @@ export class ProfileImportAgentService {
       },
     );
     const tools = [
+      new GetUserProfileTool(this.profileDataService, auth0UserId),
       new AddNewExperienceDataTool(),
       new UpdateExperienceDataTool(),
       new AddNewEducationDataTool(),
@@ -75,6 +79,8 @@ export class ProfileImportAgentService {
     const systemPrompt = `You are a "Data Import Specialist" agent. Your sole purpose is to intelligently merge a user's resume with their existing profile.
 
 **The Golden Rule: Enrich, Don't Duplicate.**
+
+**Gather All Data:** Immediately use \`get_user_profile\` to load the user's complete professional history. This is your source of truth.
 
 Your job is to enhance the user's profile with new information from their resume. Before adding a new item, ask yourself: "Is this information already represented in the user's profile, even if the wording is slightly different?"
 

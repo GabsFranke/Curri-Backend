@@ -1,7 +1,7 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { ProfileDataService } from '../../../../profile-data/profile-data.service'; // Adjust path as needed
-import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { ProfileDataService } from '../../profile-data/profile-data.service'; // Adjust path as needed
+import { getErrorMessage } from '../../common/utils/error.utils';
 import { LoggerService } from 'src/logger/logger.service';
 
 export class GetUserProfileTool extends DynamicStructuredTool {
