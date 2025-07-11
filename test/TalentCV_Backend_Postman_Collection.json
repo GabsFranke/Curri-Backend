@@ -104,9 +104,9 @@
                   "    const previewContent = jsonData.preview_content;",
                   "",
                   "    // Example assertions based on the userMessage in Step 2",
-                  "    pm.expect(previewContent.personal_details, \"Personal details should exist\").to.exist;",
-                  "    pm.expect(previewContent.personal_details.full_name, \"Full name check\").to.eql(\"Jane Postman\");",
-                  "    pm.expect(previewContent.personal_details.target_job_title, \"Target job title check\").to.eql(\"Lead Test Engineer\");",
+                  "    pm.expect(previewContent.about_me, \"Personal details should exist\").to.exist;",
+                  "    pm.expect(previewContent.about_me.full_name, \"Full name check\").to.eql(\"Jane Postman\");",
+                  "    pm.expect(previewContent.about_me.target_job_title, \"Target job title check\").to.eql(\"Lead Test Engineer\");",
                   "",
                   "    pm.expect(previewContent.summary, \"Summary check\").to.eql(\"Dedicated and meticulous Lead Test Engineer with 5 years of experience in ensuring software quality.\");",
                   "",
@@ -231,7 +231,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"preview_content\": {\n    \"personal_details\": {\n      \"full_name\": \"John Postman Doe\",\n      \"target_job_title\": \"Senior Software Engineer\",\n      \"email\": \"john.postman@example.com\",\n      \"phone\": \"555-1234\"\n    },\n    \"summary\": \"This is a test summary updated via Postman.\",\n    \"experience\": [\n      {\n        \"job_title\": \"Developer\",\n        \"company_name\": \"Test Co\",\n        \"start_date\": \"2022-01-01\",\n        \"end_date\": \"Present\",\n        \"description\": \"Developed test things.\"\n      }\n    ],\n    \"education\": [],\n    \"projects\": [],\n    \"skills\": { \"categorized\": [] },\n    \"certifications\": [],\n    \"awards\": [],\n    \"publications\": [],\n    \"volunteer_experience\": [],\n    \"languages\": [],\n    \"references\": {}\n  }\n}",
+              "raw": "{\n  \"preview_content\": {\n    \"about_me\": {\n      \"full_name\": \"John Postman Doe\",\n      \"target_job_title\": \"Senior Software Engineer\",\n      \"email\": \"john.postman@example.com\",\n      \"phone\": \"555-1234\"\n    },\n    \"summary\": \"This is a test summary updated via Postman.\",\n    \"experience\": [\n      {\n        \"job_title\": \"Developer\",\n        \"company_name\": \"Test Co\",\n        \"start_date\": \"2022-01-01\",\n        \"end_date\": \"Present\",\n        \"description\": \"Developed test things.\"\n      }\n    ],\n    \"education\": [],\n    \"projects\": [],\n    \"skills\": { \"categorized\": [] },\n    \"certifications\": [],\n    \"awards\": [],\n    \"publications\": [],\n    \"volunteer_experience\": [],\n    \"languages\": [],\n    \"references\": {}\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"

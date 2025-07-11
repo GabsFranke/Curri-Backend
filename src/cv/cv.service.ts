@@ -25,6 +25,11 @@ import { merge, mergeWith } from 'lodash';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from 'src/logger/logger.service';
 
+interface SkillCategory {
+  category_name: string;
+  skill_list: string[];
+}
+
 @Injectable()
 export class CvService {
   constructor(
@@ -41,74 +46,52 @@ export class CvService {
 
   private registerHandlebarsHelpers() {
     Handlebars.registerHelper('formatDate', (dateString, endDateString) => {
-      // Changed to arrow function
-      if (typeof dateString !== 'string' || !dateString) return '';
-      let output = '';
-      try {
-        // Ensure dateString is a string before calling string methods
-        const parseableStartDate = dateString.match(/^\d{4}-\d{2}-\d{2}$/)
-          ? dateString // Handle YYYY-MM-DD format
-          : dateString.match(/^\d{4}$/)
-            ? `${dateString}-01-02`
-            : dateString.includes(' ')
-              ? dateString
-              : dateString + '-02';
+      if (typeof dateString !== 'string' || !dateString) {
+        return '';
+      }
 
-        const startDateInput =
-          typeof parseableStartDate === 'string' ||
-          typeof parseableStartDate === 'number'
-            ? parseableStartDate
-            : String(parseableStartDate);
-        const startDateObj = new Date(startDateInput);
-        output = startDateObj.toLocaleDateString('en-US', {
-          month: 'long',
-          year: 'numeric',
-        });
-        if (dateString.match(/^\d{4}$/)) {
-          output = startDateObj.toLocaleDateString('en-US', {
-            year: 'numeric',
-          });
-        }
+      const formatDatePart = (datePart: string): string => {
+        if (!datePart) return '';
+        try {
+          const dateObj = new Date(datePart);
+          if (isNaN(dateObj.getTime())) {
+            if (/^\d{4}$/.test(datePart)) {
+              const yearDateObj = new Date(`${datePart}-01-02`);
+              return yearDateObj.toLocaleDateString('en-US', {
+                year: 'numeric',
+              });
+            }
+            return datePart;
+          }
 
-        if (
-          typeof endDateString === 'string' &&
-          endDateString.toLowerCase() !== 'present' &&
-          endDateString !== ''
-        ) {
-          const parseableEndDate = endDateString.match(/^\d{4}-\d{2}-\d{2}$/)
-            ? endDateString // Handle YYYY-MM-DD format
-            : endDateString.match(/^\d{4}$/)
-              ? `${endDateString}-01-02`
-              : endDateString.includes(' ')
-                ? endDateString
-                : endDateString + '-02';
-          const endDateObj = new Date(parseableEndDate);
-          let formattedEndDate = endDateObj.toLocaleDateString('en-US', {
+          if (/^\d{4}$/.test(datePart)) {
+            return dateObj.toLocaleDateString('en-US', { year: 'numeric' });
+          }
+
+          return dateObj.toLocaleDateString('en-US', {
             month: 'long',
             year: 'numeric',
           });
-          if (endDateString.match(/^\d{4}$/)) {
-            formattedEndDate = endDateObj.toLocaleDateString('en-US', {
-              year: 'numeric',
-            });
-          }
-          output += ' – ' + formattedEndDate;
-        } else if (
-          typeof endDateString === 'string' &&
-          endDateString.toLowerCase() === 'present'
-        ) {
-          output += ' – Present';
+        } catch (e) {
+          this.logger.warn(
+            `Handlebars 'formatDate' helper caught an error: ${
+              e instanceof Error ? e.message : String(e)
+            }`,
+          );
+          return datePart;
         }
-      } catch (e: unknown) {
-        this.logger.warn(
-          // 'this' now refers to CvService instance
-          `Handlebars 'formatDate' helper caught an error: ${e instanceof Error ? e.message : String(e)}`,
-        );
-        output = dateString;
-        if (typeof endDateString === 'string' && endDateString !== '') {
-          output += ' – ' + endDateString;
+      };
+
+      let output = formatDatePart(dateString);
+
+      if (typeof endDateString === 'string' && endDateString) {
+        if (endDateString.toLowerCase() === 'present') {
+          output += ' – Present';
+        } else {
+          output += ' – ' + formatDatePart(endDateString);
         }
       }
+
       return output;
     });
 
@@ -125,6 +108,29 @@ export class CvService {
       if (!Array.isArray(array)) return '';
       return array.join(typeof separator === 'string' ? separator : ', ');
     });
+    Handlebars.registerHelper(
+      'ifHasTechnicalSkills',
+      function (
+        this: CvPreviewContentType,
+        categorizedSkills: SkillCategory[],
+        options: Handlebars.HelperOptions,
+      ) {
+        if (!Array.isArray(categorizedSkills)) {
+          return options.inverse(this);
+        }
+        const hasTechSkills = categorizedSkills.some(
+          (category) =>
+            category &&
+            category.category_name.toLowerCase() !== 'soft skills' &&
+            category.skill_list.length > 0,
+        );
+        if (hasTechSkills) {
+          return options.fn(this);
+        } else {
+          return options.inverse(this);
+        }
+      },
+    );
     this.logger.log('Handlebars helpers registered.');
   }
 
@@ -217,7 +223,7 @@ export class CvService {
       }
 
       const defaultContent: CvPreviewContentType = {
-        personal_details: {
+        about_me: {
           full_name: '',
           target_job_title: '',
           email: '',

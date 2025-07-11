@@ -1,8 +1,8 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { CvService } from '../../../../cv/cv.service'; // Adjust path as necessary
-import { getErrorMessage } from '../../../../common/utils/error.utils'; // Added import
 import { LoggerService } from 'src/logger/logger.service';
+import { CvService } from 'src/cv/cv.service';
+import { getErrorMessage } from 'src/common/utils/error.utils';
 
 export class GenerateCvPdfTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
@@ -65,6 +65,6 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(GenerateCvPdfTool.name);
-    this.logger.setPath('agent/cv-writer/tools');
+    this.logger.setPath('agent/tools');
   }
 }

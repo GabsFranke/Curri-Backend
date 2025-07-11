@@ -1,6 +1,6 @@
 <div class="cv-container">
   <div class="cv-header">
-    {{#with personal_details}}
+    {{#with about_me}}
     <div class="cv-name">{{full_name}}</div>
     {{#if target_job_title}}
     <div class="cv-title">{{target_job_title}}</div>
@@ -195,8 +195,7 @@
       {{/each}}
     </div>
   </div>
-  {{/if}} {{/each}}
-
+  {{/if}} {{/each}} {{#ifHasTechnicalSkills skills.categorized}}
   <div class="section">
     <div class="section-title">Technical Skills</div>
     {{#each skills.categorized}} {{#unless (eq (toLowerCase this.category_name)
@@ -211,8 +210,7 @@
     </div>
     {{/unless}} {{/each}}
   </div>
-
-  {{#if publications.length}}
+  {{/ifHasTechnicalSkills}} {{#if publications.length}}
   <div class="section">
     <div class="section-title">Publications</div>
     {{#each publications}}

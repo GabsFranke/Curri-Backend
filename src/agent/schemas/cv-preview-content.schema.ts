@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const PersonalDetailsSchema = z.object({
+export const AboutMeSchema = z.object({
   full_name: z.string(),
   target_job_title: z.string().optional(),
   email: z.string().optional(),
@@ -103,7 +103,7 @@ export const LanguageItemSchema = z.object({
 });
 
 export const CvPreviewContentSchema = z.object({
-  personal_details: PersonalDetailsSchema,
+  about_me: AboutMeSchema,
   summary: z.string(),
   experience: z.array(ExperienceItemSchema),
   education: z.array(EducationItemSchema),

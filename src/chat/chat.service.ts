@@ -129,7 +129,7 @@ export class ChatService {
   async getFormattedHistoryForAgent(
     auth0_user_id: string,
     sessionId: string,
-    limit = 20,
+    limit = 50,
   ): Promise<Result<BaseMessage[], HttpException>> {
     const messagesResult = await this.getMessages(
       auth0_user_id,

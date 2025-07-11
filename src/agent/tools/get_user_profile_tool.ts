@@ -43,6 +43,6 @@ export class GetUserProfileTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(GetUserProfileTool.name);
-    this.logger.setPath('agent/cv-writer/tools');
+    this.logger.setPath('agent/tools');
   }
 }

@@ -5,7 +5,7 @@ import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/common/dto/ui-action.dto';
 import { LoggerService } from 'src/logger/logger.service';
 
-const CreateCvDraftToolSchema = z.object({
+const CreateCvMetadataToolSchema = z.object({
   template_id: z
     .string()
     .describe('The ID of the template the user has selected.'),
@@ -22,9 +22,9 @@ const CreateCvDraftToolSchema = z.object({
     ),
 });
 
-type CreateCvDraftToolType = z.infer<typeof CreateCvDraftToolSchema>;
+type CreateCvMetadataToolType = z.infer<typeof CreateCvMetadataToolSchema>;
 
-export class CreateCvDraftTool extends DynamicStructuredTool {
+export class CreateCvMetadataTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
 
   constructor(
@@ -32,13 +32,13 @@ export class CreateCvDraftTool extends DynamicStructuredTool {
     private auth0UserId: string,
   ) {
     super({
-      name: 'create_cv_draft',
+      name: 'create_cv_metadata',
       description:
-        'Use this tool to create a new CV draft. It creates the initial CV record and returns a redirect action to the new CV editor.',
-      schema: CreateCvDraftToolSchema,
-      func: async (args: CreateCvDraftToolType) => {
+        'Use this tool to create a new CV record. It creates the initial CV record and returns a redirect action to the new CV editor.',
+      schema: CreateCvMetadataToolSchema,
+      func: async (args: CreateCvMetadataToolType) => {
         this.logger.log(
-          `CreateCvDraftTool called with args: ${JSON.stringify(args)} by user ${
+          `CreateCvMetadataTool called with args: ${JSON.stringify(args)} by user ${
             this.auth0UserId
           }`,
         );
@@ -71,7 +71,7 @@ export class CreateCvDraftTool extends DynamicStructuredTool {
         } catch (error) {
           const errorMessage = getErrorMessage(
             error,
-            `Error in CreateCvDraftTool for user ${this.auth0UserId}`,
+            `Error in CreateCvMetadataTool for user ${this.auth0UserId}`,
           );
           this.logger.error(
             errorMessage,
@@ -83,7 +83,7 @@ export class CreateCvDraftTool extends DynamicStructuredTool {
         }
       },
     });
-    this.logger.setContext(CreateCvDraftTool.name);
+    this.logger.setContext(CreateCvMetadataTool.name);
     this.logger.setPath('agent/cv-writer/tools');
   }
 }

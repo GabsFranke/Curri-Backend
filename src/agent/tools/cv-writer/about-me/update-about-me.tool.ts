@@ -8,8 +8,8 @@ import { LoggerService } from 'src/logger/logger.service';
 
 const UpdateAboutMeToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
-  about_me: CvPreviewContentSchema.shape.personal_details.describe(
-    'The new personal details object for the CV.',
+  about_me: CvPreviewContentSchema.shape.about_me.describe(
+    'The new about me object for the CV.',
   ),
 });
 
@@ -37,7 +37,7 @@ export class UpdateAboutMeTool extends DynamicStructuredTool {
           const result = await this.cvService.updateCvSection(
             this.auth0UserId,
             args.cvId,
-            { personal_details: args.about_me },
+            { about_me: args.about_me },
           );
 
           if (!result.success) {
@@ -52,8 +52,8 @@ export class UpdateAboutMeTool extends DynamicStructuredTool {
           const uiAction: UiActionDto = {
             type: 'UPDATE_CV_SECTION',
             payload: {
-              section: 'personal_details',
-              content: updatedCv.preview_content.personal_details,
+              section: 'about_me',
+              content: updatedCv.preview_content.about_me,
             },
           };
 
