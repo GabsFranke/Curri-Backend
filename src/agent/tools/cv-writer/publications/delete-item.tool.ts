@@ -45,7 +45,18 @@ export class DeletePublicationItemTool extends DynamicStructuredTool {
             typeof CvPreviewContentSchema
           >;
 
-          const updatedPublications = (cvContent.publications || []).filter(
+          const originalPublications = cvContent.publications || [];
+          const itemToDelete = originalPublications.find(
+            (item) => item.id === args.item_id,
+          );
+
+          if (!itemToDelete) {
+            return JSON.stringify({
+              summary: `Error: Publications item with ID ${args.item_id} not found.`,
+            });
+          }
+
+          const updatedPublications = originalPublications.filter(
             (item) => item.id !== args.item_id,
           );
 

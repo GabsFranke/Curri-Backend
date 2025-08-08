@@ -15,3 +15,4 @@ export * from './update-awards-data.tool';
 export * from './add-new-volunteer-experience-data.tool';
 export * from './update-volunteer-experience-data.tool';
 export * from './finalize-import.tool';
+export * from './update-about-me-data.tool';

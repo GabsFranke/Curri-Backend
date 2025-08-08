@@ -37,19 +37,19 @@ export class JwksService implements OnModuleInit {
       //   proxy: process.env.HTTP_PROXY
       // }
     });
-    this.logger.debug(`JwksService initialized with JWKS URI: ${this.jwksUri}`);
+    // this.logger.debug(`JwksService initialized with JWKS URI: ${this.jwksUri}`);
   }
 
   async onModuleInit() {
     try {
-      this.logger.debug(
-        `Attempting to pre-fetch JWKS on module init from ${this.jwksUri}`,
-      );
+      // this.logger.debug(
+      //   `Attempting to pre-fetch JWKS on module init from ${this.jwksUri}`,
+      // );
       const keys = await this.client.getKeys(); // Fetches all keys
       if (Array.isArray(keys) && keys.length > 0) {
-        this.logger.debug(
-          `Successfully pre-fetched ${keys.length} keys from JWKS URI.`,
-        );
+        // this.logger.debug(
+        //   `Successfully pre-fetched ${keys.length} keys from JWKS URI.`,
+        // );
       } else if (Array.isArray(keys)) {
         // It's an array but empty
         this.logger.warn(
@@ -77,7 +77,7 @@ export class JwksService implements OnModuleInit {
   }
 
   async getSigningKey(kid: string): Promise<string> {
-    this.logger.debug(`Fetching signing key for KID: ${kid}`);
+    // this.logger.debug(`Fetching signing key for KID: ${kid}`);
     try {
       const key = await this.client.getSigningKey(kid);
       return key.getPublicKey();

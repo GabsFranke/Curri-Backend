@@ -21,16 +21,17 @@ import { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
 import { Observable, map } from 'rxjs';
 import { Request } from 'express';
 import { InvokeAgentDto } from '../dto/invoke-agent.dto';
-import { CvWriterAgentService } from '../cv-writer-agent/cv-writer-agent.service';
+import { ConversationalCvAgentService } from '../conversational-cv-agent/conversational-cv-agent.service';
 import { AgentRouterService } from '../agent-router/agent-router.service';
 import { ProfileImportAgentService } from '../profile-importer/profile-import-agent.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
 import { BaseMessage } from '@langchain/core/messages';
-import { AgentState } from '../dto/agent-state.dto';
+import { ConversationalAgentState } from '../types/conversational-agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { LoggerService } from 'src/logger/logger.service';
+import { PrismaService } from 'src/database/prisma.service';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -38,11 +39,12 @@ export class AgentStreamingController {
   constructor(
     private readonly logger: LoggerService,
     private readonly agentStreamingService: AgentStreamingService,
-    private readonly cvWriterAgentService: CvWriterAgentService,
+    private readonly conversationalCvAgentService: ConversationalCvAgentService,
     private readonly profileImportAgentService: ProfileImportAgentService,
     private readonly agentRouterService: AgentRouterService,
     private readonly chatService: ChatService,
     private readonly taskManagementService: TaskManagementService,
+    private readonly prisma: PrismaService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -84,6 +86,31 @@ export class AgentStreamingController {
         );
       }
     }
+
+    const activeTask = await this.taskManagementService.getActiveTaskForSession(
+      auth0UserId,
+      invokeDto.session_id,
+    );
+
+    if (activeTask && activeTask.status === 'paused') {
+      await this.taskManagementService.injectUserFeedback(
+        activeTask.taskId,
+        invokeDto.user_message,
+      );
+      return { taskId: activeTask.taskId };
+    }
+
+    // Ensure a ChatSession exists for this session_id
+    const chatSession = await this.prisma.chatSession.upsert({
+      where: {
+        id: invokeDto.session_id,
+      },
+      update: {},
+      create: {
+        id: invokeDto.session_id,
+        auth0_user_id: auth0UserId,
+      },
+    });
 
     await this.chatService.addMessage({
       auth0_user_id: auth0UserId,
@@ -155,14 +182,18 @@ export class AgentStreamingController {
       let agentType: string;
       let route: string;
 
-      const agentState: AgentState = {
-        input: user_message,
+      const agentState: ConversationalAgentState = {
+        // input: user_message,
         messages: chatHistory,
         context: { ...context },
         agent_outcome: undefined,
         intermediate_steps: [],
         steps: [],
         parts: [],
+        current_goal: '',
+        user_feedback: '',
+        is_paused: false,
+        agent_reasoning: '',
       };
 
       if (target_agent_id && target_agent_id !== 'auto') {
@@ -173,8 +204,11 @@ export class AgentStreamingController {
 
       switch (route) {
         case 'cv-writer':
-          agentGraph = this.cvWriterAgentService.createGraph(auth0UserId, dto);
-          agentType = 'CvWriterAgent';
+          agentGraph = this.conversationalCvAgentService.createGraph(
+            auth0UserId,
+            dto,
+          );
+          agentType = 'ConversationalCvAgent';
           break;
         case 'profile-importer':
           if (!file)
@@ -225,6 +259,7 @@ export class AgentStreamingController {
         agentGraph,
         agentState,
         signal,
+        taskId,
       );
 
       if (!signal.aborted) {

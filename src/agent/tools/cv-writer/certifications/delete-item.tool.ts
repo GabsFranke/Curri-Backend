@@ -45,7 +45,18 @@ export class DeleteCertificationItemTool extends DynamicStructuredTool {
             typeof CvPreviewContentSchema
           >;
 
-          const updatedCertifications = (cvContent.certifications || []).filter(
+          const originalCertifications = cvContent.certifications || [];
+          const itemToDelete = originalCertifications.find(
+            (item) => item.id === args.item_id,
+          );
+
+          if (!itemToDelete) {
+            return JSON.stringify({
+              summary: `Error: Certifications item with ID ${args.item_id} not found.`,
+            });
+          }
+
+          const updatedCertifications = originalCertifications.filter(
             (item) => item.id !== args.item_id,
           );
 

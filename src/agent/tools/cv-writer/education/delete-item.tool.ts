@@ -45,7 +45,18 @@ export class DeleteEducationItemTool extends DynamicStructuredTool {
             typeof CvPreviewContentSchema
           >;
 
-          const updatedEducation = (cvContent.education || []).filter(
+          const originalEducation = cvContent.education || [];
+          const itemToDelete = originalEducation.find(
+            (item) => item.id === args.item_id,
+          );
+
+          if (!itemToDelete) {
+            return JSON.stringify({
+              summary: `Error: Education item with ID ${args.item_id} not found.`,
+            });
+          }
+
+          const updatedEducation = originalEducation.filter(
             (item) => item.id !== args.item_id,
           );
 

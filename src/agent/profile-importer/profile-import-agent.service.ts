@@ -27,6 +27,7 @@ import {
   AddNewVolunteerExperienceDataTool,
   UpdateVolunteerExperienceDataTool,
   FinalizeImportTool,
+  UpdateAboutMeDataTool,
 } from '../tools/profile-importer';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
@@ -57,6 +58,7 @@ export class ProfileImportAgentService {
     );
     const tools = [
       new GetUserProfileTool(this.profileDataService, auth0UserId),
+      new UpdateAboutMeDataTool(),
       new AddNewExperienceDataTool(),
       new UpdateExperienceDataTool(),
       new AddNewEducationDataTool(),
@@ -93,7 +95,6 @@ After processing the entire resume, call the \`FinalizeImportTool\` to complete 
 
     const prompt = ChatPromptTemplate.fromMessages([
       new SystemMessage(systemPrompt),
-      new MessagesPlaceholder('chat_history'),
       new HumanMessage({
         content: [
           {

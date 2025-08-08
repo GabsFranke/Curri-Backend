@@ -7,12 +7,15 @@ import { ChatRole } from '@prisma/client';
 import { Runnable } from '@langchain/core/runnables';
 import { StreamChunk } from '../types/agent-stream.types';
 import { AddChatMessageDto } from 'src/chat/dto/add-chat-message.dto';
+import { TaskManagementService } from 'src/task-management/task-management.service';
+import { AIMessage } from '@langchain/core/messages';
 
 @Injectable()
 export class AgentStreamingService {
   constructor(
     private readonly chatService: ChatService,
     private readonly logger: LoggerService,
+    private readonly taskManagementService: TaskManagementService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -25,161 +28,74 @@ export class AgentStreamingService {
     agentExecutor: Runnable,
     initialState: Record<string, unknown>,
     signal: AbortSignal,
+    taskId: string,
   ) {
     this.logger.log(
-      `Executing and streaming agent executor ${agentType} for user ${authUserId} in session ${sessionId}.`,
+      `Executing and streaming agent ${agentType} for user ${authUserId} in session ${sessionId}.`,
     );
 
     const persistedMessages: AddChatMessageDto[] = [];
     const processedToolCalls = new Set<string>();
 
     try {
-      const agentInput = {
-        input: initialState.input,
-        chat_history: initialState.messages || [],
-        ...(typeof initialState.context === 'object' &&
-        initialState.context !== null
-          ? initialState.context
-          : {}),
-      };
+      // Check if the agent is a StateGraph by checking for specific properties
+      const isGraph =
+        agentExecutor &&
+        typeof agentExecutor === 'object' &&
+        'stream' in agentExecutor &&
+        'invoke' in agentExecutor &&
+        // Additional check for StateGraph specific properties
+        (agentExecutor.constructor.name === 'CompiledStateGraph' ||
+          agentExecutor.constructor.name === 'StateGraph');
 
-      this.logger.debug({ message: 'Agent Input:', agentInput });
-      this.logger.debug({ message: 'Signal:', signal });
+      this.logger.debug(
+        `isGraph: ${isGraph}, agentExecutor type: ${agentExecutor?.constructor?.name}`,
+      );
 
-      const stream = await agentExecutor.stream(agentInput, { signal });
+      const stream = isGraph
+        ? await agentExecutor.stream(initialState, {
+            signal,
+            recursionLimit: 100,
+          })
+        : await agentExecutor.stream(initialState, { signal });
 
-      for await (const chunk of stream as AsyncIterable<StreamChunk>) {
+      for await (const chunk of stream as AsyncIterable<any>) {
         this.logger.debug({ message: '--- STREAM CHUNK ---', chunk });
-        this.logger.debug('--------------------');
 
-        if ('output' in chunk) {
-          const agentMessage: AddChatMessageDto = {
-            auth0_user_id: authUserId,
-            session_id: sessionId,
-            role: ChatRole.AGENT,
-            content: chunk.output,
-            agent_type: agentType,
-            metadata: {
-              type: 'agent_response',
-              agent_type: agentType,
-            },
-          };
-          subscriber.next(
-            JSON.stringify({
-              event: 'message',
-              data: agentMessage,
-            }),
+        if (isGraph) {
+          await this.handleGraphStreamChunk(
+            chunk,
+            subscriber,
+            authUserId,
+            sessionId,
+            agentType,
+            persistedMessages,
+            taskId,
           );
-          persistedMessages.push(agentMessage);
-          continue;
-        }
-
-        if ('content' in chunk && chunk.content) {
-          subscriber.next(
-            JSON.stringify({
-              event: 'token',
-              data: { text: chunk.content },
-            }),
+        } else {
+          this.handleExecutorStreamChunk(
+            chunk,
+            subscriber,
+            authUserId,
+            sessionId,
+            agentType,
+            persistedMessages,
+            processedToolCalls,
           );
-        }
-
-        if (
-          'intermediateSteps' in chunk &&
-          chunk.intermediateSteps.length > 0
-        ) {
-          for (const step of chunk.intermediateSteps) {
-            if (
-              step.action &&
-              !processedToolCalls.has(step.action.toolCallId)
-            ) {
-              processedToolCalls.add(step.action.toolCallId);
-
-              const toolCallMessage: AddChatMessageDto = {
-                auth0_user_id: authUserId,
-                session_id: sessionId,
-                role: ChatRole.TOOL_CALL,
-                content: `🔧 Using tool: ${step.action.tool}`,
-                agent_type: agentType,
-                metadata: {
-                  type: 'tool_call',
-                  tool_name: step.action.tool,
-                  tool_input: step.action.toolInput,
-                  tool_call_id: step.action.toolCallId,
-                  tool_call: {
-                    id: step.action.toolCallId,
-                    name: step.action.tool,
-                    args: step.action.toolInput,
-                  },
-                },
-              };
-
-              subscriber.next(
-                JSON.stringify({
-                  event: 'message',
-                  data: toolCallMessage,
-                }),
-              );
-              persistedMessages.push(toolCallMessage);
-
-              if (step.observation) {
-                let toolResultContent = step.observation;
-                try {
-                  const parsedObservation: {
-                    uiAction?: unknown;
-                    summary?: string;
-                  } = JSON.parse(step.observation) as {
-                    uiAction?: unknown;
-                    summary?: string;
-                  };
-                  if (parsedObservation.uiAction) {
-                    subscriber.next(
-                      JSON.stringify({
-                        event: 'ui_action',
-                        data: parsedObservation.uiAction,
-                      }),
-                    );
-                    toolResultContent =
-                      parsedObservation.summary ?? 'Tool execution complete.';
-                  }
-                } catch {
-                  // Not a JSON object, treat as plain text
-                }
-
-                const toolResultMessage: AddChatMessageDto = {
-                  auth0_user_id: authUserId,
-                  session_id: sessionId,
-                  role: ChatRole.TOOL_RESULT,
-                  content: `Result from: ${step.action.tool}`,
-                  agent_type: agentType,
-                  metadata: {
-                    type: 'tool_result',
-                    tool_name: step.action.tool,
-                    tool_output: toolResultContent,
-                    tool_call_id: step.action.toolCallId,
-                  },
-                };
-
-                subscriber.next(
-                  JSON.stringify({
-                    event: 'message',
-                    data: toolResultMessage,
-                  }),
-                );
-                persistedMessages.push(toolResultMessage);
-              }
-            }
-          }
         }
       }
+
+      this.logger.debug('Stream iteration completed normally');
     } catch (error) {
       if (error instanceof Error && error.message.includes('AbortError')) {
         this.logger.log('Stream aborted by user cancellation.');
       } else {
         const errorMessage = getErrorMessage(error, 'Agent stream failed');
         this.logger.error(
-          errorMessage,
+          `Agent stream error: ${errorMessage}`,
           error instanceof Error ? error.stack : '',
         );
+        this.logger.error(`Error details: ${JSON.stringify(error, null, 2)}`);
         subscriber.next(
           JSON.stringify({
             event: 'error',
@@ -207,6 +123,350 @@ export class AgentStreamingService {
         JSON.stringify({ event: 'end', data: { status: 'COMPLETE' } }),
       );
       subscriber.complete();
+    }
+  }
+
+  private async handleGraphStreamChunk(
+    chunk: any,
+    subscriber: ReplaySubject<string>,
+    authUserId: string,
+    sessionId: string,
+    agentType: string,
+    persistedMessages: AddChatMessageDto[],
+    taskId: string,
+  ) {
+    const nodeName = Object.keys(chunk)[0];
+    this.logger.debug(`nodeName: ${nodeName}`);
+    const nodeOutput = chunk[nodeName];
+
+    this.logger.debug(
+      `Node output keys: ${Object.keys(nodeOutput || {}).join(', ')}`,
+    );
+    if (nodeOutput?.messages) {
+      this.logger.debug(`Node has ${nodeOutput.messages.length} messages`);
+    }
+
+    if (nodeName === '__end__') {
+      const finalMessage =
+        nodeOutput.messages[nodeOutput.messages.length - 1].content;
+      const agentMessage: AddChatMessageDto = {
+        auth0_user_id: authUserId,
+        session_id: sessionId,
+        role: ChatRole.AGENT,
+        content: finalMessage,
+        agent_type: agentType,
+        metadata: { type: 'agent_response', agent_type: agentType },
+      };
+      subscriber.next(JSON.stringify({ event: 'message', data: agentMessage }));
+      persistedMessages.push(agentMessage);
+      return;
+    }
+
+    // Handle tool responses (from tool node execution)
+    if (nodeName === 'tools' && nodeOutput.messages) {
+      this.logger.debug(
+        `Processing tools node with ${nodeOutput.messages.length} messages`,
+      );
+      for (const message of nodeOutput.messages) {
+        this.logger.debug(
+          `Tool message type: ${message.constructor.name}, content: ${JSON.stringify(message.content)}`,
+        );
+        if (message.content) {
+          this.logger.debug(`Processing tool response: ${message.content}`);
+
+          // Try to parse the tool response for uiAction
+          let toolResultContent = message.content;
+          try {
+            const parsedResponse: {
+              uiAction?: unknown;
+              summary?: string;
+            } = JSON.parse(message.content) as {
+              uiAction?: unknown;
+              summary?: string;
+            };
+
+            if (parsedResponse.uiAction) {
+              // Send uiAction as a separate event
+              subscriber.next(
+                JSON.stringify({
+                  event: 'ui_action',
+                  data: parsedResponse.uiAction,
+                }),
+              );
+              // Use summary as the tool result content if available
+              toolResultContent =
+                parsedResponse.summary ?? 'Tool execution complete.';
+            }
+          } catch {
+            // Not a JSON object, treat as plain text
+          }
+
+          // Handle tool response as a message
+          const toolResponseMessage: AddChatMessageDto = {
+            auth0_user_id: authUserId,
+            session_id: sessionId,
+            role: ChatRole.TOOL_RESULT,
+            content: toolResultContent,
+            agent_type: agentType,
+            metadata: {
+              type: 'tool_result',
+              content: toolResultContent,
+            },
+          };
+          subscriber.next(
+            JSON.stringify({ event: 'message', data: toolResponseMessage }),
+          );
+          persistedMessages.push(toolResponseMessage);
+        }
+      }
+      return;
+    }
+
+    if (nodeOutput.messages) {
+      for (const message of nodeOutput.messages) {
+        // Handle tool calls first
+        if (message instanceof AIMessage && message.tool_calls?.length) {
+          for (const toolCall of message.tool_calls) {
+            const toolCallMessage: AddChatMessageDto = {
+              auth0_user_id: authUserId,
+              session_id: sessionId,
+              role: ChatRole.TOOL_CALL,
+              content: `🔧 Using tool: ${toolCall.name}`,
+              agent_type: agentType,
+              metadata: {
+                type: 'tool_call',
+                tool_name: toolCall.name,
+                tool_input: toolCall.args,
+                tool_call_id: toolCall.id,
+                tool_call: toolCall,
+              },
+            };
+            subscriber.next(
+              JSON.stringify({ event: 'message', data: toolCallMessage }),
+            );
+            persistedMessages.push(toolCallMessage);
+          }
+        }
+
+        // Handle content (text)
+        if (message.content) {
+          this.logger.debug(
+            `Handling message content: ${JSON.stringify(message.content)}`,
+          );
+          // Handle different types of content
+          if (typeof message.content === 'string') {
+            this.logger.debug(
+              `Sending string content as token: ${message.content}`,
+            );
+            subscriber.next(
+              JSON.stringify({
+                event: 'token',
+                data: { text: message.content },
+              }),
+            );
+
+            // Also save the agent message to database
+            const agentMessage: AddChatMessageDto = {
+              auth0_user_id: authUserId,
+              session_id: sessionId,
+              role: ChatRole.AGENT,
+              content: message.content,
+              agent_type: agentType,
+              metadata: {
+                type: 'agent_response',
+                agent_type: agentType,
+              },
+            };
+            persistedMessages.push(agentMessage);
+          } else if (Array.isArray(message.content)) {
+            this.logger.debug(
+              `Sending array content with ${message.content.length} items`,
+            );
+            // Handle array content (text and function calls)
+            for (const contentItem of message.content) {
+              this.logger.debug(
+                `Processing content item: ${JSON.stringify(contentItem)}`,
+              );
+              if (contentItem.type === 'text' && contentItem.text) {
+                this.logger.debug(
+                  `Sending text content as message: ${contentItem.text}`,
+                );
+                // Send text content as a message event for the initial response
+                const textMessage: AddChatMessageDto = {
+                  auth0_user_id: authUserId,
+                  session_id: sessionId,
+                  role: ChatRole.AGENT,
+                  content: contentItem.text,
+                  agent_type: agentType,
+                  metadata: {
+                    type: 'agent_response',
+                    agent_type: agentType,
+                  },
+                };
+                subscriber.next(
+                  JSON.stringify({ event: 'message', data: textMessage }),
+                );
+                persistedMessages.push(textMessage);
+              } else if (contentItem.functionCall) {
+                // Handle functionCall type
+                this.logger.debug(
+                  `Sending functionCall as tool call: ${contentItem.functionCall.name}`,
+                );
+                const toolCallMessage: AddChatMessageDto = {
+                  auth0_user_id: authUserId,
+                  session_id: sessionId,
+                  role: ChatRole.TOOL_CALL,
+                  content: `🔧 Using tool: ${contentItem.functionCall.name}`,
+                  agent_type: agentType,
+                  metadata: {
+                    type: 'tool_call',
+                    tool_name: contentItem.functionCall.name,
+                    tool_input: contentItem.functionCall.args,
+                  },
+                };
+                subscriber.next(
+                  JSON.stringify({ event: 'message', data: toolCallMessage }),
+                );
+                persistedMessages.push(toolCallMessage);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (nodeOutput.is_paused) {
+      subscriber.next(
+        JSON.stringify({
+          event: 'pause',
+          data: { message: 'Waiting for user feedback.' },
+        }),
+      );
+      await this.taskManagementService.pauseTask(taskId);
+      await this.taskManagementService.saveGraphState(taskId, nodeOutput);
+    }
+  }
+
+  private handleExecutorStreamChunk(
+    chunk: StreamChunk,
+    subscriber: ReplaySubject<string>,
+    authUserId: string,
+    sessionId: string,
+    agentType: string,
+    persistedMessages: AddChatMessageDto[],
+    processedToolCalls: Set<string>,
+  ) {
+    if ('output' in chunk) {
+      const agentMessage: AddChatMessageDto = {
+        auth0_user_id: authUserId,
+        session_id: sessionId,
+        role: ChatRole.AGENT,
+        content: chunk.output,
+        agent_type: agentType,
+        metadata: {
+          type: 'agent_response',
+          agent_type: agentType,
+        },
+      };
+      subscriber.next(
+        JSON.stringify({
+          event: 'message',
+          data: agentMessage,
+        }),
+      );
+      persistedMessages.push(agentMessage);
+      return;
+    }
+
+    if ('content' in chunk && chunk.content) {
+      subscriber.next(
+        JSON.stringify({
+          event: 'token',
+          data: { text: chunk.content },
+        }),
+      );
+    }
+
+    if ('intermediateSteps' in chunk && chunk.intermediateSteps.length > 0) {
+      for (const step of chunk.intermediateSteps) {
+        if (step.action && !processedToolCalls.has(step.action.toolCallId)) {
+          processedToolCalls.add(step.action.toolCallId);
+
+          const toolCallMessage: AddChatMessageDto = {
+            auth0_user_id: authUserId,
+            session_id: sessionId,
+            role: ChatRole.TOOL_CALL,
+            content: `🔧 Using tool: ${step.action.tool}`,
+            agent_type: agentType,
+            metadata: {
+              type: 'tool_call',
+              tool_name: step.action.tool,
+              tool_input: step.action.toolInput,
+              tool_call_id: step.action.toolCallId,
+              tool_call: {
+                id: step.action.toolCallId,
+                name: step.action.tool,
+                args: step.action.toolInput,
+              },
+            },
+          };
+
+          subscriber.next(
+            JSON.stringify({
+              event: 'message',
+              data: toolCallMessage,
+            }),
+          );
+          persistedMessages.push(toolCallMessage);
+
+          if (step.observation) {
+            let toolResultContent = step.observation;
+            try {
+              const parsedObservation: {
+                uiAction?: unknown;
+                summary?: string;
+              } = JSON.parse(step.observation) as {
+                uiAction?: unknown;
+                summary?: string;
+              };
+              if (parsedObservation.uiAction) {
+                subscriber.next(
+                  JSON.stringify({
+                    event: 'ui_action',
+                    data: parsedObservation.uiAction,
+                  }),
+                );
+                toolResultContent =
+                  parsedObservation.summary ?? 'Tool execution complete.';
+              }
+            } catch {
+              // Not a JSON object, treat as plain text
+            }
+
+            const toolResultMessage: AddChatMessageDto = {
+              auth0_user_id: authUserId,
+              session_id: sessionId,
+              role: ChatRole.TOOL_RESULT,
+              content: `Result from: ${step.action.tool}`,
+              agent_type: agentType,
+              metadata: {
+                type: 'tool_result',
+                tool_name: step.action.tool,
+                tool_output: toolResultContent,
+                tool_call_id: step.action.toolCallId,
+              },
+            };
+
+            subscriber.next(
+              JSON.stringify({
+                event: 'message',
+                data: toolResultMessage,
+              }),
+            );
+            persistedMessages.push(toolResultMessage);
+          }
+        }
+      }
     }
   }
 }

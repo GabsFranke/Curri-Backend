@@ -43,7 +43,18 @@ export class DeleteAwardItemTool extends DynamicStructuredTool {
             typeof CvPreviewContentSchema
           >;
 
-          const updatedAwards = (cvContent.awards || []).filter(
+          const originalAwards = cvContent.awards || [];
+          const itemToDelete = originalAwards.find(
+            (item) => item.id === args.item_id,
+          );
+
+          if (!itemToDelete) {
+            return JSON.stringify({
+              summary: `Error: Awards item with ID ${args.item_id} not found.`,
+            });
+          }
+
+          const updatedAwards = originalAwards.filter(
             (item) => item.id !== args.item_id,
           );
 
