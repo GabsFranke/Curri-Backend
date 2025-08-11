@@ -27,7 +27,7 @@ import { ProfileImportAgentService } from '../profile-importer/profile-import-ag
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
-import { BaseMessage, HumanMessage } from '@langchain/core/messages';
+import { HumanMessage } from '@langchain/core/messages';
 import { ConversationalAgentState } from '../types/conversational-agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { LoggerService } from 'src/logger/logger.service';
@@ -103,7 +103,7 @@ export class AgentStreamingController {
     }
 
     // Ensure a ChatSession exists for this session_id
-    const chatSession = await this.prisma.chatSession.upsert({
+    await this.prisma.chatSession.upsert({
       where: {
         id: invokeDto.session_id,
       },
@@ -193,7 +193,9 @@ export class AgentStreamingController {
         agent_reasoning: '',
       };
 
-      this.logger.log(`Processing message for session ${session_id}: "${user_message}"`);
+      this.logger.log(
+        `Processing message for session ${session_id}: "${user_message}"`,
+      );
 
       // Capture initial state for debugging
       this.agentStateDebuggerService.captureStateSnapshot(

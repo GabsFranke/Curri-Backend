@@ -65,19 +65,22 @@ export class AgentStreamingService {
           })
         : await agentExecutor.stream(initialState, { signal });
 
-      for await (const chunk of stream as AsyncIterable<any>) {
+      for await (const chunk of stream as AsyncIterable<
+        Record<string, unknown>
+      >) {
         this.logger.debug({ message: '--- STREAM CHUNK ---', chunk });
 
         // Log detailed chunk information for debugging
         if (isGraph && chunk) {
           const nodeName = Object.keys(chunk)[0];
-          const nodeOutput = chunk[nodeName];
+          const nodeOutput = chunk[nodeName] as Record<string, unknown>;
           this.logger.debug(
             `Processing node: ${nodeName}`,
             JSON.stringify({
-              hasMessages: !!nodeOutput?.messages,
-              messageCount: nodeOutput?.messages?.length || 0,
-              isPaused: !!nodeOutput?.is_paused,
+              hasMessages: !!(nodeOutput as { messages?: unknown[] })?.messages,
+              messageCount:
+                (nodeOutput as { messages?: unknown[] })?.messages?.length || 0,
+              isPaused: !!(nodeOutput as { is_paused?: boolean })?.is_paused,
               outputKeys: Object.keys(nodeOutput || {}),
             }),
           );
@@ -95,7 +98,7 @@ export class AgentStreamingService {
           );
         } else {
           this.handleExecutorStreamChunk(
-            chunk,
+            chunk as unknown as StreamChunk,
             subscriber,
             authUserId,
             sessionId,
@@ -107,7 +110,7 @@ export class AgentStreamingService {
       }
 
       this.logger.debug('Stream iteration completed normally');
-    } catch (error) {
+    } catch (error: unknown) {
       if (error instanceof Error && error.message.includes('AbortError')) {
         this.logger.log('Stream aborted by user cancellation.');
       } else {
@@ -130,7 +133,7 @@ export class AgentStreamingService {
       for (const message of persistedMessages) {
         try {
           await this.chatService.addMessage(message);
-        } catch (error) {
+        } catch (error: unknown) {
           this.logger.error(
             `Failed to persist message: ${
               error instanceof Error ? error.message : String(error)
@@ -148,7 +151,7 @@ export class AgentStreamingService {
   }
 
   private async handleGraphStreamChunk(
-    chunk: any,
+    chunk: Record<string, unknown>,
     subscriber: ReplaySubject<string>,
     authUserId: string,
     sessionId: string,
@@ -158,10 +161,9 @@ export class AgentStreamingService {
   ) {
     const nodeName = Object.keys(chunk)[0];
     this.logger.debug(`nodeName: ${nodeName}`);
-    const nodeOutput = chunk[nodeName];
+    const nodeOutput = chunk[nodeName] as Record<string, unknown>;
 
     // Record node execution for debugging
-    const nodeStartTime = Date.now();
     this.agentStateDebuggerService.recordNodeExecution(
       sessionId,
       nodeName,
@@ -186,13 +188,21 @@ export class AgentStreamingService {
     this.logger.debug(
       `Node output keys: ${Object.keys(nodeOutput || {}).join(', ')}`,
     );
-    if (nodeOutput?.messages) {
-      this.logger.debug(`Node has ${nodeOutput.messages.length} messages`);
+    const nodeOutputWithMessages = nodeOutput as { messages?: unknown[] };
+    if (nodeOutputWithMessages?.messages) {
+      this.logger.debug(
+        `Node has ${nodeOutputWithMessages.messages.length} messages`,
+      );
     }
 
     if (nodeName === '__end__') {
+      const nodeOutputWithEndMessages = nodeOutput as {
+        messages?: Array<{ content: string }>;
+      };
       const finalMessage =
-        nodeOutput.messages[nodeOutput.messages.length - 1].content;
+        nodeOutputWithEndMessages.messages?.[
+          nodeOutputWithEndMessages.messages.length - 1
+        ]?.content || '';
       const agentMessage: AddChatMessageDto = {
         auth0_user_id: authUserId,
         session_id: sessionId,
@@ -207,24 +217,33 @@ export class AgentStreamingService {
     }
 
     // Handle tool responses (from tool node execution)
-    if (nodeName === 'tools' && nodeOutput.messages) {
+    const nodeOutputWithToolMessages = nodeOutput as {
+      messages?: Array<{ content: string; constructor: { name: string } }>;
+    };
+    if (nodeName === 'tools' && nodeOutputWithToolMessages.messages) {
       this.logger.debug(
-        `Processing tools node with ${nodeOutput.messages.length} messages`,
+        `Processing tools node with ${nodeOutputWithToolMessages.messages.length} messages`,
       );
-      for (const message of nodeOutput.messages) {
+      for (const message of nodeOutputWithToolMessages.messages) {
+        const messageTyped = message as {
+          constructor: { name: string };
+          content: string;
+        };
         this.logger.debug(
-          `Tool message type: ${message.constructor.name}, content: ${JSON.stringify(message.content)}`,
+          `Tool message type: ${messageTyped.constructor.name}, content: ${JSON.stringify(messageTyped.content)}`,
         );
-        if (message.content) {
-          this.logger.debug(`Processing tool response: ${message.content}`);
+        if (messageTyped.content) {
+          this.logger.debug(
+            `Processing tool response: ${messageTyped.content}`,
+          );
 
           // Try to parse the tool response for uiAction
-          let toolResultContent = message.content;
+          let toolResultContent = messageTyped.content;
           try {
             const parsedResponse: {
               uiAction?: unknown;
               summary?: string;
-            } = JSON.parse(message.content) as {
+            } = JSON.parse(messageTyped.content) as {
               uiAction?: unknown;
               summary?: string;
             };
@@ -266,8 +285,22 @@ export class AgentStreamingService {
       return;
     }
 
-    if (nodeOutput.messages) {
-      for (const message of nodeOutput.messages) {
+    const nodeOutputWithMessagesAndPause = nodeOutput as {
+      messages?: Array<{
+        content:
+          | string
+          | Array<{
+              type: string;
+              text?: string;
+              functionCall?: { name: string; args: unknown };
+            }>;
+        constructor: { name: string };
+        tool_calls?: Array<{ id: string; name: string; args: unknown }>;
+      }>;
+      is_paused?: boolean;
+    };
+    if (nodeOutputWithMessagesAndPause.messages) {
+      for (const message of nodeOutputWithMessagesAndPause.messages) {
         // Handle tool calls first
         if (message instanceof AIMessage && message.tool_calls?.length) {
           for (const toolCall of message.tool_calls) {
@@ -328,19 +361,24 @@ export class AgentStreamingService {
             );
             // Handle array content (text and function calls)
             for (const contentItem of message.content) {
+              const contentItemTyped = contentItem as {
+                type: string;
+                text?: string;
+                functionCall?: { name: string; args: unknown };
+              };
               this.logger.debug(
-                `Processing content item: ${JSON.stringify(contentItem)}`,
+                `Processing content item: ${JSON.stringify(contentItemTyped)}`,
               );
-              if (contentItem.type === 'text' && contentItem.text) {
+              if (contentItemTyped.type === 'text' && contentItemTyped.text) {
                 this.logger.debug(
-                  `Sending text content as message: ${contentItem.text}`,
+                  `Sending text content as message: ${contentItemTyped.text}`,
                 );
                 // Send text content as a message event for the initial response
                 const textMessage: AddChatMessageDto = {
                   auth0_user_id: authUserId,
                   session_id: sessionId,
                   role: ChatRole.AGENT,
-                  content: contentItem.text,
+                  content: contentItemTyped.text,
                   agent_type: agentType,
                   metadata: {
                     type: 'agent_response',
@@ -351,21 +389,21 @@ export class AgentStreamingService {
                   JSON.stringify({ event: 'message', data: textMessage }),
                 );
                 persistedMessages.push(textMessage);
-              } else if (contentItem.functionCall) {
+              } else if (contentItemTyped.functionCall) {
                 // Handle functionCall type
                 this.logger.debug(
-                  `Sending functionCall as tool call: ${contentItem.functionCall.name}`,
+                  `Sending functionCall as tool call: ${contentItemTyped.functionCall.name}`,
                 );
                 const toolCallMessage: AddChatMessageDto = {
                   auth0_user_id: authUserId,
                   session_id: sessionId,
                   role: ChatRole.TOOL_CALL,
-                  content: `🔧 Using tool: ${contentItem.functionCall.name}`,
+                  content: `🔧 Using tool: ${contentItemTyped.functionCall.name}`,
                   agent_type: agentType,
                   metadata: {
                     type: 'tool_call',
-                    tool_name: contentItem.functionCall.name,
-                    tool_input: contentItem.functionCall.args,
+                    tool_name: contentItemTyped.functionCall.name,
+                    tool_input: contentItemTyped.functionCall.args,
                   },
                 };
                 subscriber.next(
@@ -379,7 +417,7 @@ export class AgentStreamingService {
       }
     }
 
-    if (nodeOutput.is_paused) {
+    if (nodeOutputWithMessagesAndPause.is_paused) {
       subscriber.next(
         JSON.stringify({
           event: 'pause',

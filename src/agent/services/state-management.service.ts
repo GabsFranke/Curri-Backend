@@ -18,8 +18,7 @@ export class StateManagementService {
     try {
       this.logger.warn(`Resetting corrupted state for thread: ${threadId}`);
 
-      const checkpointer =
-        await this.langGraphCheckpointerService.getCheckpointer();
+      await this.langGraphCheckpointerService.getCheckpointer();
 
       // Note: This would require access to LangGraph's internal methods
       // For now, we log the issue and let the system handle it
@@ -35,33 +34,35 @@ export class StateManagementService {
   /**
    * Validate state structure
    */
-  validateState(state: any): boolean {
+  validateState(state: Record<string, unknown>): boolean {
     try {
       if (!state) {
         this.logger.error('State is null or undefined');
         return false;
       }
 
-      if (!Array.isArray(state.messages)) {
+      const stateTyped = state as { messages?: unknown[] };
+      if (!Array.isArray(stateTyped.messages)) {
         this.logger.error('State.messages is not an array');
         return false;
       }
 
       // Check for duplicate or corrupted messages
       const messageIds = new Set();
-      for (const message of state.messages) {
+      for (const message of stateTyped.messages) {
         if (!message || typeof message !== 'object') {
           this.logger.error('Invalid message object in state');
           return false;
         }
 
         // Check for message ID duplicates (if they have IDs)
-        if (message.id) {
-          if (messageIds.has(message.id)) {
-            this.logger.error(`Duplicate message ID found: ${message.id}`);
+        const messageTyped = message as { id?: string };
+        if (messageTyped.id) {
+          if (messageIds.has(messageTyped.id)) {
+            this.logger.error(`Duplicate message ID found: ${messageTyped.id}`);
             return false;
           }
-          messageIds.add(message.id);
+          messageIds.add(messageTyped.id);
         }
       }
 
@@ -75,28 +76,34 @@ export class StateManagementService {
   /**
    * Clean corrupted state by removing duplicates and invalid messages
    */
-  cleanState(state: any): any {
+  cleanState(state: Record<string, unknown>): Record<string, unknown> {
     try {
       if (!this.validateState(state)) {
         this.logger.warn('Attempting to clean corrupted state');
 
         // Ensure messages is an array
-        if (!Array.isArray(state.messages)) {
-          state.messages = [];
+        const stateTyped = state as { messages?: unknown[] };
+        if (!Array.isArray(stateTyped.messages)) {
+          stateTyped.messages = [];
         }
 
         // Remove duplicate messages and invalid entries
         const seenMessages = new Set();
-        state.messages = state.messages.filter((message: any) => {
+        stateTyped.messages = stateTyped.messages.filter((message: unknown) => {
           if (!message || typeof message !== 'object') {
             return false;
           }
 
           // Create a simple hash of the message to detect duplicates
+          const messageTyped = message as {
+            role?: string;
+            content?: unknown;
+            timestamp?: unknown;
+          };
           const messageHash = JSON.stringify({
-            role: message.role,
-            content: message.content,
-            timestamp: message.timestamp,
+            role: messageTyped.role,
+            content: messageTyped.content,
+            timestamp: messageTyped.timestamp,
           });
 
           if (seenMessages.has(messageHash)) {
@@ -109,7 +116,7 @@ export class StateManagementService {
         });
 
         this.logger.log(
-          `Cleaned state: removed ${seenMessages.size - state.messages.length} duplicate/invalid messages`,
+          `Cleaned state: removed ${seenMessages.size - stateTyped.messages.length} duplicate/invalid messages`,
         );
       }
 
@@ -117,10 +124,11 @@ export class StateManagementService {
     } catch (error) {
       this.logger.error('Error cleaning state:', error);
       // Return a minimal valid state
+      const stateTyped = state as { context?: unknown; current_goal?: string };
       return {
         messages: [],
-        context: state?.context || {},
-        current_goal: state?.current_goal || '',
+        context: stateTyped?.context || {},
+        current_goal: stateTyped?.current_goal || '',
         user_feedback: '',
         is_paused: false,
         agent_reasoning: '',

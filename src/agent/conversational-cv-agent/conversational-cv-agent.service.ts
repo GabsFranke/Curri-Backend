@@ -136,7 +136,9 @@ ${
     ]);
 
     // Type assertion to ensure TypeScript knows llm is defined and has the bindTools method
-    const typedLlm = llm as BaseChatModel & { bindTools: Function };
+    const typedLlm = llm as BaseChatModel & {
+      bindTools: (tools: unknown[]) => unknown;
+    };
     const agentRunnable = prompt.pipe(typedLlm.bindTools(tools));
     const toolNode = new ToolNode<ConversationalAgentState>(tools);
 
@@ -176,7 +178,7 @@ ${
             `Last message type: ${lastMessage.constructor.name}`,
           );
           this.logger.debug(
-            `Last message tool_calls: ${JSON.stringify((lastMessage as any).tool_calls)}`,
+            `Last message tool_calls: ${JSON.stringify((lastMessage as { tool_calls?: unknown[] }).tool_calls)}`,
           );
 
           if (
@@ -192,7 +194,8 @@ ${
             // Check for functionCall format in content array (fallback)
             if (Array.isArray(lastMessage.content)) {
               const hasFunctionCall = lastMessage.content.some(
-                (item: any) => item.functionCall && item.functionCall.name,
+                (item: { functionCall?: { name: string } }) =>
+                  item.functionCall && item.functionCall.name,
               );
               if (hasFunctionCall) {
                 this.logger.debug('ROUTING TO TOOLS - functionCall format');

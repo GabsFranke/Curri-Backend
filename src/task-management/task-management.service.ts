@@ -37,7 +37,7 @@ export class TaskManagementService implements OnModuleInit {
     }
 
     // Prepare the data object for Prisma
-    const data: any = {
+    const data: Record<string, unknown> = {
       auth0_user_id: auth0UserId,
       status: 'pending',
       payload: payload || Prisma.JsonNull,
@@ -49,7 +49,7 @@ export class TaskManagementService implements OnModuleInit {
     }
 
     const dbTask = await this.prisma.agentTask.create({
-      data,
+      data: data as unknown as Prisma.AgentTaskCreateInput,
     });
 
     const abortController = new AbortController();
@@ -87,7 +87,7 @@ export class TaskManagementService implements OnModuleInit {
   ) {
     const task = this.activeTasks.get(taskId);
     // Prepare the data object for Prisma
-    const data: any = {
+    const data: Record<string, unknown> = {
       status,
       updatedAt: new Date(),
     };
@@ -222,13 +222,13 @@ export class TaskManagementService implements OnModuleInit {
     }
   }
 
-  async saveGraphState(taskId: string, graphState: any) {
+  async saveGraphState(taskId: string, graphState: Record<string, unknown>) {
     const task = this.getTask(taskId);
     const payload = graphState as Prisma.JsonObject;
     task.payload = payload;
 
     // Prepare the data object for Prisma
-    const data: any = { payload };
+    const data: Record<string, unknown> = { payload };
 
     await this.prisma.agentTask.update({
       where: { id: taskId },
@@ -237,14 +237,14 @@ export class TaskManagementService implements OnModuleInit {
     this.logger.log(`Saved graph state for task ${taskId}`);
   }
 
-  async loadGraphState(taskId: string): Promise<any> {
+  async loadGraphState(taskId: string): Promise<Record<string, unknown>> {
     const task = await this.prisma.agentTask.findUnique({
       where: { id: taskId },
     });
     if (!task) {
       throw new NotFoundException(`Task with ID ${taskId} not found.`);
     }
-    return task.payload;
+    return (task.payload as Record<string, unknown>) || {};
   }
 
   async injectUserFeedback(taskId: string, feedback: string) {
@@ -270,6 +270,7 @@ export class TaskManagementService implements OnModuleInit {
 
   async getActiveTaskForSession(
     userId: string,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     sessionId: string,
   ): Promise<AgentTask | null> {
     // This logic assumes a session ID is stored somewhere, for now, we'll simulate

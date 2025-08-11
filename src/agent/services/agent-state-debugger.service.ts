@@ -8,15 +8,15 @@ export interface StateSnapshot {
   checkpointId: string;
   timestamp: Date;
   state: ConversationalAgentState;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   nodeExecutions: NodeExecution[];
 }
 
 export interface NodeExecution {
   nodeName: string;
   timestamp: Date;
-  input: any;
-  output: any;
+  input: Record<string, unknown>;
+  output: Record<string, unknown>;
   duration?: number;
   error?: string;
 }
@@ -55,14 +55,14 @@ export class AgentStateDebuggerService {
   captureStateSnapshot(
     threadId: string,
     state: ConversationalAgentState,
-    metadata?: Record<string, any>,
+    metadata?: Record<string, unknown>,
   ): void {
     try {
       const snapshot: StateSnapshot = {
         threadId,
         checkpointId: this.generateCheckpointId(),
         timestamp: new Date(),
-        state: this.deepClone(state),
+        state: this.deepClone(state) as ConversationalAgentState,
         metadata,
         nodeExecutions: this.getNodeExecutions(threadId),
       };
@@ -101,8 +101,8 @@ export class AgentStateDebuggerService {
   recordNodeExecution(
     threadId: string,
     nodeName: string,
-    input: any,
-    output: any,
+    input: Record<string, unknown>,
+    output: Record<string, unknown>,
     duration?: number,
     error?: string,
   ): void {
@@ -110,8 +110,8 @@ export class AgentStateDebuggerService {
       const execution: NodeExecution = {
         nodeName,
         timestamp: new Date(),
-        input: this.sanitizeForLogging(input),
-        output: this.sanitizeForLogging(output),
+        input: this.sanitizeForLogging(input) as Record<string, unknown>,
+        output: this.sanitizeForLogging(output) as Record<string, unknown>,
         duration,
         error,
       };
@@ -176,14 +176,21 @@ export class AgentStateDebuggerService {
       const stateValidation = this.validateState(currentState);
 
       // Calculate memory usage
-      const memoryUsage = this.calculateMemoryUsage(currentState, checkpoint);
+      const memoryUsage = this.calculateMemoryUsage(
+        currentState,
+        checkpoint as unknown as Record<string, unknown>,
+      );
 
       const debugInfo: StateDebugInfo = {
         currentState,
         stateHistory,
         nodeExecutions,
         stateValidation,
-        memoryUsage,
+        memoryUsage: memoryUsage as {
+          messagesCount: number;
+          stateSize: number;
+          checkpointSize?: number;
+        },
       };
 
       this.logger.log(
@@ -209,7 +216,9 @@ export class AgentStateDebuggerService {
   /**
    * Get all checkpoints for a thread from the database
    */
-  async getCheckpointHistory(threadId: string): Promise<any[]> {
+  async getCheckpointHistory(
+    threadId: string,
+  ): Promise<Array<Record<string, unknown>>> {
     try {
       const checkpointer =
         await this.langGraphCheckpointerService.getCheckpointer();
@@ -219,12 +228,20 @@ export class AgentStateDebuggerService {
       for await (const checkpoint of checkpointer.list({
         configurable: { thread_id: threadId },
       })) {
+        const checkpointTyped = checkpoint as {
+          config?: { configurable?: { checkpoint_id?: string } };
+          checkpoint?: {
+            ts?: string;
+            channel_values?: Record<string, unknown>;
+          };
+          metadata?: Record<string, unknown>;
+        };
         checkpoints.push({
           checkpointId:
-            checkpoint.config?.configurable?.checkpoint_id || 'unknown',
-          timestamp: checkpoint.checkpoint?.ts || new Date().toISOString(),
-          state: checkpoint.checkpoint?.channel_values || {},
-          metadata: checkpoint.metadata || {},
+            checkpointTyped.config?.configurable?.checkpoint_id || 'unknown',
+          timestamp: checkpointTyped.checkpoint?.ts || new Date().toISOString(),
+          state: checkpointTyped.checkpoint?.channel_values || {},
+          metadata: checkpointTyped.metadata || {},
         });
       }
 
@@ -270,11 +287,15 @@ export class AgentStateDebuggerService {
         this.logger.log(`  Recent Messages:`);
         const recentMessages = state.messages.slice(-3);
         recentMessages.forEach((msg, idx) => {
-          const msgType = msg.constructor.name;
+          const msgTyped = msg as {
+            constructor: { name: string };
+            content: unknown;
+          };
+          const msgType = msgTyped.constructor.name;
           const content =
-            typeof msg.content === 'string'
-              ? msg.content.substring(0, 100) +
-                (msg.content.length > 100 ? '...' : '')
+            typeof msgTyped.content === 'string'
+              ? msgTyped.content.substring(0, 100) +
+                (msgTyped.content.length > 100 ? '...' : '')
               : '[Complex Content]';
           this.logger.log(`    ${idx + 1}. ${msgType}: ${content}`);
         });
@@ -306,7 +327,7 @@ export class AgentStateDebuggerService {
   /**
    * Get summary of all active debug sessions
    */
-  getDebugSummary(): Record<string, any> {
+  getDebugSummary(): Record<string, unknown> {
     const summary = {
       activeThreads: Array.from(this.stateSnapshots.keys()),
       totalSnapshots: Array.from(this.stateSnapshots.values()).reduce(
@@ -349,10 +370,15 @@ export class AgentStateDebuggerService {
           continue;
         }
 
+        const messageTyped = message as {
+          role?: string;
+          content?: unknown;
+          timestamp?: unknown;
+        };
         const hash = JSON.stringify({
-          role: (message as any).role,
-          content: (message as any).content,
-          timestamp: (message as any).timestamp,
+          role: messageTyped.role,
+          content: messageTyped.content,
+          timestamp: messageTyped.timestamp,
         });
 
         if (messageHashes.has(hash)) {
@@ -398,8 +424,8 @@ export class AgentStateDebuggerService {
 
   private calculateMemoryUsage(
     state: ConversationalAgentState,
-    checkpoint?: any,
-  ): any {
+    checkpoint?: Record<string, unknown>,
+  ): Record<string, unknown> {
     const stateSize = this.estimateObjectSize(state);
     const checkpointSize = checkpoint
       ? this.estimateObjectSize(checkpoint)
@@ -420,7 +446,7 @@ export class AgentStateDebuggerService {
     return `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   }
 
-  private deepClone(obj: any): any {
+  private deepClone(obj: unknown): unknown {
     try {
       return JSON.parse(JSON.stringify(obj));
     } catch {
@@ -428,15 +454,15 @@ export class AgentStateDebuggerService {
     }
   }
 
-  private sanitizeForLogging(obj: any): any {
+  private sanitizeForLogging(obj: unknown): unknown {
     if (!obj) return obj;
 
     try {
       const sanitized = this.deepClone(obj);
 
       // Remove or truncate large content
-      if (typeof sanitized === 'object') {
-        this.truncateLargeFields(sanitized);
+      if (typeof sanitized === 'object' && sanitized !== null) {
+        this.truncateLargeFields(sanitized as Record<string, unknown>);
       }
 
       return sanitized;
@@ -445,19 +471,25 @@ export class AgentStateDebuggerService {
     }
   }
 
-  private truncateLargeFields(obj: any, maxLength = 500): void {
+  private truncateLargeFields(
+    obj: Record<string, unknown>,
+    maxLength = 500,
+  ): void {
     if (!obj || typeof obj !== 'object') return;
 
     for (const key in obj) {
       if (typeof obj[key] === 'string' && obj[key].length > maxLength) {
         obj[key] = obj[key].substring(0, maxLength) + '... [truncated]';
-      } else if (typeof obj[key] === 'object') {
-        this.truncateLargeFields(obj[key], maxLength);
+      } else if (typeof obj[key] === 'object' && obj[key] !== null) {
+        this.truncateLargeFields(
+          obj[key] as Record<string, unknown>,
+          maxLength,
+        );
       }
     }
   }
 
-  private estimateObjectSize(obj: any): number {
+  private estimateObjectSize(obj: unknown): number {
     try {
       return JSON.stringify(obj).length;
     } catch {
@@ -465,7 +497,7 @@ export class AgentStateDebuggerService {
     }
   }
 
-  private estimateMemoryUsage(map: Map<string, any[]>): number {
+  private estimateMemoryUsage(map: Map<string, unknown[]>): number {
     let total = 0;
     for (const [, items] of map) {
       total += this.estimateObjectSize(items);
