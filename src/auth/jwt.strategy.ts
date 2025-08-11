@@ -57,9 +57,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         let kid: string | undefined;
         let parsedHeader: JwtHeader;
 
-        this.logger.debug(
-          `Raw JWT Token received in secretOrKeyProvider: ${rawJwtToken}`,
-        );
+        // this.logger.debug(
+        //   `Raw JWT Token received in secretOrKeyProvider: ${rawJwtToken}`,
+        // );
 
         if (!rawJwtToken) {
           this.logger.error('No JWT token provided.');
@@ -80,11 +80,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             tokenParts[0],
             'base64url',
           ).toString();
-          this.logger.debug(`Decoded header string: ${headerString}`);
+          // this.logger.debug(`Decoded header string: ${headerString}`);
           parsedHeader = JSON.parse(headerString) as JwtHeader;
-          this.logger.debug(
-            `Parsed JWT Header: ${JSON.stringify(parsedHeader)}`,
-          );
+          // this.logger.debug(
+          //   `Parsed JWT Header: ${JSON.stringify(parsedHeader)}`,
+          // );
           kid = parsedHeader.kid;
         } catch (e) {
           this.logger.error(
@@ -100,7 +100,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           return done(err, undefined);
         }
 
-        this.logger.debug(`Extracted KID: ${kid ?? 'N/A'} from token header.`);
+        // this.logger.debug(`Extracted KID: ${kid ?? 'N/A'} from token header.`);
 
         if (!kid) {
           this.logger.error('No KID found in token header.');
@@ -111,9 +111,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         this.jwksService
           .getSigningKey(kid)
           .then((key) => {
-            this.logger.debug(
-              `Signing key successfully retrieved for KID: ${kid}`,
-            );
+            // this.logger.debug(
+            //   `Signing key successfully retrieved for KID: ${kid}`,
+            // );
             done(null, key);
           })
           .catch((jwksErr: unknown) => {
@@ -139,8 +139,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     this.logger.setPath('auth');
 
     this.logger.log('Initialized.');
-    this.logger.debug(`Configured Issuer URL: ${issuerUrl}`);
-    this.logger.debug(`Configured Audience: ${audience}`);
+    // this.logger.debug(`Configured Issuer URL: ${issuerUrl}`);
+    // this.logger.debug(`Configured Audience: ${audience}`);
   }
 
   async validate(payload: JwtPayload): Promise<AppUser> {
@@ -148,9 +148,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const emailClaimName = 'https://api.talentcv.ai/email';
     const emailFromClaim = payload[emailClaimName];
 
-    this.logger.debug(
-      `Validating payload for sub: ${sub ?? 'N/A'}. Attempting to use email from claim: "${emailClaimName}"`,
-    );
+    // this.logger.debug(
+    //   `Validating payload for sub: ${sub ?? 'N/A'}. Attempting to use email from claim: "${emailClaimName}"`,
+    // );
 
     if (typeof sub !== 'string' || !sub) {
       this.logger.error(
@@ -183,9 +183,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       );
     }
 
-    this.logger.debug(
-      `Payload validated. User Auth0 ID: ${user.auth0_user_id}`,
-    );
+    // this.logger.debug(
+    //   `Payload validated. User Auth0 ID: ${user.auth0_user_id}`,
+    // );
 
     return user;
   }

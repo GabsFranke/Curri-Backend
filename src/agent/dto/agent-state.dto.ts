@@ -14,7 +14,7 @@ export interface AgentContext {
 }
 
 export const AgentStateAnnotation = Annotation.Root({
-  input: Annotation<string>(),
+  // input: Annotation<string>(),
   messages: Annotation<BaseMessage[]>({
     reducer: (x, y) => x.concat(y),
     default: () => [],

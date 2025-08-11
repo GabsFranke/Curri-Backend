@@ -48,9 +48,21 @@ export class DeleteVolunteerExperienceItemTool extends DynamicStructuredTool {
             typeof CvPreviewContentSchema
           >;
 
-          const updatedVolunteerExperience = (
-            cvContent.volunteer_experience || []
-          ).filter((item) => item.id !== args.item_id);
+          const originalVolunteerExperience =
+            cvContent.volunteer_experience || [];
+          const itemToDelete = originalVolunteerExperience.find(
+            (item) => item.id === args.item_id,
+          );
+
+          if (!itemToDelete) {
+            return JSON.stringify({
+              summary: `Error: Volunteer experience item with ID ${args.item_id} not found.`,
+            });
+          }
+
+          const updatedVolunteerExperience = originalVolunteerExperience.filter(
+            (item) => item.id !== args.item_id,
+          );
 
           const result = await this.cvService.updateCvSection(
             this.auth0UserId,

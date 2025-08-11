@@ -43,7 +43,18 @@ export class DeleteProjectItemTool extends DynamicStructuredTool {
             typeof CvPreviewContentSchema
           >;
 
-          const updatedProjects = (cvContent.projects || []).filter(
+          const originalProjects = cvContent.projects || [];
+          const itemToDelete = originalProjects.find(
+            (item) => item.id === args.item_id,
+          );
+
+          if (!itemToDelete) {
+            return JSON.stringify({
+              summary: `Error: Projects item with ID ${args.item_id} not found.`,
+            });
+          }
+
+          const updatedProjects = originalProjects.filter(
             (item) => item.id !== args.item_id,
           );
 

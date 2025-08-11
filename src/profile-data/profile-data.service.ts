@@ -1197,6 +1197,7 @@ export class ProfileDataService {
                 item.metadata === undefined || item.metadata === null
                   ? Prisma.JsonNull
                   : (item.metadata as Prisma.InputJsonValue),
+              highlights: item.highlights ?? [],
             };
           }),
         });
@@ -1282,6 +1283,7 @@ export class ProfileDataService {
                 item.metadata === undefined || item.metadata === null
                   ? Prisma.JsonNull
                   : (item.metadata as Prisma.InputJsonValue),
+              highlights: item.highlights ?? [],
             };
           }),
         });
@@ -1512,6 +1514,7 @@ export class ProfileDataService {
                 item.metadata === undefined || item.metadata === null
                   ? Prisma.JsonNull
                   : (item.metadata as Prisma.InputJsonValue),
+              highlights: item.highlights ?? [],
             };
           }),
         });
@@ -1592,6 +1595,7 @@ export class ProfileDataService {
                 item.metadata === undefined || item.metadata === null
                   ? Prisma.JsonNull
                   : (item.metadata as Prisma.InputJsonValue),
+              highlights: item.highlights ?? [],
             };
           }),
         });
@@ -1670,6 +1674,7 @@ export class ProfileDataService {
                 item.metadata === undefined || item.metadata === null
                   ? Prisma.JsonNull
                   : (item.metadata as Prisma.InputJsonValue),
+              highlights: item.highlights ?? [],
             };
           }),
         });
@@ -1752,6 +1757,7 @@ export class ProfileDataService {
                 item.metadata === undefined || item.metadata === null
                   ? Prisma.JsonNull
                   : (item.metadata as Prisma.InputJsonValue),
+              highlights: item.highlights ?? [],
             };
           }),
         });

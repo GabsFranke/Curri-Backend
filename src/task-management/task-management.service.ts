@@ -24,14 +24,32 @@ export class TaskManagementService implements OnModuleInit {
 
   async createTask(
     auth0UserId: string,
-    payload?: Prisma.JsonValue,
+    payload?: Prisma.JsonObject,
   ): Promise<AgentTask> {
+    // Extract session_id from payload if it exists
+    let sessionId: string | undefined;
+    if (
+      payload &&
+      'session_id' in payload &&
+      typeof payload.session_id === 'string'
+    ) {
+      sessionId = payload.session_id;
+    }
+
+    // Prepare the data object for Prisma
+    const data: Record<string, unknown> = {
+      auth0_user_id: auth0UserId,
+      status: 'pending',
+      payload: payload || Prisma.JsonNull,
+    };
+
+    // Add session_id if it exists
+    if (sessionId) {
+      data.session_id = sessionId;
+    }
+
     const dbTask = await this.prisma.agentTask.create({
-      data: {
-        auth0_user_id: auth0UserId,
-        status: 'pending',
-        payload: payload || Prisma.JsonNull,
-      },
+      data: data as unknown as Prisma.AgentTaskCreateInput,
     });
 
     const abortController = new AbortController();
@@ -44,6 +62,7 @@ export class TaskManagementService implements OnModuleInit {
       stream,
       createdAt: dbTask.createdAt,
       updatedAt: dbTask.updatedAt,
+      payload: payload,
     };
 
     this.activeTasks.set(task.taskId, task);
@@ -61,33 +80,52 @@ export class TaskManagementService implements OnModuleInit {
     return task;
   }
 
-  async updateTaskStatus(taskId: string, status: TaskStatus) {
+  async updateTaskStatus(
+    taskId: string,
+    status: TaskStatus,
+    payload?: Prisma.JsonValue,
+  ) {
     const task = this.activeTasks.get(taskId);
+    // Prepare the data object for Prisma
+    const data: Record<string, unknown> = {
+      status,
+      updatedAt: new Date(),
+    };
+
+    if (payload) {
+      data.payload = payload;
+    }
+
     if (!task) {
       this.logger.warn(
         `Task ${taskId} not found in active tasks for status update. It might have been completed or cancelled.`,
       );
-      // Still attempt to update the DB record as it might be the final status update
       const dbTask = await this.prisma.agentTask.findUnique({
         where: { id: taskId },
       });
       if (dbTask) {
-        await this.prisma.agentTask.update({
-          where: { id: taskId },
-          data: { status: status, updatedAt: new Date() },
-        });
+        if (!payload) {
+          data.payload = dbTask.payload ?? Prisma.JsonNull;
+        }
+        await this.prisma.agentTask.update({ where: { id: taskId }, data });
         this.logger.log(
           `Task ${taskId} status updated to: ${status} in DB directly.`,
         );
       }
       return;
     }
+
     task.status = status;
     task.updatedAt = new Date();
+    if (payload) {
+      task.payload = payload as Record<string, unknown>;
+    } else if (task.payload) {
+      data.payload = task.payload as Prisma.JsonObject;
+    }
 
     await this.prisma.agentTask.update({
       where: { id: taskId },
-      data: { status: status, updatedAt: task.updatedAt },
+      data,
     });
 
     this.logger.log(`Task ${taskId} status updated to: ${status}`);
@@ -182,5 +220,73 @@ export class TaskManagementService implements OnModuleInit {
     } else {
       this.logger.log('No stale tasks found.');
     }
+  }
+
+  async saveGraphState(taskId: string, graphState: Record<string, unknown>) {
+    const task = this.getTask(taskId);
+    const payload = graphState as Prisma.JsonObject;
+    task.payload = payload;
+
+    // Prepare the data object for Prisma
+    const data: Record<string, unknown> = { payload };
+
+    await this.prisma.agentTask.update({
+      where: { id: taskId },
+      data,
+    });
+    this.logger.log(`Saved graph state for task ${taskId}`);
+  }
+
+  async loadGraphState(taskId: string): Promise<Record<string, unknown>> {
+    const task = await this.prisma.agentTask.findUnique({
+      where: { id: taskId },
+    });
+    if (!task) {
+      throw new NotFoundException(`Task with ID ${taskId} not found.`);
+    }
+    return (task.payload as Record<string, unknown>) || {};
+  }
+
+  async injectUserFeedback(taskId: string, feedback: string) {
+    const task = this.getTask(taskId);
+    if (task.status !== 'paused') {
+      throw new Error('Task is not paused, cannot inject feedback.');
+    }
+    // This is a simplified placeholder. The actual feedback injection
+    // will happen via the agent streaming service by updating the graph's state.
+    this.logger.log(`Feedback received for task ${taskId}: ${feedback}`);
+    await this.resumeTask(taskId);
+  }
+
+  async pauseTask(taskId: string) {
+    await this.updateTaskStatus(taskId, 'paused');
+    this.logger.log(`Task ${taskId} paused.`);
+  }
+
+  async resumeTask(taskId: string) {
+    await this.updateTaskStatus(taskId, 'running');
+    this.logger.log(`Task ${taskId} resumed.`);
+  }
+
+  async getActiveTaskForSession(
+    userId: string,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    sessionId: string,
+  ): Promise<AgentTask | null> {
+    // This logic assumes a session ID is stored somewhere, for now, we'll simulate
+    // by finding any active task for the user. A real implementation would need
+    // to associate tasks with sessions more robustly.
+    for (const task of this.activeTasks.values()) {
+      if (task.status === 'running' || task.status === 'paused') {
+        const dbTask = await this.prisma.agentTask.findUnique({
+          where: { id: task.taskId },
+        });
+        if (dbTask?.auth0_user_id === userId) {
+          // A more robust check would involve a sessionId stored on the task
+          return task;
+        }
+      }
+    }
+    return null;
   }
 }

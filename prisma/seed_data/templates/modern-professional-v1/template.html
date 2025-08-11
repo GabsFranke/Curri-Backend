@@ -8,32 +8,19 @@
     <div class="cv-contact">
       {{#if email}}
       <div class="cv-contact-item">{{email}}</div>
-      {{/if}} {{#if phone}}
+      {{/if}} 
+      {{#if phone}}
       <div class="cv-contact-item">{{phone}}</div>
-      {{/if}} {{#if linkedin_url}}
+      {{/if}} 
+      {{#if address}}
+      <div class="cv-contact-item">{{address}}</div>
+      {{/if}}
+      {{#if links}}
+      {{#each links}}
       <div class="cv-contact-item">
-        <a href="{{linkedin_url}}" target="_blank" rel="noopener noreferrer"
-          >{{linkedin_url}}</a
-        >
+        <a href="{{value}}" target="_blank" rel="noopener noreferrer">{{value}}</a>
       </div>
-      {{/if}} {{#if github_url}}
-      <div class="cv-contact-item">
-        <a href="{{github_url}}" target="_blank" rel="noopener noreferrer"
-          >{{github_url}}</a
-        >
-      </div>
-      {{/if}} {{#if portfolio_url}}
-      <div class="cv-contact-item">
-        <a href="{{portfolio_url}}" target="_blank" rel="noopener noreferrer"
-          >{{portfolio_url}}</a
-        >
-      </div>
-      {{/if}} {{#if website_url}}
-      <div class="cv-contact-item">
-        <a href="{{website_url}}" target="_blank" rel="noopener noreferrer"
-          >{{website_url}}</a
-        >
-      </div>
+      {{/each}}
       {{/if}}
     </div>
     {{/with}}

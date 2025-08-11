@@ -45,7 +45,18 @@ export class DeleteExperienceItemTool extends DynamicStructuredTool {
             typeof CvPreviewContentSchema
           >;
 
-          const updatedExperience = (cvContent.experience || []).filter(
+          const originalExperience = cvContent.experience || [];
+          const itemToDelete = originalExperience.find(
+            (item) => item.id === args.item_id,
+          );
+
+          if (!itemToDelete) {
+            return JSON.stringify({
+              summary: `Error: Experience item with ID ${args.item_id} not found.`,
+            });
+          }
+
+          const updatedExperience = originalExperience.filter(
             (item) => item.id !== args.item_id,
           );
 

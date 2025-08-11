@@ -5,7 +5,8 @@ export type TaskStatus =
   | 'running'
   | 'completed'
   | 'failed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'paused';
 
 export interface AgentTask {
   taskId: string;
@@ -14,4 +15,5 @@ export interface AgentTask {
   stream: ReplaySubject<string>;
   createdAt: Date;
   updatedAt: Date;
+  payload?: Record<string, unknown>;
 }

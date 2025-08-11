@@ -43,7 +43,18 @@ export class DeleteLanguageItemTool extends DynamicStructuredTool {
             typeof CvPreviewContentSchema
           >;
 
-          const updatedLanguages = (cvContent.languages || []).filter(
+          const originalLanguages = cvContent.languages || [];
+          const itemToDelete = originalLanguages.find(
+            (item) => item.id === args.item_id,
+          );
+
+          if (!itemToDelete) {
+            return JSON.stringify({
+              summary: `Error: Languages item with ID ${args.item_id} not found.`,
+            });
+          }
+
+          const updatedLanguages = originalLanguages.filter(
             (item) => item.id !== args.item_id,
           );
 
