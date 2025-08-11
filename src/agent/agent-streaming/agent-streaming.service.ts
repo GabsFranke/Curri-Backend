@@ -9,6 +9,8 @@ import { StreamChunk } from '../types/agent-stream.types';
 import { AddChatMessageDto } from 'src/chat/dto/add-chat-message.dto';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { AIMessage } from '@langchain/core/messages';
+import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
+import { ConversationalAgentState } from '../types/conversational-agent-state';
 
 @Injectable()
 export class AgentStreamingService {
@@ -16,6 +18,7 @@ export class AgentStreamingService {
     private readonly chatService: ChatService,
     private readonly logger: LoggerService,
     private readonly taskManagementService: TaskManagementService,
+    private readonly agentStateDebuggerService: AgentStateDebuggerService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -56,11 +59,29 @@ export class AgentStreamingService {
         ? await agentExecutor.stream(initialState, {
             signal,
             recursionLimit: 100,
+            configurable: {
+              thread_id: sessionId, // Use sessionId as thread_id for state persistence
+            },
           })
         : await agentExecutor.stream(initialState, { signal });
 
       for await (const chunk of stream as AsyncIterable<any>) {
         this.logger.debug({ message: '--- STREAM CHUNK ---', chunk });
+
+        // Log detailed chunk information for debugging
+        if (isGraph && chunk) {
+          const nodeName = Object.keys(chunk)[0];
+          const nodeOutput = chunk[nodeName];
+          this.logger.debug(
+            `Processing node: ${nodeName}`,
+            JSON.stringify({
+              hasMessages: !!nodeOutput?.messages,
+              messageCount: nodeOutput?.messages?.length || 0,
+              isPaused: !!nodeOutput?.is_paused,
+              outputKeys: Object.keys(nodeOutput || {}),
+            }),
+          );
+        }
 
         if (isGraph) {
           await this.handleGraphStreamChunk(
@@ -138,6 +159,29 @@ export class AgentStreamingService {
     const nodeName = Object.keys(chunk)[0];
     this.logger.debug(`nodeName: ${nodeName}`);
     const nodeOutput = chunk[nodeName];
+
+    // Record node execution for debugging
+    const nodeStartTime = Date.now();
+    this.agentStateDebuggerService.recordNodeExecution(
+      sessionId,
+      nodeName,
+      chunk,
+      nodeOutput,
+    );
+
+    // Capture state snapshot after each node execution
+    if (nodeOutput && typeof nodeOutput === 'object') {
+      this.agentStateDebuggerService.captureStateSnapshot(
+        sessionId,
+        nodeOutput as ConversationalAgentState,
+        {
+          nodeName,
+          taskId,
+          agentType,
+          timestamp: new Date().toISOString(),
+        },
+      );
+    }
 
     this.logger.debug(
       `Node output keys: ${Object.keys(nodeOutput || {}).join(', ')}`,

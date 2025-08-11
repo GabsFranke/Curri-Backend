@@ -27,11 +27,12 @@ import { ProfileImportAgentService } from '../profile-importer/profile-import-ag
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
-import { BaseMessage } from '@langchain/core/messages';
+import { BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { ConversationalAgentState } from '../types/conversational-agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { PrismaService } from 'src/database/prisma.service';
+import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -45,6 +46,7 @@ export class AgentStreamingController {
     private readonly chatService: ChatService,
     private readonly taskManagementService: TaskManagementService,
     private readonly prisma: PrismaService,
+    private readonly agentStateDebuggerService: AgentStateDebuggerService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -171,20 +173,15 @@ export class AgentStreamingController {
 
       const { session_id, user_message, context, target_agent_id } = dto;
 
-      const historyResult = await this.chatService.getFormattedHistoryForAgent(
-        auth0UserId,
-        session_id,
-      );
-      if (!historyResult.success) throw historyResult.error;
-      const chatHistory: BaseMessage[] = historyResult.data;
-
       let agentGraph;
       let agentType: string;
       let route: string;
 
+      // Create initial state with just the new user message
+      // The checkpointer will handle merging with existing state automatically
+      const newUserMessage = new HumanMessage({ content: user_message });
       const agentState: ConversationalAgentState = {
-        // input: user_message,
-        messages: chatHistory,
+        messages: [newUserMessage],
         context: { ...context },
         agent_outcome: undefined,
         intermediate_steps: [],
@@ -196,6 +193,25 @@ export class AgentStreamingController {
         agent_reasoning: '',
       };
 
+      this.logger.log(`Processing message for session ${session_id}: "${user_message}"`);
+
+      // Capture initial state for debugging
+      this.agentStateDebuggerService.captureStateSnapshot(
+        session_id,
+        agentState,
+        {
+          taskId,
+          agentType: 'initial',
+          userMessage: user_message,
+          targetAgentId: target_agent_id,
+        },
+      );
+      this.agentStateDebuggerService.logStateDetails(
+        session_id,
+        agentState,
+        'Processing New Message',
+      );
+
       if (target_agent_id && target_agent_id !== 'auto') {
         route = target_agent_id;
       } else {
@@ -204,7 +220,7 @@ export class AgentStreamingController {
 
       switch (route) {
         case 'cv-writer':
-          agentGraph = this.conversationalCvAgentService.createGraph(
+          agentGraph = await this.conversationalCvAgentService.createGraph(
             auth0UserId,
             dto,
           );

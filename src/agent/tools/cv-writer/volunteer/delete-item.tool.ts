@@ -48,7 +48,8 @@ export class DeleteVolunteerExperienceItemTool extends DynamicStructuredTool {
             typeof CvPreviewContentSchema
           >;
 
-          const originalVolunteerExperience = cvContent.volunteer_experience || [];
+          const originalVolunteerExperience =
+            cvContent.volunteer_experience || [];
           const itemToDelete = originalVolunteerExperience.find(
             (item) => item.id === args.item_id,
           );

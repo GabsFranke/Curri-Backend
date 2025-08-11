@@ -6,13 +6,14 @@ import {
 import * as Joi from 'joi';
 import appConfig from './app.config';
 import llmConfig from './llm.config';
+import databaseConfig from './database.config';
 
 @Module({
   imports: [
     NestConfigModule.forRoot({
       isGlobal: true, // Makes the configuration module global
       envFilePath: ['.env.development.local', '.env.development', '.env'], // Load .env files
-      load: [appConfig, llmConfig], // Load custom configuration files
+      load: [appConfig, llmConfig, databaseConfig], // Load custom configuration files
       validationSchema: Joi.object({
         NODE_ENV: Joi.string()
           .valid('development', 'production', 'test', 'provision')
@@ -32,6 +33,10 @@ import llmConfig from './llm.config';
         GEMINI_API_KEY: Joi.string().optional(),
         GEMINI_PRO_PROMPT_TOKENS_PER_DOLLAR: Joi.number().optional(),
         GEMINI_PRO_COMPLETION_TOKENS_PER_DOLLAR: Joi.number().optional(),
+        // Database configuration
+        DATABASE_URL: Joi.string().uri().required(),
+        DB_MAX_CONNECTIONS: Joi.number().optional(),
+        DB_CONNECTION_TIMEOUT: Joi.number().optional(),
       }),
       validationOptions: {
         allowUnknown: true, // Allow environment variables not defined in schema

@@ -12,17 +12,14 @@ import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { TemplatesService } from 'src/cv/templates.service';
+import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 import { createCvWriterToolkits } from '../tools/cv-writer';
 import {
   ConversationalAgentState,
   ConversationalAgentStateAnnotation,
 } from '../types/conversational-agent-state';
 import { InvokeConversationalCvAgentDto } from './dto/invoke-conversational-cv-agent.dto';
-import {
-  AIMessage,
-  AIMessageChunk,
-  ToolMessage,
-} from '@langchain/core/messages';
+import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 
 const BASE_SYSTEM_PROMPT = `You are the TalentCV Expert Tailor, a specialized AI assistant. Your mission is to act as a collaborative co-pilot, transforming a user's general profile into a CV perfectly tailored for a specific job opportunity.
 
@@ -67,15 +64,20 @@ export class ConversationalCvAgentService {
     private readonly cvService: CvService,
     private readonly profileDataService: ProfileDataService,
     private readonly templatesService: TemplatesService,
+    private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/conversational-cv-agent');
   }
 
-  createGraph(
+  async getCheckpointer() {
+    return await this.langGraphCheckpointerService.getCheckpointer();
+  }
+
+  async createGraph(
     authUserId: string,
     invokeDto: InvokeConversationalCvAgentDto,
-  ): Runnable {
+  ): Promise<Runnable> {
     const llm = this.llmProxyService.getChatModel(
       invokeDto.selected_model_group,
       undefined,
@@ -140,67 +142,35 @@ ${
 
     const workflow = new StateGraph(ConversationalAgentStateAnnotation)
       .addNode('agent', async (state: ConversationalAgentState) => {
-        const response = await agentRunnable.invoke(state);
-        return {
-          messages: [response],
-        };
-      })
-      .addNode('tools', async (state: ConversationalAgentState) => {
-        this.logger.debug('=== TOOLS NODE EXECUTION ===');
-        const lastMessage = state.messages[state.messages.length - 1];
-        this.logger.debug(
-          `Tools node - message type: ${lastMessage.constructor.name}`,
-        );
-        const toolResults = [];
+        try {
+          this.logger.debug(
+            `Agent node - processing ${state.messages?.length || 0} messages`,
+          );
 
-        if (
-          (lastMessage instanceof AIMessage ||
-            lastMessage instanceof AIMessageChunk) &&
-          Array.isArray(lastMessage.content)
-        ) {
-          for (const contentItem of lastMessage.content) {
-            if ((contentItem as any).functionCall) {
-              const { name, args } = (contentItem as any).functionCall;
-
-              // Find the tool by name
-              const tool = tools.find((t) => t.name === name);
-              if (tool) {
-                try {
-                  const result = await tool.invoke(args || {});
-                  toolResults.push({
-                    type: 'tool_result',
-                    tool_call_id: `manual_${Date.now()}`,
-                    content: result,
-                    name: name,
-                  } as any);
-                } catch (error) {
-                  toolResults.push({
-                    type: 'tool_result',
-                    tool_call_id: `manual_${Date.now()}`,
-                    content: `Error executing tool ${name}: ${error.message}`,
-                    name: name,
-                  } as any);
-                }
-              }
-            }
+          // Validate state
+          if (!state.messages || !Array.isArray(state.messages)) {
+            this.logger.error('Invalid state: messages is not an array');
+            throw new Error('Invalid agent state: messages must be an array');
           }
-        }
 
-        return {
-          messages: toolResults.map(
-            (result) =>
-              new ToolMessage({
-                content: result.content,
-                tool_call_id: result.tool_call_id,
-                name: result.name,
-              }),
-          ),
-        };
+          const response = await agentRunnable.invoke(state);
+          return {
+            messages: [response],
+          };
+        } catch (error) {
+          this.logger.error('Error in agent node:', error);
+          throw error;
+        }
       })
+      .addNode('tools', toolNode)
       .addEdge(START, 'agent')
       .addConditionalEdges('agent', (state: ConversationalAgentState) => {
         try {
           this.logger.debug('=== CONDITIONAL EDGE EVALUATION ===');
+          this.logger.debug(
+            `State messages count: ${state.messages?.length || 0}`,
+          );
+
           const lastMessage = state.messages[state.messages.length - 1];
           this.logger.debug(
             `Last message type: ${lastMessage.constructor.name}`,
@@ -239,6 +209,28 @@ ${
       })
       .addEdge('tools', 'agent');
 
-    return workflow.compile();
+    // Get the PostgreSQL checkpointer for state persistence
+    try {
+      const checkpointer =
+        await this.langGraphCheckpointerService.getCheckpointer();
+      this.logger.debug(
+        'Compiling graph with PostgreSQL checkpointer for state persistence',
+      );
+
+      const compiledGraph = workflow.compile({ checkpointer });
+
+      this.logger.debug(
+        `Compiled graph type: ${compiledGraph.constructor.name}`,
+      );
+
+      return compiledGraph;
+    } catch (error) {
+      this.logger.error(
+        'Failed to get checkpointer, falling back to in-memory execution:',
+        error,
+      );
+      // Fallback to in-memory execution if checkpointer is not available
+      return workflow.compile();
+    }
   }
 }
