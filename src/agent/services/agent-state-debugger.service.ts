@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from 'src/logger/logger.service';
 import { LangGraphCheckpointerService } from './langgraph-checkpointer.service';
-import { ConversationalAgentState } from '../types/conversational-agent-state';
+import { CvWriterAgentState } from '../types/cv-writer-agent-state';
 
 export interface StateSnapshot {
   threadId: string;
   checkpointId: string;
   timestamp: Date;
-  state: ConversationalAgentState;
+  state: CvWriterAgentState;
   metadata?: Record<string, unknown>;
   nodeExecutions: NodeExecution[];
 }
@@ -22,7 +22,7 @@ export interface NodeExecution {
 }
 
 export interface StateDebugInfo {
-  currentState: ConversationalAgentState;
+  currentState: CvWriterAgentState;
   stateHistory: StateSnapshot[];
   nodeExecutions: NodeExecution[];
   stateValidation: {
@@ -54,7 +54,7 @@ export class AgentStateDebuggerService {
    */
   captureStateSnapshot(
     threadId: string,
-    state: ConversationalAgentState,
+    state: CvWriterAgentState,
     metadata?: Record<string, unknown>,
   ): void {
     try {
@@ -62,7 +62,7 @@ export class AgentStateDebuggerService {
         threadId,
         checkpointId: this.generateCheckpointId(),
         timestamp: new Date(),
-        state: this.deepClone(state) as ConversationalAgentState,
+        state: this.deepClone(state) as CvWriterAgentState,
         metadata,
         nodeExecutions: this.getNodeExecutions(threadId),
       };
@@ -168,7 +168,7 @@ export class AgentStateDebuggerService {
       }
 
       const currentState =
-        checkpoint.channel_values as ConversationalAgentState;
+        checkpoint.channel_values as CvWriterAgentState;
       const stateHistory = this.stateSnapshots.get(threadId) || [];
       const nodeExecutions = this.nodeExecutions.get(threadId) || [];
 
@@ -263,7 +263,7 @@ export class AgentStateDebuggerService {
    */
   logStateDetails(
     threadId: string,
-    state: ConversationalAgentState,
+    state: CvWriterAgentState,
     context?: string,
   ): void {
     try {
@@ -348,7 +348,7 @@ export class AgentStateDebuggerService {
     return summary;
   }
 
-  private validateState(state: ConversationalAgentState): {
+  private validateState(state: CvWriterAgentState): {
     isValid: boolean;
     issues: string[];
     warnings: string[];
@@ -404,7 +404,7 @@ export class AgentStateDebuggerService {
     }
 
     // Check arrays
-    const arrayFields: (keyof ConversationalAgentState)[] = [
+    const arrayFields: (keyof CvWriterAgentState)[] = [
       'intermediate_steps',
       'parts',
       'steps',
@@ -423,7 +423,7 @@ export class AgentStateDebuggerService {
   }
 
   private calculateMemoryUsage(
-    state: ConversationalAgentState,
+    state: CvWriterAgentState,
     checkpoint?: Record<string, unknown>,
   ): Record<string, unknown> {
     const stateSize = this.estimateObjectSize(state);
@@ -443,7 +443,7 @@ export class AgentStateDebuggerService {
   }
 
   private generateCheckpointId(): string {
-    return `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    return `debug_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
   }
 
   private deepClone(obj: unknown): unknown {

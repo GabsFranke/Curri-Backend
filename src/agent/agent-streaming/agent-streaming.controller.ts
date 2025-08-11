@@ -21,14 +21,14 @@ import { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
 import { Observable, map } from 'rxjs';
 import { Request } from 'express';
 import { InvokeAgentDto } from '../dto/invoke-agent.dto';
-import { ConversationalCvAgentService } from '../conversational-cv-agent/conversational-cv-agent.service';
+import { CvWriterAgentService } from '../cv-writer/cv-writer-agent.service';
 import { AgentRouterService } from '../agent-router/agent-router.service';
 import { ProfileImportAgentService } from '../profile-importer/profile-import-agent.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
 import { HumanMessage } from '@langchain/core/messages';
-import { ConversationalAgentState } from '../types/conversational-agent-state';
+import { CvWriterAgentState } from '../types/cv-writer-agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { PrismaService } from 'src/database/prisma.service';
@@ -40,7 +40,7 @@ export class AgentStreamingController {
   constructor(
     private readonly logger: LoggerService,
     private readonly agentStreamingService: AgentStreamingService,
-    private readonly conversationalCvAgentService: ConversationalCvAgentService,
+    private readonly CvWriterAgentService: CvWriterAgentService,
     private readonly profileImportAgentService: ProfileImportAgentService,
     private readonly agentRouterService: AgentRouterService,
     private readonly chatService: ChatService,
@@ -180,7 +180,7 @@ export class AgentStreamingController {
       // Create initial state with just the new user message
       // The checkpointer will handle merging with existing state automatically
       const newUserMessage = new HumanMessage({ content: user_message });
-      const agentState: ConversationalAgentState = {
+      const agentState: CvWriterAgentState = {
         messages: [newUserMessage],
         context: { ...context },
         agent_outcome: undefined,
@@ -222,7 +222,7 @@ export class AgentStreamingController {
 
       switch (route) {
         case 'cv-writer':
-          agentGraph = await this.conversationalCvAgentService.createGraph(
+          agentGraph = await this.CvWriterAgentService.createGraph(
             auth0UserId,
             dto,
           );

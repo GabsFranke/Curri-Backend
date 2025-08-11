@@ -4,7 +4,7 @@ import { type AgentAction, type AgentFinish } from 'langchain/agents';
 import { type AgentContext } from '../dto/agent-state.dto';
 import { type TypedAgentStep } from './agent-stream.types';
 
-export const ConversationalAgentStateAnnotation = Annotation.Root({
+export const CvWriterAgentStateAnnotation = Annotation.Root({
   // --- Fields from original AgentState ---
   // input: Annotation<string>(),
   messages: Annotation<BaseMessage[]>({
@@ -42,5 +42,5 @@ export const ConversationalAgentStateAnnotation = Annotation.Root({
   }),
 });
 
-export type ConversationalAgentState =
-  typeof ConversationalAgentStateAnnotation.State;
+export type CvWriterAgentState =
+  typeof CvWriterAgentStateAnnotation.State;

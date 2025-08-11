@@ -10,7 +10,7 @@ import { AddChatMessageDto } from 'src/chat/dto/add-chat-message.dto';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { AIMessage } from '@langchain/core/messages';
 import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
-import { ConversationalAgentState } from '../types/conversational-agent-state';
+import { CvWriterAgentState } from '../types/cv-writer-agent-state';
 
 @Injectable()
 export class AgentStreamingService {
@@ -175,7 +175,7 @@ export class AgentStreamingService {
     if (nodeOutput && typeof nodeOutput === 'object') {
       this.agentStateDebuggerService.captureStateSnapshot(
         sessionId,
-        nodeOutput as ConversationalAgentState,
+        nodeOutput as CvWriterAgentState,
         {
           nodeName,
           taskId,

@@ -15,10 +15,10 @@ import { TemplatesService } from 'src/cv/templates.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 import { createCvWriterToolkits } from '../tools/cv-writer';
 import {
-  ConversationalAgentState,
-  ConversationalAgentStateAnnotation,
-} from '../types/conversational-agent-state';
-import { InvokeConversationalCvAgentDto } from './dto/invoke-conversational-cv-agent.dto';
+  CvWriterAgentState,
+  CvWriterAgentStateAnnotation,
+} from '../types/cv-writer-agent-state';
+import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 
 const BASE_SYSTEM_PROMPT = `You are the TalentCV Expert Tailor, a specialized AI assistant. Your mission is to act as a collaborative co-pilot, transforming a user's general profile into a CV perfectly tailored for a specific job opportunity.
@@ -58,7 +58,7 @@ const BASE_SYSTEM_PROMPT = `You are the TalentCV Expert Tailor, a specialized AI
 `;
 
 @Injectable()
-export class ConversationalCvAgentService {
+export class CvWriterAgentService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly cvService: CvService,
@@ -67,7 +67,7 @@ export class ConversationalCvAgentService {
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('agent/conversational-cv-agent');
+    this.logger.setPath('agent/cv-writer-agent');
   }
 
   async getCheckpointer() {
@@ -76,7 +76,7 @@ export class ConversationalCvAgentService {
 
   async createGraph(
     authUserId: string,
-    invokeDto: InvokeConversationalCvAgentDto,
+    invokeDto: InvokeCvWriterAgentDto,
   ): Promise<Runnable> {
     const llm = this.llmProxyService.getChatModel(
       invokeDto.selected_model_group,
@@ -140,10 +140,10 @@ ${
       bindTools: (tools: unknown[]) => unknown;
     };
     const agentRunnable = prompt.pipe(typedLlm.bindTools(tools));
-    const toolNode = new ToolNode<ConversationalAgentState>(tools);
+    const toolNode = new ToolNode<CvWriterAgentState>(tools);
 
-    const workflow = new StateGraph(ConversationalAgentStateAnnotation)
-      .addNode('agent', async (state: ConversationalAgentState) => {
+    const workflow = new StateGraph(CvWriterAgentStateAnnotation)
+      .addNode('agent', async (state: CvWriterAgentState) => {
         try {
           this.logger.debug(
             `Agent node - processing ${state.messages?.length || 0} messages`,
@@ -166,7 +166,7 @@ ${
       })
       .addNode('tools', toolNode)
       .addEdge(START, 'agent')
-      .addConditionalEdges('agent', (state: ConversationalAgentState) => {
+      .addConditionalEdges('agent', (state: CvWriterAgentState) => {
         try {
           this.logger.debug('=== CONDITIONAL EDGE EVALUATION ===');
           this.logger.debug(
