@@ -18,6 +18,5 @@
     "noImplicitAny": true,
     "strictBindCallApply": false,
     "noFallthroughCasesInSwitch": false,
-    "isolatedModules": true
   }
 }
