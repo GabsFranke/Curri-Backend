@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { InternalServerErrorException } from '@nestjs/common';
 import { LlmProxyService } from './llm-proxy.service';
+import { LoggerService } from '../logger/logger.service';
 import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatAnthropic } from '@langchain/anthropic';
@@ -59,6 +60,18 @@ describe('LlmProxyService', () => {
           provide: ConfigService,
           useValue: {
             get: jest.fn().mockReturnValue(mockLlmConfig),
+          },
+        },
+        {
+          provide: LoggerService,
+          useValue: {
+            log: jest.fn(),
+            error: jest.fn(),
+            warn: jest.fn(),
+            debug: jest.fn(),
+            verbose: jest.fn(),
+            setContext: jest.fn(),
+            setPath: jest.fn(),
           },
         },
       ],

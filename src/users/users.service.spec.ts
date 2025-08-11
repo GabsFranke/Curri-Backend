@@ -1,8 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service';
 import { PrismaService } from '../database/prisma.service';
+import { LoggerService } from '../logger/logger.service';
 import { AppUser, Prisma } from '@prisma/client';
-import { Logger } from '@nestjs/common';
 
 // Mock PrismaService
 const mockPrismaService = {
@@ -26,14 +26,15 @@ describe('UsersService', () => {
         },
         // Provide a mock logger to suppress actual logging during tests if not explicitly tested
         {
-          provide: Logger,
+          provide: LoggerService,
           useValue: {
             log: jest.fn(),
             error: jest.fn(),
             warn: jest.fn(),
             debug: jest.fn(),
             verbose: jest.fn(),
-            setLogLevels: jest.fn(),
+            setContext: jest.fn(),
+            setPath: jest.fn(),
           },
         },
       ],
@@ -178,14 +179,15 @@ describe('UsersService', () => {
             useValue: mockPrismaServiceWithUpdate, // Use the one with update
           },
           {
-            provide: Logger,
+            provide: LoggerService,
             useValue: {
               log: jest.fn(),
               error: jest.fn(),
               warn: jest.fn(),
               debug: jest.fn(),
               verbose: jest.fn(),
-              setLogLevels: jest.fn(),
+              setContext: jest.fn(),
+              setPath: jest.fn(),
             },
           },
         ],

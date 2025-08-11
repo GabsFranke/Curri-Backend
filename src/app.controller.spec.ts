@@ -3,7 +3,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from './database/prisma.service';
-import { Logger } from '@nestjs/common';
+import { LoggerService } from './logger/logger.service';
 
 // Mocks for AppService dependencies
 const mockConfigService = {
@@ -36,14 +36,15 @@ describe('AppController', () => {
         { provide: PrismaService, useValue: mockPrismaService }, // Mock for AppService's dependency
         // Provide a mock logger for AppService if its logs are not part of the test
         {
-          provide: Logger, // This mock will be used by AppService if it injects Logger directly
+          provide: LoggerService, // This mock will be used by AppService if it injects LoggerService directly
           useValue: {
             log: jest.fn(),
             error: jest.fn(),
             warn: jest.fn(),
             debug: jest.fn(),
             verbose: jest.fn(),
-            setLogLevels: jest.fn(),
+            setContext: jest.fn(),
+            setPath: jest.fn(),
           },
         },
       ],

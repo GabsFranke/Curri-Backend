@@ -5,7 +5,7 @@ import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { LlmConfiguration } from '../config/llm.config'; // Adjusted path
-import { LoggerService } from 'src/logger/logger.service';
+import { LoggerService } from '../logger/logger.service';
 
 export interface LlmModelConfig {
   temperature?: number;

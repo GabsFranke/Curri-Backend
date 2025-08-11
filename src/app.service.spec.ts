@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppService } from './app.service';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from './database/prisma.service';
-import { Logger } from '@nestjs/common';
+import { LoggerService } from './logger/logger.service';
 
 // Mocks
 const mockConfigService = {
@@ -33,14 +33,15 @@ describe('AppService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         // Provide a mock logger to suppress actual logging during tests if not explicitly tested
         {
-          provide: Logger,
+          provide: LoggerService,
           useValue: {
             log: jest.fn(),
             error: jest.fn(),
             warn: jest.fn(),
             debug: jest.fn(),
             verbose: jest.fn(),
-            setLogLevels: jest.fn(),
+            setContext: jest.fn(),
+            setPath: jest.fn(),
           },
         },
       ],
