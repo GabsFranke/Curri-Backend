@@ -34,7 +34,11 @@ import databaseConfig from './database.config';
         GEMINI_PRO_PROMPT_TOKENS_PER_DOLLAR: Joi.number().optional(),
         GEMINI_PRO_COMPLETION_TOKENS_PER_DOLLAR: Joi.number().optional(),
         // Database configuration
-        DATABASE_URL: Joi.string().uri().required(),
+        DATABASE_URL: Joi.string().uri().when('NODE_ENV', {
+          is: 'test',
+          then: Joi.optional().default('postgresql://test:test@localhost:5432/test_db'),
+          otherwise: Joi.required()
+        }),
         DB_MAX_CONNECTIONS: Joi.number().optional(),
         DB_CONNECTION_TIMEOUT: Joi.number().optional(),
       }),

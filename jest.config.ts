@@ -22,6 +22,7 @@ const config: Config = {
   clearMocks: true,
   collectCoverage: true,
   coverageProvider: 'v8',
+  setupFilesAfterEnv: ['<rootDir>/test-setup.ts'],
   // Optional: Add moduleNameMapper for path aliases if you use them in tsconfig.json
   // moduleNameMapper: {
   //   "^@app/(.*)$": "<rootDir>/$1",
