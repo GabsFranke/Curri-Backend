@@ -9,28 +9,10 @@ import {
 } from '@langchain/core/prompts';
 import { AgentExecutor, createToolCallingAgent } from 'langchain/agents';
 import { Runnable } from '@langchain/core/runnables';
-import {
-  AddNewExperienceDataTool,
-  UpdateExperienceDataTool,
-  AddNewEducationDataTool,
-  UpdateEducationDataTool,
-  AddNewSkillsDataTool,
-  UpdateSkillsDataTool,
-  AddNewCertificationsDataTool,
-  UpdateCertificationsDataTool,
-  AddNewProjectsDataTool,
-  UpdateProjectsDataTool,
-  AddNewPublicationsDataTool,
-  UpdatePublicationsDataTool,
-  AddNewAwardsDataTool,
-  UpdateAwardsDataTool,
-  AddNewVolunteerExperienceDataTool,
-  UpdateVolunteerExperienceDataTool,
-  FinalizeImportTool,
-  UpdateAboutMeDataTool,
-} from '../tools/profile-importer';
+import { createCompleteProfileToolkit } from '../tools/profile-state';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { FinalizeImportTool } from '../tools/profile-importer/finalize-import.tool';
 
 @Injectable()
 export class ProfileImportAgentService {
@@ -58,23 +40,7 @@ export class ProfileImportAgentService {
     );
     const tools = [
       new GetUserProfileTool(this.profileDataService, auth0UserId),
-      new UpdateAboutMeDataTool(),
-      new AddNewExperienceDataTool(),
-      new UpdateExperienceDataTool(),
-      new AddNewEducationDataTool(),
-      new UpdateEducationDataTool(),
-      new AddNewSkillsDataTool(),
-      new UpdateSkillsDataTool(),
-      new AddNewCertificationsDataTool(),
-      new UpdateCertificationsDataTool(),
-      new AddNewProjectsDataTool(),
-      new UpdateProjectsDataTool(),
-      new AddNewPublicationsDataTool(),
-      new UpdatePublicationsDataTool(),
-      new AddNewAwardsDataTool(),
-      new UpdateAwardsDataTool(),
-      new AddNewVolunteerExperienceDataTool(),
-      new UpdateVolunteerExperienceDataTool(),
+      ...createCompleteProfileToolkit(),
       new FinalizeImportTool(),
     ];
 

@@ -2,7 +2,7 @@ import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
-import { UiActionDto } from 'src/common/dto/ui-action.dto';
+import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import {
   CvPreviewContentSchema,
   LanguageItemSchema,

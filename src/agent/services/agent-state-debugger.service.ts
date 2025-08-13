@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from 'src/logger/logger.service';
 import { LangGraphCheckpointerService } from './langgraph-checkpointer.service';
-import { CvWriterAgentState } from '../types/cv-writer-agent-state';
+import { AgentState } from '../types/agent-state';
 
 export interface StateSnapshot {
   threadId: string;
   checkpointId: string;
   timestamp: Date;
-  state: CvWriterAgentState;
+  state: AgentState;
   metadata?: Record<string, unknown>;
   nodeExecutions: NodeExecution[];
 }
@@ -22,7 +22,7 @@ export interface NodeExecution {
 }
 
 export interface StateDebugInfo {
-  currentState: CvWriterAgentState;
+  currentState: AgentState;
   stateHistory: StateSnapshot[];
   nodeExecutions: NodeExecution[];
   stateValidation: {
@@ -54,7 +54,7 @@ export class AgentStateDebuggerService {
    */
   captureStateSnapshot(
     threadId: string,
-    state: CvWriterAgentState,
+    state: AgentState,
     metadata?: Record<string, unknown>,
   ): void {
     try {
@@ -62,7 +62,7 @@ export class AgentStateDebuggerService {
         threadId,
         checkpointId: this.generateCheckpointId(),
         timestamp: new Date(),
-        state: this.deepClone(state) as CvWriterAgentState,
+        state: this.deepClone(state) as AgentState,
         metadata,
         nodeExecutions: this.getNodeExecutions(threadId),
       };
@@ -167,8 +167,7 @@ export class AgentStateDebuggerService {
         return null;
       }
 
-      const currentState =
-        checkpoint.channel_values as CvWriterAgentState;
+      const currentState = checkpoint.channel_values as AgentState;
       const stateHistory = this.stateSnapshots.get(threadId) || [];
       const nodeExecutions = this.nodeExecutions.get(threadId) || [];
 
@@ -261,11 +260,7 @@ export class AgentStateDebuggerService {
   /**
    * Print detailed state information to logs
    */
-  logStateDetails(
-    threadId: string,
-    state: CvWriterAgentState,
-    context?: string,
-  ): void {
+  logStateDetails(threadId: string, state: AgentState, context?: string): void {
     try {
       const prefix = context ? `[${context}]` : '';
 
@@ -348,7 +343,7 @@ export class AgentStateDebuggerService {
     return summary;
   }
 
-  private validateState(state: CvWriterAgentState): {
+  private validateState(state: AgentState): {
     isValid: boolean;
     issues: string[];
     warnings: string[];
@@ -404,7 +399,7 @@ export class AgentStateDebuggerService {
     }
 
     // Check arrays
-    const arrayFields: (keyof CvWriterAgentState)[] = [
+    const arrayFields: (keyof AgentState)[] = [
       'intermediate_steps',
       'parts',
       'steps',
@@ -423,7 +418,7 @@ export class AgentStateDebuggerService {
   }
 
   private calculateMemoryUsage(
-    state: CvWriterAgentState,
+    state: AgentState,
     checkpoint?: Record<string, unknown>,
   ): Record<string, unknown> {
     const stateSize = this.estimateObjectSize(state);

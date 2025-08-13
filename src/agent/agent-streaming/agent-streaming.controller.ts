@@ -24,11 +24,12 @@ import { InvokeAgentDto } from '../dto/invoke-agent.dto';
 import { CvWriterAgentService } from '../cv-writer/cv-writer-agent.service';
 import { AgentRouterService } from '../agent-router/agent-router.service';
 import { ProfileImportAgentService } from '../profile-importer/profile-import-agent.service';
+import { ProfileBuilderAgentService } from '../profile-builder/profile-builder-agent.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
 import { HumanMessage } from '@langchain/core/messages';
-import { CvWriterAgentState } from '../types/cv-writer-agent-state';
+import { AgentState } from '../types/agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { PrismaService } from 'src/database/prisma.service';
@@ -42,6 +43,7 @@ export class AgentStreamingController {
     private readonly agentStreamingService: AgentStreamingService,
     private readonly CvWriterAgentService: CvWriterAgentService,
     private readonly profileImportAgentService: ProfileImportAgentService,
+    private readonly profileBuilderAgentService: ProfileBuilderAgentService,
     private readonly agentRouterService: AgentRouterService,
     private readonly chatService: ChatService,
     private readonly taskManagementService: TaskManagementService,
@@ -180,7 +182,7 @@ export class AgentStreamingController {
       // Create initial state with just the new user message
       // The checkpointer will handle merging with existing state automatically
       const newUserMessage = new HumanMessage({ content: user_message });
-      const agentState: CvWriterAgentState = {
+      const agentState = {
         messages: [newUserMessage],
         context: { ...context },
         agent_outcome: undefined,
@@ -197,10 +199,17 @@ export class AgentStreamingController {
         `Processing message for session ${session_id}: "${user_message}"`,
       );
 
+      // Determine the route first
+      if (target_agent_id && target_agent_id !== 'auto') {
+        route = target_agent_id;
+      } else {
+        route = await this.agentRouterService.getRoute(agentState);
+      }
+
       // Capture initial state for debugging
       this.agentStateDebuggerService.captureStateSnapshot(
         session_id,
-        agentState,
+        agentState as AgentState,
         {
           taskId,
           agentType: 'initial',
@@ -210,15 +219,9 @@ export class AgentStreamingController {
       );
       this.agentStateDebuggerService.logStateDetails(
         session_id,
-        agentState,
+        agentState as AgentState,
         'Processing New Message',
       );
-
-      if (target_agent_id && target_agent_id !== 'auto') {
-        route = target_agent_id;
-      } else {
-        route = await this.agentRouterService.getRoute(agentState);
-      }
 
       switch (route) {
         case 'cv-writer':
@@ -240,6 +243,13 @@ export class AgentStreamingController {
             file,
           );
           agentType = 'ProfileImportAgent';
+          break;
+        case 'profile-builder':
+          agentGraph = await this.profileBuilderAgentService.createGraph(
+            auth0UserId,
+            dto,
+          );
+          agentType = 'ProfileBuilderAgent';
           break;
         default: {
           const noMatchContent =

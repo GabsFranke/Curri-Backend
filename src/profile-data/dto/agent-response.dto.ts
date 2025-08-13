@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CvPreviewContentType } from '../../agent/schemas/cv-preview-content.schema';
 import { ProfileImportDto } from '../../agent/profile-importer/dto/profile-import.dto';
 import { ChatMessageDto } from '../../chat/dto/chat-message.dto';
-import { UiActionDto } from '../../common/dto/ui-action.dto';
+import { UiActionDto } from '../../agent/dto/ui-action.dto';
 
 /**
  * Data transfer object representing the response from an AI agent interaction.

@@ -1793,4 +1793,240 @@ export class ProfileDataService {
       );
     });
   }
+
+  async getSectionItem(
+    userId: string,
+    sectionType: string,
+    itemId: string,
+  ): Promise<any | null> {
+    this.logger.log(
+      `Fetching item ${itemId} from section ${sectionType} for user: ${userId}`,
+    );
+    const auth0UserId = userId;
+
+    const user = await this.prisma.appUser.findUnique({
+      where: { auth0_user_id: auth0UserId },
+    });
+
+    if (!user) {
+      this.logger.warn(
+        `User not found for auth0UserId: ${auth0UserId} when fetching item ${itemId} from section ${sectionType}`,
+      );
+      throw new NotFoundException(
+        `User not found when trying to fetch item from section ${sectionType}.`,
+      );
+    }
+
+    let itemData: any | null = null;
+
+    switch (sectionType) {
+      case 'experience': {
+        const experience = await this.prisma.profileExperience.findUnique({
+          where: { id: itemId, auth0_user_id: auth0UserId },
+        });
+        if (experience) {
+          itemData = {
+            id: experience.id,
+            job_title: experience.job_title,
+            company_name: experience.company_name,
+            location: experience.location ?? undefined,
+            start_date: experience.start_date ?? undefined,
+            end_date: experience.end_date ?? undefined,
+            description: experience.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              experience.metadata,
+              experience.id,
+              'Experience_GetItem',
+            ),
+            highlights: experience.highlights ?? [],
+            display_order: experience.display_order,
+            created_at: experience.created_at,
+            updated_at: experience.updated_at,
+          };
+        }
+        break;
+      }
+      case 'education': {
+        const education = await this.prisma.profileEducation.findUnique({
+          where: { id: itemId, auth0_user_id: auth0UserId },
+        });
+        if (education) {
+          itemData = {
+            id: education.id,
+            institution_name: education.institution_name,
+            degree_name: education.degree_name ?? undefined,
+            field_of_study: education.field_of_study ?? undefined,
+            start_date: education.start_date ?? undefined,
+            end_date: education.end_date ?? undefined,
+            description: education.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              education.metadata,
+              education.id,
+              'Education_GetItem',
+            ),
+            highlights: education.highlights ?? [],
+            display_order: education.display_order,
+            created_at: education.created_at,
+            updated_at: education.updated_at,
+          };
+        }
+        break;
+      }
+      case 'projects': {
+        const project = await this.prisma.profileProject.findUnique({
+          where: { id: itemId, auth0_user_id: auth0UserId },
+        });
+        if (project) {
+          itemData = {
+            id: project.id,
+            project_name: project.project_name,
+            role: project.role ?? undefined,
+            project_url: project.project_url ?? undefined,
+            description: project.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              project.metadata,
+              project.id,
+              'Project_GetItem',
+            ),
+            highlights: project.highlights ?? [],
+            display_order: project.display_order,
+            created_at: project.created_at,
+            updated_at: project.updated_at,
+          };
+        }
+        break;
+      }
+      case 'skills': {
+        const skill = await this.prisma.profileSkill.findUnique({
+          where: { id: itemId, auth0_user_id: auth0UserId },
+        });
+        if (skill) {
+          itemData = {
+            id: skill.id,
+            skill_name: skill.skill_name,
+            category: skill.category ?? undefined,
+            proficiency: skill.proficiency ?? undefined,
+            display_order: skill.display_order,
+            created_at: skill.created_at,
+            updated_at: skill.updated_at,
+          };
+        }
+        break;
+      }
+      case 'certifications': {
+        const certification = await this.prisma.profileCertification.findUnique(
+          {
+            where: { id: itemId, auth0_user_id: auth0UserId },
+          },
+        );
+        if (certification) {
+          itemData = {
+            id: certification.id,
+            name: certification.name,
+            issuing_organization: certification.issuing_organization,
+            issue_date: certification.issue_date ?? undefined,
+            expiration_date: certification.expiration_date ?? undefined,
+            credential_id: certification.credential_id ?? undefined,
+            credential_url: certification.credential_url ?? undefined,
+            display_order: certification.display_order,
+            created_at: certification.created_at,
+            updated_at: certification.updated_at,
+          };
+        }
+        break;
+      }
+      case 'awards': {
+        const award = await this.prisma.profileAward.findUnique({
+          where: { id: itemId, auth0_user_id: auth0UserId },
+        });
+        if (award) {
+          itemData = {
+            id: award.id,
+            title: award.title,
+            awarder: award.awarder ?? undefined,
+            date: award.date ?? undefined,
+            description: award.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              award.metadata,
+              award.id,
+              'Award_GetItem',
+            ),
+            highlights: award.highlights ?? [],
+            display_order: award.display_order,
+            created_at: award.created_at,
+            updated_at: award.updated_at,
+          };
+        }
+        break;
+      }
+      case 'publications': {
+        const publication = await this.prisma.profilePublication.findUnique({
+          where: { id: itemId, auth0_user_id: auth0UserId },
+        });
+        if (publication) {
+          itemData = {
+            id: publication.id,
+            title: publication.title,
+            publisher: publication.publisher ?? undefined,
+            publication_date: publication.publication_date ?? undefined,
+            url: publication.url ?? undefined,
+            description: publication.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              publication.metadata,
+              publication.id,
+              'Publication_GetItem',
+            ),
+            highlights: publication.highlights ?? [],
+            display_order: publication.display_order,
+            created_at: publication.created_at,
+            updated_at: publication.updated_at,
+          };
+        }
+        break;
+      }
+      case 'volunteerExperience': {
+        const volunteerExp =
+          await this.prisma.profileVolunteerExperience.findUnique({
+            where: { id: itemId, auth0_user_id: auth0UserId },
+          });
+        if (volunteerExp) {
+          itemData = {
+            id: volunteerExp.id,
+            organization: volunteerExp.organization,
+            role: volunteerExp.role,
+            cause: volunteerExp.cause ?? undefined,
+            start_date: volunteerExp.start_date ?? undefined,
+            end_date: volunteerExp.end_date ?? undefined,
+            description: volunteerExp.description ?? undefined,
+            metadata: mapPrismaJsonToDtoMetadata(
+              volunteerExp.metadata,
+              volunteerExp.id,
+              'VolunteerExp_GetItem',
+            ),
+            highlights: volunteerExp.highlights ?? [],
+            display_order: volunteerExp.display_order,
+            created_at: volunteerExp.created_at,
+            updated_at: volunteerExp.updated_at,
+          };
+        }
+        break;
+      }
+      default:
+        this.logger.warn(
+          `Attempted to fetch item from unsupported section: ${sectionType} for user ${auth0UserId}`,
+        );
+        throw new NotFoundException(
+          `Profile section '${sectionType}' not found or not supported.`,
+        );
+    }
+
+    if (!itemData) {
+      this.logger.log(
+        `Item ${itemId} not found in section ${sectionType} for user ${auth0UserId}`,
+      );
+      return null;
+    }
+
+    return itemData;
+  }
 }

@@ -10,7 +10,8 @@ import { AddChatMessageDto } from 'src/chat/dto/add-chat-message.dto';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { AIMessage } from '@langchain/core/messages';
 import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
-import { CvWriterAgentState } from '../types/cv-writer-agent-state';
+import { AgentState } from '../types/agent-state';
+import { UiActionDto } from '../dto/ui-action.dto';
 
 @Injectable()
 export class AgentStreamingService {
@@ -175,7 +176,7 @@ export class AgentStreamingService {
     if (nodeOutput && typeof nodeOutput === 'object') {
       this.agentStateDebuggerService.captureStateSnapshot(
         sessionId,
-        nodeOutput as CvWriterAgentState,
+        nodeOutput as AgentState,
         {
           nodeName,
           taskId,
@@ -241,10 +242,10 @@ export class AgentStreamingService {
           let toolResultContent = messageTyped.content;
           try {
             const parsedResponse: {
-              uiAction?: unknown;
+              uiAction?: UiActionDto;
               summary?: string;
             } = JSON.parse(messageTyped.content) as {
-              uiAction?: unknown;
+              uiAction?: UiActionDto;
               summary?: string;
             };
 
@@ -505,10 +506,10 @@ export class AgentStreamingService {
             let toolResultContent = step.observation;
             try {
               const parsedObservation: {
-                uiAction?: unknown;
+                uiAction?: UiActionDto;
                 summary?: string;
               } = JSON.parse(step.observation) as {
-                uiAction?: unknown;
+                uiAction?: UiActionDto;
                 summary?: string;
               };
               if (parsedObservation.uiAction) {

@@ -14,10 +14,7 @@ import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 import { createCvWriterToolkits } from '../tools/cv-writer';
-import {
-  CvWriterAgentState,
-  CvWriterAgentStateAnnotation,
-} from '../types/cv-writer-agent-state';
+import { AgentState, AgentStateAnnotation } from '../types/agent-state';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 
@@ -140,10 +137,10 @@ ${
       bindTools: (tools: unknown[]) => unknown;
     };
     const agentRunnable = prompt.pipe(typedLlm.bindTools(tools));
-    const toolNode = new ToolNode<CvWriterAgentState>(tools);
+    const toolNode = new ToolNode<AgentState>(tools);
 
-    const workflow = new StateGraph(CvWriterAgentStateAnnotation)
-      .addNode('agent', async (state: CvWriterAgentState) => {
+    const workflow = new StateGraph(AgentStateAnnotation)
+      .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
             `Agent node - processing ${state.messages?.length || 0} messages`,
@@ -166,7 +163,7 @@ ${
       })
       .addNode('tools', toolNode)
       .addEdge(START, 'agent')
-      .addConditionalEdges('agent', (state: CvWriterAgentState) => {
+      .addConditionalEdges('agent', (state: AgentState) => {
         try {
           this.logger.debug('=== CONDITIONAL EDGE EVALUATION ===');
           this.logger.debug(

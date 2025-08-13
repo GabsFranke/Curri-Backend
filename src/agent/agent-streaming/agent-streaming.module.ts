@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ChatModule } from 'src/chat/chat.module';
 import { CvWriterAgentModule } from '../cv-writer/cv-writer-agent.module';
 import { ProfileImportAgentModule } from '../profile-importer/profile-import-agent.module';
+import { ProfileBuilderAgentModule } from '../profile-builder/profile-builder-agent.module';
 import { AgentRouterModule } from '../agent-router/agent-router.module';
 import { TaskManagementModule } from 'src/task-management/task-management.module';
 import { AgentStreamingController } from './agent-streaming.controller';
@@ -16,6 +17,7 @@ import { DatabaseModule } from 'src/database/database.module';
     DatabaseModule,
     CvWriterAgentModule,
     ProfileImportAgentModule,
+    ProfileBuilderAgentModule,
     AgentRouterModule,
     TaskManagementModule,
   ],

@@ -1,0 +1,40 @@
+import { z } from 'zod';
+import { DynamicStructuredTool } from '@langchain/core/tools';
+import { addSectionHighlightSchema } from '../../../schemas/profile-metadata-highlights.schema';
+import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+
+export class AddSectionHighlightTool extends DynamicStructuredTool {
+  constructor() {
+    super({
+      name: 'AddSectionHighlightTool',
+      description:
+        'Add a highlight bullet point to a specific item in any multi-item profile section (experience, education, projects, certifications, awards, publications, volunteer)',
+      schema: addSectionHighlightSchema,
+      func: ({
+        sectionType,
+        itemId,
+        highlight,
+      }: z.infer<typeof addSectionHighlightSchema>): Promise<string> => {
+        const uiAction: UiActionDto = {
+          type: 'UPDATE_PROFILE_ITEM',
+          payload: {
+            [sectionType]: {
+              operation: 'ADD_HIGHLIGHT',
+              itemId,
+              highlight,
+            },
+          },
+        };
+
+        const summary = `Successfully added highlight to ${sectionType} item ${itemId}: "${highlight}"`;
+
+        return Promise.resolve(
+          JSON.stringify({
+            summary,
+            uiAction,
+          }),
+        );
+      },
+    });
+  }
+}
