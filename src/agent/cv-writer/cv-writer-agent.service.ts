@@ -153,7 +153,44 @@ ${
             throw new Error('Invalid agent state: messages must be an array');
           }
 
-          const response = await agentRunnable.invoke(state);
+          const maxRetries = 5;
+          let attempt = 0;
+          let response: AIMessage | AIMessageChunk | null = null;
+
+          while (attempt <= maxRetries) {
+            attempt++;
+            response = await agentRunnable.invoke(state);
+
+            const hasContent =
+              response.content &&
+              (Array.isArray(response.content)
+                ? response.content.length > 0
+                : true);
+
+            const hasToolCalls =
+              response.tool_calls && response.tool_calls.length > 0;
+
+            if (hasContent || hasToolCalls) {
+              // Valid response, break the loop
+              break;
+            }
+
+            this.logger.warn(
+              `Empty response from LLM on attempt ${attempt}. Retrying...`,
+            );
+
+            if (attempt > maxRetries) {
+              this.logger.error(
+                'LLM returned empty response after max retries. Sending fallback message.',
+              );
+              response = new AIMessage({
+                content:
+                  "I'm having trouble connecting to the AI service right now. Please try again in a few moments.",
+              });
+              break;
+            }
+          }
+
           return {
             messages: [response],
           };

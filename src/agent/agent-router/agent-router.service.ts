@@ -5,9 +5,9 @@ import {
   ChatPromptTemplate,
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
-import { AgentState } from '../dto/agent-state.dto';
 import { z } from 'zod';
 import { Runnable } from '@langchain/core/runnables';
+import { BaseMessage } from '@langchain/core/messages';
 
 const intentBasedRouterPrompt = `You are a high-level routing system. Your only function is to analyze the user's request and determine which specialized agent is best equipped to handle the underlying task. Do not rely on simple keywords; focus on the user's intent.
 
@@ -71,12 +71,12 @@ export class AgentRouterService {
     return prompt.pipe(routerLlm);
   }
 
-  async getRoute(state: AgentState): Promise<string> {
+  async getRoute(messages: BaseMessage[]): Promise<string> {
     this.logger.debug(
-      `Routing request with ${state.messages.length} messages in state.`,
+      `Routing request with ${messages.length} messages.`,
     );
     const result = (await this.router.invoke({
-      messages: state.messages,
+      messages: messages,
     })) as { route: string };
 
     this.logger.log(`LLM router decided route: ${result.route}`);

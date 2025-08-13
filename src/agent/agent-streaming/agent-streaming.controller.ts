@@ -203,7 +203,7 @@ export class AgentStreamingController {
       if (target_agent_id && target_agent_id !== 'auto') {
         route = target_agent_id;
       } else {
-        route = await this.agentRouterService.getRoute(agentState);
+        route = await this.agentRouterService.getRoute(agentState.messages);
       }
 
       // Capture initial state for debugging
