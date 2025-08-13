@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { LoggerService } from 'src/logger/logger.service';
 import { LangGraphCheckpointerService } from './langgraph-checkpointer.service';
 import { AgentState } from '../types/agent-state';
+import { getErrorMessage } from '../../common/utils/error.utils';
 
 export interface StateSnapshot {
   threadId: string;
@@ -90,7 +91,7 @@ export class AgentStateDebuggerService {
     } catch (error) {
       this.logger.error(
         `Failed to capture state snapshot for thread ${threadId}:`,
-        error,
+        getErrorMessage(error),
       );
     }
   }
@@ -145,7 +146,7 @@ export class AgentStateDebuggerService {
     } catch (error) {
       this.logger.error(
         `Failed to record node execution for thread ${threadId}:`,
-        error,
+        getErrorMessage(error),
       );
     }
   }
@@ -206,7 +207,7 @@ export class AgentStateDebuggerService {
     } catch (error) {
       this.logger.error(
         `Failed to get debug info for thread ${threadId}:`,
-        error,
+        getErrorMessage(error),
       );
       return null;
     }
@@ -251,7 +252,7 @@ export class AgentStateDebuggerService {
     } catch (error) {
       this.logger.error(
         `Failed to get checkpoint history for thread ${threadId}:`,
-        error,
+        getErrorMessage(error),
       );
       return [];
     }
@@ -305,7 +306,7 @@ export class AgentStateDebuggerService {
     } catch (error) {
       this.logger.error(
         `Failed to log state details for thread ${threadId}:`,
-        error,
+        getErrorMessage(error),
       );
     }
   }

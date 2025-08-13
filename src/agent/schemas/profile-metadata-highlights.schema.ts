@@ -40,12 +40,12 @@ export const updateAboutMeHighlightSchema = z.object({
 // AboutMe Metadata Tools
 export const addAboutMeMetadataFieldSchema = z.object({
   field: z.string().min(1).describe('The metadata field name'),
-  value: z.any().describe('The metadata field value'),
+  value: z.unknown().describe('The metadata field value'),
 });
 
 export const updateAboutMeMetadataFieldSchema = z.object({
   field: z.string().min(1).describe('The metadata field name to update'),
-  value: z.any().describe('The new metadata field value'),
+  value: z.unknown().describe('The new metadata field value'),
 });
 
 export const removeAboutMeMetadataFieldSchema = z.object({
@@ -77,12 +77,12 @@ export const updateSkillsSummaryHighlightSchema = z.object({
 // SkillsSummary Metadata Tools
 export const addSkillsSummaryMetadataFieldSchema = z.object({
   field: z.string().min(1).describe('The metadata field name'),
-  value: z.any().describe('The metadata field value'),
+  value: z.unknown().describe('The metadata field value'),
 });
 
 export const updateSkillsSummaryMetadataFieldSchema = z.object({
   field: z.string().min(1).describe('The metadata field name to update'),
-  value: z.any().describe('The new metadata field value'),
+  value: z.unknown().describe('The new metadata field value'),
 });
 
 export const removeSkillsSummaryMetadataFieldSchema = z.object({
@@ -124,14 +124,14 @@ export const addSectionMetadataFieldSchema = z.object({
   sectionType: sectionTypeSchema.describe('The profile section type'),
   itemId: z.string().describe('The UUID of the specific item'),
   field: z.string().min(1).describe('The metadata field name'),
-  value: z.any().describe('The metadata field value'),
+  value: z.unknown().describe('The metadata field value'),
 });
 
 export const updateSectionMetadataFieldSchema = z.object({
   sectionType: sectionTypeSchema.describe('The profile section type'),
   itemId: z.string().describe('The UUID of the specific item'),
   field: z.string().min(1).describe('The metadata field name to update'),
-  value: z.any().describe('The new metadata field value'),
+  value: z.unknown().describe('The new metadata field value'),
 });
 
 export const removeSectionMetadataFieldSchema = z.object({

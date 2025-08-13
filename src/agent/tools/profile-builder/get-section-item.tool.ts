@@ -40,8 +40,8 @@ export class GetSectionItemTool extends DynamicStructuredTool {
         try {
           const itemData = await this.profileDataService.getSectionItem(
             this.auth0UserId,
-            sectionType,
-            itemId,
+            sectionType as string,
+            itemId as string,
           );
 
           if (!itemData) {
@@ -51,11 +51,13 @@ export class GetSectionItemTool extends DynamicStructuredTool {
             return `Item with ID ${itemId} not found in ${sectionType} section for this user.`;
           }
 
-          return JSON.stringify({
+          const responseData: Record<string, unknown> = {
             sectionType,
             itemId,
-            itemData,
-          });
+            itemData: itemData,
+          };
+
+          return JSON.stringify(responseData);
         } catch (error) {
           const contextMessage = `Error in GetSectionItemTool for user ${this.auth0UserId}, section ${sectionType}, item ${itemId}`;
           const errorMessage = getErrorMessage(error, contextMessage);

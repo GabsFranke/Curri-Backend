@@ -13,6 +13,7 @@ import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
+import { getErrorMessage } from '../../common/utils/error.utils';
 import { createCvWriterToolkits } from '../tools/cv-writer';
 import { AgentState, AgentStateAnnotation } from '../types/agent-state';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
@@ -157,7 +158,7 @@ ${
             messages: [response],
           };
         } catch (error) {
-          this.logger.error('Error in agent node:', error);
+          this.logger.error('Error in agent node:', getErrorMessage(error));
           throw error;
         }
       })
@@ -203,7 +204,10 @@ ${
           this.logger.debug('ROUTING TO END');
           return END;
         } catch (error) {
-          this.logger.error('ERROR IN CONDITIONAL EDGE:', error);
+          this.logger.error(
+            'ERROR IN CONDITIONAL EDGE:',
+            getErrorMessage(error),
+          );
           return END;
         }
       })
@@ -227,7 +231,7 @@ ${
     } catch (error) {
       this.logger.error(
         'Failed to get checkpointer, falling back to in-memory execution:',
-        error,
+        getErrorMessage(error),
       );
       // Fallback to in-memory execution if checkpointer is not available
       return workflow.compile();

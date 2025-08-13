@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { updateSectionMetadataFieldSchema } from '../../../schemas/profile-metadata-highlights.schema';
-import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { UiActionDto } from '../../../dto/ui-action.dto';
 
 export class UpdateSectionMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
@@ -16,16 +16,18 @@ export class UpdateSectionMetadataFieldTool extends DynamicStructuredTool {
         field,
         value,
       }: z.infer<typeof updateSectionMetadataFieldSchema>): Promise<string> => {
+        const payload: Record<string, unknown> = {
+          [sectionType]: {
+            operation: 'UPDATE_METADATA_FIELD',
+            itemId,
+            field,
+            value,
+          },
+        };
+
         const uiAction: UiActionDto = {
           type: 'UPDATE_PROFILE_ITEM',
-          payload: {
-            [sectionType]: {
-              operation: 'UPDATE_METADATA_FIELD',
-              itemId,
-              field,
-              value,
-            },
-          },
+          payload,
         };
 
         const summary = `Successfully updated metadata field "${field}" in ${sectionType} item ${itemId} to: ${JSON.stringify(value)}`;

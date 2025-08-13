@@ -1798,7 +1798,7 @@ export class ProfileDataService {
     userId: string,
     sectionType: string,
     itemId: string,
-  ): Promise<any | null> {
+  ): Promise<Record<string, unknown> | null> {
     this.logger.log(
       `Fetching item ${itemId} from section ${sectionType} for user: ${userId}`,
     );
@@ -1817,7 +1817,7 @@ export class ProfileDataService {
       );
     }
 
-    let itemData: any | null = null;
+    let itemData: Record<string, unknown> | null = null;
 
     switch (sectionType) {
       case 'experience': {

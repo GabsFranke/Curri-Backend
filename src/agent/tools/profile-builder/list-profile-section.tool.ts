@@ -35,7 +35,7 @@ export class ListProfileSectionTool extends DynamicStructuredTool {
         try {
           const sectionData = await this.profileDataService.getProfileSection(
             this.auth0UserId,
-            sectionType,
+            sectionType as string,
           );
 
           if (!sectionData || !Array.isArray(sectionData)) {
@@ -46,95 +46,99 @@ export class ListProfileSectionTool extends DynamicStructuredTool {
           }
 
           // Create summary data based on section type
-          const summaryData = sectionData.map((item: any) => {
+          const summaryData = (
+            sectionData as unknown as Array<Record<string, unknown>>
+          ).map((item) => {
             const baseInfo = {
-              id: item.id,
-              displayOrder: item.display_order,
-              createdAt: item.created_at,
-              updatedAt: item.updated_at,
+              id: item.id as string,
+              displayOrder: item.display_order as number,
+              createdAt: item.created_at as Date,
+              updatedAt: item.updated_at as Date,
             };
 
             switch (sectionType) {
               case 'experience':
                 return {
                   ...baseInfo,
-                  title: `${item.job_title} at ${item.company_name}`,
-                  jobTitle: item.job_title,
-                  companyName: item.company_name,
-                  location: item.location,
-                  startDate: item.start_date,
-                  endDate: item.end_date,
+                  title: `${item.job_title as string} at ${item.company_name as string}`,
+                  jobTitle: item.job_title as string,
+                  companyName: item.company_name as string,
+                  location: item.location as string | undefined,
+                  startDate: item.start_date as Date | undefined,
+                  endDate: item.end_date as Date | undefined,
                 };
               case 'education':
                 return {
                   ...baseInfo,
-                  title: `${item.degree_name || 'Degree'} at ${item.institution_name}`,
-                  institutionName: item.institution_name,
-                  degreeName: item.degree_name,
-                  fieldOfStudy: item.field_of_study,
-                  startDate: item.start_date,
-                  endDate: item.end_date,
+                  title: `${(item.degree_name as string) || 'Degree'} at ${item.institution_name as string}`,
+                  institutionName: item.institution_name as string,
+                  degreeName: item.degree_name as string | undefined,
+                  fieldOfStudy: item.field_of_study as string | undefined,
+                  startDate: item.start_date as Date | undefined,
+                  endDate: item.end_date as Date | undefined,
                 };
               case 'projects':
                 return {
                   ...baseInfo,
-                  title: item.project_name,
-                  projectName: item.project_name,
-                  role: item.role,
-                  projectUrl: item.project_url,
+                  title: item.project_name as string,
+                  projectName: item.project_name as string,
+                  role: item.role as string | undefined,
+                  projectUrl: item.project_url as string | undefined,
                 };
               case 'skills':
                 return {
                   ...baseInfo,
-                  title: item.skill_name,
-                  skillName: item.skill_name,
-                  category: item.category,
-                  proficiency: item.proficiency,
+                  title: item.skill_name as string,
+                  skillName: item.skill_name as string,
+                  category: item.category as string | undefined,
+                  proficiency: item.proficiency as string | undefined,
                 };
               case 'certifications':
                 return {
                   ...baseInfo,
-                  title: `${item.name} - ${item.issuing_organization}`,
-                  name: item.name,
-                  issuingOrganization: item.issuing_organization,
-                  issueDate: item.issue_date,
-                  expirationDate: item.expiration_date,
+                  title: `${item.name as string} - ${item.issuing_organization as string}`,
+                  name: item.name as string,
+                  issuingOrganization: item.issuing_organization as string,
+                  issueDate: item.issue_date as Date | undefined,
+                  expirationDate: item.expiration_date as Date | undefined,
                 };
               case 'awards':
                 return {
                   ...baseInfo,
-                  title: item.title,
-                  awarder: item.awarder,
-                  date: item.date,
+                  title: item.title as string,
+                  awarder: item.awarder as string | undefined,
+                  date: item.date as Date | undefined,
                 };
               case 'publications':
                 return {
                   ...baseInfo,
-                  title: item.title,
-                  publisher: item.publisher,
-                  publicationDate: item.publication_date,
-                  url: item.url,
+                  title: item.title as string,
+                  publisher: item.publisher as string | undefined,
+                  publicationDate: item.publication_date as Date | undefined,
+                  url: item.url as string | undefined,
                 };
               case 'volunteerExperience':
                 return {
                   ...baseInfo,
-                  title: `${item.role} at ${item.organization}`,
-                  organization: item.organization,
-                  role: item.role,
-                  cause: item.cause,
-                  startDate: item.start_date,
-                  endDate: item.end_date,
+                  title: `${item.role as string} at ${item.organization as string}`,
+                  organization: item.organization as string,
+                  role: item.role as string,
+                  cause: item.cause as string | undefined,
+                  startDate: item.start_date as Date | undefined,
+                  endDate: item.end_date as Date | undefined,
                 };
               default:
                 return baseInfo;
             }
           });
 
-          return JSON.stringify({
+          const responseData: Record<string, unknown> = {
             sectionType,
             itemCount: summaryData.length,
-            items: summaryData,
-          });
+            items: summaryData as Record<string, unknown>[],
+          };
+
+          return JSON.stringify(responseData);
         } catch (error) {
           const contextMessage = `Error in ListProfileSectionTool for user ${this.auth0UserId}, section ${sectionType}`;
           const errorMessage = getErrorMessage(error, contextMessage);

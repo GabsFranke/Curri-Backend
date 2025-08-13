@@ -13,6 +13,7 @@ import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 import { createCompleteProfileBuilderToolkit } from '../tools/profile-builder/toolkits';
 import { InvokeProfileBuilderAgentDto } from './dto/invoke-profile-builder-agent.dto';
+import { getErrorMessage } from '../../common/utils/error.utils';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { AgentState, AgentStateAnnotation } from '../types';
@@ -299,7 +300,10 @@ ${
             messages: [response],
           };
         } catch (error) {
-          this.logger.error('Error in Profile Builder agent node:', error);
+          this.logger.error(
+            'Error in Profile Builder agent node:',
+            getErrorMessage(error),
+          );
           throw error;
         }
       })
@@ -349,7 +353,7 @@ ${
         } catch (error) {
           this.logger.error(
             'ERROR IN PROFILE BUILDER CONDITIONAL EDGE:',
-            error,
+            getErrorMessage(error),
           );
           return END;
         }
@@ -374,7 +378,7 @@ ${
     } catch (error) {
       this.logger.error(
         'Failed to get checkpointer, falling back to in-memory execution:',
-        error,
+        getErrorMessage(error),
       );
       // Fallback to in-memory execution if checkpointer is not available
       return workflow.compile();

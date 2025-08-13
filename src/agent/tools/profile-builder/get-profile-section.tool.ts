@@ -37,7 +37,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
         try {
           const sectionData = await this.profileDataService.getProfileSection(
             this.auth0UserId,
-            sectionType,
+            sectionType as string,
           );
 
           if (!sectionData) {
@@ -47,12 +47,16 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
             return `No ${sectionType} data found for this user.`;
           }
 
-          return JSON.stringify({
+          const responseData: Record<string, unknown> = {
             sectionType,
-            data: sectionData,
+            data: sectionData as
+              | Record<string, unknown>
+              | Record<string, unknown>[],
             isArray: Array.isArray(sectionData),
             itemCount: Array.isArray(sectionData) ? sectionData.length : 1,
-          });
+          };
+
+          return JSON.stringify(responseData);
         } catch (error) {
           const contextMessage = `Error in GetProfileSectionTool for user ${this.auth0UserId}, section ${sectionType}`;
           const errorMessage = getErrorMessage(error, contextMessage);
