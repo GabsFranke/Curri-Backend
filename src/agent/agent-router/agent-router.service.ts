@@ -72,9 +72,7 @@ export class AgentRouterService {
   }
 
   async getRoute(messages: BaseMessage[]): Promise<string> {
-    this.logger.debug(
-      `Routing request with ${messages.length} messages.`,
-    );
+    this.logger.debug(`Routing request with ${messages.length} messages.`);
     const result = (await this.router.invoke({
       messages: messages,
     })) as { route: string };

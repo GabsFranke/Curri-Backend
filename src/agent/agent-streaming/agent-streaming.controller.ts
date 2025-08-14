@@ -182,7 +182,7 @@ export class AgentStreamingController {
       // Create initial state with just the new user message
       // The checkpointer will handle merging with existing state automatically
       const newUserMessage = new HumanMessage({ content: user_message });
-      const agentState = {
+      const agentState: AgentState = {
         messages: [newUserMessage],
         context: { ...context },
         agent_outcome: undefined,
@@ -209,7 +209,7 @@ export class AgentStreamingController {
       // Capture initial state for debugging
       this.agentStateDebuggerService.captureStateSnapshot(
         session_id,
-        agentState as AgentState,
+        agentState,
         {
           taskId,
           agentType: 'initial',
@@ -219,7 +219,7 @@ export class AgentStreamingController {
       );
       this.agentStateDebuggerService.logStateDetails(
         session_id,
-        agentState as AgentState,
+        agentState,
         'Processing New Message',
       );
 

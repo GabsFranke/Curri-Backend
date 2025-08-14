@@ -17,6 +17,7 @@ import { getErrorMessage } from '../../common/utils/error.utils';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { AgentState, AgentStateAnnotation } from '../types';
+import { invokeWithRetry } from '../utils/invoke-with-retry.util';
 
 const BASE_SYSTEM_PROMPT = `You are the TalentCV Profile Builder, a specialized AI career coach and profile optimization expert. Your mission is to help users build comprehensive, compelling professional profiles that showcase their unique value proposition and career trajectory.
 
@@ -279,7 +280,10 @@ ${
     const typedLlm = llm as BaseChatModel & {
       bindTools: (tools: unknown[]) => unknown;
     };
-    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools));
+    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools)) as Runnable<
+      AgentState,
+      AIMessage | AIMessageChunk
+    >;
     const toolNode = new ToolNode<AgentState>(tools);
 
     const workflow = new StateGraph(AgentStateAnnotation)
@@ -295,43 +299,11 @@ ${
             throw new Error('Invalid agent state: messages must be an array');
           }
 
-          const maxRetries = 5;
-          let attempt = 0;
-          let response: AIMessage | AIMessageChunk | null = null;
-
-          while (attempt <= maxRetries) {
-            attempt++;
-            response = await agentRunnable.invoke(state);
-
-            const hasContent =
-              response.content &&
-              (Array.isArray(response.content)
-                ? response.content.length > 0
-                : true);
-
-            const hasToolCalls =
-              response.tool_calls && response.tool_calls.length > 0;
-
-            if (hasContent || hasToolCalls) {
-              // Valid response, break the loop
-              break;
-            }
-
-            this.logger.warn(
-              `Empty response from LLM on attempt ${attempt}. Retrying...`,
-            );
-
-            if (attempt > maxRetries) {
-              this.logger.error(
-                'LLM returned empty response after max retries. Sending fallback message.',
-              );
-              response = new AIMessage({
-                content:
-                  "I'm having trouble connecting to the AI service right now. Please try again in a few moments.",
-              });
-              break;
-            }
-          }
+          const response = await invokeWithRetry(
+            agentRunnable,
+            state,
+            this.logger,
+          );
 
           return {
             messages: [response],

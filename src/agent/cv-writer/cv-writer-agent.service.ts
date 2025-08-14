@@ -16,6 +16,7 @@ import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { createCvWriterToolkits } from '../tools/cv-writer';
 import { AgentState, AgentStateAnnotation } from '../types/agent-state';
+import { invokeWithRetry } from '../utils/invoke-with-retry.util';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 
@@ -137,7 +138,10 @@ ${
     const typedLlm = llm as BaseChatModel & {
       bindTools: (tools: unknown[]) => unknown;
     };
-    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools));
+    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools)) as Runnable<
+      AgentState,
+      AIMessage | AIMessageChunk
+    >;
     const toolNode = new ToolNode<AgentState>(tools);
 
     const workflow = new StateGraph(AgentStateAnnotation)
@@ -153,43 +157,11 @@ ${
             throw new Error('Invalid agent state: messages must be an array');
           }
 
-          const maxRetries = 5;
-          let attempt = 0;
-          let response: AIMessage | AIMessageChunk | null = null;
-
-          while (attempt <= maxRetries) {
-            attempt++;
-            response = await agentRunnable.invoke(state);
-
-            const hasContent =
-              response.content &&
-              (Array.isArray(response.content)
-                ? response.content.length > 0
-                : true);
-
-            const hasToolCalls =
-              response.tool_calls && response.tool_calls.length > 0;
-
-            if (hasContent || hasToolCalls) {
-              // Valid response, break the loop
-              break;
-            }
-
-            this.logger.warn(
-              `Empty response from LLM on attempt ${attempt}. Retrying...`,
-            );
-
-            if (attempt > maxRetries) {
-              this.logger.error(
-                'LLM returned empty response after max retries. Sending fallback message.',
-              );
-              response = new AIMessage({
-                content:
-                  "I'm having trouble connecting to the AI service right now. Please try again in a few moments.",
-              });
-              break;
-            }
-          }
+          const response = await invokeWithRetry(
+            agentRunnable,
+            state,
+            this.logger,
+          );
 
           return {
             messages: [response],
