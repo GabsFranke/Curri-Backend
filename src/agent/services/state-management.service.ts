@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from 'src/logger/logger.service';
 import { LangGraphCheckpointerService } from './langgraph-checkpointer.service';
+import { getErrorMessage } from '../../common/utils/error.utils';
 
 @Injectable()
 export class StateManagementService {
@@ -26,7 +27,10 @@ export class StateManagementService {
         `State reset requested for thread ${threadId} - manual intervention may be required`,
       );
     } catch (error) {
-      this.logger.error(`Failed to reset state for thread ${threadId}:`, error);
+      this.logger.error(
+        `Failed to reset state for thread ${threadId}:`,
+        getErrorMessage(error),
+      );
       throw error;
     }
   }
@@ -68,7 +72,7 @@ export class StateManagementService {
 
       return true;
     } catch (error) {
-      this.logger.error('Error validating state:', error);
+      this.logger.error('Error validating state:', getErrorMessage(error));
       return false;
     }
   }
@@ -122,7 +126,7 @@ export class StateManagementService {
 
       return state;
     } catch (error) {
-      this.logger.error('Error cleaning state:', error);
+      this.logger.error('Error cleaning state:', getErrorMessage(error));
       // Return a minimal valid state
       const stateTyped = state as { context?: unknown; current_goal?: string };
       return {

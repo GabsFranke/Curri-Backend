@@ -9,7 +9,15 @@ import { AgentStateDebuggerService } from '../services/agent-state-debugger.serv
 
 @Module({
   imports: [ChatModule, LlmProxyModule, CvModule, ProfileDataModule],
-  providers: [CvWriterAgentService, LangGraphCheckpointerService, AgentStateDebuggerService],
-  exports: [CvWriterAgentService, LangGraphCheckpointerService, AgentStateDebuggerService],
+  providers: [
+    CvWriterAgentService,
+    LangGraphCheckpointerService,
+    AgentStateDebuggerService,
+  ],
+  exports: [
+    CvWriterAgentService,
+    LangGraphCheckpointerService,
+    AgentStateDebuggerService,
+  ],
 })
 export class CvWriterAgentModule {}

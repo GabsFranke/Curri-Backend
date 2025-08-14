@@ -2,6 +2,7 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { LoggerService } from 'src/logger/logger.service';
+import { getErrorMessage } from '../../common/utils/error.utils';
 
 @Injectable()
 export class LangGraphCheckpointerService implements OnModuleDestroy {
@@ -41,7 +42,10 @@ export class LangGraphCheckpointerService implements OnModuleDestroy {
       await this.checkpointer.setup();
       this.logger.log('LangGraph checkpointer initialized successfully');
     } catch (error) {
-      this.logger.error('Failed to initialize LangGraph checkpointer:', error);
+      this.logger.error(
+        'Failed to initialize LangGraph checkpointer:',
+        getErrorMessage(error),
+      );
       this.initializationPromise = null; // Reset so we can retry
       throw error;
     }
@@ -54,7 +58,10 @@ export class LangGraphCheckpointerService implements OnModuleDestroy {
         await this.checkpointer.end();
         this.logger.log('LangGraph checkpointer connection closed');
       } catch (error) {
-        this.logger.error('Error closing checkpointer connection:', error);
+        this.logger.error(
+          'Error closing checkpointer connection:',
+          getErrorMessage(error),
+        );
       }
     }
   }

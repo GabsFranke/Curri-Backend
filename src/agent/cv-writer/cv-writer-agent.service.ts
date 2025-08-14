@@ -13,11 +13,10 @@ import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
+import { getErrorMessage } from '../../common/utils/error.utils';
 import { createCvWriterToolkits } from '../tools/cv-writer';
-import {
-  CvWriterAgentState,
-  CvWriterAgentStateAnnotation,
-} from '../types/cv-writer-agent-state';
+import { AgentState, AgentStateAnnotation } from '../types/agent-state';
+import { invokeWithRetry } from '../utils/invoke-with-retry.util';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 
@@ -139,11 +138,14 @@ ${
     const typedLlm = llm as BaseChatModel & {
       bindTools: (tools: unknown[]) => unknown;
     };
-    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools));
-    const toolNode = new ToolNode<CvWriterAgentState>(tools);
+    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools)) as Runnable<
+      AgentState,
+      AIMessage | AIMessageChunk
+    >;
+    const toolNode = new ToolNode<AgentState>(tools);
 
-    const workflow = new StateGraph(CvWriterAgentStateAnnotation)
-      .addNode('agent', async (state: CvWriterAgentState) => {
+    const workflow = new StateGraph(AgentStateAnnotation)
+      .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
             `Agent node - processing ${state.messages?.length || 0} messages`,
@@ -155,18 +157,23 @@ ${
             throw new Error('Invalid agent state: messages must be an array');
           }
 
-          const response = await agentRunnable.invoke(state);
+          const response = await invokeWithRetry(
+            agentRunnable,
+            state,
+            this.logger,
+          );
+
           return {
             messages: [response],
           };
         } catch (error) {
-          this.logger.error('Error in agent node:', error);
+          this.logger.error('Error in agent node:', getErrorMessage(error));
           throw error;
         }
       })
       .addNode('tools', toolNode)
       .addEdge(START, 'agent')
-      .addConditionalEdges('agent', (state: CvWriterAgentState) => {
+      .addConditionalEdges('agent', (state: AgentState) => {
         try {
           this.logger.debug('=== CONDITIONAL EDGE EVALUATION ===');
           this.logger.debug(
@@ -206,7 +213,10 @@ ${
           this.logger.debug('ROUTING TO END');
           return END;
         } catch (error) {
-          this.logger.error('ERROR IN CONDITIONAL EDGE:', error);
+          this.logger.error(
+            'ERROR IN CONDITIONAL EDGE:',
+            getErrorMessage(error),
+          );
           return END;
         }
       })
@@ -230,7 +240,7 @@ ${
     } catch (error) {
       this.logger.error(
         'Failed to get checkpointer, falling back to in-memory execution:',
-        error,
+        getErrorMessage(error),
       );
       // Fallback to in-memory execution if checkpointer is not available
       return workflow.compile();
