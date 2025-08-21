@@ -140,8 +140,16 @@ export class TaskManagementService implements OnModuleInit {
   }
 
   async cancelTask(taskId: string) {
-    const task = this.getTask(taskId);
+    const task = this.activeTasks.get(taskId);
     this.logger.log(`Task cancellation requested: ${taskId}`);
+
+    if (!task) {
+      this.logger.warn(
+        `Task ${taskId} not found in active tasks for cancellation. It might have already been completed or deleted.`,
+      );
+      return;
+    }
+
     if (task.status === 'running' || task.status === 'pending') {
       await this.updateTaskStatus(taskId, 'cancelled');
       task.abortController.abort();

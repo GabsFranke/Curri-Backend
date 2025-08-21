@@ -105,16 +105,20 @@ export class AgentStreamingController {
     }
 
     // Ensure a ChatSession exists for this session_id
-    await this.prisma.chatSession.upsert({
+    const existingSession = await this.prisma.chatSession.findUnique({
       where: {
         id: invokeDto.session_id,
       },
-      update: {},
-      create: {
-        id: invokeDto.session_id,
-        auth0_user_id: auth0UserId,
-      },
     });
+
+    if (!existingSession) {
+      await this.prisma.chatSession.create({
+        data: {
+          id: invokeDto.session_id,
+          auth0_user_id: auth0UserId,
+        },
+      });
+    }
 
     await this.chatService.addMessage({
       auth0_user_id: auth0UserId,
@@ -130,7 +134,16 @@ export class AgentStreamingController {
     );
     this.logger.log(`Starting agent execution for task: ${task.taskId}`);
 
-    void this.executeAgent(auth0UserId, invokeDto, task.taskId, file);
+    this.executeAgent(auth0UserId, invokeDto, task.taskId, file).catch(
+      (error) => {
+        this.logger.error(
+          `Unhandled error in executeAgent for task ${task.taskId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      },
+    );
 
     return { taskId: task.taskId };
   }
@@ -155,8 +168,10 @@ export class AgentStreamingController {
   }
 
   @Post(':taskId/cancel')
-  cancelTask(@Param('taskId') taskId: string): { status: string } {
-    void this.taskManagementService.cancelTask(taskId);
+  async cancelTask(
+    @Param('taskId') taskId: string,
+  ): Promise<{ status: string }> {
+    await this.taskManagementService.cancelTask(taskId);
     return { status: 'Cancellation requested' };
   }
 
