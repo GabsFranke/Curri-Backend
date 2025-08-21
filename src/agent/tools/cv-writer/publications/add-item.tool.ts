@@ -3,11 +3,11 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
   PublicationItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
-import { v4 as uuidv4 } from 'uuid';
 import { LoggerService } from 'src/logger/logger.service';
 
 const AddPublicationItemToolSchema = z.object({
@@ -50,7 +50,7 @@ export class AddPublicationItemTool extends DynamicStructuredTool {
           >;
           const newPublicationItem = {
             ...args.publication_item,
-            id: uuidv4(),
+            id: createUiAction('UPDATE_CV_SECTION').id,
           };
 
           const updatedPublications = [
@@ -73,13 +73,10 @@ export class AddPublicationItemTool extends DynamicStructuredTool {
             `Successfully added publication item to CV with ID: ${updatedCv.id}`,
           );
 
-          const uiAction: UiActionDto = {
-            type: 'UPDATE_CV_SECTION',
-            payload: {
-              section: 'publications',
-              content: updatedCv.preview_content.publications,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+            section: 'publications',
+            content: updatedCv.preview_content.publications,
+          });
 
           return JSON.stringify({
             uiAction,

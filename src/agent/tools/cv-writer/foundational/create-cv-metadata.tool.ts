@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { LoggerService } from 'src/logger/logger.service';
 
 const CreateCvMetadataToolSchema = z.object({
@@ -57,12 +58,9 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
           const newCv = result.data;
           this.logger.log(`Successfully created new CV with ID: ${newCv.id}`);
 
-          const uiAction: UiActionDto = {
-            type: 'REDIRECT',
-            payload: {
-              path: `/dashboard/my-cvs/${newCv.id}`,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('REDIRECT', {
+            path: `/dashboard/my-cvs/${newCv.id}`,
+          });
 
           return JSON.stringify({
             uiAction,

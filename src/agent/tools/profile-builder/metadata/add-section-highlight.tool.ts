@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { addSectionHighlightSchema } from '../../../schemas/profile-metadata-highlights.schema';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 
 export class AddSectionHighlightTool extends DynamicStructuredTool {
   constructor() {
@@ -15,16 +16,13 @@ export class AddSectionHighlightTool extends DynamicStructuredTool {
         itemId,
         highlight,
       }: z.infer<typeof addSectionHighlightSchema>): Promise<string> => {
-        const uiAction: UiActionDto = {
-          type: 'UPDATE_PROFILE_ITEM',
-          payload: {
-            [sectionType]: {
-              operation: 'ADD_HIGHLIGHT',
-              itemId,
-              highlight,
-            },
+        const uiAction: UiActionDto = createUiAction('UPDATE_PROFILE_ITEM', {
+          [sectionType]: {
+            operation: 'ADD_HIGHLIGHT',
+            itemId,
+            highlight,
           },
-        };
+        });
 
         const summary = `Successfully added highlight to ${sectionType} item ${itemId}: "${highlight}"`;
 

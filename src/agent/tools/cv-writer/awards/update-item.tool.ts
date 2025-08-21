@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
   AwardItemSchema,
@@ -67,13 +68,10 @@ export class UpdateAwardItemTool extends DynamicStructuredTool {
             `Successfully updated award item in CV with ID: ${updatedCv.id}`,
           );
 
-          const uiAction: UiActionDto = {
-            type: 'UPDATE_CV_SECTION',
-            payload: {
-              section: 'awards',
-              content: updatedCv.preview_content.awards,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+            section: 'awards',
+            content: updatedCv.preview_content.awards,
+          });
 
           return JSON.stringify({
             uiAction,

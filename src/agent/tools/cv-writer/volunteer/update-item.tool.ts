@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
   VolunteerExperienceItemSchema,
@@ -74,13 +75,10 @@ export class UpdateVolunteerExperienceItemTool extends DynamicStructuredTool {
             `Successfully updated volunteer experience item in CV with ID: ${updatedCv.id}`,
           );
 
-          const uiAction: UiActionDto = {
-            type: 'UPDATE_CV_SECTION',
-            payload: {
-              section: 'volunteer_experience',
-              content: updatedCv.preview_content.volunteer_experience,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+            section: 'volunteer_experience',
+            content: updatedCv.preview_content.volunteer_experience,
+          });
 
           return JSON.stringify({
             uiAction,

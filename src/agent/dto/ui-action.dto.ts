@@ -10,6 +10,12 @@ export type UiActionType =
 
 export class UiActionDto {
   @ApiProperty({
+    description: 'A unique identifier for the UI action.',
+    example: 'a1b2c3d4-e5f6-7890-1234-567890abcdef',
+  })
+  id: string;
+
+  @ApiProperty({
     description: 'The type of UI action to be performed by the client.',
     example: 'REDIRECT',
   })

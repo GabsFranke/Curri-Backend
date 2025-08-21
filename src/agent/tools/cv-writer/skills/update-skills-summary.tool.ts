@@ -2,7 +2,8 @@ import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
-import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { UiActionDto, UiActionType } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 
 const UpdateSkillsSummaryToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
@@ -50,13 +51,10 @@ export class UpdateSkillsSummaryTool extends DynamicStructuredTool {
             `Successfully updated skills summary for CV with ID: ${updatedCv.id}`,
           );
 
-          const uiAction: UiActionDto = {
-            type: 'UPDATE_CV_SECTION',
-            payload: {
-              section: 'skills',
-              content: updatedCv.preview_content.skills,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+            section: 'skills',
+            content: updatedCv.preview_content.skills,
+          });
 
           return JSON.stringify({
             uiAction,

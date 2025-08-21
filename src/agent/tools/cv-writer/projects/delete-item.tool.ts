@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { CvPreviewContentSchema } from 'src/agent/schemas/cv-preview-content.schema';
 import { LoggerService } from 'src/logger/logger.service';
 
@@ -73,13 +74,10 @@ export class DeleteProjectItemTool extends DynamicStructuredTool {
             `Successfully deleted project item from CV with ID: ${updatedCv.id}`,
           );
 
-          const uiAction: UiActionDto = {
-            type: 'UPDATE_CV_SECTION',
-            payload: {
-              section: 'projects',
-              content: updatedCv.preview_content.projects,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+            section: 'projects',
+            content: updatedCv.preview_content.projects,
+          });
 
           return JSON.stringify({
             uiAction,

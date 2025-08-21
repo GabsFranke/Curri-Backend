@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
   LanguageItemSchema,
@@ -73,13 +74,10 @@ export class AddLanguageItemTool extends DynamicStructuredTool {
             `Successfully added language item to CV with ID: ${updatedCv.id}`,
           );
 
-          const uiAction: UiActionDto = {
-            type: 'UPDATE_CV_SECTION',
-            payload: {
-              section: 'languages',
-              content: updatedCv.preview_content.languages,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+            section: 'languages',
+            content: updatedCv.preview_content.languages,
+          });
 
           return JSON.stringify({
             uiAction,

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { addAboutMeMetadataFieldSchema } from '../../../schemas/profile-metadata-highlights.schema';
 import { UiActionDto } from '../../../dto/ui-action.dto';
+import { createUiAction } from '../../../dto/ui-action.factory';
 
 export class AddAboutMeMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
@@ -21,10 +22,10 @@ export class AddAboutMeMetadataFieldTool extends DynamicStructuredTool {
           },
         };
 
-        const uiAction: UiActionDto = {
-          type: 'UPDATE_PROFILE_ITEM',
+        const uiAction: UiActionDto = createUiAction(
+          "UPDATE_PROFILE_ITEM",
           payload,
-        };
+        );
 
         const summary = `Successfully added metadata field "${field}" to AboutMe section with value: ${JSON.stringify(value)}`;
 

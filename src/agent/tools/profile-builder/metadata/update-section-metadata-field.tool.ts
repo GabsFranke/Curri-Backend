@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { updateSectionMetadataFieldSchema } from '../../../schemas/profile-metadata-highlights.schema';
-import { UiActionDto } from '../../../dto/ui-action.dto';
+import { createUiAction } from '../../../dto/ui-action.factory';
 
 export class UpdateSectionMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
@@ -25,10 +25,7 @@ export class UpdateSectionMetadataFieldTool extends DynamicStructuredTool {
           },
         };
 
-        const uiAction: UiActionDto = {
-          type: 'UPDATE_PROFILE_ITEM',
-          payload,
-        };
+        const uiAction = createUiAction('UPDATE_PROFILE_ITEM', payload);
 
         const summary = `Successfully updated metadata field "${field}" in ${sectionType} item ${itemId} to: ${JSON.stringify(value)}`;
 

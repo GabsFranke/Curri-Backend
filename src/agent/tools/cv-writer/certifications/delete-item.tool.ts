@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { CvPreviewContentSchema } from 'src/agent/schemas/cv-preview-content.schema';
 import { LoggerService } from 'src/logger/logger.service';
 
@@ -75,13 +76,10 @@ export class DeleteCertificationItemTool extends DynamicStructuredTool {
             `Successfully deleted certification item from CV with ID: ${updatedCv.id}`,
           );
 
-          const uiAction: UiActionDto = {
-            type: 'UPDATE_CV_SECTION',
-            payload: {
-              section: 'certifications',
-              content: updatedCv.preview_content.certifications,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+            section: 'certifications',
+            content: updatedCv.preview_content.certifications,
+          });
 
           return JSON.stringify({
             uiAction,

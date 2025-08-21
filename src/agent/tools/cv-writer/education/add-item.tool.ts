@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
   EducationItemSchema,
@@ -73,13 +74,10 @@ export class AddEducationItemTool extends DynamicStructuredTool {
             `Successfully added education item to CV with ID: ${updatedCv.id}`,
           );
 
-          const uiAction: UiActionDto = {
-            type: 'UPDATE_CV_SECTION',
-            payload: {
-              section: 'education',
-              content: updatedCv.preview_content.education,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+            section: 'education',
+            content: updatedCv.preview_content.education,
+          });
 
           return JSON.stringify({
             uiAction,

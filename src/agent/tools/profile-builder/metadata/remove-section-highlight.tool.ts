@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { removeSectionHighlightSchema } from '../../../schemas/profile-metadata-highlights.schema';
-import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 
 export class RemoveSectionHighlightTool extends DynamicStructuredTool {
   constructor() {
@@ -15,16 +15,13 @@ export class RemoveSectionHighlightTool extends DynamicStructuredTool {
         itemId,
         highlightIndex,
       }: z.infer<typeof removeSectionHighlightSchema>): Promise<string> => {
-        const uiAction: UiActionDto = {
-          type: 'UPDATE_PROFILE_ITEM',
-          payload: {
-            [sectionType]: {
-              operation: 'REMOVE_HIGHLIGHT',
-              itemId,
-              highlightIndex,
-            },
+        const uiAction = createUiAction('UPDATE_PROFILE_ITEM', {
+          [sectionType]: {
+            operation: 'REMOVE_HIGHLIGHT',
+            itemId,
+            highlightIndex,
           },
-        };
+        });
 
         const summary = `Successfully removed highlight at index ${highlightIndex} from ${sectionType} item ${itemId}`;
 

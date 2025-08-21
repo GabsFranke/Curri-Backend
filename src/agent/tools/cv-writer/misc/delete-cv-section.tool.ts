@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { LoggerService } from 'src/logger/logger.service';
 
 const OptionalCvSectionEnum = z.enum([
@@ -57,13 +58,10 @@ export class DeleteCvSectionTool extends DynamicStructuredTool {
             `Successfully deleted section ${args.section_name} for CV with ID: ${updatedCv.id}`,
           );
 
-          const uiAction: UiActionDto = {
-            type: 'UPDATE_CV_SECTION',
-            payload: {
-              section: args.section_name,
-              content: undefined,
-            },
-          };
+          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+            section: args.section_name,
+            content: undefined,
+          });
 
           return JSON.stringify({
             uiAction,

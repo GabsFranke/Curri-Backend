@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { addSkillsSummaryMetadataFieldSchema } from '../../../schemas/profile-metadata-highlights.schema';
 import { UiActionDto } from '../../../dto/ui-action.dto';
+import { createUiAction } from '../../../dto/ui-action.factory';
 
 export class AddSkillsSummaryMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
@@ -23,10 +24,10 @@ export class AddSkillsSummaryMetadataFieldTool extends DynamicStructuredTool {
           },
         };
 
-        const uiAction: UiActionDto = {
-          type: 'UPDATE_PROFILE_ITEM',
+        const uiAction: UiActionDto = createUiAction(
+          'UPDATE_PROFILE_ITEM',
           payload,
-        };
+        );
 
         const summary = `Successfully added metadata field "${field}" to SkillsSummary section with value: ${JSON.stringify(value)}`;
 
