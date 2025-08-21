@@ -23,7 +23,7 @@ export class AddAboutMeMetadataFieldTool extends DynamicStructuredTool {
         };
 
         const uiAction: UiActionDto = createUiAction(
-          "UPDATE_PROFILE_ITEM",
+          'UPDATE_PROFILE_ITEM',
           payload,
         );
 

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { updateProjectSchema } from '../../schemas/user-profile-for-import.schema';
-import { UiActionDto, UiActionType } from 'src/agent/dto/ui-action.dto';
+import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 
 const schema = z.object({
