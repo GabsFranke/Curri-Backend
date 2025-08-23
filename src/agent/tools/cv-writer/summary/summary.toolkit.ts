@@ -1,5 +1,6 @@
 import { UpdateSummaryTool } from './update-summary.tool';
 import { CvService } from 'src/cv/cv.service';
+import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
 /**
  * Creates a toolkit for managing the "Summary" section of a CV.
@@ -10,6 +11,7 @@ import { CvService } from 'src/cv/cv.service';
 export const createSummaryToolkit = (
   cvService: CvService,
   authUserId: string,
+  cvOperationQueue: CvOperationQueueService,
 ) => {
-  return [new UpdateSummaryTool(cvService, authUserId)];
+  return [new UpdateSummaryTool(cvService, authUserId, cvOperationQueue)];
 };

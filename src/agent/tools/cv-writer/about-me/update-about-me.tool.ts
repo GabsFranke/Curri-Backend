@@ -1,11 +1,10 @@
-import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { CvPreviewContentSchema } from 'src/agent/schemas/cv-preview-content.schema';
-import { LoggerService } from 'src/logger/logger.service';
+import { BaseCvTool } from '../base-cv-tool';
+import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
 const UpdateAboutMeToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
@@ -16,65 +15,47 @@ const UpdateAboutMeToolSchema = z.object({
 
 type UpdateAboutMeToolType = z.infer<typeof UpdateAboutMeToolSchema>;
 
-export class UpdateAboutMeTool extends DynamicStructuredTool {
-  private readonly logger = new LoggerService();
-
+export class UpdateAboutMeTool extends BaseCvTool {
   constructor(
-    private cvService: CvService,
-    private auth0UserId: string,
+    cvService: CvService,
+    auth0UserId: string,
+    cvOperationQueue: CvOperationQueueService,
   ) {
-    super({
+    super(cvService, auth0UserId, cvOperationQueue, {
       name: 'update_about_me',
       description:
         'Use this tool to update the personal details section of a CV.',
       schema: UpdateAboutMeToolSchema,
-      func: async (args: UpdateAboutMeToolType) => {
-        this.logger.log(
-          `UpdateAboutMeTool called with args: ${JSON.stringify(
-            args,
-          )} by user ${this.auth0UserId}`,
-        );
-        try {
-          const result = await this.cvService.updateCvSection(
-            this.auth0UserId,
-            args.cvId,
-            { about_me: args.about_me },
-          );
-
-          if (!result.success) {
-            throw result.error;
-          }
-
-          const updatedCv = result.data;
-          this.logger.log(
-            `Successfully updated personal details for CV with ID: ${updatedCv.id}`,
-          );
-
-          const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
-            section: 'about_me',
-            content: updatedCv.preview_content.about_me,
-          });
-
-          return JSON.stringify({
-            uiAction,
-            summary: `Successfully updated the personal details section.`,
-          });
-        } catch (error) {
-          const errorMessage = getErrorMessage(
-            error,
-            `Error in UpdateAboutMeTool for user ${this.auth0UserId}`,
-          );
-          this.logger.error(
-            errorMessage,
-            error instanceof Error ? error.stack : undefined,
-          );
-          return `Error: Failed to update personal details. Details: ${getErrorMessage(
-            error,
-          )}`;
-        }
-      },
     });
-    this.logger.setContext(UpdateAboutMeTool.name);
-    this.logger.setPath('agent/cv-writer/tools');
+  }
+
+  protected async executeOperation(
+    args: UpdateAboutMeToolType,
+  ): Promise<string> {
+    const result = await this.cvService.updateCvSection(
+      this.auth0UserId,
+      args.cvId,
+      { about_me: args.about_me },
+    );
+
+    if (!result.success) {
+      throw result.error;
+    }
+
+    const updatedCv = result.data;
+    this.logger.log(
+      `Successfully updated personal details for CV with ID: ${updatedCv.id}`,
+    );
+
+    const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
+      cvId: args.cvId,
+      section: 'about_me',
+      content: updatedCv.preview_content.about_me,
+    });
+
+    return JSON.stringify({
+      uiAction,
+      summary: `Successfully updated the personal details section.`,
+    });
   }
 }

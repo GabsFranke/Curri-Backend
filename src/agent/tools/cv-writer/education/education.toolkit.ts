@@ -2,6 +2,7 @@ import { AddEducationItemTool } from './add-item.tool';
 import { UpdateEducationItemTool } from './update-item.tool';
 import { DeleteEducationItemTool } from './delete-item.tool';
 import { CvService } from 'src/cv/cv.service';
+import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
 /**
  * Creates a toolkit for managing the "Education" section of a CV.
@@ -13,10 +14,11 @@ import { CvService } from 'src/cv/cv.service';
 export const createEducationToolkit = (
   cvService: CvService,
   authUserId: string,
+  cvOperationQueue: CvOperationQueueService,
 ) => {
   return [
-    new AddEducationItemTool(cvService, authUserId),
-    new UpdateEducationItemTool(cvService, authUserId),
-    new DeleteEducationItemTool(cvService, authUserId),
+    new AddEducationItemTool(cvService, authUserId, cvOperationQueue),
+    new UpdateEducationItemTool(cvService, authUserId, cvOperationQueue),
+    new DeleteEducationItemTool(cvService, authUserId, cvOperationQueue),
   ];
 };

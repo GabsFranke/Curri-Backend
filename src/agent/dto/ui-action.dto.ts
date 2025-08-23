@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export type UiActionType =
   | 'REDIRECT'
+  | 'FOCUS_CV'
   | 'SET_AGENT_SELECTOR'
   | 'SHOW_SNACKBAR'
   | 'UPDATE_STATE'

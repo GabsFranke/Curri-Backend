@@ -1,5 +1,6 @@
 import { UpdateAboutMeTool } from './update-about-me.tool';
 import { CvService } from 'src/cv/cv.service';
+import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
 /**
  * Creates a toolkit for managing the "About Me" section of a CV.
@@ -10,6 +11,7 @@ import { CvService } from 'src/cv/cv.service';
 export const createAboutMeToolkit = (
   cvService: CvService,
   authUserId: string,
+  cvOperationQueue: CvOperationQueueService,
 ) => {
-  return [new UpdateAboutMeTool(cvService, authUserId)];
+  return [new UpdateAboutMeTool(cvService, authUserId, cvOperationQueue)];
 };

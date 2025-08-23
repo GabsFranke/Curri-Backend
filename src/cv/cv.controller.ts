@@ -68,6 +68,7 @@ export class CvController {
       createCvDto.cv_name,
       createCvDto.job_description_context,
       createCvDto.initial_content as Partial<Prisma.JsonObject>,
+      createCvDto.chat_session_id,
     ) as unknown as Promise<CvMetadataDto>;
   }
 

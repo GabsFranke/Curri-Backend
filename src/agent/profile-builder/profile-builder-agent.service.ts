@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
@@ -309,11 +309,9 @@ ${
             messages: [response],
           };
         } catch (error) {
-          this.logger.error(
-            'Error in Profile Builder agent node:',
-            getErrorMessage(error),
-          );
-          throw error;
+          const errorMessage = getErrorMessage(error);
+          this.logger.error('Error in agent node:', errorMessage);
+          throw new InternalServerErrorException(errorMessage);
         }
       })
       .addNode('tools', toolNode)

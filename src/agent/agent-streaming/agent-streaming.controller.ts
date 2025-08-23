@@ -244,7 +244,7 @@ export class AgentStreamingController {
             auth0UserId,
             dto,
           );
-          agentType = 'ConversationalCvAgent';
+          agentType = 'CvWriterAgent';
           break;
         case 'profile-importer':
           if (!file)

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
@@ -13,6 +13,7 @@ import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
+import { CvOperationQueueService } from '../services/cv-operation-queue.service';
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { createCvWriterToolkits } from '../tools/cv-writer';
 import { AgentState, AgentStateAnnotation } from '../types/agent-state';
@@ -36,6 +37,7 @@ const BASE_SYSTEM_PROMPT = `You are the TalentCV Expert Tailor, a specialized AI
 *   **Template Discipline:** When a template is required and it has not been provided, you must use  \`list_available_cv_templates\` tool and present the options to the user.
 *   **CV Discipline:** If the user wants to edit an existing CV but is unclear which one, you must use \`list_user_cvs\` and have them choose from the exact list returned.
 *   **Creation Protocol:** To create a CV, you MUST use the \`create_cv_metadata\` tool. Do not output a CV directly in your response. After creating the CV record, populate it using the available tools for each CV section (e.g., \`add_project_item\`, \`add_experience_item\`, \`update_about_me\`).
+*   **ID Management:** Once a CV is created, you must remember and use its \`cvId\` for all subsequent operations on that CV.
 *   **Editing Protocol:** Before editing an existing CV, you MUST first load its current state using the \`get_cv_by_id\` tool to ensure you have the latest version.
 
 ---
@@ -58,6 +60,8 @@ const BASE_SYSTEM_PROMPT = `You are the TalentCV Expert Tailor, a specialized AI
 
 @Injectable()
 export class CvWriterAgentService {
+  private readonly cvOperationQueue = new CvOperationQueueService();
+
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly cvService: CvService,
@@ -111,6 +115,8 @@ ${
       this.profileDataService,
       this.templatesService,
       authUserId,
+      invokeDto.session_id,
+      this.cvOperationQueue,
     );
 
     const tools = [
@@ -167,8 +173,9 @@ ${
             messages: [response],
           };
         } catch (error) {
-          this.logger.error('Error in agent node:', getErrorMessage(error));
-          throw error;
+          const errorMessage = getErrorMessage(error);
+          this.logger.error('Error in agent node:', errorMessage);
+          throw new InternalServerErrorException(errorMessage);
         }
       })
       .addNode('tools', toolNode)

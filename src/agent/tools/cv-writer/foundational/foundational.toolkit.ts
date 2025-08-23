@@ -1,6 +1,7 @@
 import { CvService } from 'src/cv/cv.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { TemplatesService } from 'src/cv/templates.service';
+import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 import { CreateCvMetadataTool } from './create-cv-metadata.tool';
 import { GetCvByIdTool } from './get_cv_by_id.tool';
 import { GetUserProfileTool } from '../../get_user_profile_tool';
@@ -23,9 +24,16 @@ export const createFoundationalToolkit = (
   profileDataService: ProfileDataService,
   templatesService: TemplatesService,
   authUserId: string,
+  chat_session_id: string,
+  cvOperationQueue: CvOperationQueueService,
 ) => {
   return [
-    new CreateCvMetadataTool(cvService, authUserId),
+    new CreateCvMetadataTool(
+      cvService,
+      authUserId,
+      chat_session_id,
+      cvOperationQueue,
+    ),
     new GetCvByIdTool(cvService, authUserId),
     new GetUserProfileTool(profileDataService, authUserId),
     new ListAvailableCvTemplatesTool(templatesService),

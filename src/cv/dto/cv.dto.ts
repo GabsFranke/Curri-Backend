@@ -113,6 +113,15 @@ export class CreateCvDraftDto {
   @IsOptional()
   @IsObject()
   initial_content?: Prisma.JsonValue;
+
+  @ApiProperty({
+    example: 'session_xyz789',
+    required: false,
+    description: 'The chat session ID if the CV is created within a chat',
+  })
+  @IsOptional()
+  @IsString()
+  chat_session_id?: string;
 }
 
 // For updating CV metadata (name, favorite status, etc., but not preview_content directly via this DTO)
