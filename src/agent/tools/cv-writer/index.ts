@@ -55,7 +55,6 @@ export const createCvWriterToolkits = (
       templatesService,
       authUserId,
       chat_session_id,
-      cvOperationQueue,
     ),
     languages: createLanguagesToolkit(cvService, authUserId, cvOperationQueue),
     misc: createMiscToolkit(cvService, authUserId, cvOperationQueue),

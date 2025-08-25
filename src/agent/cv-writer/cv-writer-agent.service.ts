@@ -84,7 +84,7 @@ export class CvWriterAgentService {
     const llm = this.llmProxyService.getChatModel(
       invokeDto.selected_model_group,
       undefined,
-      { streaming: true },
+      { streaming: false },
     );
 
     if (!llm) {

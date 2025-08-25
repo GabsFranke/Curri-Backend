@@ -1,9 +1,10 @@
+import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
-import { BaseCvTool } from '../base-cv-tool';
-import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
+import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { LoggerService } from 'src/logger/logger.service';
 
 const CreateCvMetadataToolSchema = z.object({
   template_id: z
@@ -24,50 +25,66 @@ const CreateCvMetadataToolSchema = z.object({
 
 type CreateCvMetadataToolType = z.infer<typeof CreateCvMetadataToolSchema>;
 
-export class CreateCvMetadataTool extends BaseCvTool {
+export class CreateCvMetadataTool extends DynamicStructuredTool {
+  private readonly logger = new LoggerService();
+
   constructor(
-    cvService: CvService,
-    auth0UserId: string,
-    chat_session_id: string,
-    cvOperationQueue: CvOperationQueueService,
+    private cvService: CvService,
+    private auth0UserId: string,
+    private chat_session_id: string,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super({
       name: 'create_cv_metadata',
       description:
         'Use this tool to create a new CV record. It creates the initial CV record and returns a redirect action to the new CV editor.',
       schema: CreateCvMetadataToolSchema,
+      func: async (args: CreateCvMetadataToolType) => {
+        this.logger.log(
+          `CreateCvMetadataTool called with args: ${JSON.stringify(args)} by user ${
+            this.auth0UserId
+          }`,
+        );
+        try {
+          const result = await this.cvService.createCvDraft(
+            this.auth0UserId,
+            args.template_id,
+            args.cv_name,
+            args.job_description,
+            undefined,
+            this.chat_session_id,
+          );
+
+          if (!result.success) {
+            throw result.error;
+          }
+
+          const newCv = result.data;
+          this.logger.log(`Successfully created new CV with ID: ${newCv.id}`);
+
+          const uiAction: UiActionDto = createUiAction('FOCUS_CV', {
+            cvId: newCv.id,
+          });
+
+          return JSON.stringify({
+            uiAction,
+            summary: `Successfully created a new CV named "${newCv.cv_name}". You will be redirected to the editor shortly.`,
+          });
+        } catch (error) {
+          const errorMessage = getErrorMessage(
+            error,
+            `Error in CreateCvMetadataTool for user ${this.auth0UserId}`,
+          );
+          this.logger.error(
+            errorMessage,
+            error instanceof Error ? error.stack : undefined,
+          );
+          return `Error: Failed to create a new CV draft. Details: ${getErrorMessage(
+            error,
+          )}`;
+        }
+      },
     });
-    this.chat_session_id = chat_session_id;
-  }
-
-  private chat_session_id: string;
-
-  protected async executeOperation(
-    args: CreateCvMetadataToolType,
-  ): Promise<string> {
-    const result = await this.cvService.createCvDraft(
-      this.auth0UserId,
-      args.template_id,
-      args.cv_name,
-      args.job_description,
-      undefined,
-      this.chat_session_id,
-    );
-
-    if (!result.success) {
-      throw result.error;
-    }
-
-    const newCv = result.data;
-    this.logger.log(`Successfully created new CV with ID: ${newCv.id}`);
-
-    const uiAction: UiActionDto = createUiAction('FOCUS_CV', {
-      cvId: newCv.id,
-    });
-
-    return JSON.stringify({
-      uiAction,
-      summary: `Successfully created a new CV named "${newCv.cv_name}". You will be redirected to the editor shortly.`,
-    });
+    this.logger.setContext(CreateCvMetadataTool.name);
+    this.logger.setPath('agent/cv-writer/tools');
   }
 }
