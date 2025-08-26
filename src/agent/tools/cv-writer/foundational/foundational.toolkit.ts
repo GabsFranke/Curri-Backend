@@ -23,9 +23,10 @@ export const createFoundationalToolkit = (
   profileDataService: ProfileDataService,
   templatesService: TemplatesService,
   authUserId: string,
+  chat_session_id: string,
 ) => {
   return [
-    new CreateCvMetadataTool(cvService, authUserId),
+    new CreateCvMetadataTool(cvService, authUserId, chat_session_id),
     new GetCvByIdTool(cvService, authUserId),
     new GetUserProfileTool(profileDataService, authUserId),
     new ListAvailableCvTemplatesTool(templatesService),

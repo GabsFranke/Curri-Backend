@@ -1,37 +1,56 @@
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from '../../logger/logger.service';
+import { getErrorMessage } from '../../common/utils/error.utils';
 import { AgentState } from '../types/agent-state';
 
 export async function invokeWithRetry(
   agentRunnable: Runnable<AgentState, AIMessage | AIMessageChunk>,
   state: AgentState,
   logger: LoggerService,
-  maxAttempts = 6, // 1 initial + 5 retries
+  maxAttempts = 5,
 ): Promise<AIMessage | AIMessageChunk> {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const response = await agentRunnable.invoke(state);
+    try {
+      const response = await agentRunnable
+        .withListeners({
+          onStart: () => {
+            logger.debug(
+              `LLM invocation attempt ${attempt} of ${maxAttempts}...`,
+            );
+          },
+          onError: (run) => {
+            const errorMessage = getErrorMessage(run.error);
+            logger.error(`LLM invocation error: ${errorMessage}`);
+          },
+        })
+        .invoke(state, { timeout: 60_000 });
 
-    const hasContent =
-      response.content &&
-      (Array.isArray(response.content) ? response.content.length > 0 : true);
+      const hasContent =
+        response.content &&
+        (Array.isArray(response.content) ? response.content.length > 0 : true);
+      const hasToolCalls =
+        (response.tool_calls && response.tool_calls.length > 0) ||
+        (response.additional_kwargs?.tool_calls &&
+          response.additional_kwargs.tool_calls.length > 0);
 
-    const hasToolCalls = response.tool_calls && response.tool_calls.length > 0;
+      if (hasContent || hasToolCalls) {
+        return response;
+      }
 
-    if (hasContent || hasToolCalls) {
-      // Valid response, return it
-      return response;
-    }
-
-    if (attempt < maxAttempts) {
       logger.warn(
-        `Empty response from LLM on attempt ${attempt} of ${maxAttempts}. Retrying...`,
+        `LLM invocation attempt ${attempt} of ${maxAttempts} returned an empty response. Retrying...`,
+      );
+    } catch (error) {
+      const errorMessage = getErrorMessage(error);
+      logger.warn(
+        `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
       );
     }
   }
 
   logger.error(
-    'LLM returned empty response after max retries. Sending fallback message.',
+    `LLM invocation failed after ${maxAttempts} attempts. Returning a fallback message.`,
   );
   return new AIMessage({
     content:

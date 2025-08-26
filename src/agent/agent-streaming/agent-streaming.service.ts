@@ -390,27 +390,6 @@ export class AgentStreamingService {
                   JSON.stringify({ event: 'message', data: textMessage }),
                 );
                 persistedMessages.push(textMessage);
-              } else if (contentItemTyped.functionCall) {
-                // Handle functionCall type
-                this.logger.debug(
-                  `Sending functionCall as tool call: ${contentItemTyped.functionCall.name}`,
-                );
-                const toolCallMessage: AddChatMessageDto = {
-                  auth0_user_id: authUserId,
-                  session_id: sessionId,
-                  role: ChatRole.TOOL_CALL,
-                  content: `🔧 Using tool: ${contentItemTyped.functionCall.name}`,
-                  agent_type: agentType,
-                  metadata: {
-                    type: 'tool_call',
-                    tool_name: contentItemTyped.functionCall.name,
-                    tool_input: contentItemTyped.functionCall.args,
-                  },
-                };
-                subscriber.next(
-                  JSON.stringify({ event: 'message', data: toolCallMessage }),
-                );
-                persistedMessages.push(toolCallMessage);
               }
             }
           }

@@ -49,11 +49,9 @@ export class LoggerService implements NestLoggerService {
   private context: string;
   private logPath: string;
   private readonly loggers = new Map<string, winston.Logger>();
-  private static logsCleared = false; // Static flag to ensure logs are only cleared once per application run
 
   constructor(context?: string) {
     this.context = context || 'Application';
-    this.clearLogsInDevelopment();
   }
 
   setContext(context: string) {
@@ -64,60 +62,13 @@ export class LoggerService implements NestLoggerService {
     this.logPath = logPath;
   }
 
-  /**
-   * Clears the logs directory in development mode to ensure fresh logs per application run.
-   * This method is only executed once per application startup and only in development mode.
-   */
-  private clearLogsInDevelopment(): void {
-    // Only clear logs in development mode and only once per application run
-    if (process.env.NODE_ENV !== 'development' || LoggerService.logsCleared) {
-      return;
-    }
-
-    try {
-      const logsDirectory = path.join(process.cwd(), 'logs');
-
-      if (fs.existsSync(logsDirectory)) {
-        // Remove all files in the logs directory recursively
-        this.removeDirectoryContents(logsDirectory);
-        console.log(
-          '🧹 Development mode: Cleared logs directory for fresh logs',
-        );
-      }
-
-      LoggerService.logsCleared = true;
-    } catch (error) {
-      console.warn('Warning: Could not clear logs directory:', error);
-    }
-  }
-
-  /**
-   * Recursively removes all contents of a directory but keeps the directory itself
-   */
-  private removeDirectoryContents(dirPath: string): void {
-    if (!fs.existsSync(dirPath)) {
-      return;
-    }
-
-    const files = fs.readdirSync(dirPath);
-
-    for (const file of files) {
-      const filePath = path.join(dirPath, file);
-      const stat = fs.statSync(filePath);
-
-      if (stat.isDirectory()) {
-        // Recursively remove subdirectory contents, then remove the directory
-        this.removeDirectoryContents(filePath);
-        fs.rmdirSync(filePath);
-      } else {
-        // Remove file
-        fs.unlinkSync(filePath);
-      }
-    }
-  }
-
   private createLogger(context: string): winston.Logger {
-    const logDirectory = path.join(process.cwd(), 'logs', this.logPath || '');
+    const logDirectory = path.join(
+      process.cwd(),
+      'logs',
+      'current',
+      this.logPath || '',
+    );
     if (!fs.existsSync(logDirectory)) {
       fs.mkdirSync(logDirectory, { recursive: true });
     }
@@ -141,16 +92,16 @@ export class LoggerService implements NestLoggerService {
           format: prettyJson,
         }),
         new transports.File({
-          filename: 'logs/error.log',
+          filename: 'logs/current/error.log',
           level: 'error',
           format: prettyJson,
         }),
         new transports.File({
-          filename: 'logs/combined.log',
+          filename: 'logs/current/combined.log',
           format: prettyJson,
         }),
         new transports.File({
-          filename: 'logs/info.log',
+          filename: 'logs/current/info.log',
           level: 'info',
           format: prettyJson,
         }),

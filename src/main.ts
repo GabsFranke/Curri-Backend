@@ -1,16 +1,36 @@
+import { inspect } from 'util';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'; // Added for Swagger
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ResultInterceptor } from './common/interceptors/result.interceptor';
 import { LoggerService } from './logger/logger.service';
+import { rotateLogs } from './logger/log-rotation.util';
 
 async function bootstrap() {
+  // Rotate logs before anything else runs
+  rotateLogs();
+
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
   });
 
-  app.useLogger(await app.resolve(LoggerService));
+  const logger = await app.resolve(LoggerService);
+  app.useLogger(logger);
+  logger.setContext('Process');
+
+  // Add process-level error handlers
+  process.on('unhandledRejection', (reason, promise) => {
+    const reasonString =
+      reason instanceof Error ? reason.stack : String(reason);
+    logger.error(
+      `Unhandled Rejection at: ${inspect(promise)}, reason: ${reasonString}`,
+    );
+  });
+
+  process.on('uncaughtException', (error) => {
+    logger.error(`Uncaught Exception thrown: ${error.stack}`);
+  });
 
   // Enable CORS with support for Server-Sent Events
   app.enableCors({
@@ -46,7 +66,6 @@ async function bootstrap() {
   });
 
   await app.listen(port);
-  const logger = await app.resolve(LoggerService);
   logger.setContext('Main');
   logger.setPath('app');
   logger.log(

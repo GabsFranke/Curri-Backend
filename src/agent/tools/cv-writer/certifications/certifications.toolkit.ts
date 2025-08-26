@@ -2,6 +2,7 @@ import { AddCertificationItemTool } from './add-item.tool';
 import { UpdateCertificationItemTool } from './update-item.tool';
 import { DeleteCertificationItemTool } from './delete-item.tool';
 import { CvService } from 'src/cv/cv.service';
+import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
 /**
  * Creates a toolkit for managing the "Certifications" section of a CV.
@@ -13,10 +14,11 @@ import { CvService } from 'src/cv/cv.service';
 export const createCertificationsToolkit = (
   cvService: CvService,
   authUserId: string,
+  cvOperationQueue: CvOperationQueueService,
 ) => {
   return [
-    new AddCertificationItemTool(cvService, authUserId),
-    new UpdateCertificationItemTool(cvService, authUserId),
-    new DeleteCertificationItemTool(cvService, authUserId),
+    new AddCertificationItemTool(cvService, authUserId, cvOperationQueue),
+    new UpdateCertificationItemTool(cvService, authUserId, cvOperationQueue),
+    new DeleteCertificationItemTool(cvService, authUserId, cvOperationQueue),
   ];
 };

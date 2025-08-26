@@ -14,6 +14,7 @@ import { createVolunteerToolkit } from './volunteer/volunteer.toolkit';
 import { CvService } from 'src/cv/cv.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { TemplatesService } from 'src/cv/templates.service';
+import { CvOperationQueueService } from '../../services/cv-operation-queue.service';
 
 /**
  * A factory function to create all toolkits for the CV Writer Agent.
@@ -22,6 +23,8 @@ import { TemplatesService } from 'src/cv/templates.service';
  * @param profileDataService - The service for interacting with user profile data.
  * @param templatesService - The service for managing CV templates.
  * @param authUserId - The authenticated user's ID.
+ * @param chat_session_id - The chat session ID.
+ * @param cvOperationQueue - The queue service for serializing CV operations.
  * @returns An object containing all the categorized toolkits.
  */
 export const createCvWriterToolkits = (
@@ -29,25 +32,40 @@ export const createCvWriterToolkits = (
   profileDataService: ProfileDataService,
   templatesService: TemplatesService,
   authUserId: string,
+  chat_session_id: string,
+  cvOperationQueue: CvOperationQueueService,
 ) => {
   return {
-    aboutMe: createAboutMeToolkit(cvService, authUserId),
-    awards: createAwardsToolkit(cvService, authUserId),
-    certifications: createCertificationsToolkit(cvService, authUserId),
-    education: createEducationToolkit(cvService, authUserId),
-    experience: createExperienceToolkit(cvService, authUserId),
+    aboutMe: createAboutMeToolkit(cvService, authUserId, cvOperationQueue),
+    awards: createAwardsToolkit(cvService, authUserId, cvOperationQueue),
+    certifications: createCertificationsToolkit(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+    ),
+    education: createEducationToolkit(cvService, authUserId, cvOperationQueue),
+    experience: createExperienceToolkit(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+    ),
     foundational: createFoundationalToolkit(
       cvService,
       profileDataService,
       templatesService,
       authUserId,
+      chat_session_id,
     ),
-    languages: createLanguagesToolkit(cvService, authUserId),
-    misc: createMiscToolkit(cvService, authUserId),
-    projects: createProjectsToolkit(cvService, authUserId),
-    publications: createPublicationsToolkit(cvService, authUserId),
-    skills: createSkillsToolkit(cvService, authUserId),
-    summary: createSummaryToolkit(cvService, authUserId),
-    volunteer: createVolunteerToolkit(cvService, authUserId),
+    languages: createLanguagesToolkit(cvService, authUserId, cvOperationQueue),
+    misc: createMiscToolkit(cvService, authUserId, cvOperationQueue),
+    projects: createProjectsToolkit(cvService, authUserId, cvOperationQueue),
+    publications: createPublicationsToolkit(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+    ),
+    skills: createSkillsToolkit(cvService, authUserId, cvOperationQueue),
+    summary: createSummaryToolkit(cvService, authUserId, cvOperationQueue),
+    volunteer: createVolunteerToolkit(cvService, authUserId, cvOperationQueue),
   };
 };

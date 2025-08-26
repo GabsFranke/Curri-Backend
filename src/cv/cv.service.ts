@@ -4,6 +4,7 @@ import {
   InternalServerErrorException,
   Inject,
   HttpException,
+  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
@@ -21,9 +22,9 @@ import {
   CvWithTemplateDto,
 } from './dto/cv.dto';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
-import { merge, mergeWith } from 'lodash';
+import { merge } from 'lodash';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
-import { LoggerService } from 'src/logger/logger.service';
+import { LoggerService } from '../logger/logger.service';
 
 interface SkillCategory {
   category_name: string;
@@ -210,6 +211,7 @@ export class CvService {
     cv_name: string,
     job_description_context?: string,
     initial_content?: Partial<CvPreviewContentType>,
+    chat_session_id?: string,
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Creating new CV draft for user ${auth0_user_id} with template ${template_id}`,
@@ -252,6 +254,7 @@ export class CvService {
           preview_content: finalContent as Prisma.JsonObject,
           job_description_context: job_description_context,
           is_favorite: false,
+          chat_session_id: chat_session_id,
         },
       });
       this.logger.log(
@@ -297,16 +300,8 @@ export class CvService {
 
       const currentContent =
         (existingCv.preview_content as CvPreviewContentType) || {};
-      const newContent = mergeWith(
-        {},
-        currentContent,
-        updates,
-        (objValue, srcValue) => {
-          if (Array.isArray(objValue)) {
-            return srcValue as unknown;
-          }
-        },
-      );
+
+      const newContent = merge({}, currentContent, updates);
 
       const updatedCvMetadata = await this.prisma.cvMetadata.update({
         where: {
@@ -335,10 +330,15 @@ export class CvService {
       );
     }
   }
+
+  /**
+   * Atomically update a CV section with optimistic locking and retry mechanism
+   */
   async updateCvSection(
     auth0_user_id: string,
     cvId: string,
     updates: DeepPartial<CvPreviewContentType>,
+    maxRetries: number = 3,
   ): Promise<
     Result<
       CvMetadata & { preview_content: CvPreviewContentType },
@@ -346,65 +346,141 @@ export class CvService {
     >
   > {
     this.logger.log(
-      `Updating CV section for ID: ${cvId} for user ${auth0_user_id}`,
+      `Updating CV section for ID: ${cvId} for user ${auth0_user_id} (max retries: ${maxRetries})`,
     );
-    try {
-      const existingCv = await this.prisma.cvMetadata.findUnique({
-        where: { id: cvId, auth0_user_id: auth0_user_id },
-      });
 
-      if (!existingCv) {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        // Use a transaction to ensure atomicity
+        const result = await this.prisma.$transaction(async (tx) => {
+          // Fetch current CV with updated_at for optimistic locking
+          const existingCv = await tx.cvMetadata.findUnique({
+            where: { id: cvId, auth0_user_id: auth0_user_id },
+            select: {
+              id: true,
+              preview_content: true,
+              updated_at: true,
+            },
+          });
+
+          if (!existingCv) {
+            throw new NotFoundException(
+              `CV with ID "${cvId}" not found for this user. Cannot update section.`,
+            );
+          }
+
+          const currentContent =
+            (existingCv.preview_content as CvPreviewContentType) || {};
+
+          // Deep merge the updates with current content
+          const newContent = this.deepMergeContent(currentContent, updates);
+
+          // Update with optimistic locking using updated_at
+          const updatedCvMetadata = await tx.cvMetadata.updateMany({
+            where: {
+              id: cvId,
+              auth0_user_id: auth0_user_id,
+              updated_at: existingCv.updated_at, // Optimistic lock
+            },
+            data: {
+              preview_content: newContent as Prisma.JsonObject,
+              status: 'DRAFT',
+            },
+          });
+
+          // Check if the update actually happened (optimistic lock check)
+          if (updatedCvMetadata.count === 0) {
+            throw new ConflictException(
+              'CV was modified by another operation. Please retry.',
+            );
+          }
+
+          // Fetch and return the updated CV
+          const finalCv = await tx.cvMetadata.findUnique({
+            where: { id: cvId },
+          });
+
+          return finalCv as CvMetadata & {
+            preview_content: CvPreviewContentType;
+          };
+        });
+
+        this.logger.log(
+          `Successfully updated CV section for ID: ${cvId} on attempt ${attempt}`,
+        );
+        return success(result);
+      } catch (error) {
+        if (error instanceof ConflictException && attempt < maxRetries) {
+          this.logger.warn(
+            `Optimistic lock conflict for CV ${cvId}, attempt ${attempt}/${maxRetries}. Retrying...`,
+          );
+          // Add exponential backoff
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.pow(2, attempt) * 100),
+          );
+          continue;
+        }
+
+        if (error instanceof HttpException) {
+          return failure(error);
+        }
+
+        this.logger.error(
+          `Error updating CV section for CV ID ${cvId} on attempt ${attempt}: ${
+            (error as Error).message
+          }`,
+          (error as Error).stack,
+        );
         return failure(
-          new NotFoundException(
-            `CV with ID "${cvId}" not found for this user. Cannot update section.`,
+          new InternalServerErrorException(
+            `An unexpected error occurred while updating section for CV ID ${cvId}.`,
           ),
         );
       }
-
-      const currentContent =
-        (existingCv.preview_content as CvPreviewContentType) || {};
-
-      const newContent = mergeWith(
-        {},
-        currentContent,
-        updates,
-        (objValue, srcValue) => {
-          if (Array.isArray(objValue)) {
-            return srcValue as unknown;
-          }
-        },
-      );
-
-      const updatedCvMetadata = await this.prisma.cvMetadata.update({
-        where: {
-          id: cvId,
-        },
-        data: {
-          preview_content: newContent as Prisma.JsonObject,
-          status: 'DRAFT',
-        },
-      });
-      return success(
-        updatedCvMetadata as CvMetadata & {
-          preview_content: CvPreviewContentType;
-        },
-      );
-    } catch (error) {
-      if (error instanceof HttpException) {
-        return failure(error);
-      }
-      this.logger.error(
-        `Error updating CV section for CV ID ${cvId}: ${
-          (error as Error).message
-        }`,
-        (error as Error).stack,
-      );
-      return failure(
-        new InternalServerErrorException(
-          `An unexpected error occurred while updating section for CV ID ${cvId}.`,
-        ),
-      );
     }
+
+    return failure(
+      new InternalServerErrorException(
+        `Failed to update CV section after ${maxRetries} attempts due to concurrent modifications.`,
+      ),
+    );
+  }
+
+  /**
+   * Deep merge content with proper array handling for CV sections
+   */
+  private deepMergeContent(
+    current: CvPreviewContentType,
+    updates: DeepPartial<CvPreviewContentType>,
+  ): CvPreviewContentType {
+    const result = { ...current };
+
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === undefined) continue;
+
+      const typedKey = key as keyof CvPreviewContentType;
+
+      if (Array.isArray(value)) {
+        // For arrays, replace entirely (this is the expected behavior for CV sections)
+        (result as Record<string, unknown>)[typedKey] = value;
+      } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+        // For objects, deep merge
+        if (result[typedKey] && typeof result[typedKey] === 'object') {
+          (result as Record<string, unknown>)[typedKey] = merge(
+            {},
+            result[typedKey],
+            value,
+          );
+        } else {
+          (result as Record<string, unknown>)[typedKey] = value;
+        }
+      } else {
+        // For primitives, replace
+        (result as Record<string, unknown>)[typedKey] = value;
+      }
+    }
+
+    return result;
   }
 
   async listCvsForUser(
@@ -837,6 +913,7 @@ export class CvService {
       );
     }
   }
+
   async updateCvStatus(
     auth0_user_id: string,
     cvId: string,

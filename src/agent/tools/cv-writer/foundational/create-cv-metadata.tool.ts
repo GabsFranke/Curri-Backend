@@ -1,9 +1,9 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
+import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { LoggerService } from 'src/logger/logger.service';
 
 const CreateCvMetadataToolSchema = z.object({
@@ -31,6 +31,7 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
   constructor(
     private cvService: CvService,
     private auth0UserId: string,
+    private chat_session_id: string,
   ) {
     super({
       name: 'create_cv_metadata',
@@ -49,6 +50,8 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
             args.template_id,
             args.cv_name,
             args.job_description,
+            undefined,
+            this.chat_session_id,
           );
 
           if (!result.success) {
@@ -58,8 +61,8 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
           const newCv = result.data;
           this.logger.log(`Successfully created new CV with ID: ${newCv.id}`);
 
-          const uiAction: UiActionDto = createUiAction('REDIRECT', {
-            path: `/dashboard/my-cvs/${newCv.id}`,
+          const uiAction: UiActionDto = createUiAction('FOCUS_CV', {
+            cvId: newCv.id,
           });
 
           return JSON.stringify({

@@ -1,8 +1,8 @@
-import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
-import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
+import { BaseCvTool } from '../base-cv-tool';
+import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
 const UpdateSummaryToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
@@ -11,65 +11,43 @@ const UpdateSummaryToolSchema = z.object({
 
 type UpdateSummaryToolType = z.infer<typeof UpdateSummaryToolSchema>;
 
-import { LoggerService } from 'src/logger/logger.service';
-export class UpdateSummaryTool extends DynamicStructuredTool {
-  private readonly logger = new LoggerService();
-
+export class UpdateSummaryTool extends BaseCvTool {
   constructor(
-    private cvService: CvService,
-    private auth0UserId: string,
+    cvService: CvService,
+    auth0UserId: string,
+    cvOperationQueue: CvOperationQueueService,
   ) {
-    super({
+    super(cvService, auth0UserId, cvOperationQueue, {
       name: 'update_summary',
       description: 'Use this tool to update the summary section of a CV.',
       schema: UpdateSummaryToolSchema,
-      func: async (args: UpdateSummaryToolType) => {
-        this.logger.log(
-          `UpdateSummaryTool called with args: ${JSON.stringify(
-            args,
-          )} by user ${this.auth0UserId}`,
-        );
-        try {
-          const result = await this.cvService.updateCvSection(
-            this.auth0UserId,
-            args.cvId,
-            { summary: args.summary },
-          );
-
-          if (!result.success) {
-            throw result.error;
-          }
-
-          const updatedCv = result.data;
-          this.logger.log(
-            `Successfully updated summary for CV with ID: ${updatedCv.id}`,
-          );
-
-          const uiAction = createUiAction('UPDATE_CV_SECTION', {
-            section: 'summary',
-            content: updatedCv.preview_content.summary,
-          });
-
-          return JSON.stringify({
-            uiAction,
-            summary: `Successfully updated the summary.`,
-          });
-        } catch (error) {
-          const errorMessage = getErrorMessage(
-            error,
-            `Error in UpdateSummaryTool for user ${this.auth0UserId}`,
-          );
-          this.logger.error(
-            errorMessage,
-            error instanceof Error ? error.stack : undefined,
-          );
-          return `Error: Failed to update summary. Details: ${getErrorMessage(
-            error,
-          )}`;
-        }
-      },
     });
-    this.logger.setContext(UpdateSummaryTool.name);
-    this.logger.setPath('agent/cv-writer/tools');
+  }
+
+  protected async executeOperation(
+    args: UpdateSummaryToolType,
+  ): Promise<string> {
+    const result = await this.cvService.updateCvSection(
+      this.auth0UserId,
+      args.cvId,
+      { summary: args.summary },
+    );
+
+    if (!result.success) {
+      throw result.error;
+    }
+
+    const updatedCv = result.data;
+
+    const uiAction = createUiAction('UPDATE_CV_SECTION', {
+      cvId: args.cvId,
+      section: 'summary',
+      content: updatedCv.preview_content.summary,
+    });
+
+    return JSON.stringify({
+      uiAction,
+      summary: `Successfully updated the summary.`,
+    });
   }
 }
