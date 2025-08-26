@@ -5,8 +5,12 @@ import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ResultInterceptor } from './common/interceptors/result.interceptor';
 import { LoggerService } from './logger/logger.service';
+import { rotateLogs } from './logger/log-rotation.util';
 
 async function bootstrap() {
+  // Rotate logs before anything else runs
+  rotateLogs();
+
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
   });

@@ -49,11 +49,9 @@ export class LoggerService implements NestLoggerService {
   private context: string;
   private logPath: string;
   private readonly loggers = new Map<string, winston.Logger>();
-  private static logsRotated = false;
 
   constructor(context?: string) {
     this.context = context || 'Application';
-    this.rotateLogs();
   }
 
   setContext(context: string) {
@@ -62,43 +60,6 @@ export class LoggerService implements NestLoggerService {
 
   setPath(logPath: string) {
     this.logPath = logPath;
-  }
-
-  private rotateLogs(): void {
-    if (LoggerService.logsRotated) {
-      return;
-    }
-
-    const logsDirectory = path.join(process.cwd(), 'logs');
-    if (!fs.existsSync(logsDirectory)) {
-      fs.mkdirSync(logsDirectory, { recursive: true });
-    }
-
-    try {
-      const prev5Path = path.join(logsDirectory, 'prev5');
-      if (fs.existsSync(prev5Path)) {
-        fs.rmSync(prev5Path, { recursive: true, force: true });
-      }
-
-      for (let i = 4; i >= 1; i--) {
-        const prevPath = path.join(logsDirectory, `prev${i}`);
-        if (fs.existsSync(prevPath)) {
-          fs.renameSync(prevPath, path.join(logsDirectory, `prev${i + 1}`));
-        }
-      }
-
-      const currentPath = path.join(logsDirectory, 'current');
-      if (fs.existsSync(currentPath)) {
-        fs.renameSync(currentPath, path.join(logsDirectory, 'prev1'));
-      }
-
-      fs.mkdirSync(currentPath, { recursive: true });
-
-      LoggerService.logsRotated = true;
-      console.log('🪵 Logs rotated successfully');
-    } catch (error) {
-      console.error('🚨 Failed to rotate logs:', error);
-    }
   }
 
   private createLogger(context: string): winston.Logger {
