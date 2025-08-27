@@ -1,6 +1,6 @@
 # pgvector Setup and Prisma Integration
 
-This document outlines the steps taken to set up the `pgvector` extension in the PostgreSQL database and ensure its correct mapping within the Prisma schema for the TalentCV project.
+This document outlines the steps taken to set up the `pgvector` extension in the PostgreSQL database and ensure its correct mapping within the Prisma schema for the Curri project.
 
 ## 1. Enabling pgvector Extension in PostgreSQL
 

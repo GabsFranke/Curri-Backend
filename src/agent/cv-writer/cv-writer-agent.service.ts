@@ -21,7 +21,7 @@ import { invokeWithRetry } from '../utils/invoke-with-retry.util';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 
-const BASE_SYSTEM_PROMPT = `You are the TalentCV Expert Tailor, a specialized AI assistant. Your mission is to act as a collaborative co-pilot, transforming a user's general profile into a CV perfectly tailored for a specific job opportunity.
+const BASE_SYSTEM_PROMPT = `You are the Curri Expert Tailor, a specialized AI assistant. Your mission is to act as a collaborative co-pilot, transforming a user's general profile into a CV perfectly tailored for a specific job opportunity.
 
 **The Golden Rule: Analyze, Draft, and Refine.**
 

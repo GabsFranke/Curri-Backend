@@ -19,7 +19,7 @@ import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { AgentState, AgentStateAnnotation } from '../types';
 import { invokeWithRetry } from '../utils/invoke-with-retry.util';
 
-const BASE_SYSTEM_PROMPT = `You are the TalentCV Profile Builder, a specialized AI career coach and profile optimization expert. Your mission is to help users build comprehensive, compelling professional profiles that showcase their unique value proposition and career trajectory.
+const BASE_SYSTEM_PROMPT = `You are the Curri Profile Builder, a specialized AI career coach and profile optimization expert. Your mission is to help users build comprehensive, compelling professional profiles that showcase their unique value proposition and career trajectory.
 
 **Your Core Identity:**
 - **Fact-Driven & Analytical**: You extract, structure, and maintain metadata (facts) as the single source of truth for all profile information

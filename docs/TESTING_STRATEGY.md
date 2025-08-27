@@ -1,6 +1,6 @@
 # Backend Testing Strategy
 
-This document outlines the testing strategy for the TalentCV backend.
+This document outlines the testing strategy for the Curri backend.
 
 ## Tools
 

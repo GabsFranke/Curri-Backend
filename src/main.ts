@@ -53,8 +53,8 @@ async function bootstrap() {
 
   // Swagger (OpenAPI) setup
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('TalentCV API')
-    .setDescription('API documentation for the TalentCV application backend.')
+    .setTitle('Curri API')
+    .setDescription('API documentation for the Curri application backend.')
     .setVersion('1.0') // Corresponds to v1 in /api/v1
     .addTag('api', 'Main API endpoints')
     .addBearerAuth() // If you use Bearer token authentication

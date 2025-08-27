@@ -1,9 +1,9 @@
 {
   "info": {
     "_postman_id": "NEW_COLLECTION_ID_PROFILE_API",
-    "name": "TalentCV API Validation",
+    "name": "Curri API Validation",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Collection for validating TalentCV Profile API, Templates API, and CVs API endpoints. Includes Auth0 M2M token retrieval."
+    "description": "Collection for validating Curri Profile API, Templates API, and CVs API endpoints. Includes Auth0 M2M token retrieval."
   },
   "item": [
     {
