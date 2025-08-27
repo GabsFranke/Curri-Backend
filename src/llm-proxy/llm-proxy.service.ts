@@ -39,6 +39,15 @@ export class LlmProxyService {
       if (!llmFullConfig.providers?.gemini?.apiKey) {
         this.logger.warn('Gemini API key (GOOGLE_API_KEY) is not configured.');
       }
+      // Add warning for Chutes if API key or base URL is missing
+      if (llmFullConfig.providers?.chutes) {
+        if (!llmFullConfig.providers.chutes.apiKey) {
+          this.logger.warn('Chutes API key is not configured.');
+        }
+        if (!llmFullConfig.providers.chutes.baseURL) {
+          this.logger.warn('Chutes base URL is not configured.');
+        }
+      }
     }
   }
 
@@ -93,6 +102,8 @@ export class LlmProxyService {
     // Ensure modelName is part of finalParams for the constructor
     const finalParams = { ...defaultParams, ...overrideParams, modelName };
 
+    // this.logger.debug('Final Params:', JSON.stringify(finalParams));
+
     switch (providerName) {
       case 'openai':
         return new ChatOpenAI({
@@ -113,6 +124,18 @@ export class LlmProxyService {
         return new ChatAnthropic({
           ...finalParams,
           anthropicApiKey: providerConfig.apiKey,
+        });
+      case 'chutes':
+        // For Chutes (OpenAI-compatible endpoint)
+        // Increase timeout to 60 seconds to prevent "Request was aborted" errors
+        return new ChatOpenAI({
+          ...finalParams,
+          openAIApiKey: providerConfig.apiKey,
+          configuration: {
+            baseURL: providerConfig.baseURL,
+            apiKey: providerConfig.apiKey,
+            timeout: 60000, // 60 seconds timeout
+          },
         });
       default:
         this.logger.error(`Unsupported LLM provider: ${providerName}`);

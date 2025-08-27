@@ -14,6 +14,7 @@ export interface AllLlmProviderCosts {
   // Renamed from AllLlmCosts to avoid conflict
   openai?: LlmProviderCosts;
   gemini?: LlmProviderCosts;
+  chutes?: LlmProviderCosts;
   // Add other providers as needed
 }
 
@@ -25,6 +26,7 @@ export interface ModelMapping {
 export interface ProviderConfig {
   apiKey?: string;
   models: ModelMapping;
+  baseURL?: string; // Add baseURL for Chutes provider
 }
 
 export interface LlmConfiguration {
@@ -33,6 +35,7 @@ export interface LlmConfiguration {
     openai?: ProviderConfig;
     gemini?: ProviderConfig;
     anthropic?: ProviderConfig;
+    chutes?: ProviderConfig & { baseURL: string }; // Chutes requires baseURL
   };
   costs: AllLlmProviderCosts;
 }
@@ -52,6 +55,7 @@ interface DefaultProviderSettings {
 const DEFAULT_LLM_SETTINGS: {
   openai: DefaultProviderSettings;
   gemini: DefaultProviderSettings;
+  chutes: DefaultProviderSettings;
 } = {
   openai: {
     models: {
@@ -86,6 +90,22 @@ const DEFAULT_LLM_SETTINGS: {
       },
     },
   },
+  chutes: {
+    models: {
+      fast: 'Qwen/Qwen3-235B-A22B-Instruct-2507',
+      quality: 'Qwen/Qwen3-235B-A22B-Thinking-2507',
+    },
+    costs: {
+      'Qwen/Qwen3-235B-A22B-Instruct-2507': {
+        promptTokensPerDollar: 10000000,
+        completionTokensPerDollar: 5000000,
+      },
+      'Qwen/Qwen3-235B-A22B-Thinking-2507': {
+        promptTokensPerDollar: 5000000,
+        completionTokensPerDollar: 2500000,
+      },
+    },
+  },
 };
 
 export default registerAs('llm', (): LlmConfiguration => {
@@ -94,6 +114,8 @@ export default registerAs('llm', (): LlmConfiguration => {
   const openAiApiKey = process.env.OPENAI_API_KEY;
   const googleApiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY; // Prefer GOOGLE_API_KEY
   const anthropicApiKey = process.env.ANTHROPIC_API_KEY;
+  const chutesApiKey = process.env.CHUTES_API_KEY;
+  const chutesBaseUrl = process.env.CHUTES_BASE_URL;
 
   // --- Model Names from Env or Defaults ---
   const openaiFastModel =
@@ -113,6 +135,13 @@ export default registerAs('llm', (): LlmConfiguration => {
     process.env.ANTHROPIC_FAST_MODEL_NAME || 'claude-3-haiku-20240307';
   const anthropicQualityModel =
     process.env.ANTHROPIC_QUALITY_MODEL_NAME || 'claude-3-5-sonnet-20241022';
+
+  const chutesFastModel =
+    process.env.CHUTES_FAST_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS.chutes.models.fast;
+  const chutesQualityModel =
+    process.env.CHUTES_QUALITY_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS.chutes.models.quality;
 
   // --- Costs from Env or Defaults ---
   const costs: AllLlmProviderCosts = {};
@@ -245,6 +274,17 @@ export default registerAs('llm', (): LlmConfiguration => {
             },
           }
         : undefined,
+      chutes:
+        chutesApiKey && chutesBaseUrl
+          ? {
+              apiKey: chutesApiKey,
+              baseURL: chutesBaseUrl,
+              models: {
+                fast: chutesFastModel,
+                quality: chutesQualityModel,
+              },
+            }
+          : undefined,
     },
     costs,
   };

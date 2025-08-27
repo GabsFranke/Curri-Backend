@@ -150,6 +150,66 @@ export class AgentStreamingService {
       subscriber.complete();
     }
   }
+  private createAgentMessage(
+    authUserId: string,
+    sessionId: string,
+    agentType: string,
+    content: string,
+  ): AddChatMessageDto {
+    return {
+      auth0_user_id: authUserId,
+      session_id: sessionId,
+      role: ChatRole.AGENT,
+      content,
+      agent_type: agentType,
+      metadata: { type: 'agent_response', agent_type: agentType },
+    };
+  }
+
+  private createToolCallMessage(
+    authUserId: string,
+    sessionId: string,
+    agentType: string,
+    toolCall: { id: string; name: string; args: unknown },
+  ): AddChatMessageDto {
+    return {
+      auth0_user_id: authUserId,
+      session_id: sessionId,
+      role: ChatRole.TOOL_CALL,
+      content: `🔧 Using tool: ${toolCall.name}`,
+      agent_type: agentType,
+      metadata: {
+        type: 'tool_call',
+        tool_name: toolCall.name,
+        tool_input: toolCall.args,
+        tool_call_id: toolCall.id,
+        tool_call: toolCall,
+      },
+    };
+  }
+
+  private createToolResultMessage(
+    authUserId: string,
+    sessionId: string,
+    agentType: string,
+    toolName: string,
+    toolResultContent: string,
+    toolCallId: string,
+  ): AddChatMessageDto {
+    return {
+      auth0_user_id: authUserId,
+      session_id: sessionId,
+      role: ChatRole.TOOL_RESULT,
+      content: `Result from: ${toolName}`,
+      agent_type: agentType,
+      metadata: {
+        type: 'tool_result',
+        tool_name: toolName,
+        tool_output: toolResultContent,
+        tool_call_id: toolCallId,
+      },
+    };
+  }
 
   private async handleGraphStreamChunk(
     chunk: Record<string, unknown>,
@@ -204,14 +264,12 @@ export class AgentStreamingService {
         nodeOutputWithEndMessages.messages?.[
           nodeOutputWithEndMessages.messages.length - 1
         ]?.content || '';
-      const agentMessage: AddChatMessageDto = {
-        auth0_user_id: authUserId,
-        session_id: sessionId,
-        role: ChatRole.AGENT,
-        content: finalMessage,
-        agent_type: agentType,
-        metadata: { type: 'agent_response', agent_type: agentType },
-      };
+      const agentMessage = this.createAgentMessage(
+        authUserId,
+        sessionId,
+        agentType,
+        finalMessage,
+      );
       subscriber.next(JSON.stringify({ event: 'message', data: agentMessage }));
       persistedMessages.push(agentMessage);
       return;
@@ -219,7 +277,12 @@ export class AgentStreamingService {
 
     // Handle tool responses (from tool node execution)
     const nodeOutputWithToolMessages = nodeOutput as {
-      messages?: Array<{ content: string; constructor: { name: string } }>;
+      messages?: Array<{
+        content: string;
+        constructor: { name: string };
+        name: string;
+        tool_call_id: string;
+      }>;
     };
     if (nodeName === 'tools' && nodeOutputWithToolMessages.messages) {
       this.logger.debug(
@@ -229,6 +292,8 @@ export class AgentStreamingService {
         const messageTyped = message as {
           constructor: { name: string };
           content: string;
+          name: string;
+          tool_call_id: string;
         };
         this.logger.debug(
           `Tool message type: ${messageTyped.constructor.name}, content: ${JSON.stringify(messageTyped.content)}`,
@@ -266,17 +331,14 @@ export class AgentStreamingService {
           }
 
           // Handle tool response as a message
-          const toolResponseMessage: AddChatMessageDto = {
-            auth0_user_id: authUserId,
-            session_id: sessionId,
-            role: ChatRole.TOOL_RESULT,
-            content: toolResultContent,
-            agent_type: agentType,
-            metadata: {
-              type: 'tool_result',
-              content: toolResultContent,
-            },
-          };
+          const toolResponseMessage = this.createToolResultMessage(
+            authUserId,
+            sessionId,
+            agentType,
+            messageTyped.name,
+            toolResultContent,
+            messageTyped.tool_call_id,
+          );
           subscriber.next(
             JSON.stringify({ event: 'message', data: toolResponseMessage }),
           );
@@ -302,31 +364,7 @@ export class AgentStreamingService {
     };
     if (nodeOutputWithMessagesAndPause.messages) {
       for (const message of nodeOutputWithMessagesAndPause.messages) {
-        // Handle tool calls first
-        if (message instanceof AIMessage && message.tool_calls?.length) {
-          for (const toolCall of message.tool_calls) {
-            const toolCallMessage: AddChatMessageDto = {
-              auth0_user_id: authUserId,
-              session_id: sessionId,
-              role: ChatRole.TOOL_CALL,
-              content: `🔧 Using tool: ${toolCall.name}`,
-              agent_type: agentType,
-              metadata: {
-                type: 'tool_call',
-                tool_name: toolCall.name,
-                tool_input: toolCall.args,
-                tool_call_id: toolCall.id,
-                tool_call: toolCall,
-              },
-            };
-            subscriber.next(
-              JSON.stringify({ event: 'message', data: toolCallMessage }),
-            );
-            persistedMessages.push(toolCallMessage);
-          }
-        }
-
-        // Handle content (text)
+        // Handle content (text) first
         if (message.content) {
           this.logger.debug(
             `Handling message content: ${JSON.stringify(message.content)}`,
@@ -344,17 +382,12 @@ export class AgentStreamingService {
             );
 
             // Also save the agent message to database
-            const agentMessage: AddChatMessageDto = {
-              auth0_user_id: authUserId,
-              session_id: sessionId,
-              role: ChatRole.AGENT,
-              content: message.content,
-              agent_type: agentType,
-              metadata: {
-                type: 'agent_response',
-                agent_type: agentType,
-              },
-            };
+            const agentMessage = this.createAgentMessage(
+              authUserId,
+              sessionId,
+              agentType,
+              message.content,
+            );
             persistedMessages.push(agentMessage);
           } else if (Array.isArray(message.content)) {
             this.logger.debug(
@@ -375,23 +408,34 @@ export class AgentStreamingService {
                   `Sending text content as message: ${contentItemTyped.text}`,
                 );
                 // Send text content as a message event for the initial response
-                const textMessage: AddChatMessageDto = {
-                  auth0_user_id: authUserId,
-                  session_id: sessionId,
-                  role: ChatRole.AGENT,
-                  content: contentItemTyped.text,
-                  agent_type: agentType,
-                  metadata: {
-                    type: 'agent_response',
-                    agent_type: agentType,
-                  },
-                };
+                const textMessage = this.createAgentMessage(
+                  authUserId,
+                  sessionId,
+                  agentType,
+                  contentItemTyped.text,
+                );
                 subscriber.next(
                   JSON.stringify({ event: 'message', data: textMessage }),
                 );
                 persistedMessages.push(textMessage);
               }
             }
+          }
+        }
+
+        // Handle tool calls
+        if (message instanceof AIMessage && message.tool_calls?.length) {
+          for (const toolCall of message.tool_calls) {
+            const toolCallMessage = this.createToolCallMessage(
+              authUserId,
+              sessionId,
+              agentType,
+              toolCall,
+            );
+            subscriber.next(
+              JSON.stringify({ event: 'message', data: toolCallMessage }),
+            );
+            persistedMessages.push(toolCallMessage);
           }
         }
       }
@@ -419,17 +463,12 @@ export class AgentStreamingService {
     processedToolCalls: Set<string>,
   ) {
     if ('output' in chunk) {
-      const agentMessage: AddChatMessageDto = {
-        auth0_user_id: authUserId,
-        session_id: sessionId,
-        role: ChatRole.AGENT,
-        content: chunk.output,
-        agent_type: agentType,
-        metadata: {
-          type: 'agent_response',
-          agent_type: agentType,
-        },
-      };
+      const agentMessage = this.createAgentMessage(
+        authUserId,
+        sessionId,
+        agentType,
+        chunk.output,
+      );
       subscriber.next(
         JSON.stringify({
           event: 'message',
@@ -454,24 +493,16 @@ export class AgentStreamingService {
         if (step.action && !processedToolCalls.has(step.action.toolCallId)) {
           processedToolCalls.add(step.action.toolCallId);
 
-          const toolCallMessage: AddChatMessageDto = {
-            auth0_user_id: authUserId,
-            session_id: sessionId,
-            role: ChatRole.TOOL_CALL,
-            content: `🔧 Using tool: ${step.action.tool}`,
-            agent_type: agentType,
-            metadata: {
-              type: 'tool_call',
-              tool_name: step.action.tool,
-              tool_input: step.action.toolInput,
-              tool_call_id: step.action.toolCallId,
-              tool_call: {
-                id: step.action.toolCallId,
-                name: step.action.tool,
-                args: step.action.toolInput,
-              },
+          const toolCallMessage = this.createToolCallMessage(
+            authUserId,
+            sessionId,
+            agentType,
+            {
+              id: step.action.toolCallId,
+              name: step.action.tool,
+              args: step.action.toolInput,
             },
-          };
+          );
 
           subscriber.next(
             JSON.stringify({
@@ -505,19 +536,14 @@ export class AgentStreamingService {
               // Not a JSON object, treat as plain text
             }
 
-            const toolResultMessage: AddChatMessageDto = {
-              auth0_user_id: authUserId,
-              session_id: sessionId,
-              role: ChatRole.TOOL_RESULT,
-              content: `Result from: ${step.action.tool}`,
-              agent_type: agentType,
-              metadata: {
-                type: 'tool_result',
-                tool_name: step.action.tool,
-                tool_output: toolResultContent,
-                tool_call_id: step.action.toolCallId,
-              },
-            };
+            const toolResultMessage = this.createToolResultMessage(
+              authUserId,
+              sessionId,
+              agentType,
+              step.action.tool,
+              toolResultContent,
+              step.action.toolCallId,
+            );
 
             subscriber.next(
               JSON.stringify({
