@@ -244,7 +244,7 @@ export class AgentStreamingController {
             auth0UserId,
             dto,
           );
-          agentType = 'CvWriterAgent';
+          agentType = 'CvWriter';
           break;
         case 'profile-importer':
           if (!file)
@@ -257,14 +257,14 @@ export class AgentStreamingController {
             dto,
             file,
           );
-          agentType = 'ProfileImportAgent';
+          agentType = 'ProfileImport';
           break;
         case 'profile-builder':
           agentGraph = await this.profileBuilderAgentService.createGraph(
             auth0UserId,
             dto,
           );
-          agentType = 'ProfileBuilderAgent';
+          agentType = 'ProfileBuilder';
           break;
         default: {
           const noMatchContent =

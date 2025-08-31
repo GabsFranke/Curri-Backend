@@ -372,21 +372,18 @@ export class AgentStreamingService {
           // Handle different types of content
           if (typeof message.content === 'string') {
             this.logger.debug(
-              `Sending string content as token: ${message.content}`,
+              `Sending string content as message: ${message.content}`,
             );
-            subscriber.next(
-              JSON.stringify({
-                event: 'token',
-                data: { text: message.content },
-              }),
-            );
-
-            // Also save the agent message to database
+            
+            // Send as message event to maintain proper ordering
             const agentMessage = this.createAgentMessage(
               authUserId,
               sessionId,
               agentType,
               message.content,
+            );
+            subscriber.next(
+              JSON.stringify({ event: 'message', data: agentMessage }),
             );
             persistedMessages.push(agentMessage);
           } else if (Array.isArray(message.content)) {
