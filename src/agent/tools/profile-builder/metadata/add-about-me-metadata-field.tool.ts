@@ -7,7 +7,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 export class AddAboutMeMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'AddAboutMeMetadataFieldTool',
+      name: 'add_about_me_metadata_field_tool',
       description: 'Add or set a metadata field in the AboutMe section',
       schema: addAboutMeMetadataFieldSchema,
       func: ({

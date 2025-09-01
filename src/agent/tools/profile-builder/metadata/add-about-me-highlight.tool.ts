@@ -7,7 +7,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 export class AddAboutMeHighlightTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'AddAboutMeHighlightTool',
+      name: 'add_about_me_highlight_tool',
       description: 'Add a single highlight bullet point to the AboutMe section',
       schema: addAboutMeHighlightSchema,
       func: ({

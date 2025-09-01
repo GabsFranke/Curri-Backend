@@ -6,7 +6,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 export class RemoveSkillsSummaryMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'RemoveSkillsSummaryMetadataFieldTool',
+      name: 'remove_skills_summary_metadata_field_tool',
       description: 'Remove a metadata field from the SkillsSummary section',
       schema: removeSkillsSummaryMetadataFieldSchema,
       func: ({

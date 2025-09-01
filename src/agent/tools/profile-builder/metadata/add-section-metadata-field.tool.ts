@@ -7,7 +7,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 export class AddSectionMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'AddSectionMetadataFieldTool',
+      name: 'add_section_metadata_field_tool',
       description:
         'Add or set a metadata field in a specific item from any multi-item profile section (experience, education, projects, certifications, awards, publications, volunteer)',
       schema: addSectionMetadataFieldSchema,

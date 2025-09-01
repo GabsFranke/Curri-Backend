@@ -7,7 +7,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 export class AddSkillsSummaryHighlightTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'AddSkillsSummaryHighlightTool',
+      name: 'add_skills_summary_highlight_tool',
       description:
         'Add a single highlight bullet point to the SkillsSummary section',
       schema: addSkillsSummaryHighlightSchema,

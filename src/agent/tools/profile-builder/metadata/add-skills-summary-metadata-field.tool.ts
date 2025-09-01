@@ -7,7 +7,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 export class AddSkillsSummaryMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'AddSkillsSummaryMetadataFieldTool',
+      name: 'add_skills_summary_metadata_field_tool',
       description: 'Add or set a metadata field in the SkillsSummary section',
       schema: addSkillsSummaryMetadataFieldSchema,
       func: ({

@@ -176,7 +176,7 @@ export class AgentStreamingService {
       auth0_user_id: authUserId,
       session_id: sessionId,
       role: ChatRole.TOOL_CALL,
-      content: `🔧 Using tool: ${toolCall.name}`,
+      content: `🔧 ${toolCall.name}`,
       agent_type: agentType,
       metadata: {
         type: 'tool_call',

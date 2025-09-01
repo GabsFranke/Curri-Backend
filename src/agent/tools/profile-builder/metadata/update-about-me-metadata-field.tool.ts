@@ -6,7 +6,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 export class UpdateAboutMeMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'UpdateAboutMeMetadataFieldTool',
+      name: 'update_about_me_metadata_field_tool',
       description: 'Update an existing metadata field in the AboutMe section',
       schema: updateAboutMeMetadataFieldSchema,
       func: ({

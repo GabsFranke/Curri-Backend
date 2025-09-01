@@ -6,7 +6,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 export class RemoveSectionMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'RemoveSectionMetadataFieldTool',
+      name: 'remove_section_metadata_field_tool',
       description:
         'Remove a metadata field from a specific item in any multi-item profile section',
       schema: removeSectionMetadataFieldSchema,

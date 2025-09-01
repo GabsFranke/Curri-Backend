@@ -7,7 +7,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 export class AddSectionHighlightTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'AddSectionHighlightTool',
+      name: 'add_section_highlight_tool',
       description:
         'Add a highlight bullet point to a specific item in any multi-item profile section (experience, education, projects, certifications, awards, publications, volunteer)',
       schema: addSectionHighlightSchema,

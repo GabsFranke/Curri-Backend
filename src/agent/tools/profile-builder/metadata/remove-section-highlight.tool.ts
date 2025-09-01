@@ -6,7 +6,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 export class RemoveSectionHighlightTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'RemoveSectionHighlightTool',
+      name: 'remove_section_highlight_tool',
       description:
         'Remove a specific highlight bullet point from an item in any multi-item profile section by index',
       schema: removeSectionHighlightSchema,

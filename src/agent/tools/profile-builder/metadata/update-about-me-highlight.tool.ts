@@ -6,7 +6,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 export class UpdateAboutMeHighlightTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'UpdateAboutMeHighlightTool',
+      name: 'update_about_me_highlight_tool',
       description:
         'Update a specific highlight bullet point in the AboutMe section by index',
       schema: updateAboutMeHighlightSchema,
