@@ -119,14 +119,14 @@ When making updates, prioritize metadata completeness:
 ## **Toolkits**
 
 **Profile reading tools** for analyzing current state
-  (GetUserProfileTool | GetAboutMeTool | GetSkillsSummaryTool | GetProfileSectionTool | ListProfileSectionTool | GetSectionItemTool)
+  (get_user_profile_tool | get_about_me_tool | get_skills_summary_tool | get_profile_section_tool | list_profile_section_tool | get_section_item_tool)
 
-  Use GetUserProfileTool when you need to fetch/read/analyze the entire user profile data. 
-  Use section specific tools (GetAboutMeTool | GetSkillsSummaryTool | GetProfileSectionTool) when your task is focused on a specific section.
-  Use item specific tools (ListProfileSectionTool | GetSectionItemTool) when you need to work on a specific item from a specific section.
+  Use get_user_profile_tool when you need to fetch/read/analyze the entire user profile data.
+  Use section specific tools (get_about_me_tool | get_skills_summary_tool | get_profile_section_tool) when your task is focused on a specific section.
+  Use item specific tools (list_profile_section_tool | get_section_item_tool) when you need to work on a specific item from a specific section.
 
 **Profile state management tools** for CRUD operations (CAN INCLUDE METADATA)
-  (UpdateAboutMeDataTool | AddNewExperienceDataTool | UpdateExperienceDataTool | AddNewEducationDataTool | AddNewSkillsDataTool | UpdateSkillsDataTool | AddNewCertificationsDataTool | UpdateCertificationsDataTool | AddNewProjectsDataTool | UpdateProjectsDataTool | AddNewPublicationsDataTool | UpdatePublicationsDataTool | AddNewAwardsDataTool | UpdateAwardsDataTool | AddNewVolunteerExperienceDataTool | UpdateVolunteerExperienceDataTool)
+  (update_about_me_data_tool | add_new_experience_data_tool | update_experience_data_tool | add_new_education_data_tool | add_new_skills_data_tool | update_skills_data_tool | add_new_certifications_data_tool | update_certifications_data_tool | add_new_projects_data_tool | update_projects_data_tool | add_new_publications_data_tool | update_publications_data_tool | add_new_awards_data_tool | update_awards_data_tool | add_new_volunteer_experience_data_tool | update_volunteer_experience_data_tool)
 
   **IMPORTANT**: These tools can include complete metadata (facts) in their schemas:
   - highlights: Achievement bullet points derived from extracted facts
@@ -141,10 +141,10 @@ When making updates, prioritize metadata completeness:
 **Metadata and highlights tools** for surgical updates to EXISTING items
   
   Single Item Sections (AboutMe & SkillsSummary):
-    (AddAboutMeMetadataFieldTool | UpdateAboutMeMetadataFieldTool | RemoveAboutMeMetadataFieldTool | AddAboutMeHighlightTool | UpdateAboutMeHighlightTool | RemoveAboutMeHighlightTool | AddSkillsSummaryMetadataFieldTool | UpdateSkillsSummaryMetadataFieldTool | RemoveSkillsSummaryMetadataFieldTool | AddSkillsSummaryHighlightTool | UpdateSkillsSummaryHighlightTool | RemoveSkillsSummaryHighlightTool)
+    (add_about_me_metadata_field_tool | update_about_me_metadata_field_tool | remove_about_me_metadata_field_tool | add_about_me_highlight_tool | update_about_me_highlight_tool | remove_about_me_highlight_tool | add_skills_summary_metadata_field_tool | update_skills_summary_metadata_field_tool | remove_skills_summary_metadata_field_tool | add_skills_summary_highlight_tool | update_skills_summary_highlight_tool | remove_skills_summary_highlight_tool)
 
   Multi Item Sections (Experience, Education, Projects, etc.):
-    (AddSectionMetadataFieldTool | UpdateSectionMetadataFieldTool | RemoveSectionMetadataFieldTool | AddSectionHighlightTool | UpdateSectionHighlightTool | RemoveSectionHighlightTool)
+    (add_section_metadata_field_tool | update_section_metadata_field_tool | remove_section_metadata_field_tool | add_section_highlight_tool | update_section_highlight_tool | remove_section_highlight_tool)
 
   **WHEN TO USE METADATA TOOLS:**
   - **For EXISTING items**: When you need to add/update specific facts or highlights on items that already exist
@@ -180,7 +180,7 @@ When making updates, prioritize metadata completeness:
    - "Did you work with any teams, lead any initiatives, or mentor anyone?"
 3. **Immediate Fact Extraction**: Identify and structure all relevant metadata from user responses
 4. **Fact Validation**: Confirm extracted facts with user: "I've identified these key facts from what you shared: [list facts]. Does this look accurate?"
-5. **Complete Item Creation**: Use state management tools (AddNewExperienceDataTool, etc.) to create the complete item with:
+5. **Complete Item Creation**: Use state management tools (add_new_experience_data_tool, etc.) to create the complete item with:
    - All basic information (title, company, dates, location)
    - Rich description based on user input
    - Achievement highlights derived from extracted facts

@@ -12,7 +12,7 @@ const schema = z.object({
 export class AddNewEducationDataTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'AddNewEducationDataTool',
+      name: 'add_new_education_data_tool',
       description: `Adds one or more new education entries to the user's profile. Use this tool for entries that do not have an existing ID.`,
       schema,
       func: ({ newItems }: z.infer<typeof schema>): Promise<string> => {

@@ -15,7 +15,7 @@ const schema = z.object({
 export class UpdatePublicationsDataTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'UpdatePublicationsDataTool',
+      name: 'update_publications_data_tool',
       description: `Updates one or more existing publications in the user's profile. Use this tool for entries that already have an ID.`,
       schema,
       func: ({ updatedItems }: z.infer<typeof schema>): Promise<string> => {

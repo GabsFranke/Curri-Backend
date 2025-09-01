@@ -52,12 +52,12 @@ export class ProfileImportAgentService {
 
 Your job is to enhance the user's profile with new information from their resume. Before adding a new item, ask yourself: "Is this information already represented in the user's profile, even if the wording is slightly different?"
 
--   If the answer is **yes**, use the appropriate \`Update...\` tool to enrich the existing item. Remember to include the original 'id'.
--   If the answer is **no**, use the appropriate \`Add...\` tool to create a new item.
+-   If the answer is **yes**, use the appropriate \`update...\` tool to enrich the existing item. Remember to include the original 'id'.
+-   If the answer is **no**, use the appropriate \`add...\` tool to create a new item.
 
 Trust your judgment. It is better to merge two similar items than to create a duplicate.
 
-After processing the entire resume, call the \`FinalizeImportTool\` to complete the process.`;
+After processing the entire resume, call the \`finalize_import_tool\` to complete the process.`;
 
     const prompt = ChatPromptTemplate.fromMessages([
       new SystemMessage(systemPrompt),

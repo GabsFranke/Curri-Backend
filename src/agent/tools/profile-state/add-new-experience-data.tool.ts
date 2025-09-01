@@ -12,7 +12,7 @@ const schema = z.object({
 export class AddNewExperienceDataTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'AddNewExperienceDataTool',
+      name: 'add_new_experience_data_tool',
       description: `Adds one or more new work experience entries to the user's profile. Use this tool for entries that do not have an existing ID.`,
       schema,
       func: ({ newItems }: z.infer<typeof schema>): Promise<string> => {

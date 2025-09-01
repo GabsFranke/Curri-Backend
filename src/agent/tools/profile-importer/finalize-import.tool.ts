@@ -4,7 +4,7 @@ import { DynamicStructuredTool } from '@langchain/core/tools';
 export class FinalizeImportTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'FinalizeImportTool',
+      name: 'finalize_import_tool',
       description:
         'Call this tool ONLY when all data has been successfully extracted and submitted using the other tools. This tool signals that the import process is complete and your job is done.',
       schema: z.object({

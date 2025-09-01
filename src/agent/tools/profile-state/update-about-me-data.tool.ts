@@ -7,7 +7,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 export class UpdateAboutMeDataTool extends DynamicStructuredTool {
   constructor() {
     super({
-      name: 'upsert_about_me_data',
+      name: 'update_about_me_data_tool',
       description: `Upserts the user's core profile information (About Me section).`,
       schema: aboutMeSchema,
       func: (data: z.infer<typeof aboutMeSchema>): Promise<string> => {
