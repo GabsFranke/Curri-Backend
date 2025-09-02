@@ -374,7 +374,7 @@ export class AgentStreamingService {
             this.logger.debug(
               `Sending string content as message: ${message.content}`,
             );
-            
+
             // Send as message event to maintain proper ordering
             const agentMessage = this.createAgentMessage(
               authUserId,
