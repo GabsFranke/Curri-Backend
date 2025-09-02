@@ -196,7 +196,23 @@ export class AgentStreamingController {
 
       // Create initial state with just the new user message
       // The checkpointer will handle merging with existing state automatically
-      const newUserMessage = new HumanMessage({ content: user_message });
+      const newUserMessage = new HumanMessage({
+        content: [
+          {
+            type: 'text',
+            text: user_message,
+          },
+          ...(file
+            ? [
+                {
+                  type: 'media',
+                  mimeType: file.mimetype,
+                  data: file.buffer.toString('base64'),
+                },
+              ]
+            : []),
+        ],
+      });
       const agentState: AgentState = {
         messages: [newUserMessage],
         context: { ...context },
@@ -247,15 +263,9 @@ export class AgentStreamingController {
           agentType = 'CvWriter';
           break;
         case 'profile-importer':
-          if (!file)
-            throw new HttpException(
-              'File is required for profile importer',
-              HttpStatus.BAD_REQUEST,
-            );
-          agentGraph = this.profileImportAgentService.createGraph(
+          agentGraph = await this.profileImportAgentService.createGraph(
             auth0UserId,
             dto,
-            file,
           );
           agentType = 'ProfileImport';
           break;
