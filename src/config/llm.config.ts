@@ -92,15 +92,15 @@ const DEFAULT_LLM_SETTINGS: {
   },
   chutes: {
     models: {
-      fast: 'Qwen/Qwen3-235B-A22B-Instruct-2507',
-      quality: 'Qwen/Qwen3-235B-A22B-Thinking-2507',
+      fast: 'zai-org/GLM-4.5-Air',
+      quality: 'zai-org/GLM-4.5-FP8',
     },
     costs: {
-      'Qwen/Qwen3-235B-A22B-Instruct-2507': {
+      'zai-org/GLM-4.5-Air': {
         promptTokensPerDollar: 10000000,
         completionTokensPerDollar: 5000000,
       },
-      'Qwen/Qwen3-235B-A22B-Thinking-2507': {
+      'zai-org/GLM-4.5-FP8': {
         promptTokensPerDollar: 5000000,
         completionTokensPerDollar: 2500000,
       },

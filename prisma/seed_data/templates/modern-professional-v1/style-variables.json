@@ -1,0 +1,62 @@
+{
+  "typography": {
+    "fontFamily": "'Roboto', 'Helvetica Neue', Arial, sans-serif",
+    "fontSize": {
+      "base": "10pt",
+      "heading1": "20pt",
+      "heading2": "14pt",
+      "heading3": "12pt",
+      "small": "9pt"
+    },
+    "fontWeight": {
+      "normal": "500",
+      "bold": "700",
+      "semibold": "600",
+      "light": "300"
+    },
+    "lineHeight": "1.5",
+    "letterSpacing": "normal"
+  },
+  "colors": {
+    "primary": "#2d3748",
+    "secondary": "#4a5568",
+    "accent": "#3182ce",
+    "text": {
+      "primary": "#1a202c",
+      "secondary": "#4a5568",
+      "disabled": "#cbd5e0"
+    },
+    "background": {
+      "primary": "#ffffff",
+      "secondary": "#dbecf5",
+      "paper": "#ffffff"
+    },
+    "border": "#e2e8f0"
+  },
+  "layout": {
+    "margin": {
+      "page": "0",
+      "section": "0.2rem",
+      "element": "0.2rem"
+    },
+    "padding": {
+      "page": "0",
+      "section": "0",
+      "element": "0.2rem"
+    },
+    "spacing": {
+      "xs": "0.07rem",
+      "sm": "0.2rem",
+      "md": "0.4rem",
+      "lg": "1.2rem",
+      "xl": "1.2rem"
+    },
+    "borderRadius": "0.2rem",
+    "borderWidth": "2px"
+  },
+  "breakpoints": {
+    "mobile": "480px",
+    "tablet": "768px",
+    "desktop": "1024px"
+  }
+}

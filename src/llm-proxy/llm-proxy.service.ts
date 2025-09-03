@@ -134,7 +134,7 @@ export class LlmProxyService {
           configuration: {
             baseURL: providerConfig.baseURL,
             apiKey: providerConfig.apiKey,
-            timeout: 60000, // 60 seconds timeout
+            // timeout: 60000, // 60 seconds timeout
           },
         });
       default:
@@ -143,6 +143,17 @@ export class LlmProxyService {
           `Unsupported LLM provider: ${providerName}`,
         );
     }
+  }
+
+  getProviderName(targetProviderName?: string): string {
+    const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
+    if (!llmFullConfig) {
+      this.logger.error('LLM configuration is not loaded.');
+      throw new InternalServerErrorException(
+        'LLM configuration is not loaded.',
+      );
+    }
+    return targetProviderName || llmFullConfig.defaultProvider;
   }
 
   // Placeholder for invoke method - to be detailed as per design

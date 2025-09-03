@@ -34,6 +34,9 @@ import { TaskManagementService } from 'src/task-management/task-management.servi
 import { LoggerService } from 'src/logger/logger.service';
 import { PrismaService } from 'src/database/prisma.service';
 import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
+import { ContentFactory } from '../services/content-factory.service';
+import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
+import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -49,6 +52,9 @@ export class AgentStreamingController {
     private readonly taskManagementService: TaskManagementService,
     private readonly prisma: PrismaService,
     private readonly agentStateDebuggerService: AgentStateDebuggerService,
+    private readonly contentFactory: ContentFactory,
+    private readonly llmProxyService: LlmProxyService,
+    private readonly pdfProcessingService: PdfProcessingService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -194,25 +200,24 @@ export class AgentStreamingController {
       let agentType: string;
       let route: string;
 
-      // Create initial state with just the new user message
-      // The checkpointer will handle merging with existing state automatically
-      const newUserMessage = new HumanMessage({
-        content: [
-          {
-            type: 'text',
-            text: user_message,
-          },
-          ...(file
-            ? [
-                {
-                  type: 'media',
-                  mimeType: file.mimetype,
-                  data: file.buffer.toString('base64'),
-                },
-              ]
-            : []),
-        ],
-      });
+      // Determine the route first
+      if (target_agent_id && target_agent_id !== 'auto') {
+        route = target_agent_id;
+      } else {
+        // Temporarily create a simple message to determine the route
+        const tempMessage = new HumanMessage({ content: user_message });
+        route = await this.agentRouterService.getRoute([tempMessage]);
+      }
+
+      const provider = this.llmProxyService.getProviderName();
+      const content = await this.contentFactory.createContent(
+        provider,
+        route,
+        user_message,
+        file,
+      );
+
+      const newUserMessage = new HumanMessage({ content });
       const agentState: AgentState = {
         messages: [newUserMessage],
         context: { ...context },
@@ -229,13 +234,6 @@ export class AgentStreamingController {
       this.logger.log(
         `Processing message for session ${session_id}: "${user_message}"`,
       );
-
-      // Determine the route first
-      if (target_agent_id && target_agent_id !== 'auto') {
-        route = target_agent_id;
-      } else {
-        route = await this.agentRouterService.getRoute(agentState.messages);
-      }
 
       // Capture initial state for debugging
       this.agentStateDebuggerService.captureStateSnapshot(

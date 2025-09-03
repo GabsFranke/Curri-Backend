@@ -15,6 +15,10 @@ import {
   StorageService,
 } from '../storage/storage.service.interface';
 import { PdfGenerationService } from './pdf-generation.service';
+import {
+  IStyleVariables,
+  StyleGenerationService,
+} from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import {
   PaginatedCvMetadataListDto,
@@ -39,6 +43,7 @@ export class CvService {
     private readonly storageService: StorageService,
     private readonly pdfGenerationService: PdfGenerationService,
     private readonly templatesService: TemplatesService,
+    private readonly styleGenerationService: StyleGenerationService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('cv');
@@ -599,8 +604,9 @@ export class CvService {
             select: {
               id: true,
               name: true,
-              html_structure: true,
-              css_styles: true,
+              html_template: true,
+              style_variables: true,
+              base_css: true,
             },
           },
         },
@@ -690,7 +696,7 @@ export class CvService {
       }
 
       const compileResult = this.compileHtmlWithData(
-        templateDetails.html_structure,
+        templateDetails.html_template,
         cvDataForTemplate as Record<string, unknown>, // Cast to Record<string, unknown>
       );
       if (!compileResult.success) {
@@ -698,9 +704,70 @@ export class CvService {
       }
       const finalHtml = compileResult.data;
 
+      let styleVariables: IStyleVariables | undefined = undefined;
+      if (
+        this.styleGenerationService.isValidStyleVariables(
+          templateDetails.style_variables,
+        )
+      ) {
+        styleVariables =
+          templateDetails.style_variables as unknown as IStyleVariables;
+      } else {
+        this.logger.warn(
+          `Template CSS styles for template ID ${templateDetails.id} do not conform to IStyleVariables interface. Using minimal default styles.`,
+        );
+        // Fallback to a minimal default IStyleVariables object
+        styleVariables = {
+          typography: {
+            fontFamily: 'sans-serif',
+            fontSize: {
+              base: '10pt',
+              heading1: '20pt',
+              heading2: '14pt',
+              heading3: '12pt',
+              small: '9pt',
+            },
+            fontWeight: { normal: '400', bold: '700', light: '300' },
+            lineHeight: '1.5',
+            letterSpacing: 'normal',
+          },
+          colors: {
+            primary: '#000000',
+            secondary: '#333333',
+            accent: '#007bff',
+            text: {
+              primary: '#000000',
+              secondary: '#333333',
+              disabled: '#999999',
+            },
+            background: {
+              primary: '#ffffff',
+              secondary: '#f0f0f0',
+              paper: '#ffffff',
+            },
+            border: '#cccccc',
+          },
+          layout: {
+            margin: { page: '1cm', section: '0.5rem', element: '0.2rem' },
+            padding: { page: '0', section: '0.5rem', element: '0.2rem' },
+            spacing: {
+              xs: '0.1rem',
+              sm: '0.2rem',
+              md: '0.5rem',
+              lg: '1rem',
+              xl: '2rem',
+            },
+            borderRadius: '0.2rem',
+            borderWidth: '1px',
+          },
+          breakpoints: { mobile: '320px', tablet: '768px', desktop: '1024px' },
+        };
+      }
+
       const pdfBuffer = await this.pdfGenerationService.generatePdf(
         finalHtml,
-        templateDetails.css_styles,
+        styleVariables,
+        templateDetails.base_css,
       );
 
       const cvNameSlug = cvMetadata.cv_name

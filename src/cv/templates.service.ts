@@ -31,8 +31,12 @@ export class TemplatesService {
       id: template.id,
       name: template.name,
       description: template.description,
-      html_structure: template.html_structure,
-      css_styles: template.css_styles,
+      html_template: template.html_template,
+      style_variables: template.style_variables as unknown as Record<
+        string,
+        unknown
+      >,
+      base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       required_tier: template.required_tier,
       created_at: template.created_at,
@@ -52,8 +56,12 @@ export class TemplatesService {
       id: template.id,
       name: template.name,
       description: template.description,
-      html_structure: template.html_structure,
-      css_styles: template.css_styles,
+      html_template: template.html_template,
+      style_variables: template.style_variables as unknown as Record<
+        string,
+        unknown
+      >,
+      base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       required_tier: template.required_tier,
       created_at: template.created_at,

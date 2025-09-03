@@ -2,32 +2,38 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import * as puppeteer from 'puppeteer';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
+import {
+  StyleGenerationService,
+  IStyleVariables,
+} from './style-generation.service';
 
 @Injectable()
 export class PdfGenerationService {
   constructor(
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
+    private readonly styleGenerationService: StyleGenerationService,
   ) {
     this.logger.setPath('cv');
   }
 
-  async generatePdf(htmlContent: string, cssContent: string): Promise<Buffer> {
+  async generatePdf(
+    htmlContent: string,
+    styleVariables: IStyleVariables,
+    baseCss: string,
+  ): Promise<Buffer> {
     let browser: puppeteer.Browser | null = null;
     try {
       this.logger.log('Launching Puppeteer browser...');
-      // Consider launch options for different environments (e.g., CI/Docker)
-      // PUPPETEER_EXECUTABLE_PATH might be needed in some environments
       const launchOptions: puppeteer.LaunchOptions = {
         headless: true,
         args: [
           '--no-sandbox',
           '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage', // Important for Docker/CI environments
+          '--disable-dev-shm-usage',
           '--disable-accelerated-2d-canvas',
           '--no-first-run',
           '--no-zygote',
-          // '--single-process', // Not recommended for stability but can reduce memory
           '--disable-gpu',
         ],
       };
@@ -43,7 +49,23 @@ export class PdfGenerationService {
       browser = await puppeteer.launch(launchOptions);
       const page = await browser.newPage();
 
-      this.logger.log('Setting page content...');
+      this.logger.log('Generating CSS and setting page content...');
+      let finalCssString = '';
+      try {
+        const variablesCss =
+          this.styleGenerationService.generateCssFromVariables(styleVariables);
+        finalCssString = `${variablesCss}\n${baseCss}`;
+      } catch (error) {
+        const errorMessage =
+          'Failed to generate CSS string from IStyleVariables.';
+        let errorStack: string | undefined = undefined;
+        if (error instanceof Error) {
+          errorStack = error.stack;
+        }
+        this.logger.error(errorMessage, errorStack);
+        finalCssString = baseCss; // Fallback to just the base CSS
+      }
+
       // Construct the full HTML document with embedded styles
       const fullHtml = `
         <!DOCTYPE html>
@@ -52,7 +74,7 @@ export class PdfGenerationService {
           <meta charset="utf-8">
           <title>CV</title>
           <style>
-            ${cssContent}
+            ${finalCssString}
           </style>
         </head>
         <body>

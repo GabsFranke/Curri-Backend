@@ -45,6 +45,7 @@
     "joi": "18.0.0",
     "jwks-rsa": "3.2.0",
     "langchain": "0.3.30",
+    "mupdf": "^1.26.4",
     "passport-jwt": "4.0.1",
     "puppeteer": "24.16.0",
     "reflect-metadata": "0.2.2",
