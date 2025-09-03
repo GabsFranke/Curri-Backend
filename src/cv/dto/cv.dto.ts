@@ -67,6 +67,24 @@ export class CvMetadataDto {
   @IsBoolean()
   is_favorite: boolean;
 
+  @ApiProperty({
+    type: Object,
+    description: 'Style overrides as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  style_overrides?: Prisma.JsonValue | null;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section visibility settings as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_visibility?: Prisma.JsonValue | null;
+
   @ApiProperty({ example: 'Error during PDF generation.', required: false })
   @IsOptional()
   @IsString()
@@ -221,4 +239,58 @@ export class CvWithTemplateDto extends CvMetadataDto {
   @ValidateNested()
   @Type(() => DetailedTemplateDto)
   template: DetailedTemplateDto;
+}
+
+// DTO for updating CV style overrides and section visibility
+export class UpdateCvCustomizationDto {
+  @ApiProperty({
+    type: Object,
+    description: 'Style overrides as partial IStyleVariables object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  style_overrides?: Record<string, unknown>;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section visibility settings',
+    example: {
+      experience: true,
+      education: true,
+      skills: false,
+      projects: true,
+    },
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_visibility?: Record<string, boolean>;
+
+  @ApiProperty({
+    example: 'new_template_id_uuid',
+    required: false,
+    description: 'Switch to a different template',
+  })
+  @IsOptional()
+  @IsUUID()
+  template_id?: string;
+}
+
+// DTO for merging template and CV styles
+export class MergedStylesDto {
+  @ApiProperty({ type: Object, description: 'Final merged style variables' })
+  @IsObject()
+  final_styles: Record<string, unknown>;
+
+  @ApiProperty({ example: 'body { font-family: var(--font-family); }' })
+  @IsString()
+  base_css: string;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section visibility configuration',
+  })
+  @IsObject()
+  section_visibility: Record<string, boolean>;
 }

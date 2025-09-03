@@ -1,25 +1,43 @@
 import {
   Controller,
   Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
   Param,
+  Query,
   ParseUUIDPipe,
   UseGuards,
+  Req,
+  HttpCode,
+  HttpStatus,
+  DefaultValuePipe,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { TemplatesService } from './templates.service';
-import { DetailedTemplateDto } from './dto/template.dto';
+import {
+  DetailedTemplateDto,
+  CreateTemplateDto,
+  UpdateTemplateDto,
+  PaginatedTemplatesDto,
+} from './dto/template.dto';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
   ApiParam,
+  ApiBody,
+  ApiQuery,
 } from '@nestjs/swagger';
 import { LoggerService } from 'src/logger/logger.service';
+import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 
 @ApiTags('Templates')
-@ApiBearerAuth() // If authentication is required
-@UseGuards(AuthGuard('jwt')) // If authentication is required
+@ApiBearerAuth()
+@UseGuards(AuthGuard('jwt'))
 @Controller('templates')
 export class TemplatesController {
   constructor(
@@ -29,27 +47,255 @@ export class TemplatesController {
     this.logger.setPath('cv');
   }
 
+  @Post()
+  @ApiOperation({ summary: 'Create a new template' })
+  @ApiBody({ type: CreateTemplateDto })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: 'Template created successfully.',
+    type: DetailedTemplateDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid template data.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  async createTemplate(
+    @Body() createTemplateDto: CreateTemplateDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<DetailedTemplateDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(`Request to create template by user: ${auth0UserId}`);
+    return this.templatesService.createTemplate(auth0UserId, createTemplateDto);
+  }
+
+  @Get()
+  @ApiOperation({
+    summary:
+      'Get templates for authenticated user with pagination and filtering',
+  })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    type: Number,
+    description: 'Page number',
+    example: 1,
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Items per page',
+    example: 10,
+  })
+  @ApiQuery({
+    name: 'categoryId',
+    required: false,
+    type: String,
+    description: 'Filter by category ID',
+  })
+  @ApiQuery({
+    name: 'isPublic',
+    required: false,
+    type: Boolean,
+    description: 'Filter by public/private templates',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Returns paginated list of templates.',
+    type: PaginatedTemplatesDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  async getTemplates(
+    @Req() req: AuthenticatedRequest,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query('categoryId') categoryId?: string,
+    @Query('isPublic', new DefaultValuePipe(undefined)) isPublic?: boolean,
+  ): Promise<PaginatedTemplatesDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(
+      `Request to get templates for user: ${auth0UserId}, page: ${page}, limit: ${limit}`,
+    );
+    return this.templatesService.getTemplatesForUser(
+      auth0UserId,
+      page,
+      limit,
+      categoryId,
+      isPublic,
+    );
+  }
+
   @Get(':templateId')
-  @ApiOperation({ summary: 'Get a single CV template by its ID' })
+  @ApiOperation({ summary: 'Get a single template by ID' })
   @ApiParam({
     name: 'templateId',
     description: 'Unique identifier of the template (UUID)',
     type: 'string',
   })
   @ApiResponse({
-    status: 200,
+    status: HttpStatus.OK,
     description: 'Returns the template details.',
     type: DetailedTemplateDto,
   })
   @ApiResponse({
-    status: 401,
-    description: 'Unauthorized if JWT token is missing or invalid.',
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template not found.',
   })
-  @ApiResponse({ status: 404, description: 'Template not found.' })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
   async getTemplateById(
     @Param('templateId', ParseUUIDPipe) templateId: string,
   ): Promise<DetailedTemplateDto> {
     this.logger.log(`Request to get template by ID: ${templateId}`);
     return this.templatesService.getTemplateById(templateId);
+  }
+
+  @Patch(':templateId')
+  @ApiOperation({
+    summary: 'Update a template (user can only update their own templates)',
+  })
+  @ApiParam({
+    name: 'templateId',
+    description: 'Unique identifier of the template (UUID)',
+    type: 'string',
+  })
+  @ApiBody({ type: UpdateTemplateDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Template updated successfully.',
+    type: DetailedTemplateDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid template data.',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Can only update own templates.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  async updateTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() updateTemplateDto: UpdateTemplateDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<DetailedTemplateDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(
+      `Request to update template ${templateId} by user: ${auth0UserId}`,
+    );
+    return this.templatesService.updateTemplate(
+      templateId,
+      auth0UserId,
+      updateTemplateDto,
+    );
+  }
+
+  @Delete(':templateId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Delete a template (user can only delete their own templates)',
+  })
+  @ApiParam({
+    name: 'templateId',
+    description: 'Unique identifier of the template (UUID)',
+    type: 'string',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Template deleted successfully.',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Can only delete own templates.',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Cannot delete template in use.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  async deleteTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<void> {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(
+      `Request to delete template ${templateId} by user: ${auth0UserId}`,
+    );
+    await this.templatesService.deleteTemplate(templateId, auth0UserId);
+  }
+
+  @Post(':templateId/duplicate')
+  @ApiOperation({ summary: 'Duplicate a template' })
+  @ApiParam({
+    name: 'templateId',
+    description: 'Unique identifier of the template to duplicate (UUID)',
+    type: 'string',
+  })
+  @ApiBody({
+    required: false,
+    schema: {
+      type: 'object',
+      properties: {
+        name: {
+          type: 'string',
+          description: 'New name for duplicated template',
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: 'Template duplicated successfully.',
+    type: DetailedTemplateDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Cannot access template.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  async duplicateTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body: { name?: string } = {},
+    @Req() req: AuthenticatedRequest,
+  ): Promise<DetailedTemplateDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(
+      `Request to duplicate template ${templateId} by user: ${auth0UserId}`,
+    );
+    return this.templatesService.duplicateTemplate(
+      templateId,
+      auth0UserId,
+      body.name,
+    );
   }
 }

@@ -5,6 +5,7 @@ import {
   Inject,
   HttpException,
   ConflictException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
@@ -486,6 +487,98 @@ export class CvService {
     }
 
     return result;
+  }
+
+  /**
+   * Get merged styles for a CV (template base + CV overrides)
+   */
+  async getMergedStylesForCv(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<
+    Result<
+      {
+        mergedStyles: IStyleVariables;
+        baseCss: string;
+        sectionVisibility: Record<string, boolean>;
+      },
+      HttpException
+    >
+  > {
+    this.logger.log(
+      `Getting merged styles for CV ID: ${cvId} for user ${auth0_user_id}`,
+    );
+
+    try {
+      const cvWithTemplate = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+        include: {
+          template: {
+            select: {
+              style_variables: true,
+              base_css: true,
+            },
+          },
+        },
+      });
+
+      if (!cvWithTemplate) {
+        return failure(
+          new NotFoundException(
+            `CV with ID "${cvId}" not found for this user.`,
+          ),
+        );
+      }
+
+      // Get base styles from template
+      const baseStyles =
+        (cvWithTemplate.template
+          ?.style_variables as unknown as IStyleVariables) ||
+        ({} as IStyleVariables);
+
+      // Get style overrides from CV
+      const styleOverrides =
+        (cvWithTemplate.style_overrides as unknown as IStyleVariables) ||
+        ({} as IStyleVariables);
+
+      // Merge base template styles with CV-specific overrides
+      const mergedStyles = merge({}, baseStyles, styleOverrides);
+
+      // Get section visibility (default to all visible if not set)
+      const defaultSectionVisibility = {
+        experience: true,
+        education: true,
+        skills: true,
+        projects: true,
+        certifications: true,
+        awards: true,
+        publications: true,
+        volunteer_experience: true,
+        languages: true,
+      };
+
+      const sectionVisibility = merge(
+        {},
+        defaultSectionVisibility,
+        (cvWithTemplate.section_visibility as Record<string, boolean>) || {},
+      ) as Record<string, boolean>;
+
+      return success({
+        mergedStyles,
+        baseCss: cvWithTemplate.template?.base_css || '',
+        sectionVisibility,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Error getting merged styles for CV ID ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `An unexpected error occurred while getting merged styles for CV ID ${cvId}.`,
+        ),
+      );
+    }
   }
 
   async listCvsForUser(
@@ -977,6 +1070,107 @@ export class CvService {
       );
       return failure(
         new InternalServerErrorException(`Could not delete CV ID ${cvId}.`),
+      );
+    }
+  }
+
+  // New: Update CV customization (style_overrides and section_visibility) and optional template switch
+  async updateCvCustomization(
+    auth0_user_id: string,
+    cvId: string,
+    customization: {
+      style_overrides?: Record<string, unknown>;
+      section_visibility?: Record<string, boolean>;
+      template_id?: string;
+    },
+  ): Promise<Result<CvMetadata, HttpException>> {
+    this.logger.log(
+      `Updating CV customization for ID: ${cvId} for user ${auth0_user_id}`,
+    );
+    try {
+      const existingCv = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+        include: {
+          template: {
+            select: { style_variables: true, base_css: true },
+          },
+        },
+      });
+
+      if (!existingCv) {
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
+        );
+      }
+
+      // Validate style_overrides if provided
+      if (
+        customization.style_overrides &&
+        !this.styleGenerationService.isValidStyleVariables(
+          customization.style_overrides as unknown as IStyleVariables,
+        )
+      ) {
+        return failure(
+          new BadRequestException('Invalid style_overrides structure'),
+        );
+      }
+
+      // Validate template switch if provided
+      if (customization.template_id) {
+        const newTemplate = await this.prisma.template.findUnique({
+          where: { id: customization.template_id },
+        });
+        if (!newTemplate) {
+          return failure(
+            new NotFoundException(
+              `Template with ID ${customization.template_id} not found.`,
+            ),
+          );
+        }
+      }
+
+      // Merge styles: template base style_variables + cv style_overrides
+      const baseStyles =
+        (existingCv.template?.style_variables as unknown as IStyleVariables) ||
+        ({} as IStyleVariables);
+      const overrides =
+        (customization.style_overrides as unknown as IStyleVariables) ||
+        (existingCv.style_overrides as unknown as IStyleVariables) ||
+        ({} as IStyleVariables);
+      // Merge styles for potential validation (currently unused)
+      merge({}, baseStyles, overrides);
+
+      const updatedCv = await this.prisma.cvMetadata.update({
+        where: { id: cvId, auth0_user_id },
+        data: {
+          ...(customization.template_id && {
+            template_id: customization.template_id,
+          }),
+          ...(customization.style_overrides && {
+            style_overrides:
+              customization.style_overrides as unknown as Prisma.JsonObject,
+          }),
+          ...(customization.section_visibility && {
+            section_visibility:
+              customization.section_visibility as unknown as Prisma.JsonObject,
+          }),
+          updated_at: new Date(),
+        },
+      });
+
+      return success(updatedCv);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        return failure(error);
+      }
+      this.logger.error(
+        `Error updating CV customization for ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `Could not update CV customization for CV ID ${cvId}.`,
+        ),
       );
     }
   }

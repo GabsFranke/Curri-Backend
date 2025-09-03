@@ -332,4 +332,71 @@ export class CvController {
       id,
     ) as unknown as Promise<CvMetadataDto>;
   }
+
+  @Put(':id/customization')
+  @ApiOperation({
+    summary:
+      'Update CV customization (style overrides, section visibility, template switch)',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the CV to customize',
+    type: String,
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        style_overrides: {
+          type: 'object',
+          description: 'Style overrides as partial IStyleVariables object',
+        },
+        section_visibility: {
+          type: 'object',
+          description: 'Section visibility settings',
+          example: {
+            experience: true,
+            education: true,
+            skills: false,
+            projects: true,
+          },
+        },
+        template_id: {
+          type: 'string',
+          format: 'uuid',
+          description: 'Switch to a different template',
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'CV customization updated successfully.',
+    type: CvMetadataDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid customization data.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'CV not found.',
+  })
+  async updateCvCustomization(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    customization: {
+      style_overrides?: Record<string, unknown>;
+      section_visibility?: Record<string, boolean>;
+      template_id?: string;
+    },
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    return this.cvService.updateCvCustomization(
+      auth0UserId,
+      id,
+      customization,
+    ) as unknown as Promise<CvMetadataDto>;
+  }
 }
