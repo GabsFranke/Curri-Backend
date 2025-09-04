@@ -1,24 +1,24 @@
 <div class="cv-container">
   <div class="cv-header">
     {{#with about_me}}
-    <div class="cv-name">{{full_name}}</div>
+    <div class="cv-name" data-editable data-field="full_name" data-section="about_me">{{full_name}}</div>
     {{#if target_job_title}}
-    <div class="cv-title">{{target_job_title}}</div>
+    <div class="cv-title" data-editable data-field="target_job_title" data-section="about_me">{{target_job_title}}</div>
     {{/if}}
     <div class="cv-contact">
       {{#if email}}
-      <div class="cv-contact-item">{{email}}</div>
+      <div class="cv-contact-item" data-editable data-field="email" data-section="about_me">{{email}}</div>
       {{/if}} 
       {{#if phone}}
-      <div class="cv-contact-item">{{phone}}</div>
+      <div class="cv-contact-item" data-editable data-field="phone" data-section="about_me">{{phone}}</div>
       {{/if}} 
       {{#if address}}
-      <div class="cv-contact-item">{{address}}</div>
+      <div class="cv-contact-item" data-editable data-field="address" data-section="about_me">{{address}}</div>
       {{/if}}
       {{#if links}}
       {{#each links}}
       <div class="cv-contact-item">
-        <a href="{{value}}" target="_blank" rel="noopener noreferrer">{{value}}</a>
+        <a href="{{value}}" target="_blank" rel="noopener noreferrer" data-editable data-field="value" data-section="about_me.links" data-index="{{@index}}">{{value}}</a>
       </div>
       {{/each}}
       {{/if}}
@@ -28,29 +28,29 @@
 
   {{#if summary}}
   <div class="section">
-    <div class="section-title">Professional Summary</div>
-    {{{summary}}}
+    <div class="section-title" data-editable data-field="section_title" data-section="summary_section">Professional Summary</div>
+    <div data-editable data-field="summary" data-section="root">{{{summary}}}</div>
   </div>
   {{/if}} {{#if experience.length}}
   <div class="section">
-    <div class="section-title">Work Experience</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="experience_section">Work Experience</div>
     {{#each experience}}
     <div class="section-item experience-item">
       <div class="item-header">
-        <div class="item-title">{{job_title}}</div>
+        <div class="item-title" data-editable data-field="job_title" data-section="experience" data-index="{{@index}}">{{job_title}}</div>
         <div class="item-details">
-          <div class="item-subtitle">
+          <div class="item-subtitle" data-editable data-field="company_location" data-section="experience" data-index="{{@index}}">
             {{company_name}}{{#if location}} | {{location}}{{/if}}
           </div>
-          <div class="item-date">{{formatDate start_date end_date}}</div>
+          <div class="item-date" data-editable data-field="date_range" data-section="experience" data-index="{{@index}}">{{formatDate start_date end_date}}</div>
         </div>
       </div>
       {{#if description}}
-      <div class="item-description">
+      <div class="item-description" data-editable data-field="description" data-section="experience" data-index="{{@index}}">
         {{{description}}} {{#if highlights.length}}
         <ul class="highlight-list">
           {{#each highlights}}
-          <li class="highlight-item">{{{this}}}</li>
+          <li class="highlight-item" data-editable data-field="highlights" data-section="experience" data-index="{{@../index}}" data-highlight-index="{{@index}}">{{{this}}}</li>
           {{/each}}
         </ul>
         {{/if}}
@@ -61,13 +61,13 @@
   </div>
   {{/if}} {{#if projects.length}}
   <div class="section">
-    <div class="section-title">Project Experience</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="projects_section">Project Experience</div>
     {{#each projects}}
     <div class="section-item project-item">
       <div class="item-header">
-        <div class="item-title">{{project_name}}</div>
+        <div class="item-title" data-editable data-field="project_name" data-section="projects" data-index="{{@index}}">{{project_name}}</div>
         <div class="item-details">
-          <div class="item-subtitle">
+          <div class="item-subtitle" data-editable data-field="role_and_links" data-section="projects" data-index="{{@index}}">
             {{#if role}}{{role}}{{else}}Personal Project{{/if}} {{#if
             project_url}} |
             <a href="{{project_url}}" target="_blank" rel="noopener noreferrer"
@@ -81,20 +81,23 @@
             >{{/if}}
           </div>
           {{#if start_date}}
-          <div class="item-date">{{formatDate start_date end_date}}</div>
+          <div class="item-date" data-editable data-field="date_range" data-section="projects" data-index="{{@index}}">{{formatDate start_date end_date}}</div>
           {{/if}}
         </div>
       </div>
       {{#if description}}
-      <div class="item-description">
+      <div class="item-description" data-editable data-field="description" data-section="projects" data-index="{{@index}}">
         {{{description}}} {{#if technologies_used.length}}
         <p>
-          <strong>Technologies:</strong> {{joinArray technologies_used ", "}}
+          <strong data-editable data-field="technologies_label" data-section="projects" data-index="{{@index}}">Technologies:</strong> 
+          {{#each technologies_used}}
+          <span data-editable data-field="technologies_used" data-section="projects" data-index="{{@../index}}" data-tech-index="{{@index}}">{{this}}</span>{{#unless @last}}, {{/unless}}
+          {{/each}}
         </p>
         {{/if}} {{#if highlights.length}}
         <ul class="highlight-list">
           {{#each highlights}}
-          <li class="highlight-item">{{{this}}}</li>
+          <li class="highlight-item" data-editable data-field="highlights" data-section="projects" data-index="{{@../index}}" data-highlight-index="{{@index}}">{{{this}}}</li>
           {{/each}}
         </ul>
         {{/if}}
@@ -105,23 +108,23 @@
   </div>
   {{/if}} {{#if education.length}}
   <div class="section">
-    <div class="section-title">Education</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="education_section">Education</div>
     {{#each education}}
     <div class="section-item education-item">
       <div class="item-header">
-        <div class="item-title">{{degree_name}}</div>
+        <div class="item-title" data-editable data-field="degree_name" data-section="education" data-index="{{@index}}">{{degree_name}}</div>
         <div class="item-details">
-          <div class="item-subtitle">
+          <div class="item-subtitle" data-editable data-field="institution_and_field" data-section="education" data-index="{{@index}}">
             {{institution_name}}{{#if field_of_study}} -
             {{field_of_study}}{{/if}}
           </div>
           {{#if start_date}}
-          <div class="item-date">{{formatDate start_date end_date}}</div>
+          <div class="item-date" data-editable data-field="date_range" data-section="education" data-index="{{@index}}">{{formatDate start_date end_date}}</div>
           {{/if}}
         </div>
       </div>
       {{#if description}}
-      <div class="item-description">
+      <div class="item-description" data-editable data-field="description_and_gpa" data-section="education" data-index="{{@index}}">
         {{{description}}} {{#if gpa}} (GPA: {{gpa}}){{/if}}
       </div>
       {{/if}}
@@ -131,22 +134,22 @@
   {{/if}} {{#if certifications.length}} {{!-- Mapping "Courses" from HTML to
   "certifications" in JSON --}}
   <div class="section">
-    <div class="section-title">Courses & Certifications</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="certifications_section">Courses & Certifications</div>
     {{#each certifications}}
     <div class="section-item course-item">
       {{!-- Keeping original class for CSS compatibility --}}
       <div class="item-header">
-        <div class="item-title">{{name}}</div>
+        <div class="item-title" data-editable data-field="name" data-section="certifications" data-index="{{@index}}">{{name}}</div>
         <div class="item-details">
-          <div class="item-subtitle">{{issuing_organization}}</div>
+          <div class="item-subtitle" data-editable data-field="issuing_organization" data-section="certifications" data-index="{{@index}}">{{issuing_organization}}</div>
           {{#if date_obtained}}
-          <div class="item-date">{{formatDate date_obtained}}</div>
+          <div class="item-date" data-editable data-field="date_obtained" data-section="certifications" data-index="{{@index}}">{{formatDate date_obtained}}</div>
           {{/if}}
         </div>
       </div>
       {{#if credential_url}}
       <div class="item-description">
-        <a href="{{credential_url}}" target="_blank" rel="noopener noreferrer"
+        <a href="{{credential_url}}" target="_blank" rel="noopener noreferrer" data-editable data-field="credential_url" data-section="certifications" data-index="{{@index}}"
           >View Credential</a
         >
       </div>
@@ -156,14 +159,14 @@
   </div>
   {{/if}} {{#if languages.length}}
   <div class="section">
-    <div class="section-title">Languages</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="languages_section">Languages</div>
     <div class="language-section">
       {{#each languages}}
       <div class="section-item language-item">
         <div class="item-header">
-          <div class="item-title">{{language_name}}</div>
+          <div class="item-title" data-editable data-field="language_name" data-section="languages" data-index="{{@index}}">{{language_name}}</div>
           <div class="item-details">
-            <div class="item-subtitle">{{proficiency}}</div>
+            <div class="item-subtitle" data-editable data-field="proficiency" data-section="languages" data-index="{{@index}}">{{proficiency}}</div>
             <div class="item-date"></div>
             {{!-- Empty date in original HTML, kept for structure --}}
           </div>
@@ -175,23 +178,23 @@
   {{/if}} {{#each skills.categorized}} {{#if (eq (toLowerCase
   this.category_name) "soft skills")}}
   <div class="section">
-    <div class="section-title">{{this.category_name}}</div>
+    <div class="section-title" data-editable data-field="category_name" data-section="skills.categorized" data-category="{{this.category_name}}">{{this.category_name}}</div>
     <div class="skills-container">
       {{#each this.skill_list}}
-      <div class="skill-item">{{{this}}}</div>
+      <div class="skill-item" data-editable data-field="skill_list" data-section="skills.categorized" data-category="{{../category_name}}" data-index="{{@index}}">{{{this}}}</div>
       {{/each}}
     </div>
   </div>
   {{/if}} {{/each}} {{#ifHasTechnicalSkills skills.categorized}}
   <div class="section">
-    <div class="section-title">Technical Skills</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="technical_skills_section">Technical Skills</div>
     {{#each skills.categorized}} {{#unless (eq (toLowerCase this.category_name)
     "soft skills")}}
     <div class="skill-category">
-      <div class="skill-category-title">{{this.category_name}}</div>
+      <div class="skill-category-title" data-editable data-field="category_name" data-section="skills.categorized" data-category="{{this.category_name}}">{{this.category_name}}</div>
       <div class="skill-list">
         {{#each this.skill_list}}
-        <div class="skill-item">{{{this}}}</div>
+        <div class="skill-item" data-editable data-field="skill_list" data-section="skills.categorized" data-category="{{../category_name}}" data-index="{{@index}}">{{{this}}}</div>
         {{/each}}
       </div>
     </div>
@@ -199,28 +202,28 @@
   </div>
   {{/ifHasTechnicalSkills}} {{#if publications.length}}
   <div class="section">
-    <div class="section-title">Publications</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="publications_section">Publications</div>
     {{#each publications}}
     <div class="section-item publication-item">
       <div class="item-header">
-        <div class="item-title">{{title}}</div>
+        <div class="item-title" data-editable data-field="title" data-section="publications" data-index="{{@index}}">{{title}}</div>
         <div class="item-details">
-          <div class="item-subtitle">{{publisher_or_conference}}</div>
-          <div class="item-date">{{formatDate publication_date}}</div>
+          <div class="item-subtitle" data-editable data-field="publisher_or_conference" data-section="publications" data-index="{{@index}}">{{publisher_or_conference}}</div>
+          <div class="item-date" data-editable data-field="publication_date" data-section="publications" data-index="{{@index}}">{{formatDate publication_date}}</div>
         </div>
       </div>
       {{#if description}}
-      <div class="item-description">
+      <div class="item-description" data-editable data-field="description" data-section="publications" data-index="{{@index}}">
         {{{description}}}{{#if url}} (<a
           href="{{url}}"
           target="_blank"
           rel="noopener noreferrer"
-          >Link</a
+          ><span data-editable data-field="publication_link_text" data-section="publications" data-index="{{@index}}">Link</span></a
         >){{/if}}
       </div>
       {{else}}{{#if url}}
       <div class="item-description">
-        <a href="{{url}}" target="_blank" rel="noopener noreferrer">Link</a>
+        <a href="{{url}}" target="_blank" rel="noopener noreferrer" data-editable data-field="url" data-section="publications" data-index="{{@index}}"><span data-editable data-field="publication_link_text_alt" data-section="publications" data-index="{{@index}}">Link</span></a>
       </div>
       {{/if}}{{/if}}
     </div>
@@ -228,42 +231,42 @@
   </div>
   {{/if}} {{#if awards.length}}
   <div class="section">
-    <div class="section-title">Awards</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="awards_section">Awards</div>
     {{#each awards}}
     <div class="section-item award-item">
       <div class="item-header">
-        <div class="item-title">{{name}}</div>
+        <div class="item-title" data-editable data-field="name" data-section="awards" data-index="{{@index}}">{{name}}</div>
         <div class="item-details">
-          <div class="item-subtitle">{{awarding_body}}</div>
-          <div class="item-date">{{formatDate date_awarded}}</div>
+          <div class="item-subtitle" data-editable data-field="awarding_body" data-section="awards" data-index="{{@index}}">{{awarding_body}}</div>
+          <div class="item-date" data-editable data-field="date_awarded" data-section="awards" data-index="{{@index}}">{{formatDate date_awarded}}</div>
         </div>
       </div>
       {{#if description}}
-      <div class="item-description">{{{description}}}</div>
+      <div class="item-description" data-editable data-field="description" data-section="awards" data-index="{{@index}}">{{{description}}}</div>
       {{/if}}
     </div>
     {{/each}}
   </div>
   {{/if}} {{#if volunteer_experience.length}}
   <div class="section">
-    <div class="section-title">Volunteer Experience</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="volunteer_section">Volunteer Experience</div>
     {{#each volunteer_experience}}
     <div class="section-item volunteer-item">
       <div class="item-header">
-        <div class="item-title">{{role}}</div>
+        <div class="item-title" data-editable data-field="role" data-section="volunteer_experience" data-index="{{@index}}">{{role}}</div>
         <div class="item-details">
-          <div class="item-subtitle">
+          <div class="item-subtitle" data-editable data-field="organization_and_cause" data-section="volunteer_experience" data-index="{{@index}}">
             {{organization_name}}{{#if cause}} - {{cause}}{{/if}}
           </div>
-          <div class="item-date">{{formatDate start_date end_date}}</div>
+          <div class="item-date" data-editable data-field="date_range" data-section="volunteer_experience" data-index="{{@index}}">{{formatDate start_date end_date}}</div>
         </div>
       </div>
       {{#if description}}
-      <div class="item-description">
+      <div class="item-description" data-editable data-field="description" data-section="volunteer_experience" data-index="{{@index}}">
         {{{description}}} {{#if highlights.length}}
         <ul class="highlight-list">
           {{#each highlights}}
-          <li class="highlight-item">{{{this}}}</li>
+          <li class="highlight-item" data-editable data-field="highlights" data-section="volunteer_experience" data-index="{{@../index}}" data-highlight-index="{{@index}}">{{{this}}}</li>
           {{/each}}
         </ul>
         {{/if}}
@@ -274,29 +277,29 @@
   </div>
   {{/if}} {{#if references.text}}
   <div class="section">
-    <div class="section-title">References</div>
-    <p>{{{references.text}}}</p>
+    <div class="section-title" data-editable data-field="section_title" data-section="references_section">References</div>
+    <p data-editable data-field="text" data-section="references">{{{references.text}}}</p>
   </div>
   {{/if}} {{#if custom_sections.length}} {{#each custom_sections}}
   <div class="section">
-    <div class="section-title">{{section_title}}</div>
+    <div class="section-title" data-editable data-field="section_title" data-section="custom_sections" data-index="{{@index}}">{{section_title}}</div>
     {{#if (eq section_content_type "text")}}
-    <p>{{{content_text}}}</p>
+    <p data-editable data-field="content_text" data-section="custom_sections" data-index="{{@index}}">{{{content_text}}}</p>
     {{else if (eq section_content_type "list_of_strings")}}
     <ul>
       {{#each content_list}}
-      <li>{{{this}}}</li>
+      <li data-editable data-field="content_list" data-section="custom_sections" data-parent-index="{{@../index}}" data-index="{{@index}}">{{{this}}}</li>
       {{/each}}
     </ul>
     {{else if (eq section_content_type "list_of_objects")}} {{#each
     content_objects}}
     <div class="section-item custom-object-item">
       {{!-- Generic class --}} {{#if this.title}}
-      <h4>{{this.title}}</h4>
+      <h4 data-editable data-field="title" data-section="custom_sections.content_objects" data-parent-index="{{@../index}}" data-index="{{@index}}">{{this.title}}</h4>
       {{/if}} {{#if this.date}}
-      <p class="item-date">{{formatDate this.date}}</p>
+      <p class="item-date" data-editable data-field="date" data-section="custom_sections.content_objects" data-parent-index="{{@../index}}" data-index="{{@index}}">{{formatDate this.date}}</p>
       {{/if}} {{#if this.description}}
-      <p>{{{this.description}}}</p>
+      <p data-editable data-field="description" data-section="custom_sections.content_objects" data-parent-index="{{@../index}}" data-index="{{@index}}">{{{this.description}}}</p>
       {{/if}}
     </div>
     {{/each}} {{/if}}

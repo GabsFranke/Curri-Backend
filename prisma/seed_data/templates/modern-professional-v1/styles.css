@@ -3,7 +3,7 @@ body {
   font-size: var(--font-size-base);
   line-height: var(--line-height);
   color: var(--color-text-primary);
-  background-color: var(--color-bg-paper);
+  background-color: var(--color-background-paper);
   margin: var(--margin-page);
   padding: var(--padding-page);
 }
@@ -27,14 +27,14 @@ a:hover {
 }
 
 .cv-name {
-  font-size: var(--font-size-h1);
+  font-size: var(--font-size-heading1);
   font-weight: var(--font-weight-bold);
   color: var(--color-primary);
   margin-bottom: var(--spacing-sm);
 }
 
 .cv-title {
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-heading2);
   font-weight: var(--font-weight-normal);
   color: var(--color-secondary);
   margin-bottom: var(--spacing-md);
@@ -60,8 +60,8 @@ a:hover {
 }
 
 .section-title {
-  font-size: var(--font-size-h3);
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-heading3);
+  font-weight: var(--font-weight-bold);
   color: var(--color-primary);
   border-bottom: 2px solid var(--color-accent);
   padding-bottom: var(--spacing-sm);
@@ -90,8 +90,8 @@ a:hover {
 }
 
 .item-title {
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-h3);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-heading3);
   color: var(--color-primary);
   margin: 0;
 }
@@ -133,7 +133,7 @@ a:hover {
 }
 
 .skill-category-title {
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-bold);
   font-size: var(--font-size-base);
   margin-bottom: var(--spacing-sm);
 }
@@ -145,7 +145,7 @@ a:hover {
 }
 
 .skill-item {
-  background-color: var(--color-bg-secondary);
+  background-color: var(--color-background-secondary);
   border-radius: var(--border-radius);
   padding: var(--spacing-xs) var(--spacing-sm);
   font-size: var(--font-size-small);
