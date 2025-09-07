@@ -15,6 +15,7 @@ export interface IStyleVariables {
     fontWeight: {
       normal: string;
       bold: string;
+      semibold: string;
       light: string;
     };
     lineHeight: string;
@@ -90,12 +91,13 @@ export class StyleGenerationService {
     // Typography
     css += `  --font-family: ${toCssValue(styleVariables.typography.fontFamily)};\n`;
     css += `  --font-size-base: ${toCssValue(styleVariables.typography.fontSize.base)};\n`;
-    css += `  --font-size-h1: ${toCssValue(styleVariables.typography.fontSize.heading1)};\n`;
-    css += `  --font-size-h2: ${toCssValue(styleVariables.typography.fontSize.heading2)};\n`;
-    css += `  --font-size-h3: ${toCssValue(styleVariables.typography.fontSize.heading3)};\n`;
+    css += `  --font-size-heading1: ${toCssValue(styleVariables.typography.fontSize.heading1)};\n`;
+    css += `  --font-size-heading2: ${toCssValue(styleVariables.typography.fontSize.heading2)};\n`;
+    css += `  --font-size-heading3: ${toCssValue(styleVariables.typography.fontSize.heading3)};\n`;
     css += `  --font-size-small: ${toCssValue(styleVariables.typography.fontSize.small)};\n`;
     css += `  --font-weight-normal: ${toCssValue(styleVariables.typography.fontWeight.normal)};\n`;
     css += `  --font-weight-bold: ${toCssValue(styleVariables.typography.fontWeight.bold)};\n`;
+    css += `  --font-weight-semibold: ${toCssValue(styleVariables.typography.fontWeight.semibold)};\n`;
     css += `  --font-weight-light: ${toCssValue(styleVariables.typography.fontWeight.light)};\n`;
     css += `  --line-height: ${toCssValue(styleVariables.typography.lineHeight)};\n`;
     css += `  --letter-spacing: ${toCssValue(styleVariables.typography.letterSpacing)};\n`;
@@ -107,9 +109,9 @@ export class StyleGenerationService {
     css += `  --color-text-primary: ${toCssValue(styleVariables.colors.text.primary)};\n`;
     css += `  --color-text-secondary: ${toCssValue(styleVariables.colors.text.secondary)};\n`;
     css += `  --color-text-disabled: ${toCssValue(styleVariables.colors.text.disabled)};\n`;
-    css += `  --color-bg-primary: ${toCssValue(styleVariables.colors.background.primary)};\n`;
-    css += `  --color-bg-secondary: ${toCssValue(styleVariables.colors.background.secondary)};\n`;
-    css += `  --color-bg-paper: ${toCssValue(styleVariables.colors.background.paper)};\n`;
+    css += `  --color-background-primary: ${toCssValue(styleVariables.colors.background.primary)};\n`;
+    css += `  --color-background-secondary: ${toCssValue(styleVariables.colors.background.secondary)};\n`;
+    css += `  --color-background-paper: ${toCssValue(styleVariables.colors.background.paper)};\n`;
     css += `  --color-border: ${toCssValue(styleVariables.colors.border)};\n`;
 
     // Layout

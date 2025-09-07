@@ -333,6 +333,50 @@ export class CvController {
     ) as unknown as Promise<CvMetadataDto>;
   }
 
+  @Put(':id/content')
+  @ApiOperation({
+    summary: 'Update CV preview content (for inline editing)',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the CV to update content for',
+    type: String,
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      description: 'Partial preview content updates',
+      additionalProperties: true,
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'CV content updated successfully.',
+    type: CvMetadataDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid content data.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'CV not found.',
+  })
+  async updateCvContent(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() content: Record<string, unknown>,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    const result = await this.cvService.updateCvDraft(auth0UserId, id, content);
+
+    if (!result.success) {
+      throw result.error;
+    }
+
+    return result.data as unknown as CvMetadataDto;
+  }
+
   @Put(':id/customization')
   @ApiOperation({
     summary:

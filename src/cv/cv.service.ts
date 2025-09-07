@@ -138,6 +138,25 @@ export class CvService {
         }
       },
     );
+    Handlebars.registerHelper(
+      'render_section',
+      function (
+        this: { section_visibility?: Record<string, boolean> },
+        sectionKey: string,
+        options: Handlebars.HelperOptions,
+      ) {
+        const sectionVisibility = this.section_visibility;
+        const isVisible = sectionVisibility
+          ? sectionVisibility[sectionKey] === true
+          : false;
+
+        if (isVisible) {
+          return options.fn(this);
+        } else {
+          return options.inverse(this);
+        }
+      },
+    );
     this.logger.log('Handlebars helpers registered.');
   }
 
@@ -218,6 +237,7 @@ export class CvService {
     job_description_context?: string,
     initial_content?: Partial<CvPreviewContentType>,
     chat_session_id?: string,
+    sections_to_include?: string[],
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Creating new CV draft for user ${auth0_user_id} with template ${template_id}`,
@@ -251,6 +271,32 @@ export class CvService {
 
       const finalContent = merge(defaultContent, initial_content);
 
+      // Get section visibility (default to all visible if not set)
+      const defaultSectionVisibility = {
+        about_me: true,
+        summary: true,
+        experience: true,
+        education: true,
+        projects: true,
+        skills: true,
+        certifications: true,
+        awards: true,
+        publications: true,
+        volunteer_experience: true,
+        languages: true,
+      };
+
+      const sectionVisibility = { ...defaultSectionVisibility };
+      if (sections_to_include) {
+        // Explicitly set visibility for each section based on the input
+        Object.keys(defaultSectionVisibility).forEach((key) => {
+          sectionVisibility[key as keyof typeof defaultSectionVisibility] =
+            sections_to_include.includes(
+              key as keyof typeof defaultSectionVisibility,
+            );
+        });
+      }
+
       const newCv = await this.prisma.cvMetadata.create({
         data: {
           auth0_user_id,
@@ -261,6 +307,7 @@ export class CvService {
           job_description_context: job_description_context,
           is_favorite: false,
           chat_session_id: chat_session_id,
+          section_visibility: sectionVisibility as Prisma.JsonObject,
         },
       });
       this.logger.log(
@@ -774,19 +821,10 @@ export class CvService {
         );
       }
 
-      let cvDataForTemplate: object;
-      if (
-        cvMetadata.preview_content &&
-        typeof cvMetadata.preview_content === 'object' &&
-        !Array.isArray(cvMetadata.preview_content)
-      ) {
-        cvDataForTemplate = cvMetadata.preview_content as object;
-      } else {
-        this.logger.warn(
-          `CV preview_content for CV ${cvId} is not a suitable object. Using empty object for template. Content: ${JSON.stringify(cvMetadata.preview_content)}`,
-        );
-        cvDataForTemplate = {};
-      }
+      const cvDataForTemplate = {
+        ...(cvMetadata.preview_content as object),
+        section_visibility: cvMetadata.section_visibility,
+      };
 
       const compileResult = this.compileHtmlWithData(
         templateDetails.html_template,
@@ -797,14 +835,18 @@ export class CvService {
       }
       const finalHtml = compileResult.data;
 
+      // Merge base template styles with CV-specific overrides
+      const baseStyles =
+        (templateDetails.style_variables as unknown as IStyleVariables) ||
+        ({} as IStyleVariables);
+      const styleOverrides =
+        (cvMetadata.style_overrides as unknown as IStyleVariables) ||
+        ({} as IStyleVariables);
+      const mergedStyles = merge({}, baseStyles, styleOverrides);
+
       let styleVariables: IStyleVariables | undefined = undefined;
-      if (
-        this.styleGenerationService.isValidStyleVariables(
-          templateDetails.style_variables,
-        )
-      ) {
-        styleVariables =
-          templateDetails.style_variables as unknown as IStyleVariables;
+      if (this.styleGenerationService.isValidStyleVariables(mergedStyles)) {
+        styleVariables = mergedStyles;
       } else {
         this.logger.warn(
           `Template CSS styles for template ID ${templateDetails.id} do not conform to IStyleVariables interface. Using minimal default styles.`,
@@ -820,7 +862,12 @@ export class CvService {
               heading3: '12pt',
               small: '9pt',
             },
-            fontWeight: { normal: '400', bold: '700', light: '300' },
+            fontWeight: {
+              normal: '400',
+              bold: '700',
+              semibold: '600',
+              light: '300',
+            },
             lineHeight: '1.5',
             letterSpacing: 'normal',
           },
@@ -1241,6 +1288,14 @@ export class CvService {
               : originalCv.preview_content,
           job_description_context: originalCv.job_description_context,
           is_favorite: false, // Duplicates are not favorited by default
+          style_overrides:
+            originalCv.style_overrides === null
+              ? Prisma.JsonNull
+              : originalCv.style_overrides,
+          section_visibility:
+            originalCv.section_visibility === null
+              ? Prisma.JsonNull
+              : originalCv.section_visibility,
         },
       });
 
