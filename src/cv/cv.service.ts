@@ -1153,6 +1153,7 @@ export class CvService {
       // Validate style_overrides if provided
       if (
         customization.style_overrides &&
+        Object.keys(customization.style_overrides).length > 0 && // Allow empty object
         !this.styleGenerationService.isValidStyleVariables(
           customization.style_overrides as unknown as IStyleVariables,
         )

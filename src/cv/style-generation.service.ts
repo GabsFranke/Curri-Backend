@@ -143,18 +143,29 @@ export class StyleGenerationService {
   ): variables is IStyleVariables {
     if (!variables || typeof variables !== 'object') return false;
 
-    const requiredSections = ['colors', 'typography', 'layout', 'breakpoints'];
     const variablesObj = variables as Record<string, unknown>;
 
-    if (!requiredSections.every((section) => section in variablesObj))
+    // Validate each section only if it exists. This allows for partial updates.
+    if (variablesObj.colors && !this.validateColors(variablesObj.colors)) {
       return false;
+    }
+    if (
+      variablesObj.typography &&
+      !this.validateTypography(variablesObj.typography)
+    ) {
+      return false;
+    }
+    if (variablesObj.layout && !this.validateLayout(variablesObj.layout)) {
+      return false;
+    }
+    if (
+      variablesObj.breakpoints &&
+      !this.validateBreakpoints(variablesObj.breakpoints)
+    ) {
+      return false;
+    }
 
-    return (
-      this.validateColors(variablesObj.colors) &&
-      this.validateTypography(variablesObj.typography) &&
-      this.validateLayout(variablesObj.layout) &&
-      this.validateBreakpoints(variablesObj.breakpoints)
-    );
+    return true;
   }
 
   private validateColors(colors: unknown): colors is IStyleVariables['colors'] {
