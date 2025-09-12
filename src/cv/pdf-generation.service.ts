@@ -74,6 +74,20 @@ export class PdfGenerationService {
           <meta charset="utf-8">
           <title>CV</title>
           <style>
+            /* PDF rendering optimizations - preserve exact colors and backgrounds */
+            * {
+              -webkit-print-color-adjust: exact !important;
+              color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            
+            /* Improve font rendering consistency */
+            body {
+              -webkit-font-smoothing: antialiased;
+              -moz-osx-font-smoothing: grayscale;
+              text-rendering: optimizeLegibility;
+            }
+            
             ${finalCssString}
           </style>
         </head>
@@ -88,26 +102,30 @@ export class PdfGenerationService {
       const puppeteerPdfBuffer = await page.pdf({
         format: 'A4',
         printBackground: true,
+        displayHeaderFooter: false,
         margin: {
           top: '10mm',
           right: '15mm',
           bottom: '10mm',
           left: '15mm',
         },
+        scale: 1,
       });
 
       this.logger.log('PDF generated successfully.');
       // Ensure it's a Node.js Buffer
       return Buffer.from(puppeteerPdfBuffer);
     } catch (error) {
-      const errorMessage = 'Failed to generate PDF with Puppeteer';
+      let errorMessage = 'Failed to generate PDF with Puppeteer';
       let errorStack: string | undefined = undefined;
       if (error instanceof Error) {
-        // errorMessage could be error.message if more specific details are needed
+        errorMessage = `Failed to generate PDF: ${error.message}`;
         errorStack = error.stack;
       }
       this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException('Could not generate PDF.');
+      throw new InternalServerErrorException(
+        `Could not generate PDF: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     } finally {
       if (browser) {
         this.logger.log('Closing Puppeteer browser...');

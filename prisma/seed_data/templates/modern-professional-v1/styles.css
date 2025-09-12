@@ -18,8 +18,8 @@ a:hover {
 }
 
 .cv-container {
-  max-width: 210mm; /* A4 width */
-  margin: 0 auto;
+  width: 100%;
+  margin: 0;
 }
 
 .cv-header {
@@ -176,12 +176,13 @@ a:hover {
   }
   
   .cv-container {
-    max-width: 100%;
+    width: 100%;
     padding: 0;
   }
   
-  @page {
-    size: A4;
-    margin: 1.5cm;
+  /* A4 wrapper handles page sizing and margins */
+  .a4-page {
+    box-shadow: none;
+    margin: 0;
   }
 }
