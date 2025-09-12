@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
 import {
   StyleGenerationService,
-  IStyleVariables,
+  StyleVariables,
 } from './style-generation.service';
 
 @Injectable()
@@ -19,7 +19,7 @@ export class PdfGenerationService {
 
   async generatePdf(
     htmlContent: string,
-    styleVariables: IStyleVariables,
+    styleVariables: StyleVariables,
     baseCss: string,
   ): Promise<Buffer> {
     let browser: puppeteer.Browser | null = null;
@@ -57,7 +57,7 @@ export class PdfGenerationService {
         finalCssString = `${variablesCss}\n${baseCss}`;
       } catch (error) {
         const errorMessage =
-          'Failed to generate CSS string from IStyleVariables.';
+          'Failed to generate CSS string from StyleVariables.';
         let errorStack: string | undefined = undefined;
         if (error instanceof Error) {
           errorStack = error.stack;

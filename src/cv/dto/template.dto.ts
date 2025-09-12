@@ -11,7 +11,7 @@ import {
   IsNumber,
   Min,
 } from 'class-validator';
-import { IStyleVariables } from '../style-generation.service';
+import { StyleVariables } from '../style-generation.service';
 
 export class DetailedTemplateDto {
   @ApiProperty({ example: 'template-uuid' })
@@ -87,10 +87,10 @@ export class CreateTemplateDto {
 
   @ApiProperty({
     type: Object,
-    description: 'Style variables as IStyleVariables object',
+    description: 'Style variables as dynamic JSON object',
   })
   @IsObject()
-  style_variables: IStyleVariables;
+  style_variables: StyleVariables;
 
   @ApiProperty({ example: 'body { font-family: var(--font-family); }' })
   @IsString()
@@ -138,12 +138,12 @@ export class UpdateTemplateDto {
 
   @ApiProperty({
     type: Object,
-    description: 'Style variables as IStyleVariables object',
+    description: 'Style variables as dynamic JSON object',
     required: false,
   })
   @IsOptional()
   @IsObject()
-  style_variables?: IStyleVariables;
+  style_variables?: StyleVariables;
 
   @ApiProperty({
     example: 'body { font-family: var(--font-family); }',

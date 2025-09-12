@@ -17,7 +17,7 @@ import {
 } from '../storage/storage.service.interface';
 import { PdfGenerationService } from './pdf-generation.service';
 import {
-  IStyleVariables,
+  StyleVariables,
   StyleGenerationService,
 } from './style-generation.service';
 import { TemplatesService } from './templates.service';
@@ -545,7 +545,7 @@ export class CvService {
   ): Promise<
     Result<
       {
-        mergedStyles: IStyleVariables;
+        mergedStyles: StyleVariables;
         baseCss: string;
         sectionVisibility: Record<string, boolean>;
       },
@@ -580,13 +580,13 @@ export class CvService {
       // Get base styles from template
       const baseStyles =
         (cvWithTemplate.template
-          ?.style_variables as unknown as IStyleVariables) ||
-        ({} as IStyleVariables);
+          ?.style_variables as unknown as StyleVariables) ||
+        ({} as StyleVariables);
 
       // Get style overrides from CV
       const styleOverrides =
-        (cvWithTemplate.style_overrides as unknown as IStyleVariables) ||
-        ({} as IStyleVariables);
+        (cvWithTemplate.style_overrides as unknown as StyleVariables) ||
+        ({} as StyleVariables);
 
       // Merge base template styles with CV-specific overrides
       const mergedStyles = merge({}, baseStyles, styleOverrides);
@@ -837,50 +837,51 @@ export class CvService {
 
       // Merge base template styles with CV-specific overrides
       const baseStyles =
-        (templateDetails.style_variables as unknown as IStyleVariables) ||
-        ({} as IStyleVariables);
+        (templateDetails.style_variables as unknown as StyleVariables) ||
+        ({} as StyleVariables);
       const styleOverrides =
-        (cvMetadata.style_overrides as unknown as IStyleVariables) ||
-        ({} as IStyleVariables);
+        (cvMetadata.style_overrides as unknown as StyleVariables) ||
+        ({} as StyleVariables);
       const mergedStyles = merge({}, baseStyles, styleOverrides);
 
-      let styleVariables: IStyleVariables | undefined = undefined;
+      let styleVariables: StyleVariables | undefined = undefined;
       if (this.styleGenerationService.isValidStyleVariables(mergedStyles)) {
         styleVariables = mergedStyles;
       } else {
         this.logger.warn(
-          `Template CSS styles for template ID ${templateDetails.id} do not conform to IStyleVariables interface. Using minimal default styles.`,
+          `Template CSS styles for template ID ${templateDetails.id} do not conform to StyleVariables interface. Using minimal default styles.`,
         );
-        // Fallback to a minimal default IStyleVariables object
+        // Fallback to a minimal default StyleVariables object
         styleVariables = {
           typography: {
-            fontFamily: 'sans-serif',
-            fontSize: {
+            font_family: 'sans-serif',
+            font_sizes: {
               base: '10pt',
               heading1: '20pt',
               heading2: '14pt',
               heading3: '12pt',
               small: '9pt',
             },
-            fontWeight: {
+            font_weights: {
               normal: '400',
               bold: '700',
-              semibold: '600',
               light: '300',
             },
-            lineHeight: '1.5',
-            letterSpacing: 'normal',
+            line_height: '1.5',
+            letter_spacing: 'normal',
           },
           colors: {
-            primary: '#000000',
-            secondary: '#333333',
-            accent: '#007bff',
+            theme: {
+              primary: '#000000',
+              secondary: '#333333',
+              accent: '#007bff',
+            },
             text: {
               primary: '#000000',
               secondary: '#333333',
               disabled: '#999999',
             },
-            background: {
+            backgrounds: {
               primary: '#ffffff',
               secondary: '#f0f0f0',
               paper: '#ffffff',
@@ -888,8 +889,8 @@ export class CvService {
             border: '#cccccc',
           },
           layout: {
-            margin: { page: '1cm', section: '0.5rem', element: '0.2rem' },
-            padding: { page: '0', section: '0.5rem', element: '0.2rem' },
+            margins: { page: '1cm', section: '0.5rem', element: '0.2rem' },
+            paddings: { page: '0', section: '0.5rem', element: '0.2rem' },
             spacing: {
               xs: '0.1rem',
               sm: '0.2rem',
@@ -897,10 +898,11 @@ export class CvService {
               lg: '1rem',
               xl: '2rem',
             },
-            borderRadius: '0.2rem',
-            borderWidth: '1px',
+            borders: {
+              radius: '0.2rem',
+              width: '1px',
+            },
           },
-          breakpoints: { mobile: '320px', tablet: '768px', desktop: '1024px' },
         };
       }
 
@@ -1155,7 +1157,7 @@ export class CvService {
         customization.style_overrides &&
         Object.keys(customization.style_overrides).length > 0 && // Allow empty object
         !this.styleGenerationService.isValidStyleVariables(
-          customization.style_overrides as unknown as IStyleVariables,
+          customization.style_overrides as unknown as StyleVariables,
         )
       ) {
         return failure(
@@ -1179,12 +1181,12 @@ export class CvService {
 
       // Merge styles: template base style_variables + cv style_overrides
       const baseStyles =
-        (existingCv.template?.style_variables as unknown as IStyleVariables) ||
-        ({} as IStyleVariables);
+        (existingCv.template?.style_variables as unknown as StyleVariables) ||
+        ({} as StyleVariables);
       const overrides =
-        (customization.style_overrides as unknown as IStyleVariables) ||
-        (existingCv.style_overrides as unknown as IStyleVariables) ||
-        ({} as IStyleVariables);
+        (customization.style_overrides as unknown as StyleVariables) ||
+        (existingCv.style_overrides as unknown as StyleVariables) ||
+        ({} as StyleVariables);
       // Merge styles for potential validation (currently unused)
       merge({}, baseStyles, overrides);
 

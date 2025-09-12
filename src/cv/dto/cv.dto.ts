@@ -245,7 +245,7 @@ export class CvWithTemplateDto extends CvMetadataDto {
 export class UpdateCvCustomizationDto {
   @ApiProperty({
     type: Object,
-    description: 'Style overrides as partial IStyleVariables object',
+    description: 'Style overrides as partial StyleVariables object',
     required: false,
   })
   @IsOptional()

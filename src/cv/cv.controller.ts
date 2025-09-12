@@ -393,7 +393,7 @@ export class CvController {
       properties: {
         style_overrides: {
           type: 'object',
-          description: 'Style overrides as partial IStyleVariables object',
+          description: 'Style overrides as partial StyleVariables object',
         },
         section_visibility: {
           type: 'object',
