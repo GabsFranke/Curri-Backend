@@ -11,7 +11,7 @@ import { BaseMessage } from '@langchain/core/messages';
 
 const intentBasedRouterPrompt = `You are a high-level routing system. Your only function is to analyze the user's request and determine which specialized agent is best equipped to handle the underlying task. Do not rely on simple keywords; focus on the user's intent.
 
-You have three specialized agents available:
+You have four specialized agents available:
 
 1.  **cv-writer**: This agent's purpose is to help users with their CVs (resumes).
     -   **Analyze for Intent**: Does the user want to create, edit, update, or generate a document for job applications? Are they talking about their work experience, skills, or education in the context of a professional profile? If so, route to \`cv-writer\`.
@@ -24,6 +24,10 @@ You have three specialized agents available:
 3.  **profile-importer**: This agent's purpose is to extract data from a file and add it to the user's profile.
     -   **Analyze for Intent**: Is the user asking to process a file they have just uploaded? Do they want to transfer information from a document into the system? This route is only possible if a file has been provided.
     -   *Example Tasks*: "Can you read this PDF?", "Import my info from this file," "Go ahead and process the document I sent."
+
+4.  **template-designer**: This agent's purpose is to create new CV templates.
+    -   **Analyze for Intent**: Does the user want to create a new template or design a new CV layout? Are they asking about template creation or design? If so, route to \`template-designer\`.
+    -   *Example Tasks*: "I want to create a new template," "Design a new CV layout," "Create a template with a modern look," "Make a new template for tech professionals"
 
 **Decision Logic:**
 
@@ -47,7 +51,13 @@ export class AgentRouterService {
   private createRouter(): Runnable {
     const routeSchema = z.object({
       route: z
-        .enum(['cv-writer', 'profile-builder', 'profile-importer', 'no-match'])
+        .enum([
+          'cv-writer',
+          'profile-builder',
+          'profile-importer',
+          'template-designer',
+          'no-match',
+        ])
         .describe(
           'The route to take. "no-match" is the default for any non-specialized request.',
         ),

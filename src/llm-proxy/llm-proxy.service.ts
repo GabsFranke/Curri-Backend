@@ -134,7 +134,7 @@ export class LlmProxyService {
           configuration: {
             baseURL: providerConfig.baseURL,
             apiKey: providerConfig.apiKey,
-            // timeout: 60000, // 60 seconds timeout
+            timeout: 300000,
           },
         });
       default:

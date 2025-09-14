@@ -10,7 +10,6 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
 import { CvMetadata, Prisma, CvStatus } from '@prisma/client';
-import * as Handlebars from 'handlebars';
 import {
   STORAGE_SERVICE,
   StorageService,
@@ -30,11 +29,7 @@ import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema
 import { merge } from 'lodash';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
-
-interface SkillCategory {
-  category_name: string;
-  skill_list: string[];
-}
+import { HandlebarsService } from './handlebars.service';
 
 @Injectable()
 export class CvService {
@@ -46,118 +41,9 @@ export class CvService {
     private readonly templatesService: TemplatesService,
     private readonly styleGenerationService: StyleGenerationService,
     private readonly logger: LoggerService,
+    private readonly handlebarsService: HandlebarsService,
   ) {
     this.logger.setPath('cv');
-    this.registerHandlebarsHelpers();
-  }
-
-  private registerHandlebarsHelpers() {
-    Handlebars.registerHelper('formatDate', (dateString, endDateString) => {
-      if (typeof dateString !== 'string' || !dateString) {
-        return '';
-      }
-
-      const formatDatePart = (datePart: string): string => {
-        if (!datePart) return '';
-        try {
-          const dateObj = new Date(datePart);
-          if (isNaN(dateObj.getTime())) {
-            if (/^\d{4}$/.test(datePart)) {
-              const yearDateObj = new Date(`${datePart}-01-02`);
-              return yearDateObj.toLocaleDateString('en-US', {
-                year: 'numeric',
-              });
-            }
-            return datePart;
-          }
-
-          if (/^\d{4}$/.test(datePart)) {
-            return dateObj.toLocaleDateString('en-US', { year: 'numeric' });
-          }
-
-          return dateObj.toLocaleDateString('en-US', {
-            month: 'long',
-            year: 'numeric',
-          });
-        } catch (e) {
-          this.logger.warn(
-            `Handlebars 'formatDate' helper caught an error: ${
-              e instanceof Error ? e.message : String(e)
-            }`,
-          );
-          return datePart;
-        }
-      };
-
-      let output = formatDatePart(dateString);
-
-      if (typeof endDateString === 'string' && endDateString) {
-        if (endDateString.toLowerCase() === 'present') {
-          output += ' – Present';
-        } else {
-          output += ' – ' + formatDatePart(endDateString);
-        }
-      }
-
-      return output;
-    });
-
-    Handlebars.registerHelper('eq', (a, b) => {
-      // Changed to arrow function
-      return a === b;
-    });
-    Handlebars.registerHelper('toLowerCase', (str) => {
-      // Changed to arrow function
-      return typeof str === 'string' ? str.toLowerCase() : '';
-    });
-    Handlebars.registerHelper('joinArray', (array, separator) => {
-      // Changed to arrow function
-      if (!Array.isArray(array)) return '';
-      return array.join(typeof separator === 'string' ? separator : ', ');
-    });
-    Handlebars.registerHelper(
-      'ifHasTechnicalSkills',
-      function (
-        this: CvPreviewContentType,
-        categorizedSkills: SkillCategory[],
-        options: Handlebars.HelperOptions,
-      ) {
-        if (!Array.isArray(categorizedSkills)) {
-          return options.inverse(this);
-        }
-        const hasTechSkills = categorizedSkills.some(
-          (category) =>
-            category &&
-            category.category_name.toLowerCase() !== 'soft skills' &&
-            category.skill_list.length > 0,
-        );
-        if (hasTechSkills) {
-          return options.fn(this);
-        } else {
-          return options.inverse(this);
-        }
-      },
-    );
-    Handlebars.registerHelper(
-      'render_section',
-      function (
-        this: { section_visibility?: Record<string, boolean> },
-        sectionKey: string,
-        options: Handlebars.HelperOptions,
-      ) {
-        const sectionVisibility = this.section_visibility;
-        const isVisible = sectionVisibility
-          ? sectionVisibility[sectionKey] === true
-          : false;
-
-        if (isVisible) {
-          return options.fn(this);
-        } else {
-          return options.inverse(this);
-        }
-      },
-    );
-    this.logger.log('Handlebars helpers registered.');
   }
 
   compileHtmlWithData(
@@ -165,8 +51,7 @@ export class CvService {
     cvData: Record<string, unknown>,
   ): Result<string, InternalServerErrorException> {
     try {
-      const compiledTemplate = Handlebars.compile(templateHtml);
-      const finalHtml = compiledTemplate(cvData);
+      const finalHtml = this.handlebarsService.compile(templateHtml, cvData);
       return success(finalHtml);
     } catch (error) {
       let errorMessage = 'Could not compile CV template.';

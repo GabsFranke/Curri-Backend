@@ -12,6 +12,7 @@ import { DatabaseModule } from 'src/database/database.module';
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { ContentFactory } from '../services/content-factory.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
+import { TemplateDesignerAgentModule } from '../template-designer/template-designer-agent.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { PdfProcessingService } from 'src/common/services/pdf-processing.service
     AgentRouterModule,
     TaskManagementModule,
     LlmProxyModule,
+    TemplateDesignerAgentModule,
   ],
   controllers: [AgentStreamingController],
   providers: [AgentStreamingService, ContentFactory, PdfProcessingService],

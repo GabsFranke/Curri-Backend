@@ -388,7 +388,7 @@ model TemplateCategory {
 
 model Template {
   id                String           @id @default(uuid())
-  name              String           @unique @db.Text
+  name              String           @db.Text
   description       String?          @db.Text
   categoryId        String?          @map("category_id")
   auth0_user_id     String?          @map("auth0_user_id")

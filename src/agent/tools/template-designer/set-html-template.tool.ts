@@ -1,0 +1,54 @@
+import { TemplatesService } from '../../../cv/templates.service';
+import { BaseTemplateDesignerTool } from './base-template-designer-tool';
+import { TemplateValidationService } from '../../../cv/template-validation.service';
+import { StyleGenerationService } from '../../../cv/style-generation.service';
+import {
+  SetHtmlTemplateDtoSchema,
+  SetHtmlTemplateDto,
+} from './dto/set-html-template.dto';
+
+export class SetHtmlTemplateTool extends BaseTemplateDesignerTool {
+  private templateValidationService: TemplateValidationService;
+  private styleGenerationService: StyleGenerationService;
+
+  constructor(templatesService: TemplatesService, auth0UserId: string) {
+    super(templatesService, auth0UserId, {
+      name: 'set_html_template',
+      description:
+        'Use this tool to provide the Handlebars-enabled HTML structure for the template. The HTML must include required sections and data attributes.',
+      schema: SetHtmlTemplateDtoSchema,
+    });
+
+    // We need our own instances for validation
+    this.styleGenerationService = new StyleGenerationService();
+    this.templateValidationService = new TemplateValidationService(
+      this.styleGenerationService,
+    );
+  }
+
+  protected async executeOperation(args: SetHtmlTemplateDto): Promise<string> {
+    // Validate the HTML template
+    const validation = this.templateValidationService.validateHtmlTemplate(
+      args.html_template,
+    );
+    if (!validation.isValid) {
+      throw new Error(
+        `HTML template validation failed: ${validation.errors.join(', ')}`,
+      );
+    }
+
+    // Update the template with the HTML template
+    const result = await this.templatesService.updateTemplate(
+      args.template_id,
+      this.auth0UserId,
+      {
+        html_template: args.html_template,
+      },
+    );
+
+    return JSON.stringify({
+      template_id: result.id,
+      message: `Successfully set HTML template for template "${result.name}". The HTML has been validated and saved.`,
+    });
+  }
+}

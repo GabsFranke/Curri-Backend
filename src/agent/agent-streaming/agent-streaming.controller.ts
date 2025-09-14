@@ -25,6 +25,7 @@ import { CvWriterAgentService } from '../cv-writer/cv-writer-agent.service';
 import { AgentRouterService } from '../agent-router/agent-router.service';
 import { ProfileImportAgentService } from '../profile-importer/profile-import-agent.service';
 import { ProfileBuilderAgentService } from '../profile-builder/profile-builder-agent.service';
+import { TemplateDesignerAgentService } from '../template-designer/template-designer-agent.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
@@ -47,6 +48,7 @@ export class AgentStreamingController {
     private readonly CvWriterAgentService: CvWriterAgentService,
     private readonly profileImportAgentService: ProfileImportAgentService,
     private readonly profileBuilderAgentService: ProfileBuilderAgentService,
+    private readonly templateDesignerAgentService: TemplateDesignerAgentService,
     private readonly agentRouterService: AgentRouterService,
     private readonly chatService: ChatService,
     private readonly taskManagementService: TaskManagementService,
@@ -273,6 +275,13 @@ export class AgentStreamingController {
             dto,
           );
           agentType = 'ProfileBuilder';
+          break;
+        case 'template-designer':
+          agentGraph = await this.templateDesignerAgentService.createGraph(
+            auth0UserId,
+            dto,
+          );
+          agentType = 'TemplateDesigner';
           break;
         default: {
           const noMatchContent =
