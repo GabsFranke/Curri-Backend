@@ -23,7 +23,6 @@ export class TemplateRepository {
       base_css: createTemplateDto.base_css,
       html_template: createTemplateDto.html_template,
       preview_image_url: createTemplateDto.preview_image_url || null,
-      required_tier: createTemplateDto.required_tier,
       is_public: createTemplateDto.is_public || false,
     };
 
@@ -159,8 +158,6 @@ export class TemplateRepository {
       updateData.html_template = updateTemplateDto.html_template;
     if (updateTemplateDto.preview_image_url !== undefined)
       updateData.preview_image_url = updateTemplateDto.preview_image_url;
-    if (updateTemplateDto.required_tier !== undefined)
-      updateData.required_tier = updateTemplateDto.required_tier;
     if (updateTemplateDto.is_public !== undefined)
       updateData.is_public = updateTemplateDto.is_public;
 
@@ -228,7 +225,6 @@ export class TemplateRepository {
       base_css: originalTemplate.base_css,
       html_template: originalTemplate.html_template,
       preview_image_url: originalTemplate.preview_image_url,
-      required_tier: originalTemplate.required_tier,
       is_public: false, // Copies are private by default
     };
 

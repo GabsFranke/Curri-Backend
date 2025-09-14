@@ -6,7 +6,6 @@ import { TemplatesService } from './templates.service';
 import { DetailedTemplateDto } from './dto/template.dto';
 import { modernProfessionalV1Data } from '../../prisma/seed_data/templates/modern-professional-v1';
 import * as puppeteer from 'puppeteer';
-import { SubscriptionTier } from '@prisma/client';
 
 // Mock Puppeteer
 jest.mock('puppeteer', () => ({
@@ -52,7 +51,6 @@ describe('TemplatePreviewService', () => {
       const template: DetailedTemplateDto = {
         id: '1',
         ...modernProfessionalV1Data,
-        required_tier: SubscriptionTier.FREE,
         categoryId: '1',
         preview_image_url: null,
         created_at: new Date(),
@@ -72,7 +70,6 @@ describe('TemplatePreviewService', () => {
       const template: DetailedTemplateDto = {
         id: templateId,
         ...modernProfessionalV1Data,
-        required_tier: SubscriptionTier.FREE,
         categoryId: '1',
         preview_image_url: null,
         created_at: new Date(),

@@ -1,6 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
-import { SubscriptionTier } from '@prisma/client';
 import {
   CreateTemplateDtoSchema,
   CreateTemplateDto,
@@ -24,7 +23,6 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
       {
         name: args.name,
         description: args.description,
-        required_tier: SubscriptionTier.FREE,
         is_public: false,
         style_variables: {
           typography: {},

@@ -11,7 +11,6 @@ async function seedTemplate(
   displayName: string,
   description: string,
   previewImageUrl: string,
-  tier: SubscriptionTier,
   categoryName: string, // Added category name
 ) {
   const templateDir = path.join(
@@ -69,24 +68,24 @@ async function seedTemplate(
 
   try {
     const template = await prisma.template.upsert({
-      where: { name: displayName }, // 'name' is now unique in the schema
+      where: { seed_key: templateKey }, // Use the new unique key
       update: {
-        description,
-        html_template: htmlTemplate,
-        style_variables: styleVariables,
-        base_css: baseCss,
-        preview_image_url: previewImageUrl,
-        required_tier: tier,
-        categoryId: category.id, // Add category
-      },
-      create: {
         name: displayName,
         description,
         html_template: htmlTemplate,
         style_variables: styleVariables,
         base_css: baseCss,
         preview_image_url: previewImageUrl,
-        required_tier: tier,
+        categoryId: category.id, // Add category
+      },
+      create: {
+        seed_key: templateKey, // Set the key on creation
+        name: displayName,
+        description,
+        html_template: htmlTemplate,
+        style_variables: styleVariables,
+        base_css: baseCss,
+        preview_image_url: previewImageUrl,
         categoryId: category.id, // Add category
         is_public: true, // Default seeded templates to public
       },
@@ -133,7 +132,6 @@ async function main() {
     'Modern Professional v1', // Display Name in DB
     'A clean, modern template suitable for various professional roles, featuring a clear header and distinct sections. Based on user-provided example.',
     '/assets/template_previews/modern_professional_v1.png', // Placeholder
-    SubscriptionTier.FREE, // Using the correct enum
     defaultCategoryName, // Assign to default category
   );
 
@@ -143,7 +141,6 @@ async function main() {
   //   'Classic Compact v1',
   //   'A traditional, compact template, ideal for academic or formal CVs.',
   //   '/assets/template_previews/classic_compact_v1.png',
-  //   SubscriptionTier.PREMIUM, // Using the correct enum
   // );
 
   console.log(`Seeding finished.`);

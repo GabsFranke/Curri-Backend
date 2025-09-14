@@ -1,10 +1,8 @@
-import { SubscriptionTier } from '@prisma/client';
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
   IsUUID,
-  IsEnum,
   IsObject,
   IsBoolean,
   IsNotEmpty,
@@ -43,10 +41,6 @@ export class DetailedTemplateDto {
   @IsOptional()
   @IsString()
   preview_image_url: string | null;
-
-  @ApiProperty({ enum: SubscriptionTier })
-  @IsEnum(SubscriptionTier)
-  required_tier: SubscriptionTier;
 
   @ApiProperty()
   created_at: Date;
@@ -109,10 +103,6 @@ export class CreateTemplateDto {
   @IsString()
   preview_image_url?: string;
 
-  @ApiProperty({ enum: SubscriptionTier, example: SubscriptionTier.FREE })
-  @IsEnum(SubscriptionTier)
-  required_tier: SubscriptionTier;
-
   @ApiProperty({ example: false, required: false })
   @IsOptional()
   @IsBoolean()
@@ -165,11 +155,6 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsString()
   preview_image_url?: string;
-
-  @ApiProperty({ enum: SubscriptionTier, required: false })
-  @IsOptional()
-  @IsEnum(SubscriptionTier)
-  required_tier?: SubscriptionTier;
 
   @ApiProperty({ example: false, required: false })
   @IsOptional()

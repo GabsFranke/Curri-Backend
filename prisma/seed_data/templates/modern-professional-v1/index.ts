@@ -19,5 +19,4 @@ export const modernProfessionalV1Data = {
   style_variables: styleVariables,
   base_css: stylesCss,
   is_public: true,
-  required_tier: 'FREE',
 };

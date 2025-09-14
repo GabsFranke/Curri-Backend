@@ -388,6 +388,7 @@ model TemplateCategory {
 
 model Template {
   id                String           @id @default(uuid())
+  seed_key          String?          @unique @map("seed_key") // New field for unique seed identification
   name              String           @db.Text
   description       String?          @db.Text
   categoryId        String?          @map("category_id")
@@ -396,7 +397,6 @@ model Template {
   base_css          String           @default("") @map("base_css") @db.Text
   html_template     String           @map("html_template") @db.Text
   preview_image_url String?          @map("preview_image_url") @db.Text
-  required_tier     SubscriptionTier @map("required_tier")
   is_public         Boolean          @default(false) @map("is_public")
   created_at        DateTime         @default(now()) @map("created_at")
   updated_at        DateTime         @updatedAt @map("updated_at")
