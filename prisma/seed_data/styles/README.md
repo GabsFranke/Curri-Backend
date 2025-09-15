@@ -29,8 +29,6 @@ Each style has its own JSON file (e.g., `modern.json`) with detailed information
   "name": "Modern",
   "description": "Clean, contemporary designs with current styling trends and minimalist elements",
   "sort_order": 0,
-  "icon": "modern-icon.png",
-  "color": "#4285F4"
 }
 ```
 
@@ -52,8 +50,6 @@ Each style has its own JSON file (e.g., `modern.json`) with detailed information
      "name": "Your Style",
      "description": "A description of the style characteristics and design elements",
      "sort_order": 5,
-     "icon": "your-style-icon.png",
-     "color": "#YourColorHex"
    }
    ```
 

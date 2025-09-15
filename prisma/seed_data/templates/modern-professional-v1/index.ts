@@ -11,10 +11,11 @@ const templateHtml = fs.readFileSync(
 );
 
 export const modernProfessionalV1Data = {
+  seed_key: 'modern-professional-v1',
   name: 'Modern Professional V1',
   description:
     'A clean, modern template suitable for professionals in any field.',
-  category_id: 'clxth9q8b0000123456789abc', // Example category ID
+  styleIds: ['modern'],
   html_template: templateHtml,
   style_variables: styleVariables,
   base_css: stylesCss,

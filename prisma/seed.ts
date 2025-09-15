@@ -11,8 +11,6 @@ interface StyleData {
   name: string;
   description: string;
   sort_order: number;
-  icon?: string;
-  color?: string;
 }
 
 // Load all style data from individual JSON files
@@ -83,26 +81,31 @@ export async function seedStyle(styleKey: string): Promise<StyleData | null> {
   }
 
   try {
-    // First check if a style with this name already exists
-    const existingStyle = await prisma.templateStyle.findFirst({
-      where: { name: styleData.name },
+    // Use the style key as the ID
+    const styleId = styleKey;
+
+    // Check if a style with this ID already exists
+    const existingStyle = await prisma.templateStyle.findUnique({
+      where: { id: styleId },
     });
 
     let style;
     if (existingStyle) {
       // Update existing style
       style = await prisma.templateStyle.update({
-        where: { id: existingStyle.id },
+        where: { id: styleId },
         data: {
+          name: styleData.name,
           description: styleData.description,
           sort_order: styleData.sort_order,
         },
       });
       console.log(`Updated style: "${style.name}" with id: ${style.id}`);
     } else {
-      // Create new style
+      // Create new style with the style key as ID
       style = await prisma.templateStyle.create({
         data: {
+          id: styleId,
           name: styleData.name,
           description: styleData.description,
           sort_order: styleData.sort_order,
@@ -137,18 +140,15 @@ export async function seedStyles(): Promise<void> {
 
 // Find style by key
 export async function findStyleByKey(styleKey: string) {
-  const styleData = loadStyleDetails(styleKey);
-  if (!styleData) {
-    return null;
-  }
-
-  return await prisma.templateStyle.findFirst({
-    where: { name: styleData.name },
+  // With the new schema, the style key is the ID
+  return await prisma.templateStyle.findUnique({
+    where: { id: styleKey },
   });
 }
 
 // Find style by name
 export async function findStyleByName(styleName: string) {
+  // With the new schema, name is unique, so we can use findFirst
   return await prisma.templateStyle.findFirst({
     where: { name: styleName },
   });
@@ -213,63 +213,72 @@ export async function seedTemplate(
     'templates',
     templateKey,
   );
-  const htmlFilePath = path.join(templateDir, 'template.html');
-  const styleVariablesPath = path.join(templateDir, 'style-variables.json');
-  const stylesCssPath = path.join(templateDir, 'styles.css');
+  const indexFilePath = path.join(templateDir, 'index.ts');
 
-  if (
-    !fs.existsSync(htmlFilePath) ||
-    !fs.existsSync(styleVariablesPath) ||
-    !fs.existsSync(stylesCssPath)
-  ) {
+  if (!fs.existsSync(indexFilePath)) {
     console.warn(
-      `Skipping template "${displayName}": Required file not found in ${templateDir}`,
+      `Skipping template "${displayName}": Index file not found at ${indexFilePath}`,
     );
     return null;
   }
 
-  const htmlTemplate = fs.readFileSync(htmlFilePath, 'utf-8');
-  const baseCss = fs.readFileSync(stylesCssPath, 'utf-8');
-  let styleVariables: any = {};
-
   try {
-    const styleVariablesContent = fs.readFileSync(styleVariablesPath, 'utf-8');
-    styleVariables = JSON.parse(styleVariablesContent);
-  } catch (error) {
-    console.warn(
-      `Failed to parse style-variables.json for template "${displayName}". Using default empty styles. Error: ${error}`,
+    // Load the template data from the index.ts file
+    delete require.cache[require.resolve(indexFilePath)];
+    const templateData = require(indexFilePath);
+    const templateExportKey = Object.keys(templateData).find(
+      (key) => key !== 'default' && typeof templateData[key] === 'object',
     );
-  }
 
-  try {
+    if (!templateExportKey || !templateData[templateExportKey]) {
+      console.warn(
+        `Skipping template "${displayName}": Invalid template data format in ${indexFilePath}`,
+      );
+      return null;
+    }
+
+    const templateInfo = templateData[templateExportKey];
+
+    // Extract template data
+    const htmlTemplate = templateInfo.html_template;
+    const baseCss = templateInfo.base_css;
+    const styleVariables = templateInfo.style_variables || {};
+    const seedKey = templateInfo.seed_key || templateKey;
+    const styleIds = templateInfo.styleIds || styleKeys;
+
     const template = await prisma.template.upsert({
-      where: { seed_key: templateKey }, // Use the new unique key
+      where: { seed_key: seedKey }, // Use the seed_key from the template data
       update: {
-        name: displayName,
-        description,
+        name: templateInfo.name || displayName,
+        description: templateInfo.description || description,
         html_template: htmlTemplate,
         style_variables: styleVariables,
         base_css: baseCss,
         preview_image_url: previewImageUrl,
+        is_public:
+          templateInfo.is_public !== undefined ? templateInfo.is_public : true,
       },
       create: {
-        seed_key: templateKey, // Set the key on creation
-        name: displayName,
-        description,
+        seed_key: seedKey, // Set the key on creation
+        name: templateInfo.name || displayName,
+        description: templateInfo.description || description,
         html_template: htmlTemplate,
         style_variables: styleVariables,
         base_css: baseCss,
         preview_image_url: previewImageUrl,
-        is_public: true, // Default seeded templates to public
+        is_public:
+          templateInfo.is_public !== undefined ? templateInfo.is_public : true,
       },
     });
 
     // Assign styles to template
-    if (styleKeys.length > 0) {
-      await assignTemplateToStyles(template.id, styleKeys);
+    if (styleIds.length > 0) {
+      await assignTemplateToStyles(template.id, styleIds);
     }
 
-    console.log(`Upserted template: "${displayName}" with id: ${template.id}`);
+    console.log(
+      `Upserted template: "${templateInfo.name || displayName}" with id: ${template.id}`,
+    );
     return template;
   } catch (error) {
     console.error(`Failed to upsert template "${displayName}":`, error);

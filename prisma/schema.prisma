@@ -373,7 +373,7 @@ model ChatHistory {
 
 model TemplateStyle {
   id          String   @id @default(uuid())
-  name        String   @db.VarChar(100)
+  name        String   @unique @db.VarChar(100)
   description String?
   sort_order  Int      @default(0) @map("sort_order")
   created_at  DateTime @default(now()) @map("created_at")

@@ -1064,17 +1064,6 @@ export class CvService {
         }
       }
 
-      // Merge styles: template base style_variables + cv style_overrides
-      const baseStyles =
-        (existingCv.template?.style_variables as unknown as StyleVariables) ||
-        ({} as StyleVariables);
-      const overrides =
-        (customization.style_overrides as unknown as StyleVariables) ||
-        (existingCv.style_overrides as unknown as StyleVariables) ||
-        ({} as StyleVariables);
-      // Merge styles for potential validation (currently unused)
-      merge({}, baseStyles, overrides);
-
       const updatedCv = await this.prisma.cvMetadata.update({
         where: { id: cvId, auth0_user_id },
         data: {
