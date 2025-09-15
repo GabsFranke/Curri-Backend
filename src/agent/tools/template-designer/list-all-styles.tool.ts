@@ -1,0 +1,22 @@
+import { TemplatesService } from '../../../cv/templates.service';
+import { BaseTemplateDesignerTool } from './base-template-designer-tool';
+import { ListAllStylesDtoSchema } from './dto/list-all-styles.dto';
+
+export class ListAllStylesTool extends BaseTemplateDesignerTool {
+  constructor(templatesService: TemplatesService, auth0UserId: string) {
+    super(templatesService, auth0UserId, {
+      name: 'list_all_styles',
+      description:
+        'Use this tool to get a list of all available template styles. Returns an array of style objects, each containing id, name, and description.',
+      schema: ListAllStylesDtoSchema,
+    });
+  }
+
+  protected async executeOperation(): Promise<string> {
+    const styles = await this.templatesService.getTemplateStyles();
+    return JSON.stringify({
+      styles: styles,
+      message: `Found ${styles.length} available styles.`,
+    });
+  }
+}

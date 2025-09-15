@@ -1,0 +1,27 @@
+import { TemplatesService } from '../../../cv/templates.service';
+import { BaseTemplateDesignerTool } from './base-template-designer-tool';
+import {
+  GetStylesByNamesDtoSchema,
+  GetStylesByNamesDto,
+} from './dto/get-styles-by-names.dto';
+
+export class GetStylesByNamesTool extends BaseTemplateDesignerTool {
+  constructor(templatesService: TemplatesService, auth0UserId: string) {
+    super(templatesService, auth0UserId, {
+      name: 'get_styles_by_names',
+      description:
+        'Use this tool to get specific template styles by their names. Requires an array of style names. Returns an array of matching style objects.',
+      schema: GetStylesByNamesDtoSchema,
+    });
+  }
+
+  protected async executeOperation(args: GetStylesByNamesDto): Promise<string> {
+    const styles = await this.templatesService.getStylesByNames(
+      args.style_names,
+    );
+    return JSON.stringify({
+      styles: styles,
+      message: `Found ${styles.length} styles matching the provided names.`,
+    });
+  }
+}

@@ -10,6 +10,9 @@ import { GetBaseCssTool } from './get-base-css.tool';
 import { ListAvailableTemplatesTool } from './list-available-templates.tool';
 import { ListUserTemplatesTool } from './list-user-templates.tool';
 import { GetTemplateByIdTool } from './get-template-by-id.tool';
+import { ListAllStylesTool } from './list-all-styles.tool';
+import { GetStylesByNamesTool } from './get-styles-by-names.tool';
+import { SetTemplateStylesTool } from './set-template-styles.tool';
 import { TemplatesService } from '../../../cv/templates.service';
 import { ConfigService } from '@nestjs/config';
 import { TemplatePreviewService } from 'src/cv/template-preview.service';
@@ -48,6 +51,9 @@ export class TemplateDesignerToolkit {
       new ListAvailableTemplatesTool(templatesService, auth0UserId),
       new ListUserTemplatesTool(templatesService, auth0UserId),
       new GetTemplateByIdTool(templatesService, auth0UserId),
+      new ListAllStylesTool(templatesService, auth0UserId),
+      new GetStylesByNamesTool(templatesService, auth0UserId),
+      new SetTemplateStylesTool(templatesService, auth0UserId),
     ];
   }
 }

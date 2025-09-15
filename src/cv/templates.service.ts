@@ -352,6 +352,113 @@ export class TemplatesService {
     }
   }
 
+  async getStylesByNames(styleNames: string[]): Promise<TemplateStyleDto[]> {
+    this.logger.log(`Fetching styles by names: ${styleNames.join(', ')}`);
+
+    if (!styleNames || styleNames.length === 0) {
+      return [];
+    }
+
+    try {
+      const styles = await this.prisma.templateStyle.findMany({
+        where: {
+          name: {
+            in: styleNames,
+          },
+        },
+      });
+      return styles.map((style) => this.mapStyleToDto(style));
+    } catch (error) {
+      this.logger.error(
+        `Error fetching styles by names: ${(error as Error).message}`,
+      );
+      throw new BadRequestException('Failed to fetch styles by names');
+    }
+  }
+
+  async setTemplateStyles(
+    templateId: string,
+    auth0_user_id: string,
+    styleNames: string[],
+  ): Promise<TemplateStyleDto[]> {
+    this.logger.log(
+      `Setting styles for template ${templateId}: ${styleNames.join(', ')}`,
+    );
+
+    if (!styleNames || styleNames.length === 0) {
+      // Clear all styles if an empty array is provided
+      await this.prisma.templateStyleRelation.deleteMany({
+        where: { template_id: templateId },
+      });
+      this.logger.log(`Cleared all styles for template ${templateId}`);
+      return [];
+    }
+
+    try {
+      // Fetch style IDs from names
+      const styles = await this.prisma.templateStyle.findMany({
+        where: {
+          name: {
+            in: styleNames,
+          },
+        },
+      });
+
+      if (styles.length !== styleNames.length) {
+        const foundNames = styles.map((s) => s.name);
+        const missingNames = styleNames.filter((n) => !foundNames.includes(n));
+        this.logger.warn(`Some styles not found: ${missingNames.join(', ')}`);
+        throw new NotFoundException(
+          `The following styles were not found: ${missingNames.join(', ')}`,
+        );
+      }
+
+      // Verify template ownership
+      const template = await this.prisma.template.findUnique({
+        where: { id: templateId },
+        select: { auth0_user_id: true },
+      });
+
+      if (!template) {
+        throw new NotFoundException(`Template with ID ${templateId} not found`);
+      }
+
+      if (template.auth0_user_id !== auth0_user_id) {
+        throw new ForbiddenException(
+          'You can only modify styles for your own templates',
+        );
+      }
+
+      // Delete existing style relations for this template
+      await this.prisma.templateStyleRelation.deleteMany({
+        where: { template_id: templateId },
+      });
+
+      // Create new style relations
+      const styleIds = styles.map((s) => s.id);
+      await this.prisma.templateStyleRelation.createMany({
+        data: styleIds.map((styleId) => ({
+          template_id: templateId,
+          style_id: styleId,
+        })),
+      });
+
+      this.logger.log(`Successfully set styles for template ${templateId}`);
+      return styles.map((style) => this.mapStyleToDto(style));
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ForbiddenException
+      ) {
+        throw error;
+      }
+      this.logger.error(
+        `Error setting template styles: ${(error as Error).message}`,
+      );
+      throw new BadRequestException('Failed to set template styles');
+    }
+  }
+
   async getTemplateStyleById(styleId: string): Promise<TemplateStyleDto> {
     this.logger.log(`Fetching style with ID: ${styleId}`);
 
