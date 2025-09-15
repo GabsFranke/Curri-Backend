@@ -371,7 +371,7 @@ model ChatHistory {
   @@schema("user_content")
 }
 
-model TemplateCategory {
+model TemplateStyle {
   id          String   @id @default(uuid())
   name        String   @db.VarChar(100)
   description String?
@@ -380,9 +380,21 @@ model TemplateCategory {
   updated_at  DateTime @updatedAt @map("updated_at")
   
   // Relations
-  templates   Template[]
+  templateRelations TemplateStyleRelation[]
   
-  @@map("TemplateCategory")
+  @@map("TemplateStyle")
+  @@schema("user_content")
+}
+
+model TemplateStyleRelation {
+  template_id String
+  style_id    String
+  
+  template   Template       @relation(fields: [template_id], references: [id], onDelete: Cascade)
+  style      TemplateStyle  @relation(fields: [style_id], references: [id], onDelete: Cascade)
+  
+  @@id([template_id, style_id])
+  @@map("template_style_relations")
   @@schema("user_content")
 }
 
@@ -391,7 +403,6 @@ model Template {
   seed_key          String?          @unique @map("seed_key") // New field for unique seed identification
   name              String           @db.Text
   description       String?          @db.Text
-  categoryId        String?          @map("category_id")
   auth0_user_id     String?          @map("auth0_user_id")
   style_variables   Json             @default("{}") @map("style_variables")
   base_css          String           @default("") @map("base_css") @db.Text
@@ -402,10 +413,10 @@ model Template {
   updated_at        DateTime         @updatedAt @map("updated_at")
   
   // Relations
-  category     TemplateCategory? @relation(fields: [categoryId], references: [id])
-  user         AppUser?          @relation(fields: [auth0_user_id], references: [auth0_user_id])
-  cvs          CvMetadata[]
-
+  user             AppUser?                @relation(fields: [auth0_user_id], references: [auth0_user_id])
+  styleRelations   TemplateStyleRelation[]
+  cvs              CvMetadata[]
+  
   @@map("templates")
   @@schema("user_content")
 }

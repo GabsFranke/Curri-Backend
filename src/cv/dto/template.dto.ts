@@ -48,10 +48,10 @@ export class DetailedTemplateDto {
   @ApiProperty()
   updated_at: Date;
 
-  @ApiProperty({ example: 'category-uuid', required: false })
+  @ApiProperty({ example: ['style-uuid-1', 'style-uuid-2'], required: false })
   @IsOptional()
-  @IsUUID()
-  categoryId?: string | null;
+  @IsUUID('4', { each: true })
+  styleIds?: string[];
 
   @ApiProperty({ example: 'user-uuid', required: false })
   @IsOptional()
@@ -74,10 +74,10 @@ export class CreateTemplateDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({ example: 'category-uuid', required: false })
+  @ApiProperty({ example: ['style-uuid-1', 'style-uuid-2'], required: false })
   @IsOptional()
-  @IsUUID()
-  categoryId?: string;
+  @IsUUID('4', { each: true })
+  styleIds?: string[];
 
   @ApiProperty({
     type: Object,
@@ -121,10 +121,10 @@ export class UpdateTemplateDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({ example: 'category-uuid', required: false })
+  @ApiProperty({ example: ['style-uuid-1', 'style-uuid-2'], required: false })
   @IsOptional()
-  @IsUUID()
-  categoryId?: string;
+  @IsUUID('4', { each: true })
+  styleIds?: string[];
 
   @ApiProperty({
     type: Object,
@@ -162,8 +162,8 @@ export class UpdateTemplateDto {
   is_public?: boolean;
 }
 
-export class TemplateCategoryDto {
-  @ApiProperty({ example: 'category-uuid' })
+export class TemplateStyleDto {
+  @ApiProperty({ example: 'style-uuid' })
   @IsUUID()
   id: string;
 
@@ -190,7 +190,7 @@ export class TemplateCategoryDto {
   updated_at: Date;
 }
 
-export class CreateTemplateCategoryDto {
+export class CreateTemplateStyleDto {
   @ApiProperty({ example: 'Creative' })
   @IsString()
   @IsNotEmpty()

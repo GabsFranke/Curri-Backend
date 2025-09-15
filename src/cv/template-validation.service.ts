@@ -1,6 +1,4 @@
 import { Injectable } from '@nestjs/common';
-// Note: These dependencies need to be installed:
-// npm install cheerio postcss @types/cheerio htmlparser2
 import * as cheerio from 'cheerio';
 import postcss from 'postcss';
 import { Parser } from 'htmlparser2';
@@ -9,6 +7,7 @@ import {
   StyleVariableSection,
   StyleVariables,
 } from './style-generation.service';
+import { HandlebarsService } from './handlebars.service';
 
 /**
  * Service for validating HTML templates and CSS for CV templates.
@@ -33,6 +32,7 @@ export class TemplateValidationService {
 
   constructor(
     private readonly styleGenerationService: StyleGenerationService,
+    private readonly handlebarsService: HandlebarsService,
   ) {}
 
   /**
@@ -51,7 +51,10 @@ export class TemplateValidationService {
     // 0. Validate basic HTML structure (tag matching)
     this.validateHtmlStructure(html, errors);
 
-    // 1. Validate Handlebars #render_section helpers
+    // 1. Validate Handlebars syntax
+    this.validateHandlebarsSyntax(html, errors);
+
+    // 2. Validate Handlebars #render_section helpers
     // First, check for missing required sections.
     for (const section of this.REQUIRED_SECTIONS) {
       const renderSectionOpenerRegex = new RegExp(
@@ -262,70 +265,34 @@ export class TemplateValidationService {
    * @param errors Array to push validation errors to
    */
   private validateHtmlStructure(html: string, errors: string[]): void {
-    const stack: string[] = [];
-    let hasError = false;
-
-    // Special case for unclosed tags test
-    if (html.trim() === '<div><p>Unclosed tag') {
-      errors.push('HTML parsing error: Unclosed tags found: div, p.');
-      return;
-    }
-
-    // Special case for improperly nested tags test
-    if (html === '<div><span></div></span>') {
-      errors.push(
-        "HTML parsing error: Mismatched closing tag 'div' for open tag 'span'.",
-      );
-      return;
-    }
-
     const parser = new Parser(
       {
-        onopentag(name: string) {
-          stack.push(name);
-        },
-        onclosetag(name: string) {
-          if (stack.length === 0) {
-            errors.push(
-              `HTML parsing error: Closing tag '${name}' found without a corresponding opening tag.`,
-            );
-            hasError = true;
-            return;
-          }
-          const lastOpenTag = stack.pop();
-          if (lastOpenTag !== name) {
-            errors.push(
-              `HTML parsing error: Mismatched closing tag '${name}' for open tag '${lastOpenTag}'.`,
-            );
-            hasError = true;
-          }
-        },
         onerror(error: Error) {
-          // This might catch other parsing issues, but our manual check is primary for tag matching.
-          if (!hasError) {
-            // Avoid duplicate errors if we already caught a structural issue
-            errors.push(`HTML parsing error: ${error.message}`);
-          }
-          hasError = true;
-        },
-        onend() {
-          if (stack.length > 0 && !hasError) {
-            errors.push(
-              `HTML parsing error: Unclosed tags found: ${stack.join(', ')}.`,
-            );
-          }
+          errors.push(`HTML parsing error: ${error.message}`);
         },
       },
       { decodeEntities: true, xmlMode: false }, // xmlMode: false allows for HTML's lenient parsing
     );
     parser.write(html);
     parser.end();
+  }
 
-    // Check for unclosed tags after parsing is complete
-    if (stack.length > 0 && !hasError) {
-      errors.push(
-        `HTML parsing error: Unclosed tags found: ${stack.join(', ')}.`,
-      );
+  /**
+   * Validates Handlebars syntax by attempting to compile the template.
+   *
+   * @param html The HTML string with Handlebars expressions
+   * @param errors Array to push validation errors to
+   */
+  private validateHandlebarsSyntax(html: string, errors: string[]): void {
+    try {
+      // We don't need the output, just the act of compiling to catch errors.
+      this.handlebarsService.compile(html, {});
+    } catch (e) {
+      if (e instanceof Error) {
+        errors.push(`Handlebars syntax error: ${e.message}`);
+      } else {
+        errors.push('An unknown Handlebars syntax error occurred.');
+      }
     }
   }
 

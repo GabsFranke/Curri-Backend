@@ -92,10 +92,10 @@ export class TemplatesController {
     example: 10,
   })
   @ApiQuery({
-    name: 'categoryId',
+    name: 'styleId',
     required: false,
     type: String,
-    description: 'Filter by category ID',
+    description: 'Filter by style ID',
   })
   @ApiQuery({
     name: 'isPublic',
@@ -116,19 +116,26 @@ export class TemplatesController {
     @Req() req: AuthenticatedRequest,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
-    @Query('categoryId') categoryId?: string,
+    @Query('styleId') styleIds?: string | string[],
     @Query('isPublic', new DefaultValuePipe(undefined)) isPublic?: boolean,
   ): Promise<PaginatedTemplatesDto> {
     const auth0UserId = req.user.auth0_user_id;
     this.logger.log(
       `Request to get templates for user: ${auth0UserId}, page: ${page}, limit: ${limit}`,
     );
+    // Normalize styleIds to always be an array
+    const normalizedStyleIds = Array.isArray(styleIds)
+      ? styleIds
+      : styleIds
+        ? [styleIds]
+        : undefined;
+
     return this.templatesService.getTemplatesForUser(
       auth0UserId,
       page,
       limit,
-      categoryId,
       isPublic,
+      normalizedStyleIds,
     );
   }
 

@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { Template, TemplateCategory, Prisma } from '@prisma/client';
+import { Template, TemplateStyle, Prisma } from '@prisma/client';
 import {
   CreateTemplateDto,
   UpdateTemplateDto,
-  CreateTemplateCategoryDto,
+  CreateTemplateStyleDto,
 } from '../dto/template.dto';
 
 @Injectable()
@@ -30,8 +30,12 @@ export class TemplateRepository {
       createData.user = { connect: { auth0_user_id } };
     }
 
-    if (createTemplateDto.categoryId) {
-      createData.category = { connect: { id: createTemplateDto.categoryId } };
+    if (createTemplateDto.styleIds && createTemplateDto.styleIds.length > 0) {
+      createData.styleRelations = {
+        create: createTemplateDto.styleIds.map((styleId) => ({
+          style: { connect: { id: styleId } },
+        })),
+      };
     }
 
     return this.prisma.template.create({
@@ -43,7 +47,11 @@ export class TemplateRepository {
     return this.prisma.template.findUnique({
       where: { id },
       include: {
-        category: true,
+        styleRelations: {
+          include: {
+            style: true,
+          },
+        },
         user: {
           select: {
             auth0_user_id: true,
@@ -64,7 +72,11 @@ export class TemplateRepository {
         OR: [{ auth0_user_id }, { is_public: true }],
       },
       include: {
-        category: true,
+        styleRelations: {
+          include: {
+            style: true,
+          },
+        },
         user: {
           select: {
             auth0_user_id: true,
@@ -79,8 +91,8 @@ export class TemplateRepository {
     auth0_user_id: string,
     page: number = 1,
     limit: number = 10,
-    categoryId?: string,
     isPublic?: boolean,
+    styleIds?: string[],
   ): Promise<{ templates: Template[]; total: number }> {
     const skip = (page - 1) * limit;
 
@@ -88,8 +100,14 @@ export class TemplateRepository {
       OR: [{ auth0_user_id }, { is_public: true }],
     };
 
-    if (categoryId) {
-      where.categoryId = categoryId;
+    if (styleIds && styleIds.length > 0) {
+      where.styleRelations = {
+        some: {
+          style_id: {
+            in: styleIds,
+          },
+        },
+      };
     }
 
     if (isPublic !== undefined) {
@@ -103,7 +121,11 @@ export class TemplateRepository {
         take: limit,
         orderBy: [{ created_at: 'desc' }],
         include: {
-          category: true,
+          styleRelations: {
+            include: {
+              style: true,
+            },
+          },
           user: {
             select: {
               auth0_user_id: true,
@@ -141,11 +163,20 @@ export class TemplateRepository {
       updateData.name = updateTemplateDto.name;
     if (updateTemplateDto.description !== undefined)
       updateData.description = updateTemplateDto.description;
-    if (updateTemplateDto.categoryId !== undefined) {
-      if (updateTemplateDto.categoryId === null) {
-        updateData.category = { disconnect: true };
+    if (updateTemplateDto.styleIds !== undefined) {
+      // First, remove all existing style relations
+      if (updateTemplateDto.styleIds.length === 0) {
+        updateData.styleRelations = {
+          deleteMany: {},
+        };
       } else {
-        updateData.category = { connect: { id: updateTemplateDto.categoryId } };
+        // Remove existing relations and add new ones
+        updateData.styleRelations = {
+          deleteMany: {},
+          create: updateTemplateDto.styleIds.map((styleId: string) => ({
+            style: { connect: { id: styleId } },
+          })),
+        };
       }
     }
     if (updateTemplateDto.style_variables !== undefined) {
@@ -165,7 +196,11 @@ export class TemplateRepository {
       where: { id },
       data: updateData,
       include: {
-        category: true,
+        styleRelations: {
+          include: {
+            style: true,
+          },
+        },
         user: {
           select: {
             auth0_user_id: true,
@@ -208,10 +243,19 @@ export class TemplateRepository {
     auth0_user_id: string,
     newName?: string,
   ): Promise<Template> {
-    const originalTemplate = await this.findTemplateByIdForUser(
-      id,
-      auth0_user_id,
-    );
+    const originalTemplate = await this.prisma.template.findFirst({
+      where: {
+        id,
+        OR: [{ auth0_user_id }, { is_public: true }],
+      },
+      include: {
+        styleRelations: {
+          include: {
+            style: true,
+          },
+        },
+      },
+    });
 
     if (!originalTemplate) {
       throw new Error('Template not found or access denied');
@@ -233,9 +277,16 @@ export class TemplateRepository {
       duplicateData.user = { connect: { auth0_user_id } };
     }
 
-    // Connect to category if original had one
-    if (originalTemplate.categoryId) {
-      duplicateData.category = { connect: { id: originalTemplate.categoryId } };
+    // Connect to styles if original had any
+    if (
+      originalTemplate.styleRelations &&
+      originalTemplate.styleRelations.length > 0
+    ) {
+      duplicateData.styleRelations = {
+        create: originalTemplate.styleRelations.map((relation) => ({
+          style: { connect: { id: relation.style_id } },
+        })),
+      };
     }
 
     return this.prisma.template.create({
@@ -243,61 +294,65 @@ export class TemplateRepository {
     });
   }
 
-  // Template Category methods
-  async createTemplateCategory(
-    createCategoryDto: CreateTemplateCategoryDto,
-  ): Promise<TemplateCategory> {
-    return this.prisma.templateCategory.create({
+  // Template Style methods
+  async createTemplateStyle(
+    createStyleDto: CreateTemplateStyleDto,
+  ): Promise<TemplateStyle> {
+    return this.prisma.templateStyle.create({
       data: {
-        name: createCategoryDto.name,
-        description: createCategoryDto.description || null,
-        sort_order: createCategoryDto.sort_order || 0,
+        name: createStyleDto.name,
+        description: createStyleDto.description || null,
+        sort_order: createStyleDto.sort_order || 0,
       },
     });
   }
 
-  async findAllTemplateCategories(): Promise<TemplateCategory[]> {
-    return this.prisma.templateCategory.findMany({
+  async findAllTemplateStyles(): Promise<TemplateStyle[]> {
+    return this.prisma.templateStyle.findMany({
       orderBy: [{ sort_order: 'asc' }, { name: 'asc' }],
     });
   }
 
-  async findTemplateCategoryById(id: string): Promise<TemplateCategory | null> {
-    return this.prisma.templateCategory.findUnique({
+  async findTemplateStyleById(id: string): Promise<TemplateStyle | null> {
+    return this.prisma.templateStyle.findUnique({
       where: { id },
       include: {
-        templates: {
-          select: {
-            id: true,
-            name: true,
-            preview_image_url: true,
+        templateRelations: {
+          include: {
+            template: {
+              select: {
+                id: true,
+                name: true,
+                preview_image_url: true,
+              },
+            },
           },
         },
       },
     });
   }
 
-  async updateTemplateCategory(
+  async updateTemplateStyle(
     id: string,
-    updateData: Partial<CreateTemplateCategoryDto>,
-  ): Promise<TemplateCategory> {
-    return this.prisma.templateCategory.update({
+    updateData: Partial<CreateTemplateStyleDto>,
+  ): Promise<TemplateStyle> {
+    return this.prisma.templateStyle.update({
       where: { id },
       data: updateData,
     });
   }
 
-  async deleteTemplateCategory(id: string): Promise<void> {
-    // Check if category has templates
-    const templateCount = await this.prisma.template.count({
-      where: { categoryId: id },
+  async deleteTemplateStyle(id: string): Promise<void> {
+    // Check if style has templates
+    const templateCount = await this.prisma.templateStyleRelation.count({
+      where: { style_id: id },
     });
 
     if (templateCount > 0) {
-      throw new Error('Cannot delete category that contains templates');
+      throw new Error('Cannot delete style that contains templates');
     }
 
-    await this.prisma.templateCategory.delete({
+    await this.prisma.templateStyle.delete({
       where: { id },
     });
   }

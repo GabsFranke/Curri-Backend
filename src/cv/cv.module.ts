@@ -4,7 +4,7 @@ import { StorageModule } from '../storage/storage.module';
 
 import { TemplatesService } from './templates.service';
 import { TemplatesController } from './templates.controller';
-import { TemplateCategoriesController } from './template-categories.controller';
+import { TemplateStylesController } from './template-styles.controller';
 import { TemplateRepository } from './repositories/template.repository';
 import { PdfGenerationService } from './pdf-generation.service';
 import { StyleGenerationService } from './style-generation.service';
@@ -24,11 +24,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     // DatabaseModule, // Only if PrismaService is scoped and exported by DatabaseModule
     LoggerModule,
   ],
-  controllers: [
-    TemplatesController,
-    TemplateCategoriesController,
-    CvController,
-  ],
+  controllers: [TemplatesController, TemplateStylesController, CvController],
   providers: [
     TemplatesService,
     TemplateRepository,

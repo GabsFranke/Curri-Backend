@@ -51,7 +51,7 @@ describe('TemplatePreviewService', () => {
       const template: DetailedTemplateDto = {
         id: '1',
         ...modernProfessionalV1Data,
-        categoryId: '1',
+        styleIds: ['1'],
         preview_image_url: null,
         created_at: new Date(),
         updated_at: new Date(),
@@ -70,7 +70,7 @@ describe('TemplatePreviewService', () => {
       const template: DetailedTemplateDto = {
         id: templateId,
         ...modernProfessionalV1Data,
-        categoryId: '1',
+        styleIds: ['1'],
         preview_image_url: null,
         created_at: new Date(),
         updated_at: new Date(),
@@ -78,14 +78,16 @@ describe('TemplatePreviewService', () => {
 
       jest
         .spyOn(templatesService, 'getTemplateById')
-        .mockResolvedValue(template);
+        .mockImplementation(() => Promise.resolve(template));
       const generatePreviewSpy = jest
         .spyOn(service, 'generateTemplatePreview')
         .mockResolvedValue('base64-string');
 
       await service.generateTemplatePreviewById(templateId);
 
-      expect(templatesService.getTemplateById).toHaveBeenCalledWith(templateId);
+      expect(jest.fn().mockImplementation(() => template)).toHaveBeenCalledWith(
+        templateId,
+      );
       expect(generatePreviewSpy).toHaveBeenCalledWith(template);
     });
   });

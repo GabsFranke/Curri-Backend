@@ -2,6 +2,7 @@ import { TemplatesService } from '../../../cv/templates.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { TemplateValidationService } from '../../../cv/template-validation.service';
 import { StyleGenerationService } from '../../../cv/style-generation.service';
+import { HandlebarsService } from '../../../cv/handlebars.service';
 import {
   SetHtmlTemplateDtoSchema,
   SetHtmlTemplateDto,
@@ -10,6 +11,7 @@ import {
 export class SetHtmlTemplateTool extends BaseTemplateDesignerTool {
   private templateValidationService: TemplateValidationService;
   private styleGenerationService: StyleGenerationService;
+  private handlebarsService: HandlebarsService;
 
   constructor(templatesService: TemplatesService, auth0UserId: string) {
     super(templatesService, auth0UserId, {
@@ -21,8 +23,10 @@ export class SetHtmlTemplateTool extends BaseTemplateDesignerTool {
 
     // We need our own instances for validation
     this.styleGenerationService = new StyleGenerationService();
+    this.handlebarsService = new HandlebarsService();
     this.templateValidationService = new TemplateValidationService(
       this.styleGenerationService,
+      this.handlebarsService,
     );
   }
 

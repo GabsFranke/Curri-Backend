@@ -1,7 +1,6 @@
 import { TemplatesService } from '../../../cv/templates.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { TemplateValidationService } from '../../../cv/template-validation.service';
-import { StyleGenerationService } from '../../../cv/style-generation.service';
 import { ValidateTemplateDtoSchema, ValidateTemplateDto } from './dto';
 
 export class ValidateTemplateTool extends BaseTemplateDesignerTool {

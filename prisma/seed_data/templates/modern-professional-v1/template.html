@@ -419,6 +419,37 @@
       {{/each}}
     </div>
   </div>
+  {{/render_section}} {{#render_section "soft_skills"}}
+  <div class="section">
+    <div
+      class="section-title"
+      data-editable
+      data-field="section_title"
+      data-section="soft_skills_section"
+    >
+      {{#with (findByProperty skills.categorized "category_name" "soft
+      skills")}}{{this.category_name}}{{else}}Soft Skills{{/with}}
+    </div>
+    {{#each skills.categorized}} {{#if (eq (toLowerCase this.category_name)
+    "soft skills")}}
+    <div class="skill-category">
+      <div class="skill-list">
+        {{#each this.skill_list}}
+        <div
+          class="skill-item"
+          data-editable
+          data-field="skill_list"
+          data-section="skills.categorized"
+          data-category="{{../category_name}}"
+          data-index="{{@index}}"
+        >
+          {{{this}}}
+        </div>
+        {{/each}}
+      </div>
+    </div>
+    {{/if}} {{/each}}
+  </div>
   {{/render_section}} {{#render_section "skills"}}
   <div class="section">
     <div
@@ -427,7 +458,8 @@
       data-field="section_title"
       data-section="technical_skills_section"
     >
-      Technical Skills
+      {{#with (findByProperty skills.categorized "category_name" "technical
+      skills")}}{{this.category_name}}{{else}}Technical Skills{{/with}}
     </div>
     {{#each skills.categorized}} {{#unless (eq (toLowerCase this.category_name)
     "soft skills")}}

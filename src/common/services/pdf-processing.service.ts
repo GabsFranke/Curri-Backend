@@ -30,10 +30,13 @@ export class PdfProcessingService {
       await page.goto(pdfDataUrl);
 
       return await callback(page);
-    } catch (error) {
+    } catch (error: unknown) {
+      const errorMessage =
+        error instanceof Error ? error.message : 'An unknown error occurred';
+      const errorStack = error instanceof Error ? error.stack : undefined;
       this.logger.error(
-        `Error processing PDF with Puppeteer: ${error.message}`,
-        error.stack,
+        `Error processing PDF with Puppeteer: ${errorMessage}`,
+        errorStack,
       );
       throw error;
     } finally {

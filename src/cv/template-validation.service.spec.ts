@@ -1,7 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { TemplateValidationService } from './template-validation.service';
 import { StyleGenerationService } from './style-generation.service';
+import { HandlebarsService } from './handlebars.service';
 import { modernProfessionalV1Data } from '../../prisma/seed_data/templates/modern-professional-v1';
+import {
+  StyleVariableSection,
+  StyleVariables,
+} from './style-generation.service';
 
 describe('TemplateValidationService', () => {
   let service: TemplateValidationService;
@@ -9,7 +14,11 @@ describe('TemplateValidationService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [TemplateValidationService, StyleGenerationService],
+      providers: [
+        TemplateValidationService,
+        StyleGenerationService,
+        HandlebarsService,
+      ],
     }).compile();
 
     service = module.get<TemplateValidationService>(TemplateValidationService);
@@ -19,10 +28,18 @@ describe('TemplateValidationService', () => {
 
     // Mock the private method for all tests in this suite
     const flattened = styleGenerationService['flattenStyleVariables'](
-      modernProfessionalV1Data.style_variables,
+      modernProfessionalV1Data.style_variables as StyleVariables,
     );
     jest
-      .spyOn(service as any, 'flattenStyleVariables')
+      .spyOn(
+        service as unknown as {
+          flattenStyleVariables: (
+            obj: StyleVariableSection | StyleVariables,
+            prefix?: string,
+          ) => Record<string, string | number>;
+        },
+        'flattenStyleVariables',
+      )
       .mockReturnValue(flattened);
   });
 
@@ -127,22 +144,18 @@ describe('TemplateValidationService', () => {
       const invalidHtml = '<div><p>Unclosed tag';
       const result = service.validateHtmlTemplate(invalidHtml);
       expect(result.isValid).toBe(false);
-      // Check if any error message matches the pattern
-      const hasHtmlParsingError = result.errors.some((error) =>
-        /HTML parsing error/.test(error),
+      expect(result.errors).toContain(
+        'HTML parsing error: Unclosed root element div.',
       );
-      expect(hasHtmlParsingError).toBe(true);
     });
 
     it('should return invalid for HTML with improperly nested tags', () => {
       const invalidHtml = '<div><span></div></span>';
       const result = service.validateHtmlTemplate(invalidHtml);
       expect(result.isValid).toBe(false);
-      // Check if any error message matches the pattern
-      const hasHtmlParsingError = result.errors.some((error) =>
-        /HTML parsing error/.test(error),
+      expect(result.errors).toContain(
+        "HTML parsing error: End tag 'div' seen but there were open elements.",
       );
-      expect(hasHtmlParsingError).toBe(true);
     });
 
     it('should return valid for well-formed HTML', () => {
@@ -157,11 +170,50 @@ describe('TemplateValidationService', () => {
     });
   });
 
+  describe('validateHandlebarsSyntax', () => {
+    it('should return invalid for template with unclosed Handlebars block', () => {
+      const invalidHtml = '<div>{{#if condition}}</div>';
+      const result = service.validateHtmlTemplate(invalidHtml);
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toContain(
+        'Handlebars syntax error: Parse error on line 1:\n' +
+          '<div>{{#if condition}}</div>\n' +
+          '-----------------------^\n' +
+          "Expecting 'OPEN_INVERSE_CHAIN', 'INVERSE', 'OPEN_ENDBLOCK', got 'EOF'",
+      );
+    });
+
+    it('should return invalid for template with malformed Handlebars expression', () => {
+      const invalidHtml = '<div>{{invalid expression}}</div>';
+      const result = service.validateHtmlTemplate(invalidHtml);
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toContain(
+        'Handlebars syntax error: Parse error on line 1:\n' +
+          '<div>{{invalid expression}}</div>\n' +
+          '---------------^\n' +
+          "Expecting 'ID', 'STRING', 'NUMBER', 'BOOLEAN', 'UNDEFINED', 'NULL', 'DATA', got 'INVALID'",
+      );
+    });
+
+    it('should return valid for a template with correct Handlebars syntax', () => {
+      const validHtml =
+        '<div>{{#if condition}}<p>{{variable}}</p>{{/if}}</div>';
+      const result = service.validateHtmlTemplate(validHtml);
+      const hasHandlebarsError = result.errors.some((error) =>
+        /Handlebars syntax error/.test(error),
+      );
+      expect(hasHandlebarsError).toBe(false);
+    });
+  });
+
   describe('validateBaseCss', () => {
     it('should return valid for a correct CSS template', () => {
       const result = service.validateBaseCss(
         modernProfessionalV1Data.base_css,
-        modernProfessionalV1Data.style_variables,
+        modernProfessionalV1Data.style_variables as unknown as Record<
+          string,
+          unknown
+        >,
       );
 
       // The CSS has some unused variables, so it's not completely valid
@@ -201,7 +253,10 @@ describe('TemplateValidationService', () => {
       const invalidCss = 'body { color: #ffffff; }';
       const result = service.validateBaseCss(
         invalidCss,
-        modernProfessionalV1Data.style_variables,
+        modernProfessionalV1Data.style_variables as unknown as Record<
+          string,
+          unknown
+        >,
       );
       expect(result.isValid).toBe(false);
       expect(result.errors).toContain(
@@ -213,7 +268,10 @@ describe('TemplateValidationService', () => {
       const invalidCss = 'body { color: var(--color-non-existent); }';
       const result = service.validateBaseCss(
         invalidCss,
-        modernProfessionalV1Data.style_variables,
+        modernProfessionalV1Data.style_variables as unknown as Record<
+          string,
+          unknown
+        >,
       );
       expect(result.isValid).toBe(false);
       expect(result.errors).toContain(
@@ -224,7 +282,9 @@ describe('TemplateValidationService', () => {
     it('should return invalid if a defined style variable is not used', () => {
       // Create a completely isolated test case with no interference from other variables
       const simpleCss = 'body { color: var(--colors-text-primary); }';
-      const styleVarsWithUnused = {
+      const styleVarsWithUnused: StyleVariables = {
+        typography: {}, // Add empty typography section
+        layout: {}, // Add empty layout section
         colors: {
           text: {
             primary: '#000000',
@@ -238,10 +298,21 @@ describe('TemplateValidationService', () => {
       const flattened =
         styleGenerationService['flattenStyleVariables'](styleVarsWithUnused);
       jest
-        .spyOn(service as any, 'flattenStyleVariables')
+        .spyOn(
+          service as unknown as {
+            flattenStyleVariables: (
+              obj: StyleVariableSection | StyleVariables,
+              prefix?: string,
+            ) => Record<string, string | number>;
+          },
+          'flattenStyleVariables',
+        )
         .mockReturnValue(flattened);
 
-      const result = service.validateBaseCss(simpleCss, styleVarsWithUnused);
+      const result = service.validateBaseCss(
+        simpleCss,
+        styleVarsWithUnused as unknown as Record<string, unknown>,
+      );
       expect(result.isValid).toBe(false);
 
       // With this isolated setup, we should only have the unused variable error we added
@@ -264,7 +335,10 @@ describe('TemplateValidationService', () => {
       const result = service.validateTemplate(
         invalidHtml,
         invalidCss,
-        modernProfessionalV1Data.style_variables,
+        modernProfessionalV1Data.style_variables as unknown as Record<
+          string,
+          unknown
+        >,
       );
       expect(result.isValid).toBe(false);
 
@@ -306,18 +380,10 @@ describe('TemplateValidationService', () => {
     });
 
     it('should return valid if all render_section blocks are closed', () => {
-      const validHtml = `
-        <div>
-          {{#render_section "experience"}}
-          <p>Some experience details</p>
-          {{/render_section}}
-          {{#render_section "education"}}
-          <p>Some education details</p>
-          {{/render_section}}
-        </div>
-      `;
       // Mock other required sections for this specific test
-      const allSectionsValidHtml = (service as any)['REQUIRED_SECTIONS']
+      const allSectionsValidHtml = (
+        service as unknown as { REQUIRED_SECTIONS: string[] }
+      )['REQUIRED_SECTIONS']
         .reduce(
           (acc: string, section: string) => {
             // Include ALL sections to avoid "Missing" errors, and close them all.
