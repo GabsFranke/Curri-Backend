@@ -5,6 +5,7 @@ import {
   SetStyleVariablesDtoSchema,
   SetStyleVariablesDto,
 } from './dto/set-style-variables.dto';
+import { createUiAction } from '../../../agent/dto/ui-action.factory';
 
 export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
   private styleGenerationService: StyleGenerationService;
@@ -43,10 +44,15 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
       (key) => `--${key}`,
     );
 
+    const uiAction = createUiAction('TEMPLATE_UPDATED', {
+      templateId: result.id,
+    });
+
     return JSON.stringify({
       template_id: result.id,
       css_variable_names: cssVariableNames,
       message: `Successfully set style variables for template "${result.name}". You can now use these CSS variables in your CSS: ${cssVariableNames.join(', ')}`,
+      uiAction,
     });
   }
 }

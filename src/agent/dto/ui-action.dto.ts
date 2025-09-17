@@ -7,7 +7,9 @@ export type UiActionType =
   | 'SHOW_SNACKBAR'
   | 'UPDATE_STATE'
   | 'UPDATE_PROFILE_ITEM'
-  | 'UPDATE_CV_SECTION';
+  | 'UPDATE_CV_SECTION'
+  | 'TEMPLATE_CREATED'
+  | 'TEMPLATE_UPDATED';
 
 export class UiActionDto {
   @ApiProperty({

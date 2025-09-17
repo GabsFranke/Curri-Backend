@@ -17,7 +17,7 @@ export class ListAvailableTemplatesTool extends BaseTemplateDesignerTool {
       this.auth0UserId,
       1,
       100, // Assuming a max of 100 templates for now
-      true, // Fetch public templates as well
+      undefined, // Don't filter by is_public to get both user and public templates
       undefined,
     );
 

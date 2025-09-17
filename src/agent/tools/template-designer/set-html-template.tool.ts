@@ -7,6 +7,7 @@ import {
   SetHtmlTemplateDtoSchema,
   SetHtmlTemplateDto,
 } from './dto/set-html-template.dto';
+import { createUiAction } from '../../../agent/dto/ui-action.factory';
 
 export class SetHtmlTemplateTool extends BaseTemplateDesignerTool {
   private templateValidationService: TemplateValidationService;
@@ -50,9 +51,14 @@ export class SetHtmlTemplateTool extends BaseTemplateDesignerTool {
       },
     );
 
+    const uiAction = createUiAction('TEMPLATE_UPDATED', {
+      templateId: result.id,
+    });
+
     return JSON.stringify({
       template_id: result.id,
       message: `Successfully set HTML template for template "${result.name}". The HTML has been validated and saved.`,
+      uiAction,
     });
   }
 }

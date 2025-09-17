@@ -4,6 +4,7 @@ import {
   CreateTemplateDtoSchema,
   CreateTemplateDto,
 } from './dto/create-template.dto';
+import { createUiAction } from '../../../agent/dto/ui-action.factory';
 
 export class CreateTemplateTool extends BaseTemplateDesignerTool {
   constructor(templatesService: TemplatesService, auth0UserId: string) {
@@ -55,9 +56,14 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
       },
     );
 
+    const uiAction = createUiAction('TEMPLATE_CREATED', {
+      template: result,
+    });
+
     return JSON.stringify({
       template_id: result.id,
       message: `Successfully created template "${result.name}" with ID: ${result.id}. Use this ID with other tools to set the template content.`,
+      uiAction,
     });
   }
 }

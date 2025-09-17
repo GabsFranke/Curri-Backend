@@ -2,6 +2,7 @@ import { TemplatesService } from '../../../cv/templates.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { TemplateValidationService } from '../../../cv/template-validation.service';
 import { SetBaseCssDtoSchema, SetBaseCssDto } from './dto/set-base-css.dto';
+import { createUiAction } from '../../../agent/dto/ui-action.factory';
 
 export class SetBaseCssTool extends BaseTemplateDesignerTool {
   constructor(
@@ -44,9 +45,14 @@ export class SetBaseCssTool extends BaseTemplateDesignerTool {
       },
     );
 
+    const uiAction = createUiAction('TEMPLATE_UPDATED', {
+      templateId: result.id,
+    });
+
     return JSON.stringify({
       template_id: result.id,
       message: `Successfully set base CSS for template "${result.name}". The CSS has been validated and saved.`,
+      uiAction,
     });
   }
 }

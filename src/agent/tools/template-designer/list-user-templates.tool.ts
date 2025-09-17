@@ -16,6 +16,8 @@ export class ListUserTemplatesTool extends BaseTemplateDesignerTool {
       this.auth0UserId,
       1,
       100, // Assuming a max of 100 templates for now
+      false, // Only fetch user templates (not public ones)
+      undefined,
     );
 
     const templateList = templates.data.map((t) => ({
