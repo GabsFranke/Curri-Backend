@@ -5,6 +5,8 @@ import {
   GetTemplateByIdDto,
 } from './dto/get-template-by-id.dto';
 
+import { ForbiddenException } from '@nestjs/common';
+
 export class GetStyleVariablesTool extends BaseTemplateDesignerTool {
   constructor(templatesService: TemplatesService, auth0UserId: string) {
     super(templatesService, auth0UserId, {
@@ -21,7 +23,7 @@ export class GetStyleVariablesTool extends BaseTemplateDesignerTool {
     const template = await this.templatesService.getTemplateById(template_id);
 
     if (!template.is_public && template.auth0_user_id !== this.auth0UserId) {
-      throw new Error('Template not found or access denied.');
+      throw new ForbiddenException('Template not found or access denied.');
     }
 
     return JSON.stringify({

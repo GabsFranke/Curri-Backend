@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import * as puppeteer from 'puppeteer';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
@@ -614,8 +614,10 @@ export class TemplatePreviewService {
         errorStack = error.stack;
       }
       this.logger.error(errorMessage, errorStack);
-      throw new Error(
-        `Could not generate template preview: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      throw new InternalServerErrorException(
+        `Could not generate template preview: ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`,
       );
     } finally {
       if (browser) {

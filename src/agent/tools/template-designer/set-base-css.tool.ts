@@ -4,6 +4,8 @@ import { TemplateValidationService } from '../../../cv/template-validation.servi
 import { SetBaseCssDtoSchema, SetBaseCssDto } from './dto/set-base-css.dto';
 import { createUiAction } from '../../../agent/dto/ui-action.factory';
 
+import { BadRequestException } from '@nestjs/common';
+
 export class SetBaseCssTool extends BaseTemplateDesignerTool {
   constructor(
     templatesService: TemplatesService,
@@ -31,7 +33,7 @@ export class SetBaseCssTool extends BaseTemplateDesignerTool {
     );
 
     if (!validation.isValid) {
-      throw new Error(
+      throw new BadRequestException(
         `Base CSS validation failed: ${validation.errors.join(', ')}`,
       );
     }

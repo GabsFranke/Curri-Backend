@@ -483,7 +483,7 @@ export class TemplateDesignerAgentService {
     );
 
     if (!llm) {
-      throw new Error(
+      throw new InternalServerErrorException(
         `Could not find model for group: ${invokeDto.selected_model_group}`,
       );
     }
@@ -545,7 +545,9 @@ ${
 
           if (!state.messages || !Array.isArray(state.messages)) {
             this.logger.error('Invalid state: messages is not an array');
-            throw new Error('Invalid agent state: messages must be an array');
+            throw new InternalServerErrorException(
+              'Invalid agent state: messages must be an array',
+            );
           }
 
           const response = await invokeWithRetry(

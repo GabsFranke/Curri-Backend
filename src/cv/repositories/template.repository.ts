@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Template, TemplateStyle, Prisma } from '@prisma/client';
 import {
@@ -154,7 +158,7 @@ export class TemplateRepository {
     });
 
     if (!existingTemplate) {
-      throw new Error('Template not found or access denied');
+      throw new ForbiddenException('Template not found or access denied');
     }
 
     const updateData: Prisma.TemplateUpdateInput = {};
@@ -221,7 +225,7 @@ export class TemplateRepository {
     });
 
     if (!existingTemplate) {
-      throw new Error('Template not found or access denied');
+      throw new ForbiddenException('Template not found or access denied');
     }
 
     // Check if template is being used by any CVs
@@ -230,7 +234,9 @@ export class TemplateRepository {
     });
 
     if (cvCount > 0) {
-      throw new Error('Cannot delete template that is being used by CVs');
+      throw new ConflictException(
+        'Cannot delete template that is being used by CVs',
+      );
     }
 
     await this.prisma.template.delete({
@@ -258,7 +264,7 @@ export class TemplateRepository {
     });
 
     if (!originalTemplate) {
-      throw new Error('Template not found or access denied');
+      throw new ForbiddenException('Template not found or access denied');
     }
 
     const duplicateData: Prisma.TemplateCreateInput = {
@@ -349,7 +355,9 @@ export class TemplateRepository {
     });
 
     if (templateCount > 0) {
-      throw new Error('Cannot delete style that contains templates');
+      throw new ConflictException(
+        'Cannot delete style that contains templates',
+      );
     }
 
     await this.prisma.templateStyle.delete({

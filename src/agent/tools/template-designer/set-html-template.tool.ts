@@ -9,6 +9,8 @@ import {
 } from './dto/set-html-template.dto';
 import { createUiAction } from '../../../agent/dto/ui-action.factory';
 
+import { BadRequestException } from '@nestjs/common';
+
 export class SetHtmlTemplateTool extends BaseTemplateDesignerTool {
   private templateValidationService: TemplateValidationService;
   private styleGenerationService: StyleGenerationService;
@@ -37,7 +39,7 @@ export class SetHtmlTemplateTool extends BaseTemplateDesignerTool {
       args.html_template,
     );
     if (!validation.isValid) {
-      throw new Error(
+      throw new BadRequestException(
         `HTML template validation failed: ${validation.errors.join(', ')}`,
       );
     }
