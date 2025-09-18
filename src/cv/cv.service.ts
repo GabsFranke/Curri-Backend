@@ -5,7 +5,6 @@ import {
   Inject,
   HttpException,
   ConflictException,
-  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
@@ -218,7 +217,7 @@ export class CvService {
   async updateCvDraft(
     auth0_user_id: string,
     cvId: string,
-    updates: Partial<CvPreviewContentType>,
+    updates: CvPreviewContentType,
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Updating CV draft for ID: ${cvId} for user ${auth0_user_id}`,
@@ -1037,18 +1036,13 @@ export class CvService {
         );
       }
 
-      // Validate style_overrides if provided
-      if (
-        customization.style_overrides &&
-        Object.keys(customization.style_overrides).length > 0 && // Allow empty object
-        !this.styleGenerationService.isValidStyleVariables(
-          customization.style_overrides as unknown as StyleVariables,
-        )
-      ) {
-        return failure(
-          new BadRequestException('Invalid style_overrides structure'),
-        );
-      }
+      // The incoming customization.style_overrides is a partial patch.
+      // We need to merge it with the existing overrides.
+      const mergedStyleOverrides = merge(
+        {},
+        existingCv.style_overrides || {},
+        customization.style_overrides || {},
+      );
 
       // Validate template switch if provided
       if (customization.template_id) {
@@ -1064,22 +1058,26 @@ export class CvService {
         }
       }
 
+      const dataToUpdate: Prisma.CvMetadataUpdateInput = {
+        updated_at: new Date(),
+      };
+
+      if (customization.template_id) {
+        dataToUpdate.template = {
+          connect: { id: customization.template_id },
+        };
+      }
+      if (customization.section_visibility) {
+        dataToUpdate.section_visibility =
+          customization.section_visibility as unknown as Prisma.JsonObject;
+      }
+      // Always update style_overrides with the merged result
+      dataToUpdate.style_overrides =
+        mergedStyleOverrides as unknown as Prisma.JsonObject;
+
       const updatedCv = await this.prisma.cvMetadata.update({
         where: { id: cvId, auth0_user_id },
-        data: {
-          ...(customization.template_id && {
-            template_id: customization.template_id,
-          }),
-          ...(customization.style_overrides && {
-            style_overrides:
-              customization.style_overrides as unknown as Prisma.JsonObject,
-          }),
-          ...(customization.section_visibility && {
-            section_visibility:
-              customization.section_visibility as unknown as Prisma.JsonObject,
-          }),
-          updated_at: new Date(),
-        },
+        data: dataToUpdate,
       });
 
       return success(updatedCv);

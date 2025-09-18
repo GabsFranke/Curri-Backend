@@ -11,6 +11,8 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CvStatus, Prisma } from '@prisma/client'; // Assuming CvStatus is an enum in Prisma
+import { DeepPartial } from 'src/common/types/deep-partial.type';
+import { StyleVariables } from '../style-generation.service';
 
 // For representing a full CvMetadata object, often used as a response
 export class CvMetadataDto {
@@ -250,7 +252,7 @@ export class UpdateCvCustomizationDto {
   })
   @IsOptional()
   @IsObject()
-  style_overrides?: Record<string, unknown>;
+  style_overrides?: DeepPartial<StyleVariables>;
 
   @ApiProperty({
     type: Object,

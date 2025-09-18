@@ -24,6 +24,7 @@ import {
   PaginatedCvMetadataListDto,
   CvDownloadUrlDto,
   CvWithTemplateDto,
+  UpdateCvCustomizationDto,
 } from './dto/cv.dto';
 import {
   ApiTags,
@@ -36,6 +37,7 @@ import {
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport'; // Import AuthGuard
 import { AuthenticatedRequest } from '../auth/authenticated-request.interface'; // Import the defined interface
+import { CvPreviewContentType } from 'src/agent/schemas';
 
 @ApiTags('CVs')
 @Controller('cvs')
@@ -364,7 +366,7 @@ export class CvController {
   })
   async updateCvContent(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() content: Record<string, unknown>,
+    @Body() content: CvPreviewContentType,
     @Req() req: AuthenticatedRequest,
   ): Promise<CvMetadataDto> {
     const auth0UserId = req.user.auth0_user_id;
@@ -429,11 +431,7 @@ export class CvController {
   async updateCvCustomization(
     @Param('id', ParseUUIDPipe) id: string,
     @Body()
-    customization: {
-      style_overrides?: Record<string, unknown>;
-      section_visibility?: Record<string, boolean>;
-      template_id?: string;
-    },
+    customization: UpdateCvCustomizationDto,
     @Req() req: AuthenticatedRequest,
   ): Promise<CvMetadataDto> {
     const auth0UserId = req.user.auth0_user_id;
