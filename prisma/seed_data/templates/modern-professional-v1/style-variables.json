@@ -1,59 +1,67 @@
 {
   "typography": {
-    "fontFamily": "'Roboto', 'Helvetica Neue', Arial, sans-serif",
-    "fontSize": {
-      "base": "10pt",
-      "heading1": "20pt",
-      "heading2": "14pt",
-      "heading3": "12pt",
-      "small": "9pt"
+    "font_family": {
+      "body": "'Roboto', sans-serif",
+      "headings": "'Roboto', sans-serif"
     },
-    "fontWeight": {
-      "normal": "500",
-      "bold": "700",
-      "light": "300"
+    "font_weight": {
+      "body": "500",
+      "headings": "700",
+      "emphasis": "300"
     },
-    "lineHeight": "1.5",
-    "letterSpacing": "normal"
+    "font_size": {
+      "body_text": "10pt",
+      "page_title": "20pt",
+      "section_header": "14pt",
+      "subsection_header": "12pt",
+      "small_text": "9pt"
+    },
+    "line_spacing": {
+      "paragraph": "1.5"
+    }
   },
   "colors": {
     "theme": {
-      "primary": "#2d3748",
-      "secondary": "#4a5568",
-      "accent": "#3182ce"
+      "primary_accent": "#2d3748",
+      "secondary_accent": "#4a5568",
+      "tertiary_accent": "#3182ce"
     },
     "text": {
-      "primary": "#1a202c",
-      "secondary": "#4a5568",
-      "disabled": "#cbd5e0"
+      "headings": "#1a202c",
+      "body": "#4a5568",
+      "subtle": "#cbd5e0"
     },
-    "backgrounds": {
-      "primary": "#ffffff",
-      "secondary": "#dbecf5",
+    "background": {
+      "page": "#ffffff",
+      "header": "#dbecf5",
       "paper": "#ffffff"
     },
-    "border": "#e2e8f0"
+    "border": {
+      "default_color": "#e2e8f0"
+    }
   },
   "layout": {
     "margins": {
-      "page": "0",
-      "section": "0.2rem",
-      "element": "0.2rem"
+      "page_margin": "0",
+      "section_margin": "0.2rem",
+      "element_margin": "0.2rem"
     },
-    "paddings": {
-      "page": "0",
-      "section": "0",
-      "element": "0.2rem"
+    "padding": {
+      "page_padding": "0",
+      "section_padding": "0",
+      "element_padding": "0.2rem"
     },
     "spacing": {
-      "xs": "0.07rem",
-      "sm": "0.2rem",
-      "md": "0.4rem",
-      "lg": "1.2rem",
-      "xl": "1.2rem"
+      "between_sections": "1.2rem",
+      "below_heading": "0.2rem",
+      "between_items": "0.4rem",
+      "small_gap": "0.07rem",
+      "medium_gap": "0.2rem",
+      "large_gap": "1.2rem",
+      "extra_large_gap": "1.2rem"
     },
     "borders": {
-      "radius": "0.2rem",
+      "corner_radius": "0.2rem",
       "width": "2px"
     }
   }

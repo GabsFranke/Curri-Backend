@@ -1,18 +1,26 @@
 import { z } from 'zod';
 
 // Defines the structure for a section of style variables (e.g., typography, colors).
-const StyleVariableSectionSchema = z.record(z.string(), z.string());
+// This supports both nested objects and primitive string values.
+const StyleVariableSectionSchema = z.record(
+  z.string(),
+  z.union([
+    z.string(),
+    z.number(),
+    z.record(z.string(), z.union([z.string(), z.number()])),
+  ]),
+);
 
 // Main schema for all style variables, ensuring typography, colors, and layout are present.
 export const StyleVariablesSchema = z.object({
   typography: StyleVariableSectionSchema.describe(
-    'Typography-related style variables (e.g., fontFamily, fontSize).',
+    'Typography-related style variables (e.g., fontFamily, fontSize). Supports nested objects like font_family.headings.',
   ),
   colors: StyleVariableSectionSchema.describe(
-    'Color-related style variables (e.g., primary, secondary, text).',
+    'Color-related style variables (e.g., primary, secondary, text). Supports nested objects like text.headings.',
   ),
   layout: StyleVariableSectionSchema.describe(
-    'Layout-related style variables (e.g., spacing, containerWidth).',
+    'Layout-related style variables (e.g., spacing, containerWidth). Supports nested objects like margins.between_items.',
   ),
 });
 

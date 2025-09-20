@@ -107,16 +107,21 @@ export class StyleGenerationService {
   public isValidStyleVariables(
     variables: unknown,
   ): variables is StyleVariables {
-    if (!variables || typeof variables !== 'object') return false;
+    if (!variables || typeof variables !== 'object') {
+      return false;
+    }
 
     const variablesObj = variables as Record<string, unknown>;
 
     // Must have required top-level keys
     const requiredTopLevel = ['typography', 'colors', 'layout'];
     for (const key of requiredTopLevel) {
-      if (!(key in variablesObj)) return false;
-      if (typeof variablesObj[key] !== 'object' || variablesObj[key] === null)
+      if (!(key in variablesObj)) {
         return false;
+      }
+      if (typeof variablesObj[key] !== 'object' || variablesObj[key] === null) {
+        return false;
+      }
     }
 
     // Everything else is flexible

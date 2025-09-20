@@ -215,13 +215,28 @@ export class TemplatesService {
     );
 
     // Validate style variables if provided
-    if (
-      updateTemplateDto.style_variables &&
-      !this.styleGenerationService.isValidStyleVariables(
-        updateTemplateDto.style_variables,
-      )
-    ) {
-      throw new BadRequestException('Invalid style variables structure');
+    if (updateTemplateDto.style_variables) {
+      this.logger.debug(
+        `Validating style variables for template ${templateId}: ${JSON.stringify(updateTemplateDto.style_variables, null, 2)}`,
+      );
+
+      if (
+        !this.styleGenerationService.isValidStyleVariables(
+          updateTemplateDto.style_variables,
+        )
+      ) {
+        this.logger.error(
+          `Style variables validation failed for template ${templateId}`,
+        );
+        this.logger.error(
+          `Invalid structure: ${JSON.stringify(updateTemplateDto.style_variables, null, 2)}`,
+        );
+        throw new BadRequestException('Invalid style variables structure');
+      }
+
+      this.logger.debug(
+        `Style variables validation passed for template ${templateId}`,
+      );
     }
 
     // Check if template name is unique for this user (if name is being updated)

@@ -23,6 +23,11 @@ import { zodSchemaToString } from '../utils/zod-schema-to-string';
 import { CvPreviewContentSchema } from '../schemas/cv-preview-content.schema';
 import { TemplatePreviewService } from 'src/cv/template-preview.service';
 import { TemplateValidationService } from 'src/cv/template-validation.service';
+import { AVAILABLE_FONTS } from '../../common/config/fonts';
+
+const fontListForPrompt = AVAILABLE_FONTS.map(
+  (font) => `- **${font.label}**: \`${font.value}\``,
+).join('\n');
 
 const BASE_SYSTEM_PROMPT = `# Curri Template Designer AI
 
@@ -96,14 +101,22 @@ The system automatically converts your \`style_variables\` keys to kebab-case CS
 - \`font_size.page_title\` → \`--typography-font-size-page-title\`
 - \`spacing.between_sections\` → \`--layout-spacing-between-sections\`
 
+**Available Fonts (Use ONLY these values for \`font_family\`):**
+{font_list}
+
 **Required Structure & Best Practices:**
 Your \`style_variables\` must have these three top-level sections. Follow this example for structure and naming conventions:
 \`\`\`json
 {{
   "typography": {{
     "font_family": {{
-      "headings": "'Georgia', serif",
-      "body": "'Helvetica', sans-serif"
+      "headings": "'Merriweather', serif",
+      "body": "'Roboto', sans-serif"
+    }},
+    "font_weight": {{
+      "headings": "700",
+      "body": "400",
+      "emphasis": "600"
     }},
     "font_size": {{
       "page_title": "28px",
@@ -503,7 +516,7 @@ export class TemplateDesignerAgentService {
     const dynamicSystemPrompt = `${BASE_SYSTEM_PROMPT.replace(
       '{cv_data_schema}',
       cvSchemaString,
-    )}
+    ).replace('{font_list}', fontListForPrompt)}
     
 **Initial Context:**
 ${

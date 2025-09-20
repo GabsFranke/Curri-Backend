@@ -37,6 +37,21 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
             errorMessage,
             error instanceof Error ? error.stack : undefined,
           );
+
+          // Provide more specific error messages for common validation failures
+          if (
+            error instanceof Error &&
+            error.message.includes(
+              'Received tool input did not match expected schema',
+            )
+          ) {
+            return `Error: Invalid input format for ${config.name}. Please check that all required fields are provided and have the correct data types. Details: ${getErrorMessage(error)}`;
+          }
+
+          if (error instanceof Error && error.message.includes('template')) {
+            return `Error: Template operation failed. ${getErrorMessage(error)}`;
+          }
+
           return `Error: Failed to execute ${config.name}. Details: ${getErrorMessage(error)}`;
         }
       },
