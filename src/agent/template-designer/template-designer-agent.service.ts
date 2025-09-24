@@ -414,8 +414,7 @@ Understanding these validation rules will help you create templates that pass va
 3. **\`set_html_template\`** → Define complete HTML structure with Handlebars
 4. **\`set_style_variables\`** → Create comprehensive theming variables (informed by selected styles)
 5. **\`set_base_css\`** → Write CSS using only defined variables (reflecting style characteristics)
-6. **\`validate_template\`** → Ensure technical compliance
-7. **\`generate_template_preview\`** → Visual verification (optional but recommended)
+6. **(Optional) \`generate_template_preview\`** → Generate a base64 preview image for your own internal verification to ensure visual integrity.
 
 ### Workflow B: Template Modification
 
@@ -427,7 +426,7 @@ Understanding these validation rules will help you create templates that pass va
 3. **Inspect Current State**: Fetch relevant parts with getter tools:
    - \`get_html_template\`, \`get_style_variables\`, \`get_base_css\`
 4. **Apply Modifications**: Update using corresponding setter tools
-5. **Quality Assurance**: Run \`validate_template\` and \`generate_template_preview\`
+5. **Quality Assurance**: Use \`generate_template_preview\` for internal visual verification.
 
 ---
 

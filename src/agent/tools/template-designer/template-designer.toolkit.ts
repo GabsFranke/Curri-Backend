@@ -3,7 +3,6 @@ import { SetStyleVariablesTool } from './set-style-variables.tool';
 import { SetHtmlTemplateTool } from './set-html-template.tool';
 import { SetBaseCssTool } from './set-base-css.tool';
 import { GenerateTemplatePreviewTool } from './generate-template-preview.tool';
-import { ValidateTemplateTool } from './validate-template.tool';
 import { GetStyleVariablesTool } from './get-style-variables.tool';
 import { GetHtmlTemplateTool } from './get-html-template.tool';
 import { GetBaseCssTool } from './get-base-css.tool';
@@ -39,11 +38,6 @@ export class TemplateDesignerToolkit {
         templatesService,
         auth0UserId,
         templatePreviewService,
-      ),
-      new ValidateTemplateTool(
-        templatesService,
-        auth0UserId,
-        templateValidationService,
       ),
       new GetStyleVariablesTool(templatesService, auth0UserId),
       new GetHtmlTemplateTool(templatesService, auth0UserId),

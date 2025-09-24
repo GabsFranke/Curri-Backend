@@ -15,7 +15,7 @@ export class GenerateTemplatePreviewTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, {
       name: 'generate_template_preview',
       description:
-        'Use this tool to generate a visual preview of a template. Returns a base64 encoded image of the template preview.',
+        "Use this tool to generate a base64 encoded image of the template preview for internal verification and self-assessment. This is not for user display but for your own use to confirm the template's visual integrity.",
       schema: GenerateTemplatePreviewDtoSchema,
     });
   }

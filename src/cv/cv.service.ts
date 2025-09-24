@@ -286,6 +286,11 @@ export class CvService {
       `Updating CV section for ID: ${cvId} for user ${auth0_user_id} (max retries: ${maxRetries})`,
     );
 
+    // DEBUG LOG: Log the updates being applied
+    this.logger.log(
+      `DEBUG: updateCvSection called with updates: ${JSON.stringify(updates)}`,
+    );
+
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         // Use a transaction to ensure atomicity
@@ -309,8 +314,18 @@ export class CvService {
           const currentContent =
             (existingCv.preview_content as CvPreviewContentType) || {};
 
+          // DEBUG LOG: Log current content before merging
+          this.logger.log(
+            `DEBUG: Current content before merge: ${JSON.stringify(currentContent)}`,
+          );
+
           // Deep merge the updates with current content
           const newContent = this.deepMergeContent(currentContent, updates);
+
+          // DEBUG LOG: Log new content after merging
+          this.logger.log(
+            `DEBUG: New content after merge: ${JSON.stringify(newContent)}`,
+          );
 
           // Update with optimistic locking using updated_at
           const updatedCvMetadata = await tx.cvMetadata.updateMany({
@@ -345,6 +360,12 @@ export class CvService {
         this.logger.log(
           `Successfully updated CV section for ID: ${cvId} on attempt ${attempt}`,
         );
+
+        // DEBUG LOG: Log final state of updated CV
+        this.logger.log(
+          `DEBUG: Final CV preview_content after update: ${JSON.stringify(result.preview_content)}`,
+        );
+
         return success(result);
       } catch (error) {
         if (error instanceof ConflictException && attempt < maxRetries) {
@@ -398,6 +419,14 @@ export class CvService {
       const typedKey = key as keyof CvPreviewContentType;
 
       if (Array.isArray(value)) {
+        // DEBUG LOG: Log array processing
+        this.logger.log(
+          `DEBUG: Processing array for key '${typedKey}'. Current array length: ${Array.isArray(result[typedKey]) ? (result[typedKey] as unknown[]).length : 'N/A'}. New array length: ${value.length}`,
+        );
+        this.logger.log(
+          `DEBUG: New array content for '${typedKey}': ${JSON.stringify(value)}`,
+        );
+
         // For arrays, replace entirely (this is the expected behavior for CV sections)
         (result as Record<string, unknown>)[typedKey] = value;
       } else if (value && typeof value === 'object' && !Array.isArray(value)) {

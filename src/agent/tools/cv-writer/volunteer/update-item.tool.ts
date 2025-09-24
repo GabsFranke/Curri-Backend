@@ -37,9 +37,16 @@ export class UpdateVolunteerExperienceItemTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdateVolunteerExperienceItemToolType,
   ): Promise<string> {
+    const { cvId, volunteer_experience_item } = args;
+    const { id: itemId } = volunteer_experience_item;
+
+    if (!itemId) {
+      return 'Error: The `id` of the volunteer_experience_item is required for an update operation.';
+    }
+
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
-      args.cvId,
+      cvId,
     );
 
     if (!cvResult.success) {
@@ -47,13 +54,15 @@ export class UpdateVolunteerExperienceItemTool extends BaseCvTool {
     }
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
+    if (!this.itemExists(cvContent.volunteer_experience, itemId)) {
+      return JSON.stringify({
+        summary: `Error: Volunteer experience item with ID ${itemId} not found. Cannot update.`,
+      });
+    }
+
     const updatedVolunteerExperience = (
       cvContent.volunteer_experience || []
-    ).map((item) =>
-      item.id === args.volunteer_experience_item.id
-        ? args.volunteer_experience_item
-        : item,
-    );
+    ).map((item) => (item.id === itemId ? volunteer_experience_item : item));
 
     const result = await this.cvService.updateCvSection(
       this.auth0UserId,

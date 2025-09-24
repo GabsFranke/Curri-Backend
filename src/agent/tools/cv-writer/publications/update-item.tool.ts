@@ -36,9 +36,16 @@ export class UpdatePublicationItemTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdatePublicationItemToolType,
   ): Promise<string> {
+    const { cvId, publication_item } = args;
+    const { id: itemId } = publication_item;
+
+    if (!itemId) {
+      return 'Error: The `id` of the publication_item is required for an update operation.';
+    }
+
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
-      args.cvId,
+      cvId,
     );
 
     if (!cvResult.success) {
@@ -46,8 +53,14 @@ export class UpdatePublicationItemTool extends BaseCvTool {
     }
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
+    if (!this.itemExists(cvContent.publications, itemId)) {
+      return JSON.stringify({
+        summary: `Error: Publication item with ID ${itemId} not found. Cannot update.`,
+      });
+    }
+
     const updatedPublications = (cvContent.publications || []).map((item) =>
-      item.id === args.publication_item.id ? args.publication_item : item,
+      item.id === itemId ? publication_item : item,
     );
 
     const result = await this.cvService.updateCvSection(

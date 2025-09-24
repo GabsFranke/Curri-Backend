@@ -36,9 +36,16 @@ export class UpdateCertificationItemTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdateCertificationItemToolType,
   ): Promise<string> {
+    const { cvId, certification_item } = args;
+    const { id: itemId } = certification_item;
+
+    if (!itemId) {
+      return 'Error: The `id` of the certification_item is required for an update operation.';
+    }
+
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
-      args.cvId,
+      cvId,
     );
 
     if (!cvResult.success) {
@@ -46,9 +53,14 @@ export class UpdateCertificationItemTool extends BaseCvTool {
     }
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
+    if (!this.itemExists(cvContent.certifications, itemId)) {
+      return JSON.stringify({
+        summary: `Error: Certification item with ID ${itemId} not found. Cannot update.`,
+      });
+    }
+
     const updatedCertifications = (cvContent.certifications || []).map(
-      (item) =>
-        item.id === args.certification_item.id ? args.certification_item : item,
+      (item) => (item.id === itemId ? certification_item : item),
     );
 
     const result = await this.cvService.updateCvSection(
