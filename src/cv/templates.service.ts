@@ -379,6 +379,7 @@ export class TemplatesService {
         where: {
           name: {
             in: styleNames,
+            mode: 'insensitive', // Add this line for case-insensitive matching
           },
         },
       });
@@ -415,6 +416,7 @@ export class TemplatesService {
         where: {
           name: {
             in: styleNames,
+            mode: 'insensitive', // Add this line for case-insensitive matching
           },
         },
       });

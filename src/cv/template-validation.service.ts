@@ -135,17 +135,11 @@ export class TemplateValidationService {
 
     editableElements.each((i: number, el: cheerio.Element) => {
       const element = $(el);
-      const field = element.attr('data-field');
-      const section = element.attr('data-section');
+      const path = element.attr('data-path');
 
-      if (!field) {
+      if (!path) {
         errors.push(
-          `Element ${i + 1} with [data-editable] is missing a 'data-field' attribute.`,
-        );
-      }
-      if (!section) {
-        errors.push(
-          `Element ${i + 1} with [data-editable] is missing a 'data-section' attribute.`,
+          `Element ${i + 1} with [data-editable] is missing a 'data-path' attribute.`,
         );
       }
     });

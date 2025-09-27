@@ -24,7 +24,10 @@ import {
   UpdateCvMetadataDto,
   CvWithTemplateDto,
 } from './dto/cv.dto';
-import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
+import {
+  CvPreviewContentType,
+  SectionMetadataType,
+} from '../agent/schemas/cv-preview-content.schema';
 import { merge } from 'lodash';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
@@ -122,6 +125,7 @@ export class CvService {
     initial_content?: Partial<CvPreviewContentType>,
     chat_session_id?: string,
     sections_to_include?: string[],
+    section_metadata?: Record<string, SectionMetadataType>,
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Creating new CV draft for user ${auth0_user_id} with template ${template_id}`,
@@ -151,9 +155,30 @@ export class CvService {
         publications: [],
         volunteer_experience: [],
         languages: [],
+        section_metadata: {
+          about_me: { title: 'About Me' },
+          summary: { title: 'Summary' },
+          experience: { title: 'Experience' },
+          education: { title: 'Education' },
+          projects: { title: 'Projects' },
+          skills: { title: 'Skills' },
+          certifications: { title: 'Certifications' },
+          awards: { title: 'Awards' },
+          publications: { title: 'Publications' },
+          volunteer_experience: { title: 'Volunteer Experience' },
+          languages: { title: 'Languages' },
+        },
       };
 
       const finalContent = merge(defaultContent, initial_content);
+
+      // Merge default section metadata with provided section_metadata if any
+      const defaultSectionMetadata = defaultContent.section_metadata;
+      const finalSectionMetadata = merge(
+        {},
+        defaultSectionMetadata,
+        section_metadata,
+      );
 
       // Get section visibility (default to all visible if not set)
       const defaultSectionVisibility = {
@@ -192,6 +217,7 @@ export class CvService {
           is_favorite: false,
           chat_session_id: chat_session_id,
           section_visibility: sectionVisibility as Prisma.JsonObject,
+          section_metadata: finalSectionMetadata as Prisma.JsonObject,
         },
       });
       this.logger.log(
@@ -278,7 +304,10 @@ export class CvService {
     maxRetries: number = 3,
   ): Promise<
     Result<
-      CvMetadata & { preview_content: CvPreviewContentType },
+      CvMetadata & {
+        preview_content: CvPreviewContentType;
+        section_metadata: Record<string, SectionMetadataType>;
+      },
       HttpException
     >
   > {
@@ -301,6 +330,7 @@ export class CvService {
             select: {
               id: true,
               preview_content: true,
+              section_metadata: true,
               updated_at: true,
             },
           });
@@ -313,14 +343,35 @@ export class CvService {
 
           const currentContent =
             (existingCv.preview_content as CvPreviewContentType) || {};
+          const currentSectionMetadata =
+            (existingCv.section_metadata as Record<
+              string,
+              SectionMetadataType
+            >) || {};
 
           // DEBUG LOG: Log current content before merging
           this.logger.log(
             `DEBUG: Current content before merge: ${JSON.stringify(currentContent)}`,
           );
 
-          // Deep merge the updates with current content
-          const newContent = this.deepMergeContent(currentContent, updates);
+          // Separate section_metadata from the rest of the updates
+          const {
+            section_metadata: sectionMetadataUpdates,
+            ...contentUpdates
+          } = updates;
+
+          // Deep merge the content updates
+          const newContent = this.deepMergeContent(
+            currentContent,
+            contentUpdates,
+          );
+
+          // Merge section_metadata updates
+          const newSectionMetadata = merge(
+            {},
+            currentSectionMetadata,
+            sectionMetadataUpdates,
+          );
 
           // DEBUG LOG: Log new content after merging
           this.logger.log(
@@ -336,6 +387,7 @@ export class CvService {
             },
             data: {
               preview_content: newContent as Prisma.JsonObject,
+              section_metadata: newSectionMetadata as Prisma.JsonObject,
               status: 'DRAFT',
             },
           });
@@ -354,6 +406,7 @@ export class CvService {
 
           return finalCv as CvMetadata & {
             preview_content: CvPreviewContentType;
+            section_metadata: Record<string, SectionMetadataType>;
           };
         });
 

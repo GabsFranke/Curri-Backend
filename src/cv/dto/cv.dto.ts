@@ -296,3 +296,14 @@ export class MergedStylesDto {
   @IsObject()
   section_visibility: Record<string, boolean>;
 }
+
+// DTO for updating CV status
+export class UpdateCvStatusDto {
+  @ApiProperty({
+    enum: CvStatus,
+    example: CvStatus.PREVIEW_READY,
+    description: 'The new status for the CV',
+  })
+  @IsEnum(CvStatus)
+  status: CvStatus;
+}

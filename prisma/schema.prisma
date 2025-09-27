@@ -458,6 +458,7 @@ model CvMetadata {
   is_favorite              Boolean                     @default(false) @map("is_favorite")
   style_overrides          Json?                       @default("{}") @map("style_overrides")
   section_visibility       Json?                       @default("{}") @map("section_visibility")
+  section_metadata         Json?                       @default("{}") @map("section_metadata") // Stores metadata for each section, e.g., title
   error_message            String?                     @map("error_message") @db.Text
   created_at               DateTime                    @default(now()) @map("created_at")
   updated_at               DateTime                    @updatedAt @map("updated_at")

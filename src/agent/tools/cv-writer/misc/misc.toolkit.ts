@@ -1,4 +1,5 @@
 import { DeleteCvSectionTool } from './delete-cv-section.tool';
+import { UpdateSectionTitleTool } from './update-section-title.tool';
 import { CvService } from 'src/cv/cv.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -13,5 +14,8 @@ export const createMiscToolkit = (
   authUserId: string,
   cvOperationQueue: CvOperationQueueService,
 ) => {
-  return [new DeleteCvSectionTool(cvService, authUserId, cvOperationQueue)];
+  return [
+    new DeleteCvSectionTool(cvService, authUserId, cvOperationQueue),
+    new UpdateSectionTitleTool(cvService, authUserId, cvOperationQueue),
+  ];
 };

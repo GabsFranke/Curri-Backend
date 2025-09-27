@@ -182,11 +182,20 @@ Your \`style_variables\` must have these three top-level sections. Follow this e
 
 2. **Editable attributes**: Every user-facing element needs:
    - \`data-editable\`: Marks element as editable
-   - \`data-field\`: Exact schema field name
-   - \`data-section\`: Schema section name
-   - \`data-index="{{{{@index}}}}"\`: Required in loops
+   - \`data-path\`: A dot-notation path to the data field (e.g., \`about_me.full_name\`, \`experience.{{{{@index}}}}.job_title\`).
 
 **Implementation Patterns:**
+
+**Rendering Section Titles (IMPORTANT):**
+Section titles are stored in the \`section_metadata\` object to allow users to customize them. You **MUST** use the following pattern to render editable section titles:
+
+\`\`\`html
+<h2 class="section-title"
+    data-editable
+    data-path="section_metadata.experience.title">
+  {{{{section_metadata.experience.title}}}}
+</h2>
+\`\`\`
 
 **Single Fields (Header/About Me):**
 \`\`\`html
@@ -194,17 +203,15 @@ Your \`style_variables\` must have these three top-level sections. Follow this e
 <div class="cv-header">
   <h1 class="cv-name" 
       data-editable 
-      data-field="full_name" 
-      data-section="about_me">
+      data-path="about_me.full_name">
     {{{{full_name}}}}
   </h1>
   {{{{#if target_job_title}}}}
-  <div class="cv-title" 
-       data-editable 
-       data-field="target_job_title" 
-       data-section="about_me">
-    {{{{target_job_title}}}}
-  </div>
+  <h3 class="job-title"
+      data-editable
+      data-path="experience.{{{{@index}}}}.job_title">
+    {{{{job_title}}}}
+  </h3>
   {{{{/if}}}}
 </div>
 {{{{/with}}}}
@@ -214,43 +221,45 @@ Your \`style_variables\` must have these three top-level sections. Follow this e
 \`\`\`html
 {{{{#render_section "experience"}}}}
 <section class="cv-section">
-  <h2 class="section-title" 
-      data-editable 
-      data-field="section_title" 
-      data-section="experience_section">
-    Work Experience
+  <h2 class="section-title"
+      data-editable
+      data-path="section_metadata.experience.title">
+    {{{{section_metadata.experience.title}}}}
   </h2>
   {{{{#each experience}}}}
   <div class="experience-item">
-    <h3 class="job-title" 
-        data-editable 
-        data-field="job_title" 
-        data-section="experience" 
-        data-index="{{{{@index}}}}">
+    <h3 class="job-title"
+        data-editable
+        data-path="experience.{{{{@index}}}}.job_title">
       {{{{job_title}}}}
     </h3>
     <div class="company-info" 
          data-editable 
-         data-field="company_name" 
-         data-section="experience" 
-         data-index="{{{{@index}}}}">
+         data-path="experience.{{{{@index}}}}.company_name">
       {{{{company_name}}}}{{{{#if location}}}} • {{{{location}}}}{{{{/if}}}}
     </div>
     <div class="date-range" 
          data-editable 
-         data-field="date_range" 
-         data-section="experience" 
-         data-index="{{{{@index}}}}">
+         data-path="experience.{{{{@index}}}}.date_range">
       {{{{formatDate start_date end_date}}}}
     </div>
     {{{{#if description}}}}
     <div class="job-description" 
          data-editable 
-         data-field="description" 
-         data-section="experience" 
-         data-index="{{{{@index}}}}">
+         data-path="experience.{{{{@index}}}}.description">
       {{{{{{description}}}}}}
     </div>
+    {{{{/if}}}}
+    {{{{#if highlights}}}}
+    <ul class="highlights-list">
+      {{{{#each highlights}}}}
+      <li class="highlight-item"
+          data-editable
+          data-path="experience.{{{{@../index}}}}.highlights.{{{{@index}}}}">
+        {{{{this}}}}
+      </li>
+      {{{{/each}}}}
+    </ul>
     {{{{/if}}}}
   </div>
   {{{{/each}}}}
