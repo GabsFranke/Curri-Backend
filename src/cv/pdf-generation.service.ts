@@ -52,9 +52,10 @@ export class PdfGenerationService {
       this.logger.log('Generating CSS and setting page content...');
       let finalCssString = '';
       try {
-        const variablesCss =
-          this.styleGenerationService.generateCssFromVariables(styleVariables);
-        finalCssString = `${variablesCss}\n${baseCss}`;
+        finalCssString = this.styleGenerationService.generateCompleteCSS(
+          styleVariables,
+          baseCss,
+        );
       } catch (error) {
         const errorMessage =
           'Failed to generate CSS string from StyleVariables.';
@@ -97,18 +98,13 @@ export class PdfGenerationService {
         </html>
       `;
       await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
+      await page.emulateMediaType('screen');
 
       this.logger.log('Generating PDF...');
       const puppeteerPdfBuffer = await page.pdf({
         format: 'A4',
         printBackground: true,
         displayHeaderFooter: false,
-        margin: {
-          top: '10mm',
-          right: '15mm',
-          bottom: '10mm',
-          left: '15mm',
-        },
         scale: 1,
       });
 

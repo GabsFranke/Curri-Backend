@@ -226,37 +226,37 @@ Section titles are stored in the \`section_metadata\` object to allow users to c
       data-path="section_metadata.experience.title">
     {{{{section_metadata.experience.title}}}}
   </h2>
-  {{{{#each experience}}}}
+  {{{{#each experience as |job experienceIndex|}}}}
   <div class="experience-item">
     <h3 class="job-title"
         data-editable
-        data-path="experience.{{{{@index}}}}.job_title">
-      {{{{job_title}}}}
+        data-path="experience.{{{{experienceIndex}}}}.job_title">
+      {{{{job.job_title}}}}
     </h3>
-    <div class="company-info" 
-         data-editable 
-         data-path="experience.{{{{@index}}}}.company_name">
-      {{{{company_name}}}}{{{{#if location}}}} • {{{{location}}}}{{{{/if}}}}
+    <div class="company-info"
+         data-editable
+         data-path="experience.{{{{experienceIndex}}}}.company_name">
+      {{{{job.company_name}}}}{{{{#if job.location}}}} • {{{{job.location}}}}{{{{/if}}}}
     </div>
-    <div class="date-range" 
-         data-editable 
-         data-path="experience.{{{{@index}}}}.date_range">
-      {{{{formatDate start_date end_date}}}}
+    <div class="date-range"
+         data-editable
+         data-path="experience.{{{{experienceIndex}}}}.date_range">
+      {{{{formatDate job.start_date job.end_date}}}}
     </div>
-    {{{{#if description}}}}
-    <div class="job-description" 
-         data-editable 
-         data-path="experience.{{{{@index}}}}.description">
-      {{{{{{description}}}}}}
+    {{{{#if job.description}}}}
+    <div class="job-description"
+         data-editable
+         data-path="experience.{{{{experienceIndex}}}}.description">
+      {{{{{{job.description}}}}}}
     </div>
     {{{{/if}}}}
-    {{{{#if highlights}}}}
+    {{{{#if job.highlights}}}}
     <ul class="highlights-list">
-      {{{{#each highlights}}}}
+      {{{{#each job.highlights as |highlight highlightIndex|}}}}
       <li class="highlight-item"
           data-editable
-          data-path="experience.{{{{@../index}}}}.highlights.{{{{@index}}}}">
-        {{{{this}}}}
+          data-path="experience.{{{{experienceIndex}}}}.highlights.{{{{highlightIndex}}}}">
+        {{{{highlight}}}}
       </li>
       {{{{/each}}}}
     </ul>

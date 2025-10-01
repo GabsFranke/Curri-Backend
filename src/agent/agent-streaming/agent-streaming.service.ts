@@ -38,7 +38,6 @@ export class AgentStreamingService {
       `Executing and streaming agent ${agentType} for user ${authUserId} in session ${sessionId}.`,
     );
 
-    const persistedMessages: AddChatMessageDto[] = [];
     const processedToolCalls = new Set<string>();
 
     try {
@@ -94,7 +93,6 @@ export class AgentStreamingService {
             authUserId,
             sessionId,
             agentType,
-            persistedMessages,
             taskId,
           );
         } else {
@@ -104,7 +102,6 @@ export class AgentStreamingService {
             authUserId,
             sessionId,
             agentType,
-            persistedMessages,
             processedToolCalls,
           );
         }
@@ -129,21 +126,7 @@ export class AgentStreamingService {
         );
       }
     } finally {
-      this.logger.log('Stream finished. Persisting messages to database.');
-
-      for (const message of persistedMessages) {
-        try {
-          await this.chatService.addMessage(message);
-        } catch (error: unknown) {
-          this.logger.error(
-            `Failed to persist message: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-            error instanceof Error ? error.stack : undefined,
-          );
-        }
-      }
-
+      this.logger.log('Stream finished.');
       subscriber.next(
         JSON.stringify({ event: 'end', data: { status: 'COMPLETE' } }),
       );
@@ -217,7 +200,6 @@ export class AgentStreamingService {
     authUserId: string,
     sessionId: string,
     agentType: string,
-    persistedMessages: AddChatMessageDto[],
     taskId: string,
   ) {
     const nodeName = Object.keys(chunk)[0];
@@ -271,7 +253,7 @@ export class AgentStreamingService {
         finalMessage,
       );
       subscriber.next(JSON.stringify({ event: 'message', data: agentMessage }));
-      persistedMessages.push(agentMessage);
+      await this.persistMessage(agentMessage);
       return;
     }
 
@@ -342,7 +324,7 @@ export class AgentStreamingService {
           subscriber.next(
             JSON.stringify({ event: 'message', data: toolResponseMessage }),
           );
-          persistedMessages.push(toolResponseMessage);
+          await this.persistMessage(toolResponseMessage);
         }
       }
       return;
@@ -385,7 +367,7 @@ export class AgentStreamingService {
             subscriber.next(
               JSON.stringify({ event: 'message', data: agentMessage }),
             );
-            persistedMessages.push(agentMessage);
+            await this.persistMessage(agentMessage);
           } else if (Array.isArray(message.content)) {
             this.logger.debug(
               `Sending array content with ${message.content.length} items`,
@@ -414,7 +396,7 @@ export class AgentStreamingService {
                 subscriber.next(
                   JSON.stringify({ event: 'message', data: textMessage }),
                 );
-                persistedMessages.push(textMessage);
+                await this.persistMessage(textMessage);
               }
             }
           }
@@ -432,7 +414,7 @@ export class AgentStreamingService {
             subscriber.next(
               JSON.stringify({ event: 'message', data: toolCallMessage }),
             );
-            persistedMessages.push(toolCallMessage);
+            await this.persistMessage(toolCallMessage);
           }
         }
       }
@@ -456,7 +438,6 @@ export class AgentStreamingService {
     authUserId: string,
     sessionId: string,
     agentType: string,
-    persistedMessages: AddChatMessageDto[],
     processedToolCalls: Set<string>,
   ) {
     if ('output' in chunk) {
@@ -472,7 +453,7 @@ export class AgentStreamingService {
           data: agentMessage,
         }),
       );
-      persistedMessages.push(agentMessage);
+      this.persistMessage(agentMessage);
       return;
     }
 
@@ -507,7 +488,7 @@ export class AgentStreamingService {
               data: toolCallMessage,
             }),
           );
-          persistedMessages.push(toolCallMessage);
+          this.persistMessage(toolCallMessage);
 
           if (step.observation) {
             let toolResultContent = step.observation;
@@ -548,10 +529,23 @@ export class AgentStreamingService {
                 data: toolResultMessage,
               }),
             );
-            persistedMessages.push(toolResultMessage);
+            this.persistMessage(toolResultMessage);
           }
         }
       }
+    }
+  }
+
+  private async persistMessage(message: AddChatMessageDto): Promise<void> {
+    try {
+      await this.chatService.addMessage(message);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to persist message: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
   }
 }

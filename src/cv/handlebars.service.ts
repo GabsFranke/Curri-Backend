@@ -71,6 +71,21 @@ export class HandlebarsService {
     Handlebars.registerHelper('eq', (a, b) => {
       return a === b;
     });
+
+    Handlebars.registerHelper('or', (...args) => {
+      const options = args.pop();
+      return args.some(Boolean);
+    });
+
+    Handlebars.registerHelper('not', (arg) => {
+      return !arg;
+    });
+
+    Handlebars.registerHelper('and', (...args) => {
+      const options = args.pop();
+      return args.every(Boolean);
+    });
+
     Handlebars.registerHelper('toLowerCase', (str) => {
       return typeof str === 'string' ? str.toLowerCase() : '';
     });

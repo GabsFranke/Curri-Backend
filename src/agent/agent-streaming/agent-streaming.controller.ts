@@ -260,28 +260,28 @@ export class AgentStreamingController {
             auth0UserId,
             dto,
           );
-          agentType = 'CvWriter';
+          agentType = 'cv-writer';
           break;
         case 'profile-importer':
           agentGraph = await this.profileImportAgentService.createGraph(
             auth0UserId,
             dto,
           );
-          agentType = 'ProfileImport';
+          agentType = 'profile-importer';
           break;
         case 'profile-builder':
           agentGraph = await this.profileBuilderAgentService.createGraph(
             auth0UserId,
             dto,
           );
-          agentType = 'ProfileBuilder';
+          agentType = 'profile-builder';
           break;
         case 'template-designer':
           agentGraph = await this.templateDesignerAgentService.createGraph(
             auth0UserId,
             dto,
           );
-          agentType = 'TemplateDesigner';
+          agentType = 'template-designer';
           break;
         default: {
           const noMatchContent =

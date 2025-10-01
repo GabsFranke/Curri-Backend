@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { AVAILABLE_FONTS } from '../common/config/fonts';
 
 /**
  * Flexible style variable section that can contain nested objects or primitive values.
@@ -126,5 +127,143 @@ export class StyleGenerationService {
 
     // Everything else is flexible
     return true;
+  }
+
+  /**
+   * Generates Google Fonts @import URL based on the fonts used in style variables.
+   */
+  generateFontImports(styleVars: StyleVariables): string {
+    if (!styleVars || typeof styleVars !== 'object') {
+      return '';
+    }
+
+    const flattenedStyles = this.flattenStyleVariables(styleVars);
+
+    const usedFontValues = new Set<string>();
+
+    // Find all font-family values in the styles
+    // The flattened keys use kebab-case format like "typography-font-family-body"
+    for (const [key, value] of Object.entries(flattenedStyles)) {
+      if (key.includes('font-family') && typeof value === 'string') {
+        usedFontValues.add(value);
+      }
+    }
+
+    if (usedFontValues.size === 0) {
+      return '';
+    }
+
+    const fontsToImport: { family: string; weights: Set<string | number> }[] =
+      [];
+
+    // Match used fonts with the available Google Fonts
+    for (const fontValue of usedFontValues) {
+      const matchingFont = AVAILABLE_FONTS.find(
+        (font) => font.value === fontValue && font.provider === 'google',
+      );
+
+      if (matchingFont) {
+        const family = matchingFont.label.replace(/\s/g, '+');
+        let existingEntry = fontsToImport.find((f) => f.family === family);
+
+        if (!existingEntry) {
+          existingEntry = { family, weights: new Set() };
+          fontsToImport.push(existingEntry);
+        }
+
+        // For simplicity, we'll import all available weights for the selected font.
+        // A more advanced implementation could scan for `font-weight` variables.
+        matchingFont.weights.forEach((weight) =>
+          existingEntry.weights.add(weight),
+        );
+      }
+    }
+
+    if (fontsToImport.length === 0) {
+      return '';
+    }
+
+    // Construct the Google Fonts URL
+    const families = fontsToImport
+      .map((font) => {
+        const weights = Array.from(font.weights).sort().join(',');
+        return `family=${font.family}${weights ? `:wght@${weights}` : ''}`;
+      })
+      .join('&');
+
+    const importUrl = `@import url('https://fonts.googleapis.com/css2?${families}&display=swap');`;
+
+    return importUrl;
+  }
+
+  /**
+   * Generate A4 page constraint CSS to match PDF output exactly
+   * A4 dimensions: 210mm x 297mm (8.27" x 11.69")
+   * PDF margins: top/bottom 10mm, left/right 15mm
+   * Content area: 180mm x 277mm
+   */
+  generateA4ConstraintCSS(): string {
+    return `
+      /* A4 Constraint CSS */
+      body {
+        margin: 0;
+        padding: 0;
+        background: #f5f5f5;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        /* Ensure consistent font rendering */
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        text-rendering: optimizeLegibility;
+      }
+      
+      /* A4 page container */
+      .a4-page {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 20px auto;
+        background: white;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        position: relative;
+        overflow: hidden;
+      }
+      
+      /* Content area with exact PDF margins: top/bottom 10mm, left/right 15mm */
+      .a4-content {
+        width: 100%;
+        min-height: calc(297mm - 20mm); /* 297mm - (10mm top + 10mm bottom) */
+        box-sizing: border-box;
+        overflow-wrap: break-word;
+        word-wrap: break-word;
+      }
+      
+      /* Print optimizations */
+      @media print {
+        @page {
+          size: A4;
+          margin: 10mm 15mm;
+        }
+
+        body {
+          background: white;
+        }
+        
+        .a4-page {
+          margin: 0;
+          box-shadow: none;
+          page-break-after: always;
+        }
+      }
+    `;
+  }
+
+  /**
+   * Generate complete CSS including variables, fonts, and A4 constraints.
+   */
+  generateCompleteCSS(styleVariables: StyleVariables, baseCss: string): string {
+    const fontImports = this.generateFontImports(styleVariables);
+    const variablesCss = this.generateCssFromVariables(styleVariables);
+    const a4Constraints = this.generateA4ConstraintCSS();
+
+    return `${fontImports}\n${variablesCss}\n${a4Constraints}\n${baseCss}`;
   }
 }
