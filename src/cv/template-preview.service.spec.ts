@@ -3,6 +3,7 @@ import { TemplatePreviewService } from './template-preview.service';
 import { ConfigService } from '@nestjs/config';
 import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
+import { HandlebarsService } from './handlebars.service';
 import { DetailedTemplateDto } from './dto/template.dto';
 import { modernProfessionalV1Data } from '../../prisma/seed_data/templates/modern-professional-v1';
 import * as puppeteer from 'puppeteer';
@@ -28,11 +29,22 @@ describe('TemplatePreviewService', () => {
       providers: [
         TemplatePreviewService,
         ConfigService,
-        StyleGenerationService,
+        {
+          provide: StyleGenerationService,
+          useValue: {
+            generateCssFromVariables: jest.fn().mockReturnValue(''),
+          },
+        },
         {
           provide: TemplatesService,
           useValue: {
             getTemplateById: jest.fn(),
+          },
+        },
+        {
+          provide: HandlebarsService,
+          useValue: {
+            compile: jest.fn().mockImplementation((html: string) => html),
           },
         },
       ],
@@ -76,18 +88,16 @@ describe('TemplatePreviewService', () => {
         updated_at: new Date(),
       };
 
-      jest
+      const getTemplateByIdSpy = jest
         .spyOn(templatesService, 'getTemplateById')
-        .mockImplementation(() => Promise.resolve(template));
+        .mockResolvedValue(template);
       const generatePreviewSpy = jest
         .spyOn(service, 'generateTemplatePreview')
         .mockResolvedValue('base64-string');
 
       await service.generateTemplatePreviewById(templateId);
 
-      expect(jest.fn().mockImplementation(() => template)).toHaveBeenCalledWith(
-        templateId,
-      );
+      expect(getTemplateByIdSpy).toHaveBeenCalledWith(templateId);
       expect(generatePreviewSpy).toHaveBeenCalledWith(template);
     });
   });

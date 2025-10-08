@@ -29,7 +29,7 @@ export class SetBaseCssTool extends BaseTemplateDesignerTool {
     // Validate the base CSS
     const validation = this.templateValidationService.validateBaseCss(
       args.base_css,
-      currentTemplate.style_variables,
+      currentTemplate.style_variables as unknown as Record<string, unknown>,
     );
 
     if (!validation.isValid) {

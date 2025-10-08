@@ -2,15 +2,18 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { TemplateValidationService } from './template-validation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { HandlebarsService } from './handlebars.service';
-import { modernProfessionalV1Data } from '../../prisma/seed_data/templates/modern-professional-v1';
-import {
-  StyleVariableSection,
-  StyleVariables,
-} from './style-generation.service';
+import * as fs from 'fs';
+import * as path from 'path';
 
 describe('TemplateValidationService', () => {
   let service: TemplateValidationService;
-  let styleGenerationService: StyleGenerationService;
+
+  const loadFixture = (fileName: string) => {
+    return fs.readFileSync(
+      path.join(__dirname, 'test-fixtures', fileName),
+      'utf8',
+    );
+  };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -22,381 +25,293 @@ describe('TemplateValidationService', () => {
     }).compile();
 
     service = module.get<TemplateValidationService>(TemplateValidationService);
-    styleGenerationService = module.get<StyleGenerationService>(
-      StyleGenerationService,
-    );
-
-    // Mock the private method for all tests in this suite
-    const flattened = styleGenerationService['flattenStyleVariables'](
-      modernProfessionalV1Data.style_variables as StyleVariables,
-    );
-    jest
-      .spyOn(
-        service as unknown as {
-          flattenStyleVariables: (
-            obj: StyleVariableSection | StyleVariables,
-            prefix?: string,
-          ) => Record<string, string | number>;
-        },
-        'flattenStyleVariables',
-      )
-      .mockReturnValue(flattened);
   });
 
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
 
-  describe('validateHtmlTemplate', () => {
+  describe('HTML Template Validation', () => {
     it('should return valid for a correct HTML template', () => {
-      // The template doesn't include all required sections, so we need to adjust the test
-      // to expect the actual validation errors
-      const result = service.validateHtmlTemplate(
-        modernProfessionalV1Data.html_template,
-      );
-
-      // Check that the template has the expected render_section helpers that are present
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "summary"}}\' helper.',
-      );
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "experience"}}\' helper.',
-      );
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "projects"}}\' helper.',
-      );
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "education"}}\' helper.',
-      );
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "certifications"}}\' helper.',
-      );
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "languages"}}\' helper.',
-      );
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "skills"}}\' helper.',
-      );
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "publications"}}\' helper.',
-      );
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "awards"}}\' helper.',
-      );
-      expect(result.errors).not.toContain(
-        'Missing \'{{#render_section "volunteer_experience"}}\' helper.',
-      );
-
-      // Check that data-editable attributes are present
-      expect(result.errors).not.toContain(
-        'No elements with [data-editable] attribute found.',
-      );
-
-      // The template is missing about_me section, so we expect that error
-      expect(result.errors).toContain(
-        'Missing \'{{#render_section "about_me"}}\' helper.',
-      );
+      const html = loadFixture('valid-template.html');
+      const result = service.validateHtmlTemplate(html);
+      expect(result.isValid).toBe(true);
+      expect(result.errors).toHaveLength(0);
     });
 
     it('should return invalid if a render_section helper is missing', () => {
-      const invalidHtml = modernProfessionalV1Data.html_template.replace(
-        '{{#render_section "summary"}}',
-        '',
-      );
-      const result = service.validateHtmlTemplate(invalidHtml);
+      const html = loadFixture('invalid-missing-render-section.html');
+      const result = service.validateHtmlTemplate(html);
       expect(result.isValid).toBe(false);
       expect(result.errors).toContain(
-        'Missing \'{{#render_section "summary"}}\' helper.',
+        'Missing \'{{#render_section "experience"}}\' helper.',
+      );
+    });
+
+    it('should return invalid if a render_section block is unclosed', () => {
+      const html = loadFixture('invalid-unclosed-render-section.html');
+      const result = service.validateHtmlTemplate(html);
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toContain(
+        'Unclosed \'{{#render_section "summary"}}\' helper.',
       );
     });
 
     it('should return invalid if no data-editable attributes are found', () => {
-      const invalidHtml = '<p>Hello</p>';
-      const result = service.validateHtmlTemplate(invalidHtml);
+      const html = loadFixture('invalid-no-editable-attributes.html');
+      const result = service.validateHtmlTemplate(html);
       expect(result.isValid).toBe(false);
       expect(result.errors).toContain(
         'No elements with [data-editable] attribute found.',
       );
     });
 
-    it('should return invalid if data-field is missing', () => {
-      const invalidHtml =
-        '{{#render_section "summary"}}<div data-editable data-section="summary"></div>{{/render_section}}';
-      const result = service.validateHtmlTemplate(invalidHtml);
-      // It will fail on missing sections, but we are interested in the data-field error
+    it('should return invalid if data-path is missing', () => {
+      const html = loadFixture('invalid-missing-data-path.html');
+      const result = service.validateHtmlTemplate(html);
+      expect(result.isValid).toBe(false);
       expect(result.errors).toContain(
-        "Element 1 with [data-editable] is missing a 'data-field' attribute.",
+        "Element 1 with [data-editable] is missing a 'data-path' attribute.",
       );
     });
 
-    it('should return invalid if data-section is missing', () => {
-      const invalidHtml =
-        '{{#render_section "summary"}}<div data-editable data-field="summary"></div>{{/render_section}}';
-      const result = service.validateHtmlTemplate(invalidHtml);
+    it('should return invalid if the Rule of One is violated', () => {
+      const html = loadFixture('invalid-rule-of-one-with-sections.html');
+      const result = service.validateHtmlTemplate(html);
+      expect(result.isValid).toBe(false);
       expect(result.errors).toContain(
-        "Element 1 with [data-editable] is missing a 'data-section' attribute.",
+        'Element with \'data-path="experience.0.company"\' violates the Rule of One. It contains 2 Handlebars expressions in its text content, but only one is allowed. Composite fields are forbidden.',
       );
+    });
+
+    it('should return invalid for ambiguous array pathing', () => {
+      const html = loadFixture('invalid-array-pathing.html');
+      const result = service.validateHtmlTemplate(html);
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toContain(
+        'Ambiguous data-path "experience.job_title" found inside a {{#each}} loop. Elements inside loops must include an index variable in their data-path (e.g., "experience.{{@index}}.job_title"). This is required to make each element uniquely addressable for editing.',
+      );
+    });
+
+    it('should return invalid if mandatory editability is violated', () => {
+      const html = loadFixture(
+        'invalid-mandatory-editability-with-sections.html',
+      );
+      const result = service.validateHtmlTemplate(html);
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toContain(
+        'Data field "summary.content" is rendered but its parent element <div> is not marked as [data-editable].',
+      );
+    });
+
+    it('should return invalid if a deletable item is missing the data-deletable-item attribute', () => {
+      const html = loadFixture('invalid-deletable-item.html');
+      const result = service.validateHtmlTemplate(html);
+      expect(result.isValid).toBe(false);
+      expect(
+        result.errors.some((error) =>
+          error.includes(
+            '[data-deletable-item] element inside {{#each experience}} loop must have a data-path attribute with double curly braces',
+          ),
+        ),
+      ).toBe(true);
+    });
+
+    describe('Deletable Item Syntax Validation', () => {
+      const createTestHtml = (experienceSection: string) => `
+        <!DOCTYPE html>
+        <html>
+        <body>
+          {{#render_section "experience"}}
+          ${experienceSection}
+          {{/render_section}}
+          {{#render_section "summary"}}{{/render_section}}
+          {{#render_section "education"}}{{/render_section}}
+          {{#render_section "projects"}}{{/render_section}}
+          {{#render_section "skills"}}{{/render_section}}
+          {{#render_section "certifications"}}{{/render_section}}
+          {{#render_section "awards"}}{{/render_section}}
+          {{#render_section "publications"}}{{/render_section}}
+          {{#render_section "volunteer_experience"}}{{/render_section}}
+          {{#render_section "languages"}}{{/render_section}}
+        </body>
+        </html>
+      `;
+
+      it('should pass validation for correct data-deletable-item syntax with double curly braces', () => {
+        const html = createTestHtml(`
+          {{#each experience as |job experienceIndex|}}
+          <div class="experience-item" data-deletable-item data-path="experience.{{experienceIndex}}">
+            <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
+          </div>
+          {{/each}}
+        `);
+        const result = service.validateHtmlTemplate(html);
+        if (!result.isValid) {
+          console.log('Test failed with errors:', result.errors);
+        }
+        expect(result.isValid).toBe(true);
+      });
+
+      it('should fail validation for data-path with single braces (missing double braces)', () => {
+        const html = createTestHtml(`
+          {{#each experience as |job experienceIndex|}}
+          <div class="experience-item" data-deletable-item data-path="experience.{experienceIndex}">
+            <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
+          </div>
+          {{/each}}
+        `);
+        const result = service.validateHtmlTemplate(html);
+        expect(result.isValid).toBe(false);
+        expect(
+          result.errors.some((error) =>
+            error.includes(
+              'Expected format: "sectionName.{{{{indexName}}}}" but got: "experience.{experienceIndex}"',
+            ),
+          ),
+        ).toBe(true);
+      });
+
+      it('should fail validation for data-path with @index instead of variable name', () => {
+        const html = createTestHtml(`
+          {{#each experience as |job experienceIndex|}}
+          <div class="experience-item" data-deletable-item data-path="experience.@index">
+            <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
+          </div>
+          {{/each}}
+        `);
+        const result = service.validateHtmlTemplate(html);
+        expect(result.isValid).toBe(false);
+        expect(
+          result.errors.some((error) =>
+            error.includes('but got: "experience.@index"'),
+          ),
+        ).toBe(true);
+      });
+
+      it('should fail validation for missing data-path attribute', () => {
+        const html = createTestHtml(`
+          {{#each experience as |job experienceIndex|}}
+          <div class="experience-item" data-deletable-item>
+            <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
+          </div>
+          {{/each}}
+        `);
+        const result = service.validateHtmlTemplate(html);
+        expect(result.isValid).toBe(false);
+        expect(
+          result.errors.some((error) => error.includes('but got: "MISSING"')),
+        ).toBe(true);
+      });
+
+      it('should fail validation for multiple data-deletable-item attributes in same loop', () => {
+        const html = createTestHtml(`
+          {{#each experience as |job experienceIndex|}}
+          <div class="experience-item" data-deletable-item data-path="experience.{{experienceIndex}}">
+            <div class="inner-item" data-deletable-item data-path="experience.{{experienceIndex}}.inner">
+              <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
+            </div>
+          </div>
+          {{/each}}
+        `);
+        const result = service.validateHtmlTemplate(html);
+        expect(result.isValid).toBe(false);
+        expect(
+          result.errors.some((error) =>
+            error.includes(
+              'Found multiple [data-deletable-item] attributes inside {{#each experience}} loop',
+            ),
+          ),
+        ).toBe(true);
+      });
+
+      it('should pass validation for different section types with correct syntax', () => {
+        const html = `
+          <!DOCTYPE html>
+          <html>
+          <body>
+            {{#render_section "summary"}}{{/render_section}}
+            {{#render_section "experience"}}
+            {{#each experience as |job experienceIndex|}}
+            <div class="experience-item" data-deletable-item data-path="experience.{{experienceIndex}}">
+              <h3 data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
+            </div>
+            {{/each}}
+            {{/render_section}}
+            {{#render_section "education"}}
+            {{#each education as |edu eduIndex|}}
+            <div class="education-item" data-deletable-item data-path="education.{{eduIndex}}">
+              <h3 data-editable data-path="education.{{eduIndex}}.degree">{{edu.degree}}</h3>
+            </div>
+            {{/each}}
+            {{/render_section}}
+            {{#render_section "projects"}}{{/render_section}}
+            {{#render_section "skills"}}{{/render_section}}
+            {{#render_section "certifications"}}{{/render_section}}
+            {{#render_section "awards"}}{{/render_section}}
+            {{#render_section "publications"}}{{/render_section}}
+            {{#render_section "volunteer_experience"}}{{/render_section}}
+            {{#render_section "languages"}}{{/render_section}}
+          </body>
+          </html>
+        `;
+        const result = service.validateHtmlTemplate(html);
+        expect(result.isValid).toBe(true);
+      });
     });
   });
 
-  describe('validateHtmlStructure', () => {
-    it('should return invalid for HTML with unclosed tags', () => {
-      const invalidHtml = '<div><p>Unclosed tag';
-      const result = service.validateHtmlTemplate(invalidHtml);
-      expect(result.isValid).toBe(false);
-      expect(result.errors).toContain(
-        'HTML parsing error: Unclosed root element div.',
-      );
-    });
+  describe('CSS Validation', () => {
+    const styleVariables: Record<string, unknown> = {
+      typography: {
+        font_family: {
+          body: 'Arial',
+          headings: 'Georgia',
+        },
+      },
+      colors: {
+        text: {
+          body: '#333',
+          headings: '#111',
+          unused: '#fff',
+        },
+      },
+      layout: {},
+    };
 
-    it('should return invalid for HTML with improperly nested tags', () => {
-      const invalidHtml = '<div><span></div></span>';
-      const result = service.validateHtmlTemplate(invalidHtml);
-      expect(result.isValid).toBe(false);
-      expect(result.errors).toContain(
-        "HTML parsing error: End tag 'div' seen but there were open elements.",
-      );
-    });
-
-    it('should return valid for well-formed HTML', () => {
-      const validHtml = '<div><p>Well-formed HTML</p></div>';
-      const result = service.validateHtmlTemplate(validHtml);
-      // This test only checks HTML structure, not render_section helpers or data-editable attributes,
-      // so it will have other errors but no HTML parsing errors.
-      const hasHtmlParsingError = result.errors.some((error) =>
-        /HTML parsing error/.test(error),
-      );
-      expect(hasHtmlParsingError).toBe(false);
-    });
-  });
-
-  describe('validateHandlebarsSyntax', () => {
-    it('should return invalid for template with unclosed Handlebars block', () => {
-      const invalidHtml = '<div>{{#if condition}}</div>';
-      const result = service.validateHtmlTemplate(invalidHtml);
-      expect(result.isValid).toBe(false);
-      expect(result.errors).toContain(
-        'Handlebars syntax error: Parse error on line 1:\n' +
-          '<div>{{#if condition}}</div>\n' +
-          '-----------------------^\n' +
-          "Expecting 'OPEN_INVERSE_CHAIN', 'INVERSE', 'OPEN_ENDBLOCK', got 'EOF'",
-      );
-    });
-
-    it('should return invalid for template with malformed Handlebars expression', () => {
-      const invalidHtml = '<div>{{invalid expression}}</div>';
-      const result = service.validateHtmlTemplate(invalidHtml);
-      expect(result.isValid).toBe(false);
-      expect(result.errors).toContain(
-        'Handlebars syntax error: Parse error on line 1:\n' +
-          '<div>{{invalid expression}}</div>\n' +
-          '---------------^\n' +
-          "Expecting 'ID', 'STRING', 'NUMBER', 'BOOLEAN', 'UNDEFINED', 'NULL', 'DATA', got 'INVALID'",
-      );
-    });
-
-    it('should return valid for a template with correct Handlebars syntax', () => {
-      const validHtml =
-        '<div>{{#if condition}}<p>{{variable}}</p>{{/if}}</div>';
-      const result = service.validateHtmlTemplate(validHtml);
-      const hasHandlebarsError = result.errors.some((error) =>
-        /Handlebars syntax error/.test(error),
-      );
-      expect(hasHandlebarsError).toBe(false);
-    });
-  });
-
-  describe('validateBaseCss', () => {
     it('should return valid for a correct CSS template', () => {
-      const result = service.validateBaseCss(
-        modernProfessionalV1Data.base_css,
-        modernProfessionalV1Data.style_variables as unknown as Record<
-          string,
-          unknown
-        >,
-      );
-
-      // The CSS has some unused variables, so it's not completely valid
-      // Let's check for specific expected errors
+      const css = loadFixture('valid.css');
+      const result = service.validateBaseCss(css, styleVariables);
+      expect(result.isValid).toBe(false); // It will be invalid due to unused variable
       expect(result.errors).toContain(
-        "Style variable '--typography-font-weight-light' was defined but never used in the CSS.",
-      );
-      expect(result.errors).toContain(
-        "Style variable '--typography-letter-spacing' was defined but never used in the CSS.",
-      );
-      expect(result.errors).toContain(
-        "Style variable '--colors-text-disabled' was defined but never used in the CSS.",
-      );
-      expect(result.errors).toContain(
-        "Style variable '--colors-backgrounds-primary' was defined but never used in the CSS.",
-      );
-      expect(result.errors).toContain(
-        "Style variable '--layout-margins-element' was defined but never used in the CSS.",
-      );
-      expect(result.errors).toContain(
-        "Style variable '--layout-paddings-section' was defined but never used in the CSS.",
-      );
-      expect(result.errors).toContain(
-        "Style variable '--layout-paddings-element' was defined but never used in the CSS.",
-      );
-
-      // Check that there are no hardcoded values or undefined variables
-      expect(result.errors).not.toContain(
-        "Hardcoded value '#ffffff' found for property 'color'. All themeable values must use a CSS variable.",
-      );
-      expect(result.errors).not.toContain(
-        "CSS variable '--color-non-existent' is not defined in the template's style_variables.",
+        "Style variable '--colors-text-unused' was defined but never used in the CSS.",
       );
     });
 
     it('should return invalid if hardcoded theme values are used', () => {
-      const invalidCss = 'body { color: #ffffff; }';
-      const result = service.validateBaseCss(
-        invalidCss,
-        modernProfessionalV1Data.style_variables as unknown as Record<
-          string,
-          unknown
-        >,
-      );
+      const css = loadFixture('invalid-hardcoded-values.css');
+      const result = service.validateBaseCss(css, styleVariables);
       expect(result.isValid).toBe(false);
       expect(result.errors).toContain(
-        "Hardcoded value '#ffffff' found for property 'color'. All themeable values must use a CSS variable.",
+        "Hardcoded value '#333' found for property 'color'. All themeable values must use a CSS variable.",
       );
     });
 
     it('should return invalid if an undefined CSS variable is used', () => {
-      const invalidCss = 'body { color: var(--color-non-existent); }';
-      const result = service.validateBaseCss(
-        invalidCss,
-        modernProfessionalV1Data.style_variables as unknown as Record<
-          string,
-          unknown
-        >,
-      );
+      const css = loadFixture('invalid-undefined-variable.css');
+      const result = service.validateBaseCss(css, styleVariables);
       expect(result.isValid).toBe(false);
       expect(result.errors).toContain(
-        "CSS variable '--color-non-existent' is not defined in the template's style_variables.",
+        "CSS variable '--colors-text-non-existent' is not defined in the template's style_variables.",
       );
     });
 
     it('should return invalid if a defined style variable is not used', () => {
-      // Create a completely isolated test case with no interference from other variables
-      const simpleCss = 'body { color: var(--colors-text-primary); }';
-      const styleVarsWithUnused: StyleVariables = {
-        typography: {}, // Add empty typography section
-        layout: {}, // Add empty layout section
-        colors: {
-          text: {
-            primary: '#000000',
-          },
-          unused: '#ff0000', // This is the unused variable we're testing
-        },
-      };
-
-      // For this test, we need to mock the flattenStyleVariables method to return
-      // only the flattened variables from our isolated test case
-      const flattened =
-        styleGenerationService['flattenStyleVariables'](styleVarsWithUnused);
-      jest
-        .spyOn(
-          service as unknown as {
-            flattenStyleVariables: (
-              obj: StyleVariableSection | StyleVariables,
-              prefix?: string,
-            ) => Record<string, string | number>;
-          },
-          'flattenStyleVariables',
-        )
-        .mockReturnValue(flattened);
-
-      const result = service.validateBaseCss(
-        simpleCss,
-        styleVarsWithUnused as unknown as Record<string, unknown>,
-      );
+      const css = loadFixture('invalid-unused-variable.css');
+      const result = service.validateBaseCss(css, styleVariables);
       expect(result.isValid).toBe(false);
-
-      // With this isolated setup, we should only have the unused variable error we added
       expect(result.errors).toContain(
-        "Style variable '--colors-unused' was defined but never used in the CSS.",
-      );
-
-      // Verify we don't have other unused variable errors
-      expect(result.errors.length).toBe(1);
-    });
-  });
-
-  describe('validateTemplate', () => {
-    it('should combine HTML and CSS validation errors', () => {
-      const invalidHtml = modernProfessionalV1Data.html_template.replace(
-        '{{#render_section "summary"}}',
-        '',
-      );
-      const invalidCss = 'body { color: #ffffff; }';
-      const result = service.validateTemplate(
-        invalidHtml,
-        invalidCss,
-        modernProfessionalV1Data.style_variables as unknown as Record<
-          string,
-          unknown
-        >,
-      );
-      expect(result.isValid).toBe(false);
-
-      // The validation returns more than 2 errors because there are already existing issues
-      // with the template. Let's check for the specific errors we added.
-      expect(result.errors).toContain(
-        'Missing \'{{#render_section "summary"}}\' helper.',
-      );
-      expect(result.errors).toContain(
-        "Hardcoded value '#ffffff' found for property 'color'. All themeable values must use a CSS variable.",
-      );
-
-      // Check that we still have the original missing about_me section error
-      expect(result.errors).toContain(
-        'Missing \'{{#render_section "about_me"}}\' helper.',
-      );
-    });
-  });
-
-  describe('validateHandlebarsBlocks', () => {
-    it('should return invalid if a render_section block is unclosed', () => {
-      const invalidHtml = `
-        <div>
-          {{#render_section "experience"}}
-          <p>Some experience details</p>
-          {{#render_section "education"}}
-          <p>Some education details</p>
-          {{/render_section}}
-        </div>
-      `;
-      const result = service.validateHtmlTemplate(invalidHtml);
-      expect(result.isValid).toBe(false);
-      // Check that any "Unclosed" error is present, as other "Missing" errors will also be reported.
-      expect(result.errors.some((error) => error.includes('Unclosed'))).toBe(
-        true,
-      );
-      // Also check for the specific unclosed section if possible, though the logic might make this flaky
-      // For now, the presence of any 'Unclosed' error is the main goal for this test case.
-    });
-
-    it('should return valid if all render_section blocks are closed', () => {
-      // Mock other required sections for this specific test
-      const allSectionsValidHtml = (
-        service as unknown as { REQUIRED_SECTIONS: string[] }
-      )['REQUIRED_SECTIONS']
-        .reduce(
-          (acc: string, section: string) => {
-            // Include ALL sections to avoid "Missing" errors, and close them all.
-            return `${acc}{{#render_section "${section}"}}{{/render_section}}`;
-          },
-          '<div data-editable="true" data-field="test" data-section="test">', // Add data-field and data-section
-        )
-        .concat('</div>'); // Close the div
-
-      const result = service.validateHtmlTemplate(allSectionsValidHtml);
-      expect(result.isValid).toBe(true);
-      expect(result.errors).not.toContain(
-        'Unclosed \'{{#render_section "experience"}}\' helper.',
+        "Style variable '--colors-text-unused' was defined but never used in the CSS.",
       );
     });
   });

@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
-import { CvPreviewContentSchema } from 'src/agent/schemas/cv-preview-content.schema';
+import {
+  CvPreviewContentSchema,
+  CvPreviewContentType,
+} from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -50,10 +53,10 @@ export class DeleteSkillCategoryTool extends BaseCvTool {
       categorized: updatedCategorized,
     };
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { skills: updatedSkills },
+      { preview_content: { skills: updatedSkills } },
     );
 
     if (!result.success) {
@@ -68,7 +71,7 @@ export class DeleteSkillCategoryTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'skills',
-      content: updatedCv.preview_content.skills,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.skills,
     });
 
     return JSON.stringify({

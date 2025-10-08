@@ -31,7 +31,7 @@ export class DetailedTemplateDto {
 
   @ApiProperty({ type: Object, description: 'Style variables as JSON object' })
   @IsObject()
-  style_variables: Record<string, unknown>; // Represents the JSON object from Prisma's JsonValue
+  style_variables: StyleVariables; // Represents the JSON object from Prisma's JsonValue
 
   @ApiProperty({ example: 'body { font-family: var(--font-family); }' })
   @IsString()

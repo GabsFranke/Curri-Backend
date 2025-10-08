@@ -4,6 +4,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
+  CvPreviewContentType,
   SkillCategorySchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
@@ -44,22 +45,23 @@ export class UpdateSkillCategoryTool extends BaseCvTool {
     if (!cvResult.success) {
       throw cvResult.error;
     }
-    const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
+    const cvContent =
+      (cvResult.data as z.infer<typeof CvPreviewContentSchema>) || {};
 
-    const updatedCategorized = (cvContent.skills.categorized || []).map(
-      (item) =>
-        item.id === args.skill_category.id ? args.skill_category : item,
+    const currentSkills = cvContent.skills || { categorized: [] };
+    const updatedCategorized = (currentSkills.categorized || []).map((item) =>
+      item.id === args.skill_category.id ? args.skill_category : item,
     );
 
     const updatedSkills = {
-      ...cvContent.skills,
+      ...currentSkills,
       categorized: updatedCategorized,
     };
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { skills: updatedSkills },
+      { preview_content: { skills: updatedSkills } },
     );
 
     if (!result.success) {
@@ -74,7 +76,7 @@ export class UpdateSkillCategoryTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'skills',
-      content: updatedCv.preview_content.skills,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.skills,
     });
 
     return JSON.stringify({

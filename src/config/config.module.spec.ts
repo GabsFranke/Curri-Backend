@@ -8,92 +8,107 @@ import llmConfigLoader, { LlmConfiguration } from './llm.config'; // Default imp
 type AppConfig = ReturnType<typeof appConfigLoader>;
 
 describe('ConfigModule', () => {
-  let configService: ConfigService;
+  let originalEnv: NodeJS.ProcessEnv;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      imports: [
-        ConfigModule, // Import the actual ConfigModule
-      ],
-    }).compile();
-
-    configService = module.get<ConfigService>(ConfigService);
+  beforeEach(() => {
+    originalEnv = { ...process.env };
   });
 
-  it('should be defined', () => {
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  async function createTestModule(): Promise<TestingModule> {
+    return Test.createTestingModule({
+      imports: [ConfigModule],
+    }).compile();
+  }
+
+  it('should be defined', async () => {
+    const module = await createTestModule();
+    const configService = module.get<ConfigService>(ConfigService);
     expect(configService).toBeDefined();
   });
 
-  it('should load app configuration correctly', () => {
+  it('should load app configuration correctly', async () => {
+    const module = await createTestModule();
+    const configService = module.get<ConfigService>(ConfigService);
     const appConfig = configService.get<AppConfig>('app');
-    const defaultAppConfig = appConfigLoader(); // Get defaults by calling the loader
+    const defaultAppConfig = appConfigLoader();
 
     expect(appConfig).toBeDefined();
-    expect(appConfig?.port).toEqual(defaultAppConfig.port); // Check against default
-    // Note: app.config.ts doesn't define 'name', this was an error in the previous test logic.
+    expect(appConfig?.port).toEqual(defaultAppConfig.port);
     expect(appConfig?.nodeEnv).toEqual(defaultAppConfig.nodeEnv);
     expect(appConfig?.isProduction).toEqual(defaultAppConfig.isProduction);
   });
 
-  it('should load llm configuration correctly', () => {
-    const llmConfig = configService.get<LlmConfiguration>('llm');
-    const defaultLlmConfig = llmConfigLoader(); // Get defaults by calling the loader
+  describe('LLM Configuration', () => {
+    it('should load llm configuration correctly when no API keys are set', async () => {
+      delete process.env.OPENAI_API_KEY;
+      delete process.env.GOOGLE_API_KEY;
+      delete process.env.GEMINI_API_KEY;
 
-    expect(llmConfig).toBeDefined();
+      const module = await createTestModule();
+      const configService = module.get<ConfigService>(ConfigService);
+      const llmConfig = configService.get<LlmConfiguration>('llm');
 
-    if (llmConfig) {
-      // Add this check to satisfy TypeScript
-      expect(llmConfig.costs).toBeDefined(); // Costs are now nested
+      expect(llmConfig).toBeDefined();
+      expect(llmConfig?.costs.openai).toBeUndefined();
+      expect(llmConfig?.costs.gemini).toBeUndefined();
+      expect(llmConfig?.providers.openai).toBeUndefined();
+      expect(llmConfig?.providers.gemini).toBeUndefined();
+    });
 
-      // Determine default model names from the defaultLlmConfig for robust testing
+    it('should load OpenAI config when OPENAI_API_KEY is set', async () => {
+      process.env.OPENAI_API_KEY = 'test-key';
+      delete process.env.GOOGLE_API_KEY;
+      delete process.env.GEMINI_API_KEY;
+
+      const module = await createTestModule();
+      const configService = module.get<ConfigService>(ConfigService);
+      const llmConfig = configService.get<LlmConfiguration>('llm');
+      const defaultLlmConfig = llmConfigLoader();
+
+      expect(llmConfig?.providers.openai).toBeDefined();
+      expect(llmConfig?.providers.openai?.apiKey).toBe('test-key');
+      expect(llmConfig?.costs.openai).toBeDefined();
       const defaultOpenAiFastModel =
         defaultLlmConfig.providers.openai?.models.fast || 'gpt-3.5-turbo';
+      expect(
+        llmConfig?.costs.openai?.[defaultOpenAiFastModel]
+          ?.promptTokensPerDollar,
+      ).toBeDefined();
+    });
+
+    it('should load Gemini config when GOOGLE_API_KEY is set', async () => {
+      process.env.GOOGLE_API_KEY = 'test-key';
+      delete process.env.OPENAI_API_KEY;
+
+      const module = await createTestModule();
+      const configService = module.get<ConfigService>(ConfigService);
+      const llmConfig = configService.get<LlmConfiguration>('llm');
+      const defaultLlmConfig = llmConfigLoader();
+
+      expect(llmConfig?.providers.gemini).toBeDefined();
+      expect(llmConfig?.providers.gemini?.apiKey).toBe('test-key');
+      expect(llmConfig?.costs.gemini).toBeDefined();
       const defaultGeminiFastModel =
         defaultLlmConfig.providers.gemini?.models.fast || 'gemini-1.0-pro';
-
-      // Check structure based on LlmConfiguration and how llmConfigLoader initializes it
-      if (process.env.OPENAI_API_KEY) {
-        expect(llmConfig.costs?.openai).toBeDefined(); // llmConfig is now guaranteed to be defined here
-        expect(
-          llmConfig.costs?.openai?.[defaultOpenAiFastModel]
-            ?.promptTokensPerDollar,
-        ).toEqual(
-          defaultLlmConfig.costs.openai?.[defaultOpenAiFastModel]
-            ?.promptTokensPerDollar,
-        );
-      } else {
-        expect(llmConfig.costs?.openai).toBeUndefined();
-      }
-
-      // Use GOOGLE_API_KEY as that's what llm.config.ts now prefers for Gemini API key check
-      if (process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY) {
-        expect(llmConfig.costs?.gemini).toBeDefined();
-        expect(
-          llmConfig.costs?.gemini?.[defaultGeminiFastModel]
-            ?.promptTokensPerDollar,
-        ).toEqual(
-          defaultLlmConfig.costs.gemini?.[defaultGeminiFastModel]
-            ?.promptTokensPerDollar,
-        );
-      } else {
-        expect(llmConfig.costs?.gemini).toBeUndefined();
-      }
-    }
+      expect(
+        llmConfig?.costs.gemini?.[defaultGeminiFastModel]
+          ?.promptTokensPerDollar,
+      ).toBeDefined();
+    });
   });
 
-  it('should allow overriding with environment variables (conceptual test)', () => {
-    // This test is more conceptual as directly manipulating process.env within Jest
-    // and having it picked up by a fresh ConfigService instance can be tricky
-    // without re-compiling the module or using more advanced mocking.
-    // However, we can assert that the ConfigService *would* pick up env vars.
+  it('should allow overriding app port with environment variables', async () => {
+    const newPort = '4000';
+    process.env.PORT = newPort;
 
-    // Example: If process.env.PORT was '4000' (Note: app.config.ts uses PORT)
-    const expectedPort = parseInt(process.env.PORT || '3001', 10);
-    expect(configService.get<number>('app.port')).toEqual(expectedPort);
-    // For now, we trust NestJS's ConfigModule to handle this.
-    // A more robust test would involve setting up env vars before module compilation.
+    const module = await createTestModule();
+    const configService = module.get<ConfigService>(ConfigService);
+
     const appPort = configService.get<number>('app.port');
-    expect(appPort).toBeDefined(); // It should at least resolve to the default
-    expect(appPort).toEqual(parseInt(process.env.PORT || '3001', 10));
+    expect(appPort).toBe(parseInt(newPort, 10));
   });
 });

@@ -4,6 +4,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
+  CvPreviewContentType,
   PublicationItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
@@ -53,10 +54,10 @@ export class AddPublicationItemTool extends BaseCvTool {
       newPublicationItem,
     ];
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { publications: updatedPublications },
+      { preview_content: { publications: updatedPublications } },
     );
 
     if (!result.success) {
@@ -71,7 +72,8 @@ export class AddPublicationItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'publications',
-      content: updatedCv.preview_content.publications,
+      content: (updatedCv.preview_content as CvPreviewContentType)
+        ?.publications,
     });
 
     return JSON.stringify({

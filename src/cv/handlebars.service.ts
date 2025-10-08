@@ -18,54 +18,44 @@ export class HandlebarsService {
   }
 
   private registerHandlebarsHelpers() {
-    Handlebars.registerHelper('formatDate', (dateString, endDateString) => {
+    Handlebars.registerHelper('formatDate', (dateString) => {
       if (typeof dateString !== 'string' || !dateString) {
         return '';
       }
 
-      const formatDatePart = (datePart: string): string => {
-        if (!datePart) return '';
-        try {
-          const dateObj = new Date(datePart);
-          if (isNaN(dateObj.getTime())) {
-            if (/^\d{4}$/.test(datePart)) {
-              const yearDateObj = new Date(`${datePart}-01-02`);
-              return yearDateObj.toLocaleDateString('en-US', {
-                year: 'numeric',
-              });
-            }
-            return datePart;
-          }
-
-          if (/^\d{4}$/.test(datePart)) {
-            return dateObj.toLocaleDateString('en-US', { year: 'numeric' });
-          }
-
-          return dateObj.toLocaleDateString('en-US', {
-            month: 'long',
-            year: 'numeric',
-          });
-        } catch (e) {
-          this.logger.warn(
-            `Handlebars 'formatDate' helper caught an error: ${
-              e instanceof Error ? e.message : String(e)
-            }`,
-          );
-          return datePart;
+      try {
+        // Handle special cases first
+        if (dateString.toLowerCase() === 'present') {
+          return 'Present';
         }
-      };
 
-      let output = formatDatePart(dateString);
-
-      if (typeof endDateString === 'string' && endDateString) {
-        if (endDateString.toLowerCase() === 'present') {
-          output += ' – Present';
-        } else {
-          output += ' – ' + formatDatePart(endDateString);
+        // Handle year-only strings (e.g., "2023")
+        if (/^\d{4}$/.test(dateString)) {
+          const yearDateObj = new Date(`${dateString}-01-02`);
+          if (isNaN(yearDateObj.getTime())) {
+            return dateString; // Return original if it's not a valid year
+          }
+          return yearDateObj.toLocaleDateString('en-US', { year: 'numeric' });
         }
+
+        // Handle full date strings (e.g., "2023-01-15", "2023-06")
+        const dateObj = new Date(dateString);
+        if (isNaN(dateObj.getTime())) {
+          return dateString; // Return original if it's not a valid date
+        }
+
+        return dateObj.toLocaleDateString('en-US', {
+          month: 'long',
+          year: 'numeric',
+        });
+      } catch (e) {
+        this.logger.warn(
+          `Handlebars 'formatDate' helper caught an error: ${
+            e instanceof Error ? e.message : String(e)
+          }`,
+        );
+        return dateString;
       }
-
-      return output;
     });
 
     Handlebars.registerHelper('eq', (a, b) => {
@@ -73,7 +63,7 @@ export class HandlebarsService {
     });
 
     Handlebars.registerHelper('or', (...args) => {
-      const options = args.pop();
+      args.pop(); // Remove options if present
       return args.some(Boolean);
     });
 
@@ -82,16 +72,12 @@ export class HandlebarsService {
     });
 
     Handlebars.registerHelper('and', (...args) => {
-      const options = args.pop();
+      args.pop(); // Remove options if present
       return args.every(Boolean);
     });
 
     Handlebars.registerHelper('toLowerCase', (str) => {
       return typeof str === 'string' ? str.toLowerCase() : '';
-    });
-    Handlebars.registerHelper('joinArray', (array, separator) => {
-      if (!Array.isArray(array)) return '';
-      return array.join(typeof separator === 'string' ? separator : ', ');
     });
     Handlebars.registerHelper(
       'ifHasTechnicalSkills',
@@ -167,6 +153,63 @@ export class HandlebarsService {
         }
 
         return undefined;
+      },
+    );
+    Handlebars.registerHelper(
+      'joinArray',
+      (
+        array: unknown[],
+        tagName: string,
+        classNames: string,
+        separator: string,
+        basePath: string,
+      ): Handlebars.SafeString => {
+        if (!Array.isArray(array) || array.length === 0) {
+          return new Handlebars.SafeString('');
+        }
+
+        if (typeof tagName !== 'string' || !tagName) {
+          throw new Error('joinArray: tagName must be a non-empty string');
+        }
+
+        if (typeof classNames !== 'string') {
+          throw new Error('joinArray: classNames must be a string');
+        }
+
+        if (typeof separator !== 'string') {
+          throw new Error('joinArray: separator must be a string');
+        }
+
+        if (typeof basePath !== 'string') {
+          throw new Error('joinArray: basePath must be a string');
+        }
+
+        const result = array
+          .map((item, index) => {
+            const isPrimitive =
+              typeof item === 'string' ||
+              typeof item === 'number' ||
+              typeof item === 'boolean';
+            const content =
+              item != null
+                ? isPrimitive
+                  ? String(item)
+                  : JSON.stringify(item)
+                : '';
+            const escapedContent = Handlebars.escapeExpression(content);
+            const classAttr = classNames ? ` class="${classNames}"` : '';
+            const dataPath = `${basePath}.${index}`;
+
+            return `<${tagName}${classAttr} data-editable data-path="${dataPath}">${escapedContent}</${tagName}>${separator}`;
+          })
+          .join('');
+
+        // Remove final separator if it exists
+        const finalResult = separator
+          ? result.slice(0, -separator.length)
+          : result;
+
+        return new Handlebars.SafeString(finalResult);
       },
     );
     this.logger.log('Handlebars helpers registered.');

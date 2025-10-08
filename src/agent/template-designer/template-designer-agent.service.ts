@@ -184,6 +184,10 @@ Your \`style_variables\` must have these three top-level sections. Follow this e
    - \`data-editable\`: Marks element as editable
    - \`data-path\`: A dot-notation path to the data field (e.g., \`about_me.full_name\`, \`experience.{{{{@index}}}}.job_title\`).
 
+3. **Rule of One**: Each \`data-editable\` element must contain exactly one Handlebars expression. Composite fields are strictly forbidden.
+    - **INVALID**: \`<div data-editable data-path="experience.{{{{@index}}}}.company_name">{{{{company_name}}}} • {{{{location}}}}</div>\`
+    - **VALID**: \`<div><span data-editable data-path="experience.{{{{@index}}}}.company_name">{{{{company_name}}}}</span> • <span data-editable data-path="experience.{{{{@index}}}}.location">{{{{location}}}}</span></div>\`
+
 **Implementation Patterns:**
 
 **Rendering Section Titles (IMPORTANT):**
@@ -233,15 +237,11 @@ Section titles are stored in the \`section_metadata\` object to allow users to c
         data-path="experience.{{{{experienceIndex}}}}.job_title">
       {{{{job.job_title}}}}
     </h3>
-    <div class="company-info"
-         data-editable
-         data-path="experience.{{{{experienceIndex}}}}.company_name">
-      {{{{job.company_name}}}}{{{{#if job.location}}}} • {{{{job.location}}}}{{{{/if}}}}
+    <div class="company-info">
+       <span data-editable data-path="experience.{{{{experienceIndex}}}}.company_name">{{{{job.company_name}}}}</span>{{{{#if job.location}}}} • <span data-editable data-path="experience.{{{{experienceIndex}}}}.location">{{{{job.location}}}}</span>{{{{/if}}}}
     </div>
-    <div class="date-range"
-         data-editable
-         data-path="experience.{{{{experienceIndex}}}}.date_range">
-      {{{{formatDate job.start_date job.end_date}}}}
+    <div class="date-range">
+      <span data-editable data-path="experience.{{{{experienceIndex}}}}.start_date">{{{{formatDate job.start_date}}}}</span> – <span data-editable data-path="experience.{{{{experienceIndex}}}}.end_date">{{{{formatDate job.end_date}}}}</span>
     </div>
     {{{{#if job.description}}}}
     <div class="job-description"
@@ -267,21 +267,89 @@ Section titles are stored in the \`section_metadata\` object to allow users to c
 {{{{/render_section}}}}
 \`\`\`
 
+### Contract 3: Deletable Items (NON-NEGOTIABLE)
+
+**Mandatory Requirements for Deletable List Items:**
+1. **Item Container**: Each item in a loop (e.g., a job in the experience section) must be wrapped in a single container element.
+2. **\`data-deletable-item\` Attribute**: The container element must have the attribute \`data-deletable-item\`.
+3. **\`data-path\` Attribute**: The container element must also have a \`data-path\` attribute that points to the item in the loop, including the index (e.g., \`experience.{{@index}}\`).
+
+**Example:**
+
+\`\`\`html
+{{{{#each experience as |job experienceIndex|}}}}
+<div class="experience-item" data-deletable-item data-path="experience.{{{{experienceIndex}}}}">
+  {{! ... all the editable fields for the job ... }}
+</div>
+{{{{/each}}}}
+\`\`\`
+
+### Contract 4: Array Pathing (NON-NEGOTIABLE)
+
+**Mandatory Requirements for Loops:**
+1. **Use Index in Paths**: When rendering items inside an \`{{{{#each}}}}\` loop, the \`data-path\` for any \`data-editable\` element **MUST** include the loop index to be unambiguous.
+2. **Handlebars Index**: Use the \`{{{{@index}}}}\` variable from the loop to construct the path. Each item in the array will have a unique numerical path.
+3. **Path Construction**: The index must be a segment in the dot-notation path.
+
+**Examples:**
+
+**Incorrect - Ambiguous Path:**
+\`\`\`html
+{{{{#each about_me.links as |link|}}}}
+<div class="contact-item" data-editable data-path="about_me.links.value">{{{{link.value}}}}</div>
+{{{{/each}}}}
+<!-- This is invalid because all links have the same path "about_me.links.value" -->
+\`\`\`
+
+**Correct - Unambiguous Path:**
+\`\`\`html
+{{{{#each about_me.links as |link linkIndex|}}}}
+<div class="contact-item" data-editable data-path="about_me.links.{{{{linkIndex}}}}.value">{{{{link.value}}}}</div>
+{{{{/each}}}}
+<!-- This is correct. Paths become "about_me.links.0.value", "about_me.links.1.value", etc. -->
+\`\`\`
+
+### Contract 5: Mandatory Editability (NON-NEGOTIABLE)
+
+**All user data rendered in the template MUST be editable.**
+1.  **Wrap All Data**: Every Handlebars expression that renders user data (e.g., \`{{{{job.job_title}}}}\`, \`{{{{about_me.email}}}}\`) must be inside an element with a \`data-editable\` attribute.
+2.  **Enforced by Validation**: The system will automatically reject any template that violates this rule. There are no exceptions.
+
+**Examples:**
+
+**Incorrect - Not Editable:**
+\`\`\`html
+<div class="job-title">{{{{job.job_title}}}}</div>
+\`\`\`
+
+**Correct - Editable:**
+\`\`\`html
+<div class="job-title" data-editable data-path="experience.{{{{@index}}}}.job_title">{{{{job.job_title}}}}</div>
+\`\`\`
+
 ---
 
-## � Handlebaers Templating System
+## 📋 Handlebars Templating System
 
 Your templates use **Handlebars** as the templating engine with custom helpers designed specifically for CV generation. Master these helpers to create dynamic, data-driven templates.
 
 ### Available Handlebars Helpers
 
 #### **\`formatDate\`** - Date Formatting
-Formats date strings into human-readable format, handles date ranges.
+Formats a single date string into a human-readable format. For date ranges, use two separate elements.
 \`\`\`handlebars
-{{{{formatDate start_date end_date}}}}
-{{{{formatDate "2023-01-15" "2024-03-20"}}}} → "January 2023 – March 2024"
-{{{{formatDate "2023" "present"}}}} → "2023 – Present"
-{{{{formatDate "2023-06-01"}}}} → "June 2023"
+<!-- Single Date -->
+{{{{formatDate "2023-01-15"}}}} → "January 2023"
+{{{{formatDate "2023"}}}} → "2023"
+{{{{formatDate "present"}}}} → "Present"
+\`\`\`
+
+**CRITICAL: For editable date ranges, you MUST use two separate \`<span>\` elements.**
+\`\`\`html
+<!-- Correct Editable Date Range -->
+<span data-editable data-path="experience.{{{{experienceIndex}}}}.start_date">{{{{formatDate job.start_date}}}}</span> – <span data-editable data-path="experience.{{{{experienceIndex}}}}.end_date">{{{{formatDate job.end_date}}}}</span>
+
+<!-- Renders as: "January 2023 – Present" -->
 \`\`\`
 
 #### **\`eq\`** - Equality Comparison
@@ -298,13 +366,6 @@ Converts strings to lowercase for consistent formatting.
 <div class="skill-{{{{toLowerCase category_name}}}}">
   {{{{skill_name}}}}
 </div>
-\`\`\`
-
-#### **\`joinArray\`** - Array to String
-Joins array elements with a specified separator.
-\`\`\`handlebars
-{{{{joinArray technologies ", "}}}} → "React, Node.js, TypeScript"
-{{{{joinArray skills " • "}}}} → "Leadership • Communication • Strategy"
 \`\`\`
 
 #### **\`ifHasTechnicalSkills\`** - Technical Skills Detection
@@ -350,13 +411,39 @@ Finds objects in arrays by property value (case-insensitive).
 {{{{/with}}}}
 \`\`\`
 
+#### **\`joinArray\`** - Array Joining with Editable Elements
+Joins array elements with a specified separator while wrapping each item in an editable HTML element. Each array item gets its own editable element. 
+
+\`\`\`handlebars
+<!-- Basic usage for skills list -->
+<div class="skills-container">
+  {{{{#each skills as |skill skillIndex|}}}}
+    <span class="skill-tag" data-editable data-path="skills.{{{{skillIndex}}}}">{{{{skill}}}}</span>
+  {{{{/each}}}}
+</div>
+
+<!-- Renders as individual, styleable tags -->
+<div class="skills-container">
+  <span class="skill-tag" data-editable data-path="skills.0">JavaScript</span>
+  <span class="skill-tag" data-editable data-path="skills.1">React</span>
+  <span class="skill-tag" data-editable data-path="skills.2">Node.js</span>
+</div>
+\`\`\`
+
+**Parameters:**
+1. \`array\`: The array to iterate over
+2. \`tagName\`: HTML tag name for each element (e.g., "span", "div", "li")
+3. \`classNames\`: CSS classes to apply to each element (can be empty string "")
+4. \`separator\`: String to insert between elements (e.g., ", ", " | ", " • ")
+5. \`basePath\`: Base data path for the array (e.g., "skills", "experience.0.highlights")
+
 ### Handlebars Best Practices
 
 1. **Always use \`render_section\`** for all CV sections - this enables user control over section visibility
 2. **Leverage \`formatDate\`** for all date displays - handles various date formats consistently
 3. **Use \`eq\` for conditionals** - more reliable than direct comparisons
-4. **Apply \`joinArray\`** for skill lists and arrays - creates clean, readable output
-5. **Utilize \`findByProperty\`** to access specific categorized data efficiently
+4. **Utilize \`findByProperty\`** to access specific categorized data efficiently
+5. **Use \`joinArray\` IF your design requires joining an array with a separator** - ensures each array element remains individually editable while maintaining proper data paths, critical for the Rule of One compliance
 
 ---
 
@@ -390,9 +477,17 @@ Understanding these validation rules will help you create templates that pass va
    - Each editable element needs \`data-field\` and \`data-section\` attributes
    - Elements in loops need \`data-index="{{{{@index}}}}"\`
 
-4. **Valid HTML Structure**: Proper tag matching and valid HTML syntax
+4. **Rule of One**: Each \`data-editable\` element must contain exactly one Handlebars expression. This is especially critical for dates. Do not use helpers like \`formatDate\` with multiple arguments inside an editable element.
 
-5. **Handlebars Syntax**: All Handlebars expressions must be syntactically correct
+5. **Array Pathing**: For any \`data-editable\` element inside an \`{{{{#each}}}}\` loop, its \`data-path\` **must** include the loop index (e.g., \`...{{{{@index}}}}.property_name\`) to be unambiguous.
+
+6. **Mandatory Editability**: All rendered user data must be wrapped in an element with a \`data-editable\` attribute.
+
+7. **Valid HTML Structure**: Proper tag matching and valid HTML syntax
+
+8. **Handlebars Syntax**: All Handlebars expressions must be syntactically correct
+
+9. **Deletable Item Container**: In an {{{{#each}}}} loop, there must be exactly one top-level container element with the data-deletable-item attribute. This element must also have a data-path attribute pointing to the specific item in the loop (e.g., experience.{{{{experienceIndex}}}}).
 
 ### CSS Validation
 1. **No Hardcoded Values**: Absolutely no hardcoded colors, fonts, or sizes

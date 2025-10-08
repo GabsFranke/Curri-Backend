@@ -4,6 +4,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
+  CvPreviewContentType,
   EducationItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
@@ -63,10 +64,10 @@ export class UpdateEducationItemTool extends BaseCvTool {
       item.id === itemId ? education_item : item,
     );
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { education: updatedEducation },
+      { preview_content: { education: updatedEducation } },
     );
 
     if (!result.success) {
@@ -81,7 +82,7 @@ export class UpdateEducationItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'education',
-      content: updatedCv.preview_content.education,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.education,
     });
 
     return JSON.stringify({

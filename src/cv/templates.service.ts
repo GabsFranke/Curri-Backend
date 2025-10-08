@@ -17,6 +17,7 @@ import { TemplateStyle, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { StyleGenerationService } from './style-generation.service';
+import { StyleVariables } from 'src/agent/tools/template-designer/dto';
 
 // Define a type that includes the style relations for templates
 type TemplateWithRelations = Prisma.TemplateGetPayload<{
@@ -66,10 +67,7 @@ export class TemplatesService {
       name: template.name,
       description: template.description,
       html_template: template.html_template,
-      style_variables: template.style_variables as unknown as Record<
-        string,
-        unknown
-      >,
+      style_variables: template.style_variables as StyleVariables,
       base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       created_at: template.created_at,
@@ -102,10 +100,7 @@ export class TemplatesService {
       name: template.name,
       description: template.description,
       html_template: template.html_template,
-      style_variables: template.style_variables as unknown as Record<
-        string,
-        unknown
-      >,
+      style_variables: template.style_variables as StyleVariables,
       base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       created_at: template.created_at,
@@ -504,10 +499,7 @@ export class TemplatesService {
       name: template.name,
       description: template.description,
       html_template: template.html_template,
-      style_variables: template.style_variables as unknown as Record<
-        string,
-        unknown
-      >,
+      style_variables: template.style_variables as StyleVariables,
       base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       created_at: template.created_at,

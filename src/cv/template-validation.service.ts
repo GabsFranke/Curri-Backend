@@ -8,6 +8,8 @@ import {
   StyleVariables,
 } from './style-generation.service';
 import { HandlebarsService } from './handlebars.service';
+import { zodSchemaToPaths } from '../agent/utils/zod-schema-to-paths';
+import { CvPreviewContentSchema } from '../agent/schemas/cv-preview-content.schema';
 
 /**
  * Service for validating HTML templates and CSS for CV templates.
@@ -29,11 +31,14 @@ export class TemplateValidationService {
     'volunteer_experience',
     'languages',
   ];
+  private readonly EDITABLE_PATHS: string[];
 
   constructor(
     private readonly styleGenerationService: StyleGenerationService,
     private readonly handlebarsService: HandlebarsService,
-  ) {}
+  ) {
+    this.EDITABLE_PATHS = zodSchemaToPaths(CvPreviewContentSchema);
+  }
 
   /**
    * Validates an HTML template for a CV.
@@ -141,8 +146,27 @@ export class TemplateValidationService {
         errors.push(
           `Element ${i + 1} with [data-editable] is missing a 'data-path' attribute.`,
         );
+        return; // Skip further validation for this element
+      }
+
+      // 2.1: Validate Rule of One - Check only the text content, ignoring attributes.
+      const elementText = element.text();
+      const handlebarsExpressions = elementText.match(/\{\{[^}]*\}\}/g) || [];
+      if (handlebarsExpressions.length > 1) {
+        errors.push(
+          `Element with 'data-path="${path}"' violates the Rule of One. It contains ${handlebarsExpressions.length} Handlebars expressions in its text content, but only one is allowed. Composite fields are forbidden.`,
+        );
       }
     });
+
+    // 3. Validate Array Pathing - Ensure data-path inside loops includes an index
+    this.validateArrayPathing(html, errors);
+
+    // 4. Validate Mandatory Editability - Ensure all rendered data is editable
+    this.validateMandatoryEditability(html, errors);
+
+    // 5. Validate Deletable Items
+    this.validateDeletableItems(html, errors);
 
     return {
       isValid: errors.length === 0,
@@ -286,6 +310,121 @@ export class TemplateValidationService {
         errors.push(`Handlebars syntax error: ${e.message}`);
       } else {
         errors.push('An unknown Handlebars syntax error occurred.');
+      }
+    }
+  }
+
+  /**
+   * Validates that editable elements inside `#each` loops have unambiguous paths.
+   * This enforces "Contract 3: Array Pathing".
+   *
+   * @param html The HTML string to validate
+   * @param errors Array to push validation errors to
+   */
+  private validateArrayPathing(html: string, errors: string[]): void {
+    // This regex finds all #each loops and captures the inner content.
+    // It handles both simple aliases like `{{#each items}}` and parameterized ones like `{{#each items as |item index|}}`.
+    const eachLoopRegex = /{{#each\s+[^}]+}}([\s\S]*?){{\/each}}/g;
+    let match;
+
+    while ((match = eachLoopRegex.exec(html)) !== null) {
+      const loopContent = match[1];
+      const editableElementInLoopRegex =
+        /<[^>]*data-editable[^>]*data-path="([^"]+)"[^>]*>/g;
+      let editableMatch;
+
+      while (
+        (editableMatch = editableElementInLoopRegex.exec(loopContent)) !== null
+      ) {
+        const path = editableMatch[1];
+        // A valid path inside a loop must contain an index variable.
+        // This regex checks for `.[index]` or `.{{...}}` patterns.
+        const hasIndex = /\.{{[^}]+}}\.|\.\d+\./.test(path);
+        if (!hasIndex) {
+          errors.push(
+            `Ambiguous data-path "${path}" found inside a {{#each}} loop. Elements inside loops must include an index variable in their data-path (e.g., "experience.{{@index}}.job_title"). This is required to make each element uniquely addressable for editing.`,
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * Validates that all rendered user data is wrapped in an editable element.
+   * This enforces "Contract 4: Mandatory Editability".
+   *
+   * @param html The HTML string to validate
+   * @param errors Array to push validation errors to
+   */
+  private validateMandatoryEditability(html: string, errors: string[]): void {
+    const $ = cheerio.load(html);
+    const handlebarsDataRegex = /{{{?\s*([a-zA-Z0-9_.[\]]+)\s*}?}}/g;
+
+    $('*').each((i, el) => {
+      const element = $(el);
+
+      // We only care about elements that do NOT have the data-editable attribute.
+      if (element.is('[data-editable]')) {
+        return;
+      }
+
+      // Check the direct text content of the element for Handlebars expressions.
+      const childNodes = element.contents();
+      childNodes.each((j, node) => {
+        if (node.type === 'text') {
+          const text = $(node).text();
+          let match;
+          while ((match = handlebarsDataRegex.exec(text)) !== null) {
+            const path = match[1];
+            // Normalize path by removing array accessors for lookup
+            const basePath = path.split('.')[0];
+            if (
+              this.EDITABLE_PATHS.some((p) => p.startsWith(basePath)) &&
+              !path.startsWith('section_metadata') // section_metadata is a special case
+            ) {
+              const tagName = (el as cheerio.TagElement).tagName;
+              const errorMsg = `Data field "${path}" is rendered but its parent element <${tagName}> is not marked as [data-editable].`;
+              if (!errors.includes(errorMsg)) {
+                errors.push(errorMsg);
+              }
+            }
+          }
+        }
+      });
+    });
+  }
+
+  /**
+   * Validates that items inside `#each` loops are correctly marked as deletable.
+   * This enforces "Contract 5: Deletable Items".
+   *
+   * @param html The HTML string to validate
+   * @param errors Array to push validation errors to
+   */
+  private validateDeletableItems(html: string, errors: string[]): void {
+    const eachLoopRegex =
+      /{{#each\s+([a-zA-Z0-9_]+)[\s\S]*?}}([\s\S]*?){{\/each}}/g;
+    let match;
+
+    while ((match = eachLoopRegex.exec(html)) !== null) {
+      const sectionName = match[1];
+      const loopContent = match[2];
+      const $ = cheerio.load(loopContent);
+
+      const deletableItems = $('[data-deletable-item]');
+
+      if (deletableItems.length > 1) {
+        errors.push(
+          `Found multiple [data-deletable-item] attributes inside {{#each ${sectionName}}} loop. Only one is allowed.`,
+        );
+      } else if (deletableItems.length === 1) {
+        const deletableItem = deletableItems.first();
+        const path = deletableItem.attr('data-path');
+        if (!path || !/\{\{[^}]+\}\}/.test(path)) {
+          errors.push(
+            `[data-deletable-item] element inside {{#each ${sectionName}}} loop must have a data-path attribute with double curly braces around the index variable. Expected format: "sectionName.{{{{indexName}}}}" but got: "${path || 'MISSING'}". Examples: "experience.{{{{experienceIndex}}}}", "education.{{{{eduIndex}}}}".`,
+          );
+        }
       }
     }
   }

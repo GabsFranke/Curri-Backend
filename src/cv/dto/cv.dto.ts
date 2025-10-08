@@ -179,6 +179,27 @@ export class UpdateCvMetadataDto extends PartialType(
   template_id?: string;
 }
 
+// For updating CV content (preview_content and section_metadata)
+export class UpdateCvContentPayloadDto {
+  @ApiProperty({
+    type: Object,
+    description: 'Partial preview content updates',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  preview_content?: DeepPartial<Prisma.JsonObject>;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Partial section metadata updates',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_metadata?: DeepPartial<Prisma.JsonObject>;
+}
+
 // For paginated list response
 export class PaginatedCvMetadataListDto {
   @ApiProperty({ type: [CvMetadataDto] })

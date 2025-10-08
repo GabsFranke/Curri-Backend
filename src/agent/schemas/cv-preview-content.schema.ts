@@ -1,12 +1,26 @@
 import { z } from 'zod';
 
-export const SectionMetadataSchema = z
-  .object({
-    title: z.string(),
-  })
-  .passthrough(); // Allow additional properties
+export const SectionMetadataSchema = z.object({
+  title: z.string(),
+});
 
 export type SectionMetadataType = z.infer<typeof SectionMetadataSchema>;
+
+export const SectionMetadataRecordSchema = z.object({
+  about_me: SectionMetadataSchema.optional(),
+  summary: SectionMetadataSchema.optional(),
+  experience: SectionMetadataSchema.optional(),
+  education: SectionMetadataSchema.optional(),
+  projects: SectionMetadataSchema.optional(),
+  skills: SectionMetadataSchema.optional(),
+  certifications: SectionMetadataSchema.optional(),
+  awards: SectionMetadataSchema.optional(),
+  publications: SectionMetadataSchema.optional(),
+  volunteer_experience: SectionMetadataSchema.optional(),
+  languages: SectionMetadataSchema.optional(),
+});
+
+export type SectionMetadataRecord = z.infer<typeof SectionMetadataRecordSchema>;
 
 export const AboutMeSchema = z.object({
   full_name: z.string(),
@@ -122,7 +136,6 @@ export const CvPreviewContentSchema = z.object({
   publications: z.array(PublicationItemSchema).optional(),
   volunteer_experience: z.array(VolunteerExperienceItemSchema).optional(),
   languages: z.array(LanguageItemSchema).optional(),
-  section_metadata: z.record(z.string(), SectionMetadataSchema).optional(),
 });
 
 export type CvPreviewContentType = z.infer<typeof CvPreviewContentSchema>;

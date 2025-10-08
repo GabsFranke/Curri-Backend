@@ -453,7 +453,7 @@ export class AgentStreamingService {
           data: agentMessage,
         }),
       );
-      this.persistMessage(agentMessage);
+      void this.persistMessage(agentMessage);
       return;
     }
 
@@ -488,7 +488,7 @@ export class AgentStreamingService {
               data: toolCallMessage,
             }),
           );
-          this.persistMessage(toolCallMessage);
+          void this.persistMessage(toolCallMessage);
 
           if (step.observation) {
             let toolResultContent = step.observation;
@@ -529,7 +529,7 @@ export class AgentStreamingService {
                 data: toolResultMessage,
               }),
             );
-            this.persistMessage(toolResultMessage);
+            void this.persistMessage(toolResultMessage);
           }
         }
       }

@@ -27,6 +27,7 @@ import {
   CvWithTemplateDto,
   UpdateCvCustomizationDto,
   UpdateCvStatusDto,
+  UpdateCvContentPayloadDto,
 } from './dto/cv.dto';
 import {
   ApiTags,
@@ -39,7 +40,6 @@ import {
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport'; // Import AuthGuard
 import { AuthenticatedRequest } from '../auth/authenticated-request.interface'; // Import the defined interface
-import { CvPreviewContentType } from 'src/agent/schemas';
 
 @ApiTags('CVs')
 @Controller('cvs')
@@ -368,37 +368,22 @@ export class CvController {
   })
   async updateCvContent(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() content: CvPreviewContentType,
+    @Body() payload: UpdateCvContentPayloadDto,
     @Req() req: AuthenticatedRequest,
   ): Promise<CvMetadataDto> {
     const auth0UserId = req.user.auth0_user_id;
 
-    // Check if the content contains section_metadata that needs to be handled separately
-    if (content.section_metadata) {
-      const result = await this.cvService.updateCvSection(
-        auth0UserId,
-        id,
-        content,
-      );
+    const result = await this.cvService.updateCvContent(
+      auth0UserId,
+      id,
+      payload,
+    );
 
-      if (!result.success) {
-        throw result.error;
-      }
-
-      return result.data as unknown as CvMetadataDto;
-    } else {
-      const result = await this.cvService.updateCvDraft(
-        auth0UserId,
-        id,
-        content,
-      );
-
-      if (!result.success) {
-        throw result.error;
-      }
-
-      return result.data as unknown as CvMetadataDto;
+    if (!result.success) {
+      throw result.error;
     }
+
+    return result.data as unknown as CvMetadataDto;
   }
 
   @Put(':id/customization')

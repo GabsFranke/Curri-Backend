@@ -1,10 +1,6 @@
 import { z } from 'zod';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
-import {
-  CvPreviewContentSchema,
-  SectionMetadataType,
-} from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvService } from 'src/cv/cv.service';
 import { CvOperationQueueService } from 'src/agent/services/cv-operation-queue.service';
@@ -47,21 +43,17 @@ export class UpdateSectionTitleTool extends BaseCvTool {
       throw cvResult.error;
     }
 
-    const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
-    const sectionMetadata =
-      (cvContent.section_metadata as Record<string, SectionMetadataType>) || {};
-
-    // Update the section title
-    if (!sectionMetadata[args.sectionKey]) {
-      sectionMetadata[args.sectionKey] = { title: args.newTitle };
-    } else {
-      sectionMetadata[args.sectionKey].title = args.newTitle;
-    }
-
-    const result = await this.cvService.updateCvSection(
+    // No need to fetch existing data, just send the update payload
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { section_metadata: sectionMetadata },
+      {
+        section_metadata: {
+          [args.sectionKey]: {
+            title: args.newTitle,
+          },
+        },
+      },
     );
 
     if (!result.success) {
@@ -76,7 +68,7 @@ export class UpdateSectionTitleTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'section_metadata',
-      content: updatedCv.preview_content.section_metadata,
+      content: updatedCv.section_metadata,
     });
 
     return JSON.stringify({

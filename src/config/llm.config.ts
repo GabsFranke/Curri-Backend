@@ -93,14 +93,14 @@ const DEFAULT_LLM_SETTINGS: {
   chutes: {
     models: {
       fast: 'zai-org/GLM-4.5-Air',
-      quality: 'zai-org/GLM-4.5-FP8',
+      quality: 'zai-org/GLM-4.6-FP8',
     },
     costs: {
       'zai-org/GLM-4.5-Air': {
         promptTokensPerDollar: 10000000,
         completionTokensPerDollar: 5000000,
       },
-      'zai-org/GLM-4.5-FP8': {
+      'zai-org/GLM-4.6-FP8': {
         promptTokensPerDollar: 5000000,
         completionTokensPerDollar: 2500000,
       },

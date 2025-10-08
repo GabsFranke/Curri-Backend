@@ -39,9 +39,11 @@ export class SetHtmlTemplateTool extends BaseTemplateDesignerTool {
       args.html_template,
     );
     if (!validation.isValid) {
-      throw new BadRequestException(
-        `HTML template validation failed: ${validation.errors.join(', ')}`,
-      );
+      const formattedErrors = validation.errors
+        .map((error, index) => `${index + 1}. ${error}`)
+        .join('\n');
+      const errorMessage = `HTML template validation failed with the following errors:\n${formattedErrors}`;
+      throw new BadRequestException(errorMessage);
     }
 
     // Update the template with the HTML template

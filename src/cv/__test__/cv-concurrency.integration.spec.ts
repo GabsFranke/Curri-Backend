@@ -10,6 +10,8 @@ import { PdfGenerationService } from '../pdf-generation.service';
 import { TemplatesService } from '../templates.service';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
+import { StyleGenerationService } from '../style-generation.service';
+import { HandlebarsService } from '../handlebars.service';
 
 const mockStorageService: StorageService = {
   upload: jest.fn(),
@@ -94,6 +96,18 @@ describe('CV Concurrency Integration Tests', () => {
           provide: LoggerService,
           useValue: mockLoggerService,
         },
+        {
+          provide: StyleGenerationService,
+          useValue: {
+            generateCssFromVariables: jest.fn().mockReturnValue(''),
+          },
+        },
+        {
+          provide: HandlebarsService,
+          useValue: {
+            compile: jest.fn().mockImplementation((html: string) => html),
+          },
+        },
       ],
     }).compile();
 
@@ -104,7 +118,9 @@ describe('CV Concurrency Integration Tests', () => {
   });
 
   afterAll(async () => {
-    await module.close();
+    if (module) {
+      await module.close();
+    }
   });
 
   beforeEach(() => {

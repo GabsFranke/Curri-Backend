@@ -4,6 +4,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
+import { CvPreviewContentType } from 'src/agent/schemas';
 
 const UpdateSkillsSummaryToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
@@ -33,10 +34,10 @@ export class UpdateSkillsSummaryTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdateSkillsSummaryToolType,
   ): Promise<string> {
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { skills: { summary_text: args.summary_text } },
+      { preview_content: { skills: { summary_text: args.summary_text } } },
     );
 
     if (!result.success) {
@@ -48,7 +49,7 @@ export class UpdateSkillsSummaryTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'skills',
-      content: updatedCv.preview_content.skills,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.skills,
     });
 
     return JSON.stringify({

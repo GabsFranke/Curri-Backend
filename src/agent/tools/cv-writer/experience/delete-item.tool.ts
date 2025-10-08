@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
-import { CvPreviewContentSchema } from 'src/agent/schemas/cv-preview-content.schema';
+import {
+  CvPreviewContentSchema,
+  CvPreviewContentType,
+} from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -56,10 +59,10 @@ export class DeleteExperienceItemTool extends BaseCvTool {
       (item) => item.id !== args.item_id,
     );
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { experience: updatedExperience },
+      { preview_content: { experience: updatedExperience } },
     );
 
     if (!result.success) {
@@ -74,7 +77,7 @@ export class DeleteExperienceItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'experience',
-      content: updatedCv.preview_content.experience,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.experience,
     });
 
     return JSON.stringify({

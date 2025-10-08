@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
-import { CvPreviewContentSchema } from 'src/agent/schemas/cv-preview-content.schema';
+import {
+  CvPreviewContentSchema,
+  CvPreviewContentType,
+} from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -32,10 +35,10 @@ export class UpdateAboutMeTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdateAboutMeToolType,
   ): Promise<string> {
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { about_me: args.about_me },
+      { preview_content: { about_me: args.about_me } },
     );
 
     if (!result.success) {
@@ -50,7 +53,7 @@ export class UpdateAboutMeTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'about_me',
-      content: updatedCv.preview_content.about_me,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.about_me,
     });
 
     return JSON.stringify({
