@@ -34,7 +34,7 @@ async function bootstrap() {
 
   // Enable CORS with support for Server-Sent Events
   app.enableCors({
-    origin: 'http://192.168.0.30:3000', // Allow requests from your frontend origin
+    origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS', // Specify allowed methods
     allowedHeaders:
       'Content-Type, Accept, Authorization, Cache-Control, X-Requested-With', // Additional headers for SSE

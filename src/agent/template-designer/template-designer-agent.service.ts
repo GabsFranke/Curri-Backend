@@ -270,16 +270,27 @@ Section titles are stored in the \`section_metadata\` object to allow users to c
 ### Contract 3: Deletable Items (NON-NEGOTIABLE)
 
 **Mandatory Requirements for Deletable List Items:**
-1. **Item Container**: Each item in a loop (e.g., a job in the experience section) must be wrapped in a single container element.
-2. **\`data-deletable-item\` Attribute**: The container element must have the attribute \`data-deletable-item\`.
-3. **\`data-path\` Attribute**: The container element must also have a \`data-path\` attribute that points to the item in the loop, including the index (e.g., \`experience.{{@index}}\`).
+1.  **Item Container**: Each item in a loop (e.g., a job in the experience section) must be wrapped in a single container element. This applies to every \`{{#each}}\` block.
+2.  **\`data-deletable-item\` Attribute**: The container element **MUST** have the attribute \`data-deletable-item\`.
+3.  **\`data-path\` Attribute**: The container element must also have a \`data-path\` attribute that points to the item in the loop, including the index (e.g., \`experience.{{@index}}\`).
 
-**Example:**
+**Universal Application:** This rule applies to ALL lists, including simple lists like links or skills, and complex lists like job experiences. This also applies to **nested loops**.
 
+**Example for Complex Items (Experience):**
 \`\`\`html
 {{{{#each experience as |job experienceIndex|}}}}
 <div class="experience-item" data-deletable-item data-path="experience.{{{{experienceIndex}}}}">
-  {{! ... all the editable fields for the job ... }}
+  <h3 data-editable data-path="experience.{{{{experienceIndex}}}}.job_title">{{{{job.job_title}}}}</h3>
+  {{! ... other editable fields for the job ... }}
+</div>
+{{{{/each}}}}
+\`\`\`
+
+**Example for Simple Items (Links):**
+\`\`\`html
+{{{{#each about_me.links as |link linkIndex|}}}}
+<div class="link-item" data-deletable-item data-path="about_me.links.{{{{linkIndex}}}}">
+  <span data-editable data-path="about_me.links.{{{{linkIndex}}}}.value">{{{{link.value}}}}</span>
 </div>
 {{{{/each}}}}
 \`\`\`
@@ -301,12 +312,14 @@ Section titles are stored in the \`section_metadata\` object to allow users to c
 <!-- This is invalid because all links have the same path "about_me.links.value" -->
 \`\`\`
 
-**Correct - Unambiguous Path:**
+**Correct - Unambiguous and Deletable Path:**
 \`\`\`html
 {{{{#each about_me.links as |link linkIndex|}}}}
-<div class="contact-item" data-editable data-path="about_me.links.{{{{linkIndex}}}}.value">{{{{link.value}}}}</div>
+<div class="contact-item" data-deletable-item data-path="about_me.links.{{{{linkIndex}}}}">
+  <span data-editable data-path="about_me.links.{{{{linkIndex}}}}.value">{{{{link.value}}}}</span>
+</div>
 {{{{/each}}}}
-<!-- This is correct. Paths become "about_me.links.0.value", "about_me.links.1.value", etc. -->
+<!-- This is correct. The container is deletable, and the inner span is editable with a unique path. -->
 \`\`\`
 
 ### Contract 5: Mandatory Editability (NON-NEGOTIABLE)

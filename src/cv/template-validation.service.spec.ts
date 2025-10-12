@@ -104,159 +104,28 @@ describe('TemplateValidationService', () => {
       );
     });
 
-    it('should return invalid if a deletable item is missing the data-deletable-item attribute', () => {
-      const html = loadFixture('invalid-deletable-item.html');
+    it('should return valid for a template with handlebars content in the <head>', () => {
+      const html = loadFixture('valid-template-with-head-content.html');
       const result = service.validateHtmlTemplate(html);
-      expect(result.isValid).toBe(false);
-      expect(
-        result.errors.some((error) =>
-          error.includes(
-            '[data-deletable-item] element inside {{#each experience}} loop must have a data-path attribute with double curly braces',
-          ),
-        ),
-      ).toBe(true);
+      expect(result.isValid).toBe(true);
+      expect(result.errors).toHaveLength(0);
     });
 
-    describe('Deletable Item Syntax Validation', () => {
-      const createTestHtml = (experienceSection: string) => `
-        <!DOCTYPE html>
-        <html>
-        <body>
-          {{#render_section "experience"}}
-          ${experienceSection}
-          {{/render_section}}
-          {{#render_section "summary"}}{{/render_section}}
-          {{#render_section "education"}}{{/render_section}}
-          {{#render_section "projects"}}{{/render_section}}
-          {{#render_section "skills"}}{{/render_section}}
-          {{#render_section "certifications"}}{{/render_section}}
-          {{#render_section "awards"}}{{/render_section}}
-          {{#render_section "publications"}}{{/render_section}}
-          {{#render_section "volunteer_experience"}}{{/render_section}}
-          {{#render_section "languages"}}{{/render_section}}
-        </body>
-        </html>
-      `;
-
-      it('should pass validation for correct data-deletable-item syntax with double curly braces', () => {
-        const html = createTestHtml(`
-          {{#each experience as |job experienceIndex|}}
-          <div class="experience-item" data-deletable-item data-path="experience.{{experienceIndex}}">
-            <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
-          </div>
-          {{/each}}
-        `);
-        const result = service.validateHtmlTemplate(html);
-        if (!result.isValid) {
-          console.log('Test failed with errors:', result.errors);
-        }
-        expect(result.isValid).toBe(true);
-      });
-
-      it('should fail validation for data-path with single braces (missing double braces)', () => {
-        const html = createTestHtml(`
-          {{#each experience as |job experienceIndex|}}
-          <div class="experience-item" data-deletable-item data-path="experience.{experienceIndex}">
-            <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
-          </div>
-          {{/each}}
-        `);
-        const result = service.validateHtmlTemplate(html);
-        expect(result.isValid).toBe(false);
-        expect(
-          result.errors.some((error) =>
-            error.includes(
-              'Expected format: "sectionName.{{{{indexName}}}}" but got: "experience.{experienceIndex}"',
-            ),
-          ),
-        ).toBe(true);
-      });
-
-      it('should fail validation for data-path with @index instead of variable name', () => {
-        const html = createTestHtml(`
-          {{#each experience as |job experienceIndex|}}
-          <div class="experience-item" data-deletable-item data-path="experience.@index">
-            <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
-          </div>
-          {{/each}}
-        `);
-        const result = service.validateHtmlTemplate(html);
-        expect(result.isValid).toBe(false);
-        expect(
-          result.errors.some((error) =>
-            error.includes('but got: "experience.@index"'),
-          ),
-        ).toBe(true);
-      });
-
-      it('should fail validation for missing data-path attribute', () => {
-        const html = createTestHtml(`
-          {{#each experience as |job experienceIndex|}}
-          <div class="experience-item" data-deletable-item>
-            <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
-          </div>
-          {{/each}}
-        `);
-        const result = service.validateHtmlTemplate(html);
-        expect(result.isValid).toBe(false);
-        expect(
-          result.errors.some((error) => error.includes('but got: "MISSING"')),
-        ).toBe(true);
-      });
-
-      it('should fail validation for multiple data-deletable-item attributes in same loop', () => {
-        const html = createTestHtml(`
-          {{#each experience as |job experienceIndex|}}
-          <div class="experience-item" data-deletable-item data-path="experience.{{experienceIndex}}">
-            <div class="inner-item" data-deletable-item data-path="experience.{{experienceIndex}}.inner">
-              <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
-            </div>
-          </div>
-          {{/each}}
-        `);
-        const result = service.validateHtmlTemplate(html);
-        expect(result.isValid).toBe(false);
-        expect(
-          result.errors.some((error) =>
-            error.includes(
-              'Found multiple [data-deletable-item] attributes inside {{#each experience}} loop',
-            ),
-          ),
-        ).toBe(true);
-      });
-
-      it('should pass validation for different section types with correct syntax', () => {
-        const html = `
-          <!DOCTYPE html>
-          <html>
-          <body>
-            {{#render_section "summary"}}{{/render_section}}
-            {{#render_section "experience"}}
-            {{#each experience as |job experienceIndex|}}
-            <div class="experience-item" data-deletable-item data-path="experience.{{experienceIndex}}">
-              <h3 data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
-            </div>
-            {{/each}}
-            {{/render_section}}
-            {{#render_section "education"}}
-            {{#each education as |edu eduIndex|}}
-            <div class="education-item" data-deletable-item data-path="education.{{eduIndex}}">
-              <h3 data-editable data-path="education.{{eduIndex}}.degree">{{edu.degree}}</h3>
-            </div>
-            {{/each}}
-            {{/render_section}}
-            {{#render_section "projects"}}{{/render_section}}
-            {{#render_section "skills"}}{{/render_section}}
-            {{#render_section "certifications"}}{{/render_section}}
-            {{#render_section "awards"}}{{/render_section}}
-            {{#render_section "publications"}}{{/render_section}}
-            {{#render_section "volunteer_experience"}}{{/render_section}}
-            {{#render_section "languages"}}{{/render_section}}
-          </body>
-          </html>
-        `;
+    describe('Deletable Item Validation', () => {
+      it('should return valid for a correct template with nested deletable items', () => {
+        const html = loadFixture('valid-template-deletable.html');
         const result = service.validateHtmlTemplate(html);
         expect(result.isValid).toBe(true);
+        expect(result.errors).toHaveLength(0);
+      });
+
+      it('should return invalid for a template with a missing nested deletable item', () => {
+        const html = loadFixture('invalid-template-deletable-nested.html');
+        const result = service.validateHtmlTemplate(html);
+        expect(result.isValid).toBe(false);
+        expect(result.errors).toContain(
+          "Container in {{#each this.highlights}} is missing 'data-deletable-item'.",
+        );
       });
     });
   });

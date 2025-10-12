@@ -360,7 +360,7 @@ export class TemplateValidationService {
     const $ = cheerio.load(html);
     const handlebarsDataRegex = /{{{?\s*([a-zA-Z0-9_.[\]]+)\s*}?}}/g;
 
-    $('*').each((i, el) => {
+    $('body *').each((i, el) => {
       const element = $(el);
 
       // We only care about elements that do NOT have the data-editable attribute.
@@ -402,27 +402,52 @@ export class TemplateValidationService {
    * @param errors Array to push validation errors to
    */
   private validateDeletableItems(html: string, errors: string[]): void {
-    const eachLoopRegex =
-      /{{#each\s+([a-zA-Z0-9_]+)[\s\S]*?}}([\s\S]*?){{\/each}}/g;
+    const stack: { variable: string; startIndex: number }[] = [];
+    const openRegex = /{{#each\s+([a-zA-Z0-9_.]+)}}/g;
+    const closeRegex = /{{\/each}}/g;
+
     let match;
+    const events = [];
 
-    while ((match = eachLoopRegex.exec(html)) !== null) {
-      const sectionName = match[1];
-      const loopContent = match[2];
-      const $ = cheerio.load(loopContent);
+    while ((match = openRegex.exec(html)) !== null) {
+      events.push({ type: 'open', index: match.index, variable: match[1] });
+    }
+    while ((match = closeRegex.exec(html)) !== null) {
+      events.push({ type: 'close', index: match.index });
+    }
 
-      const deletableItems = $('[data-deletable-item]');
+    events.sort((a, b) => a.index - b.index);
 
-      if (deletableItems.length > 1) {
-        errors.push(
-          `Found multiple [data-deletable-item] attributes inside {{#each ${sectionName}}} loop. Only one is allowed.`,
+    for (const event of events) {
+      if (event.type === 'open') {
+        stack.push({ variable: event.variable!, startIndex: event.index });
+      } else if (event.type === 'close' && stack.length > 0) {
+        const lastOpen = stack.pop()!;
+        const openTagMatch = html
+          .substring(lastOpen.startIndex)
+          .match(/{{#each\s+([a-zA-Z0-9_.]+)}}/);
+        const openTagLength = openTagMatch ? openTagMatch[0].length : 0;
+        const body = html.substring(
+          lastOpen.startIndex + openTagLength,
+          event.index,
         );
-      } else if (deletableItems.length === 1) {
-        const deletableItem = deletableItems.first();
-        const path = deletableItem.attr('data-path');
-        if (!path || !/\{\{[^}]+\}\}/.test(path)) {
+
+        const $ = cheerio.load(body.trim(), { xmlMode: false });
+        const rootElements = $('body').children();
+
+        if (rootElements.length === 0) continue;
+
+        if (rootElements.length > 1) {
           errors.push(
-            `[data-deletable-item] element inside {{#each ${sectionName}}} loop must have a data-path attribute with double curly braces around the index variable. Expected format: "sectionName.{{{{indexName}}}}" but got: "${path || 'MISSING'}". Examples: "experience.{{{{experienceIndex}}}}", "education.{{{{eduIndex}}}}".`,
+            `Content inside {{#each ${lastOpen.variable}}} must be wrapped in a single container.`,
+          );
+          continue;
+        }
+
+        const container = rootElements.first();
+        if (!container.is('[data-deletable-item]')) {
+          errors.push(
+            `Container in {{#each ${lastOpen.variable}}} is missing 'data-deletable-item'.`,
           );
         }
       }

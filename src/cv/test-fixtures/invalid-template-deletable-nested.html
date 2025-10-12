@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+  <body>
+    {{#render_section "summary"}}{{/render_section}} {{#render_section
+    "experience"}} {{#each experience}}
+    <div data-deletable-item data-path="experience.{{@index}}">
+      <div data-editable data-path="experience.{{@index}}.job_title">
+        {{this.job_title}}
+      </div>
+      {{#each this.highlights}}
+      <div>
+        <div
+          data-editable
+          data-path="experience.{{@../index}}.highlights.{{@index}}.name"
+        >
+          {{this.name}}
+        </div>
+      </div>
+      {{/each}}
+    </div>
+    {{/each}} {{/render_section}} {{#render_section
+    "education"}}{{/render_section}} {{#render_section
+    "projects"}}{{/render_section}} {{#render_section
+    "skills"}}{{/render_section}} {{#render_section
+    "certifications"}}{{/render_section}} {{#render_section
+    "awards"}}{{/render_section}} {{#render_section
+    "publications"}}{{/render_section}} {{#render_section
+    "volunteer_experience"}}{{/render_section}} {{#render_section
+    "languages"}}{{/render_section}}
+  </body>
+</html>
