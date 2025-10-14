@@ -9,6 +9,7 @@ const mockPrismaService = {
   appUser: {
     findUnique: jest.fn(),
     create: jest.fn(),
+    upsert: jest.fn(),
   },
 };
 
@@ -62,16 +63,14 @@ describe('UsersService', () => {
     };
 
     it('should create a new user if one does not exist', async () => {
-      prisma.appUser.findUnique.mockResolvedValue(null);
-      prisma.appUser.create.mockResolvedValue(userMock);
+      prisma.appUser.upsert.mockResolvedValue(userMock);
 
       const result = await service.findOrCreate(auth0UserId, email);
 
-      expect(prisma.appUser.findUnique).toHaveBeenCalledWith({
+      expect(prisma.appUser.upsert).toHaveBeenCalledWith({
         where: { auth0_user_id: auth0UserId },
-      });
-      expect(prisma.appUser.create).toHaveBeenCalledWith({
-        data: {
+        update: {},
+        create: {
           auth0_user_id: auth0UserId,
           email: email,
         },
@@ -80,31 +79,33 @@ describe('UsersService', () => {
     });
 
     it('should return an existing user if one is found', async () => {
-      prisma.appUser.findUnique.mockResolvedValue(userMock);
+      prisma.appUser.upsert.mockResolvedValue(userMock);
 
       const result = await service.findOrCreate(auth0UserId, email);
 
-      expect(prisma.appUser.findUnique).toHaveBeenCalledWith({
+      expect(prisma.appUser.upsert).toHaveBeenCalledWith({
         where: { auth0_user_id: auth0UserId },
+        update: {},
+        create: {
+          auth0_user_id: auth0UserId,
+          email: email,
+        },
       });
-      expect(prisma.appUser.create).not.toHaveBeenCalled();
       expect(result).toEqual(userMock);
     });
 
     it('should throw an error if prisma.appUser.findUnique fails', async () => {
       const errorMessage = 'Database error on findUnique';
-      prisma.appUser.findUnique.mockRejectedValue(new Error(errorMessage));
+      prisma.appUser.upsert.mockRejectedValue(new Error(errorMessage));
 
       await expect(service.findOrCreate(auth0UserId, email)).rejects.toThrow(
         errorMessage,
       );
-      expect(prisma.appUser.create).not.toHaveBeenCalled();
     });
 
     it('should throw an error if prisma.appUser.create fails', async () => {
       const errorMessage = 'Database error on create';
-      prisma.appUser.findUnique.mockResolvedValue(null);
-      prisma.appUser.create.mockRejectedValue(new Error(errorMessage));
+      prisma.appUser.upsert.mockRejectedValue(new Error(errorMessage));
 
       await expect(service.findOrCreate(auth0UserId, email)).rejects.toThrow(
         errorMessage,
@@ -226,9 +227,7 @@ describe('UsersService', () => {
           auth0UserId,
           'new_paddle_id',
         ),
-      ).rejects.toThrow(
-        new Error(`User with Auth0 ID ${auth0UserId} not found.`),
-      ); // Check for NestJS NotFoundException message
+      ).rejects.toThrow(`User with Auth0 ID ${auth0UserId} not found.`);
     });
   });
 });

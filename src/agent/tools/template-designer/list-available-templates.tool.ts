@@ -1,0 +1,37 @@
+import { z } from 'zod';
+import { TemplatesService } from '../../../cv/templates.service';
+import { BaseTemplateDesignerTool } from './base-template-designer-tool';
+
+export class ListAvailableTemplatesTool extends BaseTemplateDesignerTool {
+  constructor(templatesService: TemplatesService, auth0UserId: string) {
+    super(templatesService, auth0UserId, {
+      name: 'list_available_templates',
+      description:
+        'Use this tool to list all available templates, including public templates and your own.',
+      schema: z.object({}),
+    });
+  }
+
+  protected async executeOperation(): Promise<string> {
+    const templates = await this.templatesService.getTemplatesForUser(
+      this.auth0UserId,
+      1,
+      100, // Assuming a max of 100 templates for now
+      undefined, // Don't filter by is_public to get both user and public templates
+      undefined,
+    );
+
+    const templateList = templates.data.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      is_public: t.is_public,
+      is_owner: t.auth0_user_id === this.auth0UserId,
+    }));
+
+    return JSON.stringify({
+      templates: templateList,
+      message: `Found ${templateList.length} available templates.`,
+    });
+  }
+}

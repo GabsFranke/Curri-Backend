@@ -5,13 +5,207 @@ import * as path from 'path';
 
 const prisma = new PrismaClient();
 
+// Interface for style data
+interface StyleData {
+  key: string;
+  name: string;
+  description: string;
+  sort_order: number;
+}
+
+// Load all style data from individual JSON files
+export function loadStyleData(): StyleData[] {
+  const stylesDir = path.join(__dirname, 'seed_data', 'styles');
+
+  if (!fs.existsSync(stylesDir)) {
+    console.warn(
+      `Styles directory not found at ${stylesDir}. No styles will be seeded.`,
+    );
+    return [];
+  }
+
+  try {
+    const files = fs.readdirSync(stylesDir);
+    const styleFiles = files.filter(
+      (file) => file.endsWith('.json') && file !== 'README.md',
+    );
+
+    const styles: StyleData[] = [];
+    for (const file of styleFiles) {
+      const filePath = path.join(stylesDir, file);
+      const fileContent = fs.readFileSync(filePath, 'utf-8');
+      const styleData = JSON.parse(fileContent) as StyleData;
+      styles.push(styleData);
+    }
+
+    // Sort styles by sort_order
+    return styles.sort((a, b) => a.sort_order - b.sort_order);
+  } catch (error) {
+    console.error(`Failed to load style data: ${error}`);
+    return [];
+  }
+}
+
+// Load detailed data for a specific style
+export function loadStyleDetails(styleKey: string): StyleData | null {
+  const stylePath = path.join(
+    __dirname,
+    'seed_data',
+    'styles',
+    `${styleKey}.json`,
+  );
+
+  if (!fs.existsSync(stylePath)) {
+    console.warn(
+      `Style details file not found for ${styleKey} at ${stylePath}`,
+    );
+    return null;
+  }
+
+  try {
+    const styleContent = fs.readFileSync(stylePath, 'utf-8');
+    return JSON.parse(styleContent) as StyleData;
+  } catch (error) {
+    console.error(`Failed to parse style details for ${styleKey}: ${error}`);
+    return null;
+  }
+}
+
+// Seed a specific style
+export async function seedStyle(styleKey: string): Promise<StyleData | null> {
+  const styleData = loadStyleDetails(styleKey);
+
+  if (!styleData) {
+    console.error(`Cannot seed style ${styleKey}: Details not found`);
+    return null;
+  }
+
+  try {
+    // Use the style key as the ID
+    const styleId = styleKey;
+
+    // Check if a style with this ID already exists
+    const existingStyle = await prisma.templateStyle.findUnique({
+      where: { id: styleId },
+    });
+
+    let style;
+    if (existingStyle) {
+      // Update existing style
+      style = await prisma.templateStyle.update({
+        where: { id: styleId },
+        data: {
+          name: styleData.name,
+          description: styleData.description,
+          sort_order: styleData.sort_order,
+        },
+      });
+      console.log(`Updated style: "${style.name}" with id: ${style.id}`);
+    } else {
+      // Create new style with the style key as ID
+      style = await prisma.templateStyle.create({
+        data: {
+          id: styleId,
+          name: styleData.name,
+          description: styleData.description,
+          sort_order: styleData.sort_order,
+        },
+      });
+      console.log(`Created style: "${style.name}" with id: ${style.id}`);
+    }
+
+    return styleData;
+  } catch (error) {
+    console.error(`Failed to seed style ${styleKey}:`, error);
+    return null;
+  }
+}
+
+// Seed all styles
+export async function seedStyles(): Promise<void> {
+  console.log('Seeding styles...');
+
+  const stylesData = loadStyleData();
+  if (!stylesData || stylesData.length === 0) {
+    console.log('No styles to seed');
+    return;
+  }
+
+  for (const styleData of stylesData) {
+    await seedStyle(styleData.key);
+  }
+
+  console.log('Styles seeding completed.');
+}
+
+// Find style by key
+export async function findStyleByKey(styleKey: string) {
+  // With the new schema, the style key is the ID
+  return await prisma.templateStyle.findUnique({
+    where: { id: styleKey },
+  });
+}
+
+// Find style by name
+export async function findStyleByName(styleName: string) {
+  // With the new schema, name is unique, so we can use findFirst
+  return await prisma.templateStyle.findFirst({
+    where: { name: styleName },
+  });
+}
+
+// Assign template to styles
+async function assignTemplateToStyles(templateId: string, styleKeys: string[]) {
+  const styles = [];
+
+  for (const styleKey of styleKeys) {
+    const style = await findStyleByKey(styleKey);
+
+    if (!style) {
+      console.error(
+        `Cannot assign template to style: Style with key "${styleKey}" not found`,
+      );
+      continue;
+    }
+
+    styles.push(style);
+  }
+
+  try {
+    // Create or update relations in the junction table
+    for (const style of styles) {
+      await prisma.templateStyleRelation.upsert({
+        where: {
+          template_id_style_id: {
+            template_id: templateId,
+            style_id: style.id,
+          },
+        },
+        update: {}, // No update needed if the relation already exists
+        create: {
+          template_id: templateId,
+          style_id: style.id,
+        },
+      });
+    }
+
+    console.log(
+      `Assigned template ${templateId} to styles: ${styles.map((s) => s.name).join(', ')}`,
+    );
+    return true;
+  } catch (error) {
+    console.error(`Failed to assign template ${templateId} to styles:`, error);
+    return false;
+  }
+}
+
 // Helper function to read template files and create/upsert a template
-async function seedTemplate(
+export async function seedTemplate(
   templateKey: string, // e.g., "modern-professional-v1"
   displayName: string,
   description: string,
   previewImageUrl: string,
-  tier: SubscriptionTier,
+  styleKeys: string[] = [], // Changed to array of style keys
 ) {
   const templateDir = path.join(
     __dirname,
@@ -19,40 +213,72 @@ async function seedTemplate(
     'templates',
     templateKey,
   );
-  const htmlFilePath = path.join(templateDir, 'template.html');
-  const cssFilePath = path.join(templateDir, 'styles.css');
+  const indexFilePath = path.join(templateDir, 'index.ts');
 
-  if (!fs.existsSync(htmlFilePath) || !fs.existsSync(cssFilePath)) {
+  if (!fs.existsSync(indexFilePath)) {
     console.warn(
-      `Skipping template "${displayName}": HTML or CSS file not found in ${templateDir}`,
+      `Skipping template "${displayName}": Index file not found at ${indexFilePath}`,
     );
     return null;
   }
 
-  const htmlStructure = fs.readFileSync(htmlFilePath, 'utf-8');
-  const cssStyles = fs.readFileSync(cssFilePath, 'utf-8');
-
   try {
+    // Load the template data from the index.ts file
+    delete require.cache[require.resolve(indexFilePath)];
+    const templateData = require(indexFilePath);
+    const templateExportKey = Object.keys(templateData).find(
+      (key) => key !== 'default' && typeof templateData[key] === 'object',
+    );
+
+    if (!templateExportKey || !templateData[templateExportKey]) {
+      console.warn(
+        `Skipping template "${displayName}": Invalid template data format in ${indexFilePath}`,
+      );
+      return null;
+    }
+
+    const templateInfo = templateData[templateExportKey];
+
+    // Extract template data
+    const htmlTemplate = templateInfo.html_template;
+    const baseCss = templateInfo.base_css;
+    const styleVariables = templateInfo.style_variables || {};
+    const seedKey = templateInfo.seed_key || templateKey;
+    const styleIds = templateInfo.styleIds || styleKeys;
+
     const template = await prisma.template.upsert({
-      where: { name: displayName }, // Assumes 'name' is unique as confirmed
+      where: { seed_key: seedKey }, // Use the seed_key from the template data
       update: {
-        // Define what to update if it exists, e.g., description, files, tier
-        description,
-        html_structure: htmlStructure,
-        css_styles: cssStyles,
+        name: templateInfo.name || displayName,
+        description: templateInfo.description || description,
+        html_template: htmlTemplate,
+        style_variables: styleVariables,
+        base_css: baseCss,
         preview_image_url: previewImageUrl,
-        required_tier: tier,
+        is_public:
+          templateInfo.is_public !== undefined ? templateInfo.is_public : true,
       },
       create: {
-        name: displayName,
-        description,
-        html_structure: htmlStructure,
-        css_styles: cssStyles,
+        seed_key: seedKey, // Set the key on creation
+        name: templateInfo.name || displayName,
+        description: templateInfo.description || description,
+        html_template: htmlTemplate,
+        style_variables: styleVariables,
+        base_css: baseCss,
         preview_image_url: previewImageUrl,
-        required_tier: tier,
+        is_public:
+          templateInfo.is_public !== undefined ? templateInfo.is_public : true,
       },
     });
-    console.log(`Upserted template: "${displayName}" with id: ${template.id}`);
+
+    // Assign styles to template
+    if (styleIds.length > 0) {
+      await assignTemplateToStyles(template.id, styleIds);
+    }
+
+    console.log(
+      `Upserted template: "${templateInfo.name || displayName}" with id: ${template.id}`,
+    );
     return template;
   } catch (error) {
     console.error(`Failed to upsert template "${displayName}":`, error);
@@ -63,22 +289,25 @@ async function seedTemplate(
 async function main() {
   console.log(`Start seeding ...`);
 
+  // --- Seed Styles ---
+  await seedStyles();
+
   // --- Seed Default Template(s) ---
   await seedTemplate(
     'modern-professional-v1', // Directory and file prefix
     'Modern Professional v1', // Display Name in DB
     'A clean, modern template suitable for various professional roles, featuring a clear header and distinct sections. Based on user-provided example.',
     '/assets/template_previews/modern_professional_v1.png', // Placeholder
-    SubscriptionTier.FREE, // Using the correct enum
+    ['modern'], // Assign to modern style using key
   );
 
   // Example for adding another template:
   // await seedTemplate(
   //   'classic-compact-v1',
   //   'Classic Compact v1',
-  //   'A traditional, compact template, ideal for academic or formal CVs.',
+  //   'A traditional, compact template, ideal for formal CVs.',
   //   '/assets/template_previews/classic_compact_v1.png',
-  //   SubscriptionTier.PREMIUM, // Using the correct enum
+  //   ['classic'], // Using style category key instead of name
   // );
 
   console.log(`Seeding finished.`);

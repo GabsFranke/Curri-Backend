@@ -97,6 +97,7 @@ model AppUser {
   cv_metadata            CvMetadata[]
   agent_tasks            AgentTask[]
   ChatSession            ChatSession[]
+  templates              Template[]
 
   @@map("app_users")
   @@schema("identity_billing")
@@ -370,19 +371,52 @@ model ChatHistory {
   @@schema("user_content")
 }
 
+model TemplateStyle {
+  id          String   @id @default(uuid())
+  name        String   @unique @db.VarChar(100)
+  description String?
+  sort_order  Int      @default(0) @map("sort_order")
+  created_at  DateTime @default(now()) @map("created_at")
+  updated_at  DateTime @updatedAt @map("updated_at")
+  
+  // Relations
+  templateRelations TemplateStyleRelation[]
+  
+  @@map("TemplateStyle")
+  @@schema("user_content")
+}
+
+model TemplateStyleRelation {
+  template_id String
+  style_id    String
+  
+  template   Template       @relation(fields: [template_id], references: [id], onDelete: Cascade)
+  style      TemplateStyle  @relation(fields: [style_id], references: [id], onDelete: Cascade)
+  
+  @@id([template_id, style_id])
+  @@map("template_style_relations")
+  @@schema("user_content")
+}
+
 model Template {
   id                String           @id @default(uuid())
-  name              String           @unique @db.Text
+  seed_key          String?          @unique @map("seed_key") // New field for unique seed identification
+  name              String           @db.Text
   description       String?          @db.Text
-  html_structure    String           @map("html_structure") @db.Text
-  css_styles        String           @map("css_styles") @db.Text
+  auth0_user_id     String?          @map("auth0_user_id")
+  style_variables   Json             @default("{}") @map("style_variables")
+  base_css          String           @default("") @map("base_css") @db.Text
+  html_template     String           @map("html_template") @db.Text
   preview_image_url String?          @map("preview_image_url") @db.Text
-  required_tier     SubscriptionTier @map("required_tier")
+  is_public         Boolean          @default(false) @map("is_public")
   created_at        DateTime         @default(now()) @map("created_at")
   updated_at        DateTime         @updatedAt @map("updated_at")
-
-  cv_metadata CvMetadata[]
-
+  
+  // Relations
+  user             AppUser?                @relation(fields: [auth0_user_id], references: [auth0_user_id])
+  styleRelations   TemplateStyleRelation[]
+  cvs              CvMetadata[]
+  
   @@map("templates")
   @@schema("user_content")
 }
@@ -422,6 +456,9 @@ model CvMetadata {
   content_embedding        Unsupported("vector(768)")? @map("content_embedding") // pgvector type for 768 dimensions, if is_favorite is true
   pdf_storage_location_key String?                     @map("pdf_storage_location_key") @db.Text // Key for cloud storage
   is_favorite              Boolean                     @default(false) @map("is_favorite")
+  style_overrides          Json?                       @default("{}") @map("style_overrides")
+  section_visibility       Json?                       @default("{}") @map("section_visibility")
+  section_metadata         Json?                       @default("{}") @map("section_metadata") // Stores metadata for each section, e.g., title
   error_message            String?                     @map("error_message") @db.Text
   created_at               DateTime                    @default(now()) @map("created_at")
   updated_at               DateTime                    @updatedAt @map("updated_at")

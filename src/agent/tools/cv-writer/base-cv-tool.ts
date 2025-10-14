@@ -63,4 +63,14 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
   protected abstract executeOperation(
     args: Record<string, unknown>,
   ): Promise<string>;
+
+  protected itemExists(
+    items: { id?: string }[] | undefined,
+    id: string,
+  ): boolean {
+    if (!items) {
+      return false;
+    }
+    return items.some((item) => item.id === id);
+  }
 }

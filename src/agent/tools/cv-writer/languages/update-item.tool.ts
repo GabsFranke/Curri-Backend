@@ -4,6 +4,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
+  CvPreviewContentType,
   LanguageItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
@@ -34,9 +35,16 @@ export class UpdateLanguageItemTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdateLanguageItemToolType,
   ): Promise<string> {
+    const { cvId, language_item } = args;
+    const { id: itemId } = language_item;
+
+    if (!itemId) {
+      return 'Error: The `id` of the language_item is required for an update operation.';
+    }
+
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
-      args.cvId,
+      cvId,
     );
 
     if (!cvResult.success) {
@@ -44,14 +52,20 @@ export class UpdateLanguageItemTool extends BaseCvTool {
     }
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
+    if (!this.itemExists(cvContent.languages, itemId)) {
+      return JSON.stringify({
+        summary: `Error: Language item with ID ${itemId} not found. Cannot update.`,
+      });
+    }
+
     const updatedLanguages = (cvContent.languages || []).map((item) =>
-      item.id === args.language_item.id ? args.language_item : item,
+      item.id === itemId ? language_item : item,
     );
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { languages: updatedLanguages },
+      { preview_content: { languages: updatedLanguages } },
     );
 
     if (!result.success) {
@@ -66,7 +80,7 @@ export class UpdateLanguageItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'languages',
-      content: updatedCv.preview_content.languages,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.languages,
     });
 
     return JSON.stringify({

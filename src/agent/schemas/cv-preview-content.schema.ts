@@ -1,5 +1,27 @@
 import { z } from 'zod';
 
+export const SectionMetadataSchema = z.object({
+  title: z.string(),
+});
+
+export type SectionMetadataType = z.infer<typeof SectionMetadataSchema>;
+
+export const SectionMetadataRecordSchema = z.object({
+  about_me: SectionMetadataSchema.optional(),
+  summary: SectionMetadataSchema.optional(),
+  experience: SectionMetadataSchema.optional(),
+  education: SectionMetadataSchema.optional(),
+  projects: SectionMetadataSchema.optional(),
+  skills: SectionMetadataSchema.optional(),
+  certifications: SectionMetadataSchema.optional(),
+  awards: SectionMetadataSchema.optional(),
+  publications: SectionMetadataSchema.optional(),
+  volunteer_experience: SectionMetadataSchema.optional(),
+  languages: SectionMetadataSchema.optional(),
+});
+
+export type SectionMetadataRecord = z.infer<typeof SectionMetadataRecordSchema>;
+
 export const AboutMeSchema = z.object({
   full_name: z.string(),
   target_job_title: z.string().optional(),

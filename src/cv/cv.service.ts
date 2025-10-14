@@ -9,27 +9,30 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
 import { CvMetadata, Prisma, CvStatus } from '@prisma/client';
-import * as Handlebars from 'handlebars';
 import {
   STORAGE_SERVICE,
   StorageService,
 } from '../storage/storage.service.interface';
 import { PdfGenerationService } from './pdf-generation.service';
+import {
+  StyleVariables,
+  StyleGenerationService,
+} from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import {
   PaginatedCvMetadataListDto,
   UpdateCvMetadataDto,
   CvWithTemplateDto,
 } from './dto/cv.dto';
-import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
+import {
+  CvPreviewContentType,
+  SectionMetadataRecord,
+  SectionMetadataType,
+} from '../agent/schemas/cv-preview-content.schema';
 import { merge } from 'lodash';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
-
-interface SkillCategory {
-  category_name: string;
-  skill_list: string[];
-}
+import { HandlebarsService } from './handlebars.service';
 
 @Injectable()
 export class CvService {
@@ -39,100 +42,11 @@ export class CvService {
     private readonly storageService: StorageService,
     private readonly pdfGenerationService: PdfGenerationService,
     private readonly templatesService: TemplatesService,
+    private readonly styleGenerationService: StyleGenerationService,
     private readonly logger: LoggerService,
+    private readonly handlebarsService: HandlebarsService,
   ) {
     this.logger.setPath('cv');
-    this.registerHandlebarsHelpers();
-  }
-
-  private registerHandlebarsHelpers() {
-    Handlebars.registerHelper('formatDate', (dateString, endDateString) => {
-      if (typeof dateString !== 'string' || !dateString) {
-        return '';
-      }
-
-      const formatDatePart = (datePart: string): string => {
-        if (!datePart) return '';
-        try {
-          const dateObj = new Date(datePart);
-          if (isNaN(dateObj.getTime())) {
-            if (/^\d{4}$/.test(datePart)) {
-              const yearDateObj = new Date(`${datePart}-01-02`);
-              return yearDateObj.toLocaleDateString('en-US', {
-                year: 'numeric',
-              });
-            }
-            return datePart;
-          }
-
-          if (/^\d{4}$/.test(datePart)) {
-            return dateObj.toLocaleDateString('en-US', { year: 'numeric' });
-          }
-
-          return dateObj.toLocaleDateString('en-US', {
-            month: 'long',
-            year: 'numeric',
-          });
-        } catch (e) {
-          this.logger.warn(
-            `Handlebars 'formatDate' helper caught an error: ${
-              e instanceof Error ? e.message : String(e)
-            }`,
-          );
-          return datePart;
-        }
-      };
-
-      let output = formatDatePart(dateString);
-
-      if (typeof endDateString === 'string' && endDateString) {
-        if (endDateString.toLowerCase() === 'present') {
-          output += ' – Present';
-        } else {
-          output += ' – ' + formatDatePart(endDateString);
-        }
-      }
-
-      return output;
-    });
-
-    Handlebars.registerHelper('eq', (a, b) => {
-      // Changed to arrow function
-      return a === b;
-    });
-    Handlebars.registerHelper('toLowerCase', (str) => {
-      // Changed to arrow function
-      return typeof str === 'string' ? str.toLowerCase() : '';
-    });
-    Handlebars.registerHelper('joinArray', (array, separator) => {
-      // Changed to arrow function
-      if (!Array.isArray(array)) return '';
-      return array.join(typeof separator === 'string' ? separator : ', ');
-    });
-    Handlebars.registerHelper(
-      'ifHasTechnicalSkills',
-      function (
-        this: CvPreviewContentType,
-        categorizedSkills: SkillCategory[],
-        options: Handlebars.HelperOptions,
-      ) {
-        if (!Array.isArray(categorizedSkills)) {
-          return options.inverse(this);
-        }
-        const hasTechSkills = categorizedSkills.some(
-          (category) =>
-            category &&
-            category.category_name.toLowerCase() !== 'soft skills' &&
-            category.skill_list.length > 0,
-        );
-        if (hasTechSkills) {
-          return options.fn(this);
-        } else {
-          return options.inverse(this);
-        }
-      },
-    );
-    this.logger.log('Handlebars helpers registered.');
   }
 
   compileHtmlWithData(
@@ -140,8 +54,7 @@ export class CvService {
     cvData: Record<string, unknown>,
   ): Result<string, InternalServerErrorException> {
     try {
-      const compiledTemplate = Handlebars.compile(templateHtml);
-      const finalHtml = compiledTemplate(cvData);
+      const finalHtml = this.handlebarsService.compile(templateHtml, cvData);
       return success(finalHtml);
     } catch (error) {
       let errorMessage = 'Could not compile CV template.';
@@ -156,7 +69,9 @@ export class CvService {
         error &&
         typeof (error as Record<string, unknown>).message === 'string'
       ) {
-        errorMessage = `Failed to compile Handlebars template: ${(error as Record<string, unknown>).message as string}`;
+        errorMessage = `Failed to compile Handlebars template: ${
+          (error as Record<string, unknown>).message as string
+        }`;
         errorStack = (error as Record<string, unknown>).stack as
           | string
           | undefined;
@@ -194,7 +109,9 @@ export class CvService {
       return success(cvMetadata.preview_content);
     } catch (error) {
       this.logger.error(
-        `Error fetching CV preview content for CV ID ${cvId}: ${(error as Error).message}`,
+        `Error fetching CV preview content for CV ID ${cvId}: ${
+          (error as Error).message
+        }`,
         (error as Error).stack,
       );
       return failure(
@@ -212,6 +129,8 @@ export class CvService {
     job_description_context?: string,
     initial_content?: Partial<CvPreviewContentType>,
     chat_session_id?: string,
+    sections_to_include?: string[],
+    section_metadata?: Record<string, SectionMetadataType>,
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Creating new CV draft for user ${auth0_user_id} with template ${template_id}`,
@@ -245,6 +164,52 @@ export class CvService {
 
       const finalContent = merge(defaultContent, initial_content);
 
+      // Merge default section metadata with provided section_metadata if any
+      const defaultSectionMetadata: SectionMetadataRecord = {
+        about_me: { title: 'About Me' },
+        summary: { title: 'Summary' },
+        experience: { title: 'Experience' },
+        education: { title: 'Education' },
+        projects: { title: 'Projects' },
+        skills: { title: 'Skills' },
+        certifications: { title: 'Certifications' },
+        awards: { title: 'Awards' },
+        publications: { title: 'Publications' },
+        volunteer_experience: { title: 'Volunteer Experience' },
+        languages: { title: 'Languages' },
+      };
+      const finalSectionMetadata = merge(
+        {},
+        defaultSectionMetadata,
+        section_metadata,
+      );
+
+      // Get section visibility (default to all visible if not set)
+      const defaultSectionVisibility = {
+        about_me: true,
+        summary: true,
+        experience: true,
+        education: true,
+        projects: true,
+        skills: true,
+        certifications: true,
+        awards: true,
+        publications: true,
+        volunteer_experience: true,
+        languages: true,
+      };
+
+      const sectionVisibility = { ...defaultSectionVisibility };
+      if (sections_to_include) {
+        // Explicitly set visibility for each section based on the input
+        Object.keys(defaultSectionVisibility).forEach((key) => {
+          sectionVisibility[key as keyof typeof defaultSectionVisibility] =
+            sections_to_include.includes(
+              key as keyof typeof defaultSectionVisibility,
+            );
+        });
+      }
+
       const newCv = await this.prisma.cvMetadata.create({
         data: {
           auth0_user_id,
@@ -255,6 +220,8 @@ export class CvService {
           job_description_context: job_description_context,
           is_favorite: false,
           chat_session_id: chat_session_id,
+          section_visibility: sectionVisibility as Prisma.JsonObject,
+          section_metadata: finalSectionMetadata as Prisma.JsonObject,
         },
       });
       this.logger.log(
@@ -277,146 +244,95 @@ export class CvService {
     }
   }
 
-  async updateCvDraft(
+  async updateCvContent(
     auth0_user_id: string,
     cvId: string,
-    updates: Partial<CvPreviewContentType>,
+    payload: {
+      preview_content?: DeepPartial<CvPreviewContentType>;
+      section_metadata?: DeepPartial<SectionMetadataRecord>;
+    },
+    maxRetries = 3,
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
-      `Updating CV draft for ID: ${cvId} for user ${auth0_user_id}`,
-    );
-    try {
-      const existingCv = await this.prisma.cvMetadata.findUnique({
-        where: { id: cvId, auth0_user_id: auth0_user_id },
-      });
-
-      if (!existingCv) {
-        return failure(
-          new NotFoundException(
-            `CV with ID "${cvId}" not found for this user. Cannot update draft.`,
-          ),
-        );
-      }
-
-      const currentContent =
-        (existingCv.preview_content as CvPreviewContentType) || {};
-
-      const newContent = merge({}, currentContent, updates);
-
-      const updatedCvMetadata = await this.prisma.cvMetadata.update({
-        where: {
-          id: cvId,
-        },
-        data: {
-          preview_content: newContent as Prisma.JsonObject,
-          status: 'DRAFT',
-        },
-      });
-      return success(updatedCvMetadata);
-    } catch (error) {
-      if (error instanceof HttpException) {
-        return failure(error);
-      }
-      this.logger.error(
-        `Error updating CV draft for CV ID ${cvId}: ${
-          (error as Error).message
-        }`,
-        (error as Error).stack,
-      );
-      return failure(
-        new InternalServerErrorException(
-          `An unexpected error occurred while updating draft for CV ID ${cvId}.`,
-        ),
-      );
-    }
-  }
-
-  /**
-   * Atomically update a CV section with optimistic locking and retry mechanism
-   */
-  async updateCvSection(
-    auth0_user_id: string,
-    cvId: string,
-    updates: DeepPartial<CvPreviewContentType>,
-    maxRetries: number = 3,
-  ): Promise<
-    Result<
-      CvMetadata & { preview_content: CvPreviewContentType },
-      HttpException
-    >
-  > {
-    this.logger.log(
-      `Updating CV section for ID: ${cvId} for user ${auth0_user_id} (max retries: ${maxRetries})`,
+      `Updating CV content for ID: ${cvId} for user ${auth0_user_id}`,
     );
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        // Use a transaction to ensure atomicity
         const result = await this.prisma.$transaction(async (tx) => {
-          // Fetch current CV with updated_at for optimistic locking
           const existingCv = await tx.cvMetadata.findUnique({
-            where: { id: cvId, auth0_user_id: auth0_user_id },
+            where: { id: cvId, auth0_user_id },
             select: {
-              id: true,
               preview_content: true,
+              section_metadata: true,
               updated_at: true,
             },
           });
 
           if (!existingCv) {
             throw new NotFoundException(
-              `CV with ID "${cvId}" not found for this user. Cannot update section.`,
+              `CV with ID "${cvId}" not found for this user.`,
             );
           }
 
-          const currentContent =
-            (existingCv.preview_content as CvPreviewContentType) || {};
+          const dataToUpdate: Prisma.CvMetadataUpdateInput = {};
 
-          // Deep merge the updates with current content
-          const newContent = this.deepMergeContent(currentContent, updates);
+          if (payload.preview_content) {
+            // FIXED: Replace entire content instead of merging when payload is provided
+            // The frontend sends the complete current state, so we should replace rather than merge
+            // This prevents_deleted_fields_in_frontend from being restored during the merge
+            dataToUpdate.preview_content =
+              payload.preview_content as Prisma.JsonObject;
+          }
 
-          // Update with optimistic locking using updated_at
-          const updatedCvMetadata = await tx.cvMetadata.updateMany({
+          if (payload.section_metadata) {
+            const currentSectionMetadata =
+              (existingCv.section_metadata as SectionMetadataRecord) || {};
+            const newSectionMetadata = merge(
+              {},
+              currentSectionMetadata,
+              payload.section_metadata,
+            );
+            dataToUpdate.section_metadata =
+              newSectionMetadata as Prisma.JsonObject;
+          }
+
+          if (Object.keys(dataToUpdate).length === 0) {
+            // Nothing to update
+            return await tx.cvMetadata.findUnique({ where: { id: cvId } });
+          }
+
+          dataToUpdate.status = 'DRAFT';
+
+          const updatedResult = await tx.cvMetadata.updateMany({
             where: {
               id: cvId,
-              auth0_user_id: auth0_user_id,
+              auth0_user_id,
               updated_at: existingCv.updated_at, // Optimistic lock
             },
-            data: {
-              preview_content: newContent as Prisma.JsonObject,
-              status: 'DRAFT',
-            },
+            data: dataToUpdate,
           });
 
-          // Check if the update actually happened (optimistic lock check)
-          if (updatedCvMetadata.count === 0) {
+          if (updatedResult.count === 0) {
             throw new ConflictException(
               'CV was modified by another operation. Please retry.',
             );
           }
 
-          // Fetch and return the updated CV
-          const finalCv = await tx.cvMetadata.findUnique({
-            where: { id: cvId },
-          });
-
-          return finalCv as CvMetadata & {
-            preview_content: CvPreviewContentType;
-          };
+          return await tx.cvMetadata.findUnique({ where: { id: cvId } });
         });
 
         this.logger.log(
-          `Successfully updated CV section for ID: ${cvId} on attempt ${attempt}`,
+          `Successfully updated CV content for ID: ${cvId} on attempt ${attempt}`,
         );
-        return success(result);
+        return success(result as CvMetadata);
       } catch (error) {
         if (error instanceof ConflictException && attempt < maxRetries) {
           this.logger.warn(
             `Optimistic lock conflict for CV ${cvId}, attempt ${attempt}/${maxRetries}. Retrying...`,
           );
-          // Add exponential backoff
           await new Promise((resolve) =>
-            setTimeout(resolve, Math.pow(2, attempt) * 100),
+            setTimeout(resolve, 100 * Math.pow(2, attempt)),
           );
           continue;
         }
@@ -426,14 +342,14 @@ export class CvService {
         }
 
         this.logger.error(
-          `Error updating CV section for CV ID ${cvId} on attempt ${attempt}: ${
+          `Error updating CV content for CV ID ${cvId}: ${
             (error as Error).message
           }`,
           (error as Error).stack,
         );
         return failure(
           new InternalServerErrorException(
-            `An unexpected error occurred while updating section for CV ID ${cvId}.`,
+            'An unexpected error occurred while updating CV content.',
           ),
         );
       }
@@ -441,13 +357,134 @@ export class CvService {
 
     return failure(
       new InternalServerErrorException(
-        `Failed to update CV section after ${maxRetries} attempts due to concurrent modifications.`,
+        `Failed to update CV content after ${maxRetries} attempts.`,
+      ),
+    );
+  }
+
+  async patchCvContent(
+    auth0_user_id: string,
+    cvId: string,
+    payload: {
+      preview_content?: DeepPartial<CvPreviewContentType>;
+      section_metadata?: DeepPartial<SectionMetadataRecord>;
+    },
+    maxRetries = 3,
+  ): Promise<Result<CvMetadata, HttpException>> {
+    this.logger.log(
+      `Patching CV content for ID: ${cvId} for user ${auth0_user_id}`,
+    );
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        const result = await this.prisma.$transaction(async (tx) => {
+          const existingCv = await tx.cvMetadata.findUnique({
+            where: { id: cvId, auth0_user_id },
+            select: {
+              preview_content: true,
+              section_metadata: true,
+              updated_at: true,
+            },
+          });
+
+          if (!existingCv) {
+            throw new NotFoundException(
+              `CV with ID "${cvId}" not found for this user.`,
+            );
+          }
+
+          const dataToUpdate: Prisma.CvMetadataUpdateInput = {};
+
+          if (payload.preview_content) {
+            const currentContent =
+              (existingCv.preview_content as CvPreviewContentType) || {};
+            const newContent = this.deepMergeContent(
+              currentContent,
+              payload.preview_content,
+            );
+            dataToUpdate.preview_content = newContent as Prisma.JsonObject;
+          }
+
+          if (payload.section_metadata) {
+            const currentSectionMetadata =
+              (existingCv.section_metadata as SectionMetadataRecord) || {};
+            const newSectionMetadata = merge(
+              {},
+              currentSectionMetadata,
+              payload.section_metadata,
+            );
+            dataToUpdate.section_metadata =
+              newSectionMetadata as Prisma.JsonObject;
+          }
+
+          if (Object.keys(dataToUpdate).length === 0) {
+            return await tx.cvMetadata.findUnique({ where: { id: cvId } });
+          }
+
+          dataToUpdate.status = 'DRAFT';
+
+          const updatedResult = await tx.cvMetadata.updateMany({
+            where: {
+              id: cvId,
+              auth0_user_id,
+              updated_at: existingCv.updated_at, // Optimistic lock
+            },
+            data: dataToUpdate,
+          });
+
+          if (updatedResult.count === 0) {
+            throw new ConflictException(
+              'CV was modified by another operation. Please retry.',
+            );
+          }
+
+          return await tx.cvMetadata.findUnique({ where: { id: cvId } });
+        });
+
+        this.logger.log(
+          `Successfully patched CV content for ID: ${cvId} on attempt ${attempt}`,
+        );
+        return success(result as CvMetadata);
+      } catch (error) {
+        if (error instanceof ConflictException && attempt < maxRetries) {
+          this.logger.warn(
+            `Optimistic lock conflict for CV ${cvId}, attempt ${attempt}/${maxRetries}. Retrying...`,
+          );
+          await new Promise((resolve) =>
+            setTimeout(resolve, 100 * Math.pow(2, attempt)),
+          );
+          continue;
+        }
+
+        if (error instanceof HttpException) {
+          return failure(error);
+        }
+
+        this.logger.error(
+          `Error patching CV content for CV ID ${cvId}: ${
+            (error as Error).message
+          }`,
+          (error as Error).stack,
+        );
+        return failure(
+          new InternalServerErrorException(
+            'An unexpected error occurred while patching CV content.',
+          ),
+        );
+      }
+    }
+
+    return failure(
+      new InternalServerErrorException(
+        `Failed to patch CV content after ${maxRetries} attempts.`,
       ),
     );
   }
 
   /**
-   * Deep merge content with proper array handling for CV sections
+   * Enhanced deep merge content with proper array handling for ALL nested arrays
+   * AND field deletion support for undefined values
+   * This is the comprehensive fix for nested array deletion bugs AND field deletion bugs
    */
   private deepMergeContent(
     current: CvPreviewContentType,
@@ -456,24 +493,44 @@ export class CvService {
     const result = { ...current };
 
     for (const [key, value] of Object.entries(updates)) {
-      if (value === undefined) continue;
-
       const typedKey = key as keyof CvPreviewContentType;
 
+      // NEW: Handle explicit deletion with undefinedFieldValue === undefined
+      if (value === undefined) {
+        this.logger.log(
+          `DEBUG: Deleting field '${typedKey}' (value is undefined)`,
+        );
+        delete (result as Record<string, unknown>)[typedKey];
+        continue;
+      }
+
       if (Array.isArray(value)) {
-        // For arrays, replace entirely (this is the expected behavior for CV sections)
+        // DEBUG LOG: Log array processing
+        this.logger.log(
+          `DEBUG: Processing top-level array for key '${typedKey}'. Current array length: ${
+            Array.isArray(result[typedKey])
+              ? (result[typedKey] as unknown[]).length
+              : 'N/A'
+          }. New array length: ${value.length}`,
+        );
+        this.logger.log(
+          `DEBUG: New array content for '${typedKey}': ${JSON.stringify(
+            value,
+          )}`,
+        );
+
+        // For top-level arrays, replace entirely (this is the expected behavior for CV sections)
         (result as Record<string, unknown>)[typedKey] = value;
       } else if (value && typeof value === 'object' && !Array.isArray(value)) {
-        // For objects, deep merge
-        if (result[typedKey] && typeof result[typedKey] === 'object') {
-          (result as Record<string, unknown>)[typedKey] = merge(
-            {},
-            result[typedKey],
-            value,
-          );
-        } else {
-          (result as Record<string, unknown>)[typedKey] = value;
-        }
+        // For objects, use smart deep merge to handle nested arrays and field deletions properly
+        this.logger.log(
+          `DEBUG: Processing object for key '${typedKey}' - using smart deep merge`,
+        );
+        (result as Record<string, unknown>)[typedKey] = this.smartDeepMerge(
+          result[typedKey],
+          value,
+          typedKey,
+        );
       } else {
         // For primitives, replace
         (result as Record<string, unknown>)[typedKey] = value;
@@ -481,6 +538,163 @@ export class CvService {
     }
 
     return result;
+  }
+
+  /**
+   * Smart deep merge that properly handles ALL nested arrays AND field deletions
+   * This is the comprehensive fix for ALL nested array deletion bugs (about_me.links, experience.highlights, etc.)
+   * AND field deletion bugs (summary, about_me.email, etc.)
+   */
+  private smartDeepMerge(
+    current: unknown,
+    updates: unknown,
+    path = '',
+  ): unknown {
+    // NEW: Handle explicit field deletion - undefined means delete this field
+    if (updates === undefined) {
+      this.logger.log(`SMART_MERGE: Deleting field at path '${path}'`);
+      return undefined;
+    }
+
+    // Base case: if updates is null, return current
+    if (updates === null) {
+      return current;
+    }
+
+    // Base case: if current is undefined or null, return updates
+    if (current === undefined || current === null) {
+      return updates;
+    }
+
+    // CRITICAL FIX: If updates is an array, replace entirely
+    if (Array.isArray(updates)) {
+      this.logger.log(
+        `SMART_MERGE: Replacing array at path '${path}'. ` +
+          `Current length: ${Array.isArray(current) ? current.length : 'N/A'}, ` +
+          `New length: ${updates.length}`,
+      );
+      return updates;
+    }
+
+    // If updates is an object, recurse
+    if (
+      typeof updates === 'object' &&
+      updates !== null &&
+      !Array.isArray(updates) &&
+      typeof current === 'object' &&
+      current !== null &&
+      !Array.isArray(current)
+    ) {
+      const result: Record<string, unknown> = { ...current };
+
+      for (const [key, value] of Object.entries(updates)) {
+        const currentPath = path ? `${path}.${key}` : key;
+        result[key] = this.smartDeepMerge(
+          (current as Record<string, unknown>)[key],
+          value,
+          currentPath,
+        );
+      }
+
+      return result;
+    }
+
+    // For primitives, replace
+    return updates;
+  }
+
+  /**
+   * Get merged styles for a CV (template base + CV overrides)
+   */
+  async getMergedStylesForCv(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<
+    Result<
+      {
+        mergedStyles: StyleVariables;
+        baseCss: string;
+        sectionVisibility: Record<string, boolean>;
+      },
+      HttpException
+    >
+  > {
+    this.logger.log(
+      `Getting merged styles for CV ID: ${cvId} for user ${auth0_user_id}`,
+    );
+
+    try {
+      const cvWithTemplate = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+        include: {
+          template: {
+            select: {
+              style_variables: true,
+              base_css: true,
+            },
+          },
+        },
+      });
+
+      if (!cvWithTemplate) {
+        return failure(
+          new NotFoundException(
+            `CV with ID "${cvId}" not found for this user.`,
+          ),
+        );
+      }
+
+      // Get base styles from template
+      const baseStyles =
+        (cvWithTemplate.template
+          ?.style_variables as unknown as StyleVariables) ||
+        ({} as StyleVariables);
+
+      // Get style overrides from CV
+      const styleOverrides =
+        (cvWithTemplate.style_overrides as unknown as StyleVariables) ||
+        ({} as StyleVariables);
+
+      // Merge base template styles with CV-specific overrides
+      const mergedStyles = merge({}, baseStyles, styleOverrides);
+
+      // Get section visibility (default to all visible if not set)
+      const defaultSectionVisibility = {
+        experience: true,
+        education: true,
+        skills: true,
+        projects: true,
+        certifications: true,
+        awards: true,
+        publications: true,
+        volunteer_experience: true,
+        languages: true,
+      };
+
+      const sectionVisibility = merge(
+        {},
+        defaultSectionVisibility,
+        (cvWithTemplate.section_visibility as Record<string, boolean>) || {},
+      ) as Record<string, boolean>;
+
+      return success({
+        mergedStyles,
+        baseCss: cvWithTemplate.template?.base_css || '',
+        sectionVisibility,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Error getting merged styles for CV ID ${cvId}: ${
+          (error as Error).message
+        }`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `An unexpected error occurred while getting merged styles for CV ID ${cvId}.`,
+        ),
+      );
+    }
   }
 
   async listCvsForUser(
@@ -543,7 +757,9 @@ export class CvService {
       return success(mappedCvs);
     } catch (error) {
       this.logger.error(
-        `Error listing CV identifiers for user ${auth0_user_id}: ${(error as Error).message}`,
+        `Error listing CV identifiers for user ${auth0_user_id}: ${
+          (error as Error).message
+        }`,
         (error as Error).stack,
       );
       return failure(
@@ -573,7 +789,9 @@ export class CvService {
       return success(cvMetadata);
     } catch (error) {
       this.logger.error(
-        `Error fetching CV metadata for ID ${cvId}: ${(error as Error).message}`,
+        `Error fetching CV metadata for ID ${cvId}: ${
+          (error as Error).message
+        }`,
         (error as Error).stack,
       );
       return failure(
@@ -599,8 +817,9 @@ export class CvService {
             select: {
               id: true,
               name: true,
-              html_structure: true,
-              css_styles: true,
+              html_template: true,
+              style_variables: true,
+              base_css: true,
             },
           },
         },
@@ -619,7 +838,9 @@ export class CvService {
       return success(cvWithTemplate as unknown as CvWithTemplateDto);
     } catch (error) {
       this.logger.error(
-        `Error fetching CV with template for ID ${cvId}: ${(error as Error).message}`,
+        `Error fetching CV with template for ID ${cvId}: ${
+          (error as Error).message
+        }`,
         (error as Error).stack,
       );
       return failure(
@@ -675,22 +896,14 @@ export class CvService {
         );
       }
 
-      let cvDataForTemplate: object;
-      if (
-        cvMetadata.preview_content &&
-        typeof cvMetadata.preview_content === 'object' &&
-        !Array.isArray(cvMetadata.preview_content)
-      ) {
-        cvDataForTemplate = cvMetadata.preview_content as object;
-      } else {
-        this.logger.warn(
-          `CV preview_content for CV ${cvId} is not a suitable object. Using empty object for template. Content: ${JSON.stringify(cvMetadata.preview_content)}`,
-        );
-        cvDataForTemplate = {};
-      }
+      const cvDataForTemplate = {
+        ...(cvMetadata.preview_content as object),
+        section_visibility: cvMetadata.section_visibility,
+        section_metadata: cvMetadata.section_metadata,
+      };
 
       const compileResult = this.compileHtmlWithData(
-        templateDetails.html_structure,
+        templateDetails.html_template,
         cvDataForTemplate as Record<string, unknown>, // Cast to Record<string, unknown>
       );
       if (!compileResult.success) {
@@ -698,9 +911,81 @@ export class CvService {
       }
       const finalHtml = compileResult.data;
 
+      // Merge base template styles with CV-specific overrides
+      const baseStyles =
+        (templateDetails.style_variables as unknown as StyleVariables) ||
+        ({} as StyleVariables);
+      const styleOverrides =
+        (cvMetadata.style_overrides as unknown as StyleVariables) ||
+        ({} as StyleVariables);
+      const mergedStyles = merge({}, baseStyles, styleOverrides);
+
+      let styleVariables: StyleVariables | undefined = undefined;
+      if (this.styleGenerationService.isValidStyleVariables(mergedStyles)) {
+        styleVariables = mergedStyles;
+      } else {
+        this.logger.warn(
+          `Template CSS styles for template ID ${templateDetails.id} do not conform to StyleVariables interface. Using minimal default styles.`,
+        );
+        // Fallback to a minimal default StyleVariables object
+        styleVariables = {
+          typography: {
+            font_family: 'sans-serif',
+            font_sizes: {
+              base: '10pt',
+              heading1: '20pt',
+              heading2: '14pt',
+              heading3: '12pt',
+              small: '9pt',
+            },
+            font_weights: {
+              normal: '400',
+              bold: '700',
+              light: '300',
+            },
+            line_height: '1.5',
+            letter_spacing: 'normal',
+          },
+          colors: {
+            theme: {
+              primary: '#000000',
+              secondary: '#333333',
+              accent: '#007bff',
+            },
+            text: {
+              primary: '#000000',
+              secondary: '#333333',
+              disabled: '#999999',
+            },
+            backgrounds: {
+              primary: '#ffffff',
+              secondary: '#f0f0f0',
+              paper: '#ffffff',
+            },
+            border: '#cccccc',
+          },
+          layout: {
+            margins: { page: '1cm', section: '0.5rem', element: '0.2rem' },
+            paddings: { page: '0', section: '0.5rem', element: '0.2rem' },
+            spacing: {
+              xs: '0.1rem',
+              sm: '0.2rem',
+              md: '0.5rem',
+              lg: '1rem',
+              xl: '2rem',
+            },
+            borders: {
+              radius: '0.2rem',
+              width: '1px',
+            },
+          },
+        };
+      }
+
       const pdfBuffer = await this.pdfGenerationService.generatePdf(
         finalHtml,
-        templateDetails.css_styles,
+        styleVariables,
+        templateDetails.base_css,
       );
 
       const cvNameSlug = cvMetadata.cv_name
@@ -708,7 +993,10 @@ export class CvService {
         : 'cv';
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
       const cvIdString = String(cvId);
-      const pdfFileName = `cv_${cvNameSlug}_${timestamp}_${cvIdString.substring(0, 8)}.pdf`;
+      const pdfFileName = `cv_${cvNameSlug}_${timestamp}_${cvIdString.substring(
+        0,
+        8,
+      )}.pdf`;
       const filePath = `users/${auth0_user_id}/cvs/${pdfFileName}`;
 
       const uploadResult = await this.storageService.upload(
@@ -779,7 +1067,9 @@ export class CvService {
         return failure(error);
       }
       this.logger.error(
-        `Error getting CV download URL for CV ID ${cvId}: ${(error as Error).message}`,
+        `Error getting CV download URL for CV ID ${cvId}: ${
+          (error as Error).message
+        }`,
         (error as Error).stack,
       );
       return failure(
@@ -884,7 +1174,9 @@ export class CvService {
             typeof (storageError as Record<string, unknown>).message ===
               'string'
           ) {
-            storageErrorMessage += `: ${(storageError as Record<string, unknown>).message as string}`;
+            storageErrorMessage += `: ${
+              (storageError as Record<string, unknown>).message as string
+            }`;
             storageErrorStack = (storageError as Record<string, unknown>)
               .stack as string | undefined;
           }
@@ -910,6 +1202,98 @@ export class CvService {
       );
       return failure(
         new InternalServerErrorException(`Could not delete CV ID ${cvId}.`),
+      );
+    }
+  }
+
+  // New: Update CV customization (style_overrides and section_visibility) and optional template switch
+  async updateCvCustomization(
+    auth0_user_id: string,
+    cvId: string,
+    customization: {
+      style_overrides?: Record<string, unknown>;
+      section_visibility?: Record<string, boolean>;
+      template_id?: string;
+    },
+  ): Promise<Result<CvMetadata, HttpException>> {
+    this.logger.log(
+      `Updating CV customization for ID: ${cvId} for user ${auth0_user_id}`,
+    );
+    try {
+      const existingCv = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+        include: {
+          template: {
+            select: { style_variables: true, base_css: true },
+          },
+        },
+      });
+
+      if (!existingCv) {
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
+        );
+      }
+
+      // The incoming customization.style_overrides is a partial patch.
+      // We need to merge it with the existing overrides.
+      const mergedStyleOverrides = merge(
+        {},
+        existingCv.style_overrides || {},
+        customization.style_overrides || {},
+      );
+
+      // Validate template switch if provided
+      if (customization.template_id) {
+        const newTemplate = await this.prisma.template.findUnique({
+          where: { id: customization.template_id },
+        });
+        if (!newTemplate) {
+          return failure(
+            new NotFoundException(
+              `Template with ID ${customization.template_id} not found.`,
+            ),
+          );
+        }
+      }
+
+      const dataToUpdate: Prisma.CvMetadataUpdateInput = {
+        updated_at: new Date(),
+      };
+
+      if (customization.template_id) {
+        dataToUpdate.template = {
+          connect: { id: customization.template_id },
+        };
+      }
+      if (customization.section_visibility) {
+        dataToUpdate.section_visibility =
+          customization.section_visibility as unknown as Prisma.JsonObject;
+      }
+      // Always update style_overrides with the merged result
+      dataToUpdate.style_overrides =
+        mergedStyleOverrides as unknown as Prisma.JsonObject;
+
+      const updatedCv = await this.prisma.cvMetadata.update({
+        where: { id: cvId, auth0_user_id },
+        data: dataToUpdate,
+      });
+
+      return success(updatedCv);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        return failure(error);
+      }
+      this.logger.error(
+        `Error updating CV customization for ${cvId}: ${
+          (error as Error).message
+        }`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `Could not update CV customization for CV ID ${cvId}.`,
+        ),
       );
     }
   }
@@ -980,6 +1364,14 @@ export class CvService {
               : originalCv.preview_content,
           job_description_context: originalCv.job_description_context,
           is_favorite: false, // Duplicates are not favorited by default
+          style_overrides:
+            originalCv.style_overrides === null
+              ? Prisma.JsonNull
+              : originalCv.style_overrides,
+          section_visibility:
+            originalCv.section_visibility === null
+              ? Prisma.JsonNull
+              : originalCv.section_visibility,
         },
       });
 

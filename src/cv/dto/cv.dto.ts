@@ -11,6 +11,8 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CvStatus, Prisma } from '@prisma/client'; // Assuming CvStatus is an enum in Prisma
+import { DeepPartial } from 'src/common/types/deep-partial.type';
+import { StyleVariables } from '../style-generation.service';
 
 // For representing a full CvMetadata object, often used as a response
 export class CvMetadataDto {
@@ -66,6 +68,24 @@ export class CvMetadataDto {
   @ApiProperty({ example: false })
   @IsBoolean()
   is_favorite: boolean;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Style overrides as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  style_overrides?: Prisma.JsonValue | null;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section visibility settings as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_visibility?: Prisma.JsonValue | null;
 
   @ApiProperty({ example: 'Error during PDF generation.', required: false })
   @IsOptional()
@@ -159,6 +179,27 @@ export class UpdateCvMetadataDto extends PartialType(
   template_id?: string;
 }
 
+// For updating CV content (preview_content and section_metadata)
+export class UpdateCvContentPayloadDto {
+  @ApiProperty({
+    type: Object,
+    description: 'Partial preview content updates',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  preview_content?: DeepPartial<Prisma.JsonObject>;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Partial section metadata updates',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_metadata?: DeepPartial<Prisma.JsonObject>;
+}
+
 // For paginated list response
 export class PaginatedCvMetadataListDto {
   @ApiProperty({ type: [CvMetadataDto] })
@@ -221,4 +262,69 @@ export class CvWithTemplateDto extends CvMetadataDto {
   @ValidateNested()
   @Type(() => DetailedTemplateDto)
   template: DetailedTemplateDto;
+}
+
+// DTO for updating CV style overrides and section visibility
+export class UpdateCvCustomizationDto {
+  @ApiProperty({
+    type: Object,
+    description: 'Style overrides as partial StyleVariables object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  style_overrides?: DeepPartial<StyleVariables>;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section visibility settings',
+    example: {
+      experience: true,
+      education: true,
+      skills: false,
+      projects: true,
+    },
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_visibility?: Record<string, boolean>;
+
+  @ApiProperty({
+    example: 'new_template_id_uuid',
+    required: false,
+    description: 'Switch to a different template',
+  })
+  @IsOptional()
+  @IsUUID()
+  template_id?: string;
+}
+
+// DTO for merging template and CV styles
+export class MergedStylesDto {
+  @ApiProperty({ type: Object, description: 'Final merged style variables' })
+  @IsObject()
+  final_styles: Record<string, unknown>;
+
+  @ApiProperty({ example: 'body { font-family: var(--font-family); }' })
+  @IsString()
+  base_css: string;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section visibility configuration',
+  })
+  @IsObject()
+  section_visibility: Record<string, boolean>;
+}
+
+// DTO for updating CV status
+export class UpdateCvStatusDto {
+  @ApiProperty({
+    enum: CvStatus,
+    example: CvStatus.PREVIEW_READY,
+    description: 'The new status for the CV',
+  })
+  @IsEnum(CvStatus)
+  status: CvStatus;
 }

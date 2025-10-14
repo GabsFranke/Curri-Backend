@@ -5,6 +5,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
   CertificationItemSchema,
+  CvPreviewContentType,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
@@ -36,9 +37,16 @@ export class UpdateCertificationItemTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdateCertificationItemToolType,
   ): Promise<string> {
+    const { cvId, certification_item } = args;
+    const { id: itemId } = certification_item;
+
+    if (!itemId) {
+      return 'Error: The `id` of the certification_item is required for an update operation.';
+    }
+
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
-      args.cvId,
+      cvId,
     );
 
     if (!cvResult.success) {
@@ -46,15 +54,20 @@ export class UpdateCertificationItemTool extends BaseCvTool {
     }
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
+    if (!this.itemExists(cvContent.certifications, itemId)) {
+      return JSON.stringify({
+        summary: `Error: Certification item with ID ${itemId} not found. Cannot update.`,
+      });
+    }
+
     const updatedCertifications = (cvContent.certifications || []).map(
-      (item) =>
-        item.id === args.certification_item.id ? args.certification_item : item,
+      (item) => (item.id === itemId ? certification_item : item),
     );
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { certifications: updatedCertifications },
+      { preview_content: { certifications: updatedCertifications } },
     );
 
     if (!result.success) {
@@ -69,7 +82,8 @@ export class UpdateCertificationItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'certifications',
-      content: updatedCv.preview_content.certifications,
+      content: (updatedCv.preview_content as CvPreviewContentType)
+        ?.certifications,
     });
 
     return JSON.stringify({

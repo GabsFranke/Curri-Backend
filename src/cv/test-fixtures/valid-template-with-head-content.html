@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+  <head>
+    <title>{{about_me.full_name}} - CV Template</title>
+  </head>
+  <body>
+    {{#render_section "summary"}}
+    <div data-editable data-path="summary.content">{{summary.content}}</div>
+    {{/render_section}} {{#render_section "experience"}} {{#each experience}}
+    <div data-deletable-item data-path="experience.{{@index}}">
+      <div data-editable data-path="experience.{{@index}}.job_title">
+        {{this.job_title}}
+      </div>
+    </div>
+    {{/each}} {{/render_section}} {{#render_section "education"}} {{#each
+    education}}
+    <div data-deletable-item data-path="education.{{@index}}">
+      <div data-editable data-path="education.{{@index}}.degree">
+        {{this.degree}}
+      </div>
+    </div>
+    {{/each}} {{/render_section}} {{#render_section "projects"}} {{#each
+    projects}}
+    <div data-deletable-item data-path="projects.{{@index}}">
+      <div data-editable data-path="projects.{{@index}}.name">
+        {{this.name}}
+      </div>
+    </div>
+    {{/each}} {{/render_section}} {{#render_section "skills"}} {{#each skills}}
+    <div data-deletable-item data-path="skills.{{@index}}">
+      <div data-editable data-path="skills.{{@index}}.name">{{this.name}}</div>
+    </div>
+    {{/each}} {{/render_section}} {{#render_section "certifications"}} {{#each
+    certifications}}
+    <div data-deletable-item data-path="certifications.{{@index}}">
+      <div data-editable data-path="certifications.{{@index}}.name">
+        {{this.name}}
+      </div>
+    </div>
+    {{/each}} {{/render_section}} {{#render_section "awards"}} {{#each awards}}
+    <div data-deletable-item data-path="awards.{{@index}}">
+      <div data-editable data-path="awards.{{@index}}.name">{{this.name}}</div>
+    </div>
+    {{/each}} {{/render_section}} {{#render_section "publications"}} {{#each
+    publications}}
+    <div data-deletable-item data-path="publications.{{@index}}">
+      <div data-editable data-path="publications.{{@index}}.name">
+        {{this.name}}
+      </div>
+    </div>
+    {{/each}} {{/render_section}} {{#render_section "volunteer_experience"}}
+    {{#each volunteer_experience}}
+    <div data-deletable-item data-path="volunteer_experience.{{@index}}">
+      <div data-editable data-path="volunteer_experience.{{@index}}.role">
+        {{this.role}}
+      </div>
+    </div>
+    {{/each}} {{/render_section}} {{#render_section "languages"}} {{#each
+    languages}}
+    <div data-deletable-item data-path="languages.{{@index}}">
+      <div data-editable data-path="languages.{{@index}}.language">
+        {{this.language}}
+      </div>
+    </div>
+    {{/each}} {{/render_section}}
+  </body>
+</html>

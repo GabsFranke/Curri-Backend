@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_USER: devuser             # Choose a username
       POSTGRES_PASSWORD: devpassword       # Choose a strong password
-      POSTGRES_DB: talentcv_local_dev  # Choose a database name
+      POSTGRES_DB: curri_local_dev  # Choose a database name
     ports:
       - "5432:5432" # Maps port 5432 on your host to port 5432 in the container
     volumes:

@@ -6,6 +6,7 @@ import {
   Param,
   Delete,
   Put,
+  Patch,
   Query,
   HttpCode,
   HttpStatus,
@@ -24,6 +25,9 @@ import {
   PaginatedCvMetadataListDto,
   CvDownloadUrlDto,
   CvWithTemplateDto,
+  UpdateCvCustomizationDto,
+  UpdateCvStatusDto,
+  UpdateCvContentPayloadDto,
 } from './dto/cv.dto';
 import {
   ApiTags,
@@ -330,6 +334,152 @@ export class CvController {
     return this.cvService.duplicateCv(
       auth0UserId,
       id,
+    ) as unknown as Promise<CvMetadataDto>;
+  }
+
+  @Put(':id/content')
+  @ApiOperation({
+    summary: 'Update CV preview content (for inline editing)',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the CV to update content for',
+    type: String,
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      description: 'Partial preview content updates',
+      additionalProperties: true,
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'CV content updated successfully.',
+    type: CvMetadataDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid content data.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'CV not found.',
+  })
+  async updateCvContent(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() payload: UpdateCvContentPayloadDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+
+    const result = await this.cvService.updateCvContent(
+      auth0UserId,
+      id,
+      payload,
+    );
+
+    if (!result.success) {
+      throw result.error;
+    }
+
+    return result.data as unknown as CvMetadataDto;
+  }
+
+  @Put(':id/customization')
+  @ApiOperation({
+    summary:
+      'Update CV customization (style overrides, section visibility, template switch)',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the CV to customize',
+    type: String,
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        style_overrides: {
+          type: 'object',
+          description: 'Style overrides as partial StyleVariables object',
+        },
+        section_visibility: {
+          type: 'object',
+          description: 'Section visibility settings',
+          example: {
+            experience: true,
+            education: true,
+            skills: false,
+            projects: true,
+          },
+        },
+        template_id: {
+          type: 'string',
+          format: 'uuid',
+          description: 'Switch to a different template',
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'CV customization updated successfully.',
+    type: CvMetadataDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid customization data.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'CV not found.',
+  })
+  async updateCvCustomization(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    customization: UpdateCvCustomizationDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    return this.cvService.updateCvCustomization(
+      auth0UserId,
+      id,
+      customization,
+    ) as unknown as Promise<CvMetadataDto>;
+  }
+
+  @Patch(':id/status')
+  @ApiOperation({ summary: 'Update CV status' })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the CV to update status for',
+    type: String,
+  })
+  @ApiBody({ type: UpdateCvStatusDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'The CV status has been successfully updated.',
+    type: CvMetadataDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'CV not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid status value.',
+  })
+  async updateStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateCvStatusDto: UpdateCvStatusDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    return this.cvService.updateCvStatus(
+      auth0UserId,
+      id,
+      updateCvStatusDto.status,
     ) as unknown as Promise<CvMetadataDto>;
   }
 }

@@ -5,6 +5,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
   CertificationItemSchema,
+  CvPreviewContentType,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { v4 as uuidv4 } from 'uuid';
 import { BaseCvTool } from '../base-cv-tool';
@@ -56,10 +57,10 @@ export class AddCertificationItemTool extends BaseCvTool {
       newCertificationItem,
     ];
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { certifications: updatedCertifications },
+      { preview_content: { certifications: updatedCertifications } },
     );
 
     if (!result.success) {
@@ -74,7 +75,8 @@ export class AddCertificationItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'certifications',
-      content: updatedCv.preview_content.certifications,
+      content: (updatedCv.preview_content as CvPreviewContentType)
+        ?.certifications,
     });
 
     return JSON.stringify({

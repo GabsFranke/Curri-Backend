@@ -4,6 +4,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
+  CvPreviewContentType,
   PublicationItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
@@ -36,9 +37,16 @@ export class UpdatePublicationItemTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdatePublicationItemToolType,
   ): Promise<string> {
+    const { cvId, publication_item } = args;
+    const { id: itemId } = publication_item;
+
+    if (!itemId) {
+      return 'Error: The `id` of the publication_item is required for an update operation.';
+    }
+
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
-      args.cvId,
+      cvId,
     );
 
     if (!cvResult.success) {
@@ -46,14 +54,20 @@ export class UpdatePublicationItemTool extends BaseCvTool {
     }
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
+    if (!this.itemExists(cvContent.publications, itemId)) {
+      return JSON.stringify({
+        summary: `Error: Publication item with ID ${itemId} not found. Cannot update.`,
+      });
+    }
+
     const updatedPublications = (cvContent.publications || []).map((item) =>
-      item.id === args.publication_item.id ? args.publication_item : item,
+      item.id === itemId ? publication_item : item,
     );
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { publications: updatedPublications },
+      { preview_content: { publications: updatedPublications } },
     );
 
     if (!result.success) {
@@ -68,7 +82,8 @@ export class UpdatePublicationItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'publications',
-      content: updatedCv.preview_content.publications,
+      content: (updatedCv.preview_content as CvPreviewContentType)
+        ?.publications,
     });
 
     return JSON.stringify({

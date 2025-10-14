@@ -1,0 +1,9 @@
+body {
+  font-family: var(--typography-font-family-body);
+  color: var(--colors-text-body);
+}
+
+h1 {
+  font-family: var(--typography-font-family-headings);
+  color: var(--colors-text-headings);
+}

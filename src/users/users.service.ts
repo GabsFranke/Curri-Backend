@@ -23,29 +23,22 @@ export class UsersService {
       `Attempting to find or create user for Auth0 ID: ${auth0UserId}, Email: ${email}`,
     );
     try {
-      let user = await this.prisma.appUser.findUnique({
+      const user = await this.prisma.appUser.upsert({
         where: { auth0_user_id: auth0UserId },
+        update: {}, // No fields to update if user is found
+        create: {
+          auth0_user_id: auth0UserId,
+          email: email,
+        },
       });
 
-      if (!user) {
-        this.logger.log(
-          `User with Auth0 ID: ${auth0UserId} not found. Creating new user.`,
-        );
-        const userData: Prisma.AppUserCreateInput = {
-          auth0_user_id: auth0UserId,
-          email: email, // Email is expected to be present from Auth0 token claim
-        };
-        user = await this.prisma.appUser.create({
-          data: userData,
-        });
-        this.logger.log(
-          `Successfully created new user with Auth0 ID: ${user.auth0_user_id}`,
-        );
-      } else {
-        this.logger.debug(
-          `Found existing user with Auth0 ID: ${user.auth0_user_id}`,
-        );
-      }
+      // The upsert operation returns the user, so we can log success.
+      // It's harder to distinguish between find and create without another query,
+      // so a generic success log is appropriate here.
+      this.logger.debug(
+        `Successfully found or created user with Auth0 ID: ${user.auth0_user_id}`,
+      );
+
       return user;
     } catch (error) {
       this.logger.error(

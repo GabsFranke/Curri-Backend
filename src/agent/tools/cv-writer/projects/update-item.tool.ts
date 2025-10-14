@@ -4,6 +4,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
+  CvPreviewContentType,
   ProjectItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
@@ -34,9 +35,16 @@ export class UpdateProjectItemTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdateProjectItemToolType,
   ): Promise<string> {
+    const { cvId, project_item } = args;
+    const { id: itemId } = project_item;
+
+    if (!itemId) {
+      return 'Error: The `id` of the project_item is required for an update operation.';
+    }
+
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
-      args.cvId,
+      cvId,
     );
 
     if (!cvResult.success) {
@@ -44,14 +52,20 @@ export class UpdateProjectItemTool extends BaseCvTool {
     }
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
+    if (!this.itemExists(cvContent.projects, itemId)) {
+      return JSON.stringify({
+        summary: `Error: Project item with ID ${itemId} not found. Cannot update.`,
+      });
+    }
+
     const updatedProjects = (cvContent.projects || []).map((item) =>
-      item.id === args.project_item.id ? args.project_item : item,
+      item.id === itemId ? project_item : item,
     );
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { projects: updatedProjects },
+      { preview_content: { projects: updatedProjects } },
     );
 
     if (!result.success) {
@@ -66,7 +80,7 @@ export class UpdateProjectItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'projects',
-      content: updatedCv.preview_content.projects,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.projects,
     });
 
     return JSON.stringify({

@@ -4,6 +4,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
+  CvPreviewContentType,
   VolunteerExperienceItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
@@ -37,9 +38,16 @@ export class UpdateVolunteerExperienceItemTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdateVolunteerExperienceItemToolType,
   ): Promise<string> {
+    const { cvId, volunteer_experience_item } = args;
+    const { id: itemId } = volunteer_experience_item;
+
+    if (!itemId) {
+      return 'Error: The `id` of the volunteer_experience_item is required for an update operation.';
+    }
+
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
-      args.cvId,
+      cvId,
     );
 
     if (!cvResult.success) {
@@ -47,18 +55,20 @@ export class UpdateVolunteerExperienceItemTool extends BaseCvTool {
     }
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
+    if (!this.itemExists(cvContent.volunteer_experience, itemId)) {
+      return JSON.stringify({
+        summary: `Error: Volunteer experience item with ID ${itemId} not found. Cannot update.`,
+      });
+    }
+
     const updatedVolunteerExperience = (
       cvContent.volunteer_experience || []
-    ).map((item) =>
-      item.id === args.volunteer_experience_item.id
-        ? args.volunteer_experience_item
-        : item,
-    );
+    ).map((item) => (item.id === itemId ? volunteer_experience_item : item));
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { volunteer_experience: updatedVolunteerExperience },
+      { preview_content: { volunteer_experience: updatedVolunteerExperience } },
     );
 
     if (!result.success) {
@@ -70,7 +80,8 @@ export class UpdateVolunteerExperienceItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'volunteer_experience',
-      content: updatedCv.preview_content.volunteer_experience,
+      content: (updatedCv.preview_content as CvPreviewContentType)
+        ?.volunteer_experience,
     });
 
     return JSON.stringify({

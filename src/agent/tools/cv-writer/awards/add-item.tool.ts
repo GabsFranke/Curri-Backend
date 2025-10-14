@@ -5,6 +5,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
   AwardItemSchema,
+  CvPreviewContentType,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { v4 as uuidv4 } from 'uuid';
 import { BaseCvTool } from '../base-cv-tool';
@@ -51,10 +52,10 @@ export class AddAwardItemTool extends BaseCvTool {
 
     const updatedAwards = [...(cvContent.awards || []), newAwardItem];
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { awards: updatedAwards },
+      { preview_content: { awards: updatedAwards } },
     );
 
     if (!result.success) {
@@ -69,7 +70,7 @@ export class AddAwardItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'awards',
-      content: updatedCv.preview_content.awards,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.awards,
     });
 
     return JSON.stringify({

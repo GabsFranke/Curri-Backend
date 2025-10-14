@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ReplaySubject } from 'rxjs';
 import { AgentTask, TaskStatus } from './task.interface';
 import { PrismaService } from 'src/database/prisma.service';
@@ -258,7 +263,9 @@ export class TaskManagementService implements OnModuleInit {
   async injectUserFeedback(taskId: string, feedback: string) {
     const task = this.getTask(taskId);
     if (task.status !== 'paused') {
-      throw new Error('Task is not paused, cannot inject feedback.');
+      throw new BadRequestException(
+        'Task is not paused, cannot inject feedback.',
+      );
     }
     // This is a simplified placeholder. The actual feedback injection
     // will happen via the agent streaming service by updating the graph's state.

@@ -1,13 +1,40 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-import { DetailedTemplateDto } from './dto/template.dto';
-import { Template } from '@prisma/client';
+import {
+  DetailedTemplateDto,
+  CreateTemplateDto,
+  UpdateTemplateDto,
+  PaginatedTemplatesDto,
+  TemplateStyleDto,
+  CreateTemplateStyleDto,
+} from './dto/template.dto';
+import { TemplateStyle, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
+import { TemplateRepository } from './repositories/template.repository';
+import { StyleGenerationService } from './style-generation.service';
+import { StyleVariables } from 'src/agent/tools/template-designer/dto';
+
+// Define a type that includes the style relations for templates
+type TemplateWithRelations = Prisma.TemplateGetPayload<{
+  include: {
+    styleRelations: { include: { style: true } };
+  };
+}>;
+
+// Define a base template type that can be extended
+type BaseTemplate = Prisma.TemplateGetPayload<null>;
 
 @Injectable()
 export class TemplatesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly templateRepository: TemplateRepository,
+    private readonly styleGenerationService: StyleGenerationService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('cv');
@@ -15,9 +42,17 @@ export class TemplatesService {
 
   async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
     this.logger.log(`Fetching template with ID: ${templateId}`);
-    const template: Template | null = await this.prisma.template.findUnique({
-      where: { id: templateId },
-    });
+    const template: TemplateWithRelations | null =
+      await this.prisma.template.findUnique({
+        where: { id: templateId },
+        include: {
+          styleRelations: {
+            include: {
+              style: true,
+            },
+          },
+        },
+      });
 
     if (!template) {
       this.logger.warn(`Template with ID "${templateId}" not found`);
@@ -31,33 +66,497 @@ export class TemplatesService {
       id: template.id,
       name: template.name,
       description: template.description,
-      html_structure: template.html_structure,
-      css_styles: template.css_styles,
+      html_template: template.html_template,
+      style_variables: template.style_variables as StyleVariables,
+      base_css: template.base_css,
       preview_image_url: template.preview_image_url,
-      required_tier: template.required_tier,
       created_at: template.created_at,
       updated_at: template.updated_at,
+      styleIds:
+        template.styleRelations?.map((relation) => relation.style_id) || [],
+      auth0_user_id: template.auth0_user_id,
+      is_public: template.is_public,
     };
   }
   async getAvailableTemplates(): Promise<DetailedTemplateDto[]> {
     this.logger.log('Fetching all available templates');
-    const templates: Template[] = await this.prisma.template.findMany({
-      orderBy: {
-        name: 'asc',
-      },
-    });
+    const templates: TemplateWithRelations[] =
+      await this.prisma.template.findMany({
+        orderBy: {
+          name: 'asc',
+        },
+        include: {
+          styleRelations: {
+            include: {
+              style: true,
+            },
+          },
+        },
+      });
 
     this.logger.log(`Found ${templates.length} templates`);
     return templates.map((template) => ({
       id: template.id,
       name: template.name,
       description: template.description,
-      html_structure: template.html_structure,
-      css_styles: template.css_styles,
+      html_template: template.html_template,
+      style_variables: template.style_variables as StyleVariables,
+      base_css: template.base_css,
       preview_image_url: template.preview_image_url,
-      required_tier: template.required_tier,
       created_at: template.created_at,
       updated_at: template.updated_at,
+      styleIds:
+        template.styleRelations?.map((relation) => relation.style_id) || [],
+      auth0_user_id: template.auth0_user_id,
+      is_public: template.is_public,
     }));
+  }
+
+  // Enhanced template CRUD operations
+  async createTemplate(
+    auth0_user_id: string,
+    createTemplateDto: CreateTemplateDto,
+  ): Promise<DetailedTemplateDto> {
+    this.logger.log(`Creating new template for user ${auth0_user_id}`);
+
+    // Validate style variables
+    if (
+      !this.styleGenerationService.isValidStyleVariables(
+        createTemplateDto.style_variables,
+      )
+    ) {
+      throw new BadRequestException('Invalid style variables structure');
+    }
+
+    // Check if template name is unique for this user
+    const existingTemplate = await this.prisma.template.findFirst({
+      where: {
+        name: createTemplateDto.name,
+        auth0_user_id,
+      },
+    });
+
+    if (existingTemplate) {
+      throw new BadRequestException('Template name must be unique');
+    }
+
+    // Validate styles if provided
+    if (createTemplateDto.styleIds && createTemplateDto.styleIds.length > 0) {
+      for (const styleId of createTemplateDto.styleIds) {
+        const style =
+          await this.templateRepository.findTemplateStyleById(styleId);
+        if (!style) {
+          throw new NotFoundException(`Style with ID ${styleId} not found`);
+        }
+      }
+    }
+
+    try {
+      const template = await this.templateRepository.createTemplate(
+        auth0_user_id,
+        createTemplateDto,
+      );
+      this.logger.log(`Created template with ID: ${template.id}`);
+      return this.mapTemplateToDto(template);
+    } catch (error) {
+      this.logger.error(`Error creating template: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to create template');
+    }
+  }
+
+  async getTemplatesForUser(
+    auth0_user_id: string,
+    page: number = 1,
+    limit: number = 10,
+    isPublic?: boolean,
+    styleIds?: string[],
+  ): Promise<PaginatedTemplatesDto> {
+    this.logger.log(
+      `Fetching templates for user ${auth0_user_id}, page ${page}, limit ${limit}`,
+    );
+
+    try {
+      const { templates, total } =
+        await this.templateRepository.findTemplatesForUser(
+          auth0_user_id,
+          page,
+          limit,
+          isPublic,
+          styleIds,
+        );
+
+      return {
+        data: templates.map((template) => this.mapTemplateToDto(template)),
+        total,
+        limit,
+        page,
+        totalPages: Math.ceil(total / limit),
+      };
+    } catch (error) {
+      this.logger.error(
+        `Error fetching templates: ${(error as Error).message}`,
+      );
+      throw new BadRequestException('Failed to fetch templates');
+    }
+  }
+
+  async updateTemplate(
+    templateId: string,
+    auth0_user_id: string,
+    updateTemplateDto: UpdateTemplateDto,
+  ): Promise<DetailedTemplateDto> {
+    this.logger.log(
+      `Updating template ${templateId} for user ${auth0_user_id}`,
+    );
+
+    // Validate style variables if provided
+    if (updateTemplateDto.style_variables) {
+      this.logger.debug(
+        `Validating style variables for template ${templateId}: ${JSON.stringify(updateTemplateDto.style_variables, null, 2)}`,
+      );
+
+      if (
+        !this.styleGenerationService.isValidStyleVariables(
+          updateTemplateDto.style_variables,
+        )
+      ) {
+        this.logger.error(
+          `Style variables validation failed for template ${templateId}`,
+        );
+        this.logger.error(
+          `Invalid structure: ${JSON.stringify(updateTemplateDto.style_variables, null, 2)}`,
+        );
+        throw new BadRequestException('Invalid style variables structure');
+      }
+
+      this.logger.debug(
+        `Style variables validation passed for template ${templateId}`,
+      );
+    }
+
+    // Check if template name is unique for this user (if name is being updated)
+    if (updateTemplateDto.name) {
+      const existingTemplate = await this.prisma.template.findFirst({
+        where: {
+          name: updateTemplateDto.name,
+          auth0_user_id,
+          NOT: { id: templateId },
+        },
+      });
+
+      if (existingTemplate) {
+        throw new BadRequestException('Template name must be unique');
+      }
+    }
+
+    // Validate styles if provided
+    if (updateTemplateDto.styleIds) {
+      for (const styleId of updateTemplateDto.styleIds) {
+        const style =
+          await this.templateRepository.findTemplateStyleById(styleId);
+        if (!style) {
+          throw new NotFoundException(`Style with ID ${styleId} not found`);
+        }
+      }
+    }
+
+    try {
+      const template = await this.templateRepository.updateTemplate(
+        templateId,
+        auth0_user_id,
+        updateTemplateDto,
+      );
+      this.logger.log(`Updated template with ID: ${template.id}`);
+      return this.mapTemplateToDto(template);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('access denied')) {
+        throw new ForbiddenException('You can only update your own templates');
+      }
+      this.logger.error(`Error updating template: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to update template');
+    }
+  }
+
+  async deleteTemplate(
+    templateId: string,
+    auth0_user_id: string,
+  ): Promise<void> {
+    this.logger.log(
+      `Deleting template ${templateId} for user ${auth0_user_id}`,
+    );
+
+    try {
+      await this.templateRepository.deleteTemplate(templateId, auth0_user_id);
+      this.logger.log(`Deleted template with ID: ${templateId}`);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('access denied')) {
+        throw new ForbiddenException('You can only delete your own templates');
+      }
+      if (
+        error instanceof Error &&
+        error.message.includes('being used by CVs')
+      ) {
+        throw new BadRequestException(
+          'Cannot delete template that is being used by CVs',
+        );
+      }
+      this.logger.error(`Error deleting template: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to delete template');
+    }
+  }
+
+  async duplicateTemplate(
+    templateId: string,
+    auth0_user_id: string,
+    newName?: string,
+  ): Promise<DetailedTemplateDto> {
+    this.logger.log(
+      `Duplicating template ${templateId} for user ${auth0_user_id}`,
+    );
+
+    try {
+      const template = await this.templateRepository.duplicateTemplate(
+        templateId,
+        auth0_user_id,
+        newName,
+      );
+      this.logger.log(`Duplicated template with new ID: ${template.id}`);
+      return this.mapTemplateToDto(template);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('access denied')) {
+        throw new ForbiddenException('Template not found or access denied');
+      }
+      this.logger.error(
+        `Error duplicating template: ${(error as Error).message}`,
+      );
+      throw new BadRequestException('Failed to duplicate template');
+    }
+  }
+
+  // Template Style operations
+  async createTemplateStyle(
+    createStyleDto: CreateTemplateStyleDto,
+  ): Promise<TemplateStyleDto> {
+    this.logger.log(`Creating new template style: ${createStyleDto.name}`);
+
+    try {
+      const style =
+        await this.templateRepository.createTemplateStyle(createStyleDto);
+      this.logger.log(`Created style with ID: ${style.id}`);
+      return this.mapStyleToDto(style);
+    } catch (error) {
+      this.logger.error(`Error creating style: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to create template style');
+    }
+  }
+
+  async getTemplateStyles(): Promise<TemplateStyleDto[]> {
+    this.logger.log('Fetching all template styles');
+
+    try {
+      const styles = await this.templateRepository.findAllTemplateStyles();
+      return styles.map((style) => this.mapStyleToDto(style));
+    } catch (error) {
+      this.logger.error(`Error fetching styles: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to fetch template styles');
+    }
+  }
+
+  async getStylesByNames(styleNames: string[]): Promise<TemplateStyleDto[]> {
+    this.logger.log(`Fetching styles by names: ${styleNames.join(', ')}`);
+
+    if (!styleNames || styleNames.length === 0) {
+      return [];
+    }
+
+    try {
+      const styles = await this.prisma.templateStyle.findMany({
+        where: {
+          name: {
+            in: styleNames,
+            mode: 'insensitive', // Add this line for case-insensitive matching
+          },
+        },
+      });
+      return styles.map((style) => this.mapStyleToDto(style));
+    } catch (error) {
+      this.logger.error(
+        `Error fetching styles by names: ${(error as Error).message}`,
+      );
+      throw new BadRequestException('Failed to fetch styles by names');
+    }
+  }
+
+  async setTemplateStyles(
+    templateId: string,
+    auth0_user_id: string,
+    styleNames: string[],
+  ): Promise<TemplateStyleDto[]> {
+    this.logger.log(
+      `Setting styles for template ${templateId}: ${styleNames.join(', ')}`,
+    );
+
+    if (!styleNames || styleNames.length === 0) {
+      // Clear all styles if an empty array is provided
+      await this.prisma.templateStyleRelation.deleteMany({
+        where: { template_id: templateId },
+      });
+      this.logger.log(`Cleared all styles for template ${templateId}`);
+      return [];
+    }
+
+    try {
+      // Fetch style IDs from names
+      const styles = await this.prisma.templateStyle.findMany({
+        where: {
+          name: {
+            in: styleNames,
+            mode: 'insensitive', // Add this line for case-insensitive matching
+          },
+        },
+      });
+
+      if (styles.length !== styleNames.length) {
+        const foundNames = styles.map((s) => s.name);
+        const missingNames = styleNames.filter((n) => !foundNames.includes(n));
+        this.logger.warn(`Some styles not found: ${missingNames.join(', ')}`);
+        throw new NotFoundException(
+          `The following styles were not found: ${missingNames.join(', ')}`,
+        );
+      }
+
+      // Verify template ownership
+      const template = await this.prisma.template.findUnique({
+        where: { id: templateId },
+        select: { auth0_user_id: true },
+      });
+
+      if (!template) {
+        throw new NotFoundException(`Template with ID ${templateId} not found`);
+      }
+
+      if (template.auth0_user_id !== auth0_user_id) {
+        throw new ForbiddenException(
+          'You can only modify styles for your own templates',
+        );
+      }
+
+      // Delete existing style relations for this template
+      await this.prisma.templateStyleRelation.deleteMany({
+        where: { template_id: templateId },
+      });
+
+      // Create new style relations
+      const styleIds = styles.map((s) => s.id);
+      await this.prisma.templateStyleRelation.createMany({
+        data: styleIds.map((styleId) => ({
+          template_id: templateId,
+          style_id: styleId,
+        })),
+      });
+
+      this.logger.log(`Successfully set styles for template ${templateId}`);
+      return styles.map((style) => this.mapStyleToDto(style));
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ForbiddenException
+      ) {
+        throw error;
+      }
+      this.logger.error(
+        `Error setting template styles: ${(error as Error).message}`,
+      );
+      throw new BadRequestException('Failed to set template styles');
+    }
+  }
+
+  async getTemplateStyleById(styleId: string): Promise<TemplateStyleDto> {
+    this.logger.log(`Fetching style with ID: ${styleId}`);
+
+    try {
+      const style =
+        await this.templateRepository.findTemplateStyleById(styleId);
+      if (!style) {
+        throw new NotFoundException(`Style with ID ${styleId} not found`);
+      }
+      return this.mapStyleToDto(style);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      this.logger.error(`Error fetching style: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to fetch template style');
+    }
+  }
+
+  // Private helper methods
+  private mapTemplateToDto(
+    template: BaseTemplate & { styleRelations?: Array<{ style_id: string }> },
+  ): DetailedTemplateDto {
+    return {
+      id: template.id,
+      name: template.name,
+      description: template.description,
+      html_template: template.html_template,
+      style_variables: template.style_variables as StyleVariables,
+      base_css: template.base_css,
+      preview_image_url: template.preview_image_url,
+      created_at: template.created_at,
+      updated_at: template.updated_at,
+      styleIds:
+        template.styleRelations?.map((relation) => relation.style_id) || [],
+      auth0_user_id: template.auth0_user_id,
+      is_public: template.is_public,
+    };
+  }
+
+  private mapStyleToDto(style: TemplateStyle): TemplateStyleDto {
+    return {
+      id: style.id,
+      name: style.name,
+      description: style.description,
+      sort_order: style.sort_order,
+      created_at: style.created_at,
+      updated_at: style.updated_at,
+    };
+  }
+
+  async updateTemplateStyle(
+    styleId: string,
+    updateData: Partial<CreateTemplateStyleDto>,
+  ): Promise<TemplateStyleDto> {
+    this.logger.log(`Updating template style: ${styleId}`);
+
+    try {
+      const style = await this.templateRepository.updateTemplateStyle(
+        styleId,
+        updateData,
+      );
+      return this.mapStyleToDto(style);
+    } catch (error) {
+      this.logger.error(`Error updating style: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to update template style');
+    }
+  }
+
+  async deleteTemplateStyle(styleId: string): Promise<void> {
+    this.logger.log(`Deleting template style: ${styleId}`);
+
+    try {
+      await this.templateRepository.deleteTemplateStyle(styleId);
+      this.logger.log(`Deleted style with ID: ${styleId}`);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.includes('contains templates')
+      ) {
+        throw new BadRequestException(
+          'Cannot delete style that contains templates',
+        );
+      }
+      this.logger.error(`Error deleting style: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to delete template style');
+    }
   }
 }

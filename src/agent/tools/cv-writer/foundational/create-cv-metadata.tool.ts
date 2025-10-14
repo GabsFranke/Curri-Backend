@@ -5,6 +5,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { LoggerService } from 'src/logger/logger.service';
+import { VALID_SECTION_KEYS_TUPLE } from '../../../schemas/section-visibility.schema';
 
 const CreateCvMetadataToolSchema = z.object({
   template_id: z
@@ -21,6 +22,18 @@ const CreateCvMetadataToolSchema = z.object({
     .describe(
       'Any job description text provided by the user that the CV should be tailored to.',
     ),
+  sections_to_include: z
+    .array(z.enum(VALID_SECTION_KEYS_TUPLE))
+    .optional()
+    .describe(
+      `A list of section keys to include in the CV. Valid keys are: ${VALID_SECTION_KEYS_TUPLE.join(', ')}. If not provided, all sections will be visible by default.`,
+    ),
+  section_metadata: z
+    .record(z.string(), z.any())
+    .optional()
+    .describe(
+      "Custom section metadata to override default section titles. Each key should match a section name (e.g., 'experience', 'education') with a 'title' property.",
+    ),
 });
 
 type CreateCvMetadataToolType = z.infer<typeof CreateCvMetadataToolSchema>;
@@ -36,7 +49,7 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
     super({
       name: 'create_cv_metadata',
       description:
-        'Use this tool to create a new CV record. It creates the initial CV record and returns a redirect action to the new CV editor.',
+        'Use this tool to create a new CV record. It creates the initial CV record and returns a redirect action to the new CV editor. You must declare which sections you intend to create by providing a list of section keys in the "sections_to_include" parameter. You can optionally customize section titles by providing "section_metadata" with title properties for each section.',
       schema: CreateCvMetadataToolSchema,
       func: async (args: CreateCvMetadataToolType) => {
         this.logger.log(
@@ -52,6 +65,8 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
             args.job_description,
             undefined,
             this.chat_session_id,
+            args.sections_to_include,
+            args.section_metadata,
           );
 
           if (!result.success) {

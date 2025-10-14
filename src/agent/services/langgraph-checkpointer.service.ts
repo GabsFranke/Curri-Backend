@@ -1,4 +1,8 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { LoggerService } from 'src/logger/logger.service';
@@ -32,7 +36,9 @@ export class LangGraphCheckpointerService implements OnModuleDestroy {
 
       if (!databaseUrl) {
         this.logger.error('DATABASE_URL environment variable is not set');
-        throw new Error('DATABASE_URL is not configured');
+        throw new InternalServerErrorException(
+          'DATABASE_URL is not configured',
+        );
       }
 
       this.logger.log(`Initializing LangGraph PostgreSQL checkpointer...`);
@@ -70,7 +76,9 @@ export class LangGraphCheckpointerService implements OnModuleDestroy {
     await this.initializeCheckpointer();
 
     if (!this.checkpointer) {
-      throw new Error('Checkpointer failed to initialize');
+      throw new InternalServerErrorException(
+        'Checkpointer failed to initialize',
+      );
     }
     return this.checkpointer;
   }

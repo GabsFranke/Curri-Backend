@@ -4,6 +4,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
   CvPreviewContentSchema,
+  CvPreviewContentType,
   ExperienceItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
 import { BaseCvTool } from '../base-cv-tool';
@@ -36,9 +37,16 @@ export class UpdateExperienceItemTool extends BaseCvTool {
   protected async executeOperation(
     args: UpdateExperienceItemToolType,
   ): Promise<string> {
+    const { cvId, experience_item } = args;
+    const { id: itemId } = experience_item;
+
+    if (!itemId) {
+      return 'Error: The `id` of the experience_item is required for an update operation.';
+    }
+
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
-      args.cvId,
+      cvId,
     );
 
     if (!cvResult.success) {
@@ -46,14 +54,20 @@ export class UpdateExperienceItemTool extends BaseCvTool {
     }
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
+    if (!this.itemExists(cvContent.experience, itemId)) {
+      return JSON.stringify({
+        summary: `Error: Experience item with ID ${itemId} not found. Cannot update.`,
+      });
+    }
+
     const updatedExperience = (cvContent.experience || []).map((item) =>
-      item.id === args.experience_item.id ? args.experience_item : item,
+      item.id === itemId ? experience_item : item,
     );
 
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
-      { experience: updatedExperience },
+      { preview_content: { experience: updatedExperience } },
     );
 
     if (!result.success) {
@@ -68,7 +82,7 @@ export class UpdateExperienceItemTool extends BaseCvTool {
     const uiAction: UiActionDto = createUiAction('UPDATE_CV_SECTION', {
       cvId: args.cvId,
       section: 'experience',
-      content: updatedCv.preview_content.experience,
+      content: (updatedCv.preview_content as CvPreviewContentType)?.experience,
     });
 
     return JSON.stringify({

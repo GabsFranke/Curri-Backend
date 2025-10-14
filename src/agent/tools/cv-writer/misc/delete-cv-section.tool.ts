@@ -40,7 +40,7 @@ export class DeleteCvSectionTool extends BaseCvTool {
     args: DeleteCvSectionToolType,
   ): Promise<string> {
     const updates = { [args.section_name]: undefined };
-    const result = await this.cvService.updateCvSection(
+    const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
       updates,
