@@ -38,6 +38,7 @@ import { AgentStateDebuggerService } from '../services/agent-state-debugger.serv
 import { ContentFactory } from '../services/content-factory.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
+import { AgentBillingService } from '../services/agent-billing.service';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -57,6 +58,7 @@ export class AgentStreamingController {
     private readonly contentFactory: ContentFactory,
     private readonly llmProxyService: LlmProxyService,
     private readonly pdfProcessingService: PdfProcessingService,
+    private readonly agentBillingService: AgentBillingService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -237,6 +239,51 @@ export class AgentStreamingController {
         `Processing message for session ${session_id}: "${user_message}"`,
       );
 
+      // Check balance before agent invocation
+      // Estimate cost based on message length (rough estimate: 1 token ≈ 4 characters)
+      const estimatedTokens = Math.ceil(user_message.length / 4) + 500; // Add buffer for completion
+      
+      // Get the quality model to estimate cost
+      const qualityModel = this.llmProxyService.getChatModel('quality');
+      const modelName = (qualityModel as any).modelName || (qualityModel as any).model || 'gpt-4o';
+      
+      try {
+        const estimatedCost = await this.agentBillingService.estimateInvocationCost(
+          modelName,
+          estimatedTokens,
+        );
+        
+        await this.agentBillingService.checkBalanceBeforeInvocation(
+          auth0UserId,
+          estimatedCost,
+        );
+        
+        this.logger.log(
+          `Balance check passed for user ${auth0UserId}. Estimated cost: ${estimatedCost} cents`,
+        );
+      } catch (balanceError) {
+        // If insufficient funds, send error to client and fail the task
+        if (balanceError instanceof Error && balanceError.message.includes('Insufficient funds')) {
+          this.logger.warn(
+            `Insufficient funds for user ${auth0UserId} to execute task ${taskId}`,
+          );
+          subscriber.next(
+            JSON.stringify({
+              event: 'error',
+              data: {
+                message: 'Insufficient funds to execute this request. Please add funds to your account.',
+                error: 'InsufficientFunds',
+                details: (balanceError as any).response?.details,
+              },
+            }),
+          );
+          await this.taskManagementService.updateTaskStatus(taskId, 'failed');
+          return;
+        }
+        // Re-throw other errors
+        throw balanceError;
+      }
+
       // Capture initial state for debugging
       this.agentStateDebuggerService.captureStateSnapshot(
         session_id,
@@ -311,7 +358,7 @@ export class AgentStreamingController {
         }
       }
 
-      await this.agentStreamingService.executeAndStream(
+      const tokenUsage = await this.agentStreamingService.executeAndStream(
         subscriber,
         auth0UserId,
         session_id,
@@ -323,6 +370,42 @@ export class AgentStreamingController {
       );
 
       if (!signal.aborted) {
+        // Process billing after successful agent execution
+        if (tokenUsage.totalTokens > 0 && tokenUsage.model) {
+          try {
+            await this.agentBillingService.processUsageBilling(
+              auth0UserId,
+              {
+                model: tokenUsage.model,
+                promptTokens: tokenUsage.promptTokens,
+                completionTokens: tokenUsage.completionTokens,
+              },
+              {
+                sessionId: session_id,
+                agentTaskId: taskId,
+                agentType,
+              },
+            );
+            this.logger.log(
+              `Successfully billed user ${auth0UserId} for task ${taskId}`,
+            );
+          } catch (billingError) {
+            // Log billing error but don't fail the task
+            this.logger.error(
+              `Failed to process billing for task ${taskId}: ${
+                billingError instanceof Error
+                  ? billingError.message
+                  : String(billingError)
+              }`,
+              billingError instanceof Error ? billingError.stack : undefined,
+            );
+          }
+        } else {
+          this.logger.warn(
+            `No token usage recorded for task ${taskId}. Skipping billing.`,
+          );
+        }
+
         await this.taskManagementService.updateTaskStatus(taskId, 'completed');
       }
     } catch (error) {
