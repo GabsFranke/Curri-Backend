@@ -1,6 +1,18 @@
 import { registerAs } from '@nestjs/config';
 
-export default registerAs('paddle', () => ({
+export interface PaddleConfiguration {
+  apiKey?: string;
+  webhookSecret?: string;
+  environment: string;
+  priceIds: {
+    usd3?: string;
+    usd6?: string;
+    usd10?: string;
+    usd25?: string;
+  };
+}
+
+export default registerAs('paddle', (): PaddleConfiguration => ({
   apiKey: process.env.PADDLE_API_KEY,
   webhookSecret: process.env.PADDLE_WEBHOOK_SECRET,
   environment: process.env.PADDLE_ENVIRONMENT || 'sandbox',
