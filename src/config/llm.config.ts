@@ -244,6 +244,55 @@ export default registerAs('llm', (): LlmConfiguration => {
     };
   }
 
+  if (chutesApiKey && chutesBaseUrl) {
+    costs.chutes = {
+      [chutesFastModel]: {
+        promptTokensPerDollar: parseFloat(
+          process.env.CHUTES_FAST_MODEL_PROMPT_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.chutes.costs[chutesFastModel]
+                ?.promptTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.chutes.costs[
+                DEFAULT_LLM_SETTINGS.chutes.models.fast
+              ].promptTokensPerDollar
+            ).toString(),
+        ),
+        completionTokensPerDollar: parseFloat(
+          process.env.CHUTES_FAST_MODEL_COMPLETION_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.chutes.costs[chutesFastModel]
+                ?.completionTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.chutes.costs[
+                DEFAULT_LLM_SETTINGS.chutes.models.fast
+              ].completionTokensPerDollar
+            ).toString(),
+        ),
+      },
+      [chutesQualityModel]: {
+        promptTokensPerDollar: parseFloat(
+          process.env.CHUTES_QUALITY_MODEL_PROMPT_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.chutes.costs[chutesQualityModel]
+                ?.promptTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.chutes.costs[
+                DEFAULT_LLM_SETTINGS.chutes.models.quality
+              ].promptTokensPerDollar
+            ).toString(),
+        ),
+        completionTokensPerDollar: parseFloat(
+          process.env.CHUTES_QUALITY_MODEL_COMPLETION_TPD ||
+            (
+              DEFAULT_LLM_SETTINGS.chutes.costs[chutesQualityModel]
+                ?.completionTokensPerDollar ||
+              DEFAULT_LLM_SETTINGS.chutes.costs[
+                DEFAULT_LLM_SETTINGS.chutes.models.quality
+              ].completionTokensPerDollar
+            ).toString(),
+        ),
+      },
+    };
+  }
+
   const configuration: LlmConfiguration = {
     defaultProvider,
     providers: {

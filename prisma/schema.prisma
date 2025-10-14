@@ -88,7 +88,7 @@ model AppUser {
   auth0_user_id      String   @id @map("auth0_user_id")
   email              String   @unique
   paddle_customer_id String?  @unique @map("paddle_customer_id")
-  balance_usd_cents  Int      @default(0) @map("balance_usd_cents")
+  balance_usd_cents  Decimal  @default(0) @map("balance_usd_cents") @db.Decimal(10, 4)
   created_at         DateTime @default(now()) @map("created_at")
   updated_at         DateTime @updatedAt @map("updated_at")
 
@@ -168,8 +168,8 @@ model Transaction {
   
   // Transaction details
   type                   TransactionType
-  amount_cents           Int             @map("amount_cents") // Positive for credits, negative for deductions
-  balance_after_cents    Int             @map("balance_after_cents")
+  amount_cents           Decimal         @map("amount_cents") @db.Decimal(10, 4) // Positive for credits, negative for deductions
+  balance_after_cents    Decimal         @map("balance_after_cents") @db.Decimal(10, 4)
   
   // Metadata
   description            String?         @db.Text

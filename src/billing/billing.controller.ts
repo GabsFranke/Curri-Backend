@@ -13,8 +13,8 @@ import { BillingService } from './billing.service';
 import { Transaction, TransactionType } from '@prisma/client';
 import { BillingConfigDto } from './dto/billing-config.dto';
 import { BillingConfiguration } from '../config/billing.config';
-import { PaddleConfiguration } from '../config/paddle.config';
 import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
+import { PaddleConfiguration } from 'src/config/paddle.config';
 
 @Controller('billing')
 @UseGuards(AuthGuard('jwt'))

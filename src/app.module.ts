@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config'; // Import ConfigService
 import appConfig from './config/app.config';
 import llmConfig from './config/llm.config';
+import paddleConfig from './config/paddle.config';
 import { ServeStaticModule } from '@nestjs/serve-static'; // Import ServeStaticModule
 import { join } from 'path'; // Import join
 import { AppController } from './app.controller';
@@ -29,6 +30,7 @@ import { AgentRouterModule } from './agent/agent-router/agent-router.module';
       load: [
         appConfig,
         llmConfig,
+        paddleConfig,
         // Add other custom config loaders here if you have them
       ],
     }),

@@ -64,7 +64,7 @@ export class BillingService {
   /**
    * Get the current balance for a user
    * @param auth0UserId The Auth0 user ID
-   * @returns The balance in cents
+   * @returns The balance in cents (as number)
    */
   async getBalance(auth0UserId: string): Promise<number> {
     this.logger.debug(`Getting balance for user: ${auth0UserId}`);
@@ -81,10 +81,13 @@ export class BillingService {
         );
       }
 
+      // Convert Decimal to number
+      const balance = Number(user.balance_usd_cents);
+
       this.logger.debug(
-        `Balance for user ${auth0UserId}: ${user.balance_usd_cents} cents`,
+        `Balance for user ${auth0UserId}: ${balance} cents`,
       );
-      return user.balance_usd_cents;
+      return balance;
     } catch (error) {
       this.logger.error(
         `Error getting balance for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
@@ -194,11 +197,12 @@ export class BillingService {
           );
         }
 
-        // Check sufficient balance
-        if (user.balance_usd_cents < amountCents) {
+        // Check sufficient balance (convert Decimal to number for comparison)
+        const currentBalance = Number(user.balance_usd_cents);
+        if (currentBalance < amountCents) {
           throw new InsufficientFundsException(
             amountCents,
-            user.balance_usd_cents,
+            currentBalance,
           );
         }
 
@@ -313,8 +317,8 @@ export class BillingService {
       const totalCostDollars =
         baseCostDollars * (1 + this.markupPercentage / 100);
 
-      // Convert to cents and round up
-      const costCents = Math.ceil(totalCostDollars * 100);
+      // Convert to cents with 4 decimal places precision
+      const costCents = Math.round(totalCostDollars * 100 * 10000) / 10000;
 
       this.logger.debug(
         `Cost calculation: base=$${baseCostDollars.toFixed(6)}, with ${this.markupPercentage}% markup=$${totalCostDollars.toFixed(6)}, final=${costCents} cents`,
@@ -416,7 +420,7 @@ export class BillingService {
    * Calculate fallback cost when model pricing is not found
    * Uses conservative GPT-4 pricing as fallback
    * @param usage Token usage information
-   * @returns The cost in cents
+   * @returns The cost in fractional cents
    */
   private calculateFallbackCost(usage: TokenUsage): number {
     // Use GPT-4 pricing as conservative fallback
@@ -428,7 +432,8 @@ export class BillingService {
     const baseCostDollars = promptCostDollars + completionCostDollars;
 
     const totalCostDollars = baseCostDollars * (1 + this.markupPercentage / 100);
-    return Math.ceil(totalCostDollars * 100);
+    // Convert to cents with 4 decimal places precision
+    return Math.round(totalCostDollars * 100 * 10000) / 10000;
   }
 
   /**

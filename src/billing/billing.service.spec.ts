@@ -470,8 +470,8 @@ describe('BillingService', () => {
       const cost = await service.calculateCostInCents(usage);
 
       // Base cost: (1000/200000) + (500/66666) = 0.005 + 0.0075 = 0.0125 dollars
-      // With 20% markup: 0.0125 * 1.2 = 0.015 dollars = 1.5 cents, rounded up to 2 cents
-      expect(cost).toBe(2);
+      // With 20% markup: 0.0125 * 1.2 = 0.015 dollars = 1.5 cents (fractional)
+      expect(cost).toBe(1.5);
     });
 
     it('should calculate cost for GPT-3.5-turbo model', async () => {
@@ -484,8 +484,8 @@ describe('BillingService', () => {
       const cost = await service.calculateCostInCents(usage);
 
       // Base cost: (10000/1000000) + (5000/500000) = 0.01 + 0.01 = 0.02 dollars
-      // With 20% markup: 0.02 * 1.2 = 0.024 dollars = 2.4 cents, rounded up to 3 cents
-      expect(cost).toBe(3);
+      // With 20% markup: 0.02 * 1.2 = 0.024 dollars = 2.4 cents (fractional)
+      expect(cost).toBe(2.4);
     });
 
     it('should calculate cost for Gemini model', async () => {
@@ -498,8 +498,8 @@ describe('BillingService', () => {
       const cost = await service.calculateCostInCents(usage);
 
       // Base cost: (50000/10485760) + (25000/2621440) = 0.00477 + 0.00953 = 0.0143 dollars
-      // With 20% markup: 0.0143 * 1.2 = 0.01716 dollars = 1.716 cents, rounded up to 2 cents
-      expect(cost).toBe(2);
+      // With 20% markup: 0.0143 * 1.2 = 0.01716 dollars = 1.7166 cents (fractional, rounded to 4 decimals)
+      expect(cost).toBeCloseTo(1.7166, 4);
     });
 
     it('should calculate cost for Chutes model', async () => {
@@ -512,8 +512,8 @@ describe('BillingService', () => {
       const cost = await service.calculateCostInCents(usage);
 
       // Base cost: (100000/5000000) + (50000/2500000) = 0.02 + 0.02 = 0.04 dollars
-      // With 20% markup: 0.04 * 1.2 = 0.048 dollars = 4.8 cents, rounded up to 5 cents
-      expect(cost).toBe(5);
+      // With 20% markup: 0.04 * 1.2 = 0.048 dollars = 4.8 cents (fractional)
+      expect(cost).toBe(4.8);
     });
 
     it('should use fallback cost for unknown model', async () => {
@@ -527,14 +527,14 @@ describe('BillingService', () => {
 
       // Should use GPT-4 fallback pricing
       // Base cost: (1000/200000) + (500/66666) = 0.005 + 0.0075 = 0.0125 dollars
-      // With 20% markup: 0.0125 * 1.2 = 0.015 dollars = 1.5 cents, rounded up to 2 cents
-      expect(cost).toBe(2);
+      // With 20% markup: 0.0125 * 1.2 = 0.015 dollars = 1.5 cents (fractional)
+      expect(cost).toBe(1.5);
       expect(loggerService.warn).toHaveBeenCalledWith(
         expect.stringContaining('No cost information found for model: unknown-model'),
       );
     });
 
-    it('should round up fractional cents', async () => {
+    it('should handle fractional cents accurately', async () => {
       const usage: TokenUsage = {
         model: 'gpt-4o',
         promptTokens: 100,
@@ -544,8 +544,8 @@ describe('BillingService', () => {
       const cost = await service.calculateCostInCents(usage);
 
       // Base cost: (100/200000) + (50/66666) = 0.0005 + 0.00075 = 0.00125 dollars
-      // With 20% markup: 0.00125 * 1.2 = 0.0015 dollars = 0.15 cents, rounded up to 1 cent
-      expect(cost).toBe(1);
+      // With 20% markup: 0.00125 * 1.2 = 0.0015 dollars = 0.15 cents (fractional)
+      expect(cost).toBe(0.15);
     });
 
     it('should handle zero token usage', async () => {
@@ -570,8 +570,8 @@ describe('BillingService', () => {
       const cost = await service.calculateCostInCents(usage);
 
       // Base cost: (1000000/200000) + (500000/66666) = 5 + 7.500075 = 12.500075 dollars
-      // With 20% markup: 12.500075 * 1.2 = 15.00009 dollars = 1500.009 cents, rounded up to 1501 cents
-      expect(cost).toBe(1501);
+      // With 20% markup: 12.500075 * 1.2 = 15.00009 dollars = 1500.009 cents (fractional, rounded to 4 decimals)
+      expect(cost).toBeCloseTo(1500.009, 3);
     });
   });
 
