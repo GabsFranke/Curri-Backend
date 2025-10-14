@@ -1,0 +1,655 @@
+import {
+  Controller,
+  Post,
+  Req,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  BadRequestException,
+} from '@nestjs/common';
+import { Request } from 'express';
+import { PaddleService } from './paddle.service';
+import { BillingService } from '../billing/billing.service';
+import { PrismaService } from '../database/prisma.service';
+import { LoggerService } from '../logger/logger.service';
+import { ConfigService } from '@nestjs/config';
+import { ProcessedEventStatus, SubscriptionStatus, SubscriptionTier } from '@prisma/client';
+import { PaddleConfiguration } from '../config/paddle.config';
+
+// Paddle webhook event interfaces
+interface PaddleWebhookEvent {
+  eventId: string;
+  eventType: string;
+  occurredAt: string;
+  data: any;
+}
+
+interface PaddleTransactionCompletedData {
+  id: string;
+  status: string;
+  customerId: string;
+  items: Array<{
+    priceId: string;
+    quantity: number;
+  }>;
+  customData?: {
+    auth0_user_id?: string;
+  };
+}
+
+interface PaddleTransactionRefundedData {
+  id: string;
+  customerId: string;
+  customData?: {
+    auth0_user_id?: string;
+  };
+  details: {
+    totals: {
+      total: string;
+    };
+  };
+}
+
+interface PaddleSubscriptionData {
+  id: string;
+  status: string;
+  customerId: string;
+  items: Array<{
+    price: {
+      id: string;
+    };
+  }>;
+  currentBillingPeriod: {
+    startsAt: string;
+    endsAt: string;
+  };
+  customData?: {
+    auth0_user_id?: string;
+  };
+}
+
+@Controller('paddle/webhook')
+export class PaddleWebhookController {
+  private readonly priceIdToAmountMap: Map<string, number>;
+
+  constructor(
+    private readonly paddleService: PaddleService,
+    private readonly billingService: BillingService,
+    private readonly prisma: PrismaService,
+    private readonly logger: LoggerService,
+    private readonly configService: ConfigService,
+  ) {
+    // Initialize price ID to amount mapping
+    this.priceIdToAmountMap = new Map();
+    const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
+    
+    if (paddleConfig?.priceIds.usd3) {
+      this.priceIdToAmountMap.set(paddleConfig.priceIds.usd3, 300);
+    }
+    if (paddleConfig?.priceIds.usd6) {
+      this.priceIdToAmountMap.set(paddleConfig.priceIds.usd6, 600);
+    }
+    if (paddleConfig?.priceIds.usd10) {
+      this.priceIdToAmountMap.set(paddleConfig.priceIds.usd10, 1000);
+    }
+    if (paddleConfig?.priceIds.usd25) {
+      this.priceIdToAmountMap.set(paddleConfig.priceIds.usd25, 2500);
+    }
+
+    this.logger.log('PaddleWebhookController initialized with price mappings');
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.OK)
+  async handleWebhook(
+    @Req() req: Request & { rawBody?: string },
+    @Headers('paddle-signature') signature: string,
+  ): Promise<{ received: boolean }> {
+    this.logger.log('Received Paddle webhook');
+
+    // Get raw body
+    const rawBody = req.rawBody || JSON.stringify(req.body);
+
+    // Verify signature
+    const isValid = await this.paddleService.verifyWebhookSignature(
+      rawBody,
+      signature,
+    );
+
+    if (!isValid) {
+      this.logger.error('Invalid webhook signature');
+      throw new BadRequestException('Invalid webhook signature');
+    }
+
+    // Unmarshal webhook event
+    const event: PaddleWebhookEvent = await this.paddleService.unmarshalWebhook(
+      rawBody,
+      signature,
+    );
+
+    this.logger.log(`Processing webhook event: ${event.eventType} (${event.eventId})`);
+
+    // Check idempotency
+    const isProcessed = await this.checkAndMarkEventProcessing(event.eventId);
+    if (isProcessed) {
+      this.logger.log(`Event ${event.eventId} already processed, skipping`);
+      return { received: true };
+    }
+
+    try {
+      // Route to appropriate handler
+      await this.routeWebhookEvent(event);
+
+      // Mark event as completed
+      await this.markEventCompleted(event.eventId);
+
+      this.logger.log(`Successfully processed webhook event: ${event.eventId}`);
+      return { received: true };
+    } catch (error) {
+      this.logger.error(
+        `Error processing webhook event ${event.eventId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+
+      // Mark event as failed
+      await this.markEventFailed(event.eventId);
+
+      // Return 500 so Paddle retries
+      throw error;
+    }
+  }
+
+  /**
+   * Check if event has been processed and mark as processing
+   * @param eventId Paddle event ID
+   * @returns true if already processed, false otherwise
+   */
+  private async checkAndMarkEventProcessing(eventId: string): Promise<boolean> {
+    try {
+      const existingEvent = await this.prisma.processedPaddleEvent.findUnique({
+        where: { event_id: eventId },
+      });
+
+      if (existingEvent) {
+        // If already completed, return true to skip processing
+        if (existingEvent.status === ProcessedEventStatus.COMPLETED) {
+          return true;
+        }
+        // If processing or failed, we'll reprocess
+        this.logger.warn(
+          `Event ${eventId} has status ${existingEvent.status}, reprocessing`,
+        );
+      }
+
+      // Create or update to PROCESSING status
+      await this.prisma.processedPaddleEvent.upsert({
+        where: { event_id: eventId },
+        create: {
+          event_id: eventId,
+          status: ProcessedEventStatus.PROCESSING,
+        },
+        update: {
+          status: ProcessedEventStatus.PROCESSING,
+        },
+      });
+
+      return false;
+    } catch (error) {
+      this.logger.error(
+        `Error checking event idempotency: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Mark event as completed
+   */
+  private async markEventCompleted(eventId: string): Promise<void> {
+    await this.prisma.processedPaddleEvent.update({
+      where: { event_id: eventId },
+      data: {
+        status: ProcessedEventStatus.COMPLETED,
+        processed_at: new Date(),
+      },
+    });
+  }
+
+  /**
+   * Mark event as failed
+   */
+  private async markEventFailed(eventId: string): Promise<void> {
+    await this.prisma.processedPaddleEvent.update({
+      where: { event_id: eventId },
+      data: {
+        status: ProcessedEventStatus.FAILED,
+        processed_at: new Date(),
+      },
+    });
+  }
+
+  /**
+   * Route webhook event to appropriate handler
+   */
+  private async routeWebhookEvent(event: PaddleWebhookEvent): Promise<void> {
+    switch (event.eventType) {
+      case 'transaction.completed':
+        await this.handleTransactionCompleted(event);
+        break;
+      case 'transaction.refunded':
+        await this.handleTransactionRefunded(event);
+        break;
+      case 'subscription.created':
+        await this.handleSubscriptionCreated(event);
+        break;
+      case 'subscription.activated':
+        await this.handleSubscriptionActivated(event);
+        break;
+      case 'subscription.updated':
+        await this.handleSubscriptionUpdated(event);
+        break;
+      case 'subscription.canceled':
+        await this.handleSubscriptionCanceled(event);
+        break;
+      case 'subscription.paused':
+        await this.handleSubscriptionPaused(event);
+        break;
+      case 'subscription.resumed':
+        await this.handleSubscriptionResumed(event);
+        break;
+      case 'subscription.past_due':
+        await this.handleSubscriptionPastDue(event);
+        break;
+      default:
+        this.logger.warn(`Unhandled webhook event type: ${event.eventType}`);
+    }
+  }
+
+  /**
+   * Handle transaction.completed event (one-time purchase)
+   */
+  private async handleTransactionCompleted(
+    event: PaddleWebhookEvent,
+  ): Promise<void> {
+    const data = event.data as PaddleTransactionCompletedData;
+    
+    this.logger.log(`Processing transaction.completed: ${data.id}`);
+
+    // Extract auth0_user_id from custom data
+    const auth0UserId = data.customData?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('No auth0_user_id in transaction custom data');
+    }
+
+    // Get price ID from first item
+    const priceId = data.items[0]?.priceId;
+    if (!priceId) {
+      throw new Error('No price ID in transaction items');
+    }
+
+    // Determine credit amount from price ID
+    const creditAmount = this.priceIdToAmountMap.get(priceId);
+    if (!creditAmount) {
+      throw new Error(`Unknown price ID: ${priceId}`);
+    }
+
+    // Add balance
+    await this.billingService.addBalance(auth0UserId, creditAmount, {
+      description: `One-time purchase: $${(creditAmount / 100).toFixed(2)}`,
+      paddleTransactionId: data.id,
+    });
+
+    this.logger.log(
+      `Added ${creditAmount} cents to user ${auth0UserId} from transaction ${data.id}`,
+    );
+  }
+
+  /**
+   * Handle transaction.refunded event
+   */
+  private async handleTransactionRefunded(
+    event: PaddleWebhookEvent,
+  ): Promise<void> {
+    const data = event.data as PaddleTransactionRefundedData;
+    
+    this.logger.log(`Processing transaction.refunded: ${data.id}`);
+
+    // Extract auth0_user_id
+    const auth0UserId = data.customData?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('No auth0_user_id in refund custom data');
+    }
+
+    // Parse refund amount (Paddle sends as string in cents format like "1000")
+    const refundAmountCents = parseInt(data.details.totals.total, 10);
+    if (isNaN(refundAmountCents)) {
+      throw new Error('Invalid refund amount');
+    }
+
+    // Deduct refunded amount from balance
+    await this.billingService.deductBalance(auth0UserId, refundAmountCents, {
+      description: `Refund for transaction ${data.id}`,
+      paddleTransactionId: data.id,
+    });
+
+    this.logger.log(
+      `Deducted ${refundAmountCents} cents from user ${auth0UserId} for refund ${data.id}`,
+    );
+  }
+
+  /**
+   * Handle subscription.created event
+   */
+  private async handleSubscriptionCreated(
+    event: PaddleWebhookEvent,
+  ): Promise<void> {
+    const data = event.data as PaddleSubscriptionData;
+    
+    this.logger.log(`Processing subscription.created: ${data.id}`);
+
+    // Extract auth0_user_id
+    const auth0UserId = data.customData?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new Error('No auth0_user_id in subscription custom data');
+    }
+
+    // Get price ID and determine tier
+    const priceId = data.items[0]?.price.id;
+    const tier = this.getTierFromPriceId(priceId);
+    const creditsCents = this.priceIdToAmountMap.get(priceId) || 0;
+
+    // Create subscription record
+    await this.prisma.subscription.upsert({
+      where: { paddle_subscription_id: data.id },
+      create: {
+        paddle_subscription_id: data.id,
+        auth0_user_id: auth0UserId,
+        paddle_plan_id: priceId,
+        status: this.mapPaddleStatus(data.status),
+        tier,
+        current_period_start: new Date(data.currentBillingPeriod.startsAt),
+        current_period_end: new Date(data.currentBillingPeriod.endsAt),
+      },
+      update: {
+        paddle_plan_id: priceId,
+        status: this.mapPaddleStatus(data.status),
+        tier,
+        current_period_start: new Date(data.currentBillingPeriod.startsAt),
+        current_period_end: new Date(data.currentBillingPeriod.endsAt),
+      },
+    });
+
+    // Add initial monthly credits
+    if (creditsCents > 0) {
+      await this.billingService.addBalance(auth0UserId, creditsCents, {
+        description: `${tier} subscription - Initial monthly credits`,
+        paddleSubscriptionId: data.id,
+      });
+
+      this.logger.log(
+        `Added ${creditsCents} cents initial credits for subscription ${data.id}`,
+      );
+    }
+  }
+
+  /**
+   * Handle subscription.activated event (renewal)
+   */
+  private async handleSubscriptionActivated(
+    event: PaddleWebhookEvent,
+  ): Promise<void> {
+    const data = event.data as PaddleSubscriptionData;
+    
+    this.logger.log(`Processing subscription.activated: ${data.id}`);
+
+    // Update subscription period
+    const subscription = await this.prisma.subscription.update({
+      where: { paddle_subscription_id: data.id },
+      data: {
+        current_period_start: new Date(data.currentBillingPeriod.startsAt),
+        current_period_end: new Date(data.currentBillingPeriod.endsAt),
+        status: SubscriptionStatus.ACTIVE,
+      },
+    });
+
+    // Get credit amount for this tier
+    const priceId = data.items[0]?.price.id;
+    const creditsCents = this.priceIdToAmountMap.get(priceId) || 0;
+
+    // Add monthly credits
+    if (creditsCents > 0) {
+      await this.billingService.addBalance(
+        subscription.auth0_user_id,
+        creditsCents,
+        {
+          description: `${subscription.tier} subscription - Monthly credits for ${new Date().toLocaleDateString()}`,
+          paddleSubscriptionId: data.id,
+        },
+      );
+
+      this.logger.log(
+        `Added ${creditsCents} cents monthly credits for subscription ${data.id}`,
+      );
+    }
+  }
+
+  /**
+   * Handle subscription.updated event (tier changes)
+   */
+  private async handleSubscriptionUpdated(
+    event: PaddleWebhookEvent,
+  ): Promise<void> {
+    const data = event.data as PaddleSubscriptionData;
+    
+    this.logger.log(`Processing subscription.updated: ${data.id}`);
+
+    // Get existing subscription
+    const existingSubscription = await this.prisma.subscription.findUnique({
+      where: { paddle_subscription_id: data.id },
+    });
+
+    if (!existingSubscription) {
+      this.logger.warn(`Subscription ${data.id} not found, creating new record`);
+      await this.handleSubscriptionCreated(event);
+      return;
+    }
+
+    // Get new price ID and tier
+    const newPriceId = data.items[0]?.price.id;
+    const newTier = this.getTierFromPriceId(newPriceId);
+    const oldTier = existingSubscription.tier;
+
+    // Update subscription record
+    await this.prisma.subscription.update({
+      where: { paddle_subscription_id: data.id },
+      data: {
+        paddle_plan_id: newPriceId,
+        tier: newTier,
+        status: this.mapPaddleStatus(data.status),
+      },
+    });
+
+    // Handle tier change
+    if (newTier !== oldTier) {
+      await this.handleTierChange(
+        existingSubscription.auth0_user_id,
+        data.id,
+        oldTier,
+        newTier,
+        newPriceId,
+      );
+    }
+
+    this.logger.log(`Updated subscription ${data.id} from ${oldTier} to ${newTier}`);
+  }
+
+  /**
+   * Handle tier change (upgrade or downgrade)
+   */
+  private async handleTierChange(
+    auth0UserId: string,
+    subscriptionId: string,
+    oldTier: SubscriptionTier,
+    newTier: SubscriptionTier,
+    newPriceId: string,
+  ): Promise<void> {
+    const tierOrder = [
+      SubscriptionTier.FREE,
+      SubscriptionTier.BASIC,
+      SubscriptionTier.STANDARD,
+      SubscriptionTier.PREMIUM,
+    ];
+
+    const oldTierIndex = tierOrder.indexOf(oldTier);
+    const newTierIndex = tierOrder.indexOf(newTier);
+
+    if (newTierIndex > oldTierIndex) {
+      // Upgrade - add prorated credits immediately
+      const newCreditsCents = this.priceIdToAmountMap.get(newPriceId) || 0;
+      
+      if (newCreditsCents > 0) {
+        // For simplicity, add full month's credits on upgrade
+        // In production, you might want to calculate prorated amount
+        await this.billingService.addBalance(auth0UserId, newCreditsCents, {
+          description: `Subscription upgrade to ${newTier} - Prorated credits`,
+          paddleSubscriptionId: subscriptionId,
+        });
+
+        this.logger.log(
+          `Added ${newCreditsCents} cents for upgrade to ${newTier}`,
+        );
+      }
+    } else if (newTierIndex < oldTierIndex) {
+      // Downgrade - don't remove existing balance
+      this.logger.log(
+        `Subscription downgraded to ${newTier}, user keeps existing balance`,
+      );
+    }
+  }
+
+  /**
+   * Handle subscription.canceled event
+   */
+  private async handleSubscriptionCanceled(
+    event: PaddleWebhookEvent,
+  ): Promise<void> {
+    const data = event.data as PaddleSubscriptionData;
+    
+    this.logger.log(`Processing subscription.canceled: ${data.id}`);
+
+    // Update subscription status
+    await this.prisma.subscription.update({
+      where: { paddle_subscription_id: data.id },
+      data: {
+        status: SubscriptionStatus.CANCELED,
+        canceled_at: new Date(),
+      },
+    });
+
+    this.logger.log(`Subscription ${data.id} canceled, user keeps remaining balance`);
+  }
+
+  /**
+   * Handle subscription.paused event
+   */
+  private async handleSubscriptionPaused(
+    event: PaddleWebhookEvent,
+  ): Promise<void> {
+    const data = event.data as PaddleSubscriptionData;
+    
+    this.logger.log(`Processing subscription.paused: ${data.id}`);
+
+    // Update subscription status
+    await this.prisma.subscription.update({
+      where: { paddle_subscription_id: data.id },
+      data: {
+        status: SubscriptionStatus.CANCELED, // Using CANCELED for paused state
+      },
+    });
+
+    this.logger.log(`Subscription ${data.id} paused`);
+  }
+
+  /**
+   * Handle subscription.resumed event
+   */
+  private async handleSubscriptionResumed(
+    event: PaddleWebhookEvent,
+  ): Promise<void> {
+    const data = event.data as PaddleSubscriptionData;
+    
+    this.logger.log(`Processing subscription.resumed: ${data.id}`);
+
+    // Update subscription status
+    await this.prisma.subscription.update({
+      where: { paddle_subscription_id: data.id },
+      data: {
+        status: SubscriptionStatus.ACTIVE,
+      },
+    });
+
+    this.logger.log(`Subscription ${data.id} resumed`);
+  }
+
+  /**
+   * Handle subscription.past_due event
+   */
+  private async handleSubscriptionPastDue(
+    event: PaddleWebhookEvent,
+  ): Promise<void> {
+    const data = event.data as PaddleSubscriptionData;
+    
+    this.logger.log(`Processing subscription.past_due: ${data.id}`);
+
+    // Update subscription status
+    await this.prisma.subscription.update({
+      where: { paddle_subscription_id: data.id },
+      data: {
+        status: SubscriptionStatus.PASTDUE,
+      },
+    });
+
+    this.logger.log(`Subscription ${data.id} is past due, no new credits added`);
+  }
+
+  /**
+   * Map Paddle subscription status to our enum
+   */
+  private mapPaddleStatus(paddleStatus: string): SubscriptionStatus {
+    switch (paddleStatus.toLowerCase()) {
+      case 'active':
+        return SubscriptionStatus.ACTIVE;
+      case 'canceled':
+        return SubscriptionStatus.CANCELED;
+      case 'trialing':
+        return SubscriptionStatus.TRIALING;
+      case 'past_due':
+        return SubscriptionStatus.PASTDUE;
+      default:
+        return SubscriptionStatus.INCOMPLETE;
+    }
+  }
+
+  /**
+   * Determine subscription tier from price ID
+   */
+  private getTierFromPriceId(priceId: string): SubscriptionTier {
+    const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
+    
+    if (priceId === paddleConfig?.priceIds.usd3) {
+      return SubscriptionTier.BASIC;
+    }
+    if (priceId === paddleConfig?.priceIds.usd6) {
+      return SubscriptionTier.STANDARD;
+    }
+    if (priceId === paddleConfig?.priceIds.usd10) {
+      return SubscriptionTier.PREMIUM;
+    }
+    if (priceId === paddleConfig?.priceIds.usd25) {
+      // Assuming PRO tier exists or using PREMIUM as highest
+      return SubscriptionTier.PREMIUM;
+    }
+    
+    return SubscriptionTier.FREE;
+  }
+}

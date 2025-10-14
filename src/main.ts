@@ -13,6 +13,7 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
+    rawBody: true, // Enable raw body parsing
   });
 
   const logger = await app.resolve(LoggerService);
