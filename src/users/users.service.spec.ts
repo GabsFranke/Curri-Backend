@@ -58,6 +58,7 @@ describe('UsersService', () => {
       auth0_user_id: auth0UserId,
       email: email,
       paddle_customer_id: null,
+      balance_usd_cents: 0,
       created_at: new Date(),
       updated_at: new Date(),
     };
@@ -120,6 +121,7 @@ describe('UsersService', () => {
       auth0_user_id: auth0UserId,
       email: 'findme@example.com',
       paddle_customer_id: null,
+      balance_usd_cents: 0,
       created_at: new Date(),
       updated_at: new Date(),
     };
@@ -151,6 +153,7 @@ describe('UsersService', () => {
       auth0_user_id: auth0UserId,
       email: 'paddle@example.com',
       paddle_customer_id: null, // Initial state
+      balance_usd_cents: 0,
       created_at: new Date(),
       updated_at: new Date(),
     };

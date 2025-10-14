@@ -72,17 +72,29 @@ enum ProcessedEventStatus {
   @@schema("identity_billing")
 }
 
+enum TransactionType {
+  PURCHASE           // One-time balance purchase
+  DEDUCTION          // Usage deduction
+  REFUND             // Refund from Paddle
+  SUBSCRIPTION_CREDIT // Monthly subscription credits
+  ADJUSTMENT         // Manual adjustment by admin
+
+  @@schema("identity_billing")
+}
+
 // Schema: identity_billing
 
 model AppUser {
   auth0_user_id      String   @id @map("auth0_user_id")
   email              String   @unique
   paddle_customer_id String?  @unique @map("paddle_customer_id")
+  balance_usd_cents  Int      @default(0) @map("balance_usd_cents")
   created_at         DateTime @default(now()) @map("created_at")
   updated_at         DateTime @updatedAt @map("updated_at")
 
   subscriptions          Subscription[]
   usage_counters         UsageCounter[]
+  transactions           Transaction[]
   profile_about_me       ProfileAboutMe?
   profile_experience     ProfileExperience[]
   profile_education      ProfileEducation[]
@@ -146,6 +158,36 @@ model ProcessedPaddleEvent {
   processed_at DateTime?            @map("processed_at")
 
   @@map("processed_paddle_events")
+  @@schema("identity_billing")
+}
+
+model Transaction {
+  id                     String          @id @default(uuid())
+  auth0_user_id          String          @map("auth0_user_id")
+  app_user               AppUser         @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  
+  // Transaction details
+  type                   TransactionType
+  amount_cents           Int             @map("amount_cents") // Positive for credits, negative for deductions
+  balance_after_cents    Int             @map("balance_after_cents")
+  
+  // Metadata
+  description            String?         @db.Text
+  metadata               Json?           // Store additional context (model, tokens, etc.)
+  
+  // Paddle references (for purchases)
+  paddle_transaction_id  String?         @unique @map("paddle_transaction_id")
+  paddle_subscription_id String?         @map("paddle_subscription_id")
+  
+  // Agent usage references (for deductions)
+  agent_task_id          String?         @map("agent_task_id")
+  session_id             String?         @map("session_id")
+  
+  created_at             DateTime        @default(now()) @map("created_at")
+  
+  @@index([auth0_user_id])
+  @@index([created_at])
+  @@map("transactions")
   @@schema("identity_billing")
 }
 
