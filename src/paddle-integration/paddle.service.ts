@@ -11,21 +11,24 @@ export class PaddleService {
 
   constructor(private readonly configService: ConfigService) {
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
-    
+
     if (!paddleConfig?.apiKey) {
       throw new Error('PADDLE_API_KEY is required but not configured');
     }
 
     // Initialize Paddle SDK
-    const environment = paddleConfig.environment === 'production' 
-      ? Environment.production 
-      : Environment.sandbox;
+    const environment =
+      paddleConfig.environment === 'production'
+        ? Environment.production
+        : Environment.sandbox;
 
     this.paddle = new Paddle(paddleConfig.apiKey, {
       environment,
     });
 
-    this.logger.log(`Paddle SDK initialized in ${paddleConfig.environment} mode`);
+    this.logger.log(
+      `Paddle SDK initialized in ${paddleConfig.environment} mode`,
+    );
   }
 
   /**
@@ -34,7 +37,10 @@ export class PaddleService {
    * @param email - User's email address
    * @returns Paddle customer ID
    */
-  async createOrGetCustomer(auth0UserId: string, email: string): Promise<string> {
+  async createOrGetCustomer(
+    auth0UserId: string,
+    email: string,
+  ): Promise<string> {
     // Check cache first
     if (this.customerCache.has(auth0UserId)) {
       return this.customerCache.get(auth0UserId)!;
@@ -49,7 +55,9 @@ export class PaddleService {
       // Iterate through the collection to find existing customer
       for await (const customer of customersCollection) {
         this.customerCache.set(auth0UserId, customer.id);
-        this.logger.log(`Found existing Paddle customer: ${customer.id} for user: ${auth0UserId}`);
+        this.logger.log(
+          `Found existing Paddle customer: ${customer.id} for user: ${auth0UserId}`,
+        );
         return customer.id;
       }
 
@@ -62,10 +70,15 @@ export class PaddleService {
       });
 
       this.customerCache.set(auth0UserId, newCustomer.id);
-      this.logger.log(`Created new Paddle customer: ${newCustomer.id} for user: ${auth0UserId}`);
+      this.logger.log(
+        `Created new Paddle customer: ${newCustomer.id} for user: ${auth0UserId}`,
+      );
       return newCustomer.id;
     } catch (error) {
-      this.logger.error(`Failed to create/get Paddle customer for user ${auth0UserId}:`, error);
+      this.logger.error(
+        `Failed to create/get Paddle customer for user ${auth0UserId}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -102,9 +115,11 @@ export class PaddleService {
 
       // Access checkout URL from the checkout object
       const checkoutUrl = transaction.checkout?.url;
-      
+
       if (!checkoutUrl) {
-        throw new Error('Paddle transaction created but no checkout URL returned');
+        throw new Error(
+          'Paddle transaction created but no checkout URL returned',
+        );
       }
 
       this.logger.log(
@@ -129,9 +144,12 @@ export class PaddleService {
    * @param signature - Paddle-Signature header value
    * @returns true if signature is valid, false otherwise
    */
-  async verifyWebhookSignature(rawBody: string, signature: string): Promise<boolean> {
+  async verifyWebhookSignature(
+    rawBody: string,
+    signature: string,
+  ): Promise<boolean> {
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
-    
+
     if (!paddleConfig?.webhookSecret) {
       this.logger.error('PADDLE_WEBHOOK_SECRET is not configured');
       return false;
@@ -140,14 +158,22 @@ export class PaddleService {
     try {
       // Use Paddle SDK to verify and unmarshal the webhook
       const secretKey = paddleConfig.webhookSecret;
-      const event = await this.paddle.webhooks.unmarshal(rawBody, secretKey, signature);
-      
+      const event = await this.paddle.webhooks.unmarshal(
+        rawBody,
+        secretKey,
+        signature,
+      );
+
       // If unmarshal succeeds without throwing, signature is valid
-      this.logger.log(`Webhook signature verified for event: ${event.eventType}`);
+      this.logger.log(
+        `Webhook signature verified for event: ${event.eventType}`,
+      );
       return true;
     } catch (error) {
       this.logger.error('Webhook signature verification failed:', error);
-      this.logger.warn('Potential security issue: Invalid webhook signature received');
+      this.logger.warn(
+        'Potential security issue: Invalid webhook signature received',
+      );
       return false;
     }
   }
@@ -160,17 +186,191 @@ export class PaddleService {
    */
   async unmarshalWebhook(rawBody: string, signature: string): Promise<any> {
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
-    
+
     if (!paddleConfig?.webhookSecret) {
       throw new Error('PADDLE_WEBHOOK_SECRET is not configured');
     }
 
     try {
       const secretKey = paddleConfig.webhookSecret;
-      const event = await this.paddle.webhooks.unmarshal(rawBody, secretKey, signature);
+      const event = await this.paddle.webhooks.unmarshal(
+        rawBody,
+        secretKey,
+        signature,
+      );
       return event;
     } catch (error) {
       this.logger.error('Failed to unmarshal webhook:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Create a subscription checkout for a user
+   * @param auth0UserId - The Auth0 user ID
+   * @param email - User's email address
+   * @param priceId - Paddle price ID for the subscription plan
+   * @returns Checkout URL for frontend redirect
+   */
+  async createSubscriptionCheckout(
+    auth0UserId: string,
+    email: string,
+    priceId: string,
+  ): Promise<{ checkoutUrl: string }> {
+    try {
+      // Get or create customer
+      const customerId = await this.createOrGetCustomer(auth0UserId, email);
+
+      // Create transaction for subscription
+      const transaction = await this.paddle.transactions.create({
+        items: [
+          {
+            priceId,
+            quantity: 1,
+          },
+        ],
+        customerId,
+        customData: {
+          auth0_user_id: auth0UserId,
+        },
+      });
+
+      const checkoutUrl = transaction.checkout?.url;
+
+      if (!checkoutUrl) {
+        throw new Error(
+          'Paddle subscription checkout created but no checkout URL returned',
+        );
+      }
+
+      this.logger.log(
+        `Created Paddle subscription checkout for user ${auth0UserId} with price ${priceId}`,
+      );
+
+      return {
+        checkoutUrl,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Failed to create subscription checkout for user ${auth0UserId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Cancel a subscription
+   * @param subscriptionId - Paddle subscription ID
+   * @returns Updated subscription object
+   */
+  async cancelSubscription(subscriptionId: string): Promise<any> {
+    try {
+      const updatedSubscription = await this.paddle.subscriptions.cancel(
+        subscriptionId,
+        {
+          effectiveFrom: 'next_billing_period',
+        },
+      );
+
+      this.logger.log(`Canceled subscription ${subscriptionId}`);
+      return updatedSubscription;
+    } catch (error) {
+      this.logger.error(
+        `Failed to cancel subscription ${subscriptionId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Reactivate a canceled subscription
+   * @param subscriptionId - Paddle subscription ID
+   * @returns Updated subscription object
+   */
+  async reactivateSubscription(subscriptionId: string): Promise<any> {
+    try {
+      const updatedSubscription = await this.paddle.subscriptions.resume(
+        subscriptionId,
+        {
+          effectiveFrom: 'immediately',
+        },
+      );
+
+      this.logger.log(`Reactivated subscription ${subscriptionId}`);
+      return updatedSubscription;
+    } catch (error) {
+      this.logger.error(
+        `Failed to reactivate subscription ${subscriptionId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Update subscription to a different plan (upgrade/downgrade)
+   * @param subscriptionId - Paddle subscription ID
+   * @param newPriceId - New Paddle price ID
+   * @returns Updated subscription object
+   */
+  async updateSubscriptionPlan(
+    subscriptionId: string,
+    newPriceId: string,
+  ): Promise<any> {
+    try {
+      const updatedSubscription = await this.paddle.subscriptions.update(
+        subscriptionId,
+        {
+          items: [
+            {
+              priceId: newPriceId,
+              quantity: 1,
+            },
+          ],
+          prorationBillingMode: 'prorated_immediately',
+        },
+      );
+
+      this.logger.log(
+        `Updated subscription ${subscriptionId} to price ${newPriceId}`,
+      );
+      return updatedSubscription;
+    } catch (error) {
+      this.logger.error(
+        `Failed to update subscription ${subscriptionId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Get subscription management URL from Paddle
+   * @param subscriptionId - Paddle subscription ID
+   * @returns URL for customer to manage their subscription
+   */
+  async getSubscriptionManagementUrl(subscriptionId: string): Promise<string> {
+    try {
+      const subscription = await this.paddle.subscriptions.get(subscriptionId);
+
+      // Paddle provides a management URL in the subscription object
+      const managementUrl = subscription.managementUrls?.updatePaymentMethod;
+
+      if (!managementUrl) {
+        throw new Error('No management URL available for this subscription');
+      }
+
+      this.logger.log(
+        `Retrieved management URL for subscription ${subscriptionId}`,
+      );
+      return managementUrl;
+    } catch (error) {
+      this.logger.error(
+        `Failed to get management URL for subscription ${subscriptionId}:`,
+        error,
+      );
       throw error;
     }
   }
