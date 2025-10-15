@@ -19,7 +19,9 @@ export class SubscriptionService {
    * @param auth0UserId The Auth0 user ID
    * @returns The active subscription or null if none exists
    */
-  async getActiveSubscription(auth0UserId: string): Promise<Subscription | null> {
+  async getActiveSubscription(
+    auth0UserId: string,
+  ): Promise<Subscription | null> {
     try {
       const subscription = await this.prisma.subscription.findFirst({
         where: {
@@ -35,7 +37,10 @@ export class SubscriptionService {
 
       return subscription;
     } catch (error) {
-      this.logger.error(`Failed to fetch subscription for user ${auth0UserId}:`, error);
+      this.logger.error(
+        `Failed to fetch subscription for user ${auth0UserId}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -56,7 +61,10 @@ export class SubscriptionService {
         },
       });
     } catch (error) {
-      this.logger.error(`Failed to fetch subscriptions for user ${auth0UserId}:`, error);
+      this.logger.error(
+        `Failed to fetch subscriptions for user ${auth0UserId}:`,
+        error,
+      );
       throw error;
     }
   }
@@ -72,22 +80,25 @@ export class SubscriptionService {
     pricePerMonth: number;
     description: string;
   } {
-    const subscriptionConfig = this.configService.get<SubscriptionConfiguration>('subscription');
-    
+    const subscriptionConfig =
+      this.configService.get<SubscriptionConfiguration>('subscription');
+
     if (!subscriptionConfig) {
       throw new Error('Subscription configuration not found');
     }
 
     const config = subscriptionConfig.tiers.find((t) => t.tier === tier);
-    
+
     if (!config) {
       // Default to FREE tier if not found
-      return subscriptionConfig.tiers.find((t) => t.tier === 'FREE') || {
-        tier: 'FREE' as SubscriptionTier,
-        monthlyCreditsCents: 0,
-        pricePerMonth: 0,
-        description: 'Pay as you go - Purchase credits when needed',
-      };
+      return (
+        subscriptionConfig.tiers.find((t) => t.tier === 'FREE') || {
+          tier: 'FREE' as SubscriptionTier,
+          monthlyCreditsCents: 0,
+          pricePerMonth: 0,
+          description: 'Pay as you go - Purchase credits when needed',
+        }
+      );
     }
 
     return {
@@ -109,9 +120,10 @@ export class SubscriptionService {
     description: string;
     priceId: string;
   }> {
-    const subscriptionConfig = this.configService.get<SubscriptionConfiguration>('subscription');
+    const subscriptionConfig =
+      this.configService.get<SubscriptionConfiguration>('subscription');
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
-    
+
     if (!subscriptionConfig || !paddleConfig) {
       throw new Error('Subscription or Paddle configuration not found');
     }
@@ -124,7 +136,9 @@ export class SubscriptionService {
         monthlyCreditsCents: tier.monthlyCreditsCents,
         pricePerMonth: tier.pricePerMonth,
         description: tier.description,
-        priceId: tier.priceIdKey ? paddleConfig.subscriptionPriceIds[tier.priceIdKey] || '' : '',
+        priceId: tier.priceIdKey
+          ? paddleConfig.subscriptionPriceIds[tier.priceIdKey] || ''
+          : '',
       }));
   }
 }

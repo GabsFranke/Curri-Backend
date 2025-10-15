@@ -48,7 +48,7 @@ export class PaddleService {
 
     try {
       // Search for existing customer by email
-      const customersCollection = await this.paddle.customers.list({
+      const customersCollection = this.paddle.customers.list({
         email: [email],
       });
 
@@ -184,7 +184,7 @@ export class PaddleService {
    * @param signature - Paddle-Signature header value
    * @returns Parsed webhook event
    */
-  async unmarshalWebhook(rawBody: string, signature: string): Promise<any> {
+  async unmarshalWebhook(rawBody: string, signature: string): Promise<unknown> {
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
 
     if (!paddleConfig?.webhookSecret) {
@@ -264,7 +264,7 @@ export class PaddleService {
    * @param subscriptionId - Paddle subscription ID
    * @returns Updated subscription object
    */
-  async cancelSubscription(subscriptionId: string): Promise<any> {
+  async cancelSubscription(subscriptionId: string): Promise<unknown> {
     try {
       const updatedSubscription = await this.paddle.subscriptions.cancel(
         subscriptionId,
@@ -289,7 +289,7 @@ export class PaddleService {
    * @param subscriptionId - Paddle subscription ID
    * @returns Updated subscription object
    */
-  async reactivateSubscription(subscriptionId: string): Promise<any> {
+  async reactivateSubscription(subscriptionId: string): Promise<unknown> {
     try {
       const updatedSubscription = await this.paddle.subscriptions.resume(
         subscriptionId,
@@ -318,7 +318,7 @@ export class PaddleService {
   async updateSubscriptionPlan(
     subscriptionId: string,
     newPriceId: string,
-  ): Promise<any> {
+  ): Promise<unknown> {
     try {
       const updatedSubscription = await this.paddle.subscriptions.update(
         subscriptionId,

@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { BillingService, InsufficientFundsException } from '../../billing/billing.service';
+import {
+  BillingService,
+  InsufficientFundsException,
+} from '../../billing/billing.service';
 import { LoggerService } from '../../logger/logger.service';
 import { TokenUsage } from '../../billing/dto/token-usage.dto';
 
@@ -38,10 +41,11 @@ export class AgentBillingService {
       `Checking balance for user ${auth0UserId} before invocation. Estimated cost: ${estimatedCostCents} cents`,
     );
 
-    const hasSufficientBalance = await this.billingService.checkSufficientBalance(
-      auth0UserId,
-      estimatedCostCents,
-    );
+    const hasSufficientBalance =
+      await this.billingService.checkSufficientBalance(
+        auth0UserId,
+        estimatedCostCents,
+      );
 
     if (!hasSufficientBalance) {
       const currentBalance = await this.billingService.getBalance(auth0UserId);
@@ -73,7 +77,7 @@ export class AgentBillingService {
 
     try {
       // Calculate cost based on token usage
-      const costCents = await this.billingService.calculateCostInCents(usage);
+      const costCents = this.billingService.calculateCostInCents(usage);
 
       this.logger.log(
         `Calculated cost for user ${auth0UserId}: ${costCents} cents`,
@@ -107,10 +111,7 @@ export class AgentBillingService {
    * @param estimatedTokens Estimated total tokens (prompt + completion)
    * @returns Estimated cost in cents
    */
-  async estimateInvocationCost(
-    model: string,
-    estimatedTokens: number,
-  ): Promise<number> {
+  estimateInvocationCost(model: string, estimatedTokens: number): number {
     this.logger.debug(
       `Estimating invocation cost for model ${model} with ${estimatedTokens} tokens`,
     );
@@ -126,7 +127,7 @@ export class AgentBillingService {
         completionTokens: estimatedCompletionTokens,
       };
 
-      const estimatedCost = await this.billingService.calculateCostInCents(usage);
+      const estimatedCost = this.billingService.calculateCostInCents(usage);
 
       this.logger.debug(
         `Estimated cost for model ${model}: ${estimatedCost} cents`,

@@ -68,7 +68,7 @@ export class BillingController {
    * @returns Billing configuration with funding options and price IDs
    */
   @Get('config')
-  async getBillingConfig(): Promise<BillingConfigDto> {
+  getBillingConfig(): BillingConfigDto {
     const billingConfig =
       this.configService.get<BillingConfiguration>('billing');
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');

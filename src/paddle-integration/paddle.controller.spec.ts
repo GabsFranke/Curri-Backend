@@ -93,7 +93,12 @@ describe('PaddleController', () => {
     });
 
     it('should handle different price IDs', async () => {
-      const priceIds = ['pri_test_3', 'pri_test_6', 'pri_test_10', 'pri_test_25'];
+      const priceIds = [
+        'pri_test_3',
+        'pri_test_6',
+        'pri_test_10',
+        'pri_test_25',
+      ];
 
       for (const priceId of priceIds) {
         mockPaddleService.createTransaction.mockResolvedValue({
@@ -101,7 +106,10 @@ describe('PaddleController', () => {
         });
 
         const dto: CreateCheckoutDto = { priceId };
-        const result = await controller.createCheckout(mockAuthenticatedRequest, dto);
+        const result = await controller.createCheckout(
+          mockAuthenticatedRequest,
+          dto,
+        );
 
         expect(result.checkoutUrl).toContain(priceId);
         expect(mockPaddleService.createTransaction).toHaveBeenCalledWith(
@@ -123,7 +131,10 @@ describe('PaddleController', () => {
       await expect(
         controller.createCheckout(requestWithoutEmail, createCheckoutDto),
       ).rejects.toThrow(
-        new HttpException('User email is required for checkout', HttpStatus.BAD_REQUEST),
+        new HttpException(
+          'User email is required for checkout',
+          HttpStatus.BAD_REQUEST,
+        ),
       );
 
       expect(mockPaddleService.createTransaction).not.toHaveBeenCalled();
@@ -143,7 +154,10 @@ describe('PaddleController', () => {
       await expect(
         controller.createCheckout(requestWithoutEmail, createCheckoutDto),
       ).rejects.toThrow(
-        new HttpException('User email is required for checkout', HttpStatus.BAD_REQUEST),
+        new HttpException(
+          'User email is required for checkout',
+          HttpStatus.BAD_REQUEST,
+        ),
       );
 
       expect(mockPaddleService.createTransaction).not.toHaveBeenCalled();
@@ -160,7 +174,10 @@ describe('PaddleController', () => {
       await expect(
         controller.createCheckout(requestWithEmptyEmail, createCheckoutDto),
       ).rejects.toThrow(
-        new HttpException('User email is required for checkout', HttpStatus.BAD_REQUEST),
+        new HttpException(
+          'User email is required for checkout',
+          HttpStatus.BAD_REQUEST,
+        ),
       );
 
       expect(mockPaddleService.createTransaction).not.toHaveBeenCalled();
@@ -215,7 +232,10 @@ describe('PaddleController', () => {
         checkoutUrl: 'https://checkout.paddle.com/test',
       });
 
-      await controller.createCheckout(mockAuthenticatedRequest, createCheckoutDto);
+      await controller.createCheckout(
+        mockAuthenticatedRequest,
+        createCheckoutDto,
+      );
 
       expect(mockLoggerService.log).toHaveBeenCalledWith(
         expect.stringContaining('auth0|123456'),
@@ -284,7 +304,10 @@ describe('PaddleController', () => {
         checkoutUrl: 'https://checkout.paddle.com/test',
       });
 
-      const result = await controller.createCheckout(mockAuthenticatedRequest, validDto);
+      const result = await controller.createCheckout(
+        mockAuthenticatedRequest,
+        validDto,
+      );
 
       expect(result).toBeDefined();
       expect(result.checkoutUrl).toBeTruthy();
@@ -339,11 +362,16 @@ describe('PaddleController', () => {
       mockPaddleService.createTransaction.mockRejectedValue(error);
 
       try {
-        await controller.createCheckout(mockAuthenticatedRequest, createCheckoutDto);
+        await controller.createCheckout(
+          mockAuthenticatedRequest,
+          createCheckoutDto,
+        );
         fail('Should have thrown an error');
       } catch (e) {
         expect(e).toBeInstanceOf(HttpException);
-        expect((e as HttpException).getStatus()).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
+        expect((e as HttpException).getStatus()).toBe(
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
       }
     });
   });

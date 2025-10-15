@@ -95,7 +95,9 @@ describe('BillingController', () => {
       const result = await controller.getBalance(mockAuthenticatedRequest);
 
       expect(result).toEqual({ balanceCents: expectedBalance });
-      expect(mockBillingService.getBalance).toHaveBeenCalledWith('auth0|123456');
+      expect(mockBillingService.getBalance).toHaveBeenCalledWith(
+        'auth0|123456',
+      );
     });
 
     it('should return zero balance for new user', async () => {
@@ -119,9 +121,9 @@ describe('BillingController', () => {
       const error = new Error('Database error');
       mockBillingService.getBalance.mockRejectedValue(error);
 
-      await expect(controller.getBalance(mockAuthenticatedRequest)).rejects.toThrow(
-        'Database error',
-      );
+      await expect(
+        controller.getBalance(mockAuthenticatedRequest),
+      ).rejects.toThrow('Database error');
     });
   });
 
@@ -153,14 +155,24 @@ describe('BillingController', () => {
         paddle_subscription_id: null,
         agent_task_id: 'task_123',
         session_id: 'session_456',
-        metadata: { modelName: 'gpt-4o', promptTokens: 100, completionTokens: 50 },
+        metadata: {
+          modelName: 'gpt-4o',
+          promptTokens: 100,
+          completionTokens: 50,
+        },
       },
     ];
 
     it('should return transaction history with default pagination', async () => {
-      mockBillingService.getTransactionHistory.mockResolvedValue(mockTransactions);
+      mockBillingService.getTransactionHistory.mockResolvedValue(
+        mockTransactions,
+      );
 
-      const result = await controller.getTransactions(mockAuthenticatedRequest, 50, 0);
+      const result = await controller.getTransactions(
+        mockAuthenticatedRequest,
+        50,
+        0,
+      );
 
       expect(result).toEqual(mockTransactions);
       expect(mockBillingService.getTransactionHistory).toHaveBeenCalledWith(
@@ -172,9 +184,15 @@ describe('BillingController', () => {
     });
 
     it('should return transaction history with custom pagination', async () => {
-      mockBillingService.getTransactionHistory.mockResolvedValue(mockTransactions);
+      mockBillingService.getTransactionHistory.mockResolvedValue(
+        mockTransactions,
+      );
 
-      const result = await controller.getTransactions(mockAuthenticatedRequest, 10, 20);
+      const result = await controller.getTransactions(
+        mockAuthenticatedRequest,
+        10,
+        20,
+      );
 
       expect(result).toEqual(mockTransactions);
       expect(mockBillingService.getTransactionHistory).toHaveBeenCalledWith(
@@ -187,7 +205,9 @@ describe('BillingController', () => {
 
     it('should filter transactions by type', async () => {
       const filteredTransactions = [mockTransactions[0]];
-      mockBillingService.getTransactionHistory.mockResolvedValue(filteredTransactions);
+      mockBillingService.getTransactionHistory.mockResolvedValue(
+        filteredTransactions,
+      );
 
       const result = await controller.getTransactions(
         mockAuthenticatedRequest,
@@ -208,7 +228,11 @@ describe('BillingController', () => {
     it('should return empty array when no transactions exist', async () => {
       mockBillingService.getTransactionHistory.mockResolvedValue([]);
 
-      const result = await controller.getTransactions(mockAuthenticatedRequest, 50, 0);
+      const result = await controller.getTransactions(
+        mockAuthenticatedRequest,
+        50,
+        0,
+      );
 
       expect(result).toEqual([]);
     });
@@ -218,7 +242,9 @@ describe('BillingController', () => {
         ...mockTransactions[0],
         type: TransactionType.SUBSCRIPTION_CREDIT,
       };
-      mockBillingService.getTransactionHistory.mockResolvedValue([subscriptionTransaction]);
+      mockBillingService.getTransactionHistory.mockResolvedValue([
+        subscriptionTransaction,
+      ]);
 
       const result = await controller.getTransactions(
         mockAuthenticatedRequest,
@@ -308,7 +334,8 @@ describe('BillingController', () => {
         ],
       }).compile();
 
-      const testController = testModule.get<BillingController>(BillingController);
+      const testController =
+        testModule.get<BillingController>(BillingController);
       const result = await testController.getBillingConfig();
 
       expect(result.fundingOptions[0].priceId).toBe('pri_test_3');
@@ -338,7 +365,8 @@ describe('BillingController', () => {
         ],
       }).compile();
 
-      const testController = testModule.get<BillingController>(BillingController);
+      const testController =
+        testModule.get<BillingController>(BillingController);
 
       await expect(testController.getBillingConfig()).rejects.toThrow(
         'Billing or Paddle configuration not found',
@@ -366,7 +394,8 @@ describe('BillingController', () => {
         ],
       }).compile();
 
-      const testController = testModule.get<BillingController>(BillingController);
+      const testController =
+        testModule.get<BillingController>(BillingController);
 
       await expect(testController.getBillingConfig()).rejects.toThrow(
         'Billing or Paddle configuration not found',

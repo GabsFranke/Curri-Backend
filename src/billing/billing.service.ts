@@ -58,7 +58,10 @@ export class BillingService {
       this.configService.get<BillingConfiguration>('billing');
     this.markupPercentage = billingConfig?.markupPercentage || 20;
 
-    this.logger.log('BillingService initialized with markup percentage: ' + this.markupPercentage);
+    this.logger.log(
+      'BillingService initialized with markup percentage: ' +
+        this.markupPercentage,
+    );
   }
 
   /**
@@ -84,9 +87,7 @@ export class BillingService {
       // Convert Decimal to number
       const balance = Number(user.balance_usd_cents);
 
-      this.logger.debug(
-        `Balance for user ${auth0UserId}: ${balance} cents`,
-      );
+      this.logger.debug(`Balance for user ${auth0UserId}: ${balance} cents`);
       return balance;
     } catch (error) {
       this.logger.error(
@@ -158,7 +159,7 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully added ${amountCents} cents to user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents} cents`,
+          `Successfully added ${amountCents} cents to user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -214,10 +215,7 @@ export class BillingService {
         // Check sufficient balance (convert Decimal to number for comparison)
         const currentBalance = Number(user.balance_usd_cents);
         if (currentBalance < amountCents) {
-          throw new InsufficientFundsException(
-            amountCents,
-            currentBalance,
-          );
+          throw new InsufficientFundsException(amountCents, currentBalance);
         }
 
         // Update user balance
@@ -237,8 +235,7 @@ export class BillingService {
             type: TransactionType.DEDUCTION,
             amount_cents: -amountCents, // Negative for deductions
             balance_after_cents: updatedUser.balance_usd_cents,
-            description:
-              metadata?.description || 'Balance deducted for usage',
+            description: metadata?.description || 'Balance deducted for usage',
             paddle_transaction_id: metadata?.paddleTransactionId,
             paddle_subscription_id: metadata?.paddleSubscriptionId,
             agent_task_id: metadata?.agentTaskId,
@@ -254,7 +251,7 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully deducted ${amountCents} cents from user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents} cents`,
+          `Successfully deducted ${amountCents} cents from user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -323,8 +320,7 @@ export class BillingService {
             type: TransactionType.REFUND,
             amount_cents: -amountCents, // Negative for refunds
             balance_after_cents: updatedUser.balance_usd_cents,
-            description:
-              metadata?.description || 'Refund processed',
+            description: metadata?.description || 'Refund processed',
             paddle_transaction_id: metadata?.paddleTransactionId,
             paddle_subscription_id: metadata?.paddleSubscriptionId,
             agent_task_id: metadata?.agentTaskId,
@@ -340,7 +336,7 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully processed refund of ${amountCents} cents for user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents} cents`,
+          `Successfully processed refund of ${amountCents} cents for user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -389,7 +385,7 @@ export class BillingService {
    * @param usage Token usage information including model name
    * @returns The cost in cents (rounded up)
    */
-  async calculateCostInCents(usage: TokenUsage): Promise<number> {
+  calculateCostInCents(usage: TokenUsage): number {
     this.logger.debug(
       `Calculating cost for model ${usage.model}: ${usage.promptTokens} prompt tokens, ${usage.completionTokens} completion tokens`,
     );
@@ -508,7 +504,8 @@ export class BillingService {
   private findModelCosts(modelName: string): LlmCost | null {
     // Search through all providers
     for (const provider of Object.keys(this.llmCosts)) {
-      const providerCosts = this.llmCosts[provider as keyof AllLlmProviderCosts];
+      const providerCosts =
+        this.llmCosts[provider as keyof AllLlmProviderCosts];
       if (providerCosts && providerCosts[modelName]) {
         return providerCosts[modelName];
       }
@@ -528,10 +525,12 @@ export class BillingService {
     const fallbackCompletionTPD = 66666; // $15 per 1M tokens
 
     const promptCostDollars = usage.promptTokens / fallbackPromptTPD;
-    const completionCostDollars = usage.completionTokens / fallbackCompletionTPD;
+    const completionCostDollars =
+      usage.completionTokens / fallbackCompletionTPD;
     const baseCostDollars = promptCostDollars + completionCostDollars;
 
-    const totalCostDollars = baseCostDollars * (1 + this.markupPercentage / 100);
+    const totalCostDollars =
+      baseCostDollars * (1 + this.markupPercentage / 100);
     // Convert to cents with 4 decimal places precision
     return Math.round(totalCostDollars * 100 * 10000) / 10000;
   }

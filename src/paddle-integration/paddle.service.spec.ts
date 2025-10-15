@@ -155,7 +155,9 @@ describe('PaddleService', () => {
         email: [email],
       });
       // Verify cache was updated
-      expect((service as any).customerCache.get(auth0UserId)).toBe(existingCustomer.id);
+      expect((service as any).customerCache.get(auth0UserId)).toBe(
+        existingCustomer.id,
+      );
     });
 
     it('should create new customer if not found', async () => {
@@ -186,7 +188,9 @@ describe('PaddleService', () => {
         },
       });
       // Verify cache was updated
-      expect((service as any).customerCache.get(auth0UserId)).toBe(newCustomer.id);
+      expect((service as any).customerCache.get(auth0UserId)).toBe(
+        newCustomer.id,
+      );
     });
 
     it('should throw error when customer creation fails', async () => {
@@ -242,13 +246,20 @@ describe('PaddleService', () => {
 
       mockPaddle.transactions.create.mockResolvedValue(mockTransaction);
 
-      const result = await service.createTransaction(auth0UserId, email, priceId);
+      const result = await service.createTransaction(
+        auth0UserId,
+        email,
+        priceId,
+      );
 
       expect(result).toEqual({
         checkoutUrl: 'https://checkout.paddle.com/test',
       });
 
-      expect(service.createOrGetCustomer).toHaveBeenCalledWith(auth0UserId, email);
+      expect(service.createOrGetCustomer).toHaveBeenCalledWith(
+        auth0UserId,
+        email,
+      );
       expect(mockPaddle.transactions.create).toHaveBeenCalledWith({
         items: [
           {
@@ -273,7 +284,9 @@ describe('PaddleService', () => {
 
       await expect(
         service.createTransaction(auth0UserId, email, priceId),
-      ).rejects.toThrow('Paddle transaction created but no checkout URL returned');
+      ).rejects.toThrow(
+        'Paddle transaction created but no checkout URL returned',
+      );
     });
 
     it('should throw error when transaction creation fails', async () => {
@@ -365,9 +378,14 @@ describe('PaddleService', () => {
         })),
       };
 
-      const serviceWithoutSecret = new PaddleService(noSecretConfigService as any);
+      const serviceWithoutSecret = new PaddleService(
+        noSecretConfigService as any,
+      );
 
-      const result = await serviceWithoutSecret.verifyWebhookSignature(rawBody, signature);
+      const result = await serviceWithoutSecret.verifyWebhookSignature(
+        rawBody,
+        signature,
+      );
 
       expect(result).toBe(false);
     });
@@ -377,7 +395,10 @@ describe('PaddleService', () => {
 
       mockPaddle.webhooks.unmarshal.mockRejectedValue(error);
 
-      const result = await service.verifyWebhookSignature('invalid json', signature);
+      const result = await service.verifyWebhookSignature(
+        'invalid json',
+        signature,
+      );
 
       expect(result).toBe(false);
     });
@@ -435,7 +456,9 @@ describe('PaddleService', () => {
         })),
       };
 
-      const serviceWithoutSecret = new PaddleService(noSecretConfigService as any);
+      const serviceWithoutSecret = new PaddleService(
+        noSecretConfigService as any,
+      );
 
       await expect(
         serviceWithoutSecret.unmarshalWebhook(rawBody, signature),
@@ -467,7 +490,7 @@ describe('PaddleService', () => {
       const result = await service.unmarshalWebhook(rawBody, signature);
 
       expect(result).toEqual(subscriptionEvent);
-      expect(result.eventType).toBe('subscription.created');
+      expect((result as any).eventType).toBe('subscription.created');
     });
 
     it('should handle webhook with custom data', async () => {
@@ -486,7 +509,7 @@ describe('PaddleService', () => {
 
       const result = await service.unmarshalWebhook(rawBody, signature);
 
-      expect(result.data.customData).toEqual({
+      expect((result as any).data.customData).toEqual({
         auth0_user_id: 'auth0|123456',
         metadata: 'test',
       });

@@ -36,9 +36,7 @@ export class PaddleController {
     const email = req.user.email;
 
     if (!email) {
-      this.logger.error(
-        `User ${auth0UserId} does not have an email address`,
-      );
+      this.logger.error(`User ${auth0UserId} does not have an email address`);
       throw new HttpException(
         'User email is required for checkout',
         HttpStatus.BAD_REQUEST,
@@ -56,9 +54,7 @@ export class PaddleController {
         dto.priceId,
       );
 
-      this.logger.log(
-        `Successfully created checkout for user ${auth0UserId}`,
-      );
+      this.logger.log(`Successfully created checkout for user ${auth0UserId}`);
 
       return result;
     } catch (error) {

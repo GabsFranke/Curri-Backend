@@ -243,22 +243,24 @@ export class AgentStreamingController {
       // Check balance before agent invocation
       // Estimate cost based on message length (rough estimate: 1 token ≈ 4 characters)
       const estimatedTokens = Math.ceil(user_message.length / 4) + 500; // Add buffer for completion
-      
+
       // Get the quality model to estimate cost
       const qualityModel = this.llmProxyService.getChatModel('quality');
-      const modelName = (qualityModel as any).modelName || (qualityModel as any).model || 'gpt-4o';
-      
+      // Extract model name from the LangChain model object
+      // Different providers store the model name in different properties
+      const modelName = this.extractModelName(qualityModel);
+
       try {
-        const estimatedCost = await this.agentBillingService.estimateInvocationCost(
+        const estimatedCost = this.agentBillingService.estimateInvocationCost(
           modelName,
           estimatedTokens,
         );
-        
+
         await this.agentBillingService.checkBalanceBeforeInvocation(
           auth0UserId,
           estimatedCost,
         );
-        
+
         this.logger.log(
           `Balance check passed for user ${auth0UserId}. Estimated cost: ${estimatedCost} cents`,
         );
@@ -272,9 +274,10 @@ export class AgentStreamingController {
             JSON.stringify({
               event: 'error',
               data: {
-                message: 'Insufficient funds to execute this request. Please add funds to your account.',
+                message:
+                  'Insufficient funds to execute this request. Please add funds to your account.',
                 error: 'InsufficientFunds',
-                details: (balanceError as any).response?.details,
+                details: this.extractErrorDetails(balanceError),
               },
             }),
           );
@@ -427,5 +430,41 @@ export class AgentStreamingController {
     } finally {
       this.taskManagementService.deleteTask(taskId);
     }
+  }
+
+  /**
+   * Extract model name from LangChain BaseChatModel
+   * Different providers store the model name in different properties
+   */
+  private extractModelName(model: unknown): string {
+    // Type guard to check if object has the properties we need
+    if (typeof model === 'object' && model !== null) {
+      const modelObj = model as Record<string, unknown>;
+
+      // Try common property names used by different LangChain providers
+      if (typeof modelObj.modelName === 'string') {
+        return modelObj.modelName;
+      }
+      if (typeof modelObj.model === 'string') {
+        return modelObj.model;
+      }
+    }
+
+    // Default fallback
+    return 'gpt-4o';
+  }
+
+  /**
+   * Extract error details from an error object safely
+   */
+  private extractErrorDetails(error: unknown): unknown {
+    if (typeof error === 'object' && error !== null) {
+      const errorObj = error as Record<string, unknown>;
+      if (typeof errorObj.response === 'object' && errorObj.response !== null) {
+        const response = errorObj.response as Record<string, unknown>;
+        return response.details;
+      }
+    }
+    return undefined;
   }
 }

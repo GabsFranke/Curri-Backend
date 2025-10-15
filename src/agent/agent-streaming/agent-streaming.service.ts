@@ -49,7 +49,7 @@ export class AgentStreamingService {
     );
 
     const processedToolCalls = new Set<string>();
-    
+
     // Initialize token usage accumulator
     const tokenUsage: SessionTokenUsage = {
       promptTokens: 0,
@@ -152,7 +152,7 @@ export class AgentStreamingService {
       );
       subscriber.complete();
     }
-    
+
     return tokenUsage;
   }
   private createAgentMessage(
@@ -228,7 +228,7 @@ export class AgentStreamingService {
     const nodeName = Object.keys(chunk)[0];
     this.logger.debug(`nodeName: ${nodeName}`);
     const nodeOutput = chunk[nodeName] as Record<string, unknown>;
-    
+
     // Extract token usage from the chunk
     this.extractAndAccumulateTokenUsage(nodeOutput, tokenUsage);
 
@@ -601,12 +601,18 @@ export class AgentStreamingService {
       }>;
     };
 
-    if (!nodeOutputWithMessages.messages || nodeOutputWithMessages.messages.length === 0) {
+    if (
+      !nodeOutputWithMessages.messages ||
+      nodeOutputWithMessages.messages.length === 0
+    ) {
       return;
     }
 
     // Get the last message which typically has the usage metadata
-    const lastMessage = nodeOutputWithMessages.messages[nodeOutputWithMessages.messages.length - 1];
+    const lastMessage =
+      nodeOutputWithMessages.messages[
+        nodeOutputWithMessages.messages.length - 1
+      ];
 
     // Try response_metadata format (OpenAI, Chutes)
     if (lastMessage.response_metadata?.tokenUsage) {
@@ -614,7 +620,7 @@ export class AgentStreamingService {
       tokenUsage.promptTokens += usage.promptTokens || 0;
       tokenUsage.completionTokens += usage.completionTokens || 0;
       tokenUsage.totalTokens += usage.totalTokens || 0;
-      
+
       // Track model name if available
       if (lastMessage.response_metadata.model_name && !tokenUsage.model) {
         tokenUsage.model = lastMessage.response_metadata.model_name;

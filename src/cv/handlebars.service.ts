@@ -125,7 +125,8 @@ export class HandlebarsService {
         const hasContent = (data: unknown): boolean => {
           if (data == null) return false;
           if (typeof data === 'string') return data.trim().length > 0;
-          if (typeof data === 'number' || typeof data === 'boolean') return true;
+          if (typeof data === 'number' || typeof data === 'boolean')
+            return true;
           if (Array.isArray(data)) {
             return data.length > 0 && data.some((item) => hasContent(item));
           }

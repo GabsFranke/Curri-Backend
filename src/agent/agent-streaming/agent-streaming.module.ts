@@ -31,7 +31,12 @@ import { AgentBillingService } from '../services/agent-billing.service';
     BillingModule,
   ],
   controllers: [AgentStreamingController],
-  providers: [AgentStreamingService, ContentFactory, PdfProcessingService, AgentBillingService],
+  providers: [
+    AgentStreamingService,
+    ContentFactory,
+    PdfProcessingService,
+    AgentBillingService,
+  ],
   exports: [AgentStreamingService, AgentBillingService],
 })
 export class AgentStreamingModule {}

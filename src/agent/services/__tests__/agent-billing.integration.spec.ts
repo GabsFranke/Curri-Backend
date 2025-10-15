@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { AgentBillingService } from '../agent-billing.service';
-import { BillingService, InsufficientFundsException } from '../../../billing/billing.service';
+import {
+  BillingService,
+  InsufficientFundsException,
+} from '../../../billing/billing.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { TransactionType } from '@prisma/client';
@@ -167,7 +170,9 @@ describe('AgentBillingService Integration Tests', () => {
       );
 
       // Verify cost calculation was called
-      expect(billingService.calculateCostInCents).toHaveBeenCalledWith(tokenUsage);
+      expect(billingService.calculateCostInCents).toHaveBeenCalledWith(
+        tokenUsage,
+      );
 
       // Verify balance was deducted
       expect(billingService.deductBalance).toHaveBeenCalledWith(
@@ -245,7 +250,9 @@ describe('AgentBillingService Integration Tests', () => {
       for (const testCase of testCases) {
         jest.clearAllMocks();
 
-        billingService.calculateCostInCents.mockResolvedValue(testCase.expectedCost);
+        billingService.calculateCostInCents.mockResolvedValue(
+          testCase.expectedCost,
+        );
         billingService.deductBalance.mockResolvedValue(undefined);
 
         await agentBillingService.processUsageBilling(
@@ -369,15 +376,11 @@ describe('AgentBillingService Integration Tests', () => {
         completionTokens: 567,
       };
 
-      await agentBillingService.processUsageBilling(
-        auth0UserId,
-        tokenUsage,
-        {
-          sessionId,
-          agentTaskId: 'task_999',
-          agentType: 'cv-writer',
-        },
-      );
+      await agentBillingService.processUsageBilling(auth0UserId, tokenUsage, {
+        sessionId,
+        agentTaskId: 'task_999',
+        agentType: 'cv-writer',
+      });
 
       expect(billingService.deductBalance).toHaveBeenCalledWith(
         auth0UserId,
@@ -401,15 +404,11 @@ describe('AgentBillingService Integration Tests', () => {
         completionTokens: 250,
       };
 
-      await agentBillingService.processUsageBilling(
-        auth0UserId,
-        tokenUsage,
-        {
-          sessionId,
-          agentTaskId,
-          agentType,
-        },
-      );
+      await agentBillingService.processUsageBilling(auth0UserId, tokenUsage, {
+        sessionId,
+        agentTaskId,
+        agentType,
+      });
 
       expect(billingService.deductBalance).toHaveBeenCalledWith(
         auth0UserId,
@@ -438,14 +437,10 @@ describe('AgentBillingService Integration Tests', () => {
         completionTokens: 1,
       };
 
-      await agentBillingService.processUsageBilling(
-        auth0UserId,
-        tokenUsage,
-        {
-          sessionId,
-          agentType: 'cv-writer',
-        },
-      );
+      await agentBillingService.processUsageBilling(auth0UserId, tokenUsage, {
+        sessionId,
+        agentType: 'cv-writer',
+      });
 
       // Should still call deductBalance even with 0 cost for logging purposes
       expect(billingService.deductBalance).toHaveBeenCalledWith(
@@ -469,14 +464,10 @@ describe('AgentBillingService Integration Tests', () => {
         completionTokens: 50000,
       };
 
-      await agentBillingService.processUsageBilling(
-        auth0UserId,
-        tokenUsage,
-        {
-          sessionId,
-          agentType: 'cv-writer',
-        },
-      );
+      await agentBillingService.processUsageBilling(auth0UserId, tokenUsage, {
+        sessionId,
+        agentType: 'cv-writer',
+      });
 
       expect(billingService.deductBalance).toHaveBeenCalledWith(
         auth0UserId,
@@ -589,7 +580,11 @@ describe('AgentBillingService Integration Tests', () => {
 
       await agentBillingService.processUsageBilling(
         auth0UserId,
-        { model: 'unknown-model-xyz', promptTokens: 1000, completionTokens: 500 },
+        {
+          model: 'unknown-model-xyz',
+          promptTokens: 1000,
+          completionTokens: 500,
+        },
         { sessionId, agentType: 'cv-writer' },
       );
 

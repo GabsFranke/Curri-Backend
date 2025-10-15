@@ -6,7 +6,12 @@ import { PaddleService } from './paddle.service';
 import { BillingService } from '../billing/billing.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
-import { ProcessedEventStatus, SubscriptionStatus, SubscriptionTier, TransactionType } from '@prisma/client';
+import {
+  ProcessedEventStatus,
+  SubscriptionStatus,
+  SubscriptionTier,
+  TransactionType,
+} from '@prisma/client';
 
 describe('PaddleWebhookController Integration Tests', () => {
   let controller: PaddleWebhookController;
@@ -163,9 +168,9 @@ describe('PaddleWebhookController Integration Tests', () => {
 
       const req = { rawBody, body: {} } as any;
 
-      await expect(
-        controller.handleWebhook(req, signature),
-      ).rejects.toThrow(BadRequestException);
+      await expect(controller.handleWebhook(req, signature)).rejects.toThrow(
+        BadRequestException,
+      );
 
       expect(paddleService.verifyWebhookSignature).toHaveBeenCalledWith(
         rawBody,
@@ -403,14 +408,10 @@ describe('PaddleWebhookController Integration Tests', () => {
 
       await controller.handleWebhook(req, 'signature');
 
-      expect(billingService.addBalance).toHaveBeenCalledWith(
-        auth0UserId,
-        300,
-        {
-          description: 'One-time purchase: $3.00',
-          paddleTransactionId: transactionId,
-        },
-      );
+      expect(billingService.addBalance).toHaveBeenCalledWith(auth0UserId, 300, {
+        description: 'One-time purchase: $3.00',
+        paddleTransactionId: transactionId,
+      });
     });
 
     it('should add balance for $10 purchase', async () => {
@@ -660,21 +661,25 @@ describe('PaddleWebhookController Integration Tests', () => {
         },
       });
 
-      expect(billingService.addBalance).toHaveBeenCalledWith(
-        auth0UserId,
-        600,
-        {
-          description: 'STANDARD subscription - Initial monthly credits',
-          paddleSubscriptionId: subscriptionId,
-        },
-      );
+      expect(billingService.addBalance).toHaveBeenCalledWith(auth0UserId, 600, {
+        description: 'STANDARD subscription - Initial monthly credits',
+        paddleSubscriptionId: subscriptionId,
+      });
     });
 
     it('should map different price IDs to correct tiers', async () => {
       const testCases = [
         { priceId: 'pri_test_3', tier: SubscriptionTier.BASIC, credits: 300 },
-        { priceId: 'pri_test_6', tier: SubscriptionTier.STANDARD, credits: 600 },
-        { priceId: 'pri_test_10', tier: SubscriptionTier.PREMIUM, credits: 1000 },
+        {
+          priceId: 'pri_test_6',
+          tier: SubscriptionTier.STANDARD,
+          credits: 600,
+        },
+        {
+          priceId: 'pri_test_10',
+          tier: SubscriptionTier.PREMIUM,
+          credits: 1000,
+        },
         { priceId: 'pri_test_25', tier: SubscriptionTier.PRO, credits: 2500 },
       ];
 
@@ -772,7 +777,9 @@ describe('PaddleWebhookController Integration Tests', () => {
         auth0UserId,
         1000,
         expect.objectContaining({
-          description: expect.stringContaining('PREMIUM subscription - Monthly credits'),
+          description: expect.stringContaining(
+            'PREMIUM subscription - Monthly credits',
+          ),
           paddleSubscriptionId: subscriptionId,
         }),
       );
@@ -799,7 +806,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
-      
+
       // Existing subscription at BASIC tier
       prismaService.subscription.findUnique.mockResolvedValue({
         paddle_subscription_id: subscriptionId,
@@ -853,7 +860,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
-      
+
       // Existing subscription at PREMIUM tier
       prismaService.subscription.findUnique.mockResolvedValue({
         paddle_subscription_id: subscriptionId,
@@ -880,7 +887,9 @@ describe('PaddleWebhookController Integration Tests', () => {
       // Should NOT deduct balance on downgrade
       expect(billingService.deductBalance).not.toHaveBeenCalled();
       expect(loggerService.log).toHaveBeenCalledWith(
-        expect.stringContaining('downgraded to BASIC, user keeps existing balance'),
+        expect.stringContaining(
+          'downgraded to BASIC, user keeps existing balance',
+        ),
       );
     });
 
@@ -907,7 +916,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
-      
+
       // Subscription not found
       prismaService.subscription.findUnique.mockResolvedValue(null);
       prismaService.subscription.upsert.mockResolvedValue({});
@@ -1108,7 +1117,9 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
-      billingService.addBalance.mockRejectedValue(new Error('Database connection failed'));
+      billingService.addBalance.mockRejectedValue(
+        new Error('Database connection failed'),
+      );
 
       const req = { rawBody: '{}', body: {} } as any;
 
@@ -1144,7 +1155,9 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
-      prismaService.subscription.upsert.mockRejectedValue(new Error('Unique constraint violation'));
+      prismaService.subscription.upsert.mockRejectedValue(
+        new Error('Unique constraint violation'),
+      );
 
       const req = { rawBody: '{}', body: {} } as any;
 

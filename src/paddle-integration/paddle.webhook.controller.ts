@@ -20,58 +20,12 @@ import {
 } from '@prisma/client';
 import { PaddleConfiguration } from '../config/paddle.config';
 import { SubscriptionConfiguration } from '../config/subscription.config';
-
-// Paddle webhook event interfaces
-interface PaddleWebhookEvent {
-  eventId: string;
-  eventType: string;
-  occurredAt: string;
-  data: any;
-}
-
-interface PaddleTransactionCompletedData {
-  id: string;
-  status: string;
-  customerId: string;
-  items: Array<{
-    priceId: string;
-    quantity: number;
-  }>;
-  customData?: {
-    auth0_user_id?: string;
-  };
-}
-
-interface PaddleTransactionRefundedData {
-  id: string;
-  customerId: string;
-  customData?: {
-    auth0_user_id?: string;
-  };
-  details: {
-    totals: {
-      total: string;
-    };
-  };
-}
-
-interface PaddleSubscriptionData {
-  id: string;
-  status: string;
-  customerId: string;
-  items: Array<{
-    price: {
-      id: string;
-    };
-  }>;
-  currentBillingPeriod: {
-    startsAt: string;
-    endsAt: string;
-  };
-  customData?: {
-    auth0_user_id?: string;
-  };
-}
+import {
+  PaddleWebhookEvent,
+  PaddleTransactionCompletedData,
+  PaddleTransactionRefundedData,
+  PaddleSubscriptionData,
+} from './paddle-webhook.types';
 
 @Controller('paddle/webhook')
 export class PaddleWebhookController {
@@ -127,10 +81,10 @@ export class PaddleWebhookController {
     }
 
     // Unmarshal webhook event
-    const event: PaddleWebhookEvent = await this.paddleService.unmarshalWebhook(
+    const event = (await this.paddleService.unmarshalWebhook(
       rawBody,
       signature,
-    );
+    )) as PaddleWebhookEvent;
 
     this.logger.log(
       `Processing webhook event: ${event.eventType} (${event.eventId})`,
@@ -650,7 +604,8 @@ export class PaddleWebhookController {
    * Determine subscription tier from price ID
    */
   private getTierFromPriceId(priceId: string): SubscriptionTier {
-    const subscriptionConfig = this.configService.get<SubscriptionConfiguration>('subscription');
+    const subscriptionConfig =
+      this.configService.get<SubscriptionConfiguration>('subscription');
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
 
     if (!subscriptionConfig || !paddleConfig) {
@@ -661,7 +616,8 @@ export class PaddleWebhookController {
     // Find the tier that matches this price ID
     for (const tierConfig of subscriptionConfig.tiers) {
       if (tierConfig.priceIdKey) {
-        const tierPriceId = paddleConfig.subscriptionPriceIds[tierConfig.priceIdKey];
+        const tierPriceId =
+          paddleConfig.subscriptionPriceIds[tierConfig.priceIdKey];
         if (tierPriceId === priceId) {
           return tierConfig.tier;
         }
