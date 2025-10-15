@@ -13,8 +13,13 @@ import { BillingService } from '../billing/billing.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { ConfigService } from '@nestjs/config';
-import { ProcessedEventStatus, SubscriptionStatus, SubscriptionTier } from '@prisma/client';
+import {
+  ProcessedEventStatus,
+  SubscriptionStatus,
+  SubscriptionTier,
+} from '@prisma/client';
 import { PaddleConfiguration } from '../config/paddle.config';
+import { SubscriptionConfiguration } from '../config/subscription.config';
 
 // Paddle webhook event interfaces
 interface PaddleWebhookEvent {
@@ -82,7 +87,7 @@ export class PaddleWebhookController {
     // Initialize price ID to amount mapping
     this.priceIdToAmountMap = new Map();
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
-    
+
     if (paddleConfig?.priceIds.usd3) {
       this.priceIdToAmountMap.set(paddleConfig.priceIds.usd3, 300);
     }
@@ -127,7 +132,9 @@ export class PaddleWebhookController {
       signature,
     );
 
-    this.logger.log(`Processing webhook event: ${event.eventType} (${event.eventId})`);
+    this.logger.log(
+      `Processing webhook event: ${event.eventType} (${event.eventId})`,
+    );
 
     // Check idempotency
     const isProcessed = await this.checkAndMarkEventProcessing(event.eventId);
@@ -272,7 +279,7 @@ export class PaddleWebhookController {
     event: PaddleWebhookEvent,
   ): Promise<void> {
     const data = event.data as PaddleTransactionCompletedData;
-    
+
     this.logger.log(`Processing transaction.completed: ${data.id}`);
 
     // Extract auth0_user_id from custom data
@@ -311,7 +318,7 @@ export class PaddleWebhookController {
     event: PaddleWebhookEvent,
   ): Promise<void> {
     const data = event.data as PaddleTransactionRefundedData;
-    
+
     this.logger.log(`Processing transaction.refunded: ${data.id}`);
 
     // Extract auth0_user_id
@@ -326,14 +333,14 @@ export class PaddleWebhookController {
       throw new Error('Invalid refund amount');
     }
 
-    // Deduct refunded amount from balance
-    await this.billingService.deductBalance(auth0UserId, refundAmountCents, {
+    // Process refund (deduct amount with REFUND transaction type)
+    await this.billingService.refundBalance(auth0UserId, refundAmountCents, {
       description: `Refund for transaction ${data.id}`,
       paddleTransactionId: data.id,
     });
 
     this.logger.log(
-      `Deducted ${refundAmountCents} cents from user ${auth0UserId} for refund ${data.id}`,
+      `Processed refund of ${refundAmountCents} cents for user ${auth0UserId} (transaction ${data.id})`,
     );
   }
 
@@ -344,7 +351,7 @@ export class PaddleWebhookController {
     event: PaddleWebhookEvent,
   ): Promise<void> {
     const data = event.data as PaddleSubscriptionData;
-    
+
     this.logger.log(`Processing subscription.created: ${data.id}`);
 
     // Extract auth0_user_id
@@ -399,7 +406,7 @@ export class PaddleWebhookController {
     event: PaddleWebhookEvent,
   ): Promise<void> {
     const data = event.data as PaddleSubscriptionData;
-    
+
     this.logger.log(`Processing subscription.activated: ${data.id}`);
 
     // Update subscription period
@@ -440,7 +447,7 @@ export class PaddleWebhookController {
     event: PaddleWebhookEvent,
   ): Promise<void> {
     const data = event.data as PaddleSubscriptionData;
-    
+
     this.logger.log(`Processing subscription.updated: ${data.id}`);
 
     // Get existing subscription
@@ -449,7 +456,9 @@ export class PaddleWebhookController {
     });
 
     if (!existingSubscription) {
-      this.logger.warn(`Subscription ${data.id} not found, creating new record`);
+      this.logger.warn(
+        `Subscription ${data.id} not found, creating new record`,
+      );
       await this.handleSubscriptionCreated(event);
       return;
     }
@@ -480,7 +489,9 @@ export class PaddleWebhookController {
       );
     }
 
-    this.logger.log(`Updated subscription ${data.id} from ${oldTier} to ${newTier}`);
+    this.logger.log(
+      `Updated subscription ${data.id} from ${oldTier} to ${newTier}`,
+    );
   }
 
   /**
@@ -498,6 +509,7 @@ export class PaddleWebhookController {
       SubscriptionTier.BASIC,
       SubscriptionTier.STANDARD,
       SubscriptionTier.PREMIUM,
+      SubscriptionTier.PRO,
     ];
 
     const oldTierIndex = tierOrder.indexOf(oldTier);
@@ -506,7 +518,7 @@ export class PaddleWebhookController {
     if (newTierIndex > oldTierIndex) {
       // Upgrade - add prorated credits immediately
       const newCreditsCents = this.priceIdToAmountMap.get(newPriceId) || 0;
-      
+
       if (newCreditsCents > 0) {
         // For simplicity, add full month's credits on upgrade
         // In production, you might want to calculate prorated amount
@@ -534,7 +546,7 @@ export class PaddleWebhookController {
     event: PaddleWebhookEvent,
   ): Promise<void> {
     const data = event.data as PaddleSubscriptionData;
-    
+
     this.logger.log(`Processing subscription.canceled: ${data.id}`);
 
     // Update subscription status
@@ -546,7 +558,9 @@ export class PaddleWebhookController {
       },
     });
 
-    this.logger.log(`Subscription ${data.id} canceled, user keeps remaining balance`);
+    this.logger.log(
+      `Subscription ${data.id} canceled, user keeps remaining balance`,
+    );
   }
 
   /**
@@ -556,7 +570,7 @@ export class PaddleWebhookController {
     event: PaddleWebhookEvent,
   ): Promise<void> {
     const data = event.data as PaddleSubscriptionData;
-    
+
     this.logger.log(`Processing subscription.paused: ${data.id}`);
 
     // Update subscription status
@@ -577,7 +591,7 @@ export class PaddleWebhookController {
     event: PaddleWebhookEvent,
   ): Promise<void> {
     const data = event.data as PaddleSubscriptionData;
-    
+
     this.logger.log(`Processing subscription.resumed: ${data.id}`);
 
     // Update subscription status
@@ -598,7 +612,7 @@ export class PaddleWebhookController {
     event: PaddleWebhookEvent,
   ): Promise<void> {
     const data = event.data as PaddleSubscriptionData;
-    
+
     this.logger.log(`Processing subscription.past_due: ${data.id}`);
 
     // Update subscription status
@@ -609,7 +623,9 @@ export class PaddleWebhookController {
       },
     });
 
-    this.logger.log(`Subscription ${data.id} is past due, no new credits added`);
+    this.logger.log(
+      `Subscription ${data.id} is past due, no new credits added`,
+    );
   }
 
   /**
@@ -634,22 +650,26 @@ export class PaddleWebhookController {
    * Determine subscription tier from price ID
    */
   private getTierFromPriceId(priceId: string): SubscriptionTier {
+    const subscriptionConfig = this.configService.get<SubscriptionConfiguration>('subscription');
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
-    
-    if (priceId === paddleConfig?.priceIds.usd3) {
-      return SubscriptionTier.BASIC;
+
+    if (!subscriptionConfig || !paddleConfig) {
+      this.logger.error('Subscription or Paddle configuration not found');
+      return SubscriptionTier.FREE;
     }
-    if (priceId === paddleConfig?.priceIds.usd6) {
-      return SubscriptionTier.STANDARD;
+
+    // Find the tier that matches this price ID
+    for (const tierConfig of subscriptionConfig.tiers) {
+      if (tierConfig.priceIdKey) {
+        const tierPriceId = paddleConfig.subscriptionPriceIds[tierConfig.priceIdKey];
+        if (tierPriceId === priceId) {
+          return tierConfig.tier;
+        }
+      }
     }
-    if (priceId === paddleConfig?.priceIds.usd10) {
-      return SubscriptionTier.PREMIUM;
-    }
-    if (priceId === paddleConfig?.priceIds.usd25) {
-      // Assuming PRO tier exists or using PREMIUM as highest
-      return SubscriptionTier.PREMIUM;
-    }
-    
+
+    // Default to FREE if no match found
+    this.logger.warn(`No tier found for price ID: ${priceId}`);
     return SubscriptionTier.FREE;
   }
 }

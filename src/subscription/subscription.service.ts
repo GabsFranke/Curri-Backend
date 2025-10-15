@@ -1,12 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
-import { Subscription, SubscriptionStatus, SubscriptionTier } from '@prisma/client';
+import { Subscription, SubscriptionTier } from '@prisma/client';
+import { PaddleConfiguration } from '../config/paddle.config';
+import { SubscriptionConfiguration } from '../config/subscription.config';
 
 @Injectable()
 export class SubscriptionService {
   private readonly logger = new Logger(SubscriptionService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly configService: ConfigService,
+  ) {}
 
   /**
    * Get the active subscription for a user
@@ -66,39 +72,59 @@ export class SubscriptionService {
     pricePerMonth: number;
     description: string;
   } {
-    const configs = {
-      FREE: {
+    const subscriptionConfig = this.configService.get<SubscriptionConfiguration>('subscription');
+    
+    if (!subscriptionConfig) {
+      throw new Error('Subscription configuration not found');
+    }
+
+    const config = subscriptionConfig.tiers.find((t) => t.tier === tier);
+    
+    if (!config) {
+      // Default to FREE tier if not found
+      return subscriptionConfig.tiers.find((t) => t.tier === 'FREE') || {
         tier: 'FREE' as SubscriptionTier,
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
         description: 'Pay as you go - Purchase credits when needed',
-      },
-      BASIC: {
-        tier: 'BASIC' as SubscriptionTier,
-        monthlyCreditsCents: 300,
-        pricePerMonth: 3,
-        description: '$3/month - Get $3 in credits monthly',
-      },
-      STANDARD: {
-        tier: 'STANDARD' as SubscriptionTier,
-        monthlyCreditsCents: 600,
-        pricePerMonth: 6,
-        description: '$6/month - Get $6 in credits monthly',
-      },
-      PREMIUM: {
-        tier: 'PREMIUM' as SubscriptionTier,
-        monthlyCreditsCents: 1000,
-        pricePerMonth: 10,
-        description: '$10/month - Get $10 in credits monthly',
-      },
-      PRO: {
-        tier: 'PRO' as SubscriptionTier,
-        monthlyCreditsCents: 2500,
-        pricePerMonth: 25,
-        description: '$25/month - Get $25 in credits monthly',
-      },
-    };
+      };
+    }
 
-    return configs[tier] || configs.FREE;
+    return {
+      tier: config.tier,
+      monthlyCreditsCents: config.monthlyCreditsCents,
+      pricePerMonth: config.pricePerMonth,
+      description: config.description,
+    };
+  }
+
+  /**
+   * Get all available subscription tiers with Paddle price IDs
+   * @returns Array of subscription tier configurations with price IDs
+   */
+  getAllSubscriptionTiers(): Array<{
+    tier: SubscriptionTier;
+    monthlyCreditsCents: number;
+    pricePerMonth: number;
+    description: string;
+    priceId: string;
+  }> {
+    const subscriptionConfig = this.configService.get<SubscriptionConfiguration>('subscription');
+    const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
+    
+    if (!subscriptionConfig || !paddleConfig) {
+      throw new Error('Subscription or Paddle configuration not found');
+    }
+
+    // Filter out FREE tier and map to include Paddle price IDs
+    return subscriptionConfig.tiers
+      .filter((tier) => tier.tier !== 'FREE')
+      .map((tier) => ({
+        tier: tier.tier,
+        monthlyCreditsCents: tier.monthlyCreditsCents,
+        pricePerMonth: tier.pricePerMonth,
+        description: tier.description,
+        priceId: tier.priceIdKey ? paddleConfig.subscriptionPriceIds[tier.priceIdKey] || '' : '',
+      }));
   }
 }

@@ -29,6 +29,7 @@ enum SubscriptionTier {
   BASIC
   STANDARD
   PREMIUM
+  PRO
   // Add more tiers as defined by the monetization strategy
 
   @@schema("identity_billing")

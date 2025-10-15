@@ -129,9 +129,9 @@ describe('BillingService', () => {
     it('should throw NotFoundException when user does not exist', async () => {
       prismaService.appUser.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.getBalance('nonexistent-user'),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.getBalance('nonexistent-user')).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should return zero balance for new user', async () => {
@@ -177,10 +177,28 @@ describe('BillingService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should throw BadRequestException for zero amount', async () => {
-      await expect(
-        service.addBalance(mockUser.auth0_user_id, 0),
-      ).rejects.toThrow(BadRequestException);
+    it('should allow zero amount for audit purposes', async () => {
+      const amountCents = 0;
+      const updatedUser = {
+        ...mockUser,
+        balance_usd_cents: mockUser.balance_usd_cents,
+      };
+
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          appUser: {
+            update: jest.fn().mockResolvedValue(updatedUser),
+          },
+          transaction: {
+            create: jest.fn().mockResolvedValue({}),
+          },
+        };
+        return callback(tx);
+      });
+
+      await service.addBalance(mockUser.auth0_user_id, amountCents);
+
+      expect(prismaService.$transaction).toHaveBeenCalled();
     });
 
     it('should add balance with purchase metadata', async () => {
@@ -314,10 +332,29 @@ describe('BillingService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should throw BadRequestException for zero amount', async () => {
-      await expect(
-        service.deductBalance(mockUser.auth0_user_id, 0),
-      ).rejects.toThrow(BadRequestException);
+    it('should allow zero amount for audit purposes', async () => {
+      const amountCents = 0;
+      const updatedUser = {
+        ...mockUser,
+        balance_usd_cents: mockUser.balance_usd_cents,
+      };
+
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue(mockUser),
+            update: jest.fn().mockResolvedValue(updatedUser),
+          },
+          transaction: {
+            create: jest.fn().mockResolvedValue({}),
+          },
+        };
+        return callback(tx);
+      });
+
+      await service.deductBalance(mockUser.auth0_user_id, amountCents);
+
+      expect(prismaService.$transaction).toHaveBeenCalled();
     });
 
     it('should deduct balance with agent usage metadata', async () => {
@@ -354,7 +391,11 @@ describe('BillingService', () => {
         return callback(tx);
       });
 
-      await service.deductBalance(mockUser.auth0_user_id, amountCents, metadata);
+      await service.deductBalance(
+        mockUser.auth0_user_id,
+        amountCents,
+        metadata,
+      );
 
       expect(capturedTransactionData).toMatchObject({
         auth0_user_id: mockUser.auth0_user_id,
@@ -409,6 +450,160 @@ describe('BillingService', () => {
 
       await expect(
         service.deductBalance('nonexistent-user', 100),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('refundBalance', () => {
+    it('should process refund and create REFUND transaction', async () => {
+      const amountCents = 300;
+      const updatedUser = {
+        ...mockUser,
+        balance_usd_cents: mockUser.balance_usd_cents - amountCents,
+      };
+
+      let capturedTransactionData: any;
+
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue(mockUser),
+            update: jest.fn().mockResolvedValue(updatedUser),
+          },
+          transaction: {
+            create: jest.fn().mockImplementation((data) => {
+              capturedTransactionData = data.data;
+              return Promise.resolve({});
+            }),
+          },
+        };
+        return callback(tx);
+      });
+
+      await service.refundBalance(mockUser.auth0_user_id, amountCents);
+
+      expect(prismaService.$transaction).toHaveBeenCalled();
+      expect(capturedTransactionData).toMatchObject({
+        auth0_user_id: mockUser.auth0_user_id,
+        type: TransactionType.REFUND,
+        amount_cents: -amountCents, // Negative for refunds
+        balance_after_cents: updatedUser.balance_usd_cents,
+      });
+    });
+
+    it('should process refund with Paddle transaction metadata', async () => {
+      const amountCents = 1000;
+      const metadata: TransactionMetadata = {
+        description: 'Refund for transaction txn_123',
+        paddleTransactionId: 'txn_123',
+      };
+
+      const updatedUser = {
+        ...mockUser,
+        balance_usd_cents: mockUser.balance_usd_cents - amountCents,
+      };
+
+      let capturedTransactionData: any;
+
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue(mockUser),
+            update: jest.fn().mockResolvedValue(updatedUser),
+          },
+          transaction: {
+            create: jest.fn().mockImplementation((data) => {
+              capturedTransactionData = data.data;
+              return Promise.resolve({});
+            }),
+          },
+        };
+        return callback(tx);
+      });
+
+      await service.refundBalance(
+        mockUser.auth0_user_id,
+        amountCents,
+        metadata,
+      );
+
+      expect(capturedTransactionData).toMatchObject({
+        auth0_user_id: mockUser.auth0_user_id,
+        type: TransactionType.REFUND,
+        amount_cents: -amountCents,
+        description: metadata.description,
+        paddle_transaction_id: metadata.paddleTransactionId,
+      });
+    });
+
+    it('should allow refund even if it results in negative balance', async () => {
+      const amountCents = 1500; // More than current balance
+      const updatedUser = {
+        ...mockUser,
+        balance_usd_cents: mockUser.balance_usd_cents - amountCents,
+      };
+
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue(mockUser),
+            update: jest.fn().mockResolvedValue(updatedUser),
+          },
+          transaction: {
+            create: jest.fn().mockResolvedValue({}),
+          },
+        };
+        return callback(tx);
+      });
+
+      await service.refundBalance(mockUser.auth0_user_id, amountCents);
+
+      expect(prismaService.$transaction).toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException for negative amount', async () => {
+      await expect(
+        service.refundBalance(mockUser.auth0_user_id, -100),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should allow zero amount for audit purposes', async () => {
+      const amountCents = 0;
+      const updatedUser = {
+        ...mockUser,
+        balance_usd_cents: mockUser.balance_usd_cents,
+      };
+
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue(mockUser),
+            update: jest.fn().mockResolvedValue(updatedUser),
+          },
+          transaction: {
+            create: jest.fn().mockResolvedValue({}),
+          },
+        };
+        return callback(tx);
+      });
+
+      await service.refundBalance(mockUser.auth0_user_id, amountCents);
+
+      expect(prismaService.$transaction).toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException when user does not exist', async () => {
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue(null),
+          },
+        };
+        return callback(tx);
+      });
+
+      await expect(
+        service.refundBalance('nonexistent-user', 100),
       ).rejects.toThrow(NotFoundException);
     });
   });
@@ -530,7 +725,9 @@ describe('BillingService', () => {
       // With 20% markup: 0.0125 * 1.2 = 0.015 dollars = 1.5 cents (fractional)
       expect(cost).toBe(1.5);
       expect(loggerService.warn).toHaveBeenCalledWith(
-        expect.stringContaining('No cost information found for model: unknown-model'),
+        expect.stringContaining(
+          'No cost information found for model: unknown-model',
+        ),
       );
     });
 
@@ -602,7 +799,11 @@ describe('BillingService', () => {
         paddle_subscription_id: null,
         agent_task_id: 'task_1',
         session_id: 'session_1',
-        metadata: { modelName: 'gpt-4o', promptTokens: 1000, completionTokens: 500 },
+        metadata: {
+          modelName: 'gpt-4o',
+          promptTokens: 1000,
+          completionTokens: 500,
+        },
         created_at: new Date('2024-01-02'),
       },
     ];
@@ -610,7 +811,9 @@ describe('BillingService', () => {
     it('should return transaction history with default pagination', async () => {
       prismaService.transaction.findMany.mockResolvedValue(mockTransactions);
 
-      const result = await service.getTransactionHistory(mockUser.auth0_user_id);
+      const result = await service.getTransactionHistory(
+        mockUser.auth0_user_id,
+      );
 
       expect(result).toEqual(mockTransactions);
       expect(prismaService.transaction.findMany).toHaveBeenCalledWith({
@@ -622,7 +825,9 @@ describe('BillingService', () => {
     });
 
     it('should return transaction history with custom limit and offset', async () => {
-      prismaService.transaction.findMany.mockResolvedValue([mockTransactions[0]]);
+      prismaService.transaction.findMany.mockResolvedValue([
+        mockTransactions[0],
+      ]);
 
       const result = await service.getTransactionHistory(
         mockUser.auth0_user_id,
@@ -641,7 +846,9 @@ describe('BillingService', () => {
 
     it('should filter by transaction type', async () => {
       const deductionTransactions = [mockTransactions[1]];
-      prismaService.transaction.findMany.mockResolvedValue(deductionTransactions);
+      prismaService.transaction.findMany.mockResolvedValue(
+        deductionTransactions,
+      );
 
       const result = await service.getTransactionHistory(
         mockUser.auth0_user_id,
@@ -694,7 +901,9 @@ describe('BillingService', () => {
     it('should return empty array when no transactions exist', async () => {
       prismaService.transaction.findMany.mockResolvedValue([]);
 
-      const result = await service.getTransactionHistory(mockUser.auth0_user_id);
+      const result = await service.getTransactionHistory(
+        mockUser.auth0_user_id,
+      );
 
       expect(result).toEqual([]);
     });

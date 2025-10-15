@@ -17,7 +17,6 @@ import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { PaddleConfiguration } from 'src/config/paddle.config';
 
 @Controller('billing')
-@UseGuards(AuthGuard('jwt'))
 export class BillingController {
   constructor(
     private readonly billingService: BillingService,
@@ -30,6 +29,7 @@ export class BillingController {
    * @returns Object containing balance in cents
    */
   @Get('balance')
+  @UseGuards(AuthGuard('jwt'))
   async getBalance(
     @Req() req: AuthenticatedRequest,
   ): Promise<{ balanceCents: number }> {
@@ -47,6 +47,7 @@ export class BillingController {
    * @returns Array of transactions
    */
   @Get('transactions')
+  @UseGuards(AuthGuard('jwt'))
   async getTransactions(
     @Req() req: AuthenticatedRequest,
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
@@ -77,33 +78,11 @@ export class BillingController {
     }
 
     // Map funding options to include Paddle price IDs
-    const fundingOptions = billingConfig.fundingOptions.map((option) => {
-      let priceId = '';
-
-      // Map amount to corresponding Paddle price ID
-      switch (option.amountCents) {
-        case 300:
-          priceId = paddleConfig.priceIds.usd3 || '';
-          break;
-        case 600:
-          priceId = paddleConfig.priceIds.usd6 || '';
-          break;
-        case 1000:
-          priceId = paddleConfig.priceIds.usd10 || '';
-          break;
-        case 2500:
-          priceId = paddleConfig.priceIds.usd25 || '';
-          break;
-        default:
-          priceId = '';
-      }
-
-      return {
-        amountCents: option.amountCents,
-        label: option.label,
-        priceId,
-      };
-    });
+    const fundingOptions = billingConfig.fundingOptions.map((option) => ({
+      amountCents: option.amountCents,
+      label: option.label,
+      priceId: paddleConfig.priceIds[option.priceIdKey] || '',
+    }));
 
     return {
       fundingOptions,

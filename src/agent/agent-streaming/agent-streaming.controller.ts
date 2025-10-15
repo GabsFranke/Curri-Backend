@@ -39,6 +39,7 @@ import { ContentFactory } from '../services/content-factory.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
 import { AgentBillingService } from '../services/agent-billing.service';
+import { InsufficientFundsException } from 'src/billing/billing.service';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -263,7 +264,7 @@ export class AgentStreamingController {
         );
       } catch (balanceError) {
         // If insufficient funds, send error to client and fail the task
-        if (balanceError instanceof Error && balanceError.message.includes('Insufficient funds')) {
+        if (balanceError instanceof InsufficientFundsException) {
           this.logger.warn(
             `Insufficient funds for user ${auth0UserId} to execute task ${taskId}`,
           );

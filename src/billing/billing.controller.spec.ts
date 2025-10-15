@@ -14,10 +14,10 @@ describe('BillingController', () => {
     markupPercentage: 20,
     lowBalanceThresholdCents: 300,
     fundingOptions: [
-      { amountCents: 300, label: '$3' },
-      { amountCents: 600, label: '$6' },
-      { amountCents: 1000, label: '$10' },
-      { amountCents: 2500, label: '$25' },
+      { amountCents: 300, label: '$3', priceIdKey: 'usd3' },
+      { amountCents: 600, label: '$6', priceIdKey: 'usd6' },
+      { amountCents: 1000, label: '$10', priceIdKey: 'usd10' },
+      { amountCents: 2500, label: '$25', priceIdKey: 'usd25' },
     ],
   };
 
@@ -277,7 +277,15 @@ describe('BillingController', () => {
       const configWithMissingPriceIds = {
         get: jest.fn((key: string) => {
           if (key === 'billing') {
-            return mockBillingConfig;
+            return {
+              ...mockBillingConfig,
+              fundingOptions: [
+                { amountCents: 300, label: '$3', priceIdKey: 'usd3' },
+                { amountCents: 600, label: '$6', priceIdKey: 'usd6' },
+                { amountCents: 1000, label: '$10', priceIdKey: 'usd10' },
+                { amountCents: 2500, label: '$25', priceIdKey: 'usd25' },
+              ],
+            };
           }
           if (key === 'paddle') {
             return {
@@ -368,20 +376,30 @@ describe('BillingController', () => {
 
   describe('authentication', () => {
     it('should require JWT authentication for getBalance', () => {
-      const guards = Reflect.getMetadata('__guards__', BillingController);
+      const guards = Reflect.getMetadata(
+        '__guards__',
+        BillingController.prototype.getBalance,
+      );
       expect(guards).toBeDefined();
+      expect(guards.length).toBeGreaterThan(0);
     });
 
     it('should require JWT authentication for getTransactions', () => {
-      const guards = Reflect.getMetadata('__guards__', BillingController);
+      const guards = Reflect.getMetadata(
+        '__guards__',
+        BillingController.prototype.getTransactions,
+      );
       expect(guards).toBeDefined();
+      expect(guards.length).toBeGreaterThan(0);
     });
 
     it('should not require authentication for getBillingConfig', () => {
-      // getBillingConfig is public and doesn't need authentication
-      // This is intentional as it provides public pricing information
-      const result = controller.getBillingConfig();
-      expect(result).toBeDefined();
+      const guards = Reflect.getMetadata(
+        '__guards__',
+        BillingController.prototype.getBillingConfig,
+      );
+      // getBillingConfig is public and doesn't have guards
+      expect(guards).toBeUndefined();
     });
   });
 });

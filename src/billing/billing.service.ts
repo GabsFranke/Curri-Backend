@@ -108,13 +108,20 @@ export class BillingService {
     amountCents: number,
     metadata?: TransactionMetadata,
   ): Promise<void> {
-    if (amountCents <= 0) {
-      throw new BadRequestException('Amount must be positive');
+    if (amountCents < 0) {
+      throw new BadRequestException('Amount must be non-negative');
     }
 
-    this.logger.debug(
-      `Adding ${amountCents} cents to user ${auth0UserId} balance`,
-    );
+    // Allow zero-amount transactions for auditing purposes
+    if (amountCents === 0) {
+      this.logger.debug(
+        `Zero-amount transaction for user ${auth0UserId}, recording for audit purposes`,
+      );
+    } else {
+      this.logger.debug(
+        `Adding ${amountCents} cents to user ${auth0UserId} balance`,
+      );
+    }
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -175,13 +182,20 @@ export class BillingService {
     amountCents: number,
     metadata?: TransactionMetadata,
   ): Promise<void> {
-    if (amountCents <= 0) {
-      throw new BadRequestException('Amount must be positive');
+    if (amountCents < 0) {
+      throw new BadRequestException('Amount must be non-negative');
     }
 
-    this.logger.debug(
-      `Deducting ${amountCents} cents from user ${auth0UserId} balance`,
-    );
+    // Allow zero-cost transactions for auditing purposes
+    if (amountCents === 0) {
+      this.logger.debug(
+        `Zero-cost transaction for user ${auth0UserId}, recording for audit purposes`,
+      );
+    } else {
+      this.logger.debug(
+        `Deducting ${amountCents} cents from user ${auth0UserId} balance`,
+      );
+    }
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -246,6 +260,92 @@ export class BillingService {
     } catch (error) {
       this.logger.error(
         `Error deducting balance for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Process a refund by deducting balance from a user's account
+   * @param auth0UserId The Auth0 user ID
+   * @param amountCents The amount to refund in cents (must be positive)
+   * @param metadata Optional transaction metadata
+   */
+  async refundBalance(
+    auth0UserId: string,
+    amountCents: number,
+    metadata?: TransactionMetadata,
+  ): Promise<void> {
+    if (amountCents < 0) {
+      throw new BadRequestException('Amount must be non-negative');
+    }
+
+    // Allow zero-amount refunds for auditing purposes
+    if (amountCents === 0) {
+      this.logger.debug(
+        `Zero-amount refund for user ${auth0UserId}, recording for audit purposes`,
+      );
+    } else {
+      this.logger.debug(
+        `Processing refund of ${amountCents} cents for user ${auth0UserId}`,
+      );
+    }
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        // Get current balance
+        const user = await tx.appUser.findUnique({
+          where: { auth0_user_id: auth0UserId },
+          select: { balance_usd_cents: true },
+        });
+
+        if (!user) {
+          throw new NotFoundException(
+            `User with Auth0 ID ${auth0UserId} not found`,
+          );
+        }
+
+        // Update user balance (deduct refunded amount)
+        const updatedUser = await tx.appUser.update({
+          where: { auth0_user_id: auth0UserId },
+          data: {
+            balance_usd_cents: {
+              decrement: amountCents,
+            },
+          },
+        });
+
+        // Create transaction record with REFUND type (negative amount)
+        await tx.transaction.create({
+          data: {
+            auth0_user_id: auth0UserId,
+            type: TransactionType.REFUND,
+            amount_cents: -amountCents, // Negative for refunds
+            balance_after_cents: updatedUser.balance_usd_cents,
+            description:
+              metadata?.description || 'Refund processed',
+            paddle_transaction_id: metadata?.paddleTransactionId,
+            paddle_subscription_id: metadata?.paddleSubscriptionId,
+            agent_task_id: metadata?.agentTaskId,
+            session_id: metadata?.sessionId,
+            metadata: metadata
+              ? {
+                  modelName: metadata.modelName,
+                  promptTokens: metadata.promptTokens,
+                  completionTokens: metadata.completionTokens,
+                }
+              : undefined,
+          },
+        });
+
+        this.logger.log(
+          `Successfully processed refund of ${amountCents} cents for user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents} cents`,
+        );
+      });
+    } catch (error) {
+      this.logger.error(
+        `Error processing refund for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;

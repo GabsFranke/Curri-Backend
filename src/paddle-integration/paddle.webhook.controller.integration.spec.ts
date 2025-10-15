@@ -25,12 +25,60 @@ describe('PaddleWebhookController Integration Tests', () => {
       usd10: 'pri_test_10',
       usd25: 'pri_test_25',
     },
+    subscriptionPriceIds: {
+      basic: 'pri_test_3',
+      standard: 'pri_test_6',
+      premium: 'pri_test_10',
+      pro: 'pri_test_25',
+    },
+  };
+
+  const mockSubscriptionConfig = {
+    tiers: [
+      {
+        tier: 'FREE',
+        monthlyCreditsCents: 0,
+        pricePerMonth: 0,
+        description: 'Pay as you go - Purchase credits when needed',
+      },
+      {
+        tier: 'BASIC',
+        monthlyCreditsCents: 300,
+        pricePerMonth: 3,
+        description: '$3/month - Get $3 in credits monthly',
+        priceIdKey: 'basic',
+      },
+      {
+        tier: 'STANDARD',
+        monthlyCreditsCents: 600,
+        pricePerMonth: 6,
+        description: '$6/month - Get $6 in credits monthly',
+        priceIdKey: 'standard',
+      },
+      {
+        tier: 'PREMIUM',
+        monthlyCreditsCents: 1000,
+        pricePerMonth: 10,
+        description: '$10/month - Get $10 in credits monthly',
+        priceIdKey: 'premium',
+      },
+      {
+        tier: 'PRO',
+        monthlyCreditsCents: 2500,
+        pricePerMonth: 25,
+        description: '$25/month - Get $25 in credits monthly',
+        priceIdKey: 'pro',
+      },
+    ],
   };
 
   const mockConfigService = {
     get: jest.fn((key: string) => {
       if (key === 'paddle') {
         return mockPaddleConfig;
+      }
+      if (key === 'subscription') {
+        return mockSubscriptionConfig;
       }
       return null;
     }),
@@ -53,6 +101,7 @@ describe('PaddleWebhookController Integration Tests', () => {
     const mockBillingService = {
       addBalance: jest.fn(),
       deductBalance: jest.fn(),
+      refundBalance: jest.fn(),
     };
 
     const mockPrismaService = {
@@ -475,13 +524,13 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
-      billingService.deductBalance.mockResolvedValue(undefined);
+      billingService.refundBalance.mockResolvedValue(undefined);
 
       const req = { rawBody: '{}', body: {} } as any;
 
       await controller.handleWebhook(req, 'signature');
 
-      expect(billingService.deductBalance).toHaveBeenCalledWith(
+      expect(billingService.refundBalance).toHaveBeenCalledWith(
         auth0UserId,
         1000,
         {
@@ -514,13 +563,13 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
-      billingService.deductBalance.mockResolvedValue(undefined);
+      billingService.refundBalance.mockResolvedValue(undefined);
 
       const req = { rawBody: '{}', body: {} } as any;
 
       await controller.handleWebhook(req, 'signature');
 
-      expect(billingService.deductBalance).toHaveBeenCalledWith(
+      expect(billingService.refundBalance).toHaveBeenCalledWith(
         auth0UserId,
         500,
         expect.any(Object),
@@ -626,7 +675,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         { priceId: 'pri_test_3', tier: SubscriptionTier.BASIC, credits: 300 },
         { priceId: 'pri_test_6', tier: SubscriptionTier.STANDARD, credits: 600 },
         { priceId: 'pri_test_10', tier: SubscriptionTier.PREMIUM, credits: 1000 },
-        { priceId: 'pri_test_25', tier: SubscriptionTier.PREMIUM, credits: 2500 },
+        { priceId: 'pri_test_25', tier: SubscriptionTier.PRO, credits: 2500 },
       ];
 
       for (const testCase of testCases) {

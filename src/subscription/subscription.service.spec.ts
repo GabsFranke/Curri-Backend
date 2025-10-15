@@ -1,0 +1,287 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { SubscriptionService } from './subscription.service';
+import { PrismaService } from '../database/prisma.service';
+import { SubscriptionTier } from '@prisma/client';
+
+describe('SubscriptionService', () => {
+  let service: SubscriptionService;
+  let prismaService: PrismaService;
+  let configService: ConfigService;
+
+  const mockSubscriptionConfig = {
+    tiers: [
+      {
+        tier: 'FREE',
+        monthlyCreditsCents: 0,
+        pricePerMonth: 0,
+        description: 'Pay as you go - Purchase credits when needed',
+      },
+      {
+        tier: 'BASIC',
+        monthlyCreditsCents: 300,
+        pricePerMonth: 3,
+        description: '$3/month - Get $3 in credits monthly',
+        priceIdKey: 'basic',
+      },
+      {
+        tier: 'STANDARD',
+        monthlyCreditsCents: 600,
+        pricePerMonth: 6,
+        description: '$6/month - Get $6 in credits monthly',
+        priceIdKey: 'standard',
+      },
+      {
+        tier: 'PREMIUM',
+        monthlyCreditsCents: 1000,
+        pricePerMonth: 10,
+        description: '$10/month - Get $10 in credits monthly',
+        priceIdKey: 'premium',
+      },
+      {
+        tier: 'PRO',
+        monthlyCreditsCents: 2500,
+        pricePerMonth: 25,
+        description: '$25/month - Get $25 in credits monthly',
+        priceIdKey: 'pro',
+      },
+    ],
+  };
+
+  const mockPaddleConfig = {
+    apiKey: 'test_api_key',
+    webhookSecret: 'test_webhook_secret',
+    environment: 'sandbox',
+    priceIds: {
+      usd3: 'pri_test_3',
+      usd6: 'pri_test_6',
+      usd10: 'pri_test_10',
+      usd25: 'pri_test_25',
+    },
+    subscriptionPriceIds: {
+      basic: 'pri_sub_basic',
+      standard: 'pri_sub_standard',
+      premium: 'pri_sub_premium',
+      pro: 'pri_sub_pro',
+    },
+  };
+
+  const mockPrismaService = {
+    subscription: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+    },
+  };
+
+  const mockConfigService = {
+    get: jest.fn((key: string) => {
+      if (key === 'subscription') {
+        return mockSubscriptionConfig;
+      }
+      if (key === 'paddle') {
+        return mockPaddleConfig;
+      }
+      return null;
+    }),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        SubscriptionService,
+        {
+          provide: PrismaService,
+          useValue: mockPrismaService,
+        },
+        {
+          provide: ConfigService,
+          useValue: mockConfigService,
+        },
+      ],
+    }).compile();
+
+    service = module.get<SubscriptionService>(SubscriptionService);
+    prismaService = module.get<PrismaService>(PrismaService);
+    configService = module.get<ConfigService>(ConfigService);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('getSubscriptionTierConfig', () => {
+    it('should return config for FREE tier', () => {
+      const result = service.getSubscriptionTierConfig(
+        'FREE' as SubscriptionTier,
+      );
+
+      expect(result).toEqual({
+        tier: 'FREE',
+        monthlyCreditsCents: 0,
+        pricePerMonth: 0,
+        description: 'Pay as you go - Purchase credits when needed',
+      });
+    });
+
+    it('should return config for BASIC tier', () => {
+      const result = service.getSubscriptionTierConfig(
+        'BASIC' as SubscriptionTier,
+      );
+
+      expect(result).toEqual({
+        tier: 'BASIC',
+        monthlyCreditsCents: 300,
+        pricePerMonth: 3,
+        description: '$3/month - Get $3 in credits monthly',
+      });
+    });
+
+    it('should return config for PREMIUM tier', () => {
+      const result = service.getSubscriptionTierConfig(
+        'PREMIUM' as SubscriptionTier,
+      );
+
+      expect(result).toEqual({
+        tier: 'PREMIUM',
+        monthlyCreditsCents: 1000,
+        pricePerMonth: 10,
+        description: '$10/month - Get $10 in credits monthly',
+      });
+    });
+
+    it('should default to FREE tier for unknown tier', () => {
+      const result = service.getSubscriptionTierConfig(
+        'UNKNOWN' as SubscriptionTier,
+      );
+
+      expect(result.tier).toBe('FREE');
+    });
+  });
+
+  describe('getAllSubscriptionTiers', () => {
+    it('should return all paid tiers with price IDs', () => {
+      const result = service.getAllSubscriptionTiers();
+
+      expect(result).toHaveLength(4);
+      expect(result[0]).toEqual({
+        tier: 'BASIC',
+        monthlyCreditsCents: 300,
+        pricePerMonth: 3,
+        description: '$3/month - Get $3 in credits monthly',
+        priceId: 'pri_sub_basic',
+      });
+    });
+
+    it('should exclude FREE tier', () => {
+      const result = service.getAllSubscriptionTiers();
+
+      const freeTier = result.find((t) => t.tier === 'FREE');
+      expect(freeTier).toBeUndefined();
+    });
+
+    it('should map price IDs correctly', () => {
+      const result = service.getAllSubscriptionTiers();
+
+      expect(result[0].priceId).toBe('pri_sub_basic');
+      expect(result[1].priceId).toBe('pri_sub_standard');
+      expect(result[2].priceId).toBe('pri_sub_premium');
+      expect(result[3].priceId).toBe('pri_sub_pro');
+    });
+  });
+
+  describe('getActiveSubscription', () => {
+    it('should return active subscription for user', async () => {
+      const mockSubscription = {
+        id: 'sub_1',
+        auth0_user_id: 'auth0|123456',
+        tier: 'PREMIUM',
+        status: 'ACTIVE',
+        created_at: new Date(),
+        updated_at: new Date(),
+        paddle_subscription_id: 'paddle_sub_1',
+        current_period_start: new Date(),
+        current_period_end: new Date(),
+        cancel_at: null,
+        canceled_at: null,
+      };
+
+      mockPrismaService.subscription.findFirst.mockResolvedValue(
+        mockSubscription,
+      );
+
+      const result = await service.getActiveSubscription('auth0|123456');
+
+      expect(result).toEqual(mockSubscription);
+      expect(mockPrismaService.subscription.findFirst).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: 'auth0|123456',
+          status: {
+            in: ['ACTIVE', 'TRIALING', 'PASTDUE'],
+          },
+        },
+        orderBy: {
+          created_at: 'desc',
+        },
+      });
+    });
+
+    it('should return null when no active subscription exists', async () => {
+      mockPrismaService.subscription.findFirst.mockResolvedValue(null);
+
+      const result = await service.getActiveSubscription('auth0|123456');
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('getUserSubscriptions', () => {
+    it('should return all subscriptions for user', async () => {
+      const mockSubscriptions = [
+        {
+          id: 'sub_1',
+          auth0_user_id: 'auth0|123456',
+          tier: 'PREMIUM',
+          status: 'ACTIVE',
+          created_at: new Date(),
+        },
+        {
+          id: 'sub_2',
+          auth0_user_id: 'auth0|123456',
+          tier: 'BASIC',
+          status: 'CANCELED',
+          created_at: new Date(),
+        },
+      ];
+
+      mockPrismaService.subscription.findMany.mockResolvedValue(
+        mockSubscriptions,
+      );
+
+      const result = await service.getUserSubscriptions('auth0|123456');
+
+      expect(result).toEqual(mockSubscriptions);
+      expect(mockPrismaService.subscription.findMany).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: 'auth0|123456',
+        },
+        orderBy: {
+          created_at: 'desc',
+        },
+      });
+    });
+
+    it('should return empty array when user has no subscriptions', async () => {
+      mockPrismaService.subscription.findMany.mockResolvedValue([]);
+
+      const result = await service.getUserSubscriptions('auth0|123456');
+
+      expect(result).toEqual([]);
+    });
+  });
+});

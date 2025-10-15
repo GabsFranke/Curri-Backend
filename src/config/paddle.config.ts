@@ -10,6 +10,12 @@ export interface PaddleConfiguration {
     usd10?: string;
     usd25?: string;
   };
+  subscriptionPriceIds: {
+    basic?: string;
+    standard?: string;
+    premium?: string;
+    pro?: string;
+  };
 }
 
 export default registerAs('paddle', (): PaddleConfiguration => ({
@@ -21,5 +27,11 @@ export default registerAs('paddle', (): PaddleConfiguration => ({
     usd6: process.env.PADDLE_PRICE_ID_6USD,
     usd10: process.env.PADDLE_PRICE_ID_10USD,
     usd25: process.env.PADDLE_PRICE_ID_25USD,
+  },
+  subscriptionPriceIds: {
+    basic: process.env.PADDLE_SUBSCRIPTION_PRICE_ID_BASIC,
+    standard: process.env.PADDLE_SUBSCRIPTION_PRICE_ID_STANDARD,
+    premium: process.env.PADDLE_SUBSCRIPTION_PRICE_ID_PREMIUM,
+    pro: process.env.PADDLE_SUBSCRIPTION_PRICE_ID_PRO,
   },
 }));

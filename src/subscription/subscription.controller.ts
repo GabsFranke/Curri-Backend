@@ -158,4 +158,10 @@ export class SubscriptionController {
       managementUrl,
     };
   }
+
+  @Get('tiers')
+  async getSubscriptionTiers() {
+    this.logger.log('Fetching available subscription tiers');
+    return await this.subscriptionService.getAllSubscriptionTiers();
+  }
 }
