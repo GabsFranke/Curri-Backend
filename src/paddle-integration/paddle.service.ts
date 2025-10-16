@@ -94,7 +94,7 @@ export class PaddleService {
     auth0UserId: string,
     email: string,
     priceId: string,
-  ): Promise<{ checkoutUrl: string }> {
+  ): Promise<{ transactionId: string; checkoutUrl: string }> {
     try {
       // Get or create customer
       const customerId = await this.createOrGetCustomer(auth0UserId, email);
@@ -113,10 +113,18 @@ export class PaddleService {
         },
       });
 
+      // Log the full transaction object for debugging
+      this.logger.debug(
+        `Transaction object: ${JSON.stringify(transaction, null, 2)}`,
+      );
+
       // Access checkout URL from the checkout object
       const checkoutUrl = transaction.checkout?.url;
 
       if (!checkoutUrl) {
+        this.logger.error(
+          `No checkout URL in transaction: ${JSON.stringify(transaction.checkout)}`,
+        );
         throw new Error(
           'Paddle transaction created but no checkout URL returned',
         );
@@ -125,8 +133,10 @@ export class PaddleService {
       this.logger.log(
         `Created Paddle transaction ${transaction.id} for user ${auth0UserId} with price ${priceId}`,
       );
+      this.logger.log(`Checkout URL: ${checkoutUrl}`);
 
       return {
+        transactionId: transaction.id,
         checkoutUrl,
       };
     } catch (error) {

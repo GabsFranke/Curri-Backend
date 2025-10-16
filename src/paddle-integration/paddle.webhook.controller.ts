@@ -242,9 +242,12 @@ export class PaddleWebhookController {
       throw new Error('No auth0_user_id in transaction custom data');
     }
 
-    // Get price ID from first item
-    const priceId = data.items[0]?.priceId;
+    // Get price ID from first item (can be at items[0].priceId or items[0].price.id)
+    const priceId = data.items[0]?.priceId || data.items[0]?.price?.id;
     if (!priceId) {
+      this.logger.error(
+        `No price ID found in transaction items: ${JSON.stringify(data.items)}`,
+      );
       throw new Error('No price ID in transaction items');
     }
 
