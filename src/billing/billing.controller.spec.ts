@@ -170,8 +170,7 @@ describe('BillingController', () => {
 
       const result = await controller.getTransactions(
         mockAuthenticatedRequest,
-        50,
-        0,
+        { limit: 50, offset: 0, category: 'ALL' },
       );
 
       expect(result).toEqual(mockTransactions);
@@ -179,7 +178,7 @@ describe('BillingController', () => {
         'auth0|123456',
         50, // default limit
         0, // default offset
-        undefined, // no type filter
+        'ALL', // default category
       );
     });
 
@@ -190,8 +189,7 @@ describe('BillingController', () => {
 
       const result = await controller.getTransactions(
         mockAuthenticatedRequest,
-        10,
-        20,
+        { limit: 10, offset: 20, category: 'ALL' },
       );
 
       expect(result).toEqual(mockTransactions);
@@ -199,11 +197,11 @@ describe('BillingController', () => {
         'auth0|123456',
         10,
         20,
-        undefined,
+        'ALL',
       );
     });
 
-    it('should filter transactions by type', async () => {
+    it('should filter transactions by category', async () => {
       const filteredTransactions = [mockTransactions[0]];
       mockBillingService.getTransactionHistory.mockResolvedValue(
         filteredTransactions,
@@ -211,9 +209,7 @@ describe('BillingController', () => {
 
       const result = await controller.getTransactions(
         mockAuthenticatedRequest,
-        50,
-        0,
-        TransactionType.PURCHASE,
+        { category: 'CREDIT' },
       );
 
       expect(result).toEqual(filteredTransactions);
@@ -221,7 +217,7 @@ describe('BillingController', () => {
         'auth0|123456',
         50,
         0,
-        TransactionType.PURCHASE,
+        'CREDIT',
       );
     });
 
@@ -230,30 +226,26 @@ describe('BillingController', () => {
 
       const result = await controller.getTransactions(
         mockAuthenticatedRequest,
-        50,
-        0,
+        { limit: 50, offset: 0, category: 'ALL' },
       );
 
       expect(result).toEqual([]);
     });
 
-    it('should handle different transaction types', async () => {
-      const subscriptionTransaction = {
-        ...mockTransactions[0],
-        type: TransactionType.SUBSCRIPTION_CREDIT,
+    it('should handle different transaction categories', async () => {
+      const deductionTransaction = {
+        ...mockTransactions[1],
       };
       mockBillingService.getTransactionHistory.mockResolvedValue([
-        subscriptionTransaction,
+        deductionTransaction,
       ]);
 
       const result = await controller.getTransactions(
         mockAuthenticatedRequest,
-        50,
-        0,
-        TransactionType.SUBSCRIPTION_CREDIT,
+        { category: 'DEDUCTION' },
       );
 
-      expect(result[0].type).toBe(TransactionType.SUBSCRIPTION_CREDIT);
+      expect(result[0].type).toBe(TransactionType.DEDUCTION);
     });
 
     it('should propagate errors from billing service', async () => {
@@ -261,7 +253,11 @@ describe('BillingController', () => {
       mockBillingService.getTransactionHistory.mockRejectedValue(error);
 
       await expect(
-        controller.getTransactions(mockAuthenticatedRequest, 50, 0),
+        controller.getTransactions(mockAuthenticatedRequest, {
+          limit: 50,
+          offset: 0,
+          category: 'ALL',
+        }),
       ).rejects.toThrow('Database error');
     });
   });

@@ -9,8 +9,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BillingService } from './billing.service';
-import { Transaction, TransactionType } from '@prisma/client';
+import { Transaction } from '@prisma/client';
 import { BillingConfigDto } from './dto/billing-config.dto';
+import { GetTransactionsQueryDto } from './dto/get-transactions-query.dto';
 import { BillingConfiguration } from '../config/billing.config';
 import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { PaddleConfiguration } from 'src/config/paddle.config';
@@ -45,24 +46,22 @@ export class BillingController {
   /**
    * Get transaction history for the authenticated user
    * @param req The authenticated request
-   * @param limit Maximum number of transactions to return
-   * @param offset Offset for pagination
-   * @param type Optional filter by transaction type
-   * @returns Array of transactions
+   * @param req The authenticated request
+   * @param query DTO for pagination and filtering
+   * @returns Array of transactions with category
    */
   @Get('transactions')
   async getTransactions(
     @Req() req: AuthenticatedRequest,
-    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
-    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
-    @Query('type') type?: TransactionType,
-  ): Promise<Transaction[]> {
+    @Query() query: GetTransactionsQueryDto,
+  ): Promise<(Transaction & { category: 'CREDIT' | 'DEDUCTION' })[]> {
     const auth0UserId = req.user.auth0_user_id;
+    const { limit = 50, offset = 0, category = 'ALL' } = query;
     return this.billingService.getTransactionHistory(
       auth0UserId,
-      limit,
-      offset,
-      type,
+      Number(limit),
+      Number(offset),
+      category,
     );
   }
 

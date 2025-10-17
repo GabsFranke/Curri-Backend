@@ -795,8 +795,8 @@ describe('BillingService', () => {
         id: 'txn_1',
         auth0_user_id: mockUser.auth0_user_id,
         type: TransactionType.PURCHASE,
-        amount_cents: 1000,
-        balance_after_cents: 1000,
+        amount_cents: new Decimal(1000),
+        balance_after_cents: new Decimal(1000),
         description: 'One-time purchase',
         paddle_transaction_id: 'paddle_txn_1',
         paddle_subscription_id: null,
@@ -809,8 +809,8 @@ describe('BillingService', () => {
         id: 'txn_2',
         auth0_user_id: mockUser.auth0_user_id,
         type: TransactionType.DEDUCTION,
-        amount_cents: -50,
-        balance_after_cents: 950,
+        amount_cents: new Decimal(-50),
+        balance_after_cents: new Decimal(950),
         description: 'Agent usage',
         paddle_transaction_id: null,
         paddle_subscription_id: null,
@@ -832,7 +832,10 @@ describe('BillingService', () => {
         mockUser.auth0_user_id,
       );
 
-      expect(result).toEqual(mockTransactions);
+      expect(result).toEqual([
+        { ...mockTransactions[0], category: 'CREDIT' },
+        { ...mockTransactions[1], category: 'DEDUCTION' },
+      ]);
       expect(prismaService.transaction.findMany).toHaveBeenCalledWith({
         where: { auth0_user_id: mockUser.auth0_user_id },
         orderBy: { created_at: 'desc' },
@@ -871,14 +874,16 @@ describe('BillingService', () => {
         mockUser.auth0_user_id,
         50,
         0,
-        TransactionType.DEDUCTION,
+        'DEDUCTION',
       );
 
-      expect(result).toEqual(deductionTransactions);
+      expect(result).toEqual([
+        { ...mockTransactions[1], category: 'DEDUCTION' },
+      ]);
       expect(prismaService.transaction.findMany).toHaveBeenCalledWith({
         where: {
           auth0_user_id: mockUser.auth0_user_id,
-          type: TransactionType.DEDUCTION,
+          amount_cents: { lt: 0 },
         },
         orderBy: { created_at: 'desc' },
         take: 50,

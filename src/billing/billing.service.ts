@@ -449,21 +449,21 @@ export class BillingService {
    * @param auth0UserId The Auth0 user ID
    * @param limit Maximum number of transactions to return (default: 50)
    * @param offset Offset for pagination (default: 0)
-   * @param type Optional filter by transaction type
+   * @param category Optional filter by transaction category ('ALL', 'CREDIT', 'DEDUCTION')
    * @param startDate Optional filter by start date
    * @param endDate Optional filter by end date
-   * @returns Array of transactions
+   * @returns Array of transactions with an added 'category' field
    */
   async getTransactionHistory(
     auth0UserId: string,
     limit: number = 50,
     offset: number = 0,
-    type?: TransactionType,
+    category: 'ALL' | 'CREDIT' | 'DEDUCTION' = 'ALL',
     startDate?: Date,
     endDate?: Date,
-  ): Promise<Transaction[]> {
+  ): Promise<(Transaction & { category: 'CREDIT' | 'DEDUCTION' })[]> {
     this.logger.debug(
-      `Getting transaction history for user ${auth0UserId} (limit: ${limit}, offset: ${offset})`,
+      `Getting transaction history for user ${auth0UserId} (limit: ${limit}, offset: ${offset}, category: ${category})`,
     );
 
     try {
@@ -471,9 +471,11 @@ export class BillingService {
         auth0_user_id: auth0UserId,
       };
 
-      // Add type filter if provided
-      if (type) {
-        where.type = type;
+      // Add category filter if provided
+      if (category === 'CREDIT') {
+        where.amount_cents = { gt: 0 };
+      } else if (category === 'DEDUCTION') {
+        where.amount_cents = { lt: 0 };
       }
 
       // Add date range filter if provided
@@ -500,7 +502,16 @@ export class BillingService {
         `Found ${transactions.length} transactions for user ${auth0UserId}`,
       );
 
-      return transactions;
+      // Add category to each transaction before returning
+      const transactionsWithCategory = transactions.map((t) => ({
+        ...t,
+        category:
+          t.amount_cents.isPositive() || t.amount_cents.isZero()
+            ? ('CREDIT' as const)
+            : ('DEDUCTION' as const),
+      }));
+
+      return transactionsWithCategory;
     } catch (error) {
       this.logger.error(
         `Error getting transaction history for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
