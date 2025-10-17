@@ -8,15 +8,17 @@ import {
   Req,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AuthGuard } from '@nestjs/passport';
 import { BillingService } from './billing.service';
 import { Transaction, TransactionType } from '@prisma/client';
 import { BillingConfigDto } from './dto/billing-config.dto';
 import { BillingConfiguration } from '../config/billing.config';
 import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { PaddleConfiguration } from 'src/config/paddle.config';
+import { Public } from '../common/decorators/public.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @Controller('billing')
+@UseGuards(JwtAuthGuard)
 export class BillingController {
   constructor(
     private readonly billingService: BillingService,
@@ -29,13 +31,13 @@ export class BillingController {
    * @returns Object containing balance in cents
    */
   @Get('balance')
-  @UseGuards(AuthGuard('jwt'))
   async getBalance(
     @Req() req: AuthenticatedRequest,
   ): Promise<{ balanceCents: number }> {
     const auth0UserId = req.user.auth0_user_id;
-    const balanceCents = await this.billingService.getBalance(auth0UserId);
-    return { balanceCents };
+    const balance = await this.billingService.getBalance(auth0UserId);
+    // Convert Decimal to number for API response
+    return { balanceCents: balance.toNumber() };
   }
 
   /**
@@ -47,7 +49,6 @@ export class BillingController {
    * @returns Array of transactions
    */
   @Get('transactions')
-  @UseGuards(AuthGuard('jwt'))
   async getTransactions(
     @Req() req: AuthenticatedRequest,
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
@@ -67,6 +68,7 @@ export class BillingController {
    * Get billing configuration including funding options
    * @returns Billing configuration with funding options and price IDs
    */
+  @Public()
   @Get('config')
   getBillingConfig(): BillingConfigDto {
     const billingConfig =

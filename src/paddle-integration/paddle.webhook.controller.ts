@@ -42,6 +42,7 @@ export class PaddleWebhookController {
     this.priceIdToAmountMap = new Map();
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
 
+    // One-time purchase price IDs
     if (paddleConfig?.priceIds.usd3) {
       this.priceIdToAmountMap.set(paddleConfig.priceIds.usd3, 300);
     }
@@ -55,7 +56,32 @@ export class PaddleWebhookController {
       this.priceIdToAmountMap.set(paddleConfig.priceIds.usd25, 2500);
     }
 
-    this.logger.log('PaddleWebhookController initialized with price mappings');
+    // Subscription price IDs (monthly credit amounts)
+    if (paddleConfig?.subscriptionPriceIds.basic) {
+      this.priceIdToAmountMap.set(paddleConfig.subscriptionPriceIds.basic, 300);
+    }
+    if (paddleConfig?.subscriptionPriceIds.standard) {
+      this.priceIdToAmountMap.set(
+        paddleConfig.subscriptionPriceIds.standard,
+        600,
+      );
+    }
+    if (paddleConfig?.subscriptionPriceIds.premium) {
+      this.priceIdToAmountMap.set(
+        paddleConfig.subscriptionPriceIds.premium,
+        1000,
+      );
+    }
+    if (paddleConfig?.subscriptionPriceIds.pro) {
+      this.priceIdToAmountMap.set(paddleConfig.subscriptionPriceIds.pro, 2500);
+    }
+
+    this.logger.log(
+      `PaddleWebhookController initialized with ${this.priceIdToAmountMap.size} price mappings`,
+    );
+    this.logger.debug(
+      `Price ID mappings: ${JSON.stringify(Array.from(this.priceIdToAmountMap.entries()))}`,
+    );
   }
 
   @Post()
@@ -251,6 +277,20 @@ export class PaddleWebhookController {
       throw new Error('No price ID in transaction items');
     }
 
+    // Check if this is a subscription price ID
+    // Subscription transactions are handled by subscription.created event
+    const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
+    const subscriptionPriceIds = Object.values(
+      paddleConfig?.subscriptionPriceIds || {},
+    ).filter(Boolean);
+
+    if (subscriptionPriceIds.includes(priceId)) {
+      this.logger.log(
+        `Skipping transaction.completed for subscription price ID ${priceId} (transaction ${data.id})`,
+      );
+      return;
+    }
+
     // Determine credit amount from price ID
     const creditAmount = this.priceIdToAmountMap.get(priceId);
     if (!creditAmount) {
@@ -322,6 +362,10 @@ export class PaddleWebhookController {
     const tier = this.getTierFromPriceId(priceId);
     const creditsCents = this.priceIdToAmountMap.get(priceId) || 0;
 
+    this.logger.log(
+      `Subscription details - Price ID: ${priceId}, Tier: ${tier}, Credits: ${creditsCents} cents`,
+    );
+
     // Create subscription record
     await this.prisma.subscription.upsert({
       where: { paddle_subscription_id: data.id },
@@ -343,6 +387,24 @@ export class PaddleWebhookController {
       },
     });
 
+    // Check if initial credits have already been granted (idempotency check)
+    const existingInitialCredit = await this.prisma.transaction.findFirst({
+      where: {
+        paddle_subscription_id: data.id,
+        type: 'SUBSCRIPTION_CREDIT',
+        description: {
+          contains: 'Initial monthly credits',
+        },
+      },
+    });
+
+    if (existingInitialCredit) {
+      this.logger.log(
+        `Initial credits already granted for subscription ${data.id}, skipping`,
+      );
+      return;
+    }
+
     // Add initial monthly credits
     if (creditsCents > 0) {
       await this.billingService.addBalance(auth0UserId, creditsCents, {
@@ -353,11 +415,15 @@ export class PaddleWebhookController {
       this.logger.log(
         `Added ${creditsCents} cents initial credits for subscription ${data.id}`,
       );
+    } else {
+      this.logger.warn(
+        `Skipping credit addition for subscription ${data.id} - creditsCents is ${creditsCents}`,
+      );
     }
   }
 
   /**
-   * Handle subscription.activated event (renewal)
+   * Handle subscription.activated event (renewal or initial activation)
    */
   private async handleSubscriptionActivated(
     event: PaddleWebhookEvent,
@@ -365,6 +431,55 @@ export class PaddleWebhookController {
     const data = event.data as PaddleSubscriptionData;
 
     this.logger.log(`Processing subscription.activated: ${data.id}`);
+
+    // Check if subscription exists, if not create it (handles race condition with subscription.created)
+    const existingSubscription = await this.prisma.subscription.findUnique({
+      where: { paddle_subscription_id: data.id },
+    });
+
+    if (!existingSubscription) {
+      this.logger.warn(
+        `Subscription ${data.id} not found during activation, creating it first`,
+      );
+      await this.handleSubscriptionCreated(event);
+      return;
+    }
+
+    // Check if initial credits have already been granted
+    // This prevents duplicate credits when subscription.activated fires right after subscription.created
+    const existingInitialCredit = await this.prisma.transaction.findFirst({
+      where: {
+        paddle_subscription_id: data.id,
+        type: 'SUBSCRIPTION_CREDIT',
+        description: {
+          contains: 'Initial monthly credits',
+        },
+      },
+    });
+
+    if (existingInitialCredit) {
+      // Initial credits already granted, this is a renewal
+      this.logger.log(
+        `Initial credits already exist for subscription ${data.id}, treating as renewal`,
+      );
+    } else {
+      // No initial credits found, this must be the first activation before subscription.created processed
+      this.logger.log(
+        `No initial credits found for subscription ${data.id}, skipping activation (will be handled by subscription.created)`,
+      );
+
+      // Still update the subscription status
+      await this.prisma.subscription.update({
+        where: { paddle_subscription_id: data.id },
+        data: {
+          current_period_start: new Date(data.currentBillingPeriod.startsAt),
+          current_period_end: new Date(data.currentBillingPeriod.endsAt),
+          status: SubscriptionStatus.ACTIVE,
+        },
+      });
+
+      return;
+    }
 
     // Update subscription period
     const subscription = await this.prisma.subscription.update({
@@ -380,7 +495,7 @@ export class PaddleWebhookController {
     const priceId = data.items[0]?.price.id;
     const creditsCents = this.priceIdToAmountMap.get(priceId) || 0;
 
-    // Add monthly credits
+    // Add monthly credits (for renewals, not initial activation)
     if (creditsCents > 0) {
       await this.billingService.addBalance(
         subscription.auth0_user_id,

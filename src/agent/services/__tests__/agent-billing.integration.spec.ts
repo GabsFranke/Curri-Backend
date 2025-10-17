@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { TransactionType } from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
 
 describe('AgentBillingService Integration Tests', () => {
   let agentBillingService: AgentBillingService;
@@ -127,11 +128,11 @@ describe('AgentBillingService Integration Tests', () => {
       const sessionId = 'session_123';
       const agentTaskId = 'task_123';
       const estimatedCostCents = 100;
-      const actualCostCents = 95;
+      const actualCostCents = new Decimal(95);
 
       // Mock sufficient balance check
       billingService.checkSufficientBalance.mockResolvedValue(true);
-      billingService.getBalance.mockResolvedValue(1000);
+      billingService.getBalance.mockResolvedValue(new Decimal(1000));
 
       // Mock cost calculation
       billingService.calculateCostInCents.mockResolvedValue(actualCostCents);
@@ -195,7 +196,9 @@ describe('AgentBillingService Integration Tests', () => {
 
       // First invocation
       billingService.checkSufficientBalance.mockResolvedValueOnce(true);
-      billingService.calculateCostInCents.mockResolvedValueOnce(50);
+      billingService.calculateCostInCents.mockResolvedValueOnce(
+        new Decimal(50),
+      );
       billingService.deductBalance.mockResolvedValueOnce(undefined);
 
       await agentBillingService.checkBalanceBeforeInvocation(auth0UserId, 50);
@@ -207,7 +210,9 @@ describe('AgentBillingService Integration Tests', () => {
 
       // Second invocation
       billingService.checkSufficientBalance.mockResolvedValueOnce(true);
-      billingService.calculateCostInCents.mockResolvedValueOnce(75);
+      billingService.calculateCostInCents.mockResolvedValueOnce(
+        new Decimal(75),
+      );
       billingService.deductBalance.mockResolvedValueOnce(undefined);
 
       await agentBillingService.checkBalanceBeforeInvocation(auth0UserId, 75);
@@ -251,7 +256,7 @@ describe('AgentBillingService Integration Tests', () => {
         jest.clearAllMocks();
 
         billingService.calculateCostInCents.mockResolvedValue(
-          testCase.expectedCost,
+          new Decimal(testCase.expectedCost),
         );
         billingService.deductBalance.mockResolvedValue(undefined);
 
@@ -286,7 +291,7 @@ describe('AgentBillingService Integration Tests', () => {
     it('should throw InsufficientFundsException when balance is too low', async () => {
       const auth0UserId = 'auth0|pooruser';
       const estimatedCostCents = 500;
-      const currentBalance = 100;
+      const currentBalance = new Decimal(100);
 
       billingService.checkSufficientBalance.mockResolvedValue(false);
       billingService.getBalance.mockResolvedValue(currentBalance);
@@ -310,7 +315,7 @@ describe('AgentBillingService Integration Tests', () => {
       const estimatedCostCents = 1;
 
       billingService.checkSufficientBalance.mockResolvedValue(false);
-      billingService.getBalance.mockResolvedValue(0);
+      billingService.getBalance.mockResolvedValue(new Decimal(0));
 
       await expect(
         agentBillingService.checkBalanceBeforeInvocation(
@@ -325,7 +330,7 @@ describe('AgentBillingService Integration Tests', () => {
       const estimatedCostCents = 100;
 
       billingService.checkSufficientBalance.mockResolvedValue(true);
-      billingService.getBalance.mockResolvedValue(100);
+      billingService.getBalance.mockResolvedValue(new Decimal(100));
 
       await expect(
         agentBillingService.checkBalanceBeforeInvocation(
@@ -345,7 +350,7 @@ describe('AgentBillingService Integration Tests', () => {
       const estimatedCostCents = 1000;
 
       billingService.checkSufficientBalance.mockResolvedValue(false);
-      billingService.getBalance.mockResolvedValue(500);
+      billingService.getBalance.mockResolvedValue(new Decimal(500));
 
       try {
         await agentBillingService.checkBalanceBeforeInvocation(
@@ -365,7 +370,7 @@ describe('AgentBillingService Integration Tests', () => {
     it('should deduct exact cost after agent execution', async () => {
       const auth0UserId = 'auth0|user999';
       const sessionId = 'session_999';
-      const actualCostCents = 123;
+      const actualCostCents = new Decimal(123);
 
       billingService.calculateCostInCents.mockResolvedValue(actualCostCents);
       billingService.deductBalance.mockResolvedValue(undefined);
@@ -395,7 +400,7 @@ describe('AgentBillingService Integration Tests', () => {
       const agentTaskId = 'task_metadata';
       const agentType = 'profile-builder';
 
-      billingService.calculateCostInCents.mockResolvedValue(50);
+      billingService.calculateCostInCents.mockResolvedValue(new Decimal(50));
       billingService.deductBalance.mockResolvedValue(undefined);
 
       const tokenUsage = {
@@ -428,7 +433,7 @@ describe('AgentBillingService Integration Tests', () => {
       const auth0UserId = 'auth0|zerocost';
       const sessionId = 'session_zero';
 
-      billingService.calculateCostInCents.mockResolvedValue(0);
+      billingService.calculateCostInCents.mockResolvedValue(new Decimal(0));
       billingService.deductBalance.mockResolvedValue(undefined);
 
       const tokenUsage = {
@@ -453,7 +458,7 @@ describe('AgentBillingService Integration Tests', () => {
     it('should handle large token counts correctly', async () => {
       const auth0UserId = 'auth0|largeusage';
       const sessionId = 'session_large';
-      const largeCostCents = 5000; // $50.00
+      const largeCostCents = new Decimal(5000); // $50.00
 
       billingService.calculateCostInCents.mockResolvedValue(largeCostCents);
       billingService.deductBalance.mockResolvedValue(undefined);
@@ -481,7 +486,7 @@ describe('AgentBillingService Integration Tests', () => {
     it('should estimate invocation cost accurately', async () => {
       const model = 'gpt-4o';
       const estimatedTokens = 1000;
-      const expectedCost = 100;
+      const expectedCost = new Decimal(100);
 
       billingService.calculateCostInCents.mockResolvedValue(expectedCost);
 
@@ -490,7 +495,7 @@ describe('AgentBillingService Integration Tests', () => {
         estimatedTokens,
       );
 
-      expect(result).toBe(expectedCost);
+      expect(result.equals(expectedCost)).toBe(true);
       expect(billingService.calculateCostInCents).toHaveBeenCalledWith({
         model,
         promptTokens: 600, // 60% of 1000
@@ -502,7 +507,7 @@ describe('AgentBillingService Integration Tests', () => {
       const model = 'claude-3-5-sonnet-20241022';
       const estimatedTokens = 5000;
 
-      billingService.calculateCostInCents.mockResolvedValue(250);
+      billingService.calculateCostInCents.mockResolvedValue(new Decimal(250));
 
       await agentBillingService.estimateInvocationCost(model, estimatedTokens);
 
@@ -517,7 +522,7 @@ describe('AgentBillingService Integration Tests', () => {
       const model = 'gpt-3.5-turbo';
       const estimatedTokens = 10;
 
-      billingService.calculateCostInCents.mockResolvedValue(1);
+      billingService.calculateCostInCents.mockResolvedValue(new Decimal(1));
 
       await agentBillingService.estimateInvocationCost(model, estimatedTokens);
 
@@ -553,7 +558,7 @@ describe('AgentBillingService Integration Tests', () => {
       const auth0UserId = 'auth0|dberror';
       const sessionId = 'session_dberror';
 
-      billingService.calculateCostInCents.mockResolvedValue(100);
+      billingService.calculateCostInCents.mockResolvedValue(new Decimal(100));
       billingService.deductBalance.mockRejectedValue(
         new Error('Database connection failed'),
       );
@@ -576,7 +581,7 @@ describe('AgentBillingService Integration Tests', () => {
       const auth0UserId = 'auth0|unknownmodel';
       const sessionId = 'session_unknown';
 
-      billingService.calculateCostInCents.mockResolvedValue(100); // Fallback cost
+      billingService.calculateCostInCents.mockResolvedValue(new Decimal(100)); // Fallback cost
 
       await agentBillingService.processUsageBilling(
         auth0UserId,
@@ -602,7 +607,7 @@ describe('AgentBillingService Integration Tests', () => {
       const sessionId1 = 'session_concurrent_1';
       const sessionId2 = 'session_concurrent_2';
 
-      billingService.calculateCostInCents.mockResolvedValue(50);
+      billingService.calculateCostInCents.mockResolvedValue(new Decimal(50));
       billingService.deductBalance.mockResolvedValue(undefined);
 
       // Simulate concurrent invocations

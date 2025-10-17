@@ -5,6 +5,7 @@ import {
 } from '../../billing/billing.service';
 import { LoggerService } from '../../logger/logger.service';
 import { TokenUsage } from '../../billing/dto/token-usage.dto';
+import { Decimal } from '@prisma/client/runtime/library';
 
 /**
  * Metadata for agent invocations used in billing
@@ -30,29 +31,34 @@ export class AgentBillingService {
   /**
    * Check if user has sufficient balance before agent invocation
    * @param auth0UserId The Auth0 user ID
-   * @param estimatedCostCents Estimated cost in cents
+   * @param estimatedCostCents Estimated cost in cents (accepts Decimal or number)
    * @throws InsufficientFundsException if user doesn't have enough balance
    */
   async checkBalanceBeforeInvocation(
     auth0UserId: string,
-    estimatedCostCents: number,
+    estimatedCostCents: Decimal | number,
   ): Promise<void> {
+    const estimatedCost = new Decimal(estimatedCostCents);
+
     this.logger.debug(
-      `Checking balance for user ${auth0UserId} before invocation. Estimated cost: ${estimatedCostCents} cents`,
+      `Checking balance for user ${auth0UserId} before invocation. Estimated cost: ${estimatedCost.toString()} cents`,
     );
 
     const hasSufficientBalance =
       await this.billingService.checkSufficientBalance(
         auth0UserId,
-        estimatedCostCents,
+        estimatedCost,
       );
 
     if (!hasSufficientBalance) {
       const currentBalance = await this.billingService.getBalance(auth0UserId);
       this.logger.warn(
-        `User ${auth0UserId} has insufficient funds. Required: ${estimatedCostCents} cents, Available: ${currentBalance} cents`,
+        `User ${auth0UserId} has insufficient funds. Required: ${estimatedCost.toString()} cents, Available: ${currentBalance.toString()} cents`,
       );
-      throw new InsufficientFundsException(estimatedCostCents, currentBalance);
+      throw new InsufficientFundsException(
+        estimatedCost.toNumber(),
+        currentBalance.toNumber(),
+      );
     }
 
     this.logger.debug(
@@ -76,11 +82,11 @@ export class AgentBillingService {
     );
 
     try {
-      // Calculate cost based on token usage
+      // Calculate cost based on token usage (returns Decimal)
       const costCents = this.billingService.calculateCostInCents(usage);
 
       this.logger.log(
-        `Calculated cost for user ${auth0UserId}: ${costCents} cents`,
+        `Calculated cost for user ${auth0UserId}: ${costCents.toString()} cents`,
       );
 
       // Deduct cost from user balance
@@ -94,7 +100,7 @@ export class AgentBillingService {
       });
 
       this.logger.log(
-        `Successfully billed user ${auth0UserId} ${costCents} cents for agent usage`,
+        `Successfully billed user ${auth0UserId} ${costCents.toString()} cents for agent usage`,
       );
     } catch (error) {
       this.logger.error(
@@ -109,9 +115,9 @@ export class AgentBillingService {
    * Estimate the cost of an agent invocation
    * @param model The LLM model name
    * @param estimatedTokens Estimated total tokens (prompt + completion)
-   * @returns Estimated cost in cents
+   * @returns Estimated cost in cents as Decimal
    */
-  estimateInvocationCost(model: string, estimatedTokens: number): number {
+  estimateInvocationCost(model: string, estimatedTokens: number): Decimal {
     this.logger.debug(
       `Estimating invocation cost for model ${model} with ${estimatedTokens} tokens`,
     );
@@ -130,7 +136,7 @@ export class AgentBillingService {
       const estimatedCost = this.billingService.calculateCostInCents(usage);
 
       this.logger.debug(
-        `Estimated cost for model ${model}: ${estimatedCost} cents`,
+        `Estimated cost for model ${model}: ${estimatedCost.toString()} cents`,
       );
 
       return estimatedCost;

@@ -220,13 +220,13 @@ export class PaddleService {
    * @param auth0UserId - The Auth0 user ID
    * @param email - User's email address
    * @param priceId - Paddle price ID for the subscription plan
-   * @returns Checkout URL for frontend redirect
+   * @returns Transaction ID and checkout URL
    */
   async createSubscriptionCheckout(
     auth0UserId: string,
     email: string,
     priceId: string,
-  ): Promise<{ checkoutUrl: string }> {
+  ): Promise<{ transactionId: string; checkoutUrl: string }> {
     try {
       // Get or create customer
       const customerId = await this.createOrGetCustomer(auth0UserId, email);
@@ -254,10 +254,11 @@ export class PaddleService {
       }
 
       this.logger.log(
-        `Created Paddle subscription checkout for user ${auth0UserId} with price ${priceId}`,
+        `Created Paddle subscription checkout ${transaction.id} for user ${auth0UserId} with price ${priceId}`,
       );
 
       return {
+        transactionId: transaction.id,
         checkoutUrl,
       };
     } catch (error) {

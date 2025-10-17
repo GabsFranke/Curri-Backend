@@ -9,11 +9,12 @@ import {
   BadRequestException,
   Req,
 } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
 import { SubscriptionService } from './subscription.service';
 import { PaddleService } from '../paddle-integration/paddle.service';
 import { IsString, IsNotEmpty } from 'class-validator';
 import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
+import { Public } from '../common/decorators/public.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 class CreateSubscriptionCheckoutDto {
   @IsString()
@@ -28,7 +29,7 @@ class UpdateSubscriptionPlanDto {
 }
 
 @Controller('subscription')
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(JwtAuthGuard)
 export class SubscriptionController {
   private readonly logger = new Logger(SubscriptionController.name);
 
@@ -185,6 +186,7 @@ export class SubscriptionController {
     };
   }
 
+  @Public()
   @Get('tiers')
   getSubscriptionTiers() {
     this.logger.log('Fetching available subscription tiers');

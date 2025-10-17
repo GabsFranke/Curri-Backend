@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { Transaction, TransactionType, Prisma } from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
 import { TokenUsage } from './dto/token-usage.dto';
 import { TransactionMetadata } from './dto/transaction-metadata.dto';
 import {
@@ -67,9 +68,9 @@ export class BillingService {
   /**
    * Get the current balance for a user
    * @param auth0UserId The Auth0 user ID
-   * @returns The balance in cents (as number)
+   * @returns The balance in cents (as Decimal for precision)
    */
-  async getBalance(auth0UserId: string): Promise<number> {
+  async getBalance(auth0UserId: string): Promise<Decimal> {
     this.logger.debug(`Getting balance for user: ${auth0UserId}`);
 
     try {
@@ -84,11 +85,10 @@ export class BillingService {
         );
       }
 
-      // Convert Decimal to number
-      const balance = Number(user.balance_usd_cents);
-
-      this.logger.debug(`Balance for user ${auth0UserId}: ${balance} cents`);
-      return balance;
+      this.logger.debug(
+        `Balance for user ${auth0UserId}: ${user.balance_usd_cents.toString()} cents`,
+      );
+      return user.balance_usd_cents;
     } catch (error) {
       this.logger.error(
         `Error getting balance for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
@@ -101,26 +101,28 @@ export class BillingService {
   /**
    * Add balance to a user's account with transaction logging
    * @param auth0UserId The Auth0 user ID
-   * @param amountCents The amount to add in cents (must be positive)
+   * @param amountCents The amount to add in cents (must be positive, accepts Decimal or number)
    * @param metadata Optional transaction metadata
    */
   async addBalance(
     auth0UserId: string,
-    amountCents: number,
+    amountCents: Decimal | number,
     metadata?: TransactionMetadata,
   ): Promise<void> {
-    if (amountCents < 0) {
+    const amount = new Decimal(amountCents);
+
+    if (amount.isNegative()) {
       throw new BadRequestException('Amount must be non-negative');
     }
 
     // Allow zero-amount transactions for auditing purposes
-    if (amountCents === 0) {
+    if (amount.isZero()) {
       this.logger.debug(
         `Zero-amount transaction for user ${auth0UserId}, recording for audit purposes`,
       );
     } else {
       this.logger.debug(
-        `Adding ${amountCents} cents to user ${auth0UserId} balance`,
+        `Adding ${amount.toString()} cents to user ${auth0UserId} balance`,
       );
     }
 
@@ -131,7 +133,7 @@ export class BillingService {
           where: { auth0_user_id: auth0UserId },
           data: {
             balance_usd_cents: {
-              increment: amountCents,
+              increment: amount,
             },
           },
         });
@@ -141,7 +143,7 @@ export class BillingService {
           data: {
             auth0_user_id: auth0UserId,
             type: this.determineTransactionType(metadata),
-            amount_cents: amountCents,
+            amount_cents: amount,
             balance_after_cents: updatedUser.balance_usd_cents,
             description: metadata?.description || 'Balance added',
             paddle_transaction_id: metadata?.paddleTransactionId,
@@ -159,7 +161,7 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully added ${amountCents} cents to user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
+          `Successfully added ${amount.toString()} cents to user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -174,27 +176,29 @@ export class BillingService {
   /**
    * Deduct balance from a user's account with atomic operations
    * @param auth0UserId The Auth0 user ID
-   * @param amountCents The amount to deduct in cents (must be positive)
+   * @param amountCents The amount to deduct in cents (must be positive, accepts Decimal or number)
    * @param metadata Optional transaction metadata
    * @throws InsufficientFundsException if user doesn't have enough balance
    */
   async deductBalance(
     auth0UserId: string,
-    amountCents: number,
+    amountCents: Decimal | number,
     metadata?: TransactionMetadata,
   ): Promise<void> {
-    if (amountCents < 0) {
+    const amount = new Decimal(amountCents);
+
+    if (amount.isNegative()) {
       throw new BadRequestException('Amount must be non-negative');
     }
 
     // Allow zero-cost transactions for auditing purposes
-    if (amountCents === 0) {
+    if (amount.isZero()) {
       this.logger.debug(
         `Zero-cost transaction for user ${auth0UserId}, recording for audit purposes`,
       );
     } else {
       this.logger.debug(
-        `Deducting ${amountCents} cents from user ${auth0UserId} balance`,
+        `Deducting ${amount.toString()} cents from user ${auth0UserId} balance`,
       );
     }
 
@@ -212,10 +216,12 @@ export class BillingService {
           );
         }
 
-        // Check sufficient balance (convert Decimal to number for comparison)
-        const currentBalance = Number(user.balance_usd_cents);
-        if (currentBalance < amountCents) {
-          throw new InsufficientFundsException(amountCents, currentBalance);
+        // Check sufficient balance using Decimal comparison
+        if (user.balance_usd_cents.lessThan(amount)) {
+          throw new InsufficientFundsException(
+            amount.toNumber(),
+            user.balance_usd_cents.toNumber(),
+          );
         }
 
         // Update user balance
@@ -223,7 +229,7 @@ export class BillingService {
           where: { auth0_user_id: auth0UserId },
           data: {
             balance_usd_cents: {
-              decrement: amountCents,
+              decrement: amount,
             },
           },
         });
@@ -233,7 +239,7 @@ export class BillingService {
           data: {
             auth0_user_id: auth0UserId,
             type: TransactionType.DEDUCTION,
-            amount_cents: -amountCents, // Negative for deductions
+            amount_cents: amount.negated(), // Negative for deductions
             balance_after_cents: updatedUser.balance_usd_cents,
             description: metadata?.description || 'Balance deducted for usage',
             paddle_transaction_id: metadata?.paddleTransactionId,
@@ -251,7 +257,7 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully deducted ${amountCents} cents from user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
+          `Successfully deducted ${amount.toString()} cents from user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -266,26 +272,28 @@ export class BillingService {
   /**
    * Process a refund by deducting balance from a user's account
    * @param auth0UserId The Auth0 user ID
-   * @param amountCents The amount to refund in cents (must be positive)
+   * @param amountCents The amount to refund in cents (must be positive, accepts Decimal or number)
    * @param metadata Optional transaction metadata
    */
   async refundBalance(
     auth0UserId: string,
-    amountCents: number,
+    amountCents: Decimal | number,
     metadata?: TransactionMetadata,
   ): Promise<void> {
-    if (amountCents < 0) {
+    const amount = new Decimal(amountCents);
+
+    if (amount.isNegative()) {
       throw new BadRequestException('Amount must be non-negative');
     }
 
     // Allow zero-amount refunds for auditing purposes
-    if (amountCents === 0) {
+    if (amount.isZero()) {
       this.logger.debug(
         `Zero-amount refund for user ${auth0UserId}, recording for audit purposes`,
       );
     } else {
       this.logger.debug(
-        `Processing refund of ${amountCents} cents for user ${auth0UserId}`,
+        `Processing refund of ${amount.toString()} cents for user ${auth0UserId}`,
       );
     }
 
@@ -308,7 +316,7 @@ export class BillingService {
           where: { auth0_user_id: auth0UserId },
           data: {
             balance_usd_cents: {
-              decrement: amountCents,
+              decrement: amount,
             },
           },
         });
@@ -318,7 +326,7 @@ export class BillingService {
           data: {
             auth0_user_id: auth0UserId,
             type: TransactionType.REFUND,
-            amount_cents: -amountCents, // Negative for refunds
+            amount_cents: amount.negated(), // Negative for refunds
             balance_after_cents: updatedUser.balance_usd_cents,
             description: metadata?.description || 'Refund processed',
             paddle_transaction_id: metadata?.paddleTransactionId,
@@ -336,7 +344,7 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully processed refund of ${amountCents} cents for user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
+          `Successfully processed refund of ${amount.toString()} cents for user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -351,23 +359,25 @@ export class BillingService {
   /**
    * Check if a user has sufficient balance
    * @param auth0UserId The Auth0 user ID
-   * @param amountCents The amount to check in cents
+   * @param amountCents The amount to check in cents (accepts Decimal or number)
    * @returns True if user has sufficient balance, false otherwise
    */
   async checkSufficientBalance(
     auth0UserId: string,
-    amountCents: number,
+    amountCents: Decimal | number,
   ): Promise<boolean> {
+    const amount = new Decimal(amountCents);
+
     this.logger.debug(
-      `Checking if user ${auth0UserId} has sufficient balance for ${amountCents} cents`,
+      `Checking if user ${auth0UserId} has sufficient balance for ${amount.toString()} cents`,
     );
 
     try {
       const balance = await this.getBalance(auth0UserId);
-      const hasSufficientBalance = balance >= amountCents;
+      const hasSufficientBalance = balance.greaterThanOrEqualTo(amount);
 
       this.logger.debug(
-        `User ${auth0UserId} has ${balance} cents, needs ${amountCents} cents: ${hasSufficientBalance ? 'sufficient' : 'insufficient'}`,
+        `User ${auth0UserId} has ${balance.toString()} cents, needs ${amount.toString()} cents: ${hasSufficientBalance ? 'sufficient' : 'insufficient'}`,
       );
 
       return hasSufficientBalance;
@@ -383,9 +393,9 @@ export class BillingService {
   /**
    * Calculate the cost in cents for LLM token usage
    * @param usage Token usage information including model name
-   * @returns The cost in cents (rounded up)
+   * @returns The cost in cents as Decimal for precision
    */
-  calculateCostInCents(usage: TokenUsage): number {
+  calculateCostInCents(usage: TokenUsage): Decimal {
     this.logger.debug(
       `Calculating cost for model ${usage.model}: ${usage.promptTokens} prompt tokens, ${usage.completionTokens} completion tokens`,
     );
@@ -402,22 +412,26 @@ export class BillingService {
         return this.calculateFallbackCost(usage);
       }
 
-      // Calculate base cost in dollars
-      const promptCostDollars =
-        usage.promptTokens / modelCosts.promptTokensPerDollar;
-      const completionCostDollars =
-        usage.completionTokens / modelCosts.completionTokensPerDollar;
-      const baseCostDollars = promptCostDollars + completionCostDollars;
+      // Calculate base cost in dollars using Decimal for precision
+      const promptCostDollars = new Decimal(usage.promptTokens).dividedBy(
+        modelCosts.promptTokensPerDollar,
+      );
+      const completionCostDollars = new Decimal(
+        usage.completionTokens,
+      ).dividedBy(modelCosts.completionTokensPerDollar);
+      const baseCostDollars = promptCostDollars.plus(completionCostDollars);
 
       // Apply markup
-      const totalCostDollars =
-        baseCostDollars * (1 + this.markupPercentage / 100);
+      const markupMultiplier = new Decimal(1).plus(
+        new Decimal(this.markupPercentage).dividedBy(100),
+      );
+      const totalCostDollars = baseCostDollars.times(markupMultiplier);
 
-      // Convert to cents with 4 decimal places precision
-      const costCents = Math.round(totalCostDollars * 100 * 10000) / 10000;
+      // Convert to cents (multiply by 100) and round to 4 decimal places
+      const costCents = totalCostDollars.times(100).toDecimalPlaces(4);
 
       this.logger.debug(
-        `Cost calculation: base=$${baseCostDollars.toFixed(6)}, with ${this.markupPercentage}% markup=$${totalCostDollars.toFixed(6)}, final=${costCents} cents`,
+        `Cost calculation: base=$${baseCostDollars.toFixed(6)}, with ${this.markupPercentage}% markup=$${totalCostDollars.toFixed(6)}, final=${costCents.toString()} cents`,
       );
 
       return costCents;
@@ -517,22 +531,28 @@ export class BillingService {
    * Calculate fallback cost when model pricing is not found
    * Uses conservative GPT-4 pricing as fallback
    * @param usage Token usage information
-   * @returns The cost in fractional cents
+   * @returns The cost in fractional cents as Decimal
    */
-  private calculateFallbackCost(usage: TokenUsage): number {
+  private calculateFallbackCost(usage: TokenUsage): Decimal {
     // Use GPT-4 pricing as conservative fallback
     const fallbackPromptTPD = 200000; // $5 per 1M tokens
     const fallbackCompletionTPD = 66666; // $15 per 1M tokens
 
-    const promptCostDollars = usage.promptTokens / fallbackPromptTPD;
-    const completionCostDollars =
-      usage.completionTokens / fallbackCompletionTPD;
-    const baseCostDollars = promptCostDollars + completionCostDollars;
+    const promptCostDollars = new Decimal(usage.promptTokens).dividedBy(
+      fallbackPromptTPD,
+    );
+    const completionCostDollars = new Decimal(usage.completionTokens).dividedBy(
+      fallbackCompletionTPD,
+    );
+    const baseCostDollars = promptCostDollars.plus(completionCostDollars);
 
-    const totalCostDollars =
-      baseCostDollars * (1 + this.markupPercentage / 100);
+    const markupMultiplier = new Decimal(1).plus(
+      new Decimal(this.markupPercentage).dividedBy(100),
+    );
+    const totalCostDollars = baseCostDollars.times(markupMultiplier);
+
     // Convert to cents with 4 decimal places precision
-    return Math.round(totalCostDollars * 100 * 10000) / 10000;
+    return totalCostDollars.times(100).toDecimalPlaces(4);
   }
 
   /**

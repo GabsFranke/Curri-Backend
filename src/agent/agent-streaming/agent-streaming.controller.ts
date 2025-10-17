@@ -262,7 +262,7 @@ export class AgentStreamingController {
         );
 
         this.logger.log(
-          `Balance check passed for user ${auth0UserId}. Estimated cost: ${estimatedCost} cents`,
+          `Balance check passed for user ${auth0UserId}. Estimated cost: ${estimatedCost.toNumber()} cents`,
         );
       } catch (balanceError) {
         // If insufficient funds, send error to client and fail the task
