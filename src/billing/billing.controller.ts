@@ -37,7 +37,9 @@ export class BillingController {
     const auth0UserId = req.user.auth0_user_id;
     const balance = await this.billingService.getBalance(auth0UserId);
     // Convert Decimal to number for API response
-    return { balanceCents: balance.toNumber() };
+    const balanceCents =
+      typeof balance === 'number' ? balance : balance.toNumber();
+    return { balanceCents };
   }
 
   /**

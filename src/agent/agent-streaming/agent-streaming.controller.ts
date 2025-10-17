@@ -375,23 +375,26 @@ export class AgentStreamingController {
 
       if (!signal.aborted) {
         // Process billing after successful agent execution
-        if (tokenUsage.totalTokens > 0 && tokenUsage.model) {
+        if (tokenUsage.totalTokens > 0 && tokenUsage.modelUsage.size > 0) {
           try {
-            await this.agentBillingService.processUsageBilling(
-              auth0UserId,
-              {
-                model: tokenUsage.model,
-                promptTokens: tokenUsage.promptTokens,
-                completionTokens: tokenUsage.completionTokens,
-              },
-              {
-                sessionId: session_id,
-                agentTaskId: taskId,
-                agentType,
-              },
-            );
+            // Process billing for each model used
+            for (const [model, usage] of tokenUsage.modelUsage.entries()) {
+              await this.agentBillingService.processUsageBilling(
+                auth0UserId,
+                {
+                  model,
+                  promptTokens: usage.promptTokens,
+                  completionTokens: usage.completionTokens,
+                },
+                {
+                  sessionId: session_id,
+                  agentTaskId: taskId,
+                  agentType,
+                },
+              );
+            }
             this.logger.log(
-              `Successfully billed user ${auth0UserId} for task ${taskId}`,
+              `Successfully billed user ${auth0UserId} for task ${taskId} (${tokenUsage.modelUsage.size} model(s))`,
             );
           } catch (billingError) {
             // Log billing error but don't fail the task

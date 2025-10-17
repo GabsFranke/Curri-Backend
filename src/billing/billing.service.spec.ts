@@ -7,6 +7,7 @@ import { LoggerService } from '../logger/logger.service';
 import { TransactionType } from '@prisma/client';
 import { TokenUsage } from './dto/token-usage.dto';
 import { TransactionMetadata } from './dto/transaction-metadata.dto';
+import { Decimal } from '@prisma/client/runtime/library';
 
 describe('BillingService', () => {
   let service: BillingService;
@@ -16,7 +17,7 @@ describe('BillingService', () => {
 
   const mockUser = {
     auth0_user_id: 'auth0|123456',
-    balance_usd_cents: 1000,
+    balance_usd_cents: new Decimal(1000),
   };
 
   const mockLlmConfig = {
@@ -119,7 +120,7 @@ describe('BillingService', () => {
 
       const balance = await service.getBalance(mockUser.auth0_user_id);
 
-      expect(balance).toBe(1000);
+      expect(balance.toNumber()).toBe(1000);
       expect(prismaService.appUser.findUnique).toHaveBeenCalledWith({
         where: { auth0_user_id: mockUser.auth0_user_id },
         select: { balance_usd_cents: true },
@@ -137,12 +138,12 @@ describe('BillingService', () => {
     it('should return zero balance for new user', async () => {
       prismaService.appUser.findUnique.mockResolvedValue({
         auth0_user_id: 'auth0|newuser',
-        balance_usd_cents: 0,
+        balance_usd_cents: new Decimal(0),
       });
 
       const balance = await service.getBalance('auth0|newuser');
 
-      expect(balance).toBe(0);
+      expect(balance.toNumber()).toBe(0);
     });
   });
 
@@ -151,7 +152,7 @@ describe('BillingService', () => {
       const amountCents = 500;
       const updatedUser = {
         ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents + amountCents,
+        balance_usd_cents: mockUser.balance_usd_cents.plus(amountCents),
       };
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
@@ -210,7 +211,7 @@ describe('BillingService', () => {
 
       const updatedUser = {
         ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents + amountCents,
+        balance_usd_cents: mockUser.balance_usd_cents.plus(amountCents),
       };
 
       let capturedTransactionData: any;
@@ -232,14 +233,18 @@ describe('BillingService', () => {
 
       await service.addBalance(mockUser.auth0_user_id, amountCents, metadata);
 
-      expect(capturedTransactionData).toMatchObject({
-        auth0_user_id: mockUser.auth0_user_id,
-        type: TransactionType.PURCHASE,
-        amount_cents: amountCents,
-        balance_after_cents: updatedUser.balance_usd_cents,
-        description: metadata.description,
-        paddle_transaction_id: metadata.paddleTransactionId,
-      });
+      expect(capturedTransactionData.auth0_user_id).toBe(
+        mockUser.auth0_user_id,
+      );
+      expect(capturedTransactionData.type).toBe(TransactionType.PURCHASE);
+      expect(capturedTransactionData.amount_cents.toNumber()).toBe(amountCents);
+      expect(capturedTransactionData.balance_after_cents).toEqual(
+        updatedUser.balance_usd_cents,
+      );
+      expect(capturedTransactionData.description).toBe(metadata.description);
+      expect(capturedTransactionData.paddle_transaction_id).toBe(
+        metadata.paddleTransactionId,
+      );
     });
 
     it('should add balance with subscription metadata', async () => {
@@ -251,7 +256,7 @@ describe('BillingService', () => {
 
       const updatedUser = {
         ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents + amountCents,
+        balance_usd_cents: mockUser.balance_usd_cents.plus(amountCents),
       };
 
       let capturedTransactionData: any;
@@ -285,7 +290,7 @@ describe('BillingService', () => {
       const amountCents = 300;
       const updatedUser = {
         ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents - amountCents,
+        balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
       };
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
@@ -370,7 +375,7 @@ describe('BillingService', () => {
 
       const updatedUser = {
         ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents - amountCents,
+        balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
       };
 
       let capturedTransactionData: any;
@@ -397,19 +402,23 @@ describe('BillingService', () => {
         metadata,
       );
 
-      expect(capturedTransactionData).toMatchObject({
-        auth0_user_id: mockUser.auth0_user_id,
-        type: TransactionType.DEDUCTION,
-        amount_cents: -amountCents, // Negative for deductions
-        balance_after_cents: updatedUser.balance_usd_cents,
-        description: metadata.description,
-        agent_task_id: metadata.agentTaskId,
-        session_id: metadata.sessionId,
-        metadata: {
-          modelName: metadata.modelName,
-          promptTokens: metadata.promptTokens,
-          completionTokens: metadata.completionTokens,
-        },
+      expect(capturedTransactionData.auth0_user_id).toBe(
+        mockUser.auth0_user_id,
+      );
+      expect(capturedTransactionData.type).toBe(TransactionType.DEDUCTION);
+      expect(capturedTransactionData.amount_cents.toNumber()).toBe(
+        -amountCents,
+      ); // Negative for deductions
+      expect(capturedTransactionData.balance_after_cents).toEqual(
+        updatedUser.balance_usd_cents,
+      );
+      expect(capturedTransactionData.description).toBe(metadata.description);
+      expect(capturedTransactionData.agent_task_id).toBe(metadata.agentTaskId);
+      expect(capturedTransactionData.session_id).toBe(metadata.sessionId);
+      expect(capturedTransactionData.metadata).toMatchObject({
+        modelName: metadata.modelName,
+        promptTokens: metadata.promptTokens,
+        completionTokens: metadata.completionTokens,
       });
     });
 
@@ -417,7 +426,7 @@ describe('BillingService', () => {
       const amountCents = mockUser.balance_usd_cents;
       const updatedUser = {
         ...mockUser,
-        balance_usd_cents: 0,
+        balance_usd_cents: new Decimal(0),
       };
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
@@ -459,7 +468,7 @@ describe('BillingService', () => {
       const amountCents = 300;
       const updatedUser = {
         ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents - amountCents,
+        balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
       };
 
       let capturedTransactionData: any;
@@ -483,12 +492,16 @@ describe('BillingService', () => {
       await service.refundBalance(mockUser.auth0_user_id, amountCents);
 
       expect(prismaService.$transaction).toHaveBeenCalled();
-      expect(capturedTransactionData).toMatchObject({
-        auth0_user_id: mockUser.auth0_user_id,
-        type: TransactionType.REFUND,
-        amount_cents: -amountCents, // Negative for refunds
-        balance_after_cents: updatedUser.balance_usd_cents,
-      });
+      expect(capturedTransactionData.auth0_user_id).toBe(
+        mockUser.auth0_user_id,
+      );
+      expect(capturedTransactionData.type).toBe(TransactionType.REFUND);
+      expect(capturedTransactionData.amount_cents.toNumber()).toBe(
+        -amountCents,
+      ); // Negative for refunds
+      expect(capturedTransactionData.balance_after_cents).toEqual(
+        updatedUser.balance_usd_cents,
+      );
     });
 
     it('should process refund with Paddle transaction metadata', async () => {
@@ -500,7 +513,7 @@ describe('BillingService', () => {
 
       const updatedUser = {
         ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents - amountCents,
+        balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
       };
 
       let capturedTransactionData: any;
@@ -527,20 +540,24 @@ describe('BillingService', () => {
         metadata,
       );
 
-      expect(capturedTransactionData).toMatchObject({
-        auth0_user_id: mockUser.auth0_user_id,
-        type: TransactionType.REFUND,
-        amount_cents: -amountCents,
-        description: metadata.description,
-        paddle_transaction_id: metadata.paddleTransactionId,
-      });
+      expect(capturedTransactionData.auth0_user_id).toBe(
+        mockUser.auth0_user_id,
+      );
+      expect(capturedTransactionData.type).toBe(TransactionType.REFUND);
+      expect(capturedTransactionData.amount_cents.toNumber()).toBe(
+        -amountCents,
+      );
+      expect(capturedTransactionData.description).toBe(metadata.description);
+      expect(capturedTransactionData.paddle_transaction_id).toBe(
+        metadata.paddleTransactionId,
+      );
     });
 
     it('should allow refund even if it results in negative balance', async () => {
       const amountCents = 1500; // More than current balance
       const updatedUser = {
         ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents - amountCents,
+        balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
       };
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {

@@ -291,10 +291,12 @@ export class PaddleWebhookController {
       return;
     }
 
-    // Determine credit amount from price ID
-    const creditAmount = this.priceIdToAmountMap.get(priceId);
-    if (!creditAmount) {
-      throw new Error(`Unknown price ID: ${priceId}`);
+    // Get amount from the transaction details, which is the source of truth
+    const creditAmount = parseInt(data.details.totals.total, 10);
+    if (isNaN(creditAmount)) {
+      throw new Error(
+        `Invalid transaction total amount: ${data.details.totals.total}`,
+      );
     }
 
     // Add balance

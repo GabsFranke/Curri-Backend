@@ -254,6 +254,7 @@ describe('PaddleService', () => {
 
       expect(result).toEqual({
         checkoutUrl: 'https://checkout.paddle.com/test',
+        transactionId: 'txn_123',
       });
 
       expect(service.createOrGetCustomer).toHaveBeenCalledWith(

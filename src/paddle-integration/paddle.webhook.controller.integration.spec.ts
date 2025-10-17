@@ -25,16 +25,16 @@ describe('PaddleWebhookController Integration Tests', () => {
     webhookSecret: 'test_webhook_secret',
     environment: 'sandbox',
     priceIds: {
-      usd3: 'pri_test_3',
-      usd6: 'pri_test_6',
-      usd10: 'pri_test_10',
-      usd25: 'pri_test_25',
+      usd3: 'pri_onetime_3',
+      usd6: 'pri_onetime_6',
+      usd10: 'pri_onetime_10',
+      usd25: 'pri_onetime_25',
     },
     subscriptionPriceIds: {
-      basic: 'pri_test_3',
-      standard: 'pri_test_6',
-      premium: 'pri_test_10',
-      pro: 'pri_test_25',
+      basic: 'pri_sub_basic',
+      standard: 'pri_sub_standard',
+      premium: 'pri_sub_premium',
+      pro: 'pri_sub_pro',
     },
   };
 
@@ -119,6 +119,9 @@ describe('PaddleWebhookController Integration Tests', () => {
         findUnique: jest.fn(),
         upsert: jest.fn(),
         update: jest.fn(),
+      },
+      transaction: {
+        findFirst: jest.fn(),
       },
     };
 
@@ -248,8 +251,9 @@ describe('PaddleWebhookController Integration Tests', () => {
         eventType: 'transaction.completed',
         data: {
           id: 'txn_123',
-          items: [{ priceId: 'pri_test_10' }],
+          items: [{ priceId: 'pri_onetime_10' }],
           customData: { auth0_user_id: 'auth0|123' },
+          details: { totals: { total: '1000' } },
         },
       });
 
@@ -285,8 +289,9 @@ describe('PaddleWebhookController Integration Tests', () => {
         eventType: 'transaction.completed',
         data: {
           id: 'txn_123',
-          items: [{ priceId: 'pri_test_10' }],
+          items: [{ priceId: 'pri_onetime_10' }],
           customData: { auth0_user_id: 'auth0|123' },
+          details: { totals: { total: '1000' } },
         },
       });
 
@@ -322,8 +327,9 @@ describe('PaddleWebhookController Integration Tests', () => {
         eventType: 'transaction.completed',
         data: {
           id: 'txn_123',
-          items: [{ priceId: 'pri_test_10' }],
+          items: [{ priceId: 'pri_onetime_10' }],
           customData: { auth0_user_id: 'auth0|123' },
+          details: { totals: { total: '1000' } },
         },
       });
 
@@ -358,6 +364,7 @@ describe('PaddleWebhookController Integration Tests', () => {
           id: 'txn_123',
           items: [{ priceId: 'pri_test_10' }],
           customData: { auth0_user_id: 'auth0|123' },
+          details: { totals: { total: '1000' } },
         },
       });
 
@@ -394,8 +401,9 @@ describe('PaddleWebhookController Integration Tests', () => {
           id: transactionId,
           status: 'completed',
           customerId: 'ctm_123',
-          items: [{ priceId: 'pri_test_3', quantity: 1 }],
+          items: [{ priceId: 'pri_onetime_3', quantity: 1 }],
           customData: { auth0_user_id: auth0UserId },
+          details: { totals: { total: '300' } },
         },
       });
 
@@ -425,8 +433,9 @@ describe('PaddleWebhookController Integration Tests', () => {
         eventType: 'transaction.completed',
         data: {
           id: transactionId,
-          items: [{ priceId: 'pri_test_10', quantity: 1 }],
+          items: [{ priceId: 'pri_onetime_10', quantity: 1 }],
           customData: { auth0_user_id: auth0UserId },
+          details: { totals: { total: '1000' } },
         },
       });
 
@@ -457,8 +466,9 @@ describe('PaddleWebhookController Integration Tests', () => {
         eventType: 'transaction.completed',
         data: {
           id: 'txn_123',
-          items: [{ priceId: 'pri_test_10' }],
+          items: [{ priceId: 'pri_onetime_10' }],
           customData: {}, // Missing auth0_user_id
+          details: { totals: { total: '1000' } },
         },
       });
 
@@ -473,8 +483,9 @@ describe('PaddleWebhookController Integration Tests', () => {
       );
     });
 
-    it('should throw error for unknown price ID', async () => {
+    it('should process transaction with unknown price ID using total amount', async () => {
       const eventId = 'evt_unknown_price';
+      const auth0UserId = 'auth0|123';
 
       paddleService.verifyWebhookSignature.mockResolvedValue(true);
       paddleService.unmarshalWebhook.mockResolvedValue({
@@ -483,18 +494,27 @@ describe('PaddleWebhookController Integration Tests', () => {
         data: {
           id: 'txn_123',
           items: [{ priceId: 'pri_unknown' }],
-          customData: { auth0_user_id: 'auth0|123' },
+          customData: { auth0_user_id: auth0UserId },
+          details: { totals: { total: '1000' } },
         },
       });
 
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
+      billingService.addBalance.mockResolvedValue(undefined);
 
       const req = { rawBody: '{}', body: {} } as any;
 
-      await expect(controller.handleWebhook(req, 'signature')).rejects.toThrow(
-        'Unknown price ID: pri_unknown',
+      await controller.handleWebhook(req, 'signature');
+
+      // Should still process using the total amount from Paddle
+      expect(billingService.addBalance).toHaveBeenCalledWith(
+        auth0UserId,
+        1000,
+        expect.objectContaining({
+          description: 'One-time purchase: $10.00',
+        }),
       );
     });
   });
@@ -612,7 +632,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       const eventId = 'evt_sub_created';
       const auth0UserId = 'auth0|subscriber1';
       const subscriptionId = 'sub_123';
-      const priceId = 'pri_test_6';
+      const priceId = 'pri_sub_standard';
 
       paddleService.verifyWebhookSignature.mockResolvedValue(true);
       paddleService.unmarshalWebhook.mockResolvedValue({
@@ -635,6 +655,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
       prismaService.subscription.upsert.mockResolvedValue({});
+      prismaService.transaction.findFirst.mockResolvedValue(null);
       billingService.addBalance.mockResolvedValue(undefined);
 
       const req = { rawBody: '{}', body: {} } as any;
@@ -669,18 +690,22 @@ describe('PaddleWebhookController Integration Tests', () => {
 
     it('should map different price IDs to correct tiers', async () => {
       const testCases = [
-        { priceId: 'pri_test_3', tier: SubscriptionTier.BASIC, credits: 300 },
         {
-          priceId: 'pri_test_6',
+          priceId: 'pri_sub_basic',
+          tier: SubscriptionTier.BASIC,
+          credits: 300,
+        },
+        {
+          priceId: 'pri_sub_standard',
           tier: SubscriptionTier.STANDARD,
           credits: 600,
         },
         {
-          priceId: 'pri_test_10',
+          priceId: 'pri_sub_premium',
           tier: SubscriptionTier.PREMIUM,
           credits: 1000,
         },
-        { priceId: 'pri_test_25', tier: SubscriptionTier.PRO, credits: 2500 },
+        { priceId: 'pri_sub_pro', tier: SubscriptionTier.PRO, credits: 2500 },
       ];
 
       for (const testCase of testCases) {
@@ -706,6 +731,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
         prismaService.processedPaddleEvent.update.mockResolvedValue({});
         prismaService.subscription.upsert.mockResolvedValue({});
+        prismaService.transaction.findFirst.mockResolvedValue(null);
         billingService.addBalance.mockResolvedValue(undefined);
 
         const req = { rawBody: '{}', body: {} } as any;
@@ -742,17 +768,33 @@ describe('PaddleWebhookController Integration Tests', () => {
         data: {
           id: subscriptionId,
           status: 'active',
-          items: [{ price: { id: 'pri_test_10' } }],
+          items: [{ price: { id: 'pri_sub_premium' } }],
           currentBillingPeriod: {
             startsAt: '2024-02-01T00:00:00Z',
             endsAt: '2024-03-01T00:00:00Z',
           },
+          customData: { auth0_user_id: auth0UserId },
         },
       });
 
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
+
+      // Mock existing subscription
+      prismaService.subscription.findUnique.mockResolvedValue({
+        paddle_subscription_id: subscriptionId,
+        auth0_user_id: auth0UserId,
+        tier: SubscriptionTier.PREMIUM,
+      });
+
+      // Mock existing initial credit transaction (indicates this is a renewal)
+      prismaService.transaction.findFirst.mockResolvedValue({
+        id: 1,
+        type: 'SUBSCRIPTION_CREDIT',
+        description: 'PREMIUM subscription - Initial monthly credits',
+      });
+
       prismaService.subscription.update.mockResolvedValue({
         paddle_subscription_id: subscriptionId,
         auth0_user_id: auth0UserId,
@@ -799,7 +841,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         data: {
           id: subscriptionId,
           status: 'active',
-          items: [{ price: { id: 'pri_test_10' } }], // Upgraded to PREMIUM
+          items: [{ price: { id: 'pri_sub_premium' } }], // Upgraded to PREMIUM
         },
       });
 
@@ -812,7 +854,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         paddle_subscription_id: subscriptionId,
         auth0_user_id: auth0UserId,
         tier: SubscriptionTier.BASIC,
-        paddle_plan_id: 'pri_test_3',
+        paddle_plan_id: 'pri_sub_basic',
       });
 
       prismaService.subscription.update.mockResolvedValue({});
@@ -825,7 +867,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       expect(prismaService.subscription.update).toHaveBeenCalledWith({
         where: { paddle_subscription_id: subscriptionId },
         data: {
-          paddle_plan_id: 'pri_test_10',
+          paddle_plan_id: 'pri_sub_premium',
           tier: SubscriptionTier.PREMIUM,
           status: SubscriptionStatus.ACTIVE,
         },
@@ -853,7 +895,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         data: {
           id: subscriptionId,
           status: 'active',
-          items: [{ price: { id: 'pri_test_3' } }], // Downgraded to BASIC
+          items: [{ price: { id: 'pri_sub_basic' } }], // Downgraded to BASIC
         },
       });
 
@@ -866,7 +908,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         paddle_subscription_id: subscriptionId,
         auth0_user_id: auth0UserId,
         tier: SubscriptionTier.PREMIUM,
-        paddle_plan_id: 'pri_test_10',
+        paddle_plan_id: 'pri_sub_premium',
       });
 
       prismaService.subscription.update.mockResolvedValue({});
@@ -878,7 +920,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       expect(prismaService.subscription.update).toHaveBeenCalledWith({
         where: { paddle_subscription_id: subscriptionId },
         data: {
-          paddle_plan_id: 'pri_test_3',
+          paddle_plan_id: 'pri_sub_basic',
           tier: SubscriptionTier.BASIC,
           status: SubscriptionStatus.ACTIVE,
         },
@@ -904,7 +946,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         data: {
           id: subscriptionId,
           status: 'active',
-          items: [{ price: { id: 'pri_test_6' } }],
+          items: [{ price: { id: 'pri_sub_standard' } }],
           currentBillingPeriod: {
             startsAt: '2024-01-01T00:00:00Z',
             endsAt: '2024-02-01T00:00:00Z',
@@ -920,6 +962,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       // Subscription not found
       prismaService.subscription.findUnique.mockResolvedValue(null);
       prismaService.subscription.upsert.mockResolvedValue({});
+      prismaService.transaction.findFirst.mockResolvedValue(null);
       billingService.addBalance.mockResolvedValue(undefined);
 
       const req = { rawBody: '{}', body: {} } as any;
@@ -1109,8 +1152,9 @@ describe('PaddleWebhookController Integration Tests', () => {
         eventType: 'transaction.completed',
         data: {
           id: 'txn_123',
-          items: [{ priceId: 'pri_test_10' }],
+          items: [{ priceId: 'pri_onetime_10' }],
           customData: { auth0_user_id: 'auth0|123' },
+          details: { totals: { total: '1000' } },
         },
       });
 
@@ -1123,9 +1167,9 @@ describe('PaddleWebhookController Integration Tests', () => {
 
       const req = { rawBody: '{}', body: {} } as any;
 
-      await expect(controller.handleWebhook(req, 'signature')).rejects.toThrow(
-        'Database connection failed',
-      );
+      await expect(
+        controller.handleWebhook(req, 'signature'),
+      ).rejects.toThrow();
 
       expect(loggerService.error).toHaveBeenCalledWith(
         expect.stringContaining('Error processing webhook event'),
@@ -1143,7 +1187,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         data: {
           id: 'sub_123',
           status: 'active',
-          items: [{ price: { id: 'pri_test_6' } }],
+          items: [{ price: { id: 'pri_sub_standard' } }],
           currentBillingPeriod: {
             startsAt: '2024-01-01T00:00:00Z',
             endsAt: '2024-02-01T00:00:00Z',

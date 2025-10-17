@@ -14,13 +14,24 @@ import { AgentState } from '../types/agent-state';
 import { UiActionDto } from '../dto/ui-action.dto';
 
 /**
- * Accumulated token usage for a session
+ * Token usage for a specific model
  */
-interface SessionTokenUsage {
+interface ModelTokenUsage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
-  model?: string;
+}
+
+/**
+ * Accumulated token usage for a session, supporting multiple models
+ */
+interface SessionTokenUsage {
+  // Map from model name to its token usage
+  modelUsage: Map<string, ModelTokenUsage>;
+  // Total tokens across all models
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
 }
 
 @Injectable()
@@ -52,8 +63,9 @@ export class AgentStreamingService {
 
     // Initialize token usage accumulator
     const tokenUsage: SessionTokenUsage = {
-      promptTokens: 0,
-      completionTokens: 0,
+      modelUsage: new Map<string, ModelTokenUsage>(),
+      totalPromptTokens: 0,
+      totalCompletionTokens: 0,
       totalTokens: 0,
     };
 
@@ -144,8 +156,16 @@ export class AgentStreamingService {
         );
       }
     } finally {
+      // Log token usage summary
+      const modelSummary = Array.from(tokenUsage.modelUsage.entries())
+        .map(
+          ([model, usage]) =>
+            `${model}: ${usage.promptTokens}p/${usage.completionTokens}c/${usage.totalTokens}t`,
+        )
+        .join(', ');
+
       this.logger.log(
-        `Stream finished. Total token usage - Prompt: ${tokenUsage.promptTokens}, Completion: ${tokenUsage.completionTokens}, Total: ${tokenUsage.totalTokens}, Model: ${tokenUsage.model || 'unknown'}`,
+        `Stream finished. Total token usage - Prompt: ${tokenUsage.totalPromptTokens}, Completion: ${tokenUsage.totalCompletionTokens}, Total: ${tokenUsage.totalTokens}. Per-model: [${modelSummary || 'none'}]`,
       );
       subscriber.next(
         JSON.stringify({ event: 'end', data: { status: 'COMPLETE' } }),
@@ -576,7 +596,7 @@ export class AgentStreamingService {
   }
 
   /**
-   * Extract token usage from node output and accumulate it
+   * Extract token usage from node output and accumulate it per model
    * Supports both response_metadata and usage_metadata formats
    */
   private extractAndAccumulateTokenUsage(
@@ -614,35 +634,57 @@ export class AgentStreamingService {
         nodeOutputWithMessages.messages.length - 1
       ];
 
+    let modelName = 'unknown';
+    let promptTokens = 0;
+    let completionTokens = 0;
+    let totalTokens = 0;
+
     // Try response_metadata format (OpenAI, Chutes)
     if (lastMessage.response_metadata?.tokenUsage) {
       const usage = lastMessage.response_metadata.tokenUsage;
-      tokenUsage.promptTokens += usage.promptTokens || 0;
-      tokenUsage.completionTokens += usage.completionTokens || 0;
-      tokenUsage.totalTokens += usage.totalTokens || 0;
-
-      // Track model name if available
-      if (lastMessage.response_metadata.model_name && !tokenUsage.model) {
-        tokenUsage.model = lastMessage.response_metadata.model_name;
-      }
+      promptTokens = usage.promptTokens || 0;
+      completionTokens = usage.completionTokens || 0;
+      totalTokens = usage.totalTokens || 0;
+      modelName = lastMessage.response_metadata.model_name || 'unknown';
 
       this.logger.debug(
-        `Extracted token usage (response_metadata): prompt=${usage.promptTokens}, completion=${usage.completionTokens}, total=${usage.totalTokens}, model=${lastMessage.response_metadata.model_name || 'unknown'}`,
+        `Extracted token usage (response_metadata): prompt=${promptTokens}, completion=${completionTokens}, total=${totalTokens}, model=${modelName}`,
       );
-      return;
     }
-
     // Try usage_metadata format (Anthropic, Google)
-    if (lastMessage.usage_metadata) {
+    else if (lastMessage.usage_metadata) {
       const usage = lastMessage.usage_metadata;
-      tokenUsage.promptTokens += usage.input_tokens || 0;
-      tokenUsage.completionTokens += usage.output_tokens || 0;
-      tokenUsage.totalTokens += usage.total_tokens || 0;
+      promptTokens = usage.input_tokens || 0;
+      completionTokens = usage.output_tokens || 0;
+      totalTokens = usage.total_tokens || 0;
+      // Note: usage_metadata format doesn't include model name in the standard format
+      // Model name should be tracked separately or inferred from configuration
 
       this.logger.debug(
-        `Extracted token usage (usage_metadata): input=${usage.input_tokens}, output=${usage.output_tokens}, total=${usage.total_tokens}`,
+        `Extracted token usage (usage_metadata): input=${promptTokens}, output=${completionTokens}, total=${totalTokens}`,
       );
+    } else {
+      // No usage metadata found
       return;
     }
+
+    // Accumulate usage per model
+    const existingUsage = tokenUsage.modelUsage.get(modelName);
+    if (existingUsage) {
+      existingUsage.promptTokens += promptTokens;
+      existingUsage.completionTokens += completionTokens;
+      existingUsage.totalTokens += totalTokens;
+    } else {
+      tokenUsage.modelUsage.set(modelName, {
+        promptTokens,
+        completionTokens,
+        totalTokens,
+      });
+    }
+
+    // Update session totals
+    tokenUsage.totalPromptTokens += promptTokens;
+    tokenUsage.totalCompletionTokens += completionTokens;
+    tokenUsage.totalTokens += totalTokens;
   }
 }
