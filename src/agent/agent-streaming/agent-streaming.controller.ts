@@ -14,6 +14,7 @@ import {
   MaxFileSizeValidator,
   FileTypeValidator,
 } from '@nestjs/common';
+import { Get } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { SseAuthGuard } from 'src/auth/guards/sse-auth.guard';
 import { AgentStreamingService } from './agent-streaming.service';
@@ -199,7 +200,14 @@ export class AgentStreamingController {
     try {
       await this.taskManagementService.updateTaskStatus(taskId, 'running');
 
-      const { session_id, user_message, context, target_agent_id } = dto;
+      const {
+        session_id,
+        user_message,
+        context,
+        target_agent_id,
+        provider: targetProvider,
+        model_group: modelGroup,
+      } = dto;
 
       let agentGraph;
       let agentType: string;
@@ -214,7 +222,7 @@ export class AgentStreamingController {
         route = await this.agentRouterService.getRoute([tempMessage]);
       }
 
-      const provider = this.llmProxyService.getProviderName();
+      const provider = this.llmProxyService.getProviderName(targetProvider);
       const content = await this.contentFactory.createContent(
         provider,
         route,
@@ -245,7 +253,10 @@ export class AgentStreamingController {
       const estimatedTokens = Math.ceil(user_message.length / 4) + 500; // Add buffer for completion
 
       // Get the quality model to estimate cost
-      const qualityModel = this.llmProxyService.getChatModel('quality');
+      const qualityModel = this.llmProxyService.getChatModel(
+        modelGroup || 'quality',
+        targetProvider,
+      );
       // Extract model name from the LangChain model object
       // Different providers store the model name in different properties
       const modelName = this.extractModelName(qualityModel);
@@ -371,6 +382,7 @@ export class AgentStreamingController {
         agentState,
         signal,
         taskId,
+        modelName,
       );
 
       if (!signal.aborted) {
@@ -469,5 +481,11 @@ export class AgentStreamingController {
       }
     }
     return undefined;
+  }
+
+  @Get('providers')
+  getAvailableProviders(): { providers: string[] } {
+    const providers = this.llmProxyService.getAvailableProviders();
+    return { providers };
   }
 }

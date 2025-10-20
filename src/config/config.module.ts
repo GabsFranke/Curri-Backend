@@ -5,7 +5,7 @@ import {
 } from '@nestjs/config';
 import * as Joi from 'joi';
 import appConfig from './app.config';
-import llmConfig from './llm.config';
+import llmConfig from '../models-config/llm.config';
 import databaseConfig from './database.config';
 import paddleConfig from './paddle.config';
 import billingConfig from './billing.config';

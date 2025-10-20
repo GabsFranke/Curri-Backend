@@ -14,9 +14,11 @@ import { TokenUsage } from './dto/token-usage.dto';
 import { TransactionMetadata } from './dto/transaction-metadata.dto';
 import {
   LlmConfiguration,
+  LlmSimpleCost,
   LlmCost,
   AllLlmProviderCosts,
-} from '../config/llm.config';
+  isTieredCost,
+} from '../models-config/llm.config';
 import { BillingConfiguration } from '../config/billing.config';
 
 /**
@@ -412,13 +414,30 @@ export class BillingService {
         return this.calculateFallbackCost(usage);
       }
 
+      let costTier: LlmSimpleCost;
+
+      if (isTieredCost(modelCosts)) {
+        // Tiered pricing logic
+        const tier = modelCosts.find((t) => usage.promptTokens <= t.upTo);
+        if (!tier) {
+          this.logger.warn(
+            `No suitable pricing tier found for model ${usage.model} with ${usage.promptTokens} prompt tokens. Using fallback.`,
+          );
+          return this.calculateFallbackCost(usage);
+        }
+        costTier = tier;
+      } else {
+        // Simple pricing logic
+        costTier = modelCosts;
+      }
+
       // Calculate base cost in dollars using Decimal for precision
       const promptCostDollars = new Decimal(usage.promptTokens).dividedBy(
-        modelCosts.promptTokensPerDollar,
+        costTier.promptTokensPerDollar,
       );
       const completionCostDollars = new Decimal(
         usage.completionTokens,
-      ).dividedBy(modelCosts.completionTokensPerDollar);
+      ).dividedBy(costTier.completionTokensPerDollar);
       const baseCostDollars = promptCostDollars.plus(completionCostDollars);
 
       // Apply markup

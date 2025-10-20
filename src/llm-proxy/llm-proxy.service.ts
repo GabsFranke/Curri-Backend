@@ -4,7 +4,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatAnthropic } from '@langchain/anthropic';
-import { LlmConfiguration } from '../config/llm.config'; // Adjusted path
+import { LlmConfiguration } from '../models-config/llm.config'; // Adjusted path
 import { LoggerService } from '../logger/logger.service';
 
 export interface LlmModelConfig {
@@ -26,27 +26,42 @@ export class LlmProxyService {
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('llm-proxy');
-    // Constructor can be simplified or used to pre-validate full config if needed
     const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
+
     if (!llmFullConfig) {
       this.logger.error(
         'LLM configuration (llm) not found. LlmProxyService may not function.',
       );
+      return;
+    }
+
+    // Log available providers
+    const availableProviders = llmFullConfig.availableProviders;
+    if (availableProviders.length === 0) {
+      this.logger.error('No LLM providers are configured with valid API keys.');
     } else {
-      if (!llmFullConfig.providers?.openai?.apiKey) {
-        this.logger.warn('OpenAI API key is not configured.');
-      }
-      if (!llmFullConfig.providers?.gemini?.apiKey) {
-        this.logger.warn('Gemini API key (GOOGLE_API_KEY) is not configured.');
-      }
-      // Add warning for Chutes if API key or base URL is missing
-      if (llmFullConfig.providers?.chutes) {
-        if (!llmFullConfig.providers.chutes.apiKey) {
-          this.logger.warn('Chutes API key is not configured.');
-        }
-        if (!llmFullConfig.providers.chutes.baseURL) {
-          this.logger.warn('Chutes base URL is not configured.');
-        }
+      this.logger.log(
+        `Initialized with ${availableProviders.length} provider(s): ${availableProviders.join(', ')}`,
+      );
+    }
+
+    // Log individual provider status
+    const allProviders = ['openai', 'gemini', 'anthropic', 'chutes'];
+    for (const provider of allProviders) {
+      const providerConfig =
+        llmFullConfig.providers[
+          provider as keyof typeof llmFullConfig.providers
+        ];
+      if (!providerConfig) {
+        this.logger.debug(`${provider}: Not configured`);
+      } else if (!providerConfig.apiKey) {
+        this.logger.warn(`${provider}: Missing API key`);
+      } else if (provider === 'chutes' && !providerConfig.baseURL) {
+        this.logger.warn(`${provider}: Missing base URL`);
+      } else {
+        this.logger.log(
+          `${provider}: Configured with models [${providerConfig.models.fast}, ${providerConfig.models.quality}]`,
+        );
       }
     }
   }
@@ -56,12 +71,6 @@ export class LlmProxyService {
     targetProviderName?: string, // Optional: allow specifying a provider
     overrideParams?: Partial<LlmModelConfig>,
   ): BaseChatModel {
-    this.logger.log(
-      `Getting chat model for group: ${modelGroup}, target provider: ${
-        targetProviderName || 'default'
-      }`,
-    );
-
     const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
     if (!llmFullConfig) {
       this.logger.error('LLM configuration is not loaded.');
@@ -70,7 +79,13 @@ export class LlmProxyService {
       );
     }
 
-    const providerName = targetProviderName || llmFullConfig.defaultProvider;
+    const providerName =
+      targetProviderName || llmFullConfig.availableProviders[0];
+
+    this.logger.log(
+      `Getting chat model for group: ${modelGroup}, provider: ${providerName}`,
+    );
+
     const providerConfig =
       llmFullConfig.providers[
         providerName as keyof typeof llmFullConfig.providers
@@ -153,7 +168,22 @@ export class LlmProxyService {
         'LLM configuration is not loaded.',
       );
     }
-    return targetProviderName || llmFullConfig.defaultProvider;
+    return targetProviderName || llmFullConfig.availableProviders[0];
+  }
+
+  /**
+   * Get all available providers
+   */
+  getAvailableProviders(): string[] {
+    const llmConfig = this.configService.get<LlmConfiguration>('llm');
+    return llmConfig?.availableProviders || [];
+  }
+
+  /**
+   * Check if a specific provider is available
+   */
+  isProviderAvailable(provider: string): boolean {
+    return this.getAvailableProviders().includes(provider);
   }
 
   // Placeholder for invoke method - to be detailed as per design

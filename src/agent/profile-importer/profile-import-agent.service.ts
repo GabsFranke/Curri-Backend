@@ -51,10 +51,10 @@ export class ProfileImportAgentService {
     auth0UserId: string,
     invokeDto: InvokeProfileImporterAgentDto,
   ): Promise<Runnable> {
-    const { selected_model_group } = invokeDto;
+    const { model_group, provider } = invokeDto;
     const llm = this.llmProxyService.getChatModel(
-      selected_model_group,
-      undefined,
+      model_group || 'quality',
+      provider,
       {
         streaming: false,
       },
@@ -62,7 +62,7 @@ export class ProfileImportAgentService {
 
     if (!llm) {
       throw new InternalServerErrorException(
-        `Could not find model for group: ${selected_model_group}`,
+        `Could not find model for group: ${model_group || 'quality'}`,
       );
     }
 

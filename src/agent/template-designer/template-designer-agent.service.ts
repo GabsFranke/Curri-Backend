@@ -606,14 +606,14 @@ export class TemplateDesignerAgentService {
     invokeDto: InvokeTemplateDesignerAgentDto,
   ): Promise<Runnable> {
     const llm = this.llmProxyService.getChatModel(
-      invokeDto.selected_model_group,
-      undefined,
+      invokeDto.model_group || 'quality',
+      invokeDto.provider,
       { streaming: false },
     );
 
     if (!llm) {
       throw new InternalServerErrorException(
-        `Could not find model for group: ${invokeDto.selected_model_group}`,
+        `Could not find model for group: ${invokeDto.model_group || 'quality'}`,
       );
     }
 

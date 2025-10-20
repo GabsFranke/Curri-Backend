@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { LlmConfiguration } from './config/llm.config'; // Adjust path as necessary
+import { LlmConfiguration } from './models-config/llm.config'; // Adjust path as necessary
 import { PrismaService } from './database/prisma.service';
 import { LoggerService } from './logger/logger.service';
 
@@ -28,21 +28,49 @@ export class AppService {
     }
 
     const llmConfig = this.configService.get<LlmConfiguration>('llm');
-    if (llmConfig?.providers?.openai?.models?.quality) {
-      const qualityModelName = llmConfig.providers.openai.models.quality;
-      if (llmConfig.costs?.openai?.[qualityModelName]?.promptTokensPerDollar) {
-        this.logger.log(
-          `OpenAI Quality Model (${qualityModelName}) Prompt Tokens Per Dollar: ${llmConfig.costs.openai[qualityModelName].promptTokensPerDollar}`,
-        );
-      } else {
+    if (llmConfig) {
+      this.logger.log(
+        `LLM Configuration loaded with ${llmConfig.availableProviders.length} provider(s): ${llmConfig.availableProviders.join(', ')}`,
+      );
+
+      // Log details for each available provider
+      for (const providerName of llmConfig.availableProviders) {
+        const providerConfig =
+          llmConfig.providers[providerName as keyof typeof llmConfig.providers];
+        if (providerConfig) {
+          this.logger.log(
+            `  ${providerName}: Fast model = ${providerConfig.models.fast}, Quality model = ${providerConfig.models.quality}`,
+          );
+
+          // Log cost information for quality model
+          const qualityModelName = providerConfig.models.quality;
+          const providerCosts =
+            llmConfig.costs[providerName as keyof typeof llmConfig.costs];
+          if (providerCosts) {
+            const qualityModelCost = providerCosts[qualityModelName];
+            if (
+              qualityModelCost &&
+              'promptTokensPerDollar' in qualityModelCost
+            ) {
+              this.logger.log(
+                `    ${qualityModelName}: ${qualityModelCost.promptTokensPerDollar} prompt tokens/$, ${qualityModelCost.completionTokensPerDollar} completion tokens/$`,
+              );
+            } else if (qualityModelCost) {
+              this.logger.log(
+                `    ${qualityModelName}: Tiered pricing configured`,
+              );
+            }
+          }
+        }
+      }
+
+      if (llmConfig.availableProviders.length === 0) {
         this.logger.warn(
-          `LLM costs for configured OpenAI quality model (${qualityModelName}) not found.`,
+          'No LLM providers configured. Please set API keys in environment variables.',
         );
       }
     } else {
-      this.logger.warn(
-        'OpenAI quality model name or its costs not found in configuration.',
-      );
+      this.logger.error('LLM configuration not found.');
     }
 
     // Example of accessing an app config value

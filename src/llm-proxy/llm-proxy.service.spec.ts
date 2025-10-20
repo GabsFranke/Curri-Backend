@@ -25,7 +25,7 @@ describe('LlmProxyService', () => {
   let configService: ConfigService;
 
   const mockLlmConfig = {
-    defaultProvider: 'openai',
+    availableProviders: ['openai', 'gemini', 'anthropic'],
     providers: {
       openai: {
         apiKey: 'test-openai-key',
@@ -165,6 +165,7 @@ describe('LlmProxyService', () => {
     it('should throw error when provider API key is missing', () => {
       const configWithoutKey = {
         ...mockLlmConfig,
+        availableProviders: ['gemini', 'anthropic'], // Remove openai from available
         providers: {
           ...mockLlmConfig.providers,
           openai: {

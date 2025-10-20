@@ -21,9 +21,13 @@ export class InvokeAgentDto {
   @IsString()
   user_message: string;
 
-  @IsNotEmpty()
+  @IsOptional()
+  @IsString()
+  provider?: string;
+
+  @IsOptional()
   @IsIn(['fast', 'quality'])
-  selected_model_group: 'fast' | 'quality';
+  model_group?: 'fast' | 'quality';
 
   @IsOptional()
   @ValidateNested()

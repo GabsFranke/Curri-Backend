@@ -54,6 +54,7 @@ export class AgentStreamingService {
     initialState: Record<string, unknown>,
     signal: AbortSignal,
     taskId: string,
+    modelName?: string,
   ): Promise<SessionTokenUsage> {
     this.logger.log(
       `Executing and streaming agent ${agentType} for user ${authUserId} in session ${sessionId}.`,
@@ -124,6 +125,7 @@ export class AgentStreamingService {
             agentType,
             taskId,
             tokenUsage,
+            modelName,
           );
         } else {
           this.handleExecutorStreamChunk(
@@ -244,13 +246,14 @@ export class AgentStreamingService {
     agentType: string,
     taskId: string,
     tokenUsage: SessionTokenUsage,
+    modelName?: string,
   ) {
     const nodeName = Object.keys(chunk)[0];
     this.logger.debug(`nodeName: ${nodeName}`);
     const nodeOutput = chunk[nodeName] as Record<string, unknown>;
 
     // Extract token usage from the chunk
-    this.extractAndAccumulateTokenUsage(nodeOutput, tokenUsage);
+    this.extractAndAccumulateTokenUsage(nodeOutput, tokenUsage, modelName);
 
     // Record node execution for debugging
     this.agentStateDebuggerService.recordNodeExecution(
@@ -602,6 +605,7 @@ export class AgentStreamingService {
   private extractAndAccumulateTokenUsage(
     nodeOutput: Record<string, unknown>,
     tokenUsage: SessionTokenUsage,
+    fallbackModelName?: string,
   ): void {
     const nodeOutputWithMessages = nodeOutput as {
       messages?: Array<{
@@ -634,7 +638,7 @@ export class AgentStreamingService {
         nodeOutputWithMessages.messages.length - 1
       ];
 
-    let modelName = 'unknown';
+    let modelName = fallbackModelName || 'unknown';
     let promptTokens = 0;
     let completionTokens = 0;
     let totalTokens = 0;
@@ -645,7 +649,11 @@ export class AgentStreamingService {
       promptTokens = usage.promptTokens || 0;
       completionTokens = usage.completionTokens || 0;
       totalTokens = usage.totalTokens || 0;
-      modelName = lastMessage.response_metadata.model_name || 'unknown';
+      // Prefer model name from metadata, fall back to provided model name
+      modelName =
+        lastMessage.response_metadata.model_name ||
+        fallbackModelName ||
+        'unknown';
 
       this.logger.debug(
         `Extracted token usage (response_metadata): prompt=${promptTokens}, completion=${completionTokens}, total=${totalTokens}, model=${modelName}`,
@@ -657,11 +665,10 @@ export class AgentStreamingService {
       promptTokens = usage.input_tokens || 0;
       completionTokens = usage.output_tokens || 0;
       totalTokens = usage.total_tokens || 0;
-      // Note: usage_metadata format doesn't include model name in the standard format
-      // Model name should be tracked separately or inferred from configuration
+      // usage_metadata format doesn't include model name, use fallback
 
       this.logger.debug(
-        `Extracted token usage (usage_metadata): input=${promptTokens}, output=${completionTokens}, total=${totalTokens}`,
+        `Extracted token usage (usage_metadata): input=${promptTokens}, output=${completionTokens}, total=${totalTokens}, model=${modelName}`,
       );
     } else {
       // No usage metadata found
