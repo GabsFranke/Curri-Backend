@@ -781,11 +781,13 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
 
-      // Mock existing subscription
+      // Mock existing subscription with an older period (to trigger renewal logic)
       prismaService.subscription.findUnique.mockResolvedValue({
         paddle_subscription_id: subscriptionId,
         auth0_user_id: auth0UserId,
         tier: SubscriptionTier.PREMIUM,
+        current_period_start: new Date('2024-01-01T00:00:00Z'), // Older period
+        current_period_end: new Date('2024-02-01T00:00:00Z'),
       });
 
       // Mock existing initial credit transaction (indicates this is a renewal)
@@ -1136,7 +1138,7 @@ describe('PaddleWebhookController Integration Tests', () => {
 
       await controller.handleWebhook(req, 'signature');
 
-      expect(loggerService.warn).toHaveBeenCalledWith(
+      expect(loggerService.debug).toHaveBeenCalledWith(
         'Unhandled webhook event type: unknown.event.type',
       );
     });

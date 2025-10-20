@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
+import { PaddleService } from '../paddle-integration/paddle.service';
 import { TransactionType } from '@prisma/client';
 import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 
@@ -38,6 +39,10 @@ describe('BillingController', () => {
     getTransactionHistory: jest.fn(),
   };
 
+  const mockPaddleService = {
+    createTransaction: jest.fn(),
+  };
+
   const mockConfigService = {
     get: jest.fn((key: string) => {
       if (key === 'billing') {
@@ -66,6 +71,10 @@ describe('BillingController', () => {
         {
           provide: BillingService,
           useValue: mockBillingService,
+        },
+        {
+          provide: PaddleService,
+          useValue: mockPaddleService,
         },
         {
           provide: ConfigService,
@@ -326,6 +335,7 @@ describe('BillingController', () => {
         controllers: [BillingController],
         providers: [
           { provide: BillingService, useValue: mockBillingService },
+          { provide: PaddleService, useValue: mockPaddleService },
           { provide: ConfigService, useValue: configWithMissingPriceIds },
         ],
       }).compile();
@@ -357,6 +367,7 @@ describe('BillingController', () => {
         controllers: [BillingController],
         providers: [
           { provide: BillingService, useValue: mockBillingService },
+          { provide: PaddleService, useValue: mockPaddleService },
           { provide: ConfigService, useValue: invalidConfigService },
         ],
       }).compile();
@@ -386,6 +397,7 @@ describe('BillingController', () => {
         controllers: [BillingController],
         providers: [
           { provide: BillingService, useValue: mockBillingService },
+          { provide: PaddleService, useValue: mockPaddleService },
           { provide: ConfigService, useValue: invalidConfigService },
         ],
       }).compile();
