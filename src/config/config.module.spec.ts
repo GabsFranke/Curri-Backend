@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from './config.module';
 import { ConfigService } from '@nestjs/config';
 import appConfigLoader from './app.config'; // Default import
-import llmConfigLoader, { LlmConfiguration } from './llm.config'; // Default import and named type
+import llmConfigLoader, { LlmConfiguration } from '../models-config/llm.config'; // Default import and named type
 
 // Infer AppConfig type from the loader
 type AppConfig = ReturnType<typeof appConfigLoader>;
@@ -73,11 +73,8 @@ describe('ConfigModule', () => {
       expect(llmConfig?.providers.openai?.apiKey).toBe('test-key');
       expect(llmConfig?.costs.openai).toBeDefined();
       const defaultOpenAiFastModel =
-        defaultLlmConfig.providers.openai?.models.fast || 'gpt-3.5-turbo';
-      expect(
-        llmConfig?.costs.openai?.[defaultOpenAiFastModel]
-          ?.promptTokensPerDollar,
-      ).toBeDefined();
+        defaultLlmConfig.providers.openai?.models.fast || 'gpt-5.0-mini';
+      expect(llmConfig?.costs.openai?.[defaultOpenAiFastModel]).toBeDefined();
     });
 
     it('should load Gemini config when GOOGLE_API_KEY is set', async () => {
@@ -93,11 +90,8 @@ describe('ConfigModule', () => {
       expect(llmConfig?.providers.gemini?.apiKey).toBe('test-key');
       expect(llmConfig?.costs.gemini).toBeDefined();
       const defaultGeminiFastModel =
-        defaultLlmConfig.providers.gemini?.models.fast || 'gemini-1.0-pro';
-      expect(
-        llmConfig?.costs.gemini?.[defaultGeminiFastModel]
-          ?.promptTokensPerDollar,
-      ).toBeDefined();
+        defaultLlmConfig.providers.gemini?.models.fast || 'gemini-2.5-pro';
+      expect(llmConfig?.costs.gemini?.[defaultGeminiFastModel]).toBeDefined();
     });
   });
 

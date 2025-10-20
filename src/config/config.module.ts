@@ -5,15 +5,17 @@ import {
 } from '@nestjs/config';
 import * as Joi from 'joi';
 import appConfig from './app.config';
-import llmConfig from './llm.config';
+import llmConfig from '../models-config/llm.config';
 import databaseConfig from './database.config';
+import paddleConfig from './paddle.config';
+import billingConfig from './billing.config';
 
 @Module({
   imports: [
     NestConfigModule.forRoot({
       isGlobal: true, // Makes the configuration module global
       envFilePath: ['.env.development.local', '.env.development', '.env'], // Load .env files
-      load: [appConfig, llmConfig, databaseConfig], // Load custom configuration files
+      load: [appConfig, llmConfig, databaseConfig, paddleConfig, billingConfig], // Load custom configuration files
       validationSchema: Joi.object({
         NODE_ENV: Joi.string()
           .valid('development', 'production', 'test', 'provision')
@@ -45,6 +47,19 @@ import databaseConfig from './database.config';
           }),
         DB_MAX_CONNECTIONS: Joi.number().optional(),
         DB_CONNECTION_TIMEOUT: Joi.number().optional(),
+        // Paddle configuration
+        PADDLE_API_KEY: Joi.string().optional(),
+        PADDLE_WEBHOOK_SECRET: Joi.string().optional(),
+        PADDLE_ENVIRONMENT: Joi.string()
+          .valid('sandbox', 'production')
+          .default('sandbox'),
+        PADDLE_PRICE_ID_3USD: Joi.string().optional(),
+        PADDLE_PRICE_ID_6USD: Joi.string().optional(),
+        PADDLE_PRICE_ID_10USD: Joi.string().optional(),
+        PADDLE_PRICE_ID_25USD: Joi.string().optional(),
+        // Billing configuration
+        BILLING_MARKUP_PERCENTAGE: Joi.number().default(20),
+        LOW_BALANCE_THRESHOLD_CENTS: Joi.number().default(300),
       }),
       validationOptions: {
         allowUnknown: true, // Allow environment variables not defined in schema

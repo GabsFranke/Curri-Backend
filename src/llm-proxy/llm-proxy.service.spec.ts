@@ -25,7 +25,7 @@ describe('LlmProxyService', () => {
   let configService: ConfigService;
 
   const mockLlmConfig = {
-    defaultProvider: 'openai',
+    availableProviders: ['openai', 'gemini', 'anthropic'],
     providers: {
       openai: {
         apiKey: 'test-openai-key',
@@ -165,6 +165,7 @@ describe('LlmProxyService', () => {
     it('should throw error when provider API key is missing', () => {
       const configWithoutKey = {
         ...mockLlmConfig,
+        availableProviders: ['gemini', 'anthropic'], // Remove openai from available
         providers: {
           ...mockLlmConfig.providers,
           openai: {
@@ -231,7 +232,7 @@ describe('LlmProxyService', () => {
       const llm = service.getChatModel('fast', 'openai', { streaming: true });
 
       const stream = (llm as unknown as MockChatModel).streamTokens('Hello');
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
       for await (const _ of stream) {
         // Consume stream
       }
@@ -272,7 +273,7 @@ describe('LlmProxyService', () => {
       const llm = service.getChatModel('fast', 'gemini', { streaming: true });
 
       const stream = (llm as unknown as MockChatModel).streamTokens('Hello');
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
       for await (const _ of stream) {
         // Consume stream
       }
@@ -313,7 +314,7 @@ describe('LlmProxyService', () => {
       });
 
       const stream = (llm as unknown as MockChatModel).streamTokens('Hello');
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
       for await (const _ of stream) {
         // Consume stream
       }
@@ -334,7 +335,6 @@ describe('LlmProxyService', () => {
       );
       expect(ChatOpenAI).not.toHaveBeenCalledWith(
         expect.objectContaining({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           stream: expect.anything(),
         }),
       );
@@ -348,7 +348,6 @@ describe('LlmProxyService', () => {
       );
       expect(ChatGoogleGenerativeAI).not.toHaveBeenCalledWith(
         expect.objectContaining({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           stream: expect.anything(),
         }),
       );
@@ -362,7 +361,6 @@ describe('LlmProxyService', () => {
       );
       expect(ChatAnthropic).not.toHaveBeenCalledWith(
         expect.objectContaining({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           stream: expect.anything(),
         }),
       );

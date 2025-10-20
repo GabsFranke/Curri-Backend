@@ -14,7 +14,9 @@ import {
   MaxFileSizeValidator,
   FileTypeValidator,
 } from '@nestjs/common';
+import { Get } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { ConfigService } from '@nestjs/config';
 import { SseAuthGuard } from 'src/auth/guards/sse-auth.guard';
 import { AgentStreamingService } from './agent-streaming.service';
 import { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
@@ -38,6 +40,8 @@ import { AgentStateDebuggerService } from '../services/agent-state-debugger.serv
 import { ContentFactory } from '../services/content-factory.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
+import { AgentBillingService } from '../services/agent-billing.service';
+import { InsufficientFundsException } from 'src/billing/billing.service';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -57,6 +61,8 @@ export class AgentStreamingController {
     private readonly contentFactory: ContentFactory,
     private readonly llmProxyService: LlmProxyService,
     private readonly pdfProcessingService: PdfProcessingService,
+    private readonly agentBillingService: AgentBillingService,
+    private readonly configService: ConfigService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -196,7 +202,14 @@ export class AgentStreamingController {
     try {
       await this.taskManagementService.updateTaskStatus(taskId, 'running');
 
-      const { session_id, user_message, context, target_agent_id } = dto;
+      const {
+        session_id,
+        user_message,
+        context,
+        target_agent_id,
+        provider: targetProvider,
+        model_group: modelGroup,
+      } = dto;
 
       let agentGraph;
       let agentType: string;
@@ -211,7 +224,7 @@ export class AgentStreamingController {
         route = await this.agentRouterService.getRoute([tempMessage]);
       }
 
-      const provider = this.llmProxyService.getProviderName();
+      const provider = this.llmProxyService.getProviderName(targetProvider);
       const content = await this.contentFactory.createContent(
         provider,
         route,
@@ -236,6 +249,57 @@ export class AgentStreamingController {
       this.logger.log(
         `Processing message for session ${session_id}: "${user_message}"`,
       );
+
+      // Check balance before agent invocation
+      // Estimate cost based on message length (rough estimate: 1 token ≈ 4 characters)
+      const estimatedTokens = Math.ceil(user_message.length / 4) + 500; // Add buffer for completion
+
+      // Get the quality model to estimate cost
+      const qualityModel = this.llmProxyService.getChatModel(
+        modelGroup || 'quality',
+        targetProvider,
+      );
+      // Extract model name from the LangChain model object
+      // Different providers store the model name in different properties
+      const modelName = this.extractModelName(qualityModel);
+
+      try {
+        const estimatedCost = this.agentBillingService.estimateInvocationCost(
+          modelName,
+          estimatedTokens,
+        );
+
+        await this.agentBillingService.checkBalanceBeforeInvocation(
+          auth0UserId,
+          estimatedCost,
+        );
+
+        this.logger.log(
+          `Balance check passed for user ${auth0UserId}. Estimated cost: ${estimatedCost.toNumber()} cents`,
+        );
+      } catch (balanceError) {
+        // If insufficient funds, send error to client and fail the task
+        if (balanceError instanceof InsufficientFundsException) {
+          this.logger.warn(
+            `Insufficient funds for user ${auth0UserId} to execute task ${taskId}`,
+          );
+          subscriber.next(
+            JSON.stringify({
+              event: 'error',
+              data: {
+                message:
+                  'Insufficient funds to execute this request. Please add funds to your account.',
+                error: 'InsufficientFunds',
+                details: this.extractErrorDetails(balanceError),
+              },
+            }),
+          );
+          await this.taskManagementService.updateTaskStatus(taskId, 'failed');
+          return;
+        }
+        // Re-throw other errors
+        throw balanceError;
+      }
 
       // Capture initial state for debugging
       this.agentStateDebuggerService.captureStateSnapshot(
@@ -311,7 +375,7 @@ export class AgentStreamingController {
         }
       }
 
-      await this.agentStreamingService.executeAndStream(
+      const tokenUsage = await this.agentStreamingService.executeAndStream(
         subscriber,
         auth0UserId,
         session_id,
@@ -320,9 +384,49 @@ export class AgentStreamingController {
         agentState,
         signal,
         taskId,
+        modelName,
       );
 
       if (!signal.aborted) {
+        // Process billing after successful agent execution
+        if (tokenUsage.totalTokens > 0 && tokenUsage.modelUsage.size > 0) {
+          try {
+            // Process billing for each model used
+            for (const [model, usage] of tokenUsage.modelUsage.entries()) {
+              await this.agentBillingService.processUsageBilling(
+                auth0UserId,
+                {
+                  model,
+                  promptTokens: usage.promptTokens,
+                  completionTokens: usage.completionTokens,
+                },
+                {
+                  sessionId: session_id,
+                  agentTaskId: taskId,
+                  agentType,
+                },
+              );
+            }
+            this.logger.log(
+              `Successfully billed user ${auth0UserId} for task ${taskId} (${tokenUsage.modelUsage.size} model(s))`,
+            );
+          } catch (billingError) {
+            // Log billing error but don't fail the task
+            this.logger.error(
+              `Failed to process billing for task ${taskId}: ${
+                billingError instanceof Error
+                  ? billingError.message
+                  : String(billingError)
+              }`,
+              billingError instanceof Error ? billingError.stack : undefined,
+            );
+          }
+        } else {
+          this.logger.warn(
+            `No token usage recorded for task ${taskId}. Skipping billing.`,
+          );
+        }
+
         await this.taskManagementService.updateTaskStatus(taskId, 'completed');
       }
     } catch (error) {
@@ -343,5 +447,50 @@ export class AgentStreamingController {
     } finally {
       this.taskManagementService.deleteTask(taskId);
     }
+  }
+
+  /**
+   * Extract model name from LangChain BaseChatModel
+   * Different providers store the model name in different properties
+   */
+  private extractModelName(model: unknown): string {
+    // Type guard to check if object has the properties we need
+    if (typeof model === 'object' && model !== null) {
+      const modelObj = model as Record<string, unknown>;
+
+      // Try common property names used by different LangChain providers
+      if (typeof modelObj.modelName === 'string') {
+        return modelObj.modelName;
+      }
+      if (typeof modelObj.model === 'string') {
+        return modelObj.model;
+      }
+    }
+
+    // Use configured fallback model from llm.config.ts
+    const llmConfig = this.configService.get<{
+      fallbackPricing: { modelName: string };
+    }>('llm');
+    return llmConfig?.fallbackPricing?.modelName || 'gpt-4o';
+  }
+
+  /**
+   * Extract error details from an error object safely
+   */
+  private extractErrorDetails(error: unknown): unknown {
+    if (typeof error === 'object' && error !== null) {
+      const errorObj = error as Record<string, unknown>;
+      if (typeof errorObj.response === 'object' && errorObj.response !== null) {
+        const response = errorObj.response as Record<string, unknown>;
+        return response.details;
+      }
+    }
+    return undefined;
+  }
+
+  @Get('providers')
+  getAvailableProviders(): { providers: string[] } {
+    const providers = this.llmProxyService.getAvailableProviders();
+    return { providers };
   }
 }

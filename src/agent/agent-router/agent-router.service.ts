@@ -64,7 +64,12 @@ export class AgentRouterService {
     });
 
     // Use a non-streaming model for the router for a single, quick response
-    const llm = this.llmProxyService.getChatModel('fast', undefined, {
+    // Use the first available provider for routing.
+    const availableProviders = this.llmProxyService.getAvailableProviders();
+    const routerProvider =
+      availableProviders.length > 0 ? availableProviders[0] : undefined;
+
+    const llm = this.llmProxyService.getChatModel('fast', routerProvider, {
       temperature: 0,
       streaming: false,
     });

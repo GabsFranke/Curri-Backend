@@ -13,6 +13,8 @@ import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { ContentFactory } from '../services/content-factory.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
 import { TemplateDesignerAgentModule } from '../template-designer/template-designer-agent.module';
+import { BillingModule } from 'src/billing/billing.module';
+import { AgentBillingService } from '../services/agent-billing.service';
 
 @Module({
   imports: [
@@ -26,9 +28,15 @@ import { TemplateDesignerAgentModule } from '../template-designer/template-desig
     TaskManagementModule,
     LlmProxyModule,
     TemplateDesignerAgentModule,
+    BillingModule,
   ],
   controllers: [AgentStreamingController],
-  providers: [AgentStreamingService, ContentFactory, PdfProcessingService],
-  exports: [AgentStreamingService],
+  providers: [
+    AgentStreamingService,
+    ContentFactory,
+    PdfProcessingService,
+    AgentBillingService,
+  ],
+  exports: [AgentStreamingService, AgentBillingService],
 })
 export class AgentStreamingModule {}

@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config'; // Import ConfigService
 import appConfig from './config/app.config';
-import llmConfig from './config/llm.config';
+import llmConfig from './models-config/llm.config';
+import paddleConfig from './config/paddle.config';
+import billingConfig from './config/billing.config';
+import subscriptionConfig from './config/subscription.config';
 import { ServeStaticModule } from '@nestjs/serve-static'; // Import ServeStaticModule
 import { join } from 'path'; // Import join
 import { AppController } from './app.controller';
@@ -21,6 +24,7 @@ import { TestModule } from './test/test.module';
 import { ProfileImportAgentModule } from './agent/profile-importer/profile-import-agent.module';
 import { AgentStreamingModule } from './agent/agent-streaming/agent-streaming.module';
 import { AgentRouterModule } from './agent/agent-router/agent-router.module';
+import { ModelsConfigModule } from './models-config/models-config.module';
 
 @Module({
   imports: [
@@ -29,6 +33,9 @@ import { AgentRouterModule } from './agent/agent-router/agent-router.module';
       load: [
         appConfig,
         llmConfig,
+        paddleConfig,
+        billingConfig,
+        subscriptionConfig,
         // Add other custom config loaders here if you have them
       ],
     }),
@@ -74,6 +81,7 @@ import { AgentRouterModule } from './agent/agent-router/agent-router.module';
     TestModule,
     AgentStreamingModule,
     AgentRouterModule,
+    ModelsConfigModule,
     LoggerModule,
   ],
   controllers: [AppController],

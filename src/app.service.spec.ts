@@ -8,7 +8,26 @@ import { LoggerService } from './logger/logger.service';
 const mockConfigService = {
   get: jest.fn((key: string) => {
     if (key === 'llm') {
-      return { openai: { gpt_4_turbo: { promptTokensPerDollar: 100000 } } };
+      return {
+        availableProviders: ['openai'],
+        providers: {
+          openai: {
+            apiKey: 'test-key',
+            models: {
+              fast: 'gpt-4o-mini',
+              quality: 'gpt-4-turbo',
+            },
+          },
+        },
+        costs: {
+          openai: {
+            'gpt-4-turbo': {
+              promptTokensPerDollar: 100000,
+              completionTokensPerDollar: 50000,
+            },
+          },
+        },
+      };
     }
     if (key === 'app.port') {
       return 3001;

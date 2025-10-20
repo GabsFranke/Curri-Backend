@@ -23,12 +23,10 @@ const config: Config = {
   collectCoverage: true,
   coverageProvider: 'v8',
   setupFilesAfterEnv: ['<rootDir>/test-setup.ts'],
-  // Optional: Add moduleNameMapper for path aliases if you use them in tsconfig.json
-  // moduleNameMapper: {
-  //   "^@app/(.*)$": "<rootDir>/$1",
-  //   "^@config/(.*)$": "<rootDir>/config/$1",
-  //   // Add other aliases here
-  // },
+  // Module name mapper for src/ imports
+  moduleNameMapper: {
+    '^src/(.*)$': '<rootDir>/$1',
+  },
 };
 
 export default config;
