@@ -41,6 +41,12 @@ export interface ProviderConfig {
   baseURL?: string; // Add baseURL for Chutes provider
 }
 
+export interface FallbackPricing {
+  modelName: string;
+  promptTokensPerDollar: number;
+  completionTokensPerDollar: number;
+}
+
 export interface LlmConfiguration {
   availableProviders: string[]; // List of providers with valid API keys
   providers: {
@@ -50,6 +56,7 @@ export interface LlmConfiguration {
     chutes?: ProviderConfig & { baseURL: string }; // Chutes requires baseURL
   };
   costs: AllLlmProviderCosts;
+  fallbackPricing: FallbackPricing; // Configurable fallback pricing
 }
 
 // --- Default Settings Object ---
@@ -325,6 +332,48 @@ export default registerAs('llm', (): LlmConfiguration => {
     };
   }
 
+  // --- Fallback Pricing Configuration ---
+  // Use the first available provider's quality model as fallback
+  let fallbackModelName = 'gpt-4o'; // Ultimate fallback
+  let fallbackPromptTPD = 200000; // $5 per 1M tokens
+  let fallbackCompletionTPD = 66666; // $15 per 1M tokens
+
+  // Try to use the first available provider's quality model
+  if (availableProviders.length > 0) {
+    const firstProvider = availableProviders[0];
+    const providerSettings =
+      DEFAULT_LLM_SETTINGS[firstProvider as keyof typeof DEFAULT_LLM_SETTINGS];
+
+    if (providerSettings) {
+      fallbackModelName = providerSettings.models.quality;
+      const fallbackCost = providerSettings.costs[fallbackModelName];
+
+      if (fallbackCost && !isTieredCost(fallbackCost)) {
+        fallbackPromptTPD = fallbackCost.promptTokensPerDollar;
+        fallbackCompletionTPD = fallbackCost.completionTokensPerDollar;
+      } else if (fallbackCost && isTieredCost(fallbackCost)) {
+        // Use the first tier for fallback
+        fallbackPromptTPD = fallbackCost[0].promptTokensPerDollar;
+        fallbackCompletionTPD = fallbackCost[0].completionTokensPerDollar;
+      }
+    }
+  }
+
+  // Allow environment variable override for fallback pricing
+  const envFallbackModel = process.env.FALLBACK_MODEL_NAME;
+  const envFallbackPromptTPD = process.env.FALLBACK_PROMPT_TPD;
+  const envFallbackCompletionTPD = process.env.FALLBACK_COMPLETION_TPD;
+
+  if (envFallbackModel) {
+    fallbackModelName = envFallbackModel;
+  }
+  if (envFallbackPromptTPD) {
+    fallbackPromptTPD = parseInt(envFallbackPromptTPD, 10);
+  }
+  if (envFallbackCompletionTPD) {
+    fallbackCompletionTPD = parseInt(envFallbackCompletionTPD, 10);
+  }
+
   const configuration: LlmConfiguration = {
     availableProviders,
     providers: {
@@ -368,6 +417,11 @@ export default registerAs('llm', (): LlmConfiguration => {
           : undefined,
     },
     costs,
+    fallbackPricing: {
+      modelName: fallbackModelName,
+      promptTokensPerDollar: fallbackPromptTPD,
+      completionTokensPerDollar: fallbackCompletionTPD,
+    },
   };
 
   return configuration;

@@ -1,6 +1,17 @@
-import { Controller, Get, Query, UseGuards, Req } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Query,
+  UseGuards,
+  Req,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { IsString, IsNotEmpty } from 'class-validator';
 import { BillingService } from './billing.service';
+import { PaddleService } from '../paddle-integration/paddle.service';
 import { Transaction } from '@prisma/client';
 import { BillingConfigDto } from './dto/billing-config.dto';
 import { GetTransactionsQueryDto } from './dto/get-transactions-query.dto';
@@ -10,11 +21,20 @@ import { PaddleConfiguration } from 'src/config/paddle.config';
 import { Public } from '../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
+class CreateOneTimePurchaseCheckoutDto {
+  @IsString()
+  @IsNotEmpty()
+  priceId: string;
+}
+
 @Controller('billing')
 @UseGuards(JwtAuthGuard)
 export class BillingController {
+  private readonly logger = new Logger(BillingController.name);
+
   constructor(
     private readonly billingService: BillingService,
+    private readonly paddleService: PaddleService,
     private readonly configService: ConfigService,
   ) {}
 
@@ -83,5 +103,29 @@ export class BillingController {
       fundingOptions,
       lowBalanceThresholdCents: billingConfig.lowBalanceThresholdCents,
     };
+  }
+
+  /**
+   * Create a one-time purchase checkout session
+   * @param req The authenticated request
+   * @param dto DTO containing the Paddle price ID
+   * @returns Object containing transaction ID and checkout URL
+   */
+  @Post('checkout')
+  async createOneTimePurchaseCheckout(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: CreateOneTimePurchaseCheckoutDto,
+  ): Promise<{ transactionId: string; checkoutUrl: string }> {
+    const auth0UserId = req.user.auth0_user_id;
+    const email = req.user.email;
+    this.logger.log(
+      `Creating one-time purchase checkout for user: ${auth0UserId}`,
+    );
+
+    return await this.paddleService.createTransaction(
+      auth0UserId,
+      email,
+      dto.priceId,
+    );
   }
 }

@@ -248,7 +248,7 @@ export class PaddleWebhookController {
         await this.handleSubscriptionPastDue(event);
         break;
       default:
-        this.logger.warn(`Unhandled webhook event type: ${event.eventType}`);
+        this.logger.debug(`Unhandled webhook event type: ${event.eventType}`);
     }
   }
 
@@ -441,50 +441,43 @@ export class PaddleWebhookController {
 
     if (!existingSubscription) {
       this.logger.warn(
-        `Subscription ${data.id} not found during activation, creating it first`,
+        `Subscription ${data.id} not found during activation, creating it first. This can happen if 'activated' webhook arrives before 'created'.`,
       );
       await this.handleSubscriptionCreated(event);
       return;
     }
 
-    // Check if initial credits have already been granted
-    // This prevents duplicate credits when subscription.activated fires right after subscription.created
-    const existingInitialCredit = await this.prisma.transaction.findFirst({
-      where: {
-        paddle_subscription_id: data.id,
-        type: 'SUBSCRIPTION_CREDIT',
-        description: {
-          contains: 'Initial monthly credits',
-        },
-      },
-    });
+    const eventPeriodStart = new Date(data.currentBillingPeriod.startsAt);
 
-    if (existingInitialCredit) {
-      // Initial credits already granted, this is a renewal
-      this.logger.log(
-        `Initial credits already exist for subscription ${data.id}, treating as renewal`,
-      );
+    // This is a renewal if the new billing period starts after the one we have on record
+    if (eventPeriodStart > existingSubscription.current_period_start) {
+      this.logger.log(`Processing renewal for subscription ${data.id}`);
+
+      const priceId = data.items[0]?.price.id;
+      const creditsCents = this.priceIdToAmountMap.get(priceId) || 0;
+
+      if (creditsCents > 0) {
+        await this.billingService.addBalance(
+          existingSubscription.auth0_user_id,
+          creditsCents,
+          {
+            description: `${existingSubscription.tier} subscription - Monthly credits for ${new Date().toLocaleDateString()}`,
+            paddleSubscriptionId: data.id,
+          },
+        );
+
+        this.logger.log(
+          `Added ${creditsCents} cents monthly credits for subscription ${data.id}`,
+        );
+      }
     } else {
-      // No initial credits found, this must be the first activation before subscription.created processed
       this.logger.log(
-        `No initial credits found for subscription ${data.id}, skipping activation (will be handled by subscription.created)`,
+        `Skipping credit addition for initial activation of subscription ${data.id}.`,
       );
-
-      // Still update the subscription status
-      await this.prisma.subscription.update({
-        where: { paddle_subscription_id: data.id },
-        data: {
-          current_period_start: new Date(data.currentBillingPeriod.startsAt),
-          current_period_end: new Date(data.currentBillingPeriod.endsAt),
-          status: SubscriptionStatus.ACTIVE,
-        },
-      });
-
-      return;
     }
 
-    // Update subscription period
-    const subscription = await this.prisma.subscription.update({
+    // Always update the subscription's period and status to keep it current
+    await this.prisma.subscription.update({
       where: { paddle_subscription_id: data.id },
       data: {
         current_period_start: new Date(data.currentBillingPeriod.startsAt),
@@ -492,26 +485,6 @@ export class PaddleWebhookController {
         status: SubscriptionStatus.ACTIVE,
       },
     });
-
-    // Get credit amount for this tier
-    const priceId = data.items[0]?.price.id;
-    const creditsCents = this.priceIdToAmountMap.get(priceId) || 0;
-
-    // Add monthly credits (for renewals, not initial activation)
-    if (creditsCents > 0) {
-      await this.billingService.addBalance(
-        subscription.auth0_user_id,
-        creditsCents,
-        {
-          description: `${subscription.tier} subscription - Monthly credits for ${new Date().toLocaleDateString()}`,
-          paddleSubscriptionId: data.id,
-        },
-      );
-
-      this.logger.log(
-        `Added ${creditsCents} cents monthly credits for subscription ${data.id}`,
-      );
-    }
   }
 
   /**

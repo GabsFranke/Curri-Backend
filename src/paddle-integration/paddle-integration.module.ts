@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PaddleService } from './paddle.service';
 import { PaddleWebhookController } from './paddle.webhook.controller';
@@ -7,7 +7,12 @@ import { DatabaseModule } from '../database/database.module';
 import { LoggerModule } from '../logger/logger.module';
 
 @Module({
-  imports: [ConfigModule, BillingModule, DatabaseModule, LoggerModule],
+  imports: [
+    ConfigModule,
+    forwardRef(() => BillingModule),
+    DatabaseModule,
+    LoggerModule,
+  ],
   controllers: [PaddleWebhookController],
   providers: [PaddleService],
   exports: [PaddleService],

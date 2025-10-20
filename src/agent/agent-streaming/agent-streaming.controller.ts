@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { Get } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { ConfigService } from '@nestjs/config';
 import { SseAuthGuard } from 'src/auth/guards/sse-auth.guard';
 import { AgentStreamingService } from './agent-streaming.service';
 import { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
@@ -61,6 +62,7 @@ export class AgentStreamingController {
     private readonly llmProxyService: LlmProxyService,
     private readonly pdfProcessingService: PdfProcessingService,
     private readonly agentBillingService: AgentBillingService,
+    private readonly configService: ConfigService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -465,8 +467,11 @@ export class AgentStreamingController {
       }
     }
 
-    // Default fallback
-    return 'gpt-4o';
+    // Use configured fallback model from llm.config.ts
+    const llmConfig = this.configService.get<{
+      fallbackPricing: { modelName: string };
+    }>('llm');
+    return llmConfig?.fallbackPricing?.modelName || 'gpt-4o';
   }
 
   /**

@@ -46,6 +46,9 @@ export class InsufficientFundsException extends HttpException {
 export class BillingService {
   private readonly llmCosts: AllLlmProviderCosts;
   private readonly markupPercentage: number;
+  private readonly fallbackModelName: string;
+  private readonly fallbackPromptTPD: number;
+  private readonly fallbackCompletionTPD: number;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -56,14 +59,20 @@ export class BillingService {
     const llmConfig = this.configService.get<LlmConfiguration>('llm');
     this.llmCosts = llmConfig?.costs || {};
 
+    // Load fallback pricing from configuration
+    const fallbackPricing = llmConfig?.fallbackPricing;
+    this.fallbackModelName = fallbackPricing?.modelName || 'gpt-4o';
+    this.fallbackPromptTPD = fallbackPricing?.promptTokensPerDollar || 200000;
+    this.fallbackCompletionTPD =
+      fallbackPricing?.completionTokensPerDollar || 66666;
+
     // Load billing configuration
     const billingConfig =
       this.configService.get<BillingConfiguration>('billing');
     this.markupPercentage = billingConfig?.markupPercentage || 20;
 
     this.logger.log(
-      'BillingService initialized with markup percentage: ' +
-        this.markupPercentage,
+      `BillingService initialized with markup: ${this.markupPercentage}%, fallback model: ${this.fallbackModelName}`,
     );
   }
 
@@ -559,20 +568,20 @@ export class BillingService {
 
   /**
    * Calculate fallback cost when model pricing is not found
-   * Uses conservative GPT-4 pricing as fallback
+   * Uses configured fallback pricing from llm.config.ts
    * @param usage Token usage information
    * @returns The cost in fractional cents as Decimal
    */
   private calculateFallbackCost(usage: TokenUsage): Decimal {
-    // Use GPT-4 pricing as conservative fallback
-    const fallbackPromptTPD = 200000; // $5 per 1M tokens
-    const fallbackCompletionTPD = 66666; // $15 per 1M tokens
+    this.logger.warn(
+      `Using fallback pricing (${this.fallbackModelName}) for model: ${usage.model}`,
+    );
 
     const promptCostDollars = new Decimal(usage.promptTokens).dividedBy(
-      fallbackPromptTPD,
+      this.fallbackPromptTPD,
     );
     const completionCostDollars = new Decimal(usage.completionTokens).dividedBy(
-      fallbackCompletionTPD,
+      this.fallbackCompletionTPD,
     );
     const baseCostDollars = promptCostDollars.plus(completionCostDollars);
 
