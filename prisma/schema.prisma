@@ -465,15 +465,19 @@ model Template {
 }
 
 model ChatSession {
-  id                        String      @id @default(uuid())
-  auth0_user_id             String      @map("auth0_user_id")
-  app_user                  AppUser     @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  title                     String?     @db.Text
-  created_at                DateTime    @default(now()) @map("created_at")
-  updated_at                DateTime    @updatedAt @map("updated_at")
-  graph_state_thread_id     String?     @map("graph_state_thread_id")
-  graph_state_auth0_user_id String?     @map("graph_state_auth0_user_id")
-  graph_state               GraphState? @relation(fields: [graph_state_thread_id, graph_state_auth0_user_id], references: [thread_id, auth0_user_id])
+  id                        String        @id @default(uuid())
+  auth0_user_id             String        @map("auth0_user_id")
+  app_user                  AppUser       @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  title                     String?       @db.Text
+  parent_session_id         String?       @map("parent_session_id")
+  parent_session            ChatSession?  @relation("SessionHierarchy", fields: [parent_session_id], references: [id])
+  child_sessions            ChatSession[] @relation("SessionHierarchy")
+  summarized_at             DateTime?     @map("summarized_at")
+  created_at                DateTime      @default(now()) @map("created_at")
+  updated_at                DateTime      @updatedAt @map("updated_at")
+  graph_state_thread_id     String?       @map("graph_state_thread_id")
+  graph_state_auth0_user_id String?       @map("graph_state_auth0_user_id")
+  graph_state               GraphState?   @relation(fields: [graph_state_thread_id, graph_state_auth0_user_id], references: [thread_id, auth0_user_id])
 
   chat_history ChatHistory[]
   cv_metadata  CvMetadata[]
@@ -481,6 +485,7 @@ model ChatSession {
 
   @@unique([graph_state_thread_id, graph_state_auth0_user_id])
   @@index([auth0_user_id])
+  @@index([parent_session_id])
   @@map("chat_sessions")
   @@schema("user_content")
 }

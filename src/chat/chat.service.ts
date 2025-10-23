@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { Result, success, failure } from '../common/types/result.type';
 import { PrismaService } from '../database/prisma.service';
-import { ChatHistory, ChatRole, Prisma } from '@prisma/client';
+import { ChatHistory, ChatRole, ChatSession, Prisma } from '@prisma/client';
 import { AddChatMessageDto } from './dto/add-chat-message.dto';
 import { SessionSummaryDto } from './dto/session-summary.dto';
 import { ChatMessageDto } from './dto/chat-message.dto';
@@ -18,6 +18,8 @@ import {
   ToolMessage,
 } from '@langchain/core/messages';
 import { LoggerService } from 'src/logger/logger.service';
+import { LangGraphCheckpointerService } from 'src/agent/services/langgraph-checkpointer.service';
+import { v4 as uuidv4 } from 'uuid';
 
 interface ToolCallMetadata {
   tool_name: string;
@@ -64,6 +66,7 @@ export class ChatService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
+    private readonly checkpointerService: LangGraphCheckpointerService,
   ) {
     this.logger.setPath('chat');
   }
@@ -323,6 +326,287 @@ export class ChatService {
       );
       return failure(
         new InternalServerErrorException('Could not retrieve chat sessions.'),
+      );
+    }
+  }
+
+  /**
+   * Create a child session linked to a parent session with a summary
+   * This is used for session summarization to maintain conversation continuity
+   * @param auth0UserId User ID
+   * @param parentSessionId Parent session ID to link to
+   * @param summary Summary text to store as first SYSTEM message
+   * @returns The created child session
+   */
+  async createChildSession(
+    auth0UserId: string,
+    parentSessionId: string,
+    summary: string,
+  ): Promise<Result<ChatSession, HttpException>> {
+    try {
+      this.logger.log(
+        `Creating child session for parent ${parentSessionId}, user ${auth0UserId}`,
+      );
+
+      // Create new ChatSession with parent_session_id
+      const childSession = await this.prisma.chatSession.create({
+        data: {
+          auth0_user_id: auth0UserId,
+          parent_session_id: parentSessionId,
+        },
+      });
+
+      this.logger.debug(
+        `Child session created with ID: ${childSession.id}, parent: ${parentSessionId}`,
+      );
+
+      // Add summary as first SYSTEM message in the child session
+      await this.prisma.chatHistory.create({
+        data: {
+          auth0_user_id: auth0UserId,
+          session_id: childSession.id,
+          role: ChatRole.SYSTEM,
+          content: summary,
+          agent_type: 'summarizer',
+        },
+      });
+
+      this.logger.debug(
+        `Summary message added to child session ${childSession.id} (${summary.length} characters)`,
+      );
+
+      // Mark parent session as summarized
+      const updatedParent = await this.prisma.chatSession.update({
+        where: {
+          id: parentSessionId,
+          auth0_user_id: auth0UserId,
+        },
+        data: {
+          summarized_at: new Date(),
+        },
+      });
+
+      this.logger.log(
+        `Session hierarchy created successfully. Parent: ${parentSessionId} (summarized at ${updatedParent.summarized_at?.toISOString()}), Child: ${childSession.id}`,
+      );
+
+      // Seed the new session with the summary message
+      const checkpointer = await this.checkpointerService.getCheckpointer();
+      const summaryMessage = new SystemMessage({ content: summary });
+
+      const checkpoint = {
+        v: 1,
+        id: uuidv4(),
+        ts: new Date().toISOString(),
+        channel_values: {
+          messages: [summaryMessage],
+        },
+        channel_versions: {
+          messages: 1,
+        },
+        versions_seen: {
+          messages: {},
+        },
+      };
+
+      await checkpointer.put(
+        {
+          configurable: {
+            thread_id: childSession.id,
+          },
+        },
+        checkpoint,
+        {
+          source: 'input',
+          step: 0,
+          parents: {},
+        }, // metadata
+        checkpoint.channel_versions,
+      );
+
+      this.logger.log(
+        `Seeded new session ${childSession.id} with summary checkpoint`,
+      );
+
+      return success(childSession);
+    } catch (e: unknown) {
+      const error = e as Error;
+      this.logger.error(
+        `Failed to create child session for parent ${parentSessionId}: ${error.message}`,
+        error.stack,
+      );
+      return failure(
+        new InternalServerErrorException('Could not create child session.'),
+      );
+    }
+  }
+
+  /**
+   * Get messages for a session, including parent session messages if applicable
+   * This provides a complete conversation view across summarization boundaries
+   * @param auth0UserId User ID
+   * @param sessionId Session ID to retrieve messages for
+   * @param limit Optional limit on total messages returned (applied after combining parent and child)
+   * @returns Combined list of messages from parent (if exists) and current session, in chronological order
+   */
+  async getMessagesWithParent(
+    auth0UserId: string,
+    sessionId: string,
+    limit?: number,
+  ): Promise<Result<ChatHistory[], HttpException>> {
+    try {
+      // Fetch the session to check for parent_session_id
+      const session = await this.prisma.chatSession.findUnique({
+        where: {
+          id: sessionId,
+          auth0_user_id: auth0UserId,
+        },
+      });
+
+      if (!session) {
+        return failure(new InternalServerErrorException('Session not found.'));
+      }
+
+      let allMessages: ChatHistory[] = [];
+
+      // If session has a parent, fetch parent messages first
+      // This provides context from before the summarization point
+      if (session.parent_session_id) {
+        this.logger.debug(
+          `Session ${sessionId} has parent ${session.parent_session_id}, fetching parent messages`,
+        );
+
+        const parentMessages = await this.prisma.chatHistory.findMany({
+          where: {
+            auth0_user_id: auth0UserId,
+            session_id: session.parent_session_id,
+          },
+          orderBy: {
+            timestamp: 'asc',
+          },
+        });
+
+        this.logger.debug(
+          `Retrieved ${parentMessages.length} messages from parent session`,
+        );
+        allMessages = parentMessages;
+      }
+
+      // Fetch current session messages
+      // The first message in a child session is typically the SYSTEM summary
+      const currentMessages = await this.prisma.chatHistory.findMany({
+        where: {
+          auth0_user_id: auth0UserId,
+          session_id: sessionId,
+        },
+        orderBy: {
+          timestamp: 'asc',
+        },
+      });
+
+      this.logger.debug(
+        `Retrieved ${currentMessages.length} messages from current session`,
+      );
+
+      // Combine messages in chronological order (parent first, then current)
+      // This maintains conversation flow across the summarization boundary
+      allMessages = [...allMessages, ...currentMessages];
+
+      // Apply limit if specified (takes most recent messages)
+      if (limit && allMessages.length > limit) {
+        allMessages = allMessages.slice(-limit);
+        this.logger.debug(
+          `Applied limit of ${limit}, returning ${allMessages.length} messages`,
+        );
+      }
+
+      this.logger.debug(
+        `Returning ${allMessages.length} total messages for session ${sessionId}${session.parent_session_id ? ' (with parent)' : ''}`,
+      );
+
+      return success(allMessages);
+    } catch (e: unknown) {
+      const error = e as Error;
+      this.logger.error(
+        `Failed to get messages with parent for session ${sessionId}: ${error.message}`,
+        error.stack,
+      );
+      return failure(
+        new InternalServerErrorException('Could not retrieve chat messages.'),
+      );
+    }
+  }
+
+  /**
+   * Get the most recent session ID in a session hierarchy
+   * Traverses the parent-child chain to find the leaf (most recent) session
+   * This is used when opening a chat from history to ensure we use the active session
+   * @param auth0UserId User ID
+   * @param sessionId Starting session ID (may be parent or child)
+   * @returns The most recent (leaf) session ID in the hierarchy
+   */
+  async getMostRecentSessionId(
+    auth0UserId: string,
+    sessionId: string,
+  ): Promise<Result<string, HttpException>> {
+    try {
+      // First, verify the session exists and belongs to the user
+      const initialSession = await this.prisma.chatSession.findUnique({
+        where: {
+          id: sessionId,
+          auth0_user_id: auth0UserId,
+        },
+      });
+
+      if (!initialSession) {
+        this.logger.warn(
+          `Session ${sessionId} not found for user ${auth0UserId}`,
+        );
+        return failure(new InternalServerErrorException('Session not found.'));
+      }
+
+      // Traverse the session hierarchy to find the most recent child
+      // This handles cases where a session has been summarized multiple times
+      let currentSessionId = sessionId;
+      let hasChild = true;
+
+      while (hasChild) {
+        // Query for child sessions of the current session
+        // Order by created_at desc to get the most recent child if multiple exist
+        const childSession = await this.prisma.chatSession.findFirst({
+          where: {
+            auth0_user_id: auth0UserId,
+            parent_session_id: currentSessionId,
+          },
+          orderBy: {
+            created_at: 'desc',
+          },
+        });
+
+        if (childSession) {
+          // Found a child, continue traversing down the hierarchy
+          currentSessionId = childSession.id;
+        } else {
+          // No more children, we've reached the leaf session
+          hasChild = false;
+        }
+      }
+
+      this.logger.debug(
+        `Most recent session ID for ${sessionId}: ${currentSessionId}${currentSessionId !== sessionId ? ' (traversed hierarchy)' : ' (no children)'}`,
+      );
+
+      return success(currentSessionId);
+    } catch (e: unknown) {
+      const error = e as Error;
+      this.logger.error(
+        `Failed to get most recent session ID for session ${sessionId}: ${error.message}`,
+        error.stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          'Could not retrieve most recent session ID.',
+        ),
       );
     }
   }

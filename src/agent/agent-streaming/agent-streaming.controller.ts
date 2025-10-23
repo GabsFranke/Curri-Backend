@@ -42,6 +42,8 @@ import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
 import { AgentBillingService } from '../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
+import { SummarizationAgentService } from '../summarization/summarization-agent.service';
+import { SummarizeSessionDto } from './dto/summarize-session.dto';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -63,6 +65,7 @@ export class AgentStreamingController {
     private readonly pdfProcessingService: PdfProcessingService,
     private readonly agentBillingService: AgentBillingService,
     private readonly configService: ConfigService,
+    private readonly summarizationAgentService: SummarizationAgentService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -375,7 +378,7 @@ export class AgentStreamingController {
         }
       }
 
-      const tokenUsage = await this.agentStreamingService.executeAndStream(
+      await this.agentStreamingService.executeAndStream(
         subscriber,
         auth0UserId,
         session_id,
@@ -388,45 +391,6 @@ export class AgentStreamingController {
       );
 
       if (!signal.aborted) {
-        // Process billing after successful agent execution
-        if (tokenUsage.totalTokens > 0 && tokenUsage.modelUsage.size > 0) {
-          try {
-            // Process billing for each model used
-            for (const [model, usage] of tokenUsage.modelUsage.entries()) {
-              await this.agentBillingService.processUsageBilling(
-                auth0UserId,
-                {
-                  model,
-                  promptTokens: usage.promptTokens,
-                  completionTokens: usage.completionTokens,
-                },
-                {
-                  sessionId: session_id,
-                  agentTaskId: taskId,
-                  agentType,
-                },
-              );
-            }
-            this.logger.log(
-              `Successfully billed user ${auth0UserId} for task ${taskId} (${tokenUsage.modelUsage.size} model(s))`,
-            );
-          } catch (billingError) {
-            // Log billing error but don't fail the task
-            this.logger.error(
-              `Failed to process billing for task ${taskId}: ${
-                billingError instanceof Error
-                  ? billingError.message
-                  : String(billingError)
-              }`,
-              billingError instanceof Error ? billingError.stack : undefined,
-            );
-          }
-        } else {
-          this.logger.warn(
-            `No token usage recorded for task ${taskId}. Skipping billing.`,
-          );
-        }
-
         await this.taskManagementService.updateTaskStatus(taskId, 'completed');
       }
     } catch (error) {
@@ -492,5 +456,255 @@ export class AgentStreamingController {
   getAvailableProviders(): { providers: string[] } {
     const providers = this.llmProxyService.getAvailableProviders();
     return { providers };
+  }
+
+  /**
+   * Summarize a chat session and create a new child session
+   *
+   * This endpoint triggers the summarization of a long conversation, creating a condensed
+   * summary and a new child session linked to the original. The summary is stored as the
+   * first SYSTEM message in the child session, allowing conversation continuity while
+   * reducing context usage.
+   *
+   * **Process:**
+   * 1. Validates user owns the session
+   * 2. Checks session has sufficient messages (minimum 5)
+   * 3. Estimates cost and verifies user balance
+   * 4. Invokes summarization agent (gemini-2.5-flash)
+   * 5. Creates child session with summary as first message
+   * 6. Marks parent session as summarized
+   * 7. Processes billing for token usage
+   *
+   * **Context Warning Integration:**
+   * This endpoint is typically called when users click "Summarize" on a context warning
+   * message displayed at 50%, 65%, or 80% context usage thresholds.
+   *
+   * @param req Authenticated request with user information
+   * @param dto Request body containing session_id to summarize
+   * @returns Object with newSessionId for the created child session
+   *
+   * @throws {HttpException} 401 - User not authenticated
+   * @throws {HttpException} 404 - Session not found or doesn't belong to user
+   * @throws {HttpException} 400 - Session has too few messages (< 5)
+   * @throws {HttpException} 402 - Insufficient funds to perform summarization
+   * @throws {HttpException} 500 - Summarization failed or internal error
+   */
+  @Post('summarize')
+  async summarizeSession(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: SummarizeSessionDto,
+  ): Promise<{ newSessionId: string }> {
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    const { session_id, active_model_id } = dto;
+
+    this.logger.log(
+      `Summarization request for session ${session_id} by user ${auth0UserId}`,
+    );
+
+    try {
+      // 1. Verify user owns the session
+      const session = await this.prisma.chatSession.findUnique({
+        where: {
+          id: session_id,
+          auth0_user_id: auth0UserId,
+        },
+      });
+
+      if (!session) {
+        this.logger.warn(
+          `Session ${session_id} not found or does not belong to user ${auth0UserId}`,
+        );
+        throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+      }
+
+      // 2. Get messages to estimate cost
+      const messagesResult = await this.chatService.getMessages(
+        auth0UserId,
+        session_id,
+      );
+
+      if (!messagesResult.success) {
+        this.logger.error(
+          `Failed to fetch messages for session ${session_id}: ${messagesResult.error.message}`,
+        );
+        throw new HttpException(
+          'Failed to fetch session messages',
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      }
+
+      const messages = messagesResult.data;
+
+      // Check if session has sufficient messages to summarize
+      if (messages.length < 5) {
+        this.logger.warn(
+          `Session ${session_id} has insufficient messages (${messages.length}) for summarization`,
+        );
+        throw new HttpException(
+          'Session has too few messages to summarize (minimum 5 required)',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      // 3. Estimate summarization cost based on message count
+      // Rough estimate: average 100 tokens per message for input
+      const estimatedInputTokens = messages.length * 100;
+      const estimatedOutputTokens = Math.ceil(estimatedInputTokens * 0.15); // 15% compression
+      const estimatedTotalTokens = estimatedInputTokens + estimatedOutputTokens;
+
+      // Use gemini-2.5-flash for summarization (fast model)
+      const estimatedCost = this.agentBillingService.estimateInvocationCost(
+        'gemini-2.5-flash',
+        estimatedTotalTokens,
+      );
+
+      this.logger.debug(
+        `Estimated cost for summarization: ${estimatedCost.toString()} cents (${estimatedTotalTokens} tokens)`,
+      );
+
+      // 4. Check user balance
+      try {
+        await this.agentBillingService.checkBalanceBeforeInvocation(
+          auth0UserId,
+          estimatedCost,
+        );
+      } catch (balanceError) {
+        if (balanceError instanceof InsufficientFundsException) {
+          this.logger.warn(
+            `Insufficient funds for user ${auth0UserId} to summarize session ${session_id}`,
+          );
+          throw new HttpException(
+            {
+              error: 'InsufficientFunds',
+              message:
+                'Insufficient funds to summarize conversation. Please add funds to your account.',
+              details: this.extractErrorDetails(balanceError),
+            },
+            HttpStatus.PAYMENT_REQUIRED,
+          );
+        }
+        throw balanceError;
+      }
+
+      // 5. Calculate actual token count from messages (rough estimate)
+      // In a real scenario, this would come from accumulated token usage tracking
+      // For now, we'll estimate based on character count
+      const totalCharacters = messages.reduce(
+        (sum, msg) => sum + msg.content.length,
+        0,
+      );
+      const estimatedOriginalTokens = Math.ceil(totalCharacters / 4);
+
+      this.logger.debug(
+        `Estimated original token count: ${estimatedOriginalTokens}`,
+      );
+
+      // 6. Invoke SummarizationAgentService
+      let summary: string;
+      let tokenUsage: { promptTokens: number; completionTokens: number };
+
+      try {
+        const result = await this.summarizationAgentService.summarizeSession(
+          auth0UserId,
+          session_id,
+          estimatedOriginalTokens,
+          active_model_id,
+        );
+        summary = result.summary;
+        tokenUsage = result.tokenUsage;
+
+        this.logger.log(
+          `Summarization completed for session ${session_id}. Token usage: ${tokenUsage.promptTokens + tokenUsage.completionTokens}`,
+        );
+      } catch (summarizationError) {
+        this.logger.error(
+          `Summarization failed for session ${session_id}: ${summarizationError instanceof Error ? summarizationError.message : String(summarizationError)}`,
+          summarizationError instanceof Error
+            ? summarizationError.stack
+            : undefined,
+        );
+        throw new HttpException(
+          {
+            error: 'SummarizationFailed',
+            message: 'Failed to summarize conversation. Please try again.',
+          },
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      }
+
+      // 7. Create child session with summary
+      const childSessionResult = await this.chatService.createChildSession(
+        auth0UserId,
+        session_id,
+        summary,
+      );
+
+      if (!childSessionResult.success) {
+        this.logger.error(
+          `Failed to create child session for parent ${session_id}: ${childSessionResult.error.message}`,
+        );
+        throw new HttpException(
+          'Failed to create new session',
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      }
+
+      const childSession = childSessionResult.data;
+
+      this.logger.log(
+        `Created child session ${childSession.id} for parent ${session_id}`,
+      );
+
+      // 8. Process billing
+      try {
+        await this.agentBillingService.processUsageBilling(
+          auth0UserId,
+          {
+            model: 'gemini-2.5-flash',
+            promptTokens: tokenUsage.promptTokens,
+            completionTokens: tokenUsage.completionTokens,
+          },
+          {
+            sessionId: session_id,
+            agentType: 'summarizer',
+          },
+        );
+
+        this.logger.log(
+          `Successfully billed user ${auth0UserId} for summarization of session ${session_id}`,
+        );
+      } catch (billingError) {
+        // Log billing error but don't fail the request since summarization succeeded
+        this.logger.error(
+          `Failed to process billing for summarization of session ${session_id}: ${billingError instanceof Error ? billingError.message : String(billingError)}`,
+          billingError instanceof Error ? billingError.stack : undefined,
+        );
+      }
+
+      // 9. Return new session_id
+      return { newSessionId: childSession.id };
+    } catch (error) {
+      // Re-throw HttpExceptions as-is
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      // Log and wrap unexpected errors
+      this.logger.error(
+        `Unexpected error during summarization of session ${session_id}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw new HttpException(
+        'An unexpected error occurred during summarization',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
   }
 }

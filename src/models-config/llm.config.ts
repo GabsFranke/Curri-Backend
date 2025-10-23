@@ -68,6 +68,7 @@ export interface ModelMetadata {
   isDefault?: boolean; // Whether this is the default model for its category
   isRecommended?: boolean; // Whether this model is recommended
   useFor?: string; // What this model is best suited for
+  maxContextLength: number; // Maximum context window size in tokens
 }
 
 export interface DefaultProviderSettings {
@@ -114,6 +115,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isDefault: true,
         isRecommended: true,
         useFor: 'Quick responses, general tasks, and everyday use',
+        maxContextLength: 400000,
       },
       'gpt-5': {
         name: 'GPT-5',
@@ -122,6 +124,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isDefault: true,
         isRecommended: true,
         useFor: 'Complex analysis, detailed content, and critical tasks',
+        maxContextLength: 400000,
       },
     },
   },
@@ -156,6 +159,7 @@ export const DEFAULT_LLM_SETTINGS: {
         costLabel: 'Very Cheap',
         isRecommended: false,
         useFor: 'Budget-friendly quick tasks and high-volume processing',
+        maxContextLength: 200000,
       },
       'gemini-2.5-pro': {
         name: 'Gemini 2.5 Pro',
@@ -163,6 +167,7 @@ export const DEFAULT_LLM_SETTINGS: {
         costLabel: 'Moderate',
         isRecommended: false,
         useFor: 'Balanced performance for complex reasoning tasks',
+        maxContextLength: 200000,
       },
     },
   },
@@ -197,6 +202,7 @@ export const DEFAULT_LLM_SETTINGS: {
         costLabel: 'Moderate',
         isRecommended: false,
         useFor: 'Balanced speed and quality for routine work',
+        maxContextLength: 200000,
       },
       'sonnet-4.5': {
         name: 'Sonnet 4.5',
@@ -204,6 +210,7 @@ export const DEFAULT_LLM_SETTINGS: {
         costLabel: 'Premium',
         isRecommended: false,
         useFor: 'Premium quality for creative and analytical work',
+        maxContextLength: 200000,
       },
     },
   },
@@ -230,6 +237,7 @@ export const DEFAULT_LLM_SETTINGS: {
         costLabel: 'Very Cheap',
         isRecommended: false,
         useFor: 'Cost-effective rapid responses and testing',
+        maxContextLength: 128000,
       },
       'zai-org/GLM-4.6-FP8': {
         name: 'GLM-4.6 FP8',
@@ -237,6 +245,7 @@ export const DEFAULT_LLM_SETTINGS: {
         costLabel: 'Cheap',
         isRecommended: false,
         useFor: 'Affordable quality for standard tasks',
+        maxContextLength: 204800,
       },
     },
   },

@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { AgentStreamingService } from '../agent-streaming.service';
 import { ChatService } from '../../../chat/chat.service';
 import { LoggerService } from '../../../logger/logger.service';
@@ -51,6 +52,12 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
           useValue: {
             recordNodeExecution: jest.fn(),
             captureStateSnapshot: jest.fn(),
+          },
+        },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: jest.fn(),
           },
         },
       ],
