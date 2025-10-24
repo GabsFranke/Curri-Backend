@@ -41,9 +41,6 @@ import { LangGraphCheckpointerModule } from '../services/langgraph-checkpointer.
     PdfProcessingService,
     AgentBillingService,
   ],
-  exports: [
-    AgentStreamingService,
-    AgentBillingService,
-  ],
+  exports: [AgentStreamingService, AgentBillingService],
 })
 export class AgentStreamingModule {}

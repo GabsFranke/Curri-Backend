@@ -442,12 +442,13 @@ export class ChatService {
   }
 
   /**
-   * Get messages for a session, including parent session messages if applicable
+   * Get messages for a session, including all ancestor session messages
    * This provides a complete conversation view across summarization boundaries
+   * Traverses the entire parent hierarchy up to the root session
    * @param auth0UserId User ID
    * @param sessionId Session ID to retrieve messages for
-   * @param limit Optional limit on total messages returned (applied after combining parent and child)
-   * @returns Combined list of messages from parent (if exists) and current session, in chronological order
+   * @param limit Optional limit on total messages returned (applied after combining all sessions)
+   * @returns Combined list of messages from all ancestor sessions and current session, in chronological order
    */
   async getMessagesWithParent(
     auth0UserId: string,
@@ -467,19 +468,52 @@ export class ChatService {
         return failure(new InternalServerErrorException('Session not found.'));
       }
 
-      let allMessages: ChatHistory[] = [];
+      // Traverse up the parent hierarchy to collect all session IDs
+      // This ensures we get the complete conversation history across multiple summarizations
+      const sessionHierarchy: string[] = [sessionId];
+      let currentSessionId = sessionId;
+      let currentSession = session;
 
-      // If session has a parent, fetch parent messages first
-      // This provides context from before the summarization point
-      if (session.parent_session_id) {
+      while (currentSession.parent_session_id) {
         this.logger.debug(
-          `Session ${sessionId} has parent ${session.parent_session_id}, fetching parent messages`,
+          `Session ${currentSessionId} has parent ${currentSession.parent_session_id}, traversing up`,
         );
 
-        const parentMessages = await this.prisma.chatHistory.findMany({
+        // Add parent to the beginning of the hierarchy (root first)
+        sessionHierarchy.unshift(currentSession.parent_session_id);
+        currentSessionId = currentSession.parent_session_id;
+
+        // Fetch the parent session to continue traversal
+        const parentSession = await this.prisma.chatSession.findUnique({
+          where: {
+            id: currentSessionId,
+            auth0_user_id: auth0UserId,
+          },
+        });
+
+        if (!parentSession) {
+          this.logger.warn(
+            `Parent session ${currentSessionId} not found, stopping traversal`,
+          );
+          break;
+        }
+
+        currentSession = parentSession;
+      }
+
+      this.logger.debug(
+        `Session hierarchy for ${sessionId}: ${sessionHierarchy.join(' -> ')} (${sessionHierarchy.length} sessions)`,
+      );
+
+      // Fetch messages from all sessions in the hierarchy
+      // Sessions are ordered from root to leaf, so messages will be chronological
+      let allMessages: ChatHistory[] = [];
+
+      for (const sid of sessionHierarchy) {
+        const messages = await this.prisma.chatHistory.findMany({
           where: {
             auth0_user_id: auth0UserId,
-            session_id: session.parent_session_id,
+            session_id: sid,
           },
           orderBy: {
             timestamp: 'asc',
@@ -487,30 +521,10 @@ export class ChatService {
         });
 
         this.logger.debug(
-          `Retrieved ${parentMessages.length} messages from parent session`,
+          `Retrieved ${messages.length} messages from session ${sid}`,
         );
-        allMessages = parentMessages;
+        allMessages = [...allMessages, ...messages];
       }
-
-      // Fetch current session messages
-      // The first message in a child session is typically the SYSTEM summary
-      const currentMessages = await this.prisma.chatHistory.findMany({
-        where: {
-          auth0_user_id: auth0UserId,
-          session_id: sessionId,
-        },
-        orderBy: {
-          timestamp: 'asc',
-        },
-      });
-
-      this.logger.debug(
-        `Retrieved ${currentMessages.length} messages from current session`,
-      );
-
-      // Combine messages in chronological order (parent first, then current)
-      // This maintains conversation flow across the summarization boundary
-      allMessages = [...allMessages, ...currentMessages];
 
       // Apply limit if specified (takes most recent messages)
       if (limit && allMessages.length > limit) {
@@ -521,7 +535,7 @@ export class ChatService {
       }
 
       this.logger.debug(
-        `Returning ${allMessages.length} total messages for session ${sessionId}${session.parent_session_id ? ' (with parent)' : ''}`,
+        `Returning ${allMessages.length} total messages for session ${sessionId} (traversed ${sessionHierarchy.length} sessions in hierarchy)`,
       );
 
       return success(allMessages);

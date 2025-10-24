@@ -13,13 +13,7 @@ import { AgentStateDebuggerService } from '../services/agent-state-debugger.serv
     ProfileDataModule,
     LangGraphCheckpointerModule,
   ],
-  providers: [
-    ProfileBuilderAgentService,
-    AgentStateDebuggerService,
-  ],
-  exports: [
-    ProfileBuilderAgentService,
-    AgentStateDebuggerService,
-  ],
+  providers: [ProfileBuilderAgentService, AgentStateDebuggerService],
+  exports: [ProfileBuilderAgentService, AgentStateDebuggerService],
 })
 export class ProfileBuilderAgentModule {}

@@ -94,9 +94,9 @@ export class SummarizationAgentService {
         ) {
           try {
             // Pretty-print JSON for better readability in the prompt
-            const parsedContent = JSON.parse(content);
-            content = JSON.stringify(parsedContent, null, 2);
-          } catch (e) {
+            const parsed = JSON.parse(content) as unknown;
+            content = JSON.stringify(parsed, null, 2);
+          } catch {
             // Ignore if it's not valid JSON
           }
         }

@@ -15,13 +15,7 @@ import { AgentStateDebuggerService } from '../services/agent-state-debugger.serv
     ProfileDataModule,
     LangGraphCheckpointerModule,
   ],
-  providers: [
-    CvWriterAgentService,
-    AgentStateDebuggerService,
-  ],
-  exports: [
-    CvWriterAgentService,
-    AgentStateDebuggerService,
-  ],
+  providers: [CvWriterAgentService, AgentStateDebuggerService],
+  exports: [CvWriterAgentService, AgentStateDebuggerService],
 })
 export class CvWriterAgentModule {}
