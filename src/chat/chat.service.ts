@@ -591,7 +591,7 @@ export class ChatService {
   ): Promise<Result<string, HttpException>> {
     try {
       let currentSessionId = sessionId;
-      // eslint-disable-next-line no-constant-condition
+
       while (true) {
         const childSession = await this.prisma.chatSession.findFirst({
           where: {
