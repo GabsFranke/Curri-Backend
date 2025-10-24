@@ -41,6 +41,7 @@ export class ModelsConfigService {
           isDefault: fastMetadata.isDefault,
           isRecommended: fastMetadata.isRecommended,
           useFor: fastMetadata.useFor,
+          maxContextLength: fastMetadata.maxContextLength,
         });
       }
 
@@ -59,6 +60,7 @@ export class ModelsConfigService {
           isDefault: qualityMetadata.isDefault,
           isRecommended: qualityMetadata.isRecommended,
           useFor: qualityMetadata.useFor,
+          maxContextLength: qualityMetadata.maxContextLength,
         });
       }
     }

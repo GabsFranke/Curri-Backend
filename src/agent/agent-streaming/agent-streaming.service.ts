@@ -12,6 +12,9 @@ import { AIMessage } from '@langchain/core/messages';
 import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
 import { AgentState } from '../types/agent-state';
 import { UiActionDto } from '../dto/ui-action.dto';
+import { AgentBillingService } from '../services/agent-billing.service';
+import { TokenUsage } from 'src/billing/dto/token-usage.dto';
+import { InsufficientFundsException } from 'src/billing/billing.service';
 
 /**
  * Token usage for a specific model
@@ -41,6 +44,7 @@ export class AgentStreamingService {
     private readonly logger: LoggerService,
     private readonly taskManagementService: TaskManagementService,
     private readonly agentStateDebuggerService: AgentStateDebuggerService,
+    private readonly agentBillingService: AgentBillingService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -135,6 +139,7 @@ export class AgentStreamingService {
             sessionId,
             agentType,
             processedToolCalls,
+            modelName,
           );
         }
       }
@@ -182,6 +187,8 @@ export class AgentStreamingService {
     sessionId: string,
     agentType: string,
     content: string,
+    tokenUsage?: SessionTokenUsage,
+    modelName?: string,
   ): AddChatMessageDto {
     return {
       auth0_user_id: authUserId,
@@ -189,7 +196,12 @@ export class AgentStreamingService {
       role: ChatRole.AGENT,
       content,
       agent_type: agentType,
-      metadata: { type: 'agent_response', agent_type: agentType },
+      metadata: {
+        type: 'agent_response',
+        agent_type: agentType,
+        totalTokens: tokenUsage?.totalTokens,
+        modelName: modelName,
+      },
     };
   }
 
@@ -252,8 +264,44 @@ export class AgentStreamingService {
     this.logger.debug(`nodeName: ${nodeName}`);
     const nodeOutput = chunk[nodeName] as Record<string, unknown>;
 
-    // Extract token usage from the chunk
-    this.extractAndAccumulateTokenUsage(nodeOutput, tokenUsage, modelName);
+    // Extract token usage from the chunk and accumulate per-model usage
+    // This tracks tokens across all LLM calls in the session
+    const chunkTokenUsage = this.extractTokenUsageFromChunk(
+      nodeOutput,
+      modelName,
+    );
+
+    if (chunkTokenUsage) {
+      this.logger.debug(
+        `Billing for chunk usage: ${JSON.stringify(chunkTokenUsage)}`,
+      );
+      try {
+        // Bill for the tokens used in this chunk
+        await this.agentBillingService.processUsageBilling(
+          authUserId,
+          chunkTokenUsage,
+          {
+            sessionId,
+            agentTaskId: taskId,
+            agentType: agentType,
+          },
+        );
+      } catch (error) {
+        if (error instanceof InsufficientFundsException) {
+          this.logger.warn(
+            `Insufficient funds for user ${authUserId} during task ${taskId}. Aborting agent.`,
+          );
+          const task = this.taskManagementService.getTask(taskId);
+          task.abortController.abort();
+        }
+        // Re-throw the error to be caught by the main stream handler
+        throw error;
+      }
+
+      // Accumulate token usage for the session summary log
+      this.accumulateTokenUsage(tokenUsage, chunkTokenUsage);
+    }
+    // The context warning logic is now handled by the frontend.
 
     // Record node execution for debugging
     this.agentStateDebuggerService.recordNodeExecution(
@@ -300,6 +348,8 @@ export class AgentStreamingService {
         sessionId,
         agentType,
         finalMessage,
+        tokenUsage,
+        modelName,
       );
       subscriber.next(JSON.stringify({ event: 'message', data: agentMessage }));
       await this.persistMessage(agentMessage);
@@ -327,7 +377,9 @@ export class AgentStreamingService {
           tool_call_id: string;
         };
         this.logger.debug(
-          `Tool message type: ${messageTyped.constructor.name}, content: ${JSON.stringify(messageTyped.content)}`,
+          `Tool message type: ${messageTyped.constructor.name}, content: ${JSON.stringify(
+            messageTyped.content,
+          )}`,
         );
         if (messageTyped.content) {
           this.logger.debug(
@@ -412,6 +464,8 @@ export class AgentStreamingService {
               sessionId,
               agentType,
               message.content,
+              tokenUsage,
+              chunkTokenUsage?.model,
             );
             subscriber.next(
               JSON.stringify({ event: 'message', data: agentMessage }),
@@ -441,6 +495,8 @@ export class AgentStreamingService {
                   sessionId,
                   agentType,
                   contentItemTyped.text,
+                  tokenUsage,
+                  chunkTokenUsage?.model,
                 );
                 subscriber.next(
                   JSON.stringify({ event: 'message', data: textMessage }),
@@ -488,6 +544,7 @@ export class AgentStreamingService {
     sessionId: string,
     agentType: string,
     processedToolCalls: Set<string>,
+    modelName?: string,
   ) {
     if ('output' in chunk) {
       const agentMessage = this.createAgentMessage(
@@ -495,6 +552,8 @@ export class AgentStreamingService {
         sessionId,
         agentType,
         chunk.output,
+        undefined,
+        modelName,
       );
       subscriber.next(
         JSON.stringify({
@@ -599,99 +658,106 @@ export class AgentStreamingService {
   }
 
   /**
-   * Extract token usage from node output and accumulate it per model
-   * Supports both response_metadata and usage_metadata formats
+   * Extracts token usage from a stream chunk.
+   * @param nodeOutput The output from the graph node.
+   * @param fallbackModelName A fallback model name if not found in metadata.
+   * @returns TokenUsage object or null if no usage data is found.
    */
-  private extractAndAccumulateTokenUsage(
+  private extractTokenUsageFromChunk(
     nodeOutput: Record<string, unknown>,
-    tokenUsage: SessionTokenUsage,
     fallbackModelName?: string,
-  ): void {
+  ): TokenUsage | null {
     const nodeOutputWithMessages = nodeOutput as {
       messages?: Array<{
         response_metadata?: {
           tokenUsage?: {
             promptTokens: number;
             completionTokens: number;
-            totalTokens: number;
           };
           model_name?: string;
         };
         usage_metadata?: {
           input_tokens: number;
           output_tokens: number;
-          total_tokens: number;
         };
       }>;
     };
 
     if (
       !nodeOutputWithMessages.messages ||
-      nodeOutputWithMessages.messages.length === 0
+      !nodeOutputWithMessages.messages.length
     ) {
-      return;
+      return null;
     }
 
-    // Get the last message which typically has the usage metadata
     const lastMessage =
       nodeOutputWithMessages.messages[
         nodeOutputWithMessages.messages.length - 1
       ];
-
     let modelName = fallbackModelName || 'unknown';
     let promptTokens = 0;
     let completionTokens = 0;
-    let totalTokens = 0;
 
-    // Try response_metadata format (OpenAI, Chutes)
     if (lastMessage.response_metadata?.tokenUsage) {
       const usage = lastMessage.response_metadata.tokenUsage;
       promptTokens = usage.promptTokens || 0;
       completionTokens = usage.completionTokens || 0;
-      totalTokens = usage.totalTokens || 0;
-      // Prefer model name from metadata, fall back to provided model name
       modelName =
         lastMessage.response_metadata.model_name ||
         fallbackModelName ||
         'unknown';
-
       this.logger.debug(
-        `Extracted token usage (response_metadata): prompt=${promptTokens}, completion=${completionTokens}, total=${totalTokens}, model=${modelName}`,
+        `Extracted token usage (response_metadata): prompt=${promptTokens}, completion=${completionTokens}, model=${modelName}`,
       );
-    }
-    // Try usage_metadata format (Anthropic, Google)
-    else if (lastMessage.usage_metadata) {
+    } else if (lastMessage.usage_metadata) {
       const usage = lastMessage.usage_metadata;
       promptTokens = usage.input_tokens || 0;
       completionTokens = usage.output_tokens || 0;
-      totalTokens = usage.total_tokens || 0;
-      // usage_metadata format doesn't include model name, use fallback
-
       this.logger.debug(
-        `Extracted token usage (usage_metadata): input=${promptTokens}, output=${completionTokens}, total=${totalTokens}, model=${modelName}`,
+        `Extracted token usage (usage_metadata): input=${promptTokens}, output=${completionTokens}, model=${modelName}`,
       );
     } else {
-      // No usage metadata found
-      return;
+      return null;
     }
 
-    // Accumulate usage per model
-    const existingUsage = tokenUsage.modelUsage.get(modelName);
+    if (promptTokens === 0 && completionTokens === 0) {
+      return null;
+    }
+
+    return {
+      model: modelName,
+      promptTokens,
+      completionTokens,
+    };
+  }
+
+  /**
+   * Accumulates token usage for the session summary log.
+   * @param sessionUsage The session's total token usage.
+   * @param chunkUsage The token usage from the current chunk.
+   */
+  private accumulateTokenUsage(
+    sessionUsage: SessionTokenUsage,
+    chunkUsage: TokenUsage,
+  ): void {
+    const { model, promptTokens, completionTokens } = chunkUsage;
+    const totalTokens = promptTokens + completionTokens;
+
+    const existingUsage = sessionUsage.modelUsage.get(model);
     if (existingUsage) {
       existingUsage.promptTokens += promptTokens;
       existingUsage.completionTokens += completionTokens;
       existingUsage.totalTokens += totalTokens;
     } else {
-      tokenUsage.modelUsage.set(modelName, {
+      sessionUsage.modelUsage.set(model, {
         promptTokens,
         completionTokens,
         totalTokens,
       });
     }
 
-    // Update session totals
-    tokenUsage.totalPromptTokens += promptTokens;
-    tokenUsage.totalCompletionTokens += completionTokens;
-    tokenUsage.totalTokens += totalTokens;
+    sessionUsage.totalPromptTokens += promptTokens;
+    sessionUsage.totalCompletionTokens += completionTokens;
+    sessionUsage.totalTokens += totalTokens;
   }
 }

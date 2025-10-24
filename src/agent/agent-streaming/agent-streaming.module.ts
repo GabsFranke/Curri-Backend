@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { ChatModule } from 'src/chat/chat.module';
 import { CvWriterAgentModule } from '../cv-writer/cv-writer-agent.module';
 import { ProfileImportAgentModule } from '../profile-importer/profile-import-agent.module';
@@ -15,20 +15,24 @@ import { PdfProcessingService } from 'src/common/services/pdf-processing.service
 import { TemplateDesignerAgentModule } from '../template-designer/template-designer-agent.module';
 import { BillingModule } from 'src/billing/billing.module';
 import { AgentBillingService } from '../services/agent-billing.service';
+import { SummarizationAgentModule } from '../summarization/summarization-agent.module';
+import { LangGraphCheckpointerModule } from '../services/langgraph-checkpointer.module';
 
 @Module({
   imports: [
-    ChatModule,
+    forwardRef(() => ChatModule),
     ProfileDataModule,
     DatabaseModule,
-    CvWriterAgentModule,
-    ProfileImportAgentModule,
-    ProfileBuilderAgentModule,
+    forwardRef(() => CvWriterAgentModule),
+    forwardRef(() => ProfileImportAgentModule),
+    forwardRef(() => ProfileBuilderAgentModule),
     AgentRouterModule,
     TaskManagementModule,
     LlmProxyModule,
-    TemplateDesignerAgentModule,
+    forwardRef(() => TemplateDesignerAgentModule),
     BillingModule,
+    forwardRef(() => SummarizationAgentModule),
+    LangGraphCheckpointerModule,
   ],
   controllers: [AgentStreamingController],
   providers: [
