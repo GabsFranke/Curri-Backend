@@ -470,7 +470,7 @@ export class AgentStreamingController {
    * 1. Validates user owns the session
    * 2. Checks session has sufficient messages (minimum 5)
    * 3. Estimates cost and verifies user balance
-   * 4. Invokes summarization agent (gemini-2.5-flash)
+   * 4. Invokes summarization agent (uses Gemini's fast model)
    * 5. Creates child session with summary as first message
    * 6. Marks parent session as summarized
    * 7. Processes billing for token usage
@@ -629,14 +629,17 @@ export class AgentStreamingController {
     const estimatedOutputTokens = Math.ceil(estimatedInputTokens * 0.15); // 15% compression
     const estimatedTotalTokens = estimatedInputTokens + estimatedOutputTokens;
 
-    // Use gemini-2.5-flash for summarization (fast model)
+    // Get the fast model from Gemini for summarization
+    const fastModel = this.llmProxyService.getChatModel('fast', 'gemini');
+    const modelName = this.extractModelName(fastModel);
+
     const estimatedCost = this.agentBillingService.estimateInvocationCost(
-      'gemini-2.5-flash',
+      modelName,
       estimatedTotalTokens,
     );
 
     this.logger.debug(
-      `Estimated cost for summarization: ${estimatedCost.toString()} cents (${estimatedTotalTokens} tokens from ${totalCharacters} characters)`,
+      `Estimated cost for summarization using ${modelName}: ${estimatedCost.toString()} cents (${estimatedTotalTokens} tokens from ${totalCharacters} characters)`,
     );
 
     // Check user balance
@@ -717,12 +720,16 @@ export class AgentStreamingController {
     summary: string,
     tokenUsage: { promptTokens: number; completionTokens: number },
   ): Promise<string> {
+    // Get the fast model from Gemini for billing (same model used for summarization)
+    const fastModel = this.llmProxyService.getChatModel('fast', 'gemini');
+    const modelName = this.extractModelName(fastModel);
+
     // Process billing before creating the child session
     try {
       await this.agentBillingService.processUsageBilling(
         auth0UserId,
         {
-          model: 'gemini-2.5-flash',
+          model: modelName,
           promptTokens: tokenUsage.promptTokens,
           completionTokens: tokenUsage.completionTokens,
         },
@@ -733,7 +740,7 @@ export class AgentStreamingController {
       );
 
       this.logger.log(
-        `Successfully billed user ${auth0UserId} for summarization of session ${session_id}`,
+        `Successfully billed user ${auth0UserId} for summarization of session ${session_id} using ${modelName}`,
       );
     } catch (billingError) {
       // If billing fails, log the error and re-throw an HttpException

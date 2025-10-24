@@ -122,7 +122,7 @@ export class SummarizationAgentService {
       targetTokenCount,
     );
 
-    // 4. Invoke gemini-2.5-flash model via LlmProxyService
+    // 4. Invoke Gemini's fast model via LlmProxyService
     try {
       const llm = this.llmProxyService.getChatModel('fast', 'gemini', {
         temperature: 0.3, // Lower temperature for more focused summarization

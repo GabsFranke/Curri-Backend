@@ -377,51 +377,56 @@ export class ChatService {
     summary: string,
   ): Promise<Result<ChatSession, HttpException>> {
     try {
-      this.logger.log(
-        `Creating child session for parent ${parentSessionId}, user ${auth0UserId}`,
-      );
+      // Wrap all database operations in a transaction for atomicity
+      const childSession = await this.prisma.$transaction(async (tx) => {
+        this.logger.log(
+          `Creating child session for parent ${parentSessionId}, user ${auth0UserId}`,
+        );
 
-      // Create new ChatSession with parent_session_id
-      const childSession = await this.prisma.chatSession.create({
-        data: {
-          auth0_user_id: auth0UserId,
-          parent_session_id: parentSessionId,
-        },
+        // Create new ChatSession with parent_session_id
+        const newChildSession = await tx.chatSession.create({
+          data: {
+            auth0_user_id: auth0UserId,
+            parent_session_id: parentSessionId,
+          },
+        });
+
+        this.logger.debug(
+          `Child session created with ID: ${newChildSession.id}, parent: ${parentSessionId}`,
+        );
+
+        // Add summary as first SYSTEM message in the child session
+        await tx.chatHistory.create({
+          data: {
+            auth0_user_id: auth0UserId,
+            session_id: newChildSession.id,
+            role: ChatRole.SYSTEM,
+            content: summary,
+            agent_type: 'summarizer',
+          },
+        });
+
+        this.logger.debug(
+          `Summary message added to child session ${newChildSession.id} (${summary.length} characters)`,
+        );
+
+        // Mark parent session as summarized
+        const updatedParent = await tx.chatSession.update({
+          where: {
+            id: parentSessionId,
+            auth0_user_id: auth0UserId,
+          },
+          data: {
+            summarized_at: new Date(),
+          },
+        });
+
+        this.logger.log(
+          `Session hierarchy created successfully. Parent: ${parentSessionId} (summarized at ${updatedParent.summarized_at?.toISOString()}), Child: ${newChildSession.id}`,
+        );
+
+        return newChildSession;
       });
-
-      this.logger.debug(
-        `Child session created with ID: ${childSession.id}, parent: ${parentSessionId}`,
-      );
-
-      // Add summary as first SYSTEM message in the child session
-      await this.prisma.chatHistory.create({
-        data: {
-          auth0_user_id: auth0UserId,
-          session_id: childSession.id,
-          role: ChatRole.SYSTEM,
-          content: summary,
-          agent_type: 'summarizer',
-        },
-      });
-
-      this.logger.debug(
-        `Summary message added to child session ${childSession.id} (${summary.length} characters)`,
-      );
-
-      // Mark parent session as summarized
-      const updatedParent = await this.prisma.chatSession.update({
-        where: {
-          id: parentSessionId,
-          auth0_user_id: auth0UserId,
-        },
-        data: {
-          summarized_at: new Date(),
-        },
-      });
-
-      this.logger.log(
-        `Session hierarchy created successfully. Parent: ${parentSessionId} (summarized at ${updatedParent.summarized_at?.toISOString()}), Child: ${childSession.id}`,
-      );
 
       // Seed the new session with the summary message
       const checkpointer = await this.checkpointerService.getCheckpointer();
