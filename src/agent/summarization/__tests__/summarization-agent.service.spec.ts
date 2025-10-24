@@ -3,6 +3,7 @@ import { SummarizationAgentService } from '../summarization-agent.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ChatService } from 'src/chat/chat.service';
 import { LoggerService } from 'src/logger/logger.service';
+import { ModelsConfigService } from 'src/models-config/models-config.service';
 import { InternalServerErrorException } from '@nestjs/common';
 import { ChatRole } from '@prisma/client';
 import { success, failure } from 'src/common/types/result.type';
@@ -30,12 +31,22 @@ describe('SummarizationAgentService', () => {
       warn: jest.fn(),
     };
 
+    const mockModelsConfigService = {
+      getAvailableModels: jest.fn().mockReturnValue([
+        {
+          id: 'gemini-2.0-flash-exp',
+          maxContextLength: 200000,
+        },
+      ]),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SummarizationAgentService,
         { provide: LlmProxyService, useValue: mockLlmProxyService },
         { provide: ChatService, useValue: mockChatService },
         { provide: LoggerService, useValue: mockLoggerService },
+        { provide: ModelsConfigService, useValue: mockModelsConfigService },
       ],
     }).compile();
 
@@ -126,7 +137,7 @@ describe('SummarizationAgentService', () => {
       );
     });
 
-    it('should calculate target token count as 15% of original', async () => {
+    it('should calculate target token count as 10% of max context length', async () => {
       const mockMessages = [
         {
           id: '1',
@@ -146,7 +157,8 @@ describe('SummarizationAgentService', () => {
       const mockLlm = {
         invoke: jest.fn().mockImplementation((prompt: string) => {
           // Verify the prompt includes the target token count
-          expect(prompt).toContain('1500'); // 15% of 10000
+          // Default max context is 200000, so 10% = 20000
+          expect(prompt).toContain('20000');
           return Promise.resolve({
             content: 'Summary',
             response_metadata: {
@@ -216,8 +228,9 @@ describe('SummarizationAgentService', () => {
           expect(prompt).toContain('User: User message');
           expect(prompt).toContain('Agent: Agent response');
           expect(prompt).toContain('System: System message');
-          expect(prompt).toContain('Extract and preserve key entities');
-          expect(prompt).toContain('Identify and include important decisions');
+          expect(prompt).toContain('Preserve the Full Sequence');
+          expect(prompt).toContain('Retain Critical State');
+          expect(prompt).toContain('Distilled State Checkpoint');
           return Promise.resolve({
             content: 'Summary',
             response_metadata: {
@@ -256,20 +269,8 @@ describe('SummarizationAgentService', () => {
       ).rejects.toThrow(InternalServerErrorException);
     });
 
-    it('should handle error when no relevant messages found', async () => {
-      const mockMessages = [
-        {
-          id: '1',
-          auth0_user_id: mockUserId,
-          session_id: mockSessionId,
-          role: ChatRole.TOOL_CALL,
-          content: 'Tool call',
-          timestamp: new Date(),
-          agent_type: null,
-          metadata: {},
-          created_at: new Date(),
-        },
-      ];
+    it('should handle error when no messages found', async () => {
+      const mockMessages: never[] = [];
 
       chatService.getMessages.mockResolvedValue(success(mockMessages));
 
@@ -279,7 +280,7 @@ describe('SummarizationAgentService', () => {
           mockSessionId,
           mockOriginalTokenCount,
         ),
-      ).rejects.toThrow('No relevant messages found to summarize');
+      ).rejects.toThrow('No messages found to summarize');
     });
 
     it('should handle LLM invocation failure', async () => {
@@ -355,7 +356,7 @@ describe('SummarizationAgentService', () => {
       expect(result.tokenUsage.totalTokens).toBe(375);
     });
 
-    it('should filter out TOOL_CALL and TOOL_RESULT messages', async () => {
+    it('should include TOOL_CALL and TOOL_RESULT messages in prompt', async () => {
       const mockMessages = [
         {
           id: '1',
@@ -373,7 +374,7 @@ describe('SummarizationAgentService', () => {
           auth0_user_id: mockUserId,
           session_id: mockSessionId,
           role: ChatRole.TOOL_CALL,
-          content: 'Tool call',
+          content: '{"tool": "test_tool", "args": {}}',
           timestamp: new Date(),
           agent_type: null,
           metadata: {},
@@ -384,7 +385,7 @@ describe('SummarizationAgentService', () => {
           auth0_user_id: mockUserId,
           session_id: mockSessionId,
           role: ChatRole.TOOL_RESULT,
-          content: 'Tool result',
+          content: '{"result": "success"}',
           timestamp: new Date(),
           agent_type: null,
           metadata: {},
@@ -407,10 +408,10 @@ describe('SummarizationAgentService', () => {
 
       const mockLlm = {
         invoke: jest.fn().mockImplementation((prompt: string) => {
-          // Verify tool messages are not in the prompt
-          expect(prompt).not.toContain('Tool call');
-          expect(prompt).not.toContain('Tool result');
+          // Verify all messages including tool calls/results are in the prompt
           expect(prompt).toContain('User: User message');
+          expect(prompt).toContain('Tool_call:');
+          expect(prompt).toContain('Tool_result:');
           expect(prompt).toContain('Agent: Agent response');
           return Promise.resolve({
             content: 'Summary',

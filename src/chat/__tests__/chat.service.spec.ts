@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ChatService } from '../chat.service';
 import { PrismaService } from 'src/database/prisma.service';
 import { LoggerService } from 'src/logger/logger.service';
+import { LangGraphCheckpointerService } from 'src/agent/services/langgraph-checkpointer.service';
 import { ChatRole } from '@prisma/client';
 
 describe('ChatService - Summarization Extensions', () => {
@@ -19,6 +20,9 @@ describe('ChatService - Summarization Extensions', () => {
     };
   };
   let loggerService: jest.Mocked<LoggerService>;
+  let checkpointerService: {
+    getCheckpointer: jest.Mock;
+  };
 
   const mockUserId = 'user-123';
   const mockParentSessionId = 'parent-session-456';
@@ -47,17 +51,30 @@ describe('ChatService - Summarization Extensions', () => {
       warn: jest.fn(),
     };
 
+    const mockCheckpointer = {
+      put: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const mockCheckpointerService = {
+      getCheckpointer: jest.fn().mockResolvedValue(mockCheckpointer),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ChatService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: LoggerService, useValue: mockLoggerService },
+        {
+          provide: LangGraphCheckpointerService,
+          useValue: mockCheckpointerService,
+        },
       ],
     }).compile();
 
     service = module.get<ChatService>(ChatService);
     prismaService = module.get(PrismaService);
     loggerService = module.get(LoggerService);
+    checkpointerService = module.get(LangGraphCheckpointerService);
   });
 
   describe('createChildSession', () => {
@@ -74,9 +91,16 @@ describe('ChatService - Summarization Extensions', () => {
         graph_state_auth0_user_id: null,
       };
 
+      const mockUpdatedParent = {
+        ...mockChildSession,
+        id: mockParentSessionId,
+        parent_session_id: null,
+        summarized_at: new Date(),
+      };
+
       prismaService.chatSession.create.mockResolvedValue(mockChildSession);
       prismaService.chatHistory.create.mockResolvedValue({} as never);
-      prismaService.chatSession.update.mockResolvedValue({} as never);
+      prismaService.chatSession.update.mockResolvedValue(mockUpdatedParent);
 
       const result = await service.createChildSession(
         mockUserId,
@@ -111,9 +135,16 @@ describe('ChatService - Summarization Extensions', () => {
         graph_state_auth0_user_id: null,
       };
 
+      const mockUpdatedParent = {
+        ...mockChildSession,
+        id: mockParentSessionId,
+        parent_session_id: null,
+        summarized_at: new Date(),
+      };
+
       prismaService.chatSession.create.mockResolvedValue(mockChildSession);
       prismaService.chatHistory.create.mockResolvedValue({} as never);
-      prismaService.chatSession.update.mockResolvedValue({} as never);
+      prismaService.chatSession.update.mockResolvedValue(mockUpdatedParent);
 
       await service.createChildSession(
         mockUserId,
@@ -145,9 +176,16 @@ describe('ChatService - Summarization Extensions', () => {
         graph_state_auth0_user_id: null,
       };
 
+      const mockUpdatedParent = {
+        ...mockChildSession,
+        id: mockParentSessionId,
+        parent_session_id: null,
+        summarized_at: new Date(),
+      };
+
       prismaService.chatSession.create.mockResolvedValue(mockChildSession);
       prismaService.chatHistory.create.mockResolvedValue({} as never);
-      prismaService.chatSession.update.mockResolvedValue({} as never);
+      prismaService.chatSession.update.mockResolvedValue(mockUpdatedParent);
 
       await service.createChildSession(
         mockUserId,
@@ -164,6 +202,61 @@ describe('ChatService - Summarization Extensions', () => {
           summarized_at: expect.any(Date),
         },
       });
+    });
+
+    it('should seed checkpointer with summary message', async () => {
+      const mockChildSession = {
+        id: mockChildSessionId,
+        auth0_user_id: mockUserId,
+        parent_session_id: mockParentSessionId,
+        title: null,
+        summarized_at: null,
+        created_at: new Date(),
+        updated_at: new Date(),
+        graph_state_thread_id: null,
+        graph_state_auth0_user_id: null,
+      };
+
+      const mockUpdatedParent = {
+        ...mockChildSession,
+        id: mockParentSessionId,
+        parent_session_id: null,
+        summarized_at: new Date(),
+      };
+
+      prismaService.chatSession.create.mockResolvedValue(mockChildSession);
+      prismaService.chatHistory.create.mockResolvedValue({} as never);
+      prismaService.chatSession.update.mockResolvedValue(mockUpdatedParent);
+
+      await service.createChildSession(
+        mockUserId,
+        mockParentSessionId,
+        mockSummary,
+      );
+
+      const mockCheckpointer = await checkpointerService.getCheckpointer();
+      expect(mockCheckpointer.put).toHaveBeenCalledWith(
+        {
+          configurable: {
+            thread_id: mockChildSessionId,
+          },
+        },
+        expect.objectContaining({
+          v: 1,
+          channel_values: {
+            messages: expect.arrayContaining([
+              expect.objectContaining({
+                content: mockSummary,
+              }),
+            ]),
+          },
+        }),
+        expect.objectContaining({
+          source: 'input',
+          step: 0,
+        }),
+        expect.any(Object),
+      );
     });
   });
 
