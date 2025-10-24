@@ -717,30 +717,7 @@ export class AgentStreamingController {
     summary: string,
     tokenUsage: { promptTokens: number; completionTokens: number },
   ): Promise<string> {
-    // Create child session with summary
-    const childSessionResult = await this.chatService.createChildSession(
-      auth0UserId,
-      session_id,
-      summary,
-    );
-
-    if (!childSessionResult.success) {
-      this.logger.error(
-        `Failed to create child session for parent ${session_id}: ${childSessionResult.error.message}`,
-      );
-      throw new HttpException(
-        'Failed to create new session',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-
-    const childSession = childSessionResult.data;
-
-    this.logger.log(
-      `Created child session ${childSession.id} for parent ${session_id}`,
-    );
-
-    // Process billing
+    // Process billing before creating the child session
     try {
       await this.agentBillingService.processUsageBilling(
         auth0UserId,
@@ -759,12 +736,48 @@ export class AgentStreamingController {
         `Successfully billed user ${auth0UserId} for summarization of session ${session_id}`,
       );
     } catch (billingError) {
-      // Log billing error but don't fail the request since summarization succeeded
+      // If billing fails, log the error and re-throw an HttpException
       this.logger.error(
         `Failed to process billing for summarization of session ${session_id}: ${billingError instanceof Error ? billingError.message : String(billingError)}`,
         billingError instanceof Error ? billingError.stack : undefined,
       );
+      // Re-throw as HttpException to ensure the client gets a proper error response
+      if (billingError instanceof InsufficientFundsException) {
+        throw new HttpException(
+          'Insufficient funds for summarization.',
+          HttpStatus.PAYMENT_REQUIRED,
+        );
+      }
+      throw new HttpException(
+        'Billing failed for summarization.',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
     }
+
+    // If billing was successful, create the child session
+    const childSessionResult = await this.chatService.createChildSession(
+      auth0UserId,
+      session_id,
+      summary,
+    );
+
+    if (!childSessionResult.success) {
+      this.logger.error(
+        `Failed to create child session for parent ${session_id}: ${childSessionResult.error.message}`,
+      );
+      // Note: At this point, the user has been billed. This indicates a different kind of problem.
+      // A compensation logic might be needed here in a real-world scenario.
+      throw new HttpException(
+        'Failed to create new session after billing.',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+
+    const childSession = childSessionResult.data;
+
+    this.logger.log(
+      `Created child session ${childSession.id} for parent ${session_id}`,
+    );
 
     return childSession.id;
   }

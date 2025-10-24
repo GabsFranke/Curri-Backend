@@ -14,6 +14,7 @@ import { AgentState } from '../types/agent-state';
 import { UiActionDto } from '../dto/ui-action.dto';
 import { AgentBillingService } from '../services/agent-billing.service';
 import { TokenUsage } from 'src/billing/dto/token-usage.dto';
+import { InsufficientFundsException } from 'src/billing/billing.service';
 
 /**
  * Token usage for a specific model
@@ -274,16 +275,28 @@ export class AgentStreamingService {
       this.logger.debug(
         `Billing for chunk usage: ${JSON.stringify(chunkTokenUsage)}`,
       );
-      // Bill for the tokens used in this chunk
-      await this.agentBillingService.processUsageBilling(
-        authUserId,
-        chunkTokenUsage,
-        {
-          sessionId,
-          agentTaskId: taskId,
-          agentType: agentType,
-        },
-      );
+      try {
+        // Bill for the tokens used in this chunk
+        await this.agentBillingService.processUsageBilling(
+          authUserId,
+          chunkTokenUsage,
+          {
+            sessionId,
+            agentTaskId: taskId,
+            agentType: agentType,
+          },
+        );
+      } catch (error) {
+        if (error instanceof InsufficientFundsException) {
+          this.logger.warn(
+            `Insufficient funds for user ${authUserId} during task ${taskId}. Aborting agent.`,
+          );
+          const task = this.taskManagementService.getTask(taskId);
+          task.abortController.abort();
+        }
+        // Re-throw the error to be caught by the main stream handler
+        throw error;
+      }
 
       // Accumulate token usage for the session summary log
       this.accumulateTokenUsage(tokenUsage, chunkTokenUsage);

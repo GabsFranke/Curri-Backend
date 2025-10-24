@@ -246,10 +246,43 @@ export class ChatService {
     auth0_user_id: string,
   ): Promise<Result<SessionSummaryDto[], HttpException>> {
     try {
+      // Step 1: Get all session IDs from chat history
+      const allSessionIds = (
+        await this.prisma.chatHistory.findMany({
+          where: { auth0_user_id },
+          distinct: ['session_id'],
+          select: { session_id: true },
+        })
+      ).map((s) => s.session_id);
+
+      // Step 2: Get all child session IDs from the ChatSession table
+      const childSessionIds = new Set(
+        (
+          await this.prisma.chatSession.findMany({
+            where: {
+              auth0_user_id,
+              parent_session_id: { not: null },
+            },
+            select: { id: true },
+          })
+        ).map((s) => s.id),
+      );
+
+      // Step 3: Filter out child sessions to get root sessions
+      const rootSessionIds = allSessionIds.filter(
+        (id) => !childSessionIds.has(id),
+      );
+
+      if (rootSessionIds.length === 0) {
+        return success([]);
+      }
+
+      // Step 4: Fetch session data only for root sessions
       const sessionsData = await this.prisma.chatHistory.groupBy({
         by: ['session_id'],
         where: {
           auth0_user_id: auth0_user_id,
+          session_id: { in: rootSessionIds },
         },
         _min: {
           timestamp: true,
@@ -456,77 +489,65 @@ export class ChatService {
     limit?: number,
   ): Promise<Result<ChatHistory[], HttpException>> {
     try {
-      // Fetch the session to check for parent_session_id
-      const session = await this.prisma.chatSession.findUnique({
-        where: {
-          id: sessionId,
-          auth0_user_id: auth0UserId,
-        },
+      // 1. Find the root session
+      let rootSessionId = sessionId;
+      let currentSession = await this.prisma.chatSession.findUnique({
+        where: { id: sessionId, auth0_user_id: auth0UserId },
       });
 
-      if (!session) {
+      if (!currentSession) {
         return failure(new InternalServerErrorException('Session not found.'));
       }
 
-      // Traverse up the parent hierarchy to collect all session IDs
-      // This ensures we get the complete conversation history across multiple summarizations
-      const sessionHierarchy: string[] = [sessionId];
-      let currentSessionId = sessionId;
-      let currentSession = session;
-
       while (currentSession.parent_session_id) {
-        this.logger.debug(
-          `Session ${currentSessionId} has parent ${currentSession.parent_session_id}, traversing up`,
-        );
-
-        // Add parent to the beginning of the hierarchy (root first)
-        sessionHierarchy.unshift(currentSession.parent_session_id);
-        currentSessionId = currentSession.parent_session_id;
-
-        // Fetch the parent session to continue traversal
+        rootSessionId = currentSession.parent_session_id;
         const parentSession = await this.prisma.chatSession.findUnique({
-          where: {
-            id: currentSessionId,
-            auth0_user_id: auth0UserId,
-          },
+          where: { id: rootSessionId, auth0_user_id: auth0UserId },
         });
-
         if (!parentSession) {
           this.logger.warn(
-            `Parent session ${currentSessionId} not found, stopping traversal`,
+            `Parent session ${rootSessionId} not found, stopping upward traversal.`,
           );
           break;
         }
-
         currentSession = parentSession;
+      }
+      this.logger.debug(`Found root session ${rootSessionId} for ${sessionId}`);
+
+      // 2. Find all descendants of the root session
+      const allSessionIds = new Set<string>([rootSessionId]);
+      const queue: string[] = [rootSessionId];
+
+      while (queue.length > 0) {
+        const currentId = queue.shift()!;
+        const children = await this.prisma.chatSession.findMany({
+          where: {
+            parent_session_id: currentId,
+            auth0_user_id: auth0UserId,
+          },
+        });
+        for (const child of children) {
+          allSessionIds.add(child.id);
+          queue.push(child.id);
+        }
       }
 
       this.logger.debug(
-        `Session hierarchy for ${sessionId}: ${sessionHierarchy.join(' -> ')} (${sessionHierarchy.length} sessions)`,
+        `Full session hierarchy for root ${rootSessionId}: ${Array.from(allSessionIds).join(', ')}`,
       );
 
-      // Fetch messages from all sessions in the hierarchy
-      // Sessions are ordered from root to leaf, so messages will be chronological
-      let allMessages: ChatHistory[] = [];
+      // 3. Fetch all messages from all sessions in the hierarchy
+      let allMessages = await this.prisma.chatHistory.findMany({
+        where: {
+          auth0_user_id: auth0UserId,
+          session_id: { in: Array.from(allSessionIds) },
+        },
+        orderBy: {
+          timestamp: 'asc',
+        },
+      });
 
-      for (const sid of sessionHierarchy) {
-        const messages = await this.prisma.chatHistory.findMany({
-          where: {
-            auth0_user_id: auth0UserId,
-            session_id: sid,
-          },
-          orderBy: {
-            timestamp: 'asc',
-          },
-        });
-
-        this.logger.debug(
-          `Retrieved ${messages.length} messages from session ${sid}`,
-        );
-        allMessages = [...allMessages, ...messages];
-      }
-
-      // Apply limit if specified (takes most recent messages)
+      // 4. Apply limit if specified
       if (limit && allMessages.length > limit) {
         allMessages = allMessages.slice(-limit);
         this.logger.debug(
@@ -535,7 +556,7 @@ export class ChatService {
       }
 
       this.logger.debug(
-        `Returning ${allMessages.length} total messages for session ${sessionId} (traversed ${sessionHierarchy.length} sessions in hierarchy)`,
+        `Returning ${allMessages.length} total messages for session hierarchy starting at ${sessionId}`,
       );
 
       return success(allMessages);
@@ -564,29 +585,9 @@ export class ChatService {
     sessionId: string,
   ): Promise<Result<string, HttpException>> {
     try {
-      // First, verify the session exists and belongs to the user
-      const initialSession = await this.prisma.chatSession.findUnique({
-        where: {
-          id: sessionId,
-          auth0_user_id: auth0UserId,
-        },
-      });
-
-      if (!initialSession) {
-        this.logger.warn(
-          `Session ${sessionId} not found for user ${auth0UserId}`,
-        );
-        return failure(new InternalServerErrorException('Session not found.'));
-      }
-
-      // Traverse the session hierarchy to find the most recent child
-      // This handles cases where a session has been summarized multiple times
       let currentSessionId = sessionId;
-      let hasChild = true;
-
-      while (hasChild) {
-        // Query for child sessions of the current session
-        // Order by created_at desc to get the most recent child if multiple exist
+      // eslint-disable-next-line no-constant-condition
+      while (true) {
         const childSession = await this.prisma.chatSession.findFirst({
           where: {
             auth0_user_id: auth0UserId,
@@ -598,11 +599,9 @@ export class ChatService {
         });
 
         if (childSession) {
-          // Found a child, continue traversing down the hierarchy
           currentSessionId = childSession.id;
         } else {
-          // No more children, we've reached the leaf session
-          hasChild = false;
+          break;
         }
       }
 
