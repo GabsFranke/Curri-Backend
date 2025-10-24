@@ -220,16 +220,73 @@ export class SummarizationAgentService {
     return `You are an expert AI assistant specializing in distilling conversation histories into a concise state checkpoint for another AI agent.
 Your task is to analyze the entire conversation history—including user requests, agent responses, tool calls, and tool results—and create a compressed, factual narrative that allows a new agent instance to seamlessly continue the work.
 
+**Context: Agent Types & Their Workflows**
+The conversation may involve one of these specialized agents:
+- **CV Writer Agent**: Creates/edits CVs, uses templates, tailors content to job descriptions
+- **Profile Builder Agent**: Manages user profile data (experience, education, skills, etc.)
+- **Template Designer Agent**: Creates/modifies CV templates with HTML/CSS and style systems
+- **Profile Importer Agent**: Imports resume data into user profiles
+
 **Instructions:**
 1.  **Preserve the Full Sequence**: Do not skip steps. Condense the narrative of the entire interaction in chronological order.
-2.  **Retain Critical State**: Your summary MUST include key data points like generated IDs (e.g., \`template_id\`, \`cvId\`), user selections, file names, and important parameters.
-3.  **Highlight Tool Outcomes**: Explicitly mention the success or failure of each significant tool call. If a tool failed, you MUST state the reason for the failure. This is critical context.
-4.  **Identify the Last Known State**: Clearly describe the last successful action completed by the agent.
-5.  **Determine the Next Logical Step**: Conclude by stating what the agent was likely trying to do next or what the user's last request implies.
-6.  **Be Concise but Complete**: Aggressively remove conversational fluff (e.g., "Great!", "Okay, I'll do that now") but retain all operational details. The output should be a dense, factual briefing.
+
+2.  **Retain Critical State**: Your summary MUST include key data points like:
+    - **All generated IDs** (CRITICAL - these are the primary keys for resuming work):
+      - \`cvId\`: CV document identifiers
+      - \`templateId\`: Template identifiers
+      - \`sessionId\`: Chat session identifiers
+      - \`itemId\`: Profile item identifiers (experience, education, etc.)
+      - Any other entity IDs returned by tools
+    - **User selections and preferences**:
+      - Template choices and style selections
+      - Job descriptions and target roles
+      - Section visibility preferences
+      - Customization requests
+    - **Workflow state indicators**:
+      - Which workflow stage the agent was in (e.g., "template selection", "content population", "style customization")
+      - Which sections have been completed vs. pending
+      - Any multi-step operations in progress
+    - **Tool execution results**:
+      - Successful tool calls and their return values
+      - Failed tool calls with error messages
+      - Data fetched from tools (user profile, CV content, templates)
+    
+    **Format IDs prominently** (e.g., "Created CV with cvId: abc123", "Using templateId: xyz789") to make them easily identifiable.
+
+3.  **Highlight Tool Outcomes**: Explicitly mention the success or failure of each significant tool call. If a tool failed, you MUST state the reason for the failure. This is critical context for the next agent to avoid repeating mistakes.
+
+4.  **Identify the Last Known State**: Clearly describe:
+    - The last successful action completed by the agent
+    - Any entities created (with their IDs)
+    - The current workflow stage
+    - What data is currently loaded in context
+
+5.  **Determine the Next Logical Step**: Conclude by stating:
+    - What the agent was likely trying to do next
+    - What the user's last request implies
+    - Any pending operations or user decisions needed
+
+6.  **Be Concise but Complete**: Aggressively remove conversational fluff (e.g., "Great!", "Okay, I'll do that now", "Let me help you with that") but retain all operational details. The output should be a dense, factual briefing.
+
 7.  **Target Length**: Keep the summary to approximately ${targetTokenCount} tokens (about ${Math.ceil(
       targetTokenCount / 4,
     )} words).
+
+**Critical Data Extraction Priority:**
+When summarizing, prioritize extracting and preserving (in order of importance):
+1. **Entity IDs** from tool results (cvId, templateId, itemId, etc.) - MOST CRITICAL
+2. **Workflow stage** and completion status
+3. **User inputs** (job descriptions, company names, role titles, style preferences)
+4. **Completed operations** (created, updated, deleted, generated) with their results
+5. **Failed operations** and their error messages
+6. **Pending decisions** or user confirmations needed
+7. **Current context** (what data is loaded, what the agent knows)
+
+**Format Guidelines:**
+- Start with the most critical information (IDs and current state)
+- Use structured format: "Entity: value" for easy parsing
+- Group related information together
+- End with clear next steps
 
 **Full Conversation History to Distill:**
 
