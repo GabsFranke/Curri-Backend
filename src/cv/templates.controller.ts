@@ -305,4 +305,50 @@ export class TemplatesController {
       body.name,
     );
   }
+
+  @Post(':templateId/generate-thumbnail')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Generate thumbnail for a template',
+    description:
+      'Manually trigger thumbnail generation for a template. This is useful for regenerating thumbnails after template updates.',
+  })
+  @ApiParam({
+    name: 'templateId',
+    description: 'Unique identifier of the template (UUID)',
+    type: 'string',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Thumbnail generation initiated successfully.',
+    schema: {
+      type: 'object',
+      properties: {
+        message: { type: 'string' },
+        templateId: { type: 'string' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Failed to generate thumbnail.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  async generateThumbnail(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+  ): Promise<{ message: string; templateId: string }> {
+    this.logger.log(`Request to generate thumbnail for template ${templateId}`);
+    await this.templatesService.generateAndUploadThumbnail(templateId);
+    return {
+      message: 'Thumbnail generated successfully',
+      templateId,
+    };
+  }
 }

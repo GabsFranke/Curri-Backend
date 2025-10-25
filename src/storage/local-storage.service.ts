@@ -6,7 +6,6 @@ import {
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { v4 as uuidv4 } from 'uuid';
 import {
   StorageService,
   UploadedFileResponse,
@@ -27,10 +26,11 @@ export class LocalStorageService implements StorageService {
       'LOCAL_STORAGE_PATH',
       'uploads',
     );
-    this.publicBaseUrl = this.configService.get<string>(
-      'LOCAL_STORAGE_PUBLIC_URL',
-      '/static',
-    );
+    
+    // Construct full backend URL for static assets
+    const backendUrl = this.configService.get<string>('BACKEND_URL', 'http://localhost:3001');
+    this.publicBaseUrl = `${backendUrl}/static`;
+    
     void this.ensureBaseDirectoryExists();
   }
 
@@ -58,15 +58,22 @@ export class LocalStorageService implements StorageService {
     fileBuffer: Buffer,
     originalFileName: string,
   ): Promise<UploadedFileResponse> {
-    const fileExtension = path.extname(originalFileName);
-    const uniqueFileName = `${uuidv4()}${fileExtension}`;
-    // For CVs, we might want a subdirectory, e.g., 'cvs'
-    const relativeFilePath = path.join('cvs', uniqueFileName); // Store CVs in a 'cvs' subdirectory
+    // Use the provided fileName as the relative path
+    // This allows callers to specify the full path structure (e.g., 'users/123/thumbnails/file.jpg')
+    // Sanitize the path by replacing invalid characters for Windows
+    // Replace pipe (|), colon (:), asterisk (*), question mark (?), quote ("), less than (<), greater than (>), and vertical bar (|)
+    const sanitizedFileName = originalFileName.replace(/[|:*?"<>]/g, '_');
+    // Normalize path separators for the current OS
+    const relativeFilePath = sanitizedFileName.replace(/\//g, path.sep);
     const absoluteFilePath = path.join(this.baseStoragePath, relativeFilePath);
 
     try {
       // Ensure subdirectory exists
-      await fs.mkdir(path.dirname(absoluteFilePath), { recursive: true });
+      const directory = path.dirname(absoluteFilePath);
+      this.logger.log(`Creating directory if needed: ${directory}`);
+      await fs.mkdir(directory, { recursive: true });
+
+      this.logger.log(`Writing file to: ${absoluteFilePath}`);
       await fs.writeFile(absoluteFilePath, fileBuffer);
       this.logger.log(`File uploaded locally: ${absoluteFilePath}`);
 
@@ -79,12 +86,15 @@ export class LocalStorageService implements StorageService {
     } catch (error) {
       const errorMessage = `Failed to upload file to ${absoluteFilePath}`;
       let errorStack: string | undefined = undefined;
+      let errorDetails = '';
       if (error instanceof Error) {
-        // errorMessage could be error.message for more details
+        errorDetails = error.message;
         errorStack = error.stack;
       }
-      this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException('File upload failed.');
+      this.logger.error(`${errorMessage}: ${errorDetails}`, errorStack);
+      throw new InternalServerErrorException(
+        `File upload failed: ${errorDetails}`,
+      );
     }
   }
 
