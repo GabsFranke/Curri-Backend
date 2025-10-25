@@ -1,5 +1,6 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import * as puppeteer from 'puppeteer';
+import sharp from 'sharp';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
 import {
@@ -162,12 +163,12 @@ export class PdfGenerationService {
       browser = await puppeteer.launch(launchOptions);
       const page = await browser.newPage();
 
-      // Set viewport for A4 aspect ratio (210mm x 297mm = ~1:1.414)
-      // Using a reasonable resolution for thumbnails
+      // Set viewport to A4 size so content renders correctly
+      // We'll resize to thumbnail size using Sharp afterwards
       await page.setViewport({
         width: 794, // A4 width in pixels at 96 DPI
         height: 1123, // A4 height in pixels at 96 DPI
-        deviceScaleFactor: 1,
+        deviceScaleFactor: 2, // 2x for better quality before resize
       });
 
       this.logger.log('Generating CSS and setting page content...');
@@ -211,6 +212,14 @@ export class PdfGenerationService {
               padding: 0;
             }
             
+            /* Force high-quality rendering for all elements */
+            * {
+              text-rendering: optimizeLegibility;
+              -webkit-font-smoothing: antialiased;
+              image-rendering: -webkit-optimize-contrast;
+              image-rendering: crisp-edges;
+            }
+            
             ${finalCssString}
           </style>
         </head>
@@ -230,13 +239,42 @@ export class PdfGenerationService {
 
       this.logger.log('Generating thumbnail screenshot...');
       const screenshotBuffer = await page.screenshot({
-        type: 'jpeg',
-        quality: 80,
+        type: 'png', // PNG for lossless initial capture
         fullPage: false, // Capture only the viewport (first page)
+        optimizeForSpeed: false, // Prioritize quality over speed
       });
 
-      this.logger.log('Thumbnail generated successfully.');
-      return Buffer.from(screenshotBuffer);
+      this.logger.log(
+        'Resizing to thumbnail size with high-quality algorithm...',
+      );
+      // Resize from A4 (1588x2246 at 2x) to larger thumbnail (600x848)
+      // Less aggressive downscaling = better quality
+      // Display will be ~182x257, so 600x848 gives us 3.3x for excellent quality
+      const jpegBuffer = await sharp(screenshotBuffer)
+        .resize(600, 848, {
+          kernel: 'lanczos3', // Highest quality resize algorithm
+          fit: 'cover', // Maintain aspect ratio, crop if needed
+          position: 'top', // Crop from top (show header of CV)
+        })
+        .sharpen({
+          sigma: 0.8, // Moderate sharpening (less aggressive for larger output)
+          m1: 1.0, // Sharpening threshold
+          m2: 0.5, // Edge detection
+        })
+        .jpeg({
+          quality: 95, // Higher quality for better text
+          chromaSubsampling: '4:4:4', // No chroma subsampling for better text
+          mozjpeg: true, // Use mozjpeg for better compression
+          optimizeScans: true, // Progressive JPEG optimization
+          trellisQuantisation: true, // Better quality at same file size
+          overshootDeringing: true, // Reduce ringing artifacts
+        })
+        .toBuffer();
+
+      this.logger.log(
+        `Thumbnail generated successfully. Original: ${screenshotBuffer.length} bytes, Resized JPEG: ${jpegBuffer.length} bytes (${Math.round((1 - jpegBuffer.length / screenshotBuffer.length) * 100)}% reduction)`,
+      );
+      return jpegBuffer;
     } catch (error) {
       let errorMessage = 'Failed to generate thumbnail with Puppeteer';
       let errorStack: string | undefined = undefined;

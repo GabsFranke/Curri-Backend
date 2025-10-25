@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Inject,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import {
   DetailedTemplateDto,
@@ -47,6 +48,7 @@ export class TemplatesService {
     private readonly pdfGenerationService: PdfGenerationService,
     private readonly handlebarsService: HandlebarsService,
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
+    private readonly configService: ConfigService,
   ) {
     this.logger.setPath('cv');
   }
@@ -637,7 +639,7 @@ export class TemplatesService {
 
       this.logger.log(`Generated thumbnail image for ${templateId}`);
 
-      // Determine storage path based on template ownership
+      // Determine storage path for JPEG thumbnail
       const timestamp = Date.now();
       let storagePath: string;
 
