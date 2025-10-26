@@ -1,5 +1,7 @@
 import { inspect } from 'util';
+import { join } from 'path';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'; // Added for Swagger
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -11,7 +13,7 @@ async function bootstrap() {
   // Rotate logs before anything else runs
   rotateLogs();
 
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
     rawBody: true, // Enable raw body parsing
   });
@@ -51,6 +53,12 @@ async function bootstrap() {
   const globalPrefix = process.env.GLOBAL_PREFIX || 'api/v1'; // Default global prefix
 
   app.setGlobalPrefix(globalPrefix);
+
+  // Serve static files from uploads directory (must be after setGlobalPrefix to exclude from prefix)
+  // __dirname points to dist/ after compilation, so we need to go up two levels to reach project root
+  app.useStaticAssets(join(__dirname, '..', '..', 'uploads'), {
+    prefix: '/static/',
+  });
 
   // Swagger (OpenAPI) setup
   const swaggerConfig = new DocumentBuilder()

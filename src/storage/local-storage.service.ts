@@ -2,11 +2,11 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { v4 as uuidv4 } from 'uuid';
 import {
   StorageService,
   UploadedFileResponse,
@@ -27,10 +27,14 @@ export class LocalStorageService implements StorageService {
       'LOCAL_STORAGE_PATH',
       'uploads',
     );
-    this.publicBaseUrl = this.configService.get<string>(
-      'LOCAL_STORAGE_PUBLIC_URL',
-      '/static',
+
+    // Construct full backend URL for static assets
+    const backendUrl = this.configService.get<string>(
+      'BACKEND_URL',
+      'http://localhost:3001',
     );
+    this.publicBaseUrl = `${backendUrl}/static`;
+
     void this.ensureBaseDirectoryExists();
   }
 
@@ -56,17 +60,26 @@ export class LocalStorageService implements StorageService {
 
   async upload(
     fileBuffer: Buffer,
-    originalFileName: string,
+    filePath: string,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    contentType: string,
   ): Promise<UploadedFileResponse> {
-    const fileExtension = path.extname(originalFileName);
-    const uniqueFileName = `${uuidv4()}${fileExtension}`;
-    // For CVs, we might want a subdirectory, e.g., 'cvs'
-    const relativeFilePath = path.join('cvs', uniqueFileName); // Store CVs in a 'cvs' subdirectory
+    // Use the provided fileName as the relative path
+    // This allows callers to specify the full path structure (e.g., 'users/123/thumbnails/file.jpg')
+    // Sanitize the path by replacing invalid characters for Windows
+    // Replace pipe (|), colon (:), asterisk (*), question mark (?), quote ("), less than (<), greater than (>), and vertical bar (|)
+    const sanitizedFilePath = filePath.replace(/[|:*?"<>]/g, '_');
+    // Normalize path separators for the current OS
+    const relativeFilePath = sanitizedFilePath.replace(/\//g, path.sep);
     const absoluteFilePath = path.join(this.baseStoragePath, relativeFilePath);
 
     try {
       // Ensure subdirectory exists
-      await fs.mkdir(path.dirname(absoluteFilePath), { recursive: true });
+      const directory = path.dirname(absoluteFilePath);
+      this.logger.log(`Creating directory if needed: ${directory}`);
+      await fs.mkdir(directory, { recursive: true });
+
+      this.logger.log(`Writing file to: ${absoluteFilePath}`);
       await fs.writeFile(absoluteFilePath, fileBuffer);
       this.logger.log(`File uploaded locally: ${absoluteFilePath}`);
 
@@ -79,12 +92,15 @@ export class LocalStorageService implements StorageService {
     } catch (error) {
       const errorMessage = `Failed to upload file to ${absoluteFilePath}`;
       let errorStack: string | undefined = undefined;
+      let errorDetails = '';
       if (error instanceof Error) {
-        // errorMessage could be error.message for more details
+        errorDetails = error.message;
         errorStack = error.stack;
       }
-      this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException('File upload failed.');
+      this.logger.error(`${errorMessage}: ${errorDetails}`, errorStack);
+      throw new InternalServerErrorException(
+        `File upload failed: ${errorDetails}`,
+      );
     }
   }
 
@@ -133,5 +149,102 @@ export class LocalStorageService implements StorageService {
       this.logger.error(errorMessage, errorStack);
       throw new InternalServerErrorException('File deletion failed.');
     }
+  }
+
+  async listFiles(prefix: string): Promise<string[]> {
+    const absolutePrefix = path.join(this.baseStoragePath, prefix);
+    const fileUrls: string[] = [];
+
+    try {
+      // Check if directory exists
+      try {
+        await fs.access(absolutePrefix);
+      } catch {
+        // Directory doesn't exist, return empty array
+        this.logger.warn(`Directory not found: ${absolutePrefix}`);
+        return [];
+      }
+
+      // Recursively walk directory
+      const walkDirectory = async (dir: string): Promise<void> => {
+        const entries = await fs.readdir(dir, { withFileTypes: true });
+
+        for (const entry of entries) {
+          const fullPath = path.join(dir, entry.name);
+
+          if (entry.isDirectory()) {
+            await walkDirectory(fullPath);
+          } else if (entry.isFile()) {
+            // Convert absolute path to relative path from baseStoragePath
+            const relativePath = path.relative(this.baseStoragePath, fullPath);
+            const fileUrl = `${this.publicBaseUrl}/${relativePath.replace(/\\/g, '/')}`;
+            fileUrls.push(fileUrl);
+          }
+        }
+      };
+
+      await walkDirectory(absolutePrefix);
+      this.logger.log(`Listed ${fileUrls.length} files under ${prefix}`);
+      return fileUrls;
+    } catch (error) {
+      const errorMessage = `Failed to list files under ${prefix}`;
+      let errorStack: string | undefined = undefined;
+      if (error instanceof Error) {
+        errorStack = error.stack;
+      }
+      this.logger.error(errorMessage, errorStack);
+      throw new InternalServerErrorException('Failed to list files');
+    }
+  }
+  async copy(
+    sourcePath: string,
+    destinationPath: string,
+  ): Promise<UploadedFileResponse> {
+    const absoluteSourcePath = path.join(this.baseStoragePath, sourcePath);
+    const absoluteDestinationPath = path.join(
+      this.baseStoragePath,
+      destinationPath,
+    );
+
+    try {
+      // Ensure destination directory exists
+      const directory = path.dirname(absoluteDestinationPath);
+      await fs.mkdir(directory, { recursive: true });
+
+      // Copy the file
+      await fs.copyFile(absoluteSourcePath, absoluteDestinationPath);
+      this.logger.log(
+        `Copied file locally from ${absoluteSourcePath} to ${absoluteDestinationPath}`,
+      );
+
+      const fileUrl = `${this.publicBaseUrl}/${destinationPath.replace(/\\/g, '/')}`;
+
+      return {
+        path: destinationPath,
+        url: fileUrl,
+      };
+    } catch (error) {
+      const errorMessage = `Failed to copy file from ${absoluteSourcePath} to ${absoluteDestinationPath}`;
+      let errorStack: string | undefined = undefined;
+      let errorDetails = '';
+      if (error instanceof Error) {
+        errorDetails = error.message;
+        errorStack = error.stack;
+      }
+      this.logger.error(`${errorMessage}: ${errorDetails}`, errorStack);
+      throw new InternalServerErrorException(
+        `File copy failed: ${errorDetails}`,
+      );
+    }
+  }
+  getPathFromUrl(url: string): string {
+    if (!url.startsWith(this.publicBaseUrl)) {
+      this.logger.warn(
+        `URL "${url}" does not match the expected public base URL "${this.publicBaseUrl}".`,
+      );
+      throw new BadRequestException('Invalid URL for local storage provider.');
+    }
+    // Remove the base URL and the leading slash to get the relative path
+    return url.substring(this.publicBaseUrl.length + 1);
   }
 }

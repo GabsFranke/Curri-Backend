@@ -3,7 +3,9 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Inject,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import {
   DetailedTemplateDto,
@@ -18,6 +20,13 @@ import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { StyleGenerationService } from './style-generation.service';
 import { StyleVariables } from 'src/agent/tools/template-designer/dto';
+import { PdfGenerationService } from './pdf-generation.service';
+import { HandlebarsService } from './handlebars.service';
+import {
+  StorageService,
+  STORAGE_SERVICE,
+} from '../storage/storage.service.interface';
+import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
 
 // Define a type that includes the style relations for templates
 type TemplateWithRelations = Prisma.TemplateGetPayload<{
@@ -36,6 +45,10 @@ export class TemplatesService {
     private readonly templateRepository: TemplateRepository,
     private readonly styleGenerationService: StyleGenerationService,
     private readonly logger: LoggerService,
+    private readonly pdfGenerationService: PdfGenerationService,
+    private readonly handlebarsService: HandlebarsService,
+    @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
+    private readonly configService: ConfigService,
   ) {
     this.logger.setPath('cv');
   }
@@ -157,6 +170,14 @@ export class TemplatesService {
         createTemplateDto,
       );
       this.logger.log(`Created template with ID: ${template.id}`);
+
+      // Trigger thumbnail generation asynchronously (fire and forget)
+      this.generateAndUploadThumbnail(template.id).catch((error) => {
+        this.logger.error(
+          `Async thumbnail generation failed for template ${template.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        );
+      });
+
       return this.mapTemplateToDto(template);
     } catch (error) {
       this.logger.error(`Error creating template: ${(error as Error).message}`);
@@ -267,6 +288,22 @@ export class TemplatesService {
         updateTemplateDto,
       );
       this.logger.log(`Updated template with ID: ${template.id}`);
+
+      // Check if content that affects thumbnail has changed
+      const contentChanged =
+        updateTemplateDto.html_template !== undefined ||
+        updateTemplateDto.style_variables !== undefined ||
+        updateTemplateDto.base_css !== undefined;
+
+      if (contentChanged) {
+        // Trigger thumbnail regeneration asynchronously (fire and forget)
+        this.generateAndUploadThumbnail(template.id).catch((error) => {
+          this.logger.error(
+            `Async thumbnail regeneration failed for template ${template.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          );
+        });
+      }
+
       return this.mapTemplateToDto(template);
     } catch (error) {
       if (error instanceof Error && error.message.includes('access denied')) {
@@ -286,8 +323,31 @@ export class TemplatesService {
     );
 
     try {
+      // Fetch template to get thumbnail URL before deletion
+      const template = await this.prisma.template.findUnique({
+        where: { id: templateId },
+        select: { preview_image_url: true },
+      });
+
+      // Delete template from database
       await this.templateRepository.deleteTemplate(templateId, auth0_user_id);
       this.logger.log(`Deleted template with ID: ${templateId}`);
+
+      // Delete thumbnail from storage if it exists
+      if (template?.preview_image_url) {
+        try {
+          const thumbnailPath = this.storageService.getPathFromUrl(
+            template.preview_image_url,
+          );
+          await this.storageService.delete(thumbnailPath);
+          this.logger.log(`Deleted thumbnail for template ${templateId}`);
+        } catch (error) {
+          // Log but don't fail the deletion - thumbnail might already be gone
+          this.logger.warn(
+            `Could not delete thumbnail for template ${templateId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          );
+        }
+      }
     } catch (error) {
       if (error instanceof Error && error.message.includes('access denied')) {
         throw new ForbiddenException('You can only delete your own templates');
@@ -315,13 +375,62 @@ export class TemplatesService {
     );
 
     try {
-      const template = await this.templateRepository.duplicateTemplate(
+      // Find the original template first to get its details, including the thumbnail URL
+      const originalTemplate = await this.prisma.template.findUnique({
+        where: { id: templateId },
+      });
+
+      if (!originalTemplate) {
+        throw new NotFoundException(`Template with ID ${templateId} not found`);
+      }
+
+      // Check for access rights before proceeding
+      if (originalTemplate.auth0_user_id !== auth0_user_id) {
+        throw new ForbiddenException('Template not found or access denied');
+      }
+
+      const newTemplate = await this.templateRepository.duplicateTemplate(
         templateId,
         auth0_user_id,
         newName,
       );
-      this.logger.log(`Duplicated template with new ID: ${template.id}`);
-      return this.mapTemplateToDto(template);
+      this.logger.log(`Duplicated template with new ID: ${newTemplate.id}`);
+
+      // Now, handle the thumbnail copy
+      if (originalTemplate.preview_image_url) {
+        this.logger.log(
+          `Original template has a thumbnail. Copying it for new template ${newTemplate.id}`,
+        );
+        try {
+          // Use consistent path construction logic
+          const sourcePath = this.storageService.getPathFromUrl(
+            originalTemplate.preview_image_url,
+          );
+          const destinationPath = this.getThumbnailPath(newTemplate);
+
+          const copyResult = await this.storageService.copy(
+            sourcePath,
+            destinationPath,
+          );
+
+          // Update the new template with the copied thumbnail's URL
+          await this.prisma.template.update({
+            where: { id: newTemplate.id },
+            data: { preview_image_url: copyResult.url },
+          });
+
+          this.logger.log(
+            `Successfully copied thumbnail and updated new template ${newTemplate.id}`,
+          );
+        } catch (copyError) {
+          // Log the error but don't fail the whole duplication process
+          this.logger.error(
+            `Failed to copy thumbnail for new template ${newTemplate.id}: ${copyError instanceof Error ? copyError.message : 'Unknown error'}`,
+          );
+        }
+      }
+
+      return this.mapTemplateToDto(newTemplate);
     } catch (error) {
       if (error instanceof Error && error.message.includes('access denied')) {
         throw new ForbiddenException('Template not found or access denied');
@@ -491,6 +600,20 @@ export class TemplatesService {
   }
 
   // Private helper methods
+  /**
+   * Constructs the storage path for a template's thumbnail.
+   * This ensures consistent path generation across all operations.
+   */
+  private getThumbnailPath(template: {
+    id: string;
+    auth0_user_id: string | null;
+  }): string {
+    if (template.auth0_user_id) {
+      return `thumbnails/${template.auth0_user_id}/template-${template.id}.jpg`;
+    }
+    return `thumbnails/public/template-${template.id}.jpg`;
+  }
+
   private mapTemplateToDto(
     template: BaseTemplate & { styleRelations?: Array<{ style_id: string }> },
   ): DetailedTemplateDto {
@@ -557,6 +680,84 @@ export class TemplatesService {
       }
       this.logger.error(`Error deleting style: ${(error as Error).message}`);
       throw new BadRequestException('Failed to delete template style');
+    }
+  }
+
+  async generateAndUploadThumbnail(templateId: string): Promise<void> {
+    this.logger.log(`Generating thumbnail for template ${templateId}`);
+
+    try {
+      // Fetch the template
+      const template = await this.prisma.template.findUnique({
+        where: { id: templateId },
+      });
+
+      if (!template) {
+        throw new NotFoundException(`Template with ID ${templateId} not found`);
+      }
+
+      this.logger.log(
+        `Loaded default placeholder data for template ${templateId}`,
+      );
+
+      // Compile the template HTML with dummy data
+      const compiledHtml = this.handlebarsService.compile(
+        template.html_template,
+        DEFAULT_PLACEHOLDER_DATA,
+      );
+
+      this.logger.log(`Compiled template HTML for ${templateId}`);
+      this.logger.debug(
+        `Compiled HTML length: ${compiledHtml.length} characters`,
+      );
+      if (compiledHtml.length < 100) {
+        this.logger.warn(
+          `Compiled HTML seems too short, might be empty: ${compiledHtml}`,
+        );
+      }
+
+      // Generate thumbnail image
+      const thumbnailBuffer = await this.pdfGenerationService.generateThumbnail(
+        compiledHtml,
+        template.style_variables as StyleVariables,
+        template.base_css,
+      );
+
+      this.logger.log(`Generated thumbnail image for ${templateId}`);
+
+      // Determine storage path for JPEG thumbnail using consistent helper method
+      const storagePath = this.getThumbnailPath(template);
+
+      // Upload to storage
+      const uploadResult = await this.storageService.upload(
+        thumbnailBuffer,
+        storagePath,
+        'image/jpeg',
+      );
+
+      this.logger.log(
+        `Uploaded thumbnail for ${templateId} to ${uploadResult.path}`,
+      );
+
+      // Update template with preview image URL
+      await this.prisma.template.update({
+        where: { id: templateId },
+        data: { preview_image_url: uploadResult.url },
+      });
+
+      this.logger.log(
+        `Successfully updated template ${templateId} with thumbnail URL`,
+      );
+    } catch (error) {
+      const errorMessage = `Failed to generate and upload thumbnail for template ${templateId}`;
+      let errorStack: string | undefined = undefined;
+      if (error instanceof Error) {
+        errorStack = error.stack;
+      }
+      this.logger.error(errorMessage, errorStack);
+      throw new BadRequestException(
+        `Failed to generate thumbnail: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     }
   }
 }
