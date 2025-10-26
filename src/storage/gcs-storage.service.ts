@@ -349,23 +349,13 @@ export class GcsStorageService implements StorageService {
   }
 
   getPathFromUrl(url: string): string {
-    try {
-      const prefix = `https://storage.googleapis.com/${this.bucketName}/`;
-      if (url.startsWith(prefix)) {
-        return url.substring(prefix.length);
-      }
-
-      const parsedUrl = new URL(url);
-      this.logger.warn(
-        `URL pathname "${parsedUrl.pathname}" did not start with expected prefix "${prefix}". Falling back to stripping the leading slash.`,
-      );
-      return parsedUrl.pathname.substring(1);
-    } catch (error) {
+    const prefix = `https://storage.googleapis.com/${this.bucketName}/`;
+    if (!url.startsWith(prefix)) {
       this.logger.error(
-        `Failed to parse GCS URL: ${url}`,
-        error instanceof Error ? error.stack : undefined,
+        `URL "${url}" does not start with expected prefix "${prefix}".`,
       );
       throw new BadRequestException('Invalid GCS URL format.');
     }
+    return url.substring(prefix.length);
   }
 }

@@ -97,7 +97,8 @@ export class ThumbnailCleanupService {
 
     for (const thumbnailUrl of orphanedThumbnails) {
       try {
-        await this.storageService.delete(thumbnailUrl);
+        const thumbnailPath = this.storageService.getPathFromUrl(thumbnailUrl);
+        await this.storageService.delete(thumbnailPath);
         result.successfullyDeleted++;
         this.logger.debug(`Deleted orphaned thumbnail: ${thumbnailUrl}`);
       } catch (error) {

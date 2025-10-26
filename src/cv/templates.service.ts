@@ -406,10 +406,7 @@ export class TemplatesService {
           const sourcePath = this.storageService.getPathFromUrl(
             originalTemplate.preview_image_url,
           );
-          const destinationPath = sourcePath.replace(
-            originalTemplate.id,
-            newTemplate.id,
-          );
+          const destinationPath = this.getThumbnailPath(newTemplate);
 
           const copyResult = await this.storageService.copy(
             sourcePath,
