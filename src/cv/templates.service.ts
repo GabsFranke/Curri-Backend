@@ -20,7 +20,7 @@ import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { StyleGenerationService } from './style-generation.service';
 import { StyleVariables } from 'src/agent/tools/template-designer/dto';
-import { PdfGenerationService } from './pdf-generation.service';
+import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import {
   StorageService,
@@ -45,7 +45,7 @@ export class TemplatesService {
     private readonly templateRepository: TemplateRepository,
     private readonly styleGenerationService: StyleGenerationService,
     private readonly logger: LoggerService,
-    private readonly pdfGenerationService: PdfGenerationService,
+    private readonly thumbnailGenerationService: ThumbnailGenerationService,
     private readonly handlebarsService: HandlebarsService,
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly configService: ConfigService,
@@ -717,11 +717,12 @@ export class TemplatesService {
       }
 
       // Generate thumbnail image
-      const thumbnailBuffer = await this.pdfGenerationService.generateThumbnail(
-        compiledHtml,
-        template.style_variables as StyleVariables,
-        template.base_css,
-      );
+      const thumbnailBuffer =
+        await this.thumbnailGenerationService.generateThumbnail(
+          compiledHtml,
+          template.style_variables as StyleVariables,
+          template.base_css,
+        );
 
       this.logger.log(`Generated thumbnail image for ${templateId}`);
 

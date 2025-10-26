@@ -1,0 +1,319 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { InternalServerErrorException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ThumbnailGenerationService } from './thumbnail-generation.service';
+import { LoggerService } from '../logger/logger.service';
+import { StyleGenerationService } from './style-generation.service';
+import * as puppeteer from 'puppeteer';
+import * as sharp from 'sharp';
+
+jest.mock('puppeteer');
+jest.mock('sharp');
+
+describe('ThumbnailGenerationService', () => {
+  let service: ThumbnailGenerationService;
+  let configService: jest.Mocked<ConfigService>;
+  let loggerService: jest.Mocked<LoggerService>;
+  let styleGenerationService: jest.Mocked<StyleGenerationService>;
+
+  const mockStyleVariables = {
+    typography: {
+      fontFamily: 'Arial',
+      fontSize: '14px',
+      lineHeight: '1.5',
+    },
+    colors: {
+      primary: '#000000',
+      secondary: '#666666',
+      text: '#333333',
+      background: '#ffffff',
+    },
+    layout: {
+      spacing: '16px',
+      margin: '20px',
+      padding: '10px',
+    },
+  };
+
+  const mockBaseCss = 'body { margin: 0; padding: 0; }';
+  const mockHtmlContent = '<div>Test CV Content</div>';
+
+  beforeEach(async () => {
+    const mockLogger = {
+      setPath: jest.fn(),
+      log: jest.fn(),
+      error: jest.fn(),
+      warn: jest.fn(),
+      debug: jest.fn(),
+    };
+
+    const mockConfig = {
+      get: jest.fn(),
+    };
+
+    const mockStyleGeneration = {
+      generateCompleteCSS: jest.fn(),
+      isValidStyleVariables: jest.fn(),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ThumbnailGenerationService,
+        {
+          provide: ConfigService,
+          useValue: mockConfig,
+        },
+        {
+          provide: LoggerService,
+          useValue: mockLogger,
+        },
+        {
+          provide: StyleGenerationService,
+          useValue: mockStyleGeneration,
+        },
+      ],
+    }).compile();
+
+    service = module.get<ThumbnailGenerationService>(
+      ThumbnailGenerationService,
+    );
+    configService = module.get(ConfigService);
+    loggerService = module.get(LoggerService);
+    styleGenerationService = module.get(StyleGenerationService);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('generateThumbnail', () => {
+    let mockBrowser: jest.Mocked<puppeteer.Browser>;
+    let mockPage: jest.Mocked<puppeteer.Page>;
+    let mockSharpInstance: any;
+
+    beforeEach(() => {
+      mockPage = {
+        setViewport: jest.fn().mockResolvedValue(undefined),
+        setContent: jest.fn().mockResolvedValue(undefined),
+        emulateMediaType: jest.fn().mockResolvedValue(undefined),
+        waitForSelector: jest.fn().mockResolvedValue(undefined),
+        evaluateHandle: jest.fn().mockResolvedValue(undefined),
+        screenshot: jest.fn().mockResolvedValue(Buffer.from('mock-screenshot')),
+      } as any;
+
+      mockBrowser = {
+        newPage: jest.fn().mockResolvedValue(mockPage),
+        close: jest.fn().mockResolvedValue(undefined),
+      } as any;
+
+      (puppeteer.launch as jest.Mock).mockResolvedValue(mockBrowser);
+
+      mockSharpInstance = {
+        resize: jest.fn().mockReturnThis(),
+        sharpen: jest.fn().mockReturnThis(),
+        jpeg: jest.fn().mockReturnThis(),
+        toBuffer: jest.fn().mockResolvedValue(Buffer.from('mock-jpeg')),
+      };
+
+      (sharp as any).mockReturnValue(mockSharpInstance);
+
+      styleGenerationService.generateCompleteCSS.mockReturnValue(
+        'body { color: red; }',
+      );
+    });
+
+    it('should generate thumbnail successfully', async () => {
+      const result = await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+      );
+
+      expect(result).toBeInstanceOf(Buffer);
+      expect(result.toString()).toBe('mock-jpeg');
+      expect(puppeteer.launch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          headless: true,
+          args: expect.arrayContaining(['--no-sandbox']),
+        }),
+      );
+      expect(mockPage.setViewport).toHaveBeenCalledWith({
+        width: 794,
+        height: 1123,
+        deviceScaleFactor: 2,
+      });
+      expect(mockBrowser.close).toHaveBeenCalled();
+    });
+
+    it('should use custom executable path if provided', async () => {
+      const customPath = '/custom/chrome/path';
+      configService.get.mockReturnValue(customPath);
+
+      await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+      );
+
+      expect(puppeteer.launch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          executablePath: customPath,
+        }),
+      );
+      expect(loggerService.log).toHaveBeenCalledWith(
+        expect.stringContaining(customPath),
+      );
+    });
+
+    it('should fallback to base CSS if style generation fails', async () => {
+      styleGenerationService.generateCompleteCSS.mockImplementation(() => {
+        throw new Error('CSS generation failed');
+      });
+
+      await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+      );
+
+      expect(loggerService.error).toHaveBeenCalledWith(
+        'Failed to generate CSS string from StyleVariables.',
+        expect.any(String),
+      );
+      expect(mockPage.setContent).toHaveBeenCalledWith(
+        expect.stringContaining(mockBaseCss),
+        expect.any(Object),
+      );
+    });
+
+    it('should wait for fonts to load before screenshot', async () => {
+      await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+      );
+
+      expect(mockPage.waitForSelector).toHaveBeenCalledWith('body');
+      expect(mockPage.evaluateHandle).toHaveBeenCalledWith(
+        'document.fonts.ready',
+      );
+    });
+
+    it('should resize screenshot with high-quality settings', async () => {
+      await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+      );
+
+      expect(mockSharpInstance.resize).toHaveBeenCalledWith(600, 848, {
+        kernel: 'lanczos3',
+        fit: 'cover',
+        position: 'top',
+      });
+      expect(mockSharpInstance.sharpen).toHaveBeenCalledWith({
+        sigma: 0.8,
+        m1: 1.0,
+        m2: 0.5,
+      });
+      expect(mockSharpInstance.jpeg).toHaveBeenCalledWith({
+        quality: 95,
+        chromaSubsampling: '4:4:4',
+        mozjpeg: true,
+        optimizeScans: true,
+        trellisQuantisation: true,
+        overshootDeringing: true,
+      });
+    });
+
+    it('should close browser even if error occurs', async () => {
+      mockPage.screenshot.mockRejectedValue(new Error('Screenshot failed'));
+
+      await expect(
+        service.generateThumbnail(
+          mockHtmlContent,
+          mockStyleVariables,
+          mockBaseCss,
+        ),
+      ).rejects.toThrow(InternalServerErrorException);
+
+      expect(mockBrowser.close).toHaveBeenCalled();
+    });
+
+    it('should throw InternalServerErrorException on puppeteer error', async () => {
+      const errorMessage = 'Puppeteer launch failed';
+      (puppeteer.launch as jest.Mock).mockRejectedValue(
+        new Error(errorMessage),
+      );
+
+      await expect(
+        service.generateThumbnail(
+          mockHtmlContent,
+          mockStyleVariables,
+          mockBaseCss,
+        ),
+      ).rejects.toThrow(InternalServerErrorException);
+
+      expect(loggerService.error).toHaveBeenCalledWith(
+        expect.stringContaining(errorMessage),
+        expect.any(String),
+      );
+    });
+
+    it('should throw InternalServerErrorException on sharp error', async () => {
+      mockSharpInstance.toBuffer.mockRejectedValue(
+        new Error('Sharp processing failed'),
+      );
+
+      await expect(
+        service.generateThumbnail(
+          mockHtmlContent,
+          mockStyleVariables,
+          mockBaseCss,
+        ),
+      ).rejects.toThrow(InternalServerErrorException);
+
+      expect(mockBrowser.close).toHaveBeenCalled();
+    });
+
+    it('should set content with optimized rendering styles', async () => {
+      await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+      );
+
+      expect(mockPage.setContent).toHaveBeenCalledWith(
+        expect.stringContaining('-webkit-print-color-adjust: exact'),
+        expect.objectContaining({ waitUntil: 'networkidle0' }),
+      );
+      expect(mockPage.setContent).toHaveBeenCalledWith(
+        expect.stringContaining('text-rendering: optimizeLegibility'),
+        expect.any(Object),
+      );
+    });
+
+    it('should log size reduction information', async () => {
+      const screenshotSize = 1000;
+      const jpegSize = 300;
+      mockPage.screenshot.mockResolvedValue(
+        Buffer.alloc(screenshotSize) as any,
+      );
+      mockSharpInstance.toBuffer.mockResolvedValue(Buffer.alloc(jpegSize));
+
+      await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+      );
+
+      expect(loggerService.log).toHaveBeenCalledWith(
+        expect.stringContaining('70% reduction'),
+      );
+    });
+  });
+});

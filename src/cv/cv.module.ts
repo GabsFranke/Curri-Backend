@@ -8,6 +8,7 @@ import { TemplateStylesController } from './template-styles.controller';
 import { TemplateRepository } from './repositories/template.repository';
 import { PdfGenerationService } from './pdf-generation.service';
 import { StyleGenerationService } from './style-generation.service';
+import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { CvService } from './cv.service';
 import { CvController } from './cv.controller';
 import { PrismaService } from '../database/prisma.service'; // Import PrismaService if not provided by DatabaseModule
@@ -32,6 +33,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplateRepository,
     PdfGenerationService,
     StyleGenerationService,
+    ThumbnailGenerationService,
     CvService,
     TemplatePreviewService,
     TemplateValidationService,

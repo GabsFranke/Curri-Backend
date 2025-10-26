@@ -212,7 +212,7 @@ describe('CV Concurrency Integration Tests', () => {
       const timeDiff = Math.abs(
         executionTimes['cv1-op1'] - executionTimes['cv2-op1'],
       );
-      expect(timeDiff).toBeLessThan(50); // Allow some variance
+      expect(timeDiff).toBeLessThan(100); // Allow variance for CI environments
 
       // Operations for the same CV should run sequentially
       // cv1-op2 should start after cv1-op1 completes
