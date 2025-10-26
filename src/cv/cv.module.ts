@@ -14,6 +14,8 @@ import { PrismaService } from '../database/prisma.service'; // Import PrismaServ
 import { TemplatePreviewService } from './template-preview.service';
 import { TemplateValidationService } from './template-validation.service';
 import { HandlebarsService } from './handlebars.service';
+import { ThumbnailCleanupService } from './thumbnail-cleanup.service';
+import { ScheduledCleanupService } from './scheduled-cleanup.service';
 
 import { LoggerModule } from 'src/logger/logger.module';
 
@@ -34,6 +36,8 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplatePreviewService,
     TemplateValidationService,
     HandlebarsService,
+    ThumbnailCleanupService,
+    ScheduledCleanupService,
     PrismaService, // Provide PrismaService directly if not using DatabaseModule for it here
   ],
   exports: [
@@ -43,6 +47,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplatePreviewService,
     TemplateValidationService,
     HandlebarsService,
+    ThumbnailCleanupService,
   ], // Export services if other modules need them
 })
 export class CvModule {}

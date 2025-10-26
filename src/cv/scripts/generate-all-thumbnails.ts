@@ -37,7 +37,9 @@ async function generateAllThumbnails() {
 
   try {
     if (forceRegenerate) {
-      log.info('🔄 Starting FORCED thumbnail regeneration for all templates...');
+      log.info(
+        '🔄 Starting FORCED thumbnail regeneration for all templates...',
+      );
     } else {
       log.info(
         'Starting thumbnail generation for templates without thumbnails...',

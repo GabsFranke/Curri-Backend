@@ -323,8 +323,28 @@ export class TemplatesService {
     );
 
     try {
+      // Fetch template to get thumbnail URL before deletion
+      const template = await this.prisma.template.findUnique({
+        where: { id: templateId },
+        select: { preview_image_url: true },
+      });
+
+      // Delete template from database
       await this.templateRepository.deleteTemplate(templateId, auth0_user_id);
       this.logger.log(`Deleted template with ID: ${templateId}`);
+
+      // Delete thumbnail from storage if it exists
+      if (template?.preview_image_url) {
+        try {
+          await this.storageService.delete(template.preview_image_url);
+          this.logger.log(`Deleted thumbnail for template ${templateId}`);
+        } catch (error) {
+          // Log but don't fail the deletion - thumbnail might already be gone
+          this.logger.warn(
+            `Could not delete thumbnail for template ${templateId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          );
+        }
+      }
     } catch (error) {
       if (error instanceof Error && error.message.includes('access denied')) {
         throw new ForbiddenException('You can only delete your own templates');
@@ -352,13 +372,68 @@ export class TemplatesService {
     );
 
     try {
-      const template = await this.templateRepository.duplicateTemplate(
+      // Find the original template first to get its details, including the thumbnail URL
+      const originalTemplate = await this.prisma.template.findUnique({
+        where: { id: templateId },
+      });
+
+      if (!originalTemplate) {
+        throw new NotFoundException(`Template with ID ${templateId} not found`);
+      }
+
+      // Check for access rights before proceeding
+      if (originalTemplate.auth0_user_id !== auth0_user_id) {
+        throw new ForbiddenException('Template not found or access denied');
+      }
+
+      const newTemplate = await this.templateRepository.duplicateTemplate(
         templateId,
         auth0_user_id,
         newName,
       );
-      this.logger.log(`Duplicated template with new ID: ${template.id}`);
-      return this.mapTemplateToDto(template);
+      this.logger.log(`Duplicated template with new ID: ${newTemplate.id}`);
+
+      // Now, handle the thumbnail copy
+      if (originalTemplate.preview_image_url) {
+        this.logger.log(
+          `Original template has a thumbnail. Copying it for new template ${newTemplate.id}`,
+        );
+        try {
+          // Extract the path from the URL. Assuming URL is formatted like:
+          // https://storage.googleapis.com/bucket-name/path/to/file.jpg
+          // This is a simplification; a more robust solution would parse the URL properly.
+          const urlParts = originalTemplate.preview_image_url.split('/');
+          const sourcePath = urlParts.slice(4).join('/');
+
+          // Construct the new path using the new template's ID
+          const destinationPath = sourcePath.replace(
+            originalTemplate.id,
+            newTemplate.id,
+          );
+
+          const copyResult = await this.storageService.copy(
+            sourcePath,
+            destinationPath,
+          );
+
+          // Update the new template with the copied thumbnail's URL
+          await this.prisma.template.update({
+            where: { id: newTemplate.id },
+            data: { preview_image_url: copyResult.url },
+          });
+
+          this.logger.log(
+            `Successfully copied thumbnail and updated new template ${newTemplate.id}`,
+          );
+        } catch (copyError) {
+          // Log the error but don't fail the whole duplication process
+          this.logger.error(
+            `Failed to copy thumbnail for new template ${newTemplate.id}: ${copyError instanceof Error ? copyError.message : 'Unknown error'}`,
+          );
+        }
+      }
+
+      return this.mapTemplateToDto(newTemplate);
     } catch (error) {
       if (error instanceof Error && error.message.includes('access denied')) {
         throw new ForbiddenException('Template not found or access denied');
@@ -640,15 +715,15 @@ export class TemplatesService {
       this.logger.log(`Generated thumbnail image for ${templateId}`);
 
       // Determine storage path for JPEG thumbnail
-      const timestamp = Date.now();
+      // Use consistent filename (no timestamp) so storage automatically replaces old thumbnails
       let storagePath: string;
 
       if (template.auth0_user_id) {
-        // User-owned template: thumbnails/{userId}/template-{id}-{timestamp}.jpg
-        storagePath = `thumbnails/${template.auth0_user_id}/template-${templateId}-${timestamp}.jpg`;
+        // User-owned template: thumbnails/{userId}/template-{id}.jpg
+        storagePath = `thumbnails/${template.auth0_user_id}/template-${templateId}.jpg`;
       } else {
-        // Public template: thumbnails/public/template-{id}-{timestamp}.jpg
-        storagePath = `thumbnails/public/template-${templateId}-${timestamp}.jpg`;
+        // Public template: thumbnails/public/template-{id}.jpg
+        storagePath = `thumbnails/public/template-${templateId}.jpg`;
       }
 
       // Upload to storage

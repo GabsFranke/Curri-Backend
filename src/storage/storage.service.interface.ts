@@ -13,6 +13,24 @@ export interface StorageService {
   getDownloadUrl(filePath: string): Promise<string>;
 
   delete(filePath: string): Promise<void>;
+
+  /**
+   * Copy a file from a source path to a destination path within the storage.
+   * @param sourcePath - The path of the file to copy.
+   * @param destinationPath - The path where the file should be copied to.
+   * @returns A promise that resolves with the path and URL of the new file.
+   */
+  copy(
+    sourcePath: string,
+    destinationPath: string,
+  ): Promise<UploadedFileResponse>;
+
+  /**
+   * List all files under a given prefix/directory
+   * @param prefix - The directory prefix to list files from (e.g., 'thumbnails/')
+   * @returns Array of file URLs
+   */
+  listFiles(prefix: string): Promise<string[]>;
 }
 
 // It can be useful to define a token for dependency injection

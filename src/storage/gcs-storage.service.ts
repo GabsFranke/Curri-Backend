@@ -278,4 +278,92 @@ export class GcsStorageService implements StorageService {
       throw new InternalServerErrorException('GCS file deletion failed.');
     }
   }
+
+  async listFiles(prefix: string): Promise<string[]> {
+    try {
+      const [files] = await this.storage
+        .bucket(this.bucketName)
+        .getFiles({ prefix });
+
+      const fileUrls = files.map(
+        (file) =>
+          `https://storage.googleapis.com/${this.bucketName}/${file.name}`,
+      );
+
+      this.logger.log(
+        `Listed ${fileUrls.length} files under prefix ${prefix} in GCS bucket ${this.bucketName}`,
+      );
+      return fileUrls;
+    } catch (e: unknown) {
+      let logMessage = `Failed to list files under prefix ${prefix} in GCS bucket ${this.bucketName}.`;
+      let errorStack: string | undefined = undefined;
+      let specificErrorMessage: string | undefined;
+
+      if (e instanceof Error) {
+        specificErrorMessage = e.message;
+        errorStack = e.stack;
+      } else if (
+        typeof e === 'object' &&
+        e !== null &&
+        'message' in e &&
+        typeof (e as { message: unknown }).message === 'string'
+      ) {
+        specificErrorMessage = (e as { message: string }).message;
+      } else if (typeof e === 'string') {
+        specificErrorMessage = e;
+      }
+
+      if (specificErrorMessage) {
+        logMessage = `${logMessage} Error: ${specificErrorMessage}`;
+      }
+      this.logger.error(logMessage, errorStack);
+      throw new InternalServerErrorException('GCS file listing failed.');
+    }
+  }
+  async copy(
+    sourcePath: string,
+    destinationPath: string,
+  ): Promise<UploadedFileResponse> {
+    try {
+      const sourceFile = this.storage.bucket(this.bucketName).file(sourcePath);
+      const destinationFile = this.storage
+        .bucket(this.bucketName)
+        .file(destinationPath);
+
+      await sourceFile.copy(destinationFile);
+
+      this.logger.log(
+        `Copied file from ${sourcePath} to ${destinationPath} in GCS bucket ${this.bucketName}.`,
+      );
+
+      return {
+        path: destinationPath,
+        url: `https://storage.googleapis.com/${this.bucketName}/${destinationPath}`,
+      };
+    } catch (e: unknown) {
+      let logMessage = `Failed to copy ${sourcePath} to ${destinationPath} in GCS bucket ${this.bucketName}.`;
+      let errorStack: string | undefined = undefined;
+      let specificErrorMessage: string | undefined;
+
+      if (e instanceof Error) {
+        specificErrorMessage = e.message;
+        errorStack = e.stack;
+      } else if (
+        typeof e === 'object' &&
+        e !== null &&
+        'message' in e &&
+        typeof (e as { message: unknown }).message === 'string'
+      ) {
+        specificErrorMessage = (e as { message: string }).message;
+      } else if (typeof e === 'string') {
+        specificErrorMessage = e;
+      }
+
+      if (specificErrorMessage) {
+        logMessage = `${logMessage} Error: ${specificErrorMessage}`;
+      }
+      this.logger.error(logMessage, errorStack);
+      throw new InternalServerErrorException('GCS file copy failed.');
+    }
+  }
 }

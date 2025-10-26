@@ -40,6 +40,8 @@ describe('CvService - Field Deletion Fix', () => {
     upload: jest.fn(),
     getDownloadUrl: jest.fn(),
     delete: jest.fn(),
+    listFiles: jest.fn().mockResolvedValue([]),
+    copy: jest.fn(),
   };
 
   const mockPdfGenerationService = {

@@ -158,6 +158,135 @@ Potential improvements:
 - Email notification on completion
 - Webhook notification for CI/CD integration
 
+## Thumbnail Cleanup Script
+
+### Overview
+The `cleanup-orphaned-thumbnails.ts` script identifies and removes orphaned thumbnail files from storage. Orphaned thumbnails can occur when:
+- Template deletion fails after thumbnail upload
+- Thumbnail generation errors leave partial files
+- Manual database operations bypass cleanup
+- Old thumbnails aren't removed during regeneration (legacy issue)
+
+### Usage
+
+#### Dry Run (List Orphans Only)
+This will scan storage and list orphaned thumbnails without deleting them:
+
+```bash
+npm run cleanup:thumbnails
+```
+
+#### Delete Orphaned Thumbnails
+This will actually delete the orphaned files:
+
+```bash
+npm run cleanup:thumbnails -- --delete
+```
+
+#### Direct Execution
+You can also run the script directly with ts-node:
+
+```bash
+# Dry run
+npx ts-node -r tsconfig-paths/register src/cv/scripts/cleanup-orphaned-thumbnails.ts
+
+# Delete orphans
+npx ts-node -r tsconfig-paths/register src/cv/scripts/cleanup-orphaned-thumbnails.ts --delete
+```
+
+### What It Does
+
+1. **Fetches Valid Thumbnails**: Retrieves all `preview_image_url` values from database
+2. **Lists Storage Files**: Scans the `thumbnails/` directory in storage
+3. **Identifies Orphans**: Finds files in storage that aren't referenced in database
+4. **Reports or Deletes**: Either lists orphans (dry run) or deletes them (with --delete flag)
+
+### Output Example
+
+```
+🔍 Starting orphaned thumbnail detection (DRY RUN)...
+   Use --delete flag to actually remove orphaned files
+Found 45 templates with 45 valid thumbnails
+Found 52 thumbnail files in storage
+
+📋 Found 7 orphaned thumbnail(s):
+   1. https://storage.googleapis.com/.../template-abc-123-1234567890.jpg
+   2. https://storage.googleapis.com/.../template-def-456-1234567891.jpg
+   ...
+
+💡 Run with --delete flag to remove these files
+```
+
+With `--delete` flag:
+
+```
+🗑️  Starting orphaned thumbnail DELETION...
+Found 45 templates with 45 valid thumbnails
+Found 52 thumbnail files in storage
+
+📋 Found 7 orphaned thumbnail(s):
+   ...
+
+🗑️  Deleting orphaned thumbnails...
+   ✅ Deleted: https://storage.googleapis.com/.../template-abc-123-1234567890.jpg
+   ✅ Deleted: https://storage.googleapis.com/.../template-def-456-1234567891.jpg
+   ...
+
+=== Cleanup Summary ===
+Total orphaned: 7
+✅ Successfully deleted: 7
+❌ Failed to delete: 0
+=======================
+```
+
+### When to Use
+
+Run this script:
+- **After template regeneration**: Clean up old timestamped thumbnails
+- **Periodically**: Monthly or quarterly maintenance
+- **After bulk operations**: After deleting many templates
+- **Storage audit**: When investigating storage usage
+- **Before migration**: Clean up before moving to new storage
+
+### Best Practices
+
+1. **Always Dry Run First**: Check what will be deleted before using --delete
+2. **Run During Low Traffic**: Avoid running during peak hours
+3. **Monitor Storage Costs**: Regular cleanup helps control storage costs
+4. **Keep Logs**: Save output for audit trail
+5. **Schedule Regularly**: Consider adding to cron/scheduled tasks
+
+### Safety Features
+
+- **Dry run by default**: Won't delete anything without explicit --delete flag
+- **Detailed logging**: Shows exactly what will be/was deleted
+- **Error handling**: Continues processing even if individual deletions fail
+- **Summary report**: Clear overview of what happened
+
+### Integration with Cron
+
+Example cron job for monthly cleanup:
+
+```bash
+# Run cleanup on first day of month at 2 AM
+0 2 1 * * cd /path/to/backend && npm run cleanup:thumbnails -- --delete >> /var/log/thumbnail-cleanup.log 2>&1
+```
+
+### Storage Savings
+
+Typical savings:
+- **Per thumbnail**: ~50-150 KB (JPEG)
+- **100 orphaned thumbnails**: ~5-15 MB
+- **1000 orphaned thumbnails**: ~50-150 MB
+
+### Monitoring
+
+Track:
+- Number of orphaned files found
+- Storage space reclaimed
+- Deletion success rate
+- Time to complete
+
 ## Other Scripts
 
 (Add documentation for other scripts as they are created)
