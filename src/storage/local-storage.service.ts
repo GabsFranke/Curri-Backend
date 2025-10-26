@@ -2,6 +2,7 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs/promises';
@@ -59,15 +60,17 @@ export class LocalStorageService implements StorageService {
 
   async upload(
     fileBuffer: Buffer,
-    originalFileName: string,
+    filePath: string,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    contentType: string,
   ): Promise<UploadedFileResponse> {
     // Use the provided fileName as the relative path
     // This allows callers to specify the full path structure (e.g., 'users/123/thumbnails/file.jpg')
     // Sanitize the path by replacing invalid characters for Windows
     // Replace pipe (|), colon (:), asterisk (*), question mark (?), quote ("), less than (<), greater than (>), and vertical bar (|)
-    const sanitizedFileName = originalFileName.replace(/[|:*?"<>]/g, '_');
+    const sanitizedFilePath = filePath.replace(/[|:*?"<>]/g, '_');
     // Normalize path separators for the current OS
-    const relativeFilePath = sanitizedFileName.replace(/\//g, path.sep);
+    const relativeFilePath = sanitizedFilePath.replace(/\//g, path.sep);
     const absoluteFilePath = path.join(this.baseStoragePath, relativeFilePath);
 
     try {
@@ -233,5 +236,15 @@ export class LocalStorageService implements StorageService {
         `File copy failed: ${errorDetails}`,
       );
     }
+  }
+  getPathFromUrl(url: string): string {
+    if (!url.startsWith(this.publicBaseUrl)) {
+      this.logger.warn(
+        `URL "${url}" does not match the expected public base URL "${this.publicBaseUrl}".`,
+      );
+      throw new BadRequestException('Invalid URL for local storage provider.');
+    }
+    // Remove the base URL and the leading slash to get the relative path
+    return url.substring(this.publicBaseUrl.length + 1);
   }
 }

@@ -19,6 +19,7 @@ const mockStorageService: StorageService = {
   delete: jest.fn(),
   listFiles: jest.fn().mockResolvedValue([]),
   copy: jest.fn(),
+  getPathFromUrl: jest.fn((url: string) => url.split('/').slice(4).join('/')), // Mock parsing
 };
 
 const mockConfigService: ConfigService = {

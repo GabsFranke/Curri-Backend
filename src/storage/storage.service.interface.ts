@@ -31,6 +31,12 @@ export interface StorageService {
    * @returns Array of file URLs
    */
   listFiles(prefix: string): Promise<string[]>;
+  /**
+   * Converts a public URL back to a relative storage path.
+   * @param url - The public URL of the file.
+   * @returns The relative storage path (e.g., 'thumbnails/user/file.jpg').
+   */
+  getPathFromUrl(url: string): string;
 }
 
 // It can be useful to define a token for dependency injection

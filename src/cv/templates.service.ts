@@ -336,7 +336,10 @@ export class TemplatesService {
       // Delete thumbnail from storage if it exists
       if (template?.preview_image_url) {
         try {
-          await this.storageService.delete(template.preview_image_url);
+          const thumbnailPath = this.storageService.getPathFromUrl(
+            template.preview_image_url,
+          );
+          await this.storageService.delete(thumbnailPath);
           this.logger.log(`Deleted thumbnail for template ${templateId}`);
         } catch (error) {
           // Log but don't fail the deletion - thumbnail might already be gone
@@ -399,13 +402,10 @@ export class TemplatesService {
           `Original template has a thumbnail. Copying it for new template ${newTemplate.id}`,
         );
         try {
-          // Extract the path from the URL. Assuming URL is formatted like:
-          // https://storage.googleapis.com/bucket-name/path/to/file.jpg
-          // This is a simplification; a more robust solution would parse the URL properly.
-          const urlParts = originalTemplate.preview_image_url.split('/');
-          const sourcePath = urlParts.slice(4).join('/');
-
-          // Construct the new path using the new template's ID
+          // Use consistent path construction logic
+          const sourcePath = this.storageService.getPathFromUrl(
+            originalTemplate.preview_image_url,
+          );
           const destinationPath = sourcePath.replace(
             originalTemplate.id,
             newTemplate.id,
@@ -603,6 +603,20 @@ export class TemplatesService {
   }
 
   // Private helper methods
+  /**
+   * Constructs the storage path for a template's thumbnail.
+   * This ensures consistent path generation across all operations.
+   */
+  private getThumbnailPath(template: {
+    id: string;
+    auth0_user_id: string | null;
+  }): string {
+    if (template.auth0_user_id) {
+      return `thumbnails/${template.auth0_user_id}/template-${template.id}.jpg`;
+    }
+    return `thumbnails/public/template-${template.id}.jpg`;
+  }
+
   private mapTemplateToDto(
     template: BaseTemplate & { styleRelations?: Array<{ style_id: string }> },
   ): DetailedTemplateDto {
@@ -714,17 +728,8 @@ export class TemplatesService {
 
       this.logger.log(`Generated thumbnail image for ${templateId}`);
 
-      // Determine storage path for JPEG thumbnail
-      // Use consistent filename (no timestamp) so storage automatically replaces old thumbnails
-      let storagePath: string;
-
-      if (template.auth0_user_id) {
-        // User-owned template: thumbnails/{userId}/template-{id}.jpg
-        storagePath = `thumbnails/${template.auth0_user_id}/template-${templateId}.jpg`;
-      } else {
-        // Public template: thumbnails/public/template-{id}.jpg
-        storagePath = `thumbnails/public/template-${templateId}.jpg`;
-      }
+      // Determine storage path for JPEG thumbnail using consistent helper method
+      const storagePath = this.getThumbnailPath(template);
 
       // Upload to storage
       const uploadResult = await this.storageService.upload(
