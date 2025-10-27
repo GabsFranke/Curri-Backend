@@ -3,7 +3,11 @@ import { CvApplicationService } from './cv-application.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { NotFoundException } from '@nestjs/common';
-import { CvApplication } from '@prisma/client';
+import {
+  CvApplication,
+  CvApplicationStatus,
+  CvApplicationPriority,
+} from '@prisma/client';
 
 describe('CvApplicationService', () => {
   let service: CvApplicationService;
@@ -66,7 +70,7 @@ describe('CvApplicationService', () => {
         company_name: 'Acme Corp',
         job_title: 'Senior Developer',
         application_date: '2025-10-26T00:00:00Z',
-        status: 'Applied',
+        status: CvApplicationStatus.APPLIED,
       };
 
       const mockApplication: CvApplication = {
@@ -138,7 +142,7 @@ describe('CvApplicationService', () => {
           company_name: 'Acme Corp',
           job_title: 'Senior Developer',
           application_date: new Date('2025-10-26'),
-          status: 'Applied',
+          status: CvApplicationStatus.APPLIED,
           notes: null,
           application_url: null,
           contact_person: null,
@@ -171,7 +175,7 @@ describe('CvApplicationService', () => {
       const cvId = 'cv123';
       const applicationId = 'app123';
       const dto = {
-        status: 'Interview',
+        status: CvApplicationStatus.INTERVIEWING,
       };
 
       const mockApplication: CvApplication = {
@@ -180,7 +184,7 @@ describe('CvApplicationService', () => {
         company_name: 'Acme Corp',
         job_title: 'Senior Developer',
         application_date: new Date('2025-10-26'),
-        status: 'Interview',
+        status: CvApplicationStatus.INTERVIEWING,
         notes: null,
         application_url: null,
         contact_person: null,
@@ -216,7 +220,7 @@ describe('CvApplicationService', () => {
       });
       expect(mockPrismaService.cvApplication.update).toHaveBeenCalledWith({
         where: { id: applicationId },
-        data: { status: 'Interview' },
+        data: { status: CvApplicationStatus.INTERVIEWING },
       });
     });
 
@@ -224,7 +228,7 @@ describe('CvApplicationService', () => {
       const auth0UserId = 'user123';
       const cvId = 'cv123';
       const applicationId = 'app123';
-      const dto = { status: 'Interview' };
+      const dto = { status: CvApplicationStatus.INTERVIEWING };
 
       mockPrismaService.cvApplication.findFirst.mockResolvedValue(null);
 

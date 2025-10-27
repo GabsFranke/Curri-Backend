@@ -4,7 +4,7 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-import { CvApplication } from '@prisma/client';
+import { CvApplication, CvApplicationStatus } from '@prisma/client';
 import { CreateCvApplicationDto, UpdateCvApplicationDto } from './dto/cv.dto';
 import { LoggerService } from '../logger/logger.service';
 
@@ -71,7 +71,7 @@ export class CvApplicationService {
             company_name: dto.company_name,
             job_title: dto.job_title,
             application_date: new Date(dto.application_date),
-            status: dto.status || 'Applied',
+            status: dto.status || CvApplicationStatus.APPLIED,
             notes: dto.notes,
             application_url: dto.application_url,
             contact_person: dto.contact_person,
@@ -193,15 +193,8 @@ export class CvApplicationService {
         );
       }
 
-      // Prepare update data by removing undefined properties
+      // Prepare update data
       const updateData: Record<string, unknown> = { ...dto };
-
-      // Remove undefined properties to avoid overwriting with null
-      Object.keys(updateData).forEach((key) => {
-        if (updateData[key] === undefined) {
-          delete updateData[key];
-        }
-      });
 
       // Transform date fields if present
       if (updateData.application_date) {

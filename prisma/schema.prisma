@@ -65,6 +65,25 @@ enum CvStatus {
   @@schema("user_content")
 }
 
+enum CvApplicationStatus {
+  APPLIED
+  INTERVIEWING
+  OFFER
+  REJECTED
+  WITHDRAWN
+  ACCEPTED
+
+  @@schema("user_content")
+}
+
+enum CvApplicationPriority {
+  HIGH
+  MEDIUM
+  LOW
+
+  @@schema("user_content")
+}
+
 enum ProcessedEventStatus {
   PROCESSING
   COMPLETED
@@ -529,21 +548,21 @@ model CvMetadata {
 }
 
 model CvApplication {
-  id               String   @id @default(uuid())
-  cv_metadata_id   String   @map("cv_metadata_id")
-  cv_metadata      CvMetadata @relation(fields: [cv_metadata_id], references: [id], onDelete: Cascade)
-  company_name     String   @map("company_name")
-  job_title        String?  @map("job_title")
-  application_date DateTime @map("application_date")
-  status           String   @default("Applied")
-  notes            String?  @db.Text
-  application_url  String?  @map("application_url") @db.Text
-  contact_person   String?  @map("contact_person") @db.Text
-  follow_up_date   DateTime? @map("follow_up_date")
-  priority         String?  @db.Text
-  source           String?  @db.Text
-  created_at       DateTime @default(now()) @map("created_at")
-  updated_at       DateTime @updatedAt @map("updated_at")
+  id               String                 @id @default(uuid())
+  cv_metadata_id   String                 @map("cv_metadata_id")
+  cv_metadata      CvMetadata             @relation(fields: [cv_metadata_id], references: [id], onDelete: Cascade)
+  company_name     String                 @map("company_name")
+  job_title        String?                @map("job_title")
+  application_date DateTime               @map("application_date")
+  status           CvApplicationStatus    @default(APPLIED)
+  notes            String?                @db.Text
+  application_url  String?                @map("application_url") @db.Text
+  contact_person   String?                @map("contact_person") @db.Text
+  follow_up_date   DateTime?              @map("follow_up_date")
+  priority         CvApplicationPriority? 
+  source           String?                @db.Text
+  created_at       DateTime               @default(now()) @map("created_at")
+  updated_at       DateTime               @updatedAt @map("updated_at")
 
   @@index([cv_metadata_id])
   @@map("cv_applications")

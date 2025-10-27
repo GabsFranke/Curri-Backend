@@ -12,7 +12,12 @@ import {
   IsDateString,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { CvStatus, Prisma } from '@prisma/client'; // Assuming CvStatus is an enum in Prisma
+import {
+  CvStatus,
+  CvApplicationStatus,
+  CvApplicationPriority,
+  Prisma,
+} from '@prisma/client';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
 import { StyleVariables } from '../style-generation.service';
 
@@ -230,7 +235,7 @@ export class UpdateCvMetadataDto extends PartialType(
   @ApiProperty({
     example: '2025-10-26T12:00:00Z',
     required: false,
-    description: 'Timestamp of last download',
+    description: 'Last downloaded timestamp',
   })
   @IsOptional()
   @IsDateString()
@@ -415,13 +420,14 @@ export class CreateCvApplicationDto {
   application_date: string;
 
   @ApiProperty({
-    example: 'Applied',
+    enum: CvApplicationStatus,
+    example: CvApplicationStatus.APPLIED,
     required: false,
     description: 'Application status',
   })
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsEnum(CvApplicationStatus)
+  status?: CvApplicationStatus;
 
   @ApiProperty({
     example: 'Great culture fit, team of 10 engineers',
@@ -460,17 +466,14 @@ export class CreateCvApplicationDto {
   follow_up_date?: string;
 
   @ApiProperty({
-    example: 'High',
+    enum: CvApplicationPriority,
+    example: CvApplicationPriority.HIGH,
     required: false,
-    description: 'Priority level (High, Medium, Low)',
-    enum: ['High', 'Medium', 'Low'],
+    description: 'Priority level',
   })
   @IsOptional()
-  @IsString()
-  @IsEnum(['High', 'Medium', 'Low'], {
-    message: 'Priority must be one of: High, Medium, Low',
-  })
-  priority?: string;
+  @IsEnum(CvApplicationPriority)
+  priority?: CvApplicationPriority;
 
   @ApiProperty({
     example: 'LinkedIn',

@@ -1217,11 +1217,6 @@ export class CvService {
       if (updateDto.tags !== undefined) {
         dataToUpdate.tags = updateDto.tags;
       }
-      if (updateDto.last_downloaded_at !== undefined) {
-        dataToUpdate.last_downloaded_at = updateDto.last_downloaded_at
-          ? new Date(updateDto.last_downloaded_at)
-          : null;
-      }
       if (updateDto.thumbnail_storage_location_key !== undefined) {
         dataToUpdate.thumbnail_storage_location_key =
           updateDto.thumbnail_storage_location_key;
@@ -1237,6 +1232,12 @@ export class CvService {
       if (updateDto.section_visibility !== undefined) {
         dataToUpdate.section_visibility =
           updateDto.section_visibility as Prisma.JsonObject;
+      }
+      if (updateDto.last_downloaded_at !== undefined) {
+        dataToUpdate.last_downloaded_at =
+          typeof updateDto.last_downloaded_at === 'string'
+            ? new Date(updateDto.last_downloaded_at)
+            : updateDto.last_downloaded_at;
       }
 
       const updatedCv = await this.prisma.cvMetadata.update({

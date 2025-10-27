@@ -189,7 +189,10 @@ export class CvController {
     )) as unknown as string;
 
     // Track download activity
-    await this.cvService.trackDownload(auth0UserId, id);
+    const trackResult = await this.cvService.trackDownload(auth0UserId, id);
+    if (!trackResult.success) {
+      throw trackResult.error;
+    }
 
     return { downloadUrl: url };
   }
@@ -255,11 +258,15 @@ export class CvController {
     @Req() req: AuthenticatedRequest,
   ): Promise<CvMetadataDto> {
     const auth0UserId = req.user.auth0_user_id;
-    return this.cvService.patchCvMetadata(
+    const result = await this.cvService.patchCvMetadata(
       auth0UserId,
       id,
       updateCvMetadataDto,
-    ) as unknown as Promise<CvMetadataDto>;
+    );
+    if (!result.success) {
+      throw result.error;
+    }
+    return result.data as unknown as CvMetadataDto;
   }
 
   @Delete(':id')
