@@ -11,6 +11,8 @@ import { StyleGenerationService } from './style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { CvService } from './cv.service';
 import { CvController } from './cv.controller';
+import { CvApplicationService } from './cv-application.service';
+import { CvApplicationController } from './cv-application.controller';
 import { PrismaService } from '../database/prisma.service'; // Import PrismaService if not provided by DatabaseModule
 import { TemplatePreviewService } from './template-preview.service';
 import { TemplateValidationService } from './template-validation.service';
@@ -27,7 +29,12 @@ import { LoggerModule } from 'src/logger/logger.module';
     // DatabaseModule, // Only if PrismaService is scoped and exported by DatabaseModule
     LoggerModule,
   ],
-  controllers: [TemplatesController, TemplateStylesController, CvController],
+  controllers: [
+    TemplatesController,
+    TemplateStylesController,
+    CvController,
+    CvApplicationController,
+  ],
   providers: [
     TemplatesService,
     TemplateRepository,
@@ -35,6 +42,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     StyleGenerationService,
     ThumbnailGenerationService,
     CvService,
+    CvApplicationService,
     TemplatePreviewService,
     TemplateValidationService,
     HandlebarsService,

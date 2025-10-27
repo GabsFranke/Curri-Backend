@@ -715,6 +715,30 @@ export class CvService {
         skip,
         take,
         orderBy: { updated_at: 'desc' },
+        select: {
+          id: true,
+          auth0_user_id: true,
+          cv_name: true,
+          chat_session_id: true,
+          status: true,
+          template_id: true,
+          job_description_context: true,
+          preview_content: true,
+          pdf_storage_location_key: true,
+          is_favorite: true,
+          style_overrides: true,
+          section_visibility: true,
+          section_metadata: true,
+          error_message: true,
+          version: true,
+          notes: true,
+          thumbnail_storage_location_key: true,
+          tags: true,
+          last_downloaded_at: true,
+          application_count: true,
+          created_at: true,
+          updated_at: true,
+        },
       }),
       this.prisma.cvMetadata.count({ where: { auth0_user_id } }),
     ]);
@@ -1134,6 +1158,145 @@ export class CvService {
       return failure(
         new InternalServerErrorException(
           `Could not update CV metadata for CV ID ${cvId}.`,
+        ),
+      );
+    }
+  }
+
+  async patchCvMetadata(
+    auth0_user_id: string,
+    cvId: string,
+    updateDto: Partial<UpdateCvMetadataDto>,
+  ): Promise<Result<CvMetadata, HttpException>> {
+    this.logger.log(
+      `Patching CV metadata for ID: ${cvId} for user ${auth0_user_id}`,
+    );
+    try {
+      const existingCv = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+      });
+      if (!existingCv) {
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
+        );
+      }
+
+      if (updateDto.template_id) {
+        const template = await this.templatesService.getTemplateById(
+          updateDto.template_id,
+        );
+        if (!template) {
+          return failure(
+            new NotFoundException(
+              `Template with ID ${updateDto.template_id} not found.`,
+            ),
+          );
+        }
+      }
+
+      // Build update data object with only provided fields
+      const dataToUpdate: Prisma.CvMetadataUpdateInput = {};
+
+      if (updateDto.cv_name !== undefined) {
+        dataToUpdate.cv_name = updateDto.cv_name;
+      }
+      if (updateDto.is_favorite !== undefined) {
+        dataToUpdate.is_favorite = updateDto.is_favorite;
+      }
+      if (updateDto.template_id !== undefined) {
+        dataToUpdate.template = {
+          connect: { id: updateDto.template_id },
+        };
+      }
+      if (updateDto.version !== undefined) {
+        dataToUpdate.version = updateDto.version;
+      }
+      if (updateDto.notes !== undefined) {
+        dataToUpdate.notes = updateDto.notes;
+      }
+      if (updateDto.tags !== undefined) {
+        dataToUpdate.tags = updateDto.tags;
+      }
+      if (updateDto.last_downloaded_at !== undefined) {
+        dataToUpdate.last_downloaded_at = updateDto.last_downloaded_at
+          ? new Date(updateDto.last_downloaded_at)
+          : null;
+      }
+      if (updateDto.thumbnail_storage_location_key !== undefined) {
+        dataToUpdate.thumbnail_storage_location_key =
+          updateDto.thumbnail_storage_location_key;
+      }
+      if (updateDto.job_description_context !== undefined) {
+        dataToUpdate.job_description_context =
+          updateDto.job_description_context;
+      }
+      if (updateDto.style_overrides !== undefined) {
+        dataToUpdate.style_overrides =
+          updateDto.style_overrides as Prisma.JsonObject;
+      }
+      if (updateDto.section_visibility !== undefined) {
+        dataToUpdate.section_visibility =
+          updateDto.section_visibility as Prisma.JsonObject;
+      }
+
+      const updatedCv = await this.prisma.cvMetadata.update({
+        where: { id: cvId, auth0_user_id },
+        data: dataToUpdate,
+      });
+      return success(updatedCv);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        return failure(error);
+      }
+      this.logger.error(
+        `Error patching CV metadata for ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `Could not patch CV metadata for CV ID ${cvId}.`,
+        ),
+      );
+    }
+  }
+
+  async trackDownload(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<Result<void, HttpException>> {
+    this.logger.log(
+      `Tracking download for CV ID: ${cvId} for user ${auth0_user_id}`,
+    );
+    try {
+      const existingCv = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+      });
+      if (!existingCv) {
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
+        );
+      }
+
+      await this.prisma.cvMetadata.update({
+        where: { id: cvId, auth0_user_id },
+        data: {
+          last_downloaded_at: new Date(),
+        },
+      });
+
+      this.logger.log(`Successfully tracked download for CV ID: ${cvId}`);
+      return success(undefined);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        return failure(error);
+      }
+      this.logger.error(
+        `Error tracking download for CV ${cvId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `Could not track download for CV ID ${cvId}.`,
         ),
       );
     }

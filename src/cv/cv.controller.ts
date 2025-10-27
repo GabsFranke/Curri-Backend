@@ -187,6 +187,10 @@ export class CvController {
       auth0UserId,
       id,
     )) as unknown as string;
+
+    // Track download activity
+    await this.cvService.trackDownload(auth0UserId, id);
+
     return { downloadUrl: url };
   }
 
@@ -218,6 +222,40 @@ export class CvController {
   ): Promise<CvMetadataDto> {
     const auth0UserId = req.user.auth0_user_id;
     return this.cvService.updateCvMetadata(
+      auth0UserId,
+      id,
+      updateCvMetadataDto,
+    ) as unknown as Promise<CvMetadataDto>;
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Partially update CV metadata' })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the CV metadata to update',
+    type: String,
+  })
+  @ApiBody({ type: UpdateCvMetadataDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'The CV metadata has been successfully updated.',
+    type: CvMetadataDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'CV metadata not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid input data.',
+  })
+  async patchMetadata(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateCvMetadataDto: UpdateCvMetadataDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    return this.cvService.patchCvMetadata(
       auth0UserId,
       id,
       updateCvMetadataDto,
