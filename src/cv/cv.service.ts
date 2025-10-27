@@ -126,7 +126,10 @@ export class CvService {
     auth0_user_id: string,
     template_id: string,
     cv_name: string,
-    job_description_context?: string,
+    job_description?: string,
+    job_title?: string,
+    company_name?: string,
+    job_post_url?: string,
     initial_content?: Partial<CvPreviewContentType>,
     chat_session_id?: string,
     sections_to_include?: string[],
@@ -134,6 +137,9 @@ export class CvService {
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Creating new CV draft for user ${auth0_user_id} with template ${template_id}`,
+    );
+    this.logger.log(
+      `Job context - title: ${job_title}, company: ${company_name}, url: ${job_post_url}`,
     );
     try {
       const template = await this.templatesService.getTemplateById(template_id);
@@ -217,7 +223,10 @@ export class CvService {
           cv_name: cv_name || 'Untitled CV',
           status: 'DRAFT',
           preview_content: finalContent as Prisma.JsonObject,
-          job_description_context: job_description_context,
+          job_description: job_description,
+          job_title: job_title,
+          company_name: company_name,
+          job_post_url: job_post_url,
           is_favorite: false,
           chat_session_id: chat_session_id,
           section_visibility: sectionVisibility as Prisma.JsonObject,
@@ -226,6 +235,9 @@ export class CvService {
       });
       this.logger.log(
         `Created new CV with ID: ${newCv.id} for user ${auth0_user_id}`,
+      );
+      this.logger.log(
+        `Saved CV job context - title: ${newCv.job_title}, company: ${newCv.company_name}, url: ${newCv.job_post_url}`,
       );
       return success(newCv);
     } catch (error) {
@@ -722,7 +734,10 @@ export class CvService {
           chat_session_id: true,
           status: true,
           template_id: true,
-          job_description_context: true,
+          job_description: true,
+          job_title: true,
+          company_name: true,
+          job_post_url: true,
           preview_content: true,
           pdf_storage_location_key: true,
           is_favorite: true,
@@ -1221,10 +1236,6 @@ export class CvService {
         dataToUpdate.thumbnail_storage_location_key =
           updateDto.thumbnail_storage_location_key;
       }
-      if (updateDto.job_description_context !== undefined) {
-        dataToUpdate.job_description_context =
-          updateDto.job_description_context;
-      }
       if (updateDto.style_overrides !== undefined) {
         dataToUpdate.style_overrides =
           updateDto.style_overrides as Prisma.JsonObject;
@@ -1526,7 +1537,6 @@ export class CvService {
             originalCv.preview_content === null
               ? Prisma.JsonNull
               : originalCv.preview_content,
-          job_description_context: originalCv.job_description_context,
           is_favorite: false, // Duplicates are not favorited by default
           style_overrides:
             originalCv.style_overrides === null

@@ -16,12 +16,11 @@ import {
   DefaultValuePipe,
   ParseIntPipe,
 } from '@nestjs/common';
-import { Prisma, CvStatus } from '@prisma/client';
+import { CvStatus } from '@prisma/client';
 import { CvService } from './cv.service';
 import {
   UpdateCvMetadataDto,
   CvMetadataDto,
-  CreateCvDraftDto,
   PaginatedCvMetadataListDto,
   CvDownloadUrlDto,
   CvWithTemplateDto,
@@ -47,34 +46,6 @@ import { AuthenticatedRequest } from '../auth/authenticated-request.interface'; 
 @ApiBearerAuth() // Indicates that JWT is expected for Swagger
 export class CvController {
   constructor(private readonly cvService: CvService) {}
-
-  // This endpoint creates the initial CV metadata.
-  // Content generation is handled by agent interactions.
-  @Post() // Changed from 'generate' to root POST for creating a resource
-  @ApiOperation({ summary: 'Create initial CV metadata' })
-  @ApiResponse({
-    status: HttpStatus.CREATED,
-    description: 'The CV metadata has been successfully created.',
-    type: CvMetadataDto,
-  })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Invalid input data.',
-  })
-  async createCvDraft(
-    @Body() createCvDto: CreateCvDraftDto,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<CvMetadataDto> {
-    const auth0UserId = req.user.auth0_user_id;
-    return this.cvService.createCvDraft(
-      auth0UserId,
-      createCvDto.template_id,
-      createCvDto.cv_name,
-      createCvDto.job_description_context,
-      createCvDto.initial_content as Partial<Prisma.JsonObject>,
-      createCvDto.chat_session_id,
-    ) as unknown as Promise<CvMetadataDto>;
-  }
 
   @Get() // Uncommented
   @ApiOperation({ summary: 'List all CVs for the authenticated user' })

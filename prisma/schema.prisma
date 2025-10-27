@@ -518,7 +518,10 @@ model CvMetadata {
   status                   CvStatus
   template_id              String                      @map("template_id")
   template                 Template                    @relation(fields: [template_id], references: [id])
-  job_description_context  String?                     @map("job_description_context") @db.Text
+  job_description          String?                     @map("job_description") @db.Text
+  job_title                String?                     @map("job_title")
+  company_name             String?                     @map("company_name")
+  job_post_url             String?                     @map("job_post_url")
   preview_content          Json?                       @map("preview_content") // Structured JSON of the CV content for preview
   content_embedding        Unsupported("vector(768)")? @map("content_embedding") // pgvector type for 768 dimensions, if is_favorite is true
   pdf_storage_location_key String?                     @map("pdf_storage_location_key") @db.Text // Key for cloud storage

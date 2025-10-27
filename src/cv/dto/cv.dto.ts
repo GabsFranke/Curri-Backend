@@ -55,7 +55,31 @@ export class CvMetadataDto {
   })
   @IsOptional()
   @IsString()
-  job_description_context?: string | null;
+  job_description?: string | null;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string | null;
+
+  @ApiProperty({
+    example: 'Acme Corp',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  company_name?: string | null;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  job_post_url?: string | null;
 
   @ApiProperty({
     type: Object, // Changed from 'object' to Object
@@ -164,7 +188,34 @@ export class CreateCvDraftDto {
   })
   @IsOptional()
   @IsString()
-  job_description_context?: string;
+  job_description?: string;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+    description: 'Job title for the role',
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string;
+
+  @ApiProperty({
+    example: 'Acme Corp',
+    required: false,
+    description: 'Company name for the role',
+  })
+  @IsOptional()
+  @IsString()
+  company_name?: string;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+    description: 'Job posting URL',
+  })
+  @IsOptional()
+  @IsString()
+  job_post_url?: string;
 
   @ApiProperty({
     description: 'Optional initial JSON object for the CV content.',

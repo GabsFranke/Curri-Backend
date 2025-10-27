@@ -16,6 +16,7 @@ import { ListUserCvsTool } from './list_user_cvs_tool';
  * @param profileDataService - The service for interacting with user profile data.
  * @param templatesService - The service for managing CV templates.
  * @param authUserId - The authenticated user's ID.
+ * @param chat_session_id - The chat session ID.
  * @returns An array of foundational tools.
  */
 export const createFoundationalToolkit = (

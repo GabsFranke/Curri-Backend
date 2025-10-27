@@ -112,7 +112,7 @@ describe('CvService - Advanced CV Management', () => {
           chat_session_id: null,
           status: CvStatus.DRAFT,
           template_id: 'template1',
-          job_description_context: null,
+          job_description: null,
           preview_content: {},
           pdf_storage_location_key: null,
           is_favorite: false,
