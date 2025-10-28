@@ -1550,6 +1550,10 @@ export class CvService {
             originalCv.preview_content === null
               ? Prisma.JsonNull
               : originalCv.preview_content,
+          job_description: originalCv.job_description,
+          job_title: originalCv.job_title,
+          company_name: originalCv.company_name,
+          job_post_url: originalCv.job_post_url,
           is_favorite: false, // Duplicates are not favorited by default
           style_overrides:
             originalCv.style_overrides === null
@@ -1559,6 +1563,10 @@ export class CvService {
             originalCv.section_visibility === null
               ? Prisma.JsonNull
               : originalCv.section_visibility,
+          section_metadata:
+            originalCv.section_metadata === null
+              ? Prisma.JsonNull
+              : originalCv.section_metadata,
         },
       });
 
