@@ -221,7 +221,7 @@ describe('ThumbnailGenerationService', () => {
         m2: 0.5,
       });
       expect(mockSharpInstance.jpeg).toHaveBeenCalledWith({
-        quality: 95,
+        quality: 100,
         chromaSubsampling: '4:4:4',
         mozjpeg: true,
         optimizeScans: true,

@@ -12,6 +12,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import { StyleGenerationService } from '../style-generation.service';
 import { HandlebarsService } from '../handlebars.service';
+import { ThumbnailGenerationService } from '../thumbnail-generation.service';
 
 const mockStorageService: StorageService = {
   upload: jest.fn(),
@@ -109,6 +110,13 @@ describe('CV Concurrency Integration Tests', () => {
           provide: HandlebarsService,
           useValue: {
             compile: jest.fn().mockImplementation((html: string) => html),
+          },
+        },
+        {
+          provide: ThumbnailGenerationService,
+          useValue: {
+            generateThumbnail: jest.fn(),
+            deleteThumbnail: jest.fn(),
           },
         },
       ],

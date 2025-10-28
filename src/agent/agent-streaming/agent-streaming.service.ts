@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { ReplaySubject } from 'rxjs';
 import { LoggerService } from 'src/logger/logger.service';
 import { ChatService } from 'src/chat/chat.service';
@@ -15,6 +15,7 @@ import { UiActionDto } from '../dto/ui-action.dto';
 import { AgentBillingService } from '../services/agent-billing.service';
 import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 import { InsufficientFundsException } from 'src/billing/billing.service';
+import { CvService } from 'src/cv/cv.service';
 
 /**
  * Token usage for a specific model
@@ -45,6 +46,8 @@ export class AgentStreamingService {
     private readonly taskManagementService: TaskManagementService,
     private readonly agentStateDebuggerService: AgentStateDebuggerService,
     private readonly agentBillingService: AgentBillingService,
+    @Inject(forwardRef(() => CvService))
+    private readonly cvService: CvService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -174,6 +177,12 @@ export class AgentStreamingService {
       this.logger.log(
         `Stream finished. Total token usage - Prompt: ${tokenUsage.totalPromptTokens}, Completion: ${tokenUsage.totalCompletionTokens}, Total: ${tokenUsage.totalTokens}. Per-model: [${modelSummary || 'none'}]`,
       );
+
+      // Trigger thumbnail generation for CV-related agents after completion
+      if (agentType === 'cv-writer') {
+        this.triggerCvThumbnailGeneration(authUserId, initialState);
+      }
+
       subscriber.next(
         JSON.stringify({ event: 'end', data: { status: 'COMPLETE' } }),
       );
@@ -759,5 +768,35 @@ export class AgentStreamingService {
     sessionUsage.totalPromptTokens += promptTokens;
     sessionUsage.totalCompletionTokens += completionTokens;
     sessionUsage.totalTokens += totalTokens;
+  }
+
+  /**
+   * Trigger CV thumbnail generation after agent completes
+   * Uses cooldown check to avoid excessive generation
+   */
+  private triggerCvThumbnailGeneration(
+    authUserId: string,
+    initialState: Record<string, unknown>,
+  ): void {
+    try {
+      // Extract cvId from initial state if present
+      const cvId = initialState.cvId as string | undefined;
+
+      if (cvId) {
+        this.logger.log(
+          `Triggering thumbnail generation for CV ${cvId} after agent completion`,
+        );
+        // Use cooldown check for agent-triggered generation
+        this.cvService.generateCvThumbnailIfNeeded(authUserId, cvId);
+      }
+    } catch (error) {
+      // Don't fail the agent execution if thumbnail generation fails
+      this.logger.error(
+        `Failed to trigger thumbnail generation: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
   }
 }

@@ -7,6 +7,7 @@ import { PdfGenerationService } from './pdf-generation.service';
 import { TemplatesService } from './templates.service';
 import { StyleGenerationService } from './style-generation.service';
 import { HandlebarsService } from './handlebars.service';
+import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { NotFoundException } from '@nestjs/common';
 import { CvStatus } from '@prisma/client';
 
@@ -53,6 +54,11 @@ describe('CvService - Advanced CV Management', () => {
     compile: jest.fn(),
   };
 
+  const mockThumbnailGenerationService = {
+    generateThumbnail: jest.fn(),
+    deleteThumbnail: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -84,6 +90,10 @@ describe('CvService - Advanced CV Management', () => {
         {
           provide: HandlebarsService,
           useValue: mockHandlebarsService,
+        },
+        {
+          provide: ThumbnailGenerationService,
+          useValue: mockThumbnailGenerationService,
         },
       ],
     }).compile();

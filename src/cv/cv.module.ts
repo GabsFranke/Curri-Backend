@@ -58,6 +58,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplateValidationService,
     HandlebarsService,
     ThumbnailCleanupService,
+    ThumbnailGenerationService,
   ], // Export services if other modules need them
 })
 export class CvModule {}

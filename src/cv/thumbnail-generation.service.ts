@@ -22,6 +22,10 @@ export class ThumbnailGenerationService {
     htmlContent: string,
     styleVariables: StyleVariables,
     baseCss: string,
+    options?: {
+      width?: number;
+      height?: number;
+    },
   ): Promise<Buffer> {
     let browser: puppeteer.Browser | null = null;
     try {
@@ -97,10 +101,16 @@ export class ThumbnailGenerationService {
       this.logger.log(
         'Resizing to thumbnail size with high-quality algorithm...',
       );
-      const jpegBuffer = await this.resizeToThumbnail(screenshotBuffer);
+      const targetWidth = options?.width || 600;
+      const targetHeight = options?.height || 848;
+      const jpegBuffer = await this.resizeToThumbnail(
+        screenshotBuffer,
+        targetWidth,
+        targetHeight,
+      );
 
       this.logger.log(
-        `Thumbnail generated successfully. Original: ${screenshotBuffer.length} bytes, Resized JPEG: ${jpegBuffer.length} bytes (${Math.round((1 - jpegBuffer.length / screenshotBuffer.length) * 100)}% reduction)`,
+        `Thumbnail generated successfully (${targetWidth}x${targetHeight}). Original: ${screenshotBuffer.length} bytes, Resized JPEG: ${jpegBuffer.length} bytes (${Math.round((1 - jpegBuffer.length / screenshotBuffer.length) * 100)}% reduction)`,
       );
       return jpegBuffer;
     } catch (error) {
@@ -165,12 +175,13 @@ export class ThumbnailGenerationService {
 
   private async resizeToThumbnail(
     screenshotBuffer: Buffer | Uint8Array,
+    width: number,
+    height: number,
   ): Promise<Buffer> {
-    // Resize from A4 (1588x2246 at 2x) to larger thumbnail (600x848)
+    // Resize from A4 (1588x2246 at 2x) to target thumbnail size
     // Less aggressive downscaling = better quality
-    // Display will be ~182x257, so 600x848 gives us 3.3x for excellent quality
     return sharp(screenshotBuffer)
-      .resize(600, 848, {
+      .resize(width, height, {
         kernel: 'lanczos3', // Highest quality resize algorithm
         fit: 'cover', // Maintain aspect ratio, crop if needed
         position: 'top', // Crop from top (show header of CV)
@@ -181,7 +192,7 @@ export class ThumbnailGenerationService {
         m2: 0.5, // Edge detection
       })
       .jpeg({
-        quality: 95, // Higher quality for better text
+        quality: 100, // Higher quality for better text
         chromaSubsampling: '4:4:4', // No chroma subsampling for better text
         mozjpeg: true, // Use mozjpeg for better compression
         optimizeScans: true, // Progressive JPEG optimization

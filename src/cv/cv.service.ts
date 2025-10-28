@@ -19,6 +19,7 @@ import {
   StyleGenerationService,
 } from './style-generation.service';
 import { TemplatesService } from './templates.service';
+import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import {
   PaginatedCvMetadataListDto,
   UpdateCvMetadataDto,
@@ -36,6 +37,10 @@ import { HandlebarsService } from './handlebars.service';
 
 @Injectable()
 export class CvService {
+  // Track last thumbnail generation time per CV to avoid excessive regeneration
+  private lastThumbnailGeneration = new Map<string, number>();
+  private readonly THUMBNAIL_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(STORAGE_SERVICE)
@@ -45,6 +50,7 @@ export class CvService {
     private readonly styleGenerationService: StyleGenerationService,
     private readonly logger: LoggerService,
     private readonly handlebarsService: HandlebarsService,
+    private readonly thumbnailGenerationService: ThumbnailGenerationService,
   ) {
     this.logger.setPath('cv');
   }
@@ -337,6 +343,10 @@ export class CvService {
         this.logger.log(
           `Successfully updated CV content for ID: ${cvId} on attempt ${attempt}`,
         );
+
+        // Trigger thumbnail generation after user manual save (always generate for user saves)
+        void this.generateCvThumbnailAsync(auth0_user_id, cvId);
+
         return success(result as CvMetadata);
       } catch (error) {
         if (error instanceof ConflictException && attempt < maxRetries) {
@@ -1454,6 +1464,9 @@ export class CvService {
         data: dataToUpdate,
       });
 
+      // Trigger thumbnail generation after customization update (always generate for user changes)
+      void this.generateCvThumbnailAsync(auth0_user_id, cvId);
+
       return success(updatedCv);
     } catch (error) {
       if (error instanceof HttpException) {
@@ -1563,6 +1576,161 @@ export class CvService {
       );
       return failure(
         new InternalServerErrorException(`Could not duplicate CV ID ${cvId}.`),
+      );
+    }
+  }
+
+  /**
+   * Generate CV thumbnail with cooldown check (for agent updates)
+   * Only generates if last generation was more than 5 minutes ago
+   */
+  generateCvThumbnailIfNeeded(auth0_user_id: string, cvId: string): void {
+    const now = Date.now();
+    const lastGeneration = this.lastThumbnailGeneration.get(cvId);
+
+    if (lastGeneration && now - lastGeneration < this.THUMBNAIL_COOLDOWN_MS) {
+      this.logger.debug(
+        `Skipping thumbnail generation for CV ${cvId} - cooldown active (${Math.round((this.THUMBNAIL_COOLDOWN_MS - (now - lastGeneration)) / 1000)}s remaining)`,
+      );
+      return;
+    }
+
+    this.generateCvThumbnailAsync(auth0_user_id, cvId);
+  }
+
+  /**
+   * Generate CV thumbnail asynchronously (fire and forget)
+   * Always generates regardless of cooldown
+   */
+  private generateCvThumbnailAsync(auth0_user_id: string, cvId: string): void {
+    // Fire and forget - don't block the response
+    setImmediate(() => {
+      void this.generateCvThumbnail(auth0_user_id, cvId).catch((error) => {
+        this.logger.error(
+          `Failed to generate thumbnail for CV ${cvId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      });
+    });
+  }
+
+  /**
+   * Generate and store CV thumbnail
+   */
+  async generateCvThumbnail(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<Result<string, HttpException>> {
+    this.logger.log(`Generating thumbnail for CV ${cvId}`);
+
+    try {
+      // Fetch CV with template
+      const cvWithTemplate = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+        include: {
+          template: {
+            select: {
+              html_template: true,
+              style_variables: true,
+              base_css: true,
+            },
+          },
+        },
+      });
+
+      if (!cvWithTemplate || !cvWithTemplate.template) {
+        return failure(
+          new NotFoundException(
+            `CV with ID ${cvId} or its template not found.`,
+          ),
+        );
+      }
+
+      // Prepare CV data for template compilation
+      const cvDataForTemplate = {
+        ...(cvWithTemplate.preview_content as object),
+        section_visibility: cvWithTemplate.section_visibility,
+        section_metadata: cvWithTemplate.section_metadata,
+      };
+
+      // Compile HTML with CV data
+      const compileResult = this.compileHtmlWithData(
+        cvWithTemplate.template.html_template,
+        cvDataForTemplate as Record<string, unknown>,
+      );
+
+      if (!compileResult.success) {
+        return failure(compileResult.error);
+      }
+
+      const compiledHtml = compileResult.data;
+
+      // Merge base template styles with CV-specific overrides
+      const baseStyles =
+        (cvWithTemplate.template
+          .style_variables as unknown as StyleVariables) ||
+        ({} as StyleVariables);
+      const styleOverrides =
+        (cvWithTemplate.style_overrides as unknown as StyleVariables) ||
+        ({} as StyleVariables);
+      const mergedStyles = merge({}, baseStyles, styleOverrides);
+
+      // Generate thumbnail with smaller size for CV list view (matching template display size)
+      const thumbnailBuffer =
+        await this.thumbnailGenerationService.generateThumbnail(
+          compiledHtml,
+          mergedStyles,
+          cvWithTemplate.template.base_css,
+          {
+            width: 60,
+            height: 80,
+          },
+        );
+
+      this.logger.log(`Generated thumbnail image for CV ${cvId}`);
+
+      // Determine storage path
+      const storagePath = `thumbnails/${auth0_user_id}/cvs/cv-${cvId}.jpg`;
+
+      // Upload to storage
+      const uploadResult = await this.storageService.upload(
+        thumbnailBuffer,
+        storagePath,
+        'image/jpeg',
+      );
+
+      this.logger.log(
+        `Uploaded thumbnail for CV ${cvId} to ${uploadResult.path}`,
+      );
+
+      // Update CV with thumbnail URL
+      await this.prisma.cvMetadata.update({
+        where: { id: cvId },
+        data: { thumbnail_storage_location_key: uploadResult.url },
+      });
+
+      // Update cooldown tracker
+      this.lastThumbnailGeneration.set(cvId, Date.now());
+
+      this.logger.log(`Successfully updated CV ${cvId} with thumbnail URL`);
+
+      return success(uploadResult.url);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        return failure(error);
+      }
+      this.logger.error(
+        `Error generating thumbnail for CV ${cvId}: ${
+          (error as Error).message
+        }`,
+        (error as Error).stack,
+      );
+      return failure(
+        new InternalServerErrorException(
+          `Could not generate thumbnail for CV ${cvId}.`,
+        ),
       );
     }
   }
