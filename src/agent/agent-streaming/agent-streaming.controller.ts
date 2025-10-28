@@ -378,6 +378,9 @@ export class AgentStreamingController {
         }
       }
 
+      const modelMetadata = this.llmProxyService.getModelMetadata(modelName);
+      const maxOutputTokens = modelMetadata?.maxOutputTokens;
+
       await this.agentStreamingService.executeAndStream(
         subscriber,
         auth0UserId,
@@ -388,6 +391,7 @@ export class AgentStreamingController {
         signal,
         taskId,
         modelName,
+        maxOutputTokens,
       );
 
       if (!signal.aborted) {

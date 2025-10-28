@@ -69,6 +69,7 @@ export interface ModelMetadata {
   isRecommended?: boolean; // Whether this model is recommended
   useFor?: string; // What this model is best suited for
   maxContextLength: number; // Maximum context window size in tokens
+  maxOutputTokens: number; // Maximum number of tokens to generate in a response
 }
 
 export interface DefaultProviderSettings {
@@ -116,6 +117,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isRecommended: true,
         useFor: 'Quick responses, general tasks, and everyday use',
         maxContextLength: 400000,
+        maxOutputTokens: 16384,
       },
       'gpt-5': {
         name: 'GPT-5',
@@ -125,6 +127,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isRecommended: true,
         useFor: 'Complex analysis, detailed content, and critical tasks',
         maxContextLength: 400000,
+        maxOutputTokens: 16384,
       },
     },
   },
@@ -160,6 +163,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isRecommended: false,
         useFor: 'Budget-friendly quick tasks and high-volume processing',
         maxContextLength: 200000,
+        maxOutputTokens: 16384,
       },
       'gemini-2.5-pro': {
         name: 'Gemini 2.5 Pro',
@@ -168,6 +172,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isRecommended: false,
         useFor: 'Balanced performance for complex reasoning tasks',
         maxContextLength: 200000,
+        maxOutputTokens: 16384,
       },
     },
   },
@@ -203,6 +208,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isRecommended: false,
         useFor: 'Balanced speed and quality for routine work',
         maxContextLength: 200000,
+        maxOutputTokens: 16384,
       },
       'sonnet-4.5': {
         name: 'Sonnet 4.5',
@@ -211,6 +217,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isRecommended: false,
         useFor: 'Premium quality for creative and analytical work',
         maxContextLength: 200000,
+        maxOutputTokens: 16384,
       },
     },
   },
@@ -238,6 +245,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isRecommended: false,
         useFor: 'Cost-effective rapid responses and testing',
         maxContextLength: 128000,
+        maxOutputTokens: 16384,
       },
       'zai-org/GLM-4.6-FP8': {
         name: 'GLM-4.6 FP8',
@@ -246,6 +254,7 @@ export const DEFAULT_LLM_SETTINGS: {
         isRecommended: false,
         useFor: 'Affordable quality for standard tasks',
         maxContextLength: 204800,
+        maxOutputTokens: 16384,
       },
     },
   },

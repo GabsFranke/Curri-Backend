@@ -17,27 +17,6 @@ import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import { CvService } from 'src/cv/cv.service';
 
-/**
- * Token usage for a specific model
- */
-interface ModelTokenUsage {
-  promptTokens: number;
-  completionTokens: number;
-  totalTokens: number;
-}
-
-/**
- * Accumulated token usage for a session, supporting multiple models
- */
-interface SessionTokenUsage {
-  // Map from model name to its token usage
-  modelUsage: Map<string, ModelTokenUsage>;
-  // Total tokens across all models
-  totalPromptTokens: number;
-  totalCompletionTokens: number;
-  totalTokens: number;
-}
-
 @Injectable()
 export class AgentStreamingService {
   constructor(
@@ -62,21 +41,14 @@ export class AgentStreamingService {
     signal: AbortSignal,
     taskId: string,
     modelName?: string,
-  ): Promise<SessionTokenUsage> {
+    maxOutputTokens?: number,
+  ): Promise<void> {
     this.logger.log(
       `Executing and streaming agent ${agentType} for user ${authUserId} in session ${sessionId}.`,
     );
 
     const processedToolCalls = new Set<string>();
     const createdCvIds = new Set<string>(); // Track CV IDs created during execution
-
-    // Initialize token usage accumulator
-    const tokenUsage: SessionTokenUsage = {
-      modelUsage: new Map<string, ModelTokenUsage>(),
-      totalPromptTokens: 0,
-      totalCompletionTokens: 0,
-      totalTokens: 0,
-    };
 
     try {
       // Check if the agent is a StateGraph by checking for specific properties
@@ -132,9 +104,9 @@ export class AgentStreamingService {
             sessionId,
             agentType,
             taskId,
-            tokenUsage,
             modelName,
             createdCvIds,
+            maxOutputTokens,
           );
         } else {
           this.handleExecutorStreamChunk(
@@ -168,17 +140,7 @@ export class AgentStreamingService {
         );
       }
     } finally {
-      // Log token usage summary
-      const modelSummary = Array.from(tokenUsage.modelUsage.entries())
-        .map(
-          ([model, usage]) =>
-            `${model}: ${usage.promptTokens}p/${usage.completionTokens}c/${usage.totalTokens}t`,
-        )
-        .join(', ');
-
-      this.logger.log(
-        `Stream finished. Total token usage - Prompt: ${tokenUsage.totalPromptTokens}, Completion: ${tokenUsage.totalCompletionTokens}, Total: ${tokenUsage.totalTokens}. Per-model: [${modelSummary || 'none'}]`,
-      );
+      this.logger.log('Stream finished.');
 
       // Trigger thumbnail generation for CV-related agents after completion
       if (agentType === 'cv-writer') {
@@ -194,17 +156,19 @@ export class AgentStreamingService {
       );
       subscriber.complete();
     }
-
-    return tokenUsage;
   }
   private createAgentMessage(
     authUserId: string,
     sessionId: string,
     agentType: string,
     content: string,
-    tokenUsage?: SessionTokenUsage,
+    tokenUsage?: TokenUsage,
     modelName?: string,
+    maxOutputTokens?: number,
   ): AddChatMessageDto {
+    const totalTokens =
+      (tokenUsage?.promptTokens ?? 0) + (tokenUsage?.completionTokens ?? 0);
+
     return {
       auth0_user_id: authUserId,
       session_id: sessionId,
@@ -214,8 +178,11 @@ export class AgentStreamingService {
       metadata: {
         type: 'agent_response',
         agent_type: agentType,
-        totalTokens: tokenUsage?.totalTokens,
+        promptTokens: tokenUsage?.promptTokens,
+        completionTokens: tokenUsage?.completionTokens,
+        totalTokens: totalTokens,
         modelName: modelName,
+        maxOutputTokens: maxOutputTokens,
       },
     };
   }
@@ -272,16 +239,15 @@ export class AgentStreamingService {
     sessionId: string,
     agentType: string,
     taskId: string,
-    tokenUsage: SessionTokenUsage,
     modelName?: string,
     createdCvIds?: Set<string>,
+    maxOutputTokens?: number,
   ) {
     const nodeName = Object.keys(chunk)[0];
     this.logger.debug(`nodeName: ${nodeName}`);
     const nodeOutput = chunk[nodeName] as Record<string, unknown>;
 
-    // Extract token usage from the chunk and accumulate per-model usage
-    // This tracks tokens across all LLM calls in the session
+    // Extract token usage from the chunk for billing
     const chunkTokenUsage = this.extractTokenUsageFromChunk(
       nodeOutput,
       modelName,
@@ -313,11 +279,7 @@ export class AgentStreamingService {
         // Re-throw the error to be caught by the main stream handler
         throw error;
       }
-
-      // Accumulate token usage for the session summary log
-      this.accumulateTokenUsage(tokenUsage, chunkTokenUsage);
     }
-    // The context warning logic is now handled by the frontend.
 
     // Record node execution for debugging
     this.agentStateDebuggerService.recordNodeExecution(
@@ -364,8 +326,9 @@ export class AgentStreamingService {
         sessionId,
         agentType,
         finalMessage,
-        tokenUsage,
+        chunkTokenUsage ?? undefined,
         modelName,
+        maxOutputTokens,
       );
       subscriber.next(JSON.stringify({ event: 'message', data: agentMessage }));
       void this.persistMessage(agentMessage);
@@ -493,8 +456,9 @@ export class AgentStreamingService {
               sessionId,
               agentType,
               message.content,
-              tokenUsage,
+              chunkTokenUsage ?? undefined,
               chunkTokenUsage?.model,
+              maxOutputTokens,
             );
             subscriber.next(
               JSON.stringify({ event: 'message', data: agentMessage }),
@@ -525,8 +489,9 @@ export class AgentStreamingService {
                   sessionId,
                   agentType,
                   contentItemTyped.text,
-                  tokenUsage,
+                  chunkTokenUsage ?? undefined,
                   chunkTokenUsage?.model,
+                  maxOutputTokens,
                 );
                 subscriber.next(
                   JSON.stringify({ event: 'message', data: textMessage }),
@@ -764,36 +729,6 @@ export class AgentStreamingService {
       promptTokens,
       completionTokens,
     };
-  }
-
-  /**
-   * Accumulates token usage for the session summary log.
-   * @param sessionUsage The session's total token usage.
-   * @param chunkUsage The token usage from the current chunk.
-   */
-  private accumulateTokenUsage(
-    sessionUsage: SessionTokenUsage,
-    chunkUsage: TokenUsage,
-  ): void {
-    const { model, promptTokens, completionTokens } = chunkUsage;
-    const totalTokens = promptTokens + completionTokens;
-
-    const existingUsage = sessionUsage.modelUsage.get(model);
-    if (existingUsage) {
-      existingUsage.promptTokens += promptTokens;
-      existingUsage.completionTokens += completionTokens;
-      existingUsage.totalTokens += totalTokens;
-    } else {
-      sessionUsage.modelUsage.set(model, {
-        promptTokens,
-        completionTokens,
-        totalTokens,
-      });
-    }
-
-    sessionUsage.totalPromptTokens += promptTokens;
-    sessionUsage.totalCompletionTokens += completionTokens;
-    sessionUsage.totalTokens += totalTokens;
   }
 
   /**

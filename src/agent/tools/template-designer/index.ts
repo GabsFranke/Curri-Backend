@@ -3,7 +3,6 @@ export * from './create-template.tool';
 export * from './set-style-variables.tool';
 export * from './set-html-template.tool';
 export * from './set-base-css.tool';
-export * from './generate-template-preview.tool';
 export * from './get-style-variables.tool';
 export * from './get-html-template.tool';
 export * from './get-base-css.tool';

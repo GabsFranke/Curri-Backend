@@ -8,19 +8,13 @@ import { AgentBillingService } from '../../services/agent-billing.service';
 import { CvService } from '../../../cv/cv.service';
 
 /**
- * Test suite for multi-model token usage tracking and billing
+ * Test suite for multi-model token usage extraction and billing
  *
- * This addresses the issue where agent executions using multiple LLM models
- * (e.g., switching from GPT-4 to Claude mid-execution) were incorrectly
- * attributing all token usage to the first model encountered.
+ * Tests the extraction of token usage from different LLM response formats
+ * (OpenAI, Anthropic, Google) to ensure proper billing per chunk.
  */
 describe('AgentStreamingService - Multi-Model Billing', () => {
   let service: AgentStreamingService;
-  let chatService: jest.Mocked<ChatService>;
-  let logger: jest.Mocked<LoggerService>;
-  let taskManagementService: jest.Mocked<TaskManagementService>;
-  let agentStateDebuggerService: jest.Mocked<AgentStateDebuggerService>;
-  let agentBillingService: jest.Mocked<AgentBillingService>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -76,11 +70,6 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
     }).compile();
 
     service = module.get<AgentStreamingService>(AgentStreamingService);
-    chatService = module.get(ChatService);
-    logger = module.get(LoggerService);
-    taskManagementService = module.get(TaskManagementService);
-    agentStateDebuggerService = module.get(AgentStateDebuggerService);
-    agentBillingService = module.get(AgentBillingService);
   });
 
   describe('extractTokenUsageFromChunk', () => {
@@ -178,147 +167,6 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
         promptTokens: 150,
         completionTokens: 75,
       });
-    });
-  });
-
-  describe('accumulateTokenUsage', () => {
-    it('should accumulate token usage for multiple models', () => {
-      const accumulateMethod = (service as any).accumulateTokenUsage.bind(
-        service,
-      );
-
-      const sessionUsage = {
-        modelUsage: new Map(),
-        totalPromptTokens: 0,
-        totalCompletionTokens: 0,
-        totalTokens: 0,
-      };
-
-      // First chunk with GPT-4
-      accumulateMethod(sessionUsage, {
-        model: 'gpt-4o',
-        promptTokens: 100,
-        completionTokens: 50,
-      });
-
-      expect(sessionUsage.modelUsage.has('gpt-4o')).toBe(true);
-      expect(sessionUsage.modelUsage.get('gpt-4o')).toEqual({
-        promptTokens: 100,
-        completionTokens: 50,
-        totalTokens: 150,
-      });
-      expect(sessionUsage.totalPromptTokens).toBe(100);
-      expect(sessionUsage.totalCompletionTokens).toBe(50);
-      expect(sessionUsage.totalTokens).toBe(150);
-
-      // Second chunk with Claude
-      accumulateMethod(sessionUsage, {
-        model: 'claude-3-5-sonnet-20241022',
-        promptTokens: 200,
-        completionTokens: 100,
-      });
-
-      expect(sessionUsage.modelUsage.has('claude-3-5-sonnet-20241022')).toBe(
-        true,
-      );
-      expect(sessionUsage.modelUsage.get('claude-3-5-sonnet-20241022')).toEqual(
-        {
-          promptTokens: 200,
-          completionTokens: 100,
-          totalTokens: 300,
-        },
-      );
-      expect(sessionUsage.totalPromptTokens).toBe(300);
-      expect(sessionUsage.totalCompletionTokens).toBe(150);
-      expect(sessionUsage.totalTokens).toBe(450);
-
-      // Verify both models are tracked
-      expect(sessionUsage.modelUsage.size).toBe(2);
-    });
-
-    it('should accumulate usage for the same model across multiple calls', () => {
-      const accumulateMethod = (service as any).accumulateTokenUsage.bind(
-        service,
-      );
-
-      const sessionUsage = {
-        modelUsage: new Map(),
-        totalPromptTokens: 0,
-        totalCompletionTokens: 0,
-        totalTokens: 0,
-      };
-
-      // First call with GPT-4
-      accumulateMethod(sessionUsage, {
-        model: 'gpt-4o',
-        promptTokens: 100,
-        completionTokens: 50,
-      });
-
-      // Second call with the same model
-      accumulateMethod(sessionUsage, {
-        model: 'gpt-4o',
-        promptTokens: 150,
-        completionTokens: 75,
-      });
-
-      // Verify usage is accumulated for the same model
-      expect(sessionUsage.modelUsage.size).toBe(1);
-      expect(sessionUsage.modelUsage.get('gpt-4o')).toEqual({
-        promptTokens: 250, // 100 + 150
-        completionTokens: 125, // 50 + 75
-        totalTokens: 375, // 150 + 225
-      });
-      expect(sessionUsage.totalPromptTokens).toBe(250);
-      expect(sessionUsage.totalCompletionTokens).toBe(125);
-      expect(sessionUsage.totalTokens).toBe(375);
-    });
-
-    it('should handle three different models in a single execution', () => {
-      const accumulateMethod = (service as any).accumulateTokenUsage.bind(
-        service,
-      );
-
-      const sessionUsage = {
-        modelUsage: new Map(),
-        totalPromptTokens: 0,
-        totalCompletionTokens: 0,
-        totalTokens: 0,
-      };
-
-      // GPT-4 call
-      accumulateMethod(sessionUsage, {
-        model: 'gpt-4o',
-        promptTokens: 100,
-        completionTokens: 50,
-      });
-
-      // Claude call
-      accumulateMethod(sessionUsage, {
-        model: 'claude-3-5-sonnet-20241022',
-        promptTokens: 200,
-        completionTokens: 100,
-      });
-
-      // Gemini call
-      accumulateMethod(sessionUsage, {
-        model: 'gemini-1.5-pro',
-        promptTokens: 150,
-        completionTokens: 75,
-      });
-
-      // Verify all three models are tracked separately
-      expect(sessionUsage.modelUsage.size).toBe(3);
-      expect(sessionUsage.modelUsage.has('gpt-4o')).toBe(true);
-      expect(sessionUsage.modelUsage.has('claude-3-5-sonnet-20241022')).toBe(
-        true,
-      );
-      expect(sessionUsage.modelUsage.has('gemini-1.5-pro')).toBe(true);
-
-      // Verify totals
-      expect(sessionUsage.totalPromptTokens).toBe(450); // 100 + 200 + 150
-      expect(sessionUsage.totalCompletionTokens).toBe(225); // 50 + 100 + 75
-      expect(sessionUsage.totalTokens).toBe(675); // 150 + 300 + 225
     });
   });
 });

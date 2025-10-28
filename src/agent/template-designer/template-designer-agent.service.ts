@@ -18,10 +18,8 @@ import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { StructuredToolInterface } from '@langchain/core/tools';
 import { TemplatesService } from 'src/cv/templates.service';
 import { TemplateDesignerToolkit } from '../tools/template-designer/template-designer.toolkit';
-import { ConfigService } from '@nestjs/config';
 import { zodSchemaToString } from '../utils/zod-schema-to-string';
 import { CvPreviewContentSchema } from '../schemas/cv-preview-content.schema';
-import { TemplatePreviewService } from 'src/cv/template-preview.service';
 import { TemplateValidationService } from 'src/cv/template-validation.service';
 import { AVAILABLE_FONTS } from '../../common/config/fonts';
 
@@ -531,7 +529,6 @@ Understanding these validation rules will help you create templates that pass va
 3. **\`set_html_template\`** → Define complete HTML structure with Handlebars
 4. **\`set_style_variables\`** → Create comprehensive theming variables (informed by selected styles)
 5. **\`set_base_css\`** → Write CSS using only defined variables (reflecting style characteristics)
-6. **(Optional) \`generate_template_preview\`** → Generate a base64 preview image for your own internal verification to ensure visual integrity.
 
 ### Workflow B: Template Modification
 
@@ -543,7 +540,6 @@ Understanding these validation rules will help you create templates that pass va
 3. **Inspect Current State**: Fetch relevant parts with getter tools:
    - \`get_html_template\`, \`get_style_variables\`, \`get_base_css\`
 4. **Apply Modifications**: Update using corresponding setter tools
-5. **Quality Assurance**: Use \`generate_template_preview\` for internal visual verification.
 
 ---
 
@@ -593,8 +589,6 @@ export class TemplateDesignerAgentService {
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
     private readonly templatesService: TemplatesService,
-    private readonly configService: ConfigService,
-    private readonly templatePreviewService: TemplatePreviewService,
     private readonly templateValidationService: TemplateValidationService,
   ) {
     this.logger.setPath('agent/template-designer');
@@ -645,8 +639,6 @@ ${
       TemplateDesignerToolkit.createTools(
         this.templatesService,
         authUserId,
-        this.configService,
-        this.templatePreviewService,
         this.templateValidationService,
       );
 

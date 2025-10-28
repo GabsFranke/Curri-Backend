@@ -4,7 +4,11 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatAnthropic } from '@langchain/anthropic';
-import { LlmConfiguration } from '../models-config/llm.config'; // Adjusted path
+import {
+  DEFAULT_LLM_SETTINGS,
+  LlmConfiguration,
+  ModelMetadata,
+} from '../models-config/llm.config';
 import { LoggerService } from '../logger/logger.service';
 
 export interface LlmModelConfig {
@@ -184,6 +188,17 @@ export class LlmProxyService {
    */
   isProviderAvailable(provider: string): boolean {
     return this.getAvailableProviders().includes(provider);
+  }
+
+  getModelMetadata(modelId: string): ModelMetadata | undefined {
+    for (const provider in DEFAULT_LLM_SETTINGS) {
+      const settings =
+        DEFAULT_LLM_SETTINGS[provider as keyof typeof DEFAULT_LLM_SETTINGS];
+      if (settings.metadata[modelId]) {
+        return settings.metadata[modelId];
+      }
+    }
+    return undefined;
   }
 
   // Placeholder for invoke method - to be detailed as per design

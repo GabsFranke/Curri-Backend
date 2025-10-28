@@ -2,7 +2,6 @@ import { CreateTemplateTool } from './create-template.tool';
 import { SetStyleVariablesTool } from './set-style-variables.tool';
 import { SetHtmlTemplateTool } from './set-html-template.tool';
 import { SetBaseCssTool } from './set-base-css.tool';
-import { GenerateTemplatePreviewTool } from './generate-template-preview.tool';
 import { GetStyleVariablesTool } from './get-style-variables.tool';
 import { GetHtmlTemplateTool } from './get-html-template.tool';
 import { GetBaseCssTool } from './get-base-css.tool';
@@ -13,16 +12,12 @@ import { ListAllStylesTool } from './list-all-styles.tool';
 import { GetStylesByNamesTool } from './get-styles-by-names.tool';
 import { SetTemplateStylesTool } from './set-template-styles.tool';
 import { TemplatesService } from '../../../cv/templates.service';
-import { ConfigService } from '@nestjs/config';
-import { TemplatePreviewService } from 'src/cv/template-preview.service';
 import { TemplateValidationService } from 'src/cv/template-validation.service';
 
 export class TemplateDesignerToolkit {
   public static createTools(
     templatesService: TemplatesService,
     auth0UserId: string,
-    configService: ConfigService,
-    templatePreviewService: TemplatePreviewService,
     templateValidationService: TemplateValidationService,
   ) {
     return [
@@ -33,11 +28,6 @@ export class TemplateDesignerToolkit {
         templatesService,
         auth0UserId,
         templateValidationService,
-      ),
-      new GenerateTemplatePreviewTool(
-        templatesService,
-        auth0UserId,
-        templatePreviewService,
       ),
       new GetStyleVariablesTool(templatesService, auth0UserId),
       new GetHtmlTemplateTool(templatesService, auth0UserId),
