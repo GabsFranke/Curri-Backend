@@ -68,6 +68,7 @@ export class AgentStreamingService {
     );
 
     const processedToolCalls = new Set<string>();
+    const createdCvIds = new Set<string>(); // Track CV IDs created during execution
 
     // Initialize token usage accumulator
     const tokenUsage: SessionTokenUsage = {
@@ -133,6 +134,7 @@ export class AgentStreamingService {
             taskId,
             tokenUsage,
             modelName,
+            createdCvIds,
           );
         } else {
           this.handleExecutorStreamChunk(
@@ -180,7 +182,11 @@ export class AgentStreamingService {
 
       // Trigger thumbnail generation for CV-related agents after completion
       if (agentType === 'cv-writer') {
-        this.triggerCvThumbnailGeneration(authUserId, initialState);
+        this.triggerCvThumbnailGeneration(
+          authUserId,
+          initialState,
+          createdCvIds,
+        );
       }
 
       subscriber.next(
@@ -268,6 +274,7 @@ export class AgentStreamingService {
     taskId: string,
     tokenUsage: SessionTokenUsage,
     modelName?: string,
+    createdCvIds?: Set<string>,
   ) {
     const nodeName = Object.keys(chunk)[0];
     this.logger.debug(`nodeName: ${nodeName}`);
@@ -361,7 +368,7 @@ export class AgentStreamingService {
         modelName,
       );
       subscriber.next(JSON.stringify({ event: 'message', data: agentMessage }));
-      await this.persistMessage(agentMessage);
+      void this.persistMessage(agentMessage);
       return;
     }
 
@@ -407,6 +414,19 @@ export class AgentStreamingService {
             };
 
             if (parsedResponse.uiAction) {
+              // Track CV creation for thumbnail generation
+              if (
+                parsedResponse.uiAction.type === 'FOCUS_CV' &&
+                parsedResponse.uiAction.payload?.cvId &&
+                createdCvIds
+              ) {
+                const cvId = parsedResponse.uiAction.payload.cvId as string;
+                createdCvIds.add(cvId);
+                this.logger.debug(
+                  `Tracked CV creation for thumbnail generation: ${cvId}`,
+                );
+              }
+
               // Send uiAction as a separate event
               subscriber.next(
                 JSON.stringify({
@@ -434,7 +454,7 @@ export class AgentStreamingService {
           subscriber.next(
             JSON.stringify({ event: 'message', data: toolResponseMessage }),
           );
-          await this.persistMessage(toolResponseMessage);
+          void this.persistMessage(toolResponseMessage);
         }
       }
       return;
@@ -456,7 +476,7 @@ export class AgentStreamingService {
     };
     if (nodeOutputWithMessagesAndPause.messages) {
       for (const message of nodeOutputWithMessagesAndPause.messages) {
-        // Handle content (text) first
+        // Handle content (text) first to maintain natural conversation order
         if (message.content) {
           this.logger.debug(
             `Handling message content: ${JSON.stringify(message.content)}`,
@@ -479,7 +499,8 @@ export class AgentStreamingService {
             subscriber.next(
               JSON.stringify({ event: 'message', data: agentMessage }),
             );
-            await this.persistMessage(agentMessage);
+            // Persist asynchronously without blocking the stream
+            void this.persistMessage(agentMessage);
           } else if (Array.isArray(message.content)) {
             this.logger.debug(
               `Sending array content with ${message.content.length} items`,
@@ -510,14 +531,18 @@ export class AgentStreamingService {
                 subscriber.next(
                   JSON.stringify({ event: 'message', data: textMessage }),
                 );
-                await this.persistMessage(textMessage);
+                // Persist asynchronously without blocking the stream
+                void this.persistMessage(textMessage);
               }
             }
           }
         }
 
-        // Handle tool calls
+        // Handle tool calls after content to maintain natural order
         if (message instanceof AIMessage && message.tool_calls?.length) {
+          this.logger.debug(
+            `Sending ${message.tool_calls.length} tool call(s)`,
+          );
           for (const toolCall of message.tool_calls) {
             const toolCallMessage = this.createToolCallMessage(
               authUserId,
@@ -528,7 +553,8 @@ export class AgentStreamingService {
             subscriber.next(
               JSON.stringify({ event: 'message', data: toolCallMessage }),
             );
-            await this.persistMessage(toolCallMessage);
+            // Persist asynchronously without blocking the stream
+            void this.persistMessage(toolCallMessage);
           }
         }
       }
@@ -777,14 +803,31 @@ export class AgentStreamingService {
   private triggerCvThumbnailGeneration(
     authUserId: string,
     initialState: Record<string, unknown>,
+    createdCvIds: Set<string>,
   ): void {
     try {
-      // Extract cvId from initial state if present
-      const cvId = initialState.cvId as string | undefined;
+      // First, check for CVs created during execution
+      if (createdCvIds.size > 0) {
+        this.logger.log(
+          `Triggering thumbnail generation for ${createdCvIds.size} newly created CV(s)`,
+        );
+        for (const cvId of createdCvIds) {
+          this.logger.log(
+            `Triggering thumbnail generation for newly created CV ${cvId}`,
+          );
+          // Use cooldown check for agent-triggered generation
+          this.cvService.generateCvThumbnailIfNeeded(authUserId, cvId);
+        }
+        return;
+      }
+
+      // Fallback: Extract cvId from initial state context if present (for editing existing CVs)
+      const stateWithContext = initialState as { context?: { cv_id?: string } };
+      const cvId = stateWithContext.context?.cv_id;
 
       if (cvId) {
         this.logger.log(
-          `Triggering thumbnail generation for CV ${cvId} after agent completion`,
+          `Triggering thumbnail generation for edited CV ${cvId} after agent completion`,
         );
         // Use cooldown check for agent-triggered generation
         this.cvService.generateCvThumbnailIfNeeded(authUserId, cvId);

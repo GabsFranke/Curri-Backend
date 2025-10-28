@@ -188,9 +188,11 @@ ${
         toolCalls.map(async (toolCall) => {
           const tool = tools.find((t) => t.name === toolCall.name);
           if (!tool) {
+            // Return proper ToolMessage with name property
             return {
               role: 'tool',
               content: `Error: Tool ${toolCall.name} not found`,
+              name: toolCall.name,
               tool_call_id: toolCall.id,
             };
           }
@@ -200,16 +202,20 @@ ${
             const result: unknown = await tool.invoke(toolCall.args, {
               configurable: { state, context: state.context },
             });
+            // Return proper ToolMessage with name property
             return {
               role: 'tool',
               content:
                 typeof result === 'string' ? result : JSON.stringify(result),
+              name: toolCall.name,
               tool_call_id: toolCall.id,
             };
           } catch (error) {
+            // Return proper ToolMessage with name property
             return {
               role: 'tool',
               content: `Error: ${error instanceof Error ? error.message : String(error)}`,
+              name: toolCall.name,
               tool_call_id: toolCall.id,
             };
           }
