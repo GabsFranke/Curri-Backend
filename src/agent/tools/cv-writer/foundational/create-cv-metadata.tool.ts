@@ -6,6 +6,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { LoggerService } from 'src/logger/logger.service';
 import { VALID_SECTION_KEYS_TUPLE } from '../../../schemas/section-visibility.schema';
+import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
 
 const CreateCvMetadataToolSchema = z.object({
   template_id: z
@@ -15,12 +16,6 @@ const CreateCvMetadataToolSchema = z.object({
     .string()
     .describe(
       'A descriptive name for the new CV, inferred from the user request (e.g., "Software Engineer CV").',
-    ),
-  job_description: z
-    .string()
-    .optional()
-    .describe(
-      'Any job description text provided by the user that the CV should be tailored to.',
     ),
   sections_to_include: z
     .array(z.enum(VALID_SECTION_KEYS_TUPLE))
@@ -49,21 +44,36 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
     super({
       name: 'create_cv_metadata',
       description:
-        'Use this tool to create a new CV record. It creates the initial CV record and returns a redirect action to the new CV editor. You must declare which sections you intend to create by providing a list of section keys in the "sections_to_include" parameter. You can optionally customize section titles by providing "section_metadata" with title properties for each section.',
+        'Use this tool to create a new CV record. It creates the initial CV record and returns a redirect action to the new CV editor. The job context (job description, job title, company name, job post URL) will be automatically included from the initial context if provided. You must declare which sections you intend to create by providing a list of section keys in the "sections_to_include" parameter. You can optionally customize section titles by providing "section_metadata" with title properties for each section.',
       schema: CreateCvMetadataToolSchema,
-      func: async (args: CreateCvMetadataToolType) => {
+      func: async (
+        args: CreateCvMetadataToolType,
+        _runManager?: unknown,
+        config?: { configurable?: { context?: InvokeAgentContextDto } },
+      ) => {
         this.logger.log(
           `CreateCvMetadataTool called with args: ${JSON.stringify(args)} by user ${
             this.auth0UserId
           }`,
         );
         try {
+          // Get context from config (passed from custom tool node)
+          const contextFromConfig = config?.configurable?.context;
+
+          const jobDescription = contextFromConfig?.jobDescription;
+          const jobTitle = contextFromConfig?.jobTitle;
+          const companyName = contextFromConfig?.companyName;
+          const jobPostUrl = contextFromConfig?.jobPostUrl;
+
           const result = await this.cvService.createCvDraft(
             this.auth0UserId,
             args.template_id,
             args.cv_name,
-            args.job_description,
-            undefined,
+            jobDescription,
+            jobTitle,
+            companyName,
+            jobPostUrl,
+            undefined, // initial_content
             this.chat_session_id,
             args.sections_to_include,
             args.section_metadata,

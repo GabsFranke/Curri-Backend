@@ -32,6 +32,10 @@ export class InvokeAgentContextDto {
 
   @IsOptional()
   @IsString()
+  jobPostUrl?: string;
+
+  @IsOptional()
+  @IsString()
   targetAgentId?: string; // To hint which specialized agent might be relevant, if known
 
   @IsOptional()

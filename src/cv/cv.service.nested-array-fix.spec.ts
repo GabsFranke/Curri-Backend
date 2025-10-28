@@ -7,6 +7,7 @@ import { PdfGenerationService } from './pdf-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { HandlebarsService } from './handlebars.service';
+import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
 import { DeepPartial } from '../common/types/deep-partial.type';
 
@@ -61,6 +62,11 @@ describe('CvService - Nested Array Deletion Fix', () => {
     compile: jest.fn(),
   };
 
+  const mockThumbnailGenerationService = {
+    generateThumbnail: jest.fn(),
+    deleteThumbnail: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -92,6 +98,10 @@ describe('CvService - Nested Array Deletion Fix', () => {
         {
           provide: HandlebarsService,
           useValue: mockHandlebarsService,
+        },
+        {
+          provide: ThumbnailGenerationService,
+          useValue: mockThumbnailGenerationService,
         },
       ],
     }).compile();

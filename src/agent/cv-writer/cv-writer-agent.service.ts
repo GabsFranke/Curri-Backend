@@ -4,7 +4,6 @@ import {
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { Runnable } from '@langchain/core/runnables';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { CvService } from 'src/cv/cv.service';
@@ -19,7 +18,11 @@ import { createCvWriterToolkits } from '../tools/cv-writer';
 import { AgentState, AgentStateAnnotation } from '../types/agent-state';
 import { invokeWithRetry } from '../utils/invoke-with-retry.util';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
+import {
+  AIMessage,
+  AIMessageChunk,
+  BaseMessage,
+} from '@langchain/core/messages';
 
 const BASE_SYSTEM_PROMPT = `You are the Curri Expert Tailor, a specialized AI assistant. Your mission is to act as a collaborative co-pilot, transforming a user's general profile into a CV perfectly tailored for a specific job opportunity.
 
@@ -151,7 +154,76 @@ ${
       AgentState,
       AIMessage | AIMessageChunk
     >;
-    const toolNode = new ToolNode<AgentState>(tools);
+
+    // Create a custom tool node that passes state context to tools
+    const toolNode = async (state: AgentState) => {
+      const lastMessage = state.messages[state.messages.length - 1];
+
+      // Type guard to check if message has tool_calls
+      const hasToolCalls = (
+        msg: BaseMessage,
+      ): msg is BaseMessage & {
+        tool_calls: Array<{
+          id: string;
+          name: string;
+          args: Record<string, unknown>;
+        }>;
+      } => {
+        return (
+          'tool_calls' in msg &&
+          Array.isArray((msg as { tool_calls?: unknown }).tool_calls)
+        );
+      };
+
+      if (
+        !lastMessage ||
+        !hasToolCalls(lastMessage) ||
+        !lastMessage.tool_calls
+      ) {
+        return { messages: [] };
+      }
+
+      const toolCalls = lastMessage.tool_calls;
+      const toolMessages = await Promise.all(
+        toolCalls.map(async (toolCall) => {
+          const tool = tools.find((t) => t.name === toolCall.name);
+          if (!tool) {
+            // Return proper ToolMessage with name property
+            return {
+              role: 'tool',
+              content: `Error: Tool ${toolCall.name} not found`,
+              name: toolCall.name,
+              tool_call_id: toolCall.id,
+            };
+          }
+
+          try {
+            // Pass state context to the tool via config
+            const result: unknown = await tool.invoke(toolCall.args, {
+              configurable: { state, context: state.context },
+            });
+            // Return proper ToolMessage with name property
+            return {
+              role: 'tool',
+              content:
+                typeof result === 'string' ? result : JSON.stringify(result),
+              name: toolCall.name,
+              tool_call_id: toolCall.id,
+            };
+          } catch (error) {
+            // Return proper ToolMessage with name property
+            return {
+              role: 'tool',
+              content: `Error: ${error instanceof Error ? error.message : String(error)}`,
+              name: toolCall.name,
+              tool_call_id: toolCall.id,
+            };
+          }
+        }),
+      );
+
+      return { messages: toolMessages };
+    };
 
     const workflow = new StateGraph(AgentStateAnnotation)
       .addNode('agent', async (state: AgentState) => {

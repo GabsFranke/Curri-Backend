@@ -5,6 +5,7 @@ import { LoggerService } from '../../../logger/logger.service';
 import { TaskManagementService } from '../../../task-management/task-management.service';
 import { AgentStateDebuggerService } from '../../services/agent-state-debugger.service';
 import { AgentBillingService } from '../../services/agent-billing.service';
+import { CvService } from '../../../cv/cv.service';
 
 /**
  * Test suite for multi-model token usage tracking and billing
@@ -59,6 +60,16 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
           provide: AgentBillingService,
           useValue: {
             processUsageBilling: jest.fn(),
+          },
+        },
+        {
+          provide: CvService,
+          useValue: {
+            createCvMetadata: jest.fn(),
+            updateCvPreviewContent: jest.fn(),
+            getCvMetadata: jest.fn(),
+            listCvMetadata: jest.fn(),
+            deleteCvMetadata: jest.fn(),
           },
         },
       ],

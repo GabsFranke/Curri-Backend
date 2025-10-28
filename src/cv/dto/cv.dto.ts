@@ -8,9 +8,16 @@ import {
   IsNotEmpty,
   ValidateNested,
   IsObject,
+  IsArray,
+  IsDateString,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { CvStatus, Prisma } from '@prisma/client'; // Assuming CvStatus is an enum in Prisma
+import {
+  CvStatus,
+  CvApplicationStatus,
+  CvApplicationPriority,
+  Prisma,
+} from '@prisma/client';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
 import { StyleVariables } from '../style-generation.service';
 
@@ -48,7 +55,31 @@ export class CvMetadataDto {
   })
   @IsOptional()
   @IsString()
-  job_description_context?: string | null;
+  job_description?: string | null;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string | null;
+
+  @ApiProperty({
+    example: 'Acme Corp',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  company_name?: string | null;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  job_post_url?: string | null;
 
   @ApiProperty({
     type: Object, // Changed from 'object' to Object
@@ -92,6 +123,40 @@ export class CvMetadataDto {
   @IsString()
   error_message?: string | null;
 
+  @ApiProperty({ example: 'v1.2', required: false })
+  @IsOptional()
+  @IsString()
+  version?: string | null;
+
+  @ApiProperty({ example: 'Notes about this CV', required: false })
+  @IsOptional()
+  @IsString()
+  notes?: string | null;
+
+  @ApiProperty({
+    example: 'users/user_123abc/cvs/thumbnails/my_cv_thumb.png',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  thumbnail_storage_location_key?: string | null;
+
+  @ApiProperty({
+    example: ['backend', 'senior', 'nodejs'],
+    required: false,
+    type: [String],
+  })
+  @IsArray()
+  @IsString({ each: true })
+  tags: string[];
+
+  @ApiProperty({ example: '2025-10-26T12:00:00Z', required: false })
+  @IsOptional()
+  last_downloaded_at?: Date | null;
+
+  @ApiProperty({ example: 3 })
+  application_count: number;
+
   @ApiProperty()
   created_at: Date;
 
@@ -123,7 +188,34 @@ export class CreateCvDraftDto {
   })
   @IsOptional()
   @IsString()
-  job_description_context?: string;
+  job_description?: string;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+    description: 'Job title for the role',
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string;
+
+  @ApiProperty({
+    example: 'Acme Corp',
+    required: false,
+    description: 'Company name for the role',
+  })
+  @IsOptional()
+  @IsString()
+  company_name?: string;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+    description: 'Job posting URL',
+  })
+  @IsOptional()
+  @IsString()
+  job_post_url?: string;
 
   @ApiProperty({
     description: 'Optional initial JSON object for the CV content.',
@@ -156,6 +248,8 @@ export class UpdateCvMetadataDto extends PartialType(
     'chat_session_id', // Usually managed by chat/agent sessions
     'status', // Status is usually managed by the system/agents
     'error_message', // Usually managed by the system
+    'application_count', // Managed by the system
+    'last_downloaded_at', // Will be defined with proper validation below
   ] as const),
 ) {
   @ApiProperty({ example: 'My Updated CV Name', required: false })
@@ -177,6 +271,26 @@ export class UpdateCvMetadataDto extends PartialType(
   @IsOptional()
   @IsUUID()
   template_id?: string;
+
+  @ApiProperty({
+    example: ['backend', 'senior', 'nodejs'],
+    required: false,
+    description: 'Tags for organizing CVs',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @ApiProperty({
+    example: '2025-10-26T12:00:00Z',
+    required: false,
+    description: 'Last downloaded timestamp',
+  })
+  @IsOptional()
+  @IsDateString()
+  last_downloaded_at?: string;
 }
 
 // For updating CV content (preview_content and section_metadata)
@@ -328,3 +442,101 @@ export class UpdateCvStatusDto {
   @IsEnum(CvStatus)
   status: CvStatus;
 }
+
+// DTO for creating a CV application
+export class CreateCvApplicationDto {
+  @ApiProperty({
+    example: 'Acme Corp',
+    description: 'Company name (required)',
+  })
+  @IsString()
+  @IsNotEmpty()
+  company_name: string;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+    description: 'Job title',
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string;
+
+  @ApiProperty({
+    example: '2025-10-26T00:00:00Z',
+    description: 'Application date (required)',
+  })
+  @IsDateString()
+  @IsNotEmpty()
+  application_date: string;
+
+  @ApiProperty({
+    enum: CvApplicationStatus,
+    example: CvApplicationStatus.APPLIED,
+    required: false,
+    description: 'Application status',
+  })
+  @IsOptional()
+  @IsEnum(CvApplicationStatus)
+  status?: CvApplicationStatus;
+
+  @ApiProperty({
+    example: 'Great culture fit, team of 10 engineers',
+    required: false,
+    description: 'Notes about the application',
+  })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+    description: 'Job posting URL',
+  })
+  @IsOptional()
+  @IsString()
+  application_url?: string;
+
+  @ApiProperty({
+    example: 'Jane Smith',
+    required: false,
+    description: 'Contact person or recruiter name',
+  })
+  @IsOptional()
+  @IsString()
+  contact_person?: string;
+
+  @ApiProperty({
+    example: '2025-11-15T00:00:00Z',
+    required: false,
+    description: 'Follow-up date',
+  })
+  @IsOptional()
+  @IsDateString()
+  follow_up_date?: string;
+
+  @ApiProperty({
+    enum: CvApplicationPriority,
+    example: CvApplicationPriority.HIGH,
+    required: false,
+    description: 'Priority level',
+  })
+  @IsOptional()
+  @IsEnum(CvApplicationPriority)
+  priority?: CvApplicationPriority;
+
+  @ApiProperty({
+    example: 'LinkedIn',
+    required: false,
+    description: 'Application source',
+  })
+  @IsOptional()
+  @IsString()
+  source?: string;
+}
+
+// DTO for updating a CV application
+export class UpdateCvApplicationDto extends PartialType(
+  CreateCvApplicationDto,
+) {}

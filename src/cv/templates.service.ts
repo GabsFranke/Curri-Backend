@@ -20,7 +20,7 @@ import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { StyleGenerationService } from './style-generation.service';
 import { StyleVariables } from 'src/agent/tools/template-designer/dto';
-import { PdfGenerationService } from './pdf-generation.service';
+import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import {
   StorageService,
@@ -45,7 +45,7 @@ export class TemplatesService {
     private readonly templateRepository: TemplateRepository,
     private readonly styleGenerationService: StyleGenerationService,
     private readonly logger: LoggerService,
-    private readonly pdfGenerationService: PdfGenerationService,
+    private readonly thumbnailGenerationService: ThumbnailGenerationService,
     private readonly handlebarsService: HandlebarsService,
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly configService: ConfigService,
@@ -609,9 +609,9 @@ export class TemplatesService {
     auth0_user_id: string | null;
   }): string {
     if (template.auth0_user_id) {
-      return `thumbnails/${template.auth0_user_id}/template-${template.id}.jpg`;
+      return `thumbnails/${template.auth0_user_id}/templates/template-${template.id}.jpg`;
     }
-    return `thumbnails/public/template-${template.id}.jpg`;
+    return `thumbnails/public/templates/template-${template.id}.jpg`;
   }
 
   private mapTemplateToDto(
@@ -716,12 +716,17 @@ export class TemplatesService {
         );
       }
 
-      // Generate thumbnail image
-      const thumbnailBuffer = await this.pdfGenerationService.generateThumbnail(
-        compiledHtml,
-        template.style_variables as StyleVariables,
-        template.base_css,
-      );
+      // Generate thumbnail image with high resolution for template preview
+      const thumbnailBuffer =
+        await this.thumbnailGenerationService.generateThumbnail(
+          compiledHtml,
+          template.style_variables as StyleVariables,
+          template.base_css,
+          {
+            width: 182,
+            height: 255,
+          },
+        );
 
       this.logger.log(`Generated thumbnail image for ${templateId}`);
 

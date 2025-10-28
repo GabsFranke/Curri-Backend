@@ -65,6 +65,25 @@ enum CvStatus {
   @@schema("user_content")
 }
 
+enum CvApplicationStatus {
+  APPLIED
+  INTERVIEWING
+  OFFER
+  REJECTED
+  WITHDRAWN
+  ACCEPTED
+
+  @@schema("user_content")
+}
+
+enum CvApplicationPriority {
+  HIGH
+  MEDIUM
+  LOW
+
+  @@schema("user_content")
+}
+
 enum ProcessedEventStatus {
   PROCESSING
   COMPLETED
@@ -499,7 +518,10 @@ model CvMetadata {
   status                   CvStatus
   template_id              String                      @map("template_id")
   template                 Template                    @relation(fields: [template_id], references: [id])
-  job_description_context  String?                     @map("job_description_context") @db.Text
+  job_description          String?                     @map("job_description") @db.Text
+  job_title                String?                     @map("job_title")
+  company_name             String?                     @map("company_name")
+  job_post_url             String?                     @map("job_post_url")
   preview_content          Json?                       @map("preview_content") // Structured JSON of the CV content for preview
   content_embedding        Unsupported("vector(768)")? @map("content_embedding") // pgvector type for 768 dimensions, if is_favorite is true
   pdf_storage_location_key String?                     @map("pdf_storage_location_key") @db.Text // Key for cloud storage
@@ -510,13 +532,43 @@ model CvMetadata {
   error_message            String?                     @map("error_message") @db.Text
   created_at               DateTime                    @default(now()) @map("created_at")
   updated_at               DateTime                    @updatedAt @map("updated_at")
+  version                  String?                     @map("version")
+  notes                    String?                     @db.Text
+  thumbnail_storage_location_key String?               @map("thumbnail_storage_location_key") @db.Text
+  tags                     String[]                    @default([])
+  last_downloaded_at       DateTime?                   @map("last_downloaded_at")
+  application_count        Int                         @default(0) @map("application_count")
 
   chat_session ChatSession? @relation(fields: [chat_session_id], references: [id])
+  applications CvApplication[]
 
   @@index([auth0_user_id])
   @@index([template_id])
   @@index([chat_session_id])
+  @@index([last_downloaded_at])
   @@map("cv_metadata")
+  @@schema("user_content")
+}
+
+model CvApplication {
+  id               String                 @id @default(uuid())
+  cv_metadata_id   String                 @map("cv_metadata_id")
+  cv_metadata      CvMetadata             @relation(fields: [cv_metadata_id], references: [id], onDelete: Cascade)
+  company_name     String                 @map("company_name")
+  job_title        String?                @map("job_title")
+  application_date DateTime               @map("application_date")
+  status           CvApplicationStatus    @default(APPLIED)
+  notes            String?                @db.Text
+  application_url  String?                @map("application_url") @db.Text
+  contact_person   String?                @map("contact_person") @db.Text
+  follow_up_date   DateTime?              @map("follow_up_date")
+  priority         CvApplicationPriority? 
+  source           String?                @db.Text
+  created_at       DateTime               @default(now()) @map("created_at")
+  updated_at       DateTime               @updatedAt @map("updated_at")
+
+  @@index([cv_metadata_id])
+  @@map("cv_applications")
   @@schema("user_content")
 }
 

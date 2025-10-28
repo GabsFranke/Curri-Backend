@@ -16,12 +16,11 @@ import {
   DefaultValuePipe,
   ParseIntPipe,
 } from '@nestjs/common';
-import { Prisma, CvStatus } from '@prisma/client';
+import { CvStatus } from '@prisma/client';
 import { CvService } from './cv.service';
 import {
   UpdateCvMetadataDto,
   CvMetadataDto,
-  CreateCvDraftDto,
   PaginatedCvMetadataListDto,
   CvDownloadUrlDto,
   CvWithTemplateDto,
@@ -47,34 +46,6 @@ import { AuthenticatedRequest } from '../auth/authenticated-request.interface'; 
 @ApiBearerAuth() // Indicates that JWT is expected for Swagger
 export class CvController {
   constructor(private readonly cvService: CvService) {}
-
-  // This endpoint creates the initial CV metadata.
-  // Content generation is handled by agent interactions.
-  @Post() // Changed from 'generate' to root POST for creating a resource
-  @ApiOperation({ summary: 'Create initial CV metadata' })
-  @ApiResponse({
-    status: HttpStatus.CREATED,
-    description: 'The CV metadata has been successfully created.',
-    type: CvMetadataDto,
-  })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Invalid input data.',
-  })
-  async createCvDraft(
-    @Body() createCvDto: CreateCvDraftDto,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<CvMetadataDto> {
-    const auth0UserId = req.user.auth0_user_id;
-    return this.cvService.createCvDraft(
-      auth0UserId,
-      createCvDto.template_id,
-      createCvDto.cv_name,
-      createCvDto.job_description_context,
-      createCvDto.initial_content as Partial<Prisma.JsonObject>,
-      createCvDto.chat_session_id,
-    ) as unknown as Promise<CvMetadataDto>;
-  }
 
   @Get() // Uncommented
   @ApiOperation({ summary: 'List all CVs for the authenticated user' })
@@ -187,6 +158,13 @@ export class CvController {
       auth0UserId,
       id,
     )) as unknown as string;
+
+    // Track download activity
+    const trackResult = await this.cvService.trackDownload(auth0UserId, id);
+    if (!trackResult.success) {
+      throw trackResult.error;
+    }
+
     return { downloadUrl: url };
   }
 
@@ -222,6 +200,44 @@ export class CvController {
       id,
       updateCvMetadataDto,
     ) as unknown as Promise<CvMetadataDto>;
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Partially update CV metadata' })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the CV metadata to update',
+    type: String,
+  })
+  @ApiBody({ type: UpdateCvMetadataDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'The CV metadata has been successfully updated.',
+    type: CvMetadataDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'CV metadata not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid input data.',
+  })
+  async patchMetadata(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateCvMetadataDto: UpdateCvMetadataDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<CvMetadataDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    const result = await this.cvService.patchCvMetadata(
+      auth0UserId,
+      id,
+      updateCvMetadataDto,
+    );
+    if (!result.success) {
+      throw result.error;
+    }
+    return result.data as unknown as CvMetadataDto;
   }
 
   @Delete(':id')
