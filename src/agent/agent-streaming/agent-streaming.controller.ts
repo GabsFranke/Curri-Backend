@@ -28,6 +28,7 @@ import { CvWriterAgentService } from '../cv-writer/cv-writer-agent.service';
 import { AgentRouterService } from '../agent-router/agent-router.service';
 import { ProfileImportAgentService } from '../profile-importer/profile-import-agent.service';
 import { ProfileBuilderAgentService } from '../profile-builder/profile-builder-agent.service';
+import { sanitizeUserIdForStorage } from 'src/common/utils/path-sanitization.utils';
 import { TemplateDesignerAgentService } from '../template-designer/template-designer-agent.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
@@ -151,7 +152,7 @@ export class AgentStreamingController {
     const attachmentMetadata = file
       ? await this.agentStreamingService.handleChatAttachment(
           file,
-          this.sanitizeUserIdForStorage(auth0UserId),
+          sanitizeUserIdForStorage(auth0UserId),
           invokeDto.session_id,
         )
       : null;
@@ -438,17 +439,6 @@ export class AgentStreamingController {
     } finally {
       this.taskManagementService.deleteTask(taskId);
     }
-  }
-
-  /**
-   * Sanitize user ID for use in storage paths
-   * Replaces characters that are invalid for file paths: |:*?"<>
-   * This must match the sanitization logic in the storage service
-   * @param userId - The Auth0 user ID (e.g., "google-oauth2|117741528616919938315")
-   * @returns Sanitized user ID safe for file paths (e.g., "google-oauth2_117741528616919938315")
-   */
-  private sanitizeUserIdForStorage(userId: string): string {
-    return userId.replace(/[|:*?"<>]/g, '_');
   }
 
   /**
@@ -859,7 +849,7 @@ export class AgentStreamingController {
     const normalizedStorageKey = storageKey.replace(/\\/g, '/');
 
     // Sanitize the user ID to match what the storage service does
-    const sanitizedUserId = this.sanitizeUserIdForStorage(auth0UserId);
+    const sanitizedUserId = sanitizeUserIdForStorage(auth0UserId);
 
     // Validate that the storage key belongs to this user
     // Storage keys are in format: chat-attachments/{sanitizedUserId}/{sessionId}/{messageId}/{filename}

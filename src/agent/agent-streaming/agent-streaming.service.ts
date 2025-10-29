@@ -1,8 +1,10 @@
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { ReplaySubject } from 'rxjs';
+import { randomUUID } from 'crypto';
 import { LoggerService } from 'src/logger/logger.service';
 import { ChatService } from 'src/chat/chat.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
+import { sanitizeFilename } from 'src/common/utils/path-sanitization.utils';
 import { ChatRole, Prisma } from '@prisma/client';
 import { Runnable } from '@langchain/core/runnables';
 import { StreamChunk } from '../types/agent-stream.types';
@@ -958,8 +960,9 @@ export class AgentStreamingService {
     storageKey: string;
     size: number;
   } | null> {
-    const messageId = `${Date.now()}-${Math.random().toString(36).substring(7)}`;
-    const storageKey = `chat-attachments/${sanitizedUserId}/${sessionId}/${messageId}/${file.originalname}`;
+    const messageId = randomUUID();
+    const sanitizedFilename = sanitizeFilename(file.originalname);
+    const storageKey = `chat-attachments/${sanitizedUserId}/${sessionId}/${messageId}/${sanitizedFilename}`;
 
     try {
       const uploadResult = await this.uploadFileToStorage(

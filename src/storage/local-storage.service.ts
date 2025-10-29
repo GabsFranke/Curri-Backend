@@ -12,6 +12,7 @@ import {
   UploadedFileResponse,
 } from './storage.service.interface';
 import { LoggerService } from 'src/logger/logger.service';
+import { sanitizeStoragePath } from 'src/common/utils/path-sanitization.utils';
 
 @Injectable()
 export class LocalStorageService implements StorageService {
@@ -66,9 +67,8 @@ export class LocalStorageService implements StorageService {
   ): Promise<UploadedFileResponse> {
     // Use the provided fileName as the relative path
     // This allows callers to specify the full path structure (e.g., 'users/123/thumbnails/file.jpg')
-    // Sanitize the path by replacing invalid characters for Windows
-    // Replace pipe (|), colon (:), asterisk (*), question mark (?), quote ("), less than (<), greater than (>), and vertical bar (|)
-    const sanitizedFilePath = filePath.replace(/[|:*?"<>]/g, '_');
+    // Sanitize the path using shared utility to prevent path traversal and invalid characters
+    const sanitizedFilePath = sanitizeStoragePath(filePath);
     // Normalize path separators for the current OS
     const relativeFilePath = sanitizedFilePath.replace(/\//g, path.sep);
     const absoluteFilePath = path.join(this.baseStoragePath, relativeFilePath);
