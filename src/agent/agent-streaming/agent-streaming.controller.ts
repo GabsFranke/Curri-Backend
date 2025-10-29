@@ -129,10 +129,17 @@ export class AgentStreamingController {
     });
 
     if (!existingSession) {
+      // Store initial context when creating new session
       await this.prisma.chatSession.create({
         data: {
           id: invokeDto.session_id,
           auth0_user_id: auth0UserId,
+          initial_cv_id: invokeDto.context?.cvId || null,
+          initial_cv_name: invokeDto.context?.currentCvName || null,
+          initial_job_title: invokeDto.context?.jobTitle || null,
+          initial_company_name: invokeDto.context?.companyName || null,
+          initial_job_description: invokeDto.context?.jobDescription || null,
+          initial_job_post_url: invokeDto.context?.jobPostUrl || null,
         },
       });
     }

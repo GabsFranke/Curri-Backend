@@ -4,4 +4,14 @@ export class SessionSummaryDto {
   lastActivity: Date;
   messageCount?: number;
   lastAgentType?: string | null;
+
+  // Initial context - captured when session was created
+  initialContext?: {
+    cvId?: string | null;
+    cvName?: string | null;
+    jobTitle?: string | null;
+    companyName?: string | null;
+    jobDescription?: string | null;
+    jobPostUrl?: string | null;
+  };
 }

@@ -18,6 +18,7 @@ describe('ChatService', () => {
           useValue: {
             chatSession: {
               findMany: jest.fn(),
+              findUnique: jest.fn(),
             },
             chatHistory: {
               findMany: jest.fn(),
@@ -84,6 +85,17 @@ describe('ChatService', () => {
       (prismaService.chatHistory.findFirst as jest.Mock).mockResolvedValue({
         content: 'test message',
         agent_type: 'cv-writer',
+      });
+
+      // Mock chatSession.findUnique for initial context
+      (prismaService.chatSession.findUnique as jest.Mock).mockResolvedValue({
+        id: 'root1',
+        initial_cv_id: null,
+        initial_cv_name: null,
+        initial_job_title: null,
+        initial_company_name: null,
+        initial_job_description: null,
+        initial_job_post_url: null,
       });
 
       const result = await chatService.getSessionsForUser(auth0_user_id);

@@ -311,24 +311,36 @@ export class ChatService {
           let titlePreview = 'Chat session';
           let lastAgentType: string | null = null;
 
-          const [firstMessage, lastAgentMessage] = await Promise.all([
-            this.prisma.chatHistory.findFirst({
-              where: {
-                session_id: session.session_id,
-                auth0_user_id: auth0_user_id,
-              },
-              orderBy: { timestamp: 'asc' },
-            }),
-            this.prisma.chatHistory.findFirst({
-              where: {
-                session_id: session.session_id,
-                auth0_user_id: auth0_user_id,
-                role: 'AGENT',
-                agent_type: { not: null },
-              },
-              orderBy: { timestamp: 'desc' },
-            }),
-          ]);
+          const [firstMessage, lastAgentMessage, chatSession] =
+            await Promise.all([
+              this.prisma.chatHistory.findFirst({
+                where: {
+                  session_id: session.session_id,
+                  auth0_user_id: auth0_user_id,
+                },
+                orderBy: { timestamp: 'asc' },
+              }),
+              this.prisma.chatHistory.findFirst({
+                where: {
+                  session_id: session.session_id,
+                  auth0_user_id: auth0_user_id,
+                  role: 'AGENT',
+                  agent_type: { not: null },
+                },
+                orderBy: { timestamp: 'desc' },
+              }),
+              this.prisma.chatSession.findUnique({
+                where: { id: session.session_id },
+                select: {
+                  initial_cv_id: true,
+                  initial_cv_name: true,
+                  initial_job_title: true,
+                  initial_company_name: true,
+                  initial_job_description: true,
+                  initial_job_post_url: true,
+                },
+              }),
+            ]);
 
           if (firstMessage?.content) {
             titlePreview =
@@ -340,12 +352,31 @@ export class ChatService {
             lastAgentType = lastAgentMessage.agent_type;
           }
 
+          // Build initial context if any fields are present
+          const hasInitialContext =
+            chatSession?.initial_cv_id ||
+            chatSession?.initial_cv_name ||
+            chatSession?.initial_job_title ||
+            chatSession?.initial_company_name ||
+            chatSession?.initial_job_description ||
+            chatSession?.initial_job_post_url;
+
           return {
             id: session.session_id,
             titlePreview: titlePreview,
             lastActivity: session._max.timestamp || new Date(),
             messageCount: session._count.id,
             lastAgentType: lastAgentType,
+            initialContext: hasInitialContext
+              ? {
+                  cvId: chatSession.initial_cv_id,
+                  cvName: chatSession.initial_cv_name,
+                  jobTitle: chatSession.initial_job_title,
+                  companyName: chatSession.initial_company_name,
+                  jobDescription: chatSession.initial_job_description,
+                  jobPostUrl: chatSession.initial_job_post_url,
+                }
+              : undefined,
           };
         }),
       );

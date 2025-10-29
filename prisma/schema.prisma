@@ -492,6 +492,15 @@ model ChatSession {
   parent_session            ChatSession?  @relation("SessionHierarchy", fields: [parent_session_id], references: [id])
   child_sessions            ChatSession[] @relation("SessionHierarchy")
   summarized_at             DateTime?     @map("summarized_at")
+  
+  // Initial context - captured when session is created
+  initial_cv_id             String?       @map("initial_cv_id")
+  initial_cv_name           String?       @map("initial_cv_name") @db.Text
+  initial_job_title         String?       @map("initial_job_title") @db.Text
+  initial_company_name      String?       @map("initial_company_name") @db.Text
+  initial_job_description   String?       @map("initial_job_description") @db.Text
+  initial_job_post_url      String?       @map("initial_job_post_url") @db.Text
+  
   created_at                DateTime      @default(now()) @map("created_at")
   updated_at                DateTime      @updatedAt @map("updated_at")
   graph_state_thread_id     String?       @map("graph_state_thread_id")
