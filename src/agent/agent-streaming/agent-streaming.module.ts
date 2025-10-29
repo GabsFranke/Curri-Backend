@@ -18,6 +18,7 @@ import { AgentBillingService } from '../services/agent-billing.service';
 import { SummarizationAgentModule } from '../summarization/summarization-agent.module';
 import { LangGraphCheckpointerModule } from '../services/langgraph-checkpointer.module';
 import { CvModule } from 'src/cv/cv.module';
+import { StorageModule } from 'src/storage/storage.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { CvModule } from 'src/cv/cv.module';
     forwardRef(() => SummarizationAgentModule),
     LangGraphCheckpointerModule,
     forwardRef(() => CvModule),
+    StorageModule,
   ],
   controllers: [AgentStreamingController],
   providers: [

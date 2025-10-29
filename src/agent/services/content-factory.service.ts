@@ -16,6 +16,7 @@ export class ContentFactory {
     agent: string,
     user_message: string,
     file?: Express.Multer.File,
+    supportsMedia = true,
   ): Promise<
     Array<{
       type: string;
@@ -26,7 +27,7 @@ export class ContentFactory {
     }>
   > {
     this.logger.log(
-      `Creating content for provider: ${provider}, agent: ${agent}`,
+      `Creating content for provider: ${provider}, agent: ${agent}, supportsMedia: ${supportsMedia}`,
     );
     const content: Array<{
       type: string;
@@ -43,6 +44,25 @@ export class ContentFactory {
 
     this.logger.log(`Processing file of type: ${file.mimetype}`);
 
+    // Special handling for profile-importer: always convert PDF to text
+    if (agent === 'profile-importer' && file.mimetype === 'application/pdf') {
+      this.logger.log(
+        'Profile-importer agent with PDF: converting to text (works with all models)',
+      );
+      const text = await this.pdfProcessingService.pdfToText(file.buffer);
+      content.push({ type: 'text', text: `PDF Content:\n${text}` });
+      return content;
+    }
+
+    // For models that don't support media, we can only handle text conversion
+    if (!supportsMedia) {
+      this.logger.warn(
+        `Model does not support media. File will be ignored for agent ${agent}.`,
+      );
+      return content;
+    }
+
+    // Handle media-capable models
     if (provider === 'gemini') {
       this.logger.log('Using Gemini provider, attaching file as media.');
       content.push({
@@ -50,8 +70,12 @@ export class ContentFactory {
         mimeType: file.mimetype,
         data: file.buffer.toString('base64'),
       });
-    } else if (provider === 'openai' || provider === 'chutes') {
-      this.logger.log('Using OpenAI provider.');
+    } else if (
+      provider === 'openai' ||
+      provider === 'anthropic' ||
+      provider === 'chutes'
+    ) {
+      this.logger.log(`Using ${provider} provider with media support.`);
       if (file.mimetype.startsWith('image/')) {
         this.logger.log('File is an image, creating image_url content.');
         content.push({
@@ -63,38 +87,25 @@ export class ContentFactory {
           },
         });
       } else if (file.mimetype === 'application/pdf') {
-        this.logger.log('File is a PDF, determining processing strategy.');
-        // Define which agents require PDF-to-text conversion.
-        // All other agents will receive the PDF as an image.
-        const agentsRequiringText = ['profile-importer'];
-
-        if (agentsRequiringText.includes(agent)) {
-          this.logger.log(
-            `Agent ${agent} requires text, converting PDF to text.`,
-          );
-          const text = await this.pdfProcessingService.pdfToText(file.buffer);
-          content.push({ type: 'text', text: `PDF Content:\n${text}` });
-        } else {
-          this.logger.log(
-            `Agent ${agent} requires image, converting PDF to image.`,
-          );
-          // Default behavior for all other agents is to treat the PDF as an image.
-          const base64Image = await this.pdfProcessingService.pdfToImage(
-            file.buffer,
-          );
-          content.push({
-            type: 'image_url',
-            image_url: {
-              url: `data:image/png;base64,${base64Image}`,
-            },
-          });
-        }
+        this.logger.log('File is a PDF, converting to image for vision model.');
+        const base64Image = await this.pdfProcessingService.pdfToImage(
+          file.buffer,
+        );
+        content.push({
+          type: 'image_url',
+          image_url: {
+            url: `data:image/png;base64,${base64Image}`,
+          },
+        });
       } else {
         this.logger.warn(
-          `Unsupported file type for OpenAI: ${file.mimetype}. File will be ignored.`,
+          `Unsupported file type for ${provider}: ${file.mimetype}. File will be ignored.`,
         );
       }
-      // Note: Other file types are currently ignored for OpenAI
+    } else {
+      this.logger.warn(
+        `Provider ${provider} does not support media files. File will be ignored.`,
+      );
     }
 
     this.logger.log('Finished creating content.');

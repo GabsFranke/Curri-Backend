@@ -6,6 +6,7 @@ import { TaskManagementService } from '../../../task-management/task-management.
 import { AgentStateDebuggerService } from '../../services/agent-state-debugger.service';
 import { AgentBillingService } from '../../services/agent-billing.service';
 import { CvService } from '../../../cv/cv.service';
+import { STORAGE_SERVICE } from '../../../storage/storage.service.interface';
 
 /**
  * Test suite for multi-model token usage extraction and billing
@@ -64,6 +65,14 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
             getCvMetadata: jest.fn(),
             listCvMetadata: jest.fn(),
             deleteCvMetadata: jest.fn(),
+          },
+        },
+        {
+          provide: STORAGE_SERVICE,
+          useValue: {
+            uploadFile: jest.fn(),
+            deleteFile: jest.fn(),
+            getSignedUrl: jest.fn(),
           },
         },
       ],

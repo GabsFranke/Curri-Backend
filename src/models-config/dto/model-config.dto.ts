@@ -10,4 +10,5 @@ export class ModelConfigDto {
   isRecommended?: boolean; // Whether this model is recommended
   useFor?: string; // What this model is best suited for
   maxContextLength: number; // Maximum context window size in tokens
+  supportsMedia?: boolean; // Whether this model supports image/PDF inputs
 }
