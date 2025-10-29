@@ -83,6 +83,8 @@ export class ChatService {
           content: data.content,
           agent_type: data.agent_type,
           metadata: (data.metadata as Prisma.InputJsonValue) || undefined,
+          elapsed_time: data.elapsed_time,
+          credits_used: data.credits_used,
         },
       });
       return success(mapChatHistoryToDto(chatMessageEntity));

@@ -28,4 +28,10 @@ export class ChatMessageDto {
 
   @ApiProperty({ required: false, nullable: true })
   metadata: Record<string, unknown> | null;
+
+  @ApiProperty({ required: false, nullable: true })
+  elapsed_time?: number | null;
+
+  @ApiProperty({ required: false, nullable: true })
+  credits_used?: number | null;
 }

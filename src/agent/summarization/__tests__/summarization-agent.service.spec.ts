@@ -73,6 +73,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
         {
           id: '2',
@@ -84,6 +86,8 @@ describe('SummarizationAgentService', () => {
           agent_type: 'cv-writer',
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
         {
           id: '3',
@@ -95,6 +99,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
       ];
 
@@ -149,6 +155,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
       ];
 
@@ -195,6 +203,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
         {
           id: '2',
@@ -206,6 +216,8 @@ describe('SummarizationAgentService', () => {
           agent_type: 'cv-writer',
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
         {
           id: '3',
@@ -217,6 +229,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
       ];
 
@@ -295,6 +309,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
       ];
 
@@ -327,6 +343,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
       ];
 
@@ -368,6 +386,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
         {
           id: '2',
@@ -379,6 +399,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
         {
           id: '3',
@@ -390,6 +412,8 @@ describe('SummarizationAgentService', () => {
           agent_type: null,
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
         {
           id: '4',
@@ -401,6 +425,8 @@ describe('SummarizationAgentService', () => {
           agent_type: 'cv-writer',
           metadata: {},
           created_at: new Date(),
+          elapsed_time: null,
+          credits_used: null,
         },
       ];
 

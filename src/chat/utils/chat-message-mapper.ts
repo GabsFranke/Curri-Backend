@@ -11,5 +11,9 @@ export function mapChatHistoryToDto(chatHistory: ChatHistory): ChatMessageDto {
     metadata: chatHistory.metadata
       ? (chatHistory.metadata as Record<string, unknown>)
       : null,
+    elapsed_time: chatHistory.elapsed_time ?? null,
+    credits_used: chatHistory.credits_used
+      ? Number(chatHistory.credits_used)
+      : null,
   };
 }

@@ -1,10 +1,11 @@
-import { ChatRole } from '@prisma/client';
+import { ChatRole, Prisma } from '@prisma/client';
 import {
   IsString,
   IsNotEmpty,
   IsEnum,
   IsOptional,
   IsObject,
+  IsNumber,
 } from 'class-validator';
 
 export class AddChatMessageDto {
@@ -31,4 +32,11 @@ export class AddChatMessageDto {
   @IsObject()
   @IsOptional()
   metadata?: Record<string, unknown>;
+
+  @IsNumber()
+  @IsOptional()
+  elapsed_time?: number;
+
+  @IsOptional()
+  credits_used?: Prisma.Decimal;
 }

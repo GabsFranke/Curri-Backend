@@ -3,7 +3,7 @@ import { ReplaySubject } from 'rxjs';
 import { LoggerService } from 'src/logger/logger.service';
 import { ChatService } from 'src/chat/chat.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
-import { ChatRole } from '@prisma/client';
+import { ChatRole, Prisma } from '@prisma/client';
 import { Runnable } from '@langchain/core/runnables';
 import { StreamChunk } from '../types/agent-stream.types';
 import { AddChatMessageDto } from 'src/chat/dto/add-chat-message.dto';
@@ -49,6 +49,10 @@ export class AgentStreamingService {
 
     const processedToolCalls = new Set<string>();
     const createdCvIds = new Set<string>(); // Track CV IDs created during execution
+
+    // Track cumulative execution time and credits
+    const startTime = Date.now();
+    let cumulativeCreditsUsed = 0;
 
     try {
       // Check if the agent is a StateGraph by checking for specific properties
@@ -97,7 +101,7 @@ export class AgentStreamingService {
         }
 
         if (isGraph) {
-          await this.handleGraphStreamChunk(
+          const chunkCredits = await this.handleGraphStreamChunk(
             chunk,
             subscriber,
             authUserId,
@@ -107,7 +111,12 @@ export class AgentStreamingService {
             modelName,
             createdCvIds,
             maxOutputTokens,
+            startTime,
+            cumulativeCreditsUsed,
           );
+          if (chunkCredits) {
+            cumulativeCreditsUsed += chunkCredits;
+          }
         } else {
           this.handleExecutorStreamChunk(
             chunk as unknown as StreamChunk,
@@ -117,6 +126,8 @@ export class AgentStreamingService {
             agentType,
             processedToolCalls,
             modelName,
+            startTime,
+            cumulativeCreditsUsed,
           );
         }
       }
@@ -142,6 +153,13 @@ export class AgentStreamingService {
     } finally {
       this.logger.log('Stream finished.');
 
+      // Calculate elapsed time
+      const elapsedTime = (Date.now() - startTime) / 1000; // Convert to seconds
+
+      this.logger.log(
+        `Agent execution completed. Elapsed time: ${elapsedTime.toFixed(2)}s, Credits used: ${cumulativeCreditsUsed.toFixed(4)} cents`,
+      );
+
       // Trigger thumbnail generation for CV-related agents after completion
       if (agentType === 'cv-writer') {
         this.triggerCvThumbnailGeneration(
@@ -152,7 +170,12 @@ export class AgentStreamingService {
       }
 
       subscriber.next(
-        JSON.stringify({ event: 'end', data: { status: 'COMPLETE' } }),
+        JSON.stringify({
+          event: 'end',
+          data: {
+            status: 'COMPLETE',
+          },
+        }),
       );
       subscriber.complete();
     }
@@ -165,6 +188,8 @@ export class AgentStreamingService {
     tokenUsage?: TokenUsage,
     modelName?: string,
     maxOutputTokens?: number,
+    elapsedTime?: number,
+    creditsUsed?: number,
   ): AddChatMessageDto {
     const totalTokens =
       (tokenUsage?.promptTokens ?? 0) + (tokenUsage?.completionTokens ?? 0);
@@ -184,6 +209,9 @@ export class AgentStreamingService {
         modelName: modelName,
         maxOutputTokens: maxOutputTokens,
       },
+      elapsed_time: elapsedTime,
+      credits_used:
+        creditsUsed !== undefined ? new Prisma.Decimal(creditsUsed) : undefined,
     };
   }
 
@@ -192,6 +220,8 @@ export class AgentStreamingService {
     sessionId: string,
     agentType: string,
     toolCall: { id: string; name: string; args: unknown },
+    elapsedTime?: number,
+    creditsUsed?: number,
   ): AddChatMessageDto {
     return {
       auth0_user_id: authUserId,
@@ -206,6 +236,9 @@ export class AgentStreamingService {
         tool_call_id: toolCall.id,
         tool_call: toolCall,
       },
+      elapsed_time: elapsedTime,
+      credits_used:
+        creditsUsed !== undefined ? new Prisma.Decimal(creditsUsed) : undefined,
     };
   }
 
@@ -216,6 +249,8 @@ export class AgentStreamingService {
     toolName: string,
     toolResultContent: string,
     toolCallId: string,
+    elapsedTime?: number,
+    creditsUsed?: number,
   ): AddChatMessageDto {
     return {
       auth0_user_id: authUserId,
@@ -229,6 +264,9 @@ export class AgentStreamingService {
         tool_output: toolResultContent,
         tool_call_id: toolCallId,
       },
+      elapsed_time: elapsedTime,
+      credits_used:
+        creditsUsed !== undefined ? new Prisma.Decimal(creditsUsed) : undefined,
     };
   }
 
@@ -242,7 +280,10 @@ export class AgentStreamingService {
     modelName?: string,
     createdCvIds?: Set<string>,
     maxOutputTokens?: number,
-  ) {
+    startTime?: number,
+    cumulativeCreditsUsed?: number,
+  ): Promise<number> {
+    let chunkCredits = 0;
     const nodeName = Object.keys(chunk)[0];
     this.logger.debug(`nodeName: ${nodeName}`);
     const nodeOutput = chunk[nodeName] as Record<string, unknown>;
@@ -268,6 +309,13 @@ export class AgentStreamingService {
             agentType: agentType,
           },
         );
+
+        // Accumulate credits used
+        const chunkCost =
+          this.agentBillingService['billingService'].calculateCostInCents(
+            chunkTokenUsage,
+          );
+        chunkCredits = chunkCost.toNumber();
       } catch (error) {
         if (error instanceof InsufficientFundsException) {
           this.logger.warn(
@@ -321,6 +369,15 @@ export class AgentStreamingService {
         nodeOutputWithEndMessages.messages?.[
           nodeOutputWithEndMessages.messages.length - 1
         ]?.content || '';
+      // Calculate cumulative elapsed time and credits
+      const elapsedTime = startTime
+        ? (Date.now() - startTime) / 1000
+        : undefined;
+      const totalCredits =
+        cumulativeCreditsUsed !== undefined
+          ? cumulativeCreditsUsed + chunkCredits
+          : undefined;
+
       const agentMessage = this.createAgentMessage(
         authUserId,
         sessionId,
@@ -329,10 +386,12 @@ export class AgentStreamingService {
         chunkTokenUsage ?? undefined,
         modelName,
         maxOutputTokens,
+        elapsedTime,
+        totalCredits,
       );
       subscriber.next(JSON.stringify({ event: 'message', data: agentMessage }));
       void this.persistMessage(agentMessage);
-      return;
+      return chunkCredits;
     }
 
     // Handle tool responses (from tool node execution)
@@ -405,6 +464,15 @@ export class AgentStreamingService {
             // Not a JSON object, treat as plain text
           }
 
+          // Calculate cumulative elapsed time and credits
+          const elapsedTime = startTime
+            ? (Date.now() - startTime) / 1000
+            : undefined;
+          const totalCredits =
+            cumulativeCreditsUsed !== undefined
+              ? cumulativeCreditsUsed + chunkCredits
+              : undefined;
+
           // Handle tool response as a message
           const toolResponseMessage = this.createToolResultMessage(
             authUserId,
@@ -413,6 +481,8 @@ export class AgentStreamingService {
             messageTyped.name,
             toolResultContent,
             messageTyped.tool_call_id,
+            elapsedTime,
+            totalCredits,
           );
           subscriber.next(
             JSON.stringify({ event: 'message', data: toolResponseMessage }),
@@ -420,7 +490,7 @@ export class AgentStreamingService {
           void this.persistMessage(toolResponseMessage);
         }
       }
-      return;
+      return chunkCredits;
     }
 
     const nodeOutputWithMessagesAndPause = nodeOutput as {
@@ -450,6 +520,15 @@ export class AgentStreamingService {
               `Sending string content as message: ${message.content}`,
             );
 
+            // Calculate cumulative elapsed time and credits
+            const elapsedTime = startTime
+              ? (Date.now() - startTime) / 1000
+              : undefined;
+            const totalCredits =
+              cumulativeCreditsUsed !== undefined
+                ? cumulativeCreditsUsed + chunkCredits
+                : undefined;
+
             // Send as message event to maintain proper ordering
             const agentMessage = this.createAgentMessage(
               authUserId,
@@ -459,6 +538,8 @@ export class AgentStreamingService {
               chunkTokenUsage ?? undefined,
               chunkTokenUsage?.model,
               maxOutputTokens,
+              elapsedTime,
+              totalCredits,
             );
             subscriber.next(
               JSON.stringify({ event: 'message', data: agentMessage }),
@@ -483,6 +564,15 @@ export class AgentStreamingService {
                 this.logger.debug(
                   `Sending text content as message: ${contentItemTyped.text}`,
                 );
+                // Calculate cumulative elapsed time and credits
+                const elapsedTime = startTime
+                  ? (Date.now() - startTime) / 1000
+                  : undefined;
+                const totalCredits =
+                  cumulativeCreditsUsed !== undefined
+                    ? cumulativeCreditsUsed + chunkCredits
+                    : undefined;
+
                 // Send text content as a message event for the initial response
                 const textMessage = this.createAgentMessage(
                   authUserId,
@@ -492,6 +582,8 @@ export class AgentStreamingService {
                   chunkTokenUsage ?? undefined,
                   chunkTokenUsage?.model,
                   maxOutputTokens,
+                  elapsedTime,
+                  totalCredits,
                 );
                 subscriber.next(
                   JSON.stringify({ event: 'message', data: textMessage }),
@@ -508,12 +600,23 @@ export class AgentStreamingService {
           this.logger.debug(
             `Sending ${message.tool_calls.length} tool call(s)`,
           );
+          // Calculate cumulative elapsed time and credits
+          const elapsedTime = startTime
+            ? (Date.now() - startTime) / 1000
+            : undefined;
+          const totalCredits =
+            cumulativeCreditsUsed !== undefined
+              ? cumulativeCreditsUsed + chunkCredits
+              : undefined;
+
           for (const toolCall of message.tool_calls) {
             const toolCallMessage = this.createToolCallMessage(
               authUserId,
               sessionId,
               agentType,
               toolCall,
+              elapsedTime,
+              totalCredits,
             );
             subscriber.next(
               JSON.stringify({ event: 'message', data: toolCallMessage }),
@@ -535,6 +638,8 @@ export class AgentStreamingService {
       await this.taskManagementService.pauseTask(taskId);
       await this.taskManagementService.saveGraphState(taskId, nodeOutput);
     }
+
+    return chunkCredits;
   }
 
   private handleExecutorStreamChunk(
@@ -545,8 +650,15 @@ export class AgentStreamingService {
     agentType: string,
     processedToolCalls: Set<string>,
     modelName?: string,
+    startTime?: number,
+    cumulativeCreditsUsed?: number,
   ) {
     if ('output' in chunk) {
+      // Calculate cumulative elapsed time and credits
+      const elapsedTime = startTime
+        ? (Date.now() - startTime) / 1000
+        : undefined;
+
       const agentMessage = this.createAgentMessage(
         authUserId,
         sessionId,
@@ -554,6 +666,9 @@ export class AgentStreamingService {
         chunk.output,
         undefined,
         modelName,
+        undefined,
+        elapsedTime,
+        cumulativeCreditsUsed,
       );
       subscriber.next(
         JSON.stringify({
@@ -579,6 +694,11 @@ export class AgentStreamingService {
         if (step.action && !processedToolCalls.has(step.action.toolCallId)) {
           processedToolCalls.add(step.action.toolCallId);
 
+          // Calculate cumulative elapsed time and credits
+          const elapsedTime = startTime
+            ? (Date.now() - startTime) / 1000
+            : undefined;
+
           const toolCallMessage = this.createToolCallMessage(
             authUserId,
             sessionId,
@@ -588,6 +708,8 @@ export class AgentStreamingService {
               name: step.action.tool,
               args: step.action.toolInput,
             },
+            elapsedTime,
+            cumulativeCreditsUsed,
           );
 
           subscriber.next(
@@ -629,6 +751,8 @@ export class AgentStreamingService {
               step.action.tool,
               toolResultContent,
               step.action.toolCallId,
+              elapsedTime,
+              cumulativeCreditsUsed,
             );
 
             subscriber.next(

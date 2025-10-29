@@ -425,6 +425,8 @@ model ChatHistory {
   timestamp         DateTime                    @default(now())
   agent_type        String?                     @map("agent_type") @db.Text // e.g., "orchestrator", "cv_writer", "profile_builder", "profile_importer" - Identifies the agent handling the interaction.
   metadata          Json? // For tool calls, LLM response metadata, etc.
+  elapsed_time      Float?                      @map("elapsed_time") // Time in seconds for agent execution
+  credits_used      Decimal?                    @map("credits_used") @db.Decimal(10, 4) // Credits consumed during agent execution
   created_at        DateTime                    @default(now()) @map("created_at") // Redundant with timestamp? Keep for consistency.
 
   @@index([auth0_user_id])
