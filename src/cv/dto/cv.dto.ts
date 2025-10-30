@@ -291,6 +291,60 @@ export class UpdateCvMetadataDto extends PartialType(
   @IsOptional()
   @IsDateString()
   last_downloaded_at?: string;
+
+  @ApiProperty({
+    example: 'Software Engineer position at Tech Corp',
+    required: false,
+    description: 'Job description for the role',
+  })
+  @IsOptional()
+  @IsString()
+  job_description?: string;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+    description: 'Job title for the role',
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string;
+
+  @ApiProperty({
+    example: 'Acme Corp',
+    required: false,
+    description: 'Company name for the role',
+  })
+  @IsOptional()
+  @IsString()
+  company_name?: string;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+    description: 'Job posting URL',
+  })
+  @IsOptional()
+  @IsString()
+  job_post_url?: string;
+
+  @ApiProperty({
+    example: 'v1.2',
+    required: false,
+    description: 'Version number',
+  })
+  @IsOptional()
+  @IsString()
+  version?: string;
+
+  @ApiProperty({
+    example: 'Notes about this CV',
+    required: false,
+    description: 'Additional notes',
+  })
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }
 
 // For updating CV content (preview_content and section_metadata)
