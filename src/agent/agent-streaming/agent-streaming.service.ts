@@ -23,6 +23,7 @@ import {
   STORAGE_SERVICE,
   UploadedFileResponse,
 } from 'src/storage/storage.service.interface';
+import { CHAT_ATTACHMENTS_PREFIX } from './agent-streaming.constants';
 
 @Injectable()
 export class AgentStreamingService {
@@ -962,7 +963,7 @@ export class AgentStreamingService {
   } | null> {
     const messageId = randomUUID();
     const sanitizedFilename = sanitizeFilename(file.originalname);
-    const storageKey = `chat-attachments/${sanitizedUserId}/${sessionId}/${messageId}/${sanitizedFilename}`;
+    const storageKey = `${CHAT_ATTACHMENTS_PREFIX}/${sanitizedUserId}/${sessionId}/${messageId}/${sanitizedFilename}`;
 
     try {
       const uploadResult = await this.uploadFileToStorage(

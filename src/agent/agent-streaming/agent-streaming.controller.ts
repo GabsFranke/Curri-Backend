@@ -46,6 +46,7 @@ import { AgentBillingService } from '../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import { SummarizationAgentService } from '../summarization/summarization-agent.service';
 import { SummarizeSessionDto } from './dto/summarize-session.dto';
+import { CHAT_ATTACHMENTS_PREFIX } from './agent-streaming.constants';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -854,7 +855,9 @@ export class AgentStreamingController {
     // Validate that the storage key belongs to this user
     // Storage keys are in format: chat-attachments/{sanitizedUserId}/{sessionId}/{messageId}/{filename}
     if (
-      !normalizedStorageKey.startsWith(`chat-attachments/${sanitizedUserId}/`)
+      !normalizedStorageKey.startsWith(
+        `${CHAT_ATTACHMENTS_PREFIX}/${sanitizedUserId}/`,
+      )
     ) {
       this.logger.warn(
         `User ${auth0UserId} attempted to access attachment they don't own: ${normalizedStorageKey}`,
