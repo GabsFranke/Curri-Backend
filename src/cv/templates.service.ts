@@ -27,6 +27,7 @@ import {
   STORAGE_SERVICE,
 } from '../storage/storage.service.interface';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
+import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 
 // Define a type that includes the style relations for templates
 type TemplateWithRelations = Prisma.TemplateGetPayload<{
@@ -603,13 +604,15 @@ export class TemplatesService {
   /**
    * Constructs the storage path for a template's thumbnail.
    * This ensures consistent path generation across all operations.
+   * The user ID is sanitized to ensure filesystem compatibility.
    */
   private getThumbnailPath(template: {
     id: string;
     auth0_user_id: string | null;
   }): string {
     if (template.auth0_user_id) {
-      return `thumbnails/${template.auth0_user_id}/templates/template-${template.id}.jpg`;
+      const sanitizedUserId = sanitizeUserIdForStorage(template.auth0_user_id);
+      return `thumbnails/${sanitizedUserId}/templates/template-${template.id}.jpg`;
     }
     return `thumbnails/public/templates/template-${template.id}.jpg`;
   }

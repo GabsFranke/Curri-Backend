@@ -34,6 +34,7 @@ import { merge } from 'lodash';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
 import { HandlebarsService } from './handlebars.service';
+import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 
 @Injectable()
 export class CvService {
@@ -1699,8 +1700,9 @@ export class CvService {
 
       this.logger.log(`Generated thumbnail image for CV ${cvId}`);
 
-      // Determine storage path
-      const storagePath = `thumbnails/${auth0_user_id}/cvs/cv-${cvId}.jpg`;
+      // Determine storage path (sanitize user ID for filesystem compatibility)
+      const sanitizedUserId = sanitizeUserIdForStorage(auth0_user_id);
+      const storagePath = `thumbnails/${sanitizedUserId}/cvs/cv-${cvId}.jpg`;
 
       // Upload to storage
       const uploadResult = await this.storageService.upload(

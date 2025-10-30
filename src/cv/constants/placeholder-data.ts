@@ -471,4 +471,19 @@ export const DEFAULT_PLACEHOLDER_DATA = {
     awards: true,
     volunteer_experience: true,
   },
+
+  // Section metadata (for customizable section titles)
+  section_metadata: {
+    about_me: { title: 'About Me' },
+    summary: { title: 'Professional Summary' },
+    experience: { title: 'Work Experience' },
+    education: { title: 'Education' },
+    projects: { title: 'Projects' },
+    skills: { title: 'Skills' },
+    certifications: { title: 'Certifications' },
+    awards: { title: 'Awards & Honors' },
+    publications: { title: 'Publications' },
+    volunteer_experience: { title: 'Volunteer Experience' },
+    languages: { title: 'Languages' },
+  },
 };
