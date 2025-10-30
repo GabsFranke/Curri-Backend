@@ -13,6 +13,7 @@ import {
   ParseFilePipe,
   MaxFileSizeValidator,
   FileTypeValidator,
+  Query,
 } from '@nestjs/common';
 import { Get } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -27,6 +28,7 @@ import { CvWriterAgentService } from '../cv-writer/cv-writer-agent.service';
 import { AgentRouterService } from '../agent-router/agent-router.service';
 import { ProfileImportAgentService } from '../profile-importer/profile-import-agent.service';
 import { ProfileBuilderAgentService } from '../profile-builder/profile-builder-agent.service';
+import { sanitizeUserIdForStorage } from 'src/common/utils/path-sanitization.utils';
 import { TemplateDesignerAgentService } from '../template-designer/template-designer-agent.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
@@ -44,6 +46,7 @@ import { AgentBillingService } from '../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import { SummarizationAgentService } from '../summarization/summarization-agent.service';
 import { SummarizeSessionDto } from './dto/summarize-session.dto';
+import { CHAT_ATTACHMENTS_PREFIX } from './agent-streaming.constants';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -79,7 +82,9 @@ export class AgentStreamingController {
       new ParseFilePipe({
         validators: [
           new MaxFileSizeValidator({ maxSize: 1024 * 1024 * 5 }), // 5MB
-          new FileTypeValidator({ fileType: 'application/pdf' }),
+          new FileTypeValidator({
+            fileType: /(application\/pdf|image\/(png|jpeg|jpg|gif|webp))/,
+          }),
         ],
         fileIsRequired: false,
       }),
@@ -144,12 +149,24 @@ export class AgentStreamingController {
       });
     }
 
+    // Handle file upload to storage if present
+    const attachmentMetadata = file
+      ? await this.agentStreamingService.handleChatAttachment(
+          file,
+          sanitizeUserIdForStorage(auth0UserId),
+          invokeDto.session_id,
+        )
+      : null;
+
     await this.chatService.addMessage({
       auth0_user_id: auth0UserId,
       session_id: invokeDto.session_id,
       role: ChatRole.USER,
       content: invokeDto.user_message,
-      metadata: { context: invokeDto.context },
+      metadata: {
+        context: invokeDto.context,
+        attachment: attachmentMetadata,
+      },
     });
 
     const task = await this.taskManagementService.createTask(
@@ -234,12 +251,23 @@ export class AgentStreamingController {
         route = await this.agentRouterService.getRoute([tempMessage]);
       }
 
+      // Get the model information first (needed for both content creation and billing)
+      const qualityModel = this.llmProxyService.getChatModel(
+        modelGroup || 'quality',
+        targetProvider,
+      );
+      const modelName = this.extractModelName(qualityModel);
+      const modelMetadata = this.llmProxyService.getModelMetadata(modelName);
+      const supportsMedia = modelMetadata?.supportsMedia ?? true;
+
       const provider = this.llmProxyService.getProviderName(targetProvider);
+
       const content = await this.contentFactory.createContent(
         provider,
         route,
         user_message,
         file,
+        supportsMedia,
       );
 
       const newUserMessage = new HumanMessage({ content });
@@ -263,15 +291,6 @@ export class AgentStreamingController {
       // Check balance before agent invocation
       // Estimate cost based on message length (rough estimate: 1 token ≈ 4 characters)
       const estimatedTokens = Math.ceil(user_message.length / 4) + 500; // Add buffer for completion
-
-      // Get the quality model to estimate cost
-      const qualityModel = this.llmProxyService.getChatModel(
-        modelGroup || 'quality',
-        targetProvider,
-      );
-      // Extract model name from the LangChain model object
-      // Different providers store the model name in different properties
-      const modelName = this.extractModelName(qualityModel);
 
       try {
         const estimatedCost = this.agentBillingService.estimateInvocationCost(
@@ -385,7 +404,6 @@ export class AgentStreamingController {
         }
       }
 
-      const modelMetadata = this.llmProxyService.getModelMetadata(modelName);
       const maxOutputTokens = modelMetadata?.maxOutputTokens;
 
       await this.agentStreamingService.executeAndStream(
@@ -798,5 +816,73 @@ export class AgentStreamingController {
     );
 
     return childSession.id;
+  }
+
+  /**
+   * Get a signed download URL for a chat attachment
+   *
+   * This endpoint generates a time-limited signed URL for accessing chat attachments
+   * stored in cloud storage. The URL is valid for a limited time (typically 1 hour).
+   *
+   * @param req Authenticated request with user information
+   * @param storageKey The storage path/key of the attachment (URL-encoded)
+   * @returns Object with the signed download URL
+   *
+   * @throws {HttpException} 401 - User not authenticated
+   * @throws {HttpException} 400 - Invalid storage key
+   * @throws {HttpException} 403 - User doesn't have access to this attachment
+   * @throws {HttpException} 500 - Failed to generate download URL
+   */
+  @Get('attachments')
+  async getAttachmentUrl(
+    @Req() req: AuthenticatedRequest,
+    @Query('key') storageKey: string,
+  ): Promise<{ url: string }> {
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    // Normalize path separators (handle both Windows \ and Unix /)
+    const normalizedStorageKey = storageKey.replace(/\\/g, '/');
+
+    // Sanitize the user ID to match what the storage service does
+    const sanitizedUserId = sanitizeUserIdForStorage(auth0UserId);
+
+    // Validate that the storage key belongs to this user
+    // Storage keys are in format: chat-attachments/{sanitizedUserId}/{sessionId}/{messageId}/{filename}
+    if (
+      !normalizedStorageKey.startsWith(
+        `${CHAT_ATTACHMENTS_PREFIX}/${sanitizedUserId}/`,
+      )
+    ) {
+      this.logger.warn(
+        `User ${auth0UserId} attempted to access attachment they don't own: ${normalizedStorageKey}`,
+      );
+      throw new HttpException(
+        'Access denied to this attachment',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    try {
+      const url =
+        await this.agentStreamingService.getAttachmentDownloadUrl(
+          normalizedStorageKey,
+        );
+      return { url };
+    } catch (error) {
+      this.logger.error(
+        `Failed to generate download URL for ${normalizedStorageKey}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw new HttpException(
+        'Failed to generate download URL',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
   }
 }

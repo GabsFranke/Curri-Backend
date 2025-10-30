@@ -34,6 +34,7 @@ import { merge } from 'lodash';
 import { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
 import { HandlebarsService } from './handlebars.service';
+import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 
 @Injectable()
 export class CvService {
@@ -1340,6 +1341,7 @@ export class CvService {
         );
       }
 
+      // Delete PDF from storage if it exists
       if (cvMetadata.pdf_storage_location_key) {
         try {
           await this.storageService.delete(cvMetadata.pdf_storage_location_key);
@@ -1368,6 +1370,22 @@ export class CvService {
           this.logger.error(storageErrorMessage, storageErrorStack);
           // Log the storage error but proceed to delete metadata.
           // The overall operation is still considered successful if DB delete succeeds.
+        }
+      }
+
+      // Delete thumbnail from storage if it exists
+      if (cvMetadata.thumbnail_storage_location_key) {
+        try {
+          const thumbnailPath = this.storageService.getPathFromUrl(
+            cvMetadata.thumbnail_storage_location_key,
+          );
+          await this.storageService.delete(thumbnailPath);
+          this.logger.log(`Deleted thumbnail for CV ${cvId}`);
+        } catch (thumbnailError) {
+          // Log but don't fail the deletion - thumbnail might already be gone
+          this.logger.warn(
+            `Could not delete thumbnail for CV ${cvId}: ${thumbnailError instanceof Error ? thumbnailError.message : 'Unknown error'}`,
+          );
         }
       }
 
@@ -1573,6 +1591,41 @@ export class CvService {
       this.logger.log(
         `Created new CV with ID: ${newCv.id} as a duplicate of ${cvId}`,
       );
+
+      // Copy thumbnail if original has one
+      if (originalCv.thumbnail_storage_location_key) {
+        this.logger.log(
+          `Original CV has a thumbnail. Copying it for new CV ${newCv.id}`,
+        );
+        try {
+          const sourcePath = this.storageService.getPathFromUrl(
+            originalCv.thumbnail_storage_location_key,
+          );
+          const sanitizedUserId = sanitizeUserIdForStorage(auth0_user_id);
+          const destinationPath = `thumbnails/${sanitizedUserId}/cvs/cv-${newCv.id}.jpg`;
+
+          const copyResult = await this.storageService.copy(
+            sourcePath,
+            destinationPath,
+          );
+
+          // Update the new CV with the copied thumbnail's URL
+          await this.prisma.cvMetadata.update({
+            where: { id: newCv.id },
+            data: { thumbnail_storage_location_key: copyResult.url },
+          });
+
+          this.logger.log(
+            `Successfully copied thumbnail and updated new CV ${newCv.id}`,
+          );
+        } catch (copyError) {
+          // Log the error but don't fail the whole duplication process
+          this.logger.error(
+            `Failed to copy thumbnail for new CV ${newCv.id}: ${copyError instanceof Error ? copyError.message : 'Unknown error'}`,
+          );
+        }
+      }
+
       return success(newCv);
     } catch (error) {
       if (error instanceof HttpException) {
@@ -1699,8 +1752,9 @@ export class CvService {
 
       this.logger.log(`Generated thumbnail image for CV ${cvId}`);
 
-      // Determine storage path
-      const storagePath = `thumbnails/${auth0_user_id}/cvs/cv-${cvId}.jpg`;
+      // Determine storage path (sanitize user ID for filesystem compatibility)
+      const sanitizedUserId = sanitizeUserIdForStorage(auth0_user_id);
+      const storagePath = `thumbnails/${sanitizedUserId}/cvs/cv-${cvId}.jpg`;
 
       // Upload to storage
       const uploadResult = await this.storageService.upload(

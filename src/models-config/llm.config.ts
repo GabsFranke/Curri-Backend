@@ -70,6 +70,7 @@ export interface ModelMetadata {
   useFor?: string; // What this model is best suited for
   maxContextLength: number; // Maximum context window size in tokens
   maxOutputTokens: number; // Maximum number of tokens to generate in a response
+  supportsMedia?: boolean; // Whether this model supports image/PDF inputs (default: true for most models)
 }
 
 export interface DefaultProviderSettings {
@@ -118,6 +119,7 @@ export const DEFAULT_LLM_SETTINGS: {
         useFor: 'Quick responses, general tasks, and everyday use',
         maxContextLength: 400000,
         maxOutputTokens: 16384,
+        supportsMedia: true,
       },
       'gpt-5': {
         name: 'GPT-5',
@@ -128,6 +130,7 @@ export const DEFAULT_LLM_SETTINGS: {
         useFor: 'Complex analysis, detailed content, and critical tasks',
         maxContextLength: 400000,
         maxOutputTokens: 16384,
+        supportsMedia: true,
       },
     },
   },
@@ -164,6 +167,7 @@ export const DEFAULT_LLM_SETTINGS: {
         useFor: 'Budget-friendly quick tasks and high-volume processing',
         maxContextLength: 200000,
         maxOutputTokens: 16384,
+        supportsMedia: true,
       },
       'gemini-2.5-pro': {
         name: 'Gemini 2.5 Pro',
@@ -173,6 +177,7 @@ export const DEFAULT_LLM_SETTINGS: {
         useFor: 'Balanced performance for complex reasoning tasks',
         maxContextLength: 200000,
         maxOutputTokens: 16384,
+        supportsMedia: true,
       },
     },
   },
@@ -209,6 +214,7 @@ export const DEFAULT_LLM_SETTINGS: {
         useFor: 'Balanced speed and quality for routine work',
         maxContextLength: 200000,
         maxOutputTokens: 16384,
+        supportsMedia: true,
       },
       'sonnet-4.5': {
         name: 'Sonnet 4.5',
@@ -218,6 +224,7 @@ export const DEFAULT_LLM_SETTINGS: {
         useFor: 'Premium quality for creative and analytical work',
         maxContextLength: 200000,
         maxOutputTokens: 16384,
+        supportsMedia: true,
       },
     },
   },
@@ -246,6 +253,7 @@ export const DEFAULT_LLM_SETTINGS: {
         useFor: 'Cost-effective rapid responses and testing',
         maxContextLength: 128000,
         maxOutputTokens: 16384,
+        supportsMedia: false, // GLM models don't support media inputs
       },
       'zai-org/GLM-4.6-FP8': {
         name: 'GLM-4.6 FP8',
@@ -255,6 +263,7 @@ export const DEFAULT_LLM_SETTINGS: {
         useFor: 'Affordable quality for standard tasks',
         maxContextLength: 204800,
         maxOutputTokens: 16384,
+        supportsMedia: false, // GLM models don't support media inputs
       },
     },
   },

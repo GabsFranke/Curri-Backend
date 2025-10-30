@@ -1,8 +1,10 @@
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { ReplaySubject } from 'rxjs';
+import { randomUUID } from 'crypto';
 import { LoggerService } from 'src/logger/logger.service';
 import { ChatService } from 'src/chat/chat.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
+import { sanitizeFilename } from 'src/common/utils/path-sanitization.utils';
 import { ChatRole, Prisma } from '@prisma/client';
 import { Runnable } from '@langchain/core/runnables';
 import { StreamChunk } from '../types/agent-stream.types';
@@ -16,6 +18,12 @@ import { AgentBillingService } from '../services/agent-billing.service';
 import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import { CvService } from 'src/cv/cv.service';
+import {
+  StorageService,
+  STORAGE_SERVICE,
+  UploadedFileResponse,
+} from 'src/storage/storage.service.interface';
+import { CHAT_ATTACHMENTS_PREFIX } from './agent-streaming.constants';
 
 @Injectable()
 export class AgentStreamingService {
@@ -27,6 +35,8 @@ export class AgentStreamingService {
     private readonly agentBillingService: AgentBillingService,
     @Inject(forwardRef(() => CvService))
     private readonly cvService: CvService,
+    @Inject(STORAGE_SERVICE)
+    private readonly storageService: StorageService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -899,6 +909,93 @@ export class AgentStreamingService {
         }`,
         error instanceof Error ? error.stack : undefined,
       );
+    }
+  }
+
+  /**
+   * Upload a file to cloud storage for chat attachments
+   * @param fileBuffer - The file buffer to upload
+   * @param storageKey - The storage path/key for the file
+   * @param contentType - The MIME type of the file
+   * @returns The uploaded file response with path and URL
+   */
+  async uploadFileToStorage(
+    fileBuffer: Buffer,
+    storageKey: string,
+    contentType: string,
+  ): Promise<UploadedFileResponse> {
+    this.logger.log(`Uploading file to storage: ${storageKey}`);
+    return await this.storageService.upload(
+      fileBuffer,
+      storageKey,
+      contentType,
+    );
+  }
+
+  /**
+   * Get a signed download URL for a chat attachment
+   * @param storageKey - The storage path/key of the file
+   * @returns A signed URL for downloading the file
+   */
+  async getAttachmentDownloadUrl(storageKey: string): Promise<string> {
+    this.logger.log(`Getting download URL for: ${storageKey}`);
+    return await this.storageService.getDownloadUrl(storageKey);
+  }
+
+  /**
+   * Handle file upload for chat attachments
+   * Creates a unique storage key, uploads the file, and returns attachment metadata
+   * @param file - The uploaded file from multer
+   * @param sanitizedUserId - The sanitized Auth0 user ID (safe for file paths)
+   * @param sessionId - The chat session ID
+   * @returns Attachment metadata or null if upload fails
+   */
+  async handleChatAttachment(
+    file: Express.Multer.File,
+    sanitizedUserId: string,
+    sessionId: string,
+  ): Promise<{
+    type: 'image' | 'pdf';
+    filename: string;
+    mimeType: string;
+    storageKey: string;
+    size: number;
+  } | null> {
+    const messageId = randomUUID();
+    const sanitizedFilename = sanitizeFilename(file.originalname);
+    const storageKey = `${CHAT_ATTACHMENTS_PREFIX}/${sanitizedUserId}/${sessionId}/${messageId}/${sanitizedFilename}`;
+
+    try {
+      const uploadResult = await this.uploadFileToStorage(
+        file.buffer,
+        storageKey,
+        file.mimetype,
+      );
+
+      // Normalize path separators for consistency (always use forward slashes)
+      const normalizedPath = uploadResult.path.replace(/\\/g, '/');
+
+      const attachmentMetadata = {
+        type: file.mimetype.startsWith('image/')
+          ? ('image' as const)
+          : ('pdf' as const),
+        filename: file.originalname,
+        mimeType: file.mimetype,
+        storageKey: normalizedPath,
+        size: file.size,
+      };
+
+      this.logger.log(
+        `Uploaded file ${file.originalname} to storage: ${normalizedPath}`,
+      );
+
+      return attachmentMetadata;
+    } catch (error) {
+      this.logger.error(
+        `Failed to upload file to storage: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      return null;
     }
   }
 }

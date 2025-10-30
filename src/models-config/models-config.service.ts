@@ -42,6 +42,7 @@ export class ModelsConfigService {
           isRecommended: fastMetadata.isRecommended,
           useFor: fastMetadata.useFor,
           maxContextLength: fastMetadata.maxContextLength,
+          supportsMedia: fastMetadata.supportsMedia ?? true, // Default to true if not specified
         });
       }
 
@@ -61,6 +62,7 @@ export class ModelsConfigService {
           isRecommended: qualityMetadata.isRecommended,
           useFor: qualityMetadata.useFor,
           maxContextLength: qualityMetadata.maxContextLength,
+          supportsMedia: qualityMetadata.supportsMedia ?? true, // Default to true if not specified
         });
       }
     }
