@@ -1247,6 +1247,18 @@ export class CvService {
         dataToUpdate.thumbnail_storage_location_key =
           updateDto.thumbnail_storage_location_key;
       }
+      if (updateDto.job_description !== undefined) {
+        dataToUpdate.job_description = updateDto.job_description;
+      }
+      if (updateDto.job_title !== undefined) {
+        dataToUpdate.job_title = updateDto.job_title;
+      }
+      if (updateDto.company_name !== undefined) {
+        dataToUpdate.company_name = updateDto.company_name;
+      }
+      if (updateDto.job_post_url !== undefined) {
+        dataToUpdate.job_post_url = updateDto.job_post_url;
+      }
       if (updateDto.style_overrides !== undefined) {
         dataToUpdate.style_overrides =
           updateDto.style_overrides as Prisma.JsonObject;
