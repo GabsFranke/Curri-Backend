@@ -307,6 +307,31 @@ export class AgentStreamingService {
     };
   }
 
+  /**
+   * Creates context metadata for the first agent message when context has changed
+   */
+  private getContextMetadata(
+    firstAgentMessageSent: boolean | undefined,
+    contextChanged?: boolean,
+    currentContext?: Record<string, unknown>,
+    previousContext?: Record<string, unknown> | null,
+  ):
+    | {
+        contextChangeEvent: boolean;
+        context: Record<string, unknown>;
+        previousContext?: Record<string, unknown> | null;
+      }
+    | undefined {
+    if (!firstAgentMessageSent && contextChanged && currentContext) {
+      return {
+        contextChangeEvent: true,
+        context: currentContext,
+        previousContext: previousContext,
+      };
+    }
+    return undefined;
+  }
+
   private async handleGraphStreamChunk(
     chunk: Record<string, unknown>,
     subscriber: ReplaySubject<string>,
@@ -572,14 +597,12 @@ export class AgentStreamingService {
 
             // Send as message event to maintain proper ordering
             // Add context metadata to the first agent message if context changed
-            const contextMetadata =
-              !firstAgentMessageSent && contextChanged && currentContext
-                ? {
-                    contextChangeEvent: true,
-                    context: currentContext,
-                    previousContext: previousContext,
-                  }
-                : undefined;
+            const contextMetadata = this.getContextMetadata(
+              firstAgentMessageSent,
+              contextChanged,
+              currentContext,
+              previousContext,
+            );
 
             const agentMessage = this.createAgentMessage(
               authUserId,
@@ -627,14 +650,12 @@ export class AgentStreamingService {
 
                 // Send text content as a message event for the initial response
                 // Add context metadata to the first agent message if context changed
-                const contextMetadata =
-                  !firstAgentMessageSent && contextChanged && currentContext
-                    ? {
-                        contextChangeEvent: true,
-                        context: currentContext,
-                        previousContext: previousContext,
-                      }
-                    : undefined;
+                const contextMetadata = this.getContextMetadata(
+                  firstAgentMessageSent,
+                  contextChanged,
+                  currentContext,
+                  previousContext,
+                );
 
                 const textMessage = this.createAgentMessage(
                   authUserId,

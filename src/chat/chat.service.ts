@@ -21,6 +21,7 @@ import {
 import { LoggerService } from 'src/logger/logger.service';
 import { LangGraphCheckpointerService } from 'src/agent/services/langgraph-checkpointer.service';
 import { v4 as uuidv4 } from 'uuid';
+import { buildContextDescription } from 'src/agent/utils/context-description.util';
 
 interface ToolCallMetadata {
   tool_name: string;
@@ -389,48 +390,6 @@ export class ChatService {
    * @param summary Summary text to store as first SYSTEM message
    * @returns The created child session
    */
-  /**
-   * Build a human-readable context description for system messages
-   */
-  private buildContextDescription(context: Record<string, unknown>): string {
-    const contextDescription: string[] = [];
-
-    if (context.cvId && typeof context.cvId === 'string') {
-      const cvName =
-        typeof context.cvName === 'string' ? context.cvName : undefined;
-      contextDescription.push(
-        `CV: ${cvName || context.cvId}${cvName ? ` (ID: ${context.cvId})` : ''}`,
-      );
-    }
-
-    if (context.templateId && typeof context.templateId === 'string') {
-      contextDescription.push(`Template ID: ${context.templateId}`);
-    }
-
-    if (context.jobTitle && typeof context.jobTitle === 'string') {
-      contextDescription.push(`Job Title: ${context.jobTitle}`);
-    }
-
-    if (context.companyName && typeof context.companyName === 'string') {
-      contextDescription.push(`Company: ${context.companyName}`);
-    }
-
-    if (context.jobDescription && typeof context.jobDescription === 'string') {
-      const truncatedDesc =
-        context.jobDescription.length > 200
-          ? context.jobDescription.substring(0, 200) + '...'
-          : context.jobDescription;
-      contextDescription.push(`Job Description: ${truncatedDesc}`);
-    }
-
-    if (context.jobPostUrl && typeof context.jobPostUrl === 'string') {
-      contextDescription.push(`Job Post URL: ${context.jobPostUrl}`);
-    }
-
-    return contextDescription.length > 0
-      ? contextDescription.join('\n')
-      : 'No context provided';
-  }
 
   async createChildSession(
     auth0UserId: string,
@@ -493,7 +452,7 @@ export class ChatService {
             string,
             unknown
           >;
-          const contextDescription = this.buildContextDescription(contextObj);
+          const contextDescription = buildContextDescription(contextObj);
 
           await tx.chatHistory.create({
             data: {
@@ -545,7 +504,7 @@ export class ChatService {
           string,
           unknown
         >;
-        const contextDescription = this.buildContextDescription(contextObj);
+        const contextDescription = buildContextDescription(contextObj);
         const contextMessage = new SystemMessage({
           content: `[CURRENT CONTEXT] Working context:\n${contextDescription}`,
         });
