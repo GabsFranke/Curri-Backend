@@ -52,6 +52,9 @@ export class AgentStreamingService {
     taskId: string,
     modelName?: string,
     maxOutputTokens?: number,
+    contextChanged?: boolean,
+    currentContext?: Record<string, unknown>,
+    previousContext?: Record<string, unknown> | null,
   ): Promise<void> {
     this.logger.log(
       `Executing and streaming agent ${agentType} for user ${authUserId} in session ${sessionId}.`,
@@ -63,6 +66,9 @@ export class AgentStreamingService {
     // Track cumulative execution time and credits
     const startTime = Date.now();
     let cumulativeCreditsUsed = 0;
+
+    // Track if we've sent the first agent message (for context metadata)
+    let firstAgentMessageSent = false;
 
     try {
       // Check if the agent is a StateGraph by checking for specific properties
@@ -123,9 +129,20 @@ export class AgentStreamingService {
             maxOutputTokens,
             startTime,
             cumulativeCreditsUsed,
+            firstAgentMessageSent,
+            contextChanged,
+            currentContext,
+            previousContext,
           );
           if (chunkCredits) {
             cumulativeCreditsUsed += chunkCredits;
+          }
+          // Mark first agent message as sent if we processed an agent message
+          if (!firstAgentMessageSent && chunk) {
+            const nodeName = Object.keys(chunk)[0];
+            if (nodeName !== 'tools' && nodeName !== '__end__') {
+              firstAgentMessageSent = true;
+            }
           }
         } else {
           this.handleExecutorStreamChunk(
@@ -200,6 +217,11 @@ export class AgentStreamingService {
     maxOutputTokens?: number,
     elapsedTime?: number,
     creditsUsed?: number,
+    contextMetadata?: {
+      contextChangeEvent: boolean;
+      context: Record<string, unknown>;
+      previousContext?: Record<string, unknown> | null;
+    },
   ): AddChatMessageDto {
     const totalTokens =
       (tokenUsage?.promptTokens ?? 0) + (tokenUsage?.completionTokens ?? 0);
@@ -218,6 +240,11 @@ export class AgentStreamingService {
         totalTokens: totalTokens,
         modelName: modelName,
         maxOutputTokens: maxOutputTokens,
+        ...(contextMetadata && {
+          contextChangeEvent: contextMetadata.contextChangeEvent,
+          context: contextMetadata.context,
+          previousContext: contextMetadata.previousContext,
+        }),
       },
       elapsed_time: elapsedTime,
       credits_used:
@@ -280,6 +307,31 @@ export class AgentStreamingService {
     };
   }
 
+  /**
+   * Creates context metadata for the first agent message when context has changed
+   */
+  private getContextMetadata(
+    firstAgentMessageSent: boolean | undefined,
+    contextChanged?: boolean,
+    currentContext?: Record<string, unknown>,
+    previousContext?: Record<string, unknown> | null,
+  ):
+    | {
+        contextChangeEvent: boolean;
+        context: Record<string, unknown>;
+        previousContext?: Record<string, unknown> | null;
+      }
+    | undefined {
+    if (!firstAgentMessageSent && contextChanged && currentContext) {
+      return {
+        contextChangeEvent: true,
+        context: currentContext,
+        previousContext: previousContext,
+      };
+    }
+    return undefined;
+  }
+
   private async handleGraphStreamChunk(
     chunk: Record<string, unknown>,
     subscriber: ReplaySubject<string>,
@@ -292,6 +344,10 @@ export class AgentStreamingService {
     maxOutputTokens?: number,
     startTime?: number,
     cumulativeCreditsUsed?: number,
+    firstAgentMessageSent?: boolean,
+    contextChanged?: boolean,
+    currentContext?: Record<string, unknown>,
+    previousContext?: Record<string, unknown> | null,
   ): Promise<number> {
     let chunkCredits = 0;
     const nodeName = Object.keys(chunk)[0];
@@ -540,6 +596,14 @@ export class AgentStreamingService {
                 : undefined;
 
             // Send as message event to maintain proper ordering
+            // Add context metadata to the first agent message if context changed
+            const contextMetadata = this.getContextMetadata(
+              firstAgentMessageSent,
+              contextChanged,
+              currentContext,
+              previousContext,
+            );
+
             const agentMessage = this.createAgentMessage(
               authUserId,
               sessionId,
@@ -550,6 +614,7 @@ export class AgentStreamingService {
               maxOutputTokens,
               elapsedTime,
               totalCredits,
+              contextMetadata,
             );
             subscriber.next(
               JSON.stringify({ event: 'message', data: agentMessage }),
@@ -584,6 +649,14 @@ export class AgentStreamingService {
                     : undefined;
 
                 // Send text content as a message event for the initial response
+                // Add context metadata to the first agent message if context changed
+                const contextMetadata = this.getContextMetadata(
+                  firstAgentMessageSent,
+                  contextChanged,
+                  currentContext,
+                  previousContext,
+                );
+
                 const textMessage = this.createAgentMessage(
                   authUserId,
                   sessionId,
@@ -594,6 +667,7 @@ export class AgentStreamingService {
                   maxOutputTokens,
                   elapsedTime,
                   totalCredits,
+                  contextMetadata,
                 );
                 subscriber.next(
                   JSON.stringify({ event: 'message', data: textMessage }),

@@ -495,13 +495,8 @@ model ChatSession {
   child_sessions            ChatSession[] @relation("SessionHierarchy")
   summarized_at             DateTime?     @map("summarized_at")
   
-  // Initial context - captured when session is created
-  initial_cv_id             String?       @map("initial_cv_id")
-  initial_cv_name           String?       @map("initial_cv_name") @db.Text
-  initial_job_title         String?       @map("initial_job_title") @db.Text
-  initial_company_name      String?       @map("initial_company_name") @db.Text
-  initial_job_description   String?       @map("initial_job_description") @db.Text
-  initial_job_post_url      String?       @map("initial_job_post_url") @db.Text
+  active_context            Json?         @map("active_context")
+  active_context_updated_at DateTime?     @map("active_context_updated_at")
   
   created_at                DateTime      @default(now()) @map("created_at")
   updated_at                DateTime      @updatedAt @map("updated_at")

@@ -16,7 +16,7 @@ export class InvokeAgentContextDto {
 
   @IsOptional()
   @IsString()
-  currentCvName?: string;
+  cvName?: string;
 
   @IsOptional()
   @IsString()

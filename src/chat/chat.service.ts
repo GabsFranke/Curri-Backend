@@ -10,6 +10,7 @@ import { AddChatMessageDto } from './dto/add-chat-message.dto';
 import { SessionSummaryDto } from './dto/session-summary.dto';
 import { ChatMessageDto } from './dto/chat-message.dto';
 import { mapChatHistoryToDto } from './utils/chat-message-mapper';
+import { ActiveContext } from './interfaces/active-context.interface';
 import {
   AIMessage,
   BaseMessage,
@@ -20,6 +21,7 @@ import {
 import { LoggerService } from 'src/logger/logger.service';
 import { LangGraphCheckpointerService } from 'src/agent/services/langgraph-checkpointer.service';
 import { v4 as uuidv4 } from 'uuid';
+import { buildContextDescription } from 'src/agent/utils/context-description.util';
 
 interface ToolCallMetadata {
   tool_name: string;
@@ -334,12 +336,8 @@ export class ChatService {
               this.prisma.chatSession.findUnique({
                 where: { id: session.session_id },
                 select: {
-                  initial_cv_id: true,
-                  initial_cv_name: true,
-                  initial_job_title: true,
-                  initial_company_name: true,
-                  initial_job_description: true,
-                  initial_job_post_url: true,
+                  active_context: true,
+                  active_context_updated_at: true,
                 },
               }),
             ]);
@@ -354,14 +352,9 @@ export class ChatService {
             lastAgentType = lastAgentMessage.agent_type;
           }
 
-          // Build initial context if any fields are present
-          const hasInitialContext =
-            chatSession?.initial_cv_id ||
-            chatSession?.initial_cv_name ||
-            chatSession?.initial_job_title ||
-            chatSession?.initial_company_name ||
-            chatSession?.initial_job_description ||
-            chatSession?.initial_job_post_url;
+          // Get active context from JSON field
+          const activeContext =
+            chatSession?.active_context as ActiveContext | null;
 
           return {
             id: session.session_id,
@@ -369,16 +362,9 @@ export class ChatService {
             lastActivity: session._max.timestamp || new Date(),
             messageCount: session._count.id,
             lastAgentType: lastAgentType,
-            initialContext: hasInitialContext
-              ? {
-                  cvId: chatSession.initial_cv_id,
-                  cvName: chatSession.initial_cv_name,
-                  jobTitle: chatSession.initial_job_title,
-                  companyName: chatSession.initial_company_name,
-                  jobDescription: chatSession.initial_job_description,
-                  jobPostUrl: chatSession.initial_job_post_url,
-                }
-              : undefined,
+            activeContext: activeContext || undefined,
+            activeContextUpdatedAt:
+              chatSession?.active_context_updated_at || undefined,
           };
         }),
       );
@@ -404,6 +390,7 @@ export class ChatService {
    * @param summary Summary text to store as first SYSTEM message
    * @returns The created child session
    */
+
   async createChildSession(
     auth0UserId: string,
     parentSessionId: string,
@@ -416,11 +403,26 @@ export class ChatService {
           `Creating child session for parent ${parentSessionId}, user ${auth0UserId}`,
         );
 
-        // Create new ChatSession with parent_session_id
+        // Get parent session to copy active context
+        const parentSession = await tx.chatSession.findUnique({
+          where: {
+            id: parentSessionId,
+            auth0_user_id: auth0UserId,
+          },
+          select: {
+            active_context: true,
+          },
+        });
+
+        // Create new ChatSession with parent_session_id and inherit active context
         const newChildSession = await tx.chatSession.create({
           data: {
             auth0_user_id: auth0UserId,
             parent_session_id: parentSessionId,
+            active_context: parentSession?.active_context || Prisma.JsonNull,
+            active_context_updated_at: parentSession?.active_context
+              ? new Date()
+              : null,
           },
         });
 
@@ -443,6 +445,34 @@ export class ChatService {
           `Summary message added to child session ${newChildSession.id} (${summary.length} characters)`,
         );
 
+        // Add active context as a system message if it exists
+        // This ensures context survives summarization
+        if (parentSession?.active_context) {
+          const contextObj = parentSession.active_context as Record<
+            string,
+            unknown
+          >;
+          const contextDescription = buildContextDescription(contextObj);
+
+          await tx.chatHistory.create({
+            data: {
+              auth0_user_id: auth0UserId,
+              session_id: newChildSession.id,
+              role: ChatRole.SYSTEM,
+              content: `[CURRENT CONTEXT] Working context:\n${contextDescription}`,
+              agent_type: null,
+              metadata: {
+                contextChangeEvent: true,
+                context: contextObj as unknown as Prisma.InputJsonValue,
+              },
+            },
+          });
+
+          this.logger.debug(
+            `Context message added to child session ${newChildSession.id}`,
+          );
+        }
+
         // Mark parent session as summarized
         const updatedParent = await tx.chatSession.update({
           where: {
@@ -461,16 +491,32 @@ export class ChatService {
         return newChildSession;
       });
 
-      // Seed the new session with the summary message
+      // Seed the new session with the summary message and context
       const checkpointer = await this.checkpointerService.getCheckpointer();
       const summaryMessage = new SystemMessage({ content: summary });
+
+      // Build messages array for checkpoint
+      const checkpointMessages = [summaryMessage];
+
+      // Add context message if it exists
+      if (childSession.active_context) {
+        const contextObj = childSession.active_context as Record<
+          string,
+          unknown
+        >;
+        const contextDescription = buildContextDescription(contextObj);
+        const contextMessage = new SystemMessage({
+          content: `[CURRENT CONTEXT] Working context:\n${contextDescription}`,
+        });
+        checkpointMessages.push(contextMessage);
+      }
 
       const checkpoint = {
         v: 1,
         id: uuidv4(),
         ts: new Date().toISOString(),
         channel_values: {
-          messages: [summaryMessage],
+          messages: checkpointMessages,
         },
         channel_versions: {
           messages: 1,

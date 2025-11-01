@@ -154,7 +154,7 @@ export const DEFAULT_LLM_SETTINGS: {
         {
           upTo: Number.POSITIVE_INFINITY,
           promptTokensPerDollar: 400000, // $2.50/1M
-          completionTokensPerDollar: 66666, // $15/1M
+          completionTokensPerDollar: 66667, // $15/1M
         },
       ],
     },
@@ -196,11 +196,11 @@ export const DEFAULT_LLM_SETTINGS: {
         {
           upTo: 200000,
           promptTokensPerDollar: 333333, // $3/1M
-          completionTokensPerDollar: 66666, // $15/1M
+          completionTokensPerDollar: 66667, // $15/1M
         },
         {
           upTo: Number.POSITIVE_INFINITY,
-          promptTokensPerDollar: 166666, // $6/1M
+          promptTokensPerDollar: 166667, // $6/1M
           completionTokensPerDollar: 44444, // $22.50/1M
         },
       ],
@@ -232,16 +232,16 @@ export const DEFAULT_LLM_SETTINGS: {
     providerName: 'Chutes',
     models: {
       fast: 'zai-org/GLM-4.5-Air',
-      quality: 'zai-org/GLM-4.6-FP8',
+      quality: 'zai-org/GLM-4.6',
     },
     costs: {
       'zai-org/GLM-4.5-Air': {
         promptTokensPerDollar: 10000000,
         completionTokensPerDollar: 5000000,
       },
-      'zai-org/GLM-4.6-FP8': {
+      'zai-org/GLM-4.6': {
         promptTokensPerDollar: 2000000, // $0.50 / 1M
-        completionTokensPerDollar: 571428, // $1.75 / 1M
+        completionTokensPerDollar: 571429, // $1.75 / 1M
       },
     },
     metadata: {
@@ -255,7 +255,7 @@ export const DEFAULT_LLM_SETTINGS: {
         maxOutputTokens: 16384,
         supportsMedia: false, // GLM models don't support media inputs
       },
-      'zai-org/GLM-4.6-FP8': {
+      'zai-org/GLM-4.6': {
         name: 'GLM-4.6 FP8',
         description: 'Good quality at an affordable price',
         costLabel: 'Cheap',
