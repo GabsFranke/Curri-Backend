@@ -39,7 +39,7 @@ describe('BillingService', () => {
         },
       },
       chutes: {
-        'zai-org/GLM-4.6-FP8': {
+        'zai-org/GLM-4.6': {
           promptTokensPerDollar: 5000000,
           completionTokensPerDollar: 2500000,
         },
@@ -716,7 +716,7 @@ describe('BillingService', () => {
 
     it('should calculate cost for Chutes model', async () => {
       const usage: TokenUsage = {
-        model: 'zai-org/GLM-4.6-FP8',
+        model: 'zai-org/GLM-4.6',
         promptTokens: 100000,
         completionTokens: 50000,
       };

@@ -240,21 +240,9 @@ export class ProfileBuilderAgentService {
       );
     }
 
-    const context = invokeDto.context || {};
-    const contextEntries = Object.entries(context)
-      .filter(
-        ([key, value]) =>
-          key !== 'userProfile' && value !== null && value !== undefined,
-      )
-      .map(([key, value]) => `- ${key}: ${JSON.stringify(value)}`)
-      .join('\n');
-
+    // Context is now provided via system messages in the conversation
+    // rather than in the static system prompt
     const dynamicSystemPrompt = `${BASE_SYSTEM_PROMPT}
-
-**Session Context:**
-${
-  contextEntries.length > 0 ? contextEntries : '- No specific context provided.'
-}
 
 **User ID**: ${authUserId}
 `;

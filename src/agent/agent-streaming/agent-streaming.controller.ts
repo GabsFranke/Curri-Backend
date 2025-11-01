@@ -33,13 +33,17 @@ import { TemplateDesignerAgentService } from '../template-designer/template-desi
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
-import { HumanMessage } from '@langchain/core/messages';
+import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { AgentState } from '../types/agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { PrismaService } from 'src/database/prisma.service';
 import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
 import { ContentFactory } from '../services/content-factory.service';
+import {
+  ActiveContext,
+  hasContextChanged,
+} from 'src/chat/interfaces/active-context.interface';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
 import { AgentBillingService } from '../services/agent-billing.service';
@@ -126,27 +130,53 @@ export class AgentStreamingController {
       return { taskId: activeTask.taskId };
     }
 
-    // Ensure a ChatSession exists for this session_id
+    // Ensure a ChatSession exists for this session_id and handle context
     const existingSession = await this.prisma.chatSession.findUnique({
       where: {
         id: invokeDto.session_id,
       },
+      select: {
+        id: true,
+        active_context: true,
+        active_context_updated_at: true,
+      },
     });
 
+    let contextChanged = false;
+    let previousContext: ActiveContext | null = null;
+
     if (!existingSession) {
-      // Store initial context when creating new session
+      // New session - create with active context
       await this.prisma.chatSession.create({
         data: {
           id: invokeDto.session_id,
           auth0_user_id: auth0UserId,
-          initial_cv_id: invokeDto.context?.cvId || null,
-          initial_cv_name: invokeDto.context?.currentCvName || null,
-          initial_job_title: invokeDto.context?.jobTitle || null,
-          initial_company_name: invokeDto.context?.companyName || null,
-          initial_job_description: invokeDto.context?.jobDescription || null,
-          initial_job_post_url: invokeDto.context?.jobPostUrl || null,
+          active_context: invokeDto.context
+            ? (invokeDto.context as unknown as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
+          active_context_updated_at: invokeDto.context ? new Date() : null,
         },
       });
+
+      // First message with context is a context change event
+      contextChanged = !!invokeDto.context;
+    } else {
+      // Existing session - check if context changed
+      previousContext = existingSession.active_context as ActiveContext | null;
+      contextChanged = hasContextChanged(previousContext, invokeDto.context);
+
+      if (contextChanged) {
+        // Update active context
+        await this.prisma.chatSession.update({
+          where: { id: invokeDto.session_id },
+          data: {
+            active_context: invokeDto.context
+              ? (invokeDto.context as unknown as Prisma.InputJsonValue)
+              : Prisma.JsonNull,
+            active_context_updated_at: new Date(),
+          },
+        });
+      }
     }
 
     // Handle file upload to storage if present
@@ -158,13 +188,13 @@ export class AgentStreamingController {
         )
       : null;
 
+    // Add user message
     await this.chatService.addMessage({
       auth0_user_id: auth0UserId,
       session_id: invokeDto.session_id,
       role: ChatRole.USER,
       content: invokeDto.user_message,
       metadata: {
-        context: invokeDto.context,
         attachment: attachmentMetadata,
       },
     });
@@ -175,16 +205,21 @@ export class AgentStreamingController {
     );
     this.logger.log(`Starting agent execution for task: ${task.taskId}`);
 
-    this.executeAgent(auth0UserId, invokeDto, task.taskId, file).catch(
-      (error) => {
-        this.logger.error(
-          `Unhandled error in executeAgent for task ${task.taskId}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-          error instanceof Error ? error.stack : undefined,
-        );
-      },
-    );
+    this.executeAgent(
+      auth0UserId,
+      invokeDto,
+      task.taskId,
+      file,
+      contextChanged,
+      previousContext,
+    ).catch((error) => {
+      this.logger.error(
+        `Unhandled error in executeAgent for task ${task.taskId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    });
 
     return { taskId: task.taskId };
   }
@@ -221,6 +256,8 @@ export class AgentStreamingController {
     dto: InvokeAgentDto,
     taskId: string,
     file?: Express.Multer.File,
+    contextChanged?: boolean,
+    previousContext?: ActiveContext | null,
   ) {
     const { stream: subscriber, abortController } =
       this.taskManagementService.getTask(taskId);
@@ -271,8 +308,30 @@ export class AgentStreamingController {
       );
 
       const newUserMessage = new HumanMessage({ content });
+
+      // Build messages array - add context message if context exists or changed
+      const messages: Array<HumanMessage | SystemMessage> = [];
+
+      // Add context as a system message (for both initial context and updates)
+      if (context && Object.keys(context).length > 0) {
+        const contextDescription = this.buildContextDescription(
+          context as unknown as Record<string, unknown>,
+        );
+
+        // Determine if this is initial context or an update
+        const isInitialContext = !previousContext;
+        const label = isInitialContext ? 'INITIAL CONTEXT' : 'CONTEXT UPDATE';
+
+        const contextMessage = new SystemMessage({
+          content: `[${label}] ${isInitialContext ? 'Working context' : 'The user has changed the working context'}:\n${contextDescription}`,
+        });
+        messages.push(contextMessage);
+      }
+
+      messages.push(newUserMessage);
+
       const agentState: AgentState = {
-        messages: [newUserMessage],
+        messages,
         context: { ...context },
         agent_outcome: undefined,
         intermediate_steps: [],
@@ -417,6 +476,9 @@ export class AgentStreamingController {
         taskId,
         modelName,
         maxOutputTokens,
+        contextChanged,
+        context as unknown as Record<string, unknown>,
+        previousContext as unknown as Record<string, unknown> | null,
       );
 
       if (!signal.aborted) {
@@ -440,6 +502,49 @@ export class AgentStreamingController {
     } finally {
       this.taskManagementService.deleteTask(taskId);
     }
+  }
+
+  /**
+   * Build a human-readable context description for system messages
+   */
+  private buildContextDescription(context: Record<string, unknown>): string {
+    const contextDescription: string[] = [];
+
+    if (context.cvId && typeof context.cvId === 'string') {
+      const cvName =
+        typeof context.cvName === 'string' ? context.cvName : undefined;
+      contextDescription.push(
+        `CV: ${cvName || context.cvId}${cvName ? ` (ID: ${context.cvId})` : ''}`,
+      );
+    }
+
+    if (context.templateId && typeof context.templateId === 'string') {
+      contextDescription.push(`Template ID: ${context.templateId}`);
+    }
+
+    if (context.jobTitle && typeof context.jobTitle === 'string') {
+      contextDescription.push(`Job Title: ${context.jobTitle}`);
+    }
+
+    if (context.companyName && typeof context.companyName === 'string') {
+      contextDescription.push(`Company: ${context.companyName}`);
+    }
+
+    if (context.jobDescription && typeof context.jobDescription === 'string') {
+      const truncatedDesc =
+        context.jobDescription.length > 200
+          ? context.jobDescription.substring(0, 200) + '...'
+          : context.jobDescription;
+      contextDescription.push(`Job Description: ${truncatedDesc}`);
+    }
+
+    if (context.jobPostUrl && typeof context.jobPostUrl === 'string') {
+      contextDescription.push(`Job Post URL: ${context.jobPostUrl}`);
+    }
+
+    return contextDescription.length > 0
+      ? contextDescription.join('\n')
+      : 'No context provided';
   }
 
   /**
