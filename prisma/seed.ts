@@ -1,5 +1,5 @@
 // prisma/seed.ts
-import { PrismaClient, SubscriptionTier } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -286,29 +286,78 @@ export async function seedTemplate(
   }
 }
 
+// Automatically discover and seed all templates
+async function seedAllTemplates() {
+  const templatesDir = path.join(__dirname, 'seed_data', 'templates');
+
+  if (!fs.existsSync(templatesDir)) {
+    console.warn(
+      `Templates directory not found at ${templatesDir}. No templates will be seeded.`,
+    );
+    return;
+  }
+
+  try {
+    const templateDirs = fs
+      .readdirSync(templatesDir, { withFileTypes: true })
+      .filter((dirent) => dirent.isDirectory())
+      .map((dirent) => dirent.name);
+
+    console.log(`Found ${templateDirs.length} template(s) to seed`);
+
+    for (const templateKey of templateDirs) {
+      const indexFilePath = path.join(templatesDir, templateKey, 'index.ts');
+
+      if (!fs.existsSync(indexFilePath)) {
+        console.warn(
+          `Skipping template directory "${templateKey}": index.ts not found`,
+        );
+        continue;
+      }
+
+      try {
+        // Load the template data from the index.ts file
+        delete require.cache[require.resolve(indexFilePath)];
+        const templateData = require(indexFilePath);
+        const templateExportKey = Object.keys(templateData).find(
+          (key) => key !== 'default' && typeof templateData[key] === 'object',
+        );
+
+        if (!templateExportKey || !templateData[templateExportKey]) {
+          console.warn(
+            `Skipping template "${templateKey}": Invalid template data format`,
+          );
+          continue;
+        }
+
+        const templateInfo = templateData[templateExportKey];
+
+        // Use metadata from index.ts or fallback to directory name
+        await seedTemplate(
+          templateKey,
+          templateInfo.name || templateKey,
+          templateInfo.description || `Template: ${templateKey}`,
+          templateInfo.preview_image_url ||
+            `/assets/template_previews/${templateKey}.png`,
+          templateInfo.styleIds || [],
+        );
+      } catch (error) {
+        console.error(`Failed to seed template "${templateKey}":`, error);
+      }
+    }
+  } catch (error) {
+    console.error('Failed to read templates directory:', error);
+  }
+}
+
 async function main() {
   console.log(`Start seeding ...`);
 
   // --- Seed Styles ---
   await seedStyles();
 
-  // --- Seed Default Template(s) ---
-  await seedTemplate(
-    'modern-professional-v1', // Directory and file prefix
-    'Modern Professional v1', // Display Name in DB
-    'A clean, modern template suitable for various professional roles, featuring a clear header and distinct sections. Based on user-provided example.',
-    '/assets/template_previews/modern_professional_v1.png', // Placeholder
-    ['modern'], // Assign to modern style using key
-  );
-
-  // Example for adding another template:
-  // await seedTemplate(
-  //   'classic-compact-v1',
-  //   'Classic Compact v1',
-  //   'A traditional, compact template, ideal for formal CVs.',
-  //   '/assets/template_previews/classic_compact_v1.png',
-  //   ['classic'], // Using style category key instead of name
-  // );
+  // --- Seed All Templates ---
+  await seedAllTemplates();
 
   console.log(`Seeding finished.`);
 }
