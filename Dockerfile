@@ -8,7 +8,7 @@ COPY package*.json ./
 COPY prisma ./prisma/
 
 # Install dependencies
-RUN npm ci
+RUN npm install --frozen-lockfile
 
 # Generate Prisma Client (before copying source for better caching)
 RUN npx prisma generate
