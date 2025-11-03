@@ -133,6 +133,40 @@ export class CvController {
     ) as unknown as Promise<CvWithTemplateDto>;
   }
 
+  @Get(':id/thumbnail-url')
+  @ApiOperation({
+    summary: 'Get signed URL for CV thumbnail',
+    description:
+      'Returns a time-limited signed URL for accessing the CV thumbnail image.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID of the CV metadata',
+    type: String,
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Returns signed URL for thumbnail.',
+    schema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', example: 'https://storage.googleapis.com/...' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'CV or thumbnail not found.',
+  })
+  async getThumbnailUrl(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<{ url: string }> {
+    const auth0UserId = req.user.auth0_user_id;
+    const url = await this.cvService.getCvThumbnailSignedUrl(auth0UserId, id);
+    return { url };
+  }
+
   @Get(':id/download-url')
   @ApiOperation({ summary: 'Get a secure download URL for a generated PDF CV' })
   @ApiParam({

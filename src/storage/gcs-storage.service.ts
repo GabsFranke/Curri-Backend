@@ -57,22 +57,16 @@ export class GcsStorageService implements StorageService {
     const file = bucket.file(fileName);
 
     try {
-      // Determine if file should be public based on path
-      // Public paths:
-      // - thumbnails/public/* (public template thumbnails for browsing)
-      // Private paths (require signed URLs):
-      // - thumbnails/{userId}/templates/* (user's private template thumbnails)
-      // - thumbnails/{userId}/cvs/* (user's CV thumbnails)
-      // - cvs/{userId}/* (user's CV PDFs)
-      const isPublicPath = fileName.startsWith('thumbnails/public/');
-
+      // With Uniform Bucket-Level Access enabled, we can't use legacy ACLs
+      // All files are uploaded as private, and access is controlled via:
+      // 1. Bucket-level IAM policies (for truly public files)
+      // 2. Signed URLs (for temporary access to private files)
       await file.save(fileBuffer, {
         metadata: { contentType },
-        public: isPublicPath, // Make public if in public paths
       });
 
       this.logger.log(
-        `File ${fileName} uploaded to GCS bucket ${this.bucketName}${isPublicPath ? ' (public)' : ' (private)'}.`,
+        `File ${fileName} uploaded to GCS bucket ${this.bucketName}.`,
       );
 
       return {
@@ -324,14 +318,8 @@ export class GcsStorageService implements StorageService {
 
       await sourceFile.copy(destinationFile);
 
-      // If destination is in public path, make it public
-      const isPublicPath = destinationPath.startsWith('thumbnails/public/');
-      if (isPublicPath) {
-        await destinationFile.makePublic();
-      }
-
       this.logger.log(
-        `Copied file from ${sourcePath} to ${destinationPath} in GCS bucket ${this.bucketName}${isPublicPath ? ' (public)' : ' (private)'}.`,
+        `Copied file from ${sourcePath} to ${destinationPath} in GCS bucket ${this.bucketName}.`,
       );
 
       return {

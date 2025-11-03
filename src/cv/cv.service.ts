@@ -1083,6 +1083,41 @@ export class CvService {
     }
   }
 
+  async getCvThumbnailSignedUrl(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<string> {
+    this.logger.log(
+      `Getting thumbnail signed URL for CV ${cvId} for user ${auth0_user_id}`,
+    );
+
+    const cvMetadataResult = await this.getCvMetadataById(auth0_user_id, cvId);
+    if (!cvMetadataResult.success) {
+      throw cvMetadataResult.error;
+    }
+    const cvMetadata = cvMetadataResult.data;
+
+    if (!cvMetadata.thumbnail_storage_location_key) {
+      throw new NotFoundException(`CV ${cvId} does not have a thumbnail`);
+    }
+
+    // For local storage, thumbnail_storage_location_key is already a direct URL (e.g., /static/...)
+    // For GCS, we need to generate a signed URL
+    // Check if it's already a local URL (starts with /)
+    if (cvMetadata.thumbnail_storage_location_key.startsWith('/')) {
+      // Local storage - return the URL as-is
+      return cvMetadata.thumbnail_storage_location_key;
+    }
+
+    // GCS - extract path and generate signed URL
+    const storagePath = this.storageService.getPathFromUrl(
+      cvMetadata.thumbnail_storage_location_key,
+    );
+    const signedUrl = await this.storageService.getDownloadUrl(storagePath);
+
+    return signedUrl;
+  }
+
   async getCvDownloadUrl(
     auth0_user_id: string,
     cvId: string,

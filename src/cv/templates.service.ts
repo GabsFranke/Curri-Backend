@@ -604,6 +604,41 @@ export class TemplatesService {
     }
   }
 
+  async getThumbnailSignedUrl(templateId: string): Promise<string> {
+    this.logger.log(`Getting thumbnail signed URL for template ${templateId}`);
+
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { id: true, auth0_user_id: true, preview_image_url: true },
+    });
+
+    if (!template) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+
+    if (!template.preview_image_url) {
+      throw new NotFoundException(
+        `Template ${templateId} does not have a thumbnail`,
+      );
+    }
+
+    // For local storage, preview_image_url is already a direct URL (e.g., /static/...)
+    // For GCS, we need to generate a signed URL
+    // Check if it's already a local URL (starts with /)
+    if (template.preview_image_url.startsWith('/')) {
+      // Local storage - return the URL as-is
+      return template.preview_image_url;
+    }
+
+    // GCS - extract path and generate signed URL
+    const storagePath = this.storageService.getPathFromUrl(
+      template.preview_image_url,
+    );
+    const signedUrl = await this.storageService.getDownloadUrl(storagePath);
+
+    return signedUrl;
+  }
+
   // Private helper methods
   /**
    * Constructs the storage path for a template's thumbnail.

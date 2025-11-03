@@ -306,6 +306,39 @@ export class TemplatesController {
     );
   }
 
+  @Get(':templateId/thumbnail-url')
+  @ApiOperation({
+    summary: 'Get signed URL for template thumbnail',
+    description:
+      'Returns a time-limited signed URL for accessing the template thumbnail image.',
+  })
+  @ApiParam({
+    name: 'templateId',
+    description: 'Unique identifier of the template (UUID)',
+    type: 'string',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Returns signed URL for thumbnail.',
+    schema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', example: 'https://storage.googleapis.com/...' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template or thumbnail not found.',
+  })
+  async getThumbnailUrl(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+  ): Promise<{ url: string }> {
+    this.logger.log(`Request to get thumbnail URL for template: ${templateId}`);
+    const url = await this.templatesService.getThumbnailSignedUrl(templateId);
+    return { url };
+  }
+
   @Post(':templateId/generate-thumbnail')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
