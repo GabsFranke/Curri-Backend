@@ -45,7 +45,20 @@ jobs:
       - name: Start Cloud SQL Proxy
         run: |
           ./cloud_sql_proxy --instances=${{ env.GCP_PROJECT_ID }}:${{ env.GCP_REGION }}:${{ env.DB_INSTANCE }}=tcp:5432 &
-          sleep 5
+          PROXY_PID=$!
+          echo "Waiting for proxy to be ready..."
+          for i in {1..30}; do
+            if nc -z localhost 5432 2>/dev/null; then
+              echo "Proxy is ready!"
+              break
+            fi
+            echo "Waiting for proxy... ($i/30)"
+            sleep 1
+          done
+          if ! nc -z localhost 5432; then
+            echo "Proxy failed to start"
+            exit 1
+          fi
 
       - name: Run Prisma Migrations
         env:
