@@ -18,8 +18,14 @@ COPY src ./src
 COPY nest-cli.json ./
 COPY tsconfig*.json ./
 
-# Build the application and prune dev dependencies
-RUN npm run build && npm prune --production
+# Build the application
+RUN npm run build
+
+# Verify build output exists
+RUN ls -la dist/
+
+# Prune dev dependencies
+RUN npm prune --production
 
 # Production stage
 FROM node:20-alpine AS production
