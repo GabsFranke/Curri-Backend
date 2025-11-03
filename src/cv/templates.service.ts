@@ -386,7 +386,11 @@ export class TemplatesService {
       }
 
       // Check for access rights before proceeding
-      if (originalTemplate.auth0_user_id !== auth0_user_id) {
+      // Users can duplicate their own templates OR public templates
+      const isOwner = originalTemplate.auth0_user_id === auth0_user_id;
+      const isPublic = originalTemplate.is_public;
+      
+      if (!isOwner && !isPublic) {
         throw new ForbiddenException('Template not found or access denied');
       }
 
