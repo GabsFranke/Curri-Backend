@@ -13,6 +13,7 @@ export class UsersService {
   /**
    * Finds a user by their Auth0 ID. If the user doesn't exist, it creates a new one.
    * This method is typically called during the JWT validation process after a user logs in via Auth0.
+   * Handles race conditions where multiple requests try to create the same user simultaneously.
    * @param auth0UserId The unique identifier for the user from Auth0.
    * @param email The email address of the user, typically obtained from Auth0 claims.
    * @returns The found or newly created AppUser.
@@ -32,15 +33,29 @@ export class UsersService {
         },
       });
 
-      // The upsert operation returns the user, so we can log success.
-      // It's harder to distinguish between find and create without another query,
-      // so a generic success log is appropriate here.
       this.logger.debug(
         `Successfully found or created user with Auth0 ID: ${user.auth0_user_id}`,
       );
 
       return user;
     } catch (error) {
+      // Handle race condition: if unique constraint fails, another request created the user
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002' // Unique constraint violation
+      ) {
+        this.logger.debug(
+          `Race condition detected for Auth0 ID ${auth0UserId}, fetching existing user`,
+        );
+        // Fetch the user that was created by the concurrent request
+        const existingUser = await this.prisma.appUser.findUnique({
+          where: { auth0_user_id: auth0UserId },
+        });
+        if (existingUser) {
+          return existingUser;
+        }
+      }
+
       this.logger.error(
         `Error in findOrCreate for Auth0 ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,

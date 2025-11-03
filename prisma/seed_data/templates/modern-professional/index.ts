@@ -10,14 +10,17 @@ const templateHtml = fs.readFileSync(
   'utf-8',
 );
 
-export const modernProfessionalV1Data = {
-  seed_key: 'modern-professional-v1',
-  name: 'Modern Professional V1',
-  description:
-    'A clean, modern template suitable for professionals in any field.',
-  styleIds: ['modern'],
+export const modern_professionalData = {
+  seed_key: 'modern-professional',
+  name: 'Modern Professional',
+  description: 'A modern, professional, and ATS-friendly template that uses a subtle navy blue color theme and a clean, single-column layout for excellent readability and parsing.',
+  styleIds: [
+  "clean",
+  "modern",
+  "ats"
+],
   html_template: templateHtml,
   style_variables: styleVariables,
   base_css: stylesCss,
-  is_public: true,
+  is_public: false,
 };

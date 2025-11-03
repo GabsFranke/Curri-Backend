@@ -17,51 +17,87 @@ type TemplateWithRelations = Template & {
 };
 
 async function main() {
-  const templateIds = process.argv.slice(2);
+  const args = process.argv.slice(2);
 
-  if (templateIds.length === 0) {
-    console.error('Please provide at least one template ID.');
+  if (args.length === 0) {
+    console.error('Please provide template IDs or --user <user-id>.');
+    console.error('Usage:');
     console.error(
-      'Usage: npm run extract-templates -- <template-id-1> [template-id-2] ...',
+      '  npm run extract-templates -- <template-id-1> [template-id-2] ...',
     );
+    console.error('  npm run extract-templates -- --user <user-id>');
     process.exit(1);
   }
 
-  console.log(`Extracting ${templateIds.length} template(s)...`);
+  let templates: TemplateWithRelations[] = [];
 
-  for (const templateId of templateIds) {
+  if (args[0] === '--user' && args[1]) {
+    const userId = args[1];
+    console.log(`Extracting all templates for user: ${userId}`);
+    templates = await prisma.template.findMany({
+      where: { auth0_user_id: userId },
+      include: {
+        styleRelations: {
+          include: {
+            style: true,
+          },
+        },
+      },
+    });
+    console.log(`Found ${templates.length} template(s) for user ${userId}.`);
+  } else {
+    // Extract specific template IDs
+    console.log(`Extracting ${args.length} template(s)...`);
+    for (const templateId of args) {
+      try {
+        const template = await prisma.template.findUnique({
+          where: { id: templateId },
+          include: {
+            styleRelations: {
+              include: {
+                style: true,
+              },
+            },
+          },
+        });
+        if (template) {
+          templates.push(template);
+        } else {
+          console.error(`Template with ID "${templateId}" not found`);
+        }
+      } catch (error) {
+        console.error(
+          `Failed to fetch template with ID "${templateId}":`,
+          error,
+        );
+      }
+    }
+  }
+
+  // Extract all templates
+  for (const template of templates) {
     try {
-      await extractTemplate(templateId);
+      await extractTemplate(template);
     } catch (error) {
       console.error(
-        `Failed to extract template with ID "${templateId}":`,
+        `Failed to extract template "${template.name}" (${template.id}):`,
         error,
       );
       // Continue with other templates even if one fails
     }
   }
 
-  console.log('Template extraction completed.');
+  console.log(
+    `Template extraction completed. Extracted ${templates.length} template(s).`,
+  );
   await prisma.$disconnect();
 }
 
-async function extractTemplate(templateId: string) {
-  console.log(`Extracting template with ID: "${templateId}"`);
-
-  // Fetch template with style relations
-  const template = await prisma.template.findUnique({
-    where: { id: templateId },
-    include: {
-      styleRelations: {
-        include: {
-          style: true,
-        },
-      },
-    },
-  });
+async function extractTemplate(template: TemplateWithRelations) {
+  console.log(`Extracting template: "${template.name}" (${template.id})`);
 
   if (!template) {
-    throw new Error(`Template with ID "${templateId}" not found`);
+    throw new Error('Template is null or undefined');
   }
 
   // Generate a directory name based on seed_key or template name
