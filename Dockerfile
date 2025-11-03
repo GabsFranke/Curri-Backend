@@ -18,25 +18,22 @@ COPY src ./src
 COPY nest-cli.json ./
 COPY tsconfig*.json ./
 
-# Build the application
-RUN npm run build
+# Build the application and prune dev dependencies
+RUN npm run build && npm prune --production
 
 # Production stage
 FROM node:20-alpine AS production
 
 WORKDIR /app
 
-# Install production dependencies only
-COPY package*.json ./
+# Copy production dependencies from builder (already pruned)
+COPY --from=builder /app/node_modules ./node_modules
 
-RUN npm ci --only=production && \
-    npm cache clean --force
+# Copy package files (needed for runtime)
+COPY package*.json ./
 
 # Copy built application from builder
 COPY --from=builder /app/dist ./dist
-
-# Copy generated Prisma client from builder (needed by @prisma/client runtime)
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 
 # Copy prisma schema (needed for migrations if run from container)
 COPY --from=builder /app/prisma ./prisma
