@@ -204,7 +204,7 @@ export async function seedTemplate(
   templateKey: string, // e.g., "modern-professional-v1"
   displayName: string,
   description: string,
-  previewImageUrl: string,
+  previewImageUrl: string | null,
   styleKeys: string[] = [], // Changed to array of style keys
 ) {
   const templateDir = path.join(
@@ -246,29 +246,37 @@ export async function seedTemplate(
     const seedKey = templateInfo.seed_key || templateKey;
     const styleIds = templateInfo.styleIds || styleKeys;
 
+    const updateData: any = {
+      name: templateInfo.name || displayName,
+      description: templateInfo.description || description,
+      html_template: htmlTemplate,
+      style_variables: styleVariables,
+      base_css: baseCss,
+      is_public:
+        templateInfo.is_public !== undefined ? templateInfo.is_public : true,
+    };
+
+    const createData: any = {
+      seed_key: seedKey,
+      name: templateInfo.name || displayName,
+      description: templateInfo.description || description,
+      html_template: htmlTemplate,
+      style_variables: styleVariables,
+      base_css: baseCss,
+      is_public:
+        templateInfo.is_public !== undefined ? templateInfo.is_public : true,
+    };
+
+    // Only set preview_image_url if provided (don't overwrite with null on update)
+    if (previewImageUrl !== null) {
+      updateData.preview_image_url = previewImageUrl;
+      createData.preview_image_url = previewImageUrl;
+    }
+
     const template = await prisma.template.upsert({
-      where: { seed_key: seedKey }, // Use the seed_key from the template data
-      update: {
-        name: templateInfo.name || displayName,
-        description: templateInfo.description || description,
-        html_template: htmlTemplate,
-        style_variables: styleVariables,
-        base_css: baseCss,
-        preview_image_url: previewImageUrl,
-        is_public:
-          templateInfo.is_public !== undefined ? templateInfo.is_public : true,
-      },
-      create: {
-        seed_key: seedKey, // Set the key on creation
-        name: templateInfo.name || displayName,
-        description: templateInfo.description || description,
-        html_template: htmlTemplate,
-        style_variables: styleVariables,
-        base_css: baseCss,
-        preview_image_url: previewImageUrl,
-        is_public:
-          templateInfo.is_public !== undefined ? templateInfo.is_public : true,
-      },
+      where: { seed_key: seedKey },
+      update: updateData,
+      create: createData,
     });
 
     // Assign styles to template
@@ -333,12 +341,12 @@ async function seedAllTemplates() {
         const templateInfo = templateData[templateExportKey];
 
         // Use metadata from index.ts or fallback to directory name
+        // Don't set preview_image_url if not provided - let thumbnail generation handle it
         await seedTemplate(
           templateKey,
           templateInfo.name || templateKey,
           templateInfo.description || `Template: ${templateKey}`,
-          templateInfo.preview_image_url ||
-            `/assets/template_previews/${templateKey}.png`,
+          templateInfo.preview_image_url || null,
           templateInfo.styleIds || [],
         );
       } catch (error) {
