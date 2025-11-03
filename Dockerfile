@@ -16,13 +16,18 @@ RUN npx prisma generate
 # Copy only necessary source and config files to improve layer caching
 COPY src ./src
 COPY nest-cli.json ./
-COPY tsconfig*.json ./
+COPY tsconfig.json ./
+COPY tsconfig.build.json ./
+
+# Debug: Check what files we have before build
+RUN ls -la
 
 # Build the application
 RUN npm run build
 
 # Verify build output exists
 RUN ls -la dist/
+RUN find dist/ -name "*.js" | head -20
 
 # Prune dev dependencies
 RUN npm prune --production
@@ -61,4 +66,4 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
   CMD node -e "require('http').get('http://localhost:' + process.env.PORT + '/api/v1/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)}).on('error', () => process.exit(1))"
 
 # Start the application
-CMD ["node", "dist/main.js"]
+CMD ["node", "dist/src/main.js"]
