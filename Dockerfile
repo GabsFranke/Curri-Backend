@@ -47,11 +47,8 @@ RUN chown -R nestjs:nodejs /app
 
 USER nestjs
 
-# Set default port (can be overridden by Cloud Run)
-ENV PORT=1234
-
-# Expose port
-EXPOSE $PORT
+# Expose port (Cloud Run will set PORT env var dynamically)
+EXPOSE 8080
 
 # Health check with error handling
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
