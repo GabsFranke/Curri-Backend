@@ -10,11 +10,13 @@ COPY prisma ./prisma/
 # Install dependencies
 RUN npm ci
 
-# Copy source code
-COPY . .
-
-# Generate Prisma Client
+# Generate Prisma Client (before copying source for better caching)
 RUN npx prisma generate
+
+# Copy only necessary source and config files to improve layer caching
+COPY src ./src
+COPY nest-cli.json ./
+COPY tsconfig*.json ./
 
 # Build the application
 RUN npm run build
@@ -26,14 +28,18 @@ WORKDIR /app
 
 # Install production dependencies only
 COPY package*.json ./
-COPY prisma ./prisma/
 
 RUN npm ci --only=production && \
-    npx prisma generate && \
     npm cache clean --force
 
 # Copy built application from builder
 COPY --from=builder /app/dist ./dist
+
+# Copy generated Prisma client from builder (needed by @prisma/client runtime)
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+
+# Copy prisma schema (needed for migrations if run from container)
+COPY --from=builder /app/prisma ./prisma
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \
@@ -44,12 +50,15 @@ RUN chown -R nestjs:nodejs /app
 
 USER nestjs
 
-# Expose port
-EXPOSE 1234
+# Set default port (can be overridden by Cloud Run)
+ENV PORT=1234
 
-# Health check
+# Expose port
+EXPOSE $PORT
+
+# Health check with error handling
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
-  CMD node -e "require('http').get('http://localhost:1234/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+  CMD node -e "require('http').get('http://localhost:' + process.env.PORT + '/api/v1/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)}).on('error', () => process.exit(1))"
 
 # Start the application
 CMD ["node", "dist/main.js"]
