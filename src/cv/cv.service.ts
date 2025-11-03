@@ -1101,15 +1101,17 @@ export class CvService {
       throw new NotFoundException(`CV ${cvId} does not have a thumbnail`);
     }
 
-    // For local storage, thumbnail_storage_location_key is already a direct URL (e.g., /static/...)
-    // For GCS, we need to generate a signed URL
-    // Check if it's already a local URL (starts with /)
+    // For local storage, thumbnail_storage_location_key is a relative URL (e.g., /static/...)
+    // For GCS, it's a full URL (e.g., https://storage.googleapis.com/...)
+    // Check if it's a local URL (starts with /)
     if (cvMetadata.thumbnail_storage_location_key.startsWith('/')) {
       // Local storage - return the URL as-is
+      this.logger.log(`Returning local storage URL for CV ${cvId}`);
       return cvMetadata.thumbnail_storage_location_key;
     }
 
     // GCS - extract path and generate signed URL
+    this.logger.log(`Generating signed URL for GCS CV ${cvId}`);
     const storagePath = this.storageService.getPathFromUrl(
       cvMetadata.thumbnail_storage_location_key,
     );

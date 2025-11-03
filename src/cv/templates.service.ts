@@ -389,7 +389,7 @@ export class TemplatesService {
       // Users can duplicate their own templates OR public templates
       const isOwner = originalTemplate.auth0_user_id === auth0_user_id;
       const isPublic = originalTemplate.is_public;
-      
+
       if (!isOwner && !isPublic) {
         throw new ForbiddenException('Template not found or access denied');
       }
@@ -622,15 +622,17 @@ export class TemplatesService {
       );
     }
 
-    // For local storage, preview_image_url is already a direct URL (e.g., /static/...)
-    // For GCS, we need to generate a signed URL
-    // Check if it's already a local URL (starts with /)
+    // For local storage, preview_image_url is a relative URL (e.g., /static/...)
+    // For GCS, it's a full URL (e.g., https://storage.googleapis.com/...)
+    // Check if it's a local URL (starts with /)
     if (template.preview_image_url.startsWith('/')) {
       // Local storage - return the URL as-is
+      this.logger.log(`Returning local storage URL for template ${templateId}`);
       return template.preview_image_url;
     }
 
     // GCS - extract path and generate signed URL
+    this.logger.log(`Generating signed URL for GCS template ${templateId}`);
     const storagePath = this.storageService.getPathFromUrl(
       template.preview_image_url,
     );
