@@ -21,5 +21,5 @@ export const the_executiveData = {
   html_template: templateHtml,
   style_variables: styleVariables,
   base_css: stylesCss,
-  is_public: false,
+  is_public: true,
 };

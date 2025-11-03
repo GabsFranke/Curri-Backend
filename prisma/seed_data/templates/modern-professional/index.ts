@@ -13,14 +13,11 @@ const templateHtml = fs.readFileSync(
 export const modern_professionalData = {
   seed_key: 'modern-professional',
   name: 'Modern Professional',
-  description: 'A modern, professional, and ATS-friendly template that uses a subtle navy blue color theme and a clean, single-column layout for excellent readability and parsing.',
-  styleIds: [
-  "clean",
-  "modern",
-  "ats"
-],
+  description:
+    'A modern, professional, and ATS-friendly template that uses a subtle navy blue color theme and a clean, single-column layout for excellent readability and parsing.',
+  styleIds: ['clean', 'modern', 'ats'],
   html_template: templateHtml,
   style_variables: styleVariables,
   base_css: stylesCss,
-  is_public: false,
+  is_public: true,
 };

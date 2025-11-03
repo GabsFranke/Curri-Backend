@@ -22,5 +22,5 @@ export const classic_professionalData = {
   html_template: templateHtml,
   style_variables: styleVariables,
   base_css: stylesCss,
-  is_public: false,
+  is_public: true,
 };
