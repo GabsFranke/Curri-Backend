@@ -1,0 +1,56 @@
+name: Run Migrations on Staging
+
+on:
+  workflow_dispatch:  # Allows manual trigger from GitHub UI
+
+env:
+  GCP_PROJECT_ID: curri-staging
+  GCP_REGION: us-east1
+  DB_INSTANCE: curri-staging-db
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Install Cloud SQL Proxy
+        run: |
+          wget https://dl.google.com/cloudsql/cloud_sql_proxy.linux.amd64 -O cloud_sql_proxy
+          chmod +x cloud_sql_proxy
+
+      - name: Start Cloud SQL Proxy
+        run: |
+          ./cloud_sql_proxy --instances=${{ env.GCP_PROJECT_ID }}:${{ env.GCP_REGION }}:${{ env.DB_INSTANCE }}=tcp:5432 &
+          sleep 5
+
+      - name: Run Prisma Migrations
+        env:
+          DATABASE_URL: postgresql://postgres:${{ secrets.DB_PASSWORD }}@localhost:5432/curri_staging_db
+        run: npx prisma migrate deploy
+
+      - name: Migration Complete
+        run: echo "✅ Migrations completed successfully on staging database"
