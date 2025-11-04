@@ -100,8 +100,7 @@ describe('ThumbnailGenerationService', () => {
         setViewport: jest.fn().mockResolvedValue(undefined),
         setContent: jest.fn().mockResolvedValue(undefined),
         emulateMediaType: jest.fn().mockResolvedValue(undefined),
-        waitForSelector: jest.fn().mockResolvedValue(undefined),
-        evaluateHandle: jest.fn().mockResolvedValue(undefined),
+        evaluate: jest.fn().mockResolvedValue(undefined),
         screenshot: jest.fn().mockResolvedValue(Buffer.from('mock-screenshot')),
       } as any;
 
@@ -191,16 +190,16 @@ describe('ThumbnailGenerationService', () => {
     });
 
     it('should wait for fonts to load before screenshot', async () => {
+      const mockEvaluate = jest.fn().mockResolvedValue(undefined);
+      mockPage.evaluate = mockEvaluate;
+
       await service.generateThumbnail(
         mockHtmlContent,
         mockStyleVariables,
         mockBaseCss,
       );
 
-      expect(mockPage.waitForSelector).toHaveBeenCalledWith('body');
-      expect(mockPage.evaluateHandle).toHaveBeenCalledWith(
-        'document.fonts.ready',
-      );
+      expect(mockEvaluate).toHaveBeenCalledWith(expect.any(Function));
     });
 
     it('should resize screenshot with high-quality settings', async () => {
@@ -289,7 +288,7 @@ describe('ThumbnailGenerationService', () => {
 
       expect(mockPage.setContent).toHaveBeenCalledWith(
         expect.stringContaining('-webkit-print-color-adjust: exact'),
-        expect.objectContaining({ waitUntil: 'networkidle0' }),
+        expect.objectContaining({ waitUntil: 'domcontentloaded' }),
       );
       expect(mockPage.setContent).toHaveBeenCalledWith(
         expect.stringContaining('text-rendering: optimizeLegibility'),

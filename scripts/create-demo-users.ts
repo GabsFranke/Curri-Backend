@@ -494,6 +494,29 @@ async function getAuth0ManagementToken(): Promise<string> {
   return response.data.access_token;
 }
 
+async function getAuth0UserByEmail(
+  token: string,
+  email: string,
+): Promise<Auth0User | null> {
+  const domain = process.env.AUTH0_DOMAIN;
+
+  try {
+    const response = await axios.get(
+      `https://${domain}/api/v2/users-by-email`,
+      {
+        params: { email },
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    return response.data.length > 0 ? response.data[0] : null;
+  } catch (error) {
+    return null;
+  }
+}
+
 async function createAuth0User(
   token: string,
   email: string,
@@ -524,19 +547,46 @@ async function createAuth0User(
   return response.data;
 }
 
-async function createDatabaseUser(auth0UserId: string, persona: DemoPersona) {
-  console.log(`Creating database user for ${persona.email}...`);
+async function upsertDatabaseUser(auth0UserId: string, persona: DemoPersona) {
+  console.log(`Upserting database user for ${persona.email}...`);
 
-  // Create user
-  const user = await prisma.appUser.create({
-    data: {
+  // Upsert user
+  const user = await prisma.appUser.upsert({
+    where: { auth0_user_id: auth0UserId },
+    update: {
+      email: persona.email,
+    },
+    create: {
       auth0_user_id: auth0UserId,
       email: persona.email,
       balance_usd_cents: 0,
     },
   });
 
-  console.log(`  ✓ User created with ID: ${user.auth0_user_id}`);
+  console.log(`  ✓ User upserted with ID: ${user.auth0_user_id}`);
+
+  // Delete existing profile data to ensure clean state
+  await prisma.profileAboutMe.deleteMany({
+    where: { auth0_user_id: user.auth0_user_id },
+  });
+  await prisma.profileExperience.deleteMany({
+    where: { auth0_user_id: user.auth0_user_id },
+  });
+  await prisma.profileEducation.deleteMany({
+    where: { auth0_user_id: user.auth0_user_id },
+  });
+  await prisma.profileSkill.deleteMany({
+    where: { auth0_user_id: user.auth0_user_id },
+  });
+  await prisma.profileProject.deleteMany({
+    where: { auth0_user_id: user.auth0_user_id },
+  });
+  await prisma.profileCertification.deleteMany({
+    where: { auth0_user_id: user.auth0_user_id },
+  });
+  await prisma.profileAward.deleteMany({
+    where: { auth0_user_id: user.auth0_user_id },
+  });
 
   // Create profile about me
   await prisma.profileAboutMe.create({
@@ -689,32 +739,37 @@ async function main() {
       );
 
       try {
-        // Create Auth0 user
-        console.log('Creating Auth0 user...');
-        const auth0User = await createAuth0User(
-          token,
-          persona.email,
-          persona.password,
-          persona.name,
-        );
-        console.log(`  ✓ Auth0 user created: ${auth0User.user_id}`);
+        let auth0User: Auth0User;
 
-        // Create database user and profile
-        await createDatabaseUser(auth0User.user_id, persona);
+        // Check if user already exists in Auth0
+        console.log('Checking if Auth0 user exists...');
+        const existingUser = await getAuth0UserByEmail(token, persona.email);
 
-        console.log(`\n✅ ${persona.name} created successfully!`);
+        if (existingUser) {
+          console.log(`  ✓ Auth0 user already exists: ${existingUser.user_id}`);
+          auth0User = existingUser;
+        } else {
+          // Create Auth0 user
+          console.log('Creating Auth0 user...');
+          auth0User = await createAuth0User(
+            token,
+            persona.email,
+            persona.password,
+            persona.name,
+          );
+          console.log(`  ✓ Auth0 user created: ${auth0User.user_id}`);
+        }
+
+        // Upsert database user and profile (always runs)
+        await upsertDatabaseUser(auth0User.user_id, persona);
+
+        console.log(`\n✅ ${persona.name} processed successfully!`);
         console.log(`   Email: ${persona.email}`);
         console.log(`   Password: ${persona.password}`);
       } catch (error: any) {
-        if (error.response?.status === 409) {
-          console.log(
-            `  ⚠️  User ${persona.email} already exists in Auth0, skipping...`,
-          );
-        } else {
-          console.error(`  ❌ Error creating ${persona.email}:`, error.message);
-          if (error.response?.data) {
-            console.error('  Details:', error.response.data);
-          }
+        console.error(`  ❌ Error processing ${persona.email}:`, error.message);
+        if (error.response?.data) {
+          console.error('  Details:', error.response.data);
         }
       }
     }
