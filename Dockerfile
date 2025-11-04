@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 # Update base packages for security
 RUN apk update && apk upgrade --no-cache
@@ -13,7 +13,7 @@ COPY prisma ./prisma/
 # Install dependencies
 RUN npm install --frozen-lockfile
 
-# Generate Prisma Client (before copying source for better caching)
+# Generate Prisma Client (will generate for both targets defined in schema)
 RUN npx prisma generate
 
 # Copy only necessary source and config files to improve layer caching
@@ -35,8 +35,8 @@ RUN find dist/ -name "*.js" | head -20
 # Prune dev dependencies
 RUN npm prune --production
 
-# Production stage - Using Debian slim for better Chromium support
-FROM node:20-slim AS production
+# Production stage - Using full Debian image for complete Chromium support
+FROM node:22 AS production
 
 WORKDIR /app
 
