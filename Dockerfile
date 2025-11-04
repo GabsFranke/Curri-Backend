@@ -111,8 +111,10 @@ COPY --from=builder /app/prisma ./prisma
 RUN groupadd --gid 1001 nodejs && \
     useradd --uid 1001 --gid nodejs --shell /bin/bash --create-home nestjs
 
-# Set ownership
-RUN chown -R nestjs:nodejs /app
+# Create directories that need write access
+RUN mkdir -p /app/logs /app/uploads /tmp/chrome-user-data /tmp/chrome-cache && \
+    chown -R nestjs:nodejs /app && \
+    chmod -R 777 /tmp/chrome-user-data /tmp/chrome-cache
 
 USER nestjs
 
