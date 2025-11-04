@@ -58,8 +58,11 @@ export class TemplatePreviewService {
           '--no-first-run',
           '--no-zygote',
           '--disable-gpu',
+          '--single-process', // Important for Cloud Run
+          '--disable-software-rasterizer',
           '--font-render-hinting=none', // Improve font rendering
         ],
+        timeout: 60000, // Increase timeout to 60 seconds
       };
 
       const executablePath = this.configService.get<string>(
@@ -68,8 +71,13 @@ export class TemplatePreviewService {
       if (executablePath) {
         launchOptions.executablePath = executablePath;
         this.logger.log(`Using Puppeteer executable path: ${executablePath}`);
+      } else {
+        this.logger.warn('PUPPETEER_EXECUTABLE_PATH not set, using default');
       }
 
+      this.logger.log(
+        `Launching browser with options: ${JSON.stringify({ ...launchOptions, args: launchOptions.args })}`,
+      );
       browser = await puppeteer.launch(launchOptions);
       const page = await browser.newPage();
 
