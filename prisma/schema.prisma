@@ -10,6 +10,7 @@ datasource db {
 generator client {
   provider        = "prisma-client-js"
   previewFeatures = ["multiSchema", "postgresqlExtensions"] // Enable multiSchema and postgresqlExtensions features
+  binaryTargets   = ["native", "debian-openssl-3.0.x"] // Support both local dev and Debian-based Cloud Run
 }
 
 // Enums
