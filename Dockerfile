@@ -40,11 +40,16 @@ FROM node:22 AS production
 
 WORKDIR /app
 
-# Install Chromium and dependencies (Debian has better Chromium support than Alpine)
+# Install Google Chrome and dependencies
 RUN apt-get update && apt-get install -y \
-    # Chromium browser
-    chromium \
-    # Chromium dependencies
+    # Download and install Chrome
+    wget \
+    gnupg \
+    && wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/googlechrome-linux-keyring.gpg \
+    && sh -c 'echo "deb [arch=amd64 signed-by=/usr/share/keyrings/googlechrome-linux-keyring.gpg] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google.list' \
+    && apt-get update \
+    && apt-get install -y google-chrome-stable \
+    # Chrome dependencies (most are already included with Chrome)
     fonts-liberation \
     libasound2 \
     libatk-bridge2.0-0 \
@@ -81,13 +86,14 @@ RUN apt-get update && apt-get install -y \
     dumb-init \
     && rm -rf /var/lib/apt/lists/*
 
-# Set Puppeteer to use installed Chromium
+# Set Puppeteer to skip downloading Chromium and use installed Chrome
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+    PUPPETEER_SKIP_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
 
-# Test that Chromium can launch (this will fail the build if Chromium is broken)
-RUN chromium --version && \
-    echo "Chromium installed successfully: $(chromium --version)"
+# Test that Chrome can launch (this will fail the build if Chrome is broken)
+RUN google-chrome-stable --version && \
+    echo "Chrome installed successfully: $(google-chrome-stable --version)"
 
 # Copy production dependencies from builder (already pruned)
 COPY --from=builder /app/node_modules ./node_modules

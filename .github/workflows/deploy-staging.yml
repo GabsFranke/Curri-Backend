@@ -58,7 +58,8 @@ jobs:
           ENV_VARS="${ENV_VARS},STORAGE_PROVIDER=gcs"
           ENV_VARS="${ENV_VARS},CORS_ORIGIN=https://curri-web-staging-68363428535.us-east1.run.app"
           ENV_VARS="${ENV_VARS},FRONTEND_URL=https://curri-web-staging-68363428535.us-east1.run.app"
-          ENV_VARS="${ENV_VARS},PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium"
+          ENV_VARS="${ENV_VARS},PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable"
+          ENV_VARS="${ENV_VARS},PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true"
 
           # Define secrets for better readability
           SECRETS="DATABASE_URL=DATABASE_URL:latest"
