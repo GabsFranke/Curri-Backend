@@ -59,7 +59,7 @@ jobs:
             --min-instances=0 \
             --max-instances=10 \
             --timeout=300 \
-            --set-env-vars="NODE_ENV=production,PADDLE_ENVIRONMENT=sandbox,BILLING_MARKUP_PERCENTAGE=50,PADDLE_PRICE_ID_10USD=pri_01k7m2mv0byqr4nnawbqpbeywm,PADDLE_SUBSCRIPTION_PRICE_ID_PREMIUM=pri_01k7hsdxxb707x9wk4fzs37s64,STORAGE_PROVIDER=gcs,CORS_ORIGIN=https://curri-web-staging-68363428535.us-east1.run.app,FRONTEND_URL=https://curri-web-staging-68363428535.us-east1.run.app" \
+            --set-env-vars="NODE_ENV=production,PADDLE_ENVIRONMENT=sandbox,BILLING_MARKUP_PERCENTAGE=50,PADDLE_PRICE_ID_10USD=pri_01k7m2mv0byqr4nnawbqpbeywm,PADDLE_SUBSCRIPTION_PRICE_ID_PREMIUM=pri_01k7hsdxxb707x9wk4fzs37s64,STORAGE_PROVIDER=gcs,CORS_ORIGIN=https://curri-web-staging-68363428535.us-east1.run.app,FRONTEND_URL=https://curri-web-staging-68363428535.us-east1.run.app,PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser" \
             --set-secrets="DATABASE_URL=DATABASE_URL:latest,PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,AUTH0_DOMAIN=AUTH0_DOMAIN:latest,AUTH0_ISSUER_URL=AUTH0_ISSUER_URL:latest,AUTH0_AUDIENCE=AUTH0_AUDIENCE:latest,AUTH0_MANAGEMENT_AUDIENCE=AUTH0_MANAGEMENT_AUDIENCE:latest,AUTH0_CLIENT_ID=AUTH0_CLIENT_ID:latest,AUTH0_CLIENT_SECRET=AUTH0_CLIENT_SECRET:latest,GOOGLE_API_KEY=GOOGLE_API_KEY:latest,GCS_BUCKET_NAME=GCS_BUCKET_NAME:latest,CHUTES_API_KEY=CHUTES_API_KEY:latest,CHUTES_BASE_URL=CHUTES_BASE_URL:latest" \
             --add-cloudsql-instances=curri-staging:us-east1:curri-staging-db
 

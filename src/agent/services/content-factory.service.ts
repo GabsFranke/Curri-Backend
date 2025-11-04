@@ -50,7 +50,13 @@ export class ContentFactory {
         'Profile-importer agent with PDF: converting to text (works with all models)',
       );
       const text = await this.pdfProcessingService.pdfToText(file.buffer);
+      this.logger.log(
+        `Extracted ${text.length} characters from PDF. First 200 chars: ${text.substring(0, 200)}`,
+      );
       content.push({ type: 'text', text: `PDF Content:\n${text}` });
+      this.logger.log(
+        `Final content array has ${content.length} items. Total text length: ${content.map((c) => c.text?.length || 0).reduce((a, b) => a + b, 0)}`,
+      );
       return content;
     }
 

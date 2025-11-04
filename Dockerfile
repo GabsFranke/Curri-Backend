@@ -1,6 +1,9 @@
 # Build stage
 FROM node:20-alpine AS builder
 
+# Update base packages for security
+RUN apk update && apk upgrade --no-cache
+
 WORKDIR /app
 
 # Copy package files
@@ -36,6 +39,27 @@ RUN npm prune --production
 FROM node:20-alpine AS production
 
 WORKDIR /app
+
+# Install runtime dependencies for Puppeteer, Sharp, and Prisma
+RUN apk add --no-cache \
+    # Chromium and dependencies for Puppeteer
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ca-certificates \
+    ttf-freefont \
+    # Sharp dependencies (libvips)
+    vips-dev \
+    fftw-dev \
+    # Prisma dependencies
+    openssl \
+    # General utilities
+    dumb-init
+
+# Set Puppeteer to use installed Chromium
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
 # Copy production dependencies from builder (already pruned)
 COPY --from=builder /app/node_modules ./node_modules
