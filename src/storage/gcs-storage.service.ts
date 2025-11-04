@@ -57,9 +57,14 @@ export class GcsStorageService implements StorageService {
     const file = bucket.file(fileName);
 
     try {
+      // With Uniform Bucket-Level Access enabled, we can't use legacy ACLs
+      // All files are uploaded as private, and access is controlled via:
+      // 1. Bucket-level IAM policies (for truly public files)
+      // 2. Signed URLs (for temporary access to private files)
       await file.save(fileBuffer, {
         metadata: { contentType },
       });
+
       this.logger.log(
         `File ${fileName} uploaded to GCS bucket ${this.bucketName}.`,
       );

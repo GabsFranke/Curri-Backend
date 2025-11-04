@@ -24,7 +24,7 @@ export class PdfGenerationService {
   ): Promise<Buffer> {
     let browser: puppeteer.Browser | null = null;
     try {
-      this.logger.log('Launching Puppeteer browser...');
+      this.logger.log('Launching Puppeteer browser for PDF generation...');
       const launchOptions: puppeteer.LaunchOptions = {
         headless: true,
         args: [
@@ -32,10 +32,9 @@ export class PdfGenerationService {
           '--disable-setuid-sandbox',
           '--disable-dev-shm-usage',
           '--disable-accelerated-2d-canvas',
-          '--no-first-run',
-          '--no-zygote',
           '--disable-gpu',
         ],
+        timeout: 60000, // Increase timeout to 60 seconds
       };
 
       const executablePath = this.configService.get<string>(
@@ -44,8 +43,13 @@ export class PdfGenerationService {
       if (executablePath) {
         launchOptions.executablePath = executablePath;
         this.logger.log(`Using Puppeteer executable path: ${executablePath}`);
+      } else {
+        this.logger.warn('PUPPETEER_EXECUTABLE_PATH not set, using default');
       }
 
+      this.logger.log(
+        `Launching browser with options: ${JSON.stringify({ ...launchOptions, args: launchOptions.args })}`,
+      );
       browser = await puppeteer.launch(launchOptions);
       const page = await browser.newPage();
 

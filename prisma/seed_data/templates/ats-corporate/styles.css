@@ -1,0 +1,140 @@
+/* --- General Layout & Typography --- */
+.cv-container {
+  background: var(--colors-background-page);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body-text);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-body);
+  padding: var(--layout-spacing-page-margins);
+}
+
+a {
+  color: var(--colors-theme-primary-accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* --- Header --- */
+.cv-header {
+  text-align: center;
+  margin-bottom: var(--layout-spacing-between-sections);
+}
+
+.cv-name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-headings);
+  color: var(--colors-text-headings);
+  line-height: var(--typography-line-spacing-headings);
+  margin: 0;
+}
+
+.cv-job-title {
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-body);
+  color: var(--colors-text-subtle-text);
+  line-height: var(--typography-line-spacing-headings);
+  margin: var(--layout-margins-below-heading) 0;
+}
+
+.contact-info {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--layout-spacing-between-contact-items);
+  margin-top: var(--layout-margins-between-skill-categories); /* Reusing a 10px margin */
+}
+
+/* --- Main Content --- */
+.cv-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--layout-spacing-between-sections);
+}
+
+/* --- Section Styling --- */
+.cv-section {
+  border-top: 1px solid var(--colors-theme-secondary-accent);
+  padding-top: var(--layout-spacing-between-sections);
+}
+
+.section-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  color: var(--colors-text-headings);
+  margin: 0 0 var(--layout-margins-between-items) 0;
+  text-transform: uppercase;
+  letter-spacing: var(--typography-letter-spacing-section-header);
+  line-height: var(--typography-line-spacing-headings);
+}
+
+/* --- Item Styling (Experience, Education, etc.) --- */
+.experience-item,
+.education-item,
+.project-item,
+.certification-item,
+.award-item,
+.publication-item,
+.volunteer-item {
+  margin-bottom: var(--layout-margins-between-items);
+}
+
+.item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: var(--layout-margins-below-item-header);
+}
+
+.item-title {
+  font-size: var(--typography-font-size-subsection-header);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+  margin: 0;
+}
+
+.date-range {
+  font-size: var(--typography-font-size-body-text);
+  color: var(--colors-text-subtle-text);
+  font-style: italic;
+}
+
+.item-subtitle {
+  color: var(--colors-text-subtle-text);
+  font-weight: var(--typography-font-weight-emphasis);
+  margin-bottom: var(--layout-margins-below-heading);
+}
+
+.item-description {
+  margin-top: var(--layout-margins-above-description);
+}
+
+.highlights-list {
+  list-style-type: disc;
+  padding-left: var(--layout-spacing-list-indentation);
+  margin-top: var(--layout-margins-above-description);
+}
+
+/* --- Skills Section --- */
+.skills-summary {
+  margin-bottom: var(--layout-margins-between-items);
+}
+
+.skill-category {
+  margin-bottom: var(--layout-margins-between-skill-categories);
+}
+
+.skill-category-title {
+  font-size: var(--typography-font-size-subsection-header);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+  margin: 0 0 var(--layout-margins-below-skill-category-title) 0;
+}
+
+.skill-list {
+  line-height: 1.6;
+}

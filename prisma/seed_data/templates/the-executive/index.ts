@@ -10,12 +10,14 @@ const templateHtml = fs.readFileSync(
   'utf-8',
 );
 
-export const modernProfessionalV1Data = {
-  seed_key: 'modern-professional-v1',
-  name: 'Modern Professional V1',
-  description:
-    'A clean, modern template suitable for professionals in any field.',
-  styleIds: ['modern'],
+export const the_executiveData = {
+  seed_key: 'the-executive',
+  name: 'The Executive',
+  description: 'A sophisticated template that balances corporate professionalism with creative flair.',
+  styleIds: [
+  "creative",
+  "corporate"
+],
   html_template: templateHtml,
   style_variables: styleVariables,
   base_css: stylesCss,

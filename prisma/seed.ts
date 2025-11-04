@@ -1,5 +1,5 @@
 // prisma/seed.ts
-import { PrismaClient, SubscriptionTier } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -204,7 +204,7 @@ export async function seedTemplate(
   templateKey: string, // e.g., "modern-professional-v1"
   displayName: string,
   description: string,
-  previewImageUrl: string,
+  previewImageUrl: string | null,
   styleKeys: string[] = [], // Changed to array of style keys
 ) {
   const templateDir = path.join(
@@ -246,29 +246,37 @@ export async function seedTemplate(
     const seedKey = templateInfo.seed_key || templateKey;
     const styleIds = templateInfo.styleIds || styleKeys;
 
+    const updateData: any = {
+      name: templateInfo.name || displayName,
+      description: templateInfo.description || description,
+      html_template: htmlTemplate,
+      style_variables: styleVariables,
+      base_css: baseCss,
+      is_public:
+        templateInfo.is_public !== undefined ? templateInfo.is_public : true,
+    };
+
+    const createData: any = {
+      seed_key: seedKey,
+      name: templateInfo.name || displayName,
+      description: templateInfo.description || description,
+      html_template: htmlTemplate,
+      style_variables: styleVariables,
+      base_css: baseCss,
+      is_public:
+        templateInfo.is_public !== undefined ? templateInfo.is_public : true,
+    };
+
+    // Only set preview_image_url if provided (don't overwrite with null on update)
+    if (previewImageUrl !== null) {
+      updateData.preview_image_url = previewImageUrl;
+      createData.preview_image_url = previewImageUrl;
+    }
+
     const template = await prisma.template.upsert({
-      where: { seed_key: seedKey }, // Use the seed_key from the template data
-      update: {
-        name: templateInfo.name || displayName,
-        description: templateInfo.description || description,
-        html_template: htmlTemplate,
-        style_variables: styleVariables,
-        base_css: baseCss,
-        preview_image_url: previewImageUrl,
-        is_public:
-          templateInfo.is_public !== undefined ? templateInfo.is_public : true,
-      },
-      create: {
-        seed_key: seedKey, // Set the key on creation
-        name: templateInfo.name || displayName,
-        description: templateInfo.description || description,
-        html_template: htmlTemplate,
-        style_variables: styleVariables,
-        base_css: baseCss,
-        preview_image_url: previewImageUrl,
-        is_public:
-          templateInfo.is_public !== undefined ? templateInfo.is_public : true,
-      },
+      where: { seed_key: seedKey },
+      update: updateData,
+      create: createData,
     });
 
     // Assign styles to template
@@ -286,29 +294,78 @@ export async function seedTemplate(
   }
 }
 
+// Automatically discover and seed all templates
+async function seedAllTemplates() {
+  const templatesDir = path.join(__dirname, 'seed_data', 'templates');
+
+  if (!fs.existsSync(templatesDir)) {
+    console.warn(
+      `Templates directory not found at ${templatesDir}. No templates will be seeded.`,
+    );
+    return;
+  }
+
+  try {
+    const templateDirs = fs
+      .readdirSync(templatesDir, { withFileTypes: true })
+      .filter((dirent) => dirent.isDirectory())
+      .map((dirent) => dirent.name);
+
+    console.log(`Found ${templateDirs.length} template(s) to seed`);
+
+    for (const templateKey of templateDirs) {
+      const indexFilePath = path.join(templatesDir, templateKey, 'index.ts');
+
+      if (!fs.existsSync(indexFilePath)) {
+        console.warn(
+          `Skipping template directory "${templateKey}": index.ts not found`,
+        );
+        continue;
+      }
+
+      try {
+        // Load the template data from the index.ts file
+        delete require.cache[require.resolve(indexFilePath)];
+        const templateData = require(indexFilePath);
+        const templateExportKey = Object.keys(templateData).find(
+          (key) => key !== 'default' && typeof templateData[key] === 'object',
+        );
+
+        if (!templateExportKey || !templateData[templateExportKey]) {
+          console.warn(
+            `Skipping template "${templateKey}": Invalid template data format`,
+          );
+          continue;
+        }
+
+        const templateInfo = templateData[templateExportKey];
+
+        // Use metadata from index.ts or fallback to directory name
+        // Don't set preview_image_url if not provided - let thumbnail generation handle it
+        await seedTemplate(
+          templateKey,
+          templateInfo.name || templateKey,
+          templateInfo.description || `Template: ${templateKey}`,
+          templateInfo.preview_image_url || null,
+          templateInfo.styleIds || [],
+        );
+      } catch (error) {
+        console.error(`Failed to seed template "${templateKey}":`, error);
+      }
+    }
+  } catch (error) {
+    console.error('Failed to read templates directory:', error);
+  }
+}
+
 async function main() {
   console.log(`Start seeding ...`);
 
   // --- Seed Styles ---
   await seedStyles();
 
-  // --- Seed Default Template(s) ---
-  await seedTemplate(
-    'modern-professional-v1', // Directory and file prefix
-    'Modern Professional v1', // Display Name in DB
-    'A clean, modern template suitable for various professional roles, featuring a clear header and distinct sections. Based on user-provided example.',
-    '/assets/template_previews/modern_professional_v1.png', // Placeholder
-    ['modern'], // Assign to modern style using key
-  );
-
-  // Example for adding another template:
-  // await seedTemplate(
-  //   'classic-compact-v1',
-  //   'Classic Compact v1',
-  //   'A traditional, compact template, ideal for formal CVs.',
-  //   '/assets/template_previews/classic_compact_v1.png',
-  //   ['classic'], // Using style category key instead of name
-  // );
+  // --- Seed All Templates ---
+  await seedAllTemplates();
 
   console.log(`Seeding finished.`);
 }

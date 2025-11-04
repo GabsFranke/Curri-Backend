@@ -386,7 +386,11 @@ export class TemplatesService {
       }
 
       // Check for access rights before proceeding
-      if (originalTemplate.auth0_user_id !== auth0_user_id) {
+      // Users can duplicate their own templates OR public templates
+      const isOwner = originalTemplate.auth0_user_id === auth0_user_id;
+      const isPublic = originalTemplate.is_public;
+
+      if (!isOwner && !isPublic) {
         throw new ForbiddenException('Template not found or access denied');
       }
 
@@ -598,6 +602,43 @@ export class TemplatesService {
       this.logger.error(`Error fetching style: ${(error as Error).message}`);
       throw new BadRequestException('Failed to fetch template style');
     }
+  }
+
+  async getThumbnailSignedUrl(templateId: string): Promise<string> {
+    this.logger.log(`Getting thumbnail signed URL for template ${templateId}`);
+
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { id: true, auth0_user_id: true, preview_image_url: true },
+    });
+
+    if (!template) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+
+    if (!template.preview_image_url) {
+      throw new NotFoundException(
+        `Template ${templateId} does not have a thumbnail`,
+      );
+    }
+
+    // For local storage, preview_image_url is a relative URL (e.g., /static/...)
+    // For GCS, it's a full URL (e.g., https://storage.googleapis.com/...)
+    // Check if it's a local URL (starts with /)
+    if (template.preview_image_url.startsWith('/')) {
+      // Local storage - return the URL as-is
+      this.logger.log(`Returning local storage URL for template ${templateId}`);
+      return template.preview_image_url;
+    }
+
+    // GCS - extract path and generate signed URL
+    this.logger.log(`Generating signed URL for GCS template ${templateId}`);
+    const storagePath = this.storageService.getPathFromUrl(
+      template.preview_image_url,
+    );
+    const signedUrl = await this.storageService.getDownloadUrl(storagePath);
+
+    return signedUrl;
   }
 
   // Private helper methods

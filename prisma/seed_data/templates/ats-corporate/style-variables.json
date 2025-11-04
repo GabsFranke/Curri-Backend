@@ -1,0 +1,56 @@
+{
+  "colors": {
+    "text": {
+      "body": "#333333",
+      "headings": "#1A202C",
+      "subtle_text": "#555555"
+    },
+    "theme": {
+      "primary_accent": "#0055A0",
+      "secondary_accent": "#D1D5DB"
+    },
+    "background": {
+      "page": "#FFFFFF"
+    }
+  },
+  "layout": {
+    "margins": {
+      "below_heading": "8px",
+      "between_items": "16px",
+      "above_description": "5px",
+      "below_item_header": "2px",
+      "between_skill_categories": "10px",
+      "below_skill_category_title": "5px"
+    },
+    "spacing": {
+      "page_margins": "30px",
+      "between_sections": "24px",
+      "list_indentation": "20px",
+      "between_contact_items": "15px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body_text": "14px",
+      "page_title": "32px",
+      "section_header": "20px",
+      "subsection_header": "16px"
+    },
+    "font_family": {
+      "body": "'Helvetica Neue', Helvetica, Arial, sans-serif",
+      "headings": "'Georgia', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "emphasis": "600",
+      "headings": "700"
+    },
+    "line_spacing": {
+      "headings": "1.3",
+      "paragraph": "1.5"
+    },
+    "letter_spacing": {
+      "section_header": "1px"
+    }
+  }
+}

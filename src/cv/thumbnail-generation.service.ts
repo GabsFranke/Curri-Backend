@@ -37,10 +37,9 @@ export class ThumbnailGenerationService {
           '--disable-setuid-sandbox',
           '--disable-dev-shm-usage',
           '--disable-accelerated-2d-canvas',
-          '--no-first-run',
-          '--no-zygote',
           '--disable-gpu',
         ],
+        timeout: 60000, // Increase timeout to 60 seconds for Cloud Run
       };
 
       const executablePath = this.configService.get<string>(
@@ -49,8 +48,13 @@ export class ThumbnailGenerationService {
       if (executablePath) {
         launchOptions.executablePath = executablePath;
         this.logger.log(`Using Puppeteer executable path: ${executablePath}`);
+      } else {
+        this.logger.warn('PUPPETEER_EXECUTABLE_PATH not set, using default');
       }
 
+      this.logger.log(
+        `Launching browser with options: ${JSON.stringify({ ...launchOptions, args: launchOptions.args })}`,
+      );
       browser = await puppeteer.launch(launchOptions);
       const page = await browser.newPage();
 
@@ -82,14 +86,24 @@ export class ThumbnailGenerationService {
 
       // Construct the full HTML document with embedded styles
       const fullHtml = this.buildFullHtml(htmlContent, finalCssString);
-      await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
+      // Use simpler wait strategy - domcontentloaded is more reliable than networkidle0
+      await page.setContent(fullHtml, {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      });
       await page.emulateMediaType('screen');
 
-      // Wait for the body tag to be present
-      await page.waitForSelector('body');
-
-      // Wait for all fonts to be loaded
-      await page.evaluateHandle('document.fonts.ready');
+      // Try to wait for fonts, but don't block if it fails
+      try {
+        await page.evaluate(() => {
+          return Promise.race([
+            document.fonts.ready,
+            new Promise((resolve) => setTimeout(resolve, 2000)),
+          ]);
+        });
+      } catch {
+        this.logger.warn('Font loading check failed, continuing anyway');
+      }
 
       this.logger.log('Generating thumbnail screenshot...');
       const screenshotBuffer = await page.screenshot({

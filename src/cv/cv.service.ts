@@ -627,6 +627,72 @@ export class CvService {
   }
 
   /**
+   * Generate a human-friendly filename for CV PDFs
+   * Format: {FullName}_{CompanyName}_{JobTitle}_{Month-Year}.pdf
+   * Falls back to CV name if company/job info is missing
+   */
+  private generateHumanFriendlyFilename(cvMetadata: CvMetadata): string {
+    const sanitize = (str: string): string => {
+      return str
+        .replace(/[^a-zA-Z0-9\s-]/g, '') // Remove special chars except spaces and hyphens
+        .replace(/\s+/g, '_') // Replace spaces with underscores
+        .substring(0, 50); // Limit length
+    };
+
+    // Get user's full name from preview_content
+    let fullName = '';
+    if (cvMetadata.preview_content) {
+      const previewContent = cvMetadata.preview_content as {
+        about_me?: { full_name?: string };
+      };
+      if (previewContent.about_me?.full_name) {
+        fullName = sanitize(previewContent.about_me.full_name);
+      }
+    }
+
+    // Get month-year
+    const date = new Date();
+    const monthYear = date.toLocaleDateString('en-US', {
+      month: 'short',
+      year: 'numeric',
+    });
+
+    // Build filename parts
+    const parts: string[] = [];
+
+    // Add full name if available
+    if (fullName) {
+      parts.push(fullName);
+    }
+
+    // Add company name if available
+    if (cvMetadata.company_name) {
+      parts.push(sanitize(cvMetadata.company_name));
+    }
+
+    // Add job title if available
+    if (cvMetadata.job_title) {
+      parts.push(sanitize(cvMetadata.job_title));
+    }
+
+    // If no company/job info and no full name, use CV name as fallback
+    if (parts.length === 0 && cvMetadata.cv_name) {
+      parts.push(sanitize(cvMetadata.cv_name));
+    }
+
+    // Add month-year
+    parts.push(monthYear.replace(/\s+/g, '_'));
+
+    // Fallback to generic name if still empty
+    if (parts.length === 1) {
+      // Only has month-year
+      parts.unshift('Resume');
+    }
+
+    return `${parts.join('_')}.pdf`;
+  }
+
+  /**
    * Get merged styles for a CV (template base + CV overrides)
    */
   async getMergedStylesForCv(
@@ -1038,16 +1104,10 @@ export class CvService {
         templateDetails.base_css,
       );
 
-      const cvNameSlug = cvMetadata.cv_name
-        ? cvMetadata.cv_name.toLowerCase().replace(/\s+/g, '_')
-        : 'cv';
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const cvIdString = String(cvId);
-      const pdfFileName = `cv_${cvNameSlug}_${timestamp}_${cvIdString.substring(
-        0,
-        8,
-      )}.pdf`;
-      const filePath = `users/${auth0_user_id}/cvs/${pdfFileName}`;
+      // Generate human-friendly filename
+      const pdfFileName = this.generateHumanFriendlyFilename(cvMetadata);
+      const sanitizedUserId = sanitizeUserIdForStorage(auth0_user_id);
+      const filePath = `users/${sanitizedUserId}/cvs/${pdfFileName}`;
 
       const uploadResult = await this.storageService.upload(
         Buffer.from(pdfBuffer),
@@ -1081,6 +1141,43 @@ export class CvService {
         ),
       );
     }
+  }
+
+  async getCvThumbnailSignedUrl(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<string> {
+    this.logger.log(
+      `Getting thumbnail signed URL for CV ${cvId} for user ${auth0_user_id}`,
+    );
+
+    const cvMetadataResult = await this.getCvMetadataById(auth0_user_id, cvId);
+    if (!cvMetadataResult.success) {
+      throw cvMetadataResult.error;
+    }
+    const cvMetadata = cvMetadataResult.data;
+
+    if (!cvMetadata.thumbnail_storage_location_key) {
+      throw new NotFoundException(`CV ${cvId} does not have a thumbnail`);
+    }
+
+    // For local storage, thumbnail_storage_location_key is a relative URL (e.g., /static/...)
+    // For GCS, it's a full URL (e.g., https://storage.googleapis.com/...)
+    // Check if it's a local URL (starts with /)
+    if (cvMetadata.thumbnail_storage_location_key.startsWith('/')) {
+      // Local storage - return the URL as-is
+      this.logger.log(`Returning local storage URL for CV ${cvId}`);
+      return cvMetadata.thumbnail_storage_location_key;
+    }
+
+    // GCS - extract path and generate signed URL
+    this.logger.log(`Generating signed URL for GCS CV ${cvId}`);
+    const storagePath = this.storageService.getPathFromUrl(
+      cvMetadata.thumbnail_storage_location_key,
+    );
+    const signedUrl = await this.storageService.getDownloadUrl(storagePath);
+
+    return signedUrl;
   }
 
   async getCvDownloadUrl(
@@ -1262,10 +1359,12 @@ export class CvService {
       if (updateDto.style_overrides !== undefined) {
         dataToUpdate.style_overrides =
           updateDto.style_overrides as Prisma.JsonObject;
+        dataToUpdate.status = 'DRAFT'; // Reset to DRAFT when style changes
       }
       if (updateDto.section_visibility !== undefined) {
         dataToUpdate.section_visibility =
           updateDto.section_visibility as Prisma.JsonObject;
+        dataToUpdate.status = 'DRAFT'; // Reset to DRAFT when section visibility changes
       }
       if (updateDto.last_downloaded_at !== undefined) {
         dataToUpdate.last_downloaded_at =
@@ -1474,6 +1573,7 @@ export class CvService {
 
       const dataToUpdate: Prisma.CvMetadataUpdateInput = {
         updated_at: new Date(),
+        status: 'DRAFT', // Reset to DRAFT when customizations change
       };
 
       if (customization.template_id) {

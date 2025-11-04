@@ -1,23 +1,50 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { LoggerService } from 'src/logger/logger.service';
 import * as puppeteer from 'puppeteer';
+import pdfParse from 'pdf-parse';
 
 @Injectable()
 export class PdfProcessingService {
-  constructor(private readonly logger: LoggerService) {
+  constructor(
+    private readonly logger: LoggerService,
+    private readonly configService: ConfigService,
+  ) {
     this.logger.setPath('pdf-processing-service');
   }
 
-  private async processPdf<T>(
+  private async processPdfWithPuppeteer<T>(
     buffer: Buffer,
     callback: (page: puppeteer.Page) => Promise<T>,
   ): Promise<T> {
     let browser: puppeteer.Browser | null = null;
     try {
-      browser = await puppeteer.launch({
+      const launchOptions: puppeteer.LaunchOptions = {
         headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
-      });
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--disable-accelerated-2d-canvas',
+          '--disable-gpu',
+        ],
+        timeout: 60000, // Increase timeout to 60 seconds
+      };
+
+      const executablePath = this.configService.get<string>(
+        'PUPPETEER_EXECUTABLE_PATH',
+      );
+      if (executablePath) {
+        launchOptions.executablePath = executablePath;
+        this.logger.log(`Using Puppeteer executable path: ${executablePath}`);
+      } else {
+        this.logger.warn('PUPPETEER_EXECUTABLE_PATH not set, using default');
+      }
+
+      this.logger.log(
+        `Launching browser with options: ${JSON.stringify({ ...launchOptions, args: launchOptions.args })}`,
+      );
+      browser = await puppeteer.launch(launchOptions);
       const page = await browser.newPage();
 
       // Load a blank page to execute script in
@@ -47,25 +74,43 @@ export class PdfProcessingService {
   }
 
   async pdfToText(buffer: Buffer): Promise<string> {
-    this.logger.log('Starting PDF to text conversion with Puppeteer.');
-    const text = await this.processPdf(buffer, async (page) => {
-      // Extract text from the rendered PDF page
-      return await page.evaluate(() => document.body.innerText);
-    });
-    this.logger.log('Finished PDF to text conversion with Puppeteer.');
-    return text;
+    this.logger.log('Starting PDF to text conversion with pdf-parse.');
+
+    if (!buffer || buffer.length === 0) {
+      this.logger.error('Received empty or invalid buffer');
+      throw new Error('Invalid PDF buffer: buffer is empty');
+    }
+
+    try {
+      const data = await pdfParse(buffer);
+      this.logger.log(
+        `Finished PDF to text conversion. Extracted ${data.text.length} characters from ${data.numpages} pages.`,
+      );
+      return data.text;
+    } catch (error: unknown) {
+      const errorMessage =
+        error instanceof Error ? error.message : 'An unknown error occurred';
+      const errorStack = error instanceof Error ? error.stack : undefined;
+      this.logger.error(
+        `Error parsing PDF with pdf-parse: ${errorMessage}`,
+        errorStack,
+      );
+      throw error;
+    }
   }
 
   async pdfToImage(buffer: Buffer): Promise<string> {
     this.logger.log('Starting PDF to image conversion with Puppeteer.');
-    const base64Image = await this.processPdf(buffer, async (page) => {
-      // Take a screenshot of the first page
-      // Take a screenshot of the first page and return it as a base64 string
-      return await page.screenshot({
-        encoding: 'base64',
-        fullPage: true,
-      });
-    });
+    const base64Image = await this.processPdfWithPuppeteer(
+      buffer,
+      async (page) => {
+        // Take a screenshot of the first page and return it as a base64 string
+        return await page.screenshot({
+          encoding: 'base64',
+          fullPage: true,
+        });
+      },
+    );
     this.logger.log('Finished PDF to image conversion with Puppeteer.');
     return base64Image;
   }

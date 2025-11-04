@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{about_me.full_name}} - Executive Resume</title>
+</head>
+<body>
+    <div class="cv-container">
+        <!-- Header Section -->
+        <header class="cv-header">
+            <div class="header-content">
+                <div class="name-section">
+                    <h1 class="full-name" data-editable data-path="about_me.full_name">{{about_me.full_name}}</h1>
+                    {{#if about_me.target_job_title}}
+                    <h2 class="job-title" data-editable data-path="about_me.target_job_title">{{about_me.target_job_title}}</h2>
+                    {{/if}}
+                </div>
+                <div class="contact-section">
+                    {{#if about_me.email}}
+                    <div class="contact-item" data-editable data-path="about_me.email">{{about_me.email}}</div>
+                    {{/if}}
+                    {{#if about_me.phone}}
+                    <div class="contact-item" data-editable data-path="about_me.phone">{{about_me.phone}}</div>
+                    {{/if}}
+                    {{#if about_me.address}}
+                    <div class="contact-item" data-editable data-path="about_me.address">{{about_me.address}}</div>
+                    {{/if}}
+                    {{#each about_me.links as |link linkIndex|}}
+                    <div class="contact-item" data-deletable-item data-path="about_me.links.{{linkIndex}}">
+                        <span data-editable data-path="about_me.links.{{linkIndex}}.value">{{link.value}}</span>
+                    </div>
+                    {{/each}}
+                </div>
+            </div>
+        </header>
+
+        <!-- Summary Section -->
+        {{#render_section "summary"}}
+        <section class="cv-section summary-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.summary.title">{{section_metadata.summary.title}}</h2>
+            <div class="summary-content" data-editable data-path="summary">{{{summary}}}</div>
+        </section>
+        {{/render_section}}
+
+        <!-- Experience Section -->
+        {{#render_section "experience"}}
+        <section class="cv-section experience-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.experience.title">{{section_metadata.experience.title}}</h2>
+            {{#each experience as |job experienceIndex|}}
+            <div class="experience-item" data-deletable-item data-path="experience.{{experienceIndex}}">
+                <div class="experience-header">
+                    <div class="position-info">
+                        <h3 class="job-title" data-editable data-path="experience.{{experienceIndex}}.job_title">{{job.job_title}}</h3>
+                        <div class="company-details">
+                            <span class="company-name" data-editable data-path="experience.{{experienceIndex}}.company_name">{{job.company_name}}</span>
+                            {{#if job.location}}
+                            <span class="location" data-editable data-path="experience.{{experienceIndex}}.location">{{job.location}}</span>
+                            {{/if}}
+                        </div>
+                    </div>
+                    <div class="date-range">
+                        <span data-editable data-path="experience.{{experienceIndex}}.start_date">{{formatDate job.start_date}}</span> – <span data-editable data-path="experience.{{experienceIndex}}.end_date">{{formatDate job.end_date}}</span>
+                    </div>
+                </div>
+                {{#if job.description}}
+                <div class="job-description" data-editable data-path="experience.{{experienceIndex}}.description">{{{job.description}}}</div>
+                {{/if}}
+                {{#if job.highlights}}
+                <ul class="highlights-list">
+                    {{#each job.highlights as |highlight highlightIndex|}}
+                    <li class="highlight-item" data-editable data-path="experience.{{experienceIndex}}.highlights.{{highlightIndex}}">{{highlight}}</li>
+                    {{/each}}
+                </ul>
+                {{/if}}
+            </div>
+            {{/each}}
+        </section>
+        {{/render_section}}
+
+        <!-- Education Section -->
+        {{#render_section "education"}}
+        <section class="cv-section education-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.education.title">{{section_metadata.education.title}}</h2>
+            {{#each education as |edu educationIndex|}}
+            <div class="education-item" data-deletable-item data-path="education.{{educationIndex}}">
+                <div class="education-header">
+                    <div class="degree-info">
+                        <h3 class="degree-name" data-editable data-path="education.{{educationIndex}}.degree_name">{{edu.degree_name}}</h3>
+                        <div class="institution-details">
+                            <span class="institution-name" data-editable data-path="education.{{educationIndex}}.institution_name">{{edu.institution_name}}</span>
+                            {{#if edu.field_of_study}}
+                            <span class="field-of-study" data-editable data-path="education.{{educationIndex}}.field_of_study">{{edu.field_of_study}}</span>
+                            {{/if}}
+                        </div>
+                    </div>
+                    <div class="education-dates">
+                        {{#if edu.start_date}}
+                        <span data-editable data-path="education.{{educationIndex}}.start_date">{{formatDate edu.start_date}}</span> – <span data-editable data-path="education.{{educationIndex}}.end_date">{{formatDate edu.end_date}}</span>
+                        {{else}}
+                        <span data-editable data-path="education.{{educationIndex}}.end_date">{{formatDate edu.end_date}}</span>
+                        {{/if}}
+                    </div>
+                </div>
+                {{#if edu.gpa}}
+                <div class="gpa" data-editable data-path="education.{{educationIndex}}.gpa">GPA: {{edu.gpa}}</div>
+                {{/if}}
+                {{#if edu.description}}
+                <div class="education-description" data-editable data-path="education.{{educationIndex}}.description">{{{edu.description}}}</div>
+                {{/if}}
+            </div>
+            {{/each}}
+        </section>
+        {{/render_section}}
+
+        <!-- Projects Section -->
+        {{#render_section "projects"}}
+        <section class="cv-section projects-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.projects.title">{{section_metadata.projects.title}}</h2>
+            {{#each projects as |project projectIndex|}}
+            <div class="project-item" data-deletable-item data-path="projects.{{projectIndex}}">
+                <div class="project-header">
+                    <div class="project-info">
+                        <h3 class="project-name" data-editable data-path="projects.{{projectIndex}}.project_name">{{project.project_name}}</h3>
+                        {{#if project.role}}
+                        <div class="project-role" data-editable data-path="projects.{{projectIndex}}.role">{{project.role}}</div>
+                        {{/if}}
+                    </div>
+                    <div class="project-dates">
+                        <span data-editable data-path="projects.{{projectIndex}}.start_date">{{formatDate project.start_date}}</span> – <span data-editable data-path="projects.{{projectIndex}}.end_date">{{formatDate project.end_date}}</span>
+                    </div>
+                </div>
+                {{#if project.project_url}}
+                <div class="project-links">
+                    <a href="{{project.project_url}}" class="project-link" data-editable data-path="projects.{{projectIndex}}.project_url">{{project.project_url}}</a>
+                </div>
+                {{/if}}
+                {{#if project.repository_url}}
+                <div class="project-links">
+                    <a href="{{project.repository_url}}" class="project-link" data-editable data-path="projects.{{projectIndex}}.repository_url">{{project.repository_url}}</a>
+                </div>
+                {{/if}}
+                <div class="project-description" data-editable data-path="projects.{{projectIndex}}.description">{{{project.description}}}</div>
+                {{#if project.technologies_used}}
+                <div class="technologies">
+                    {{#each project.technologies_used as |tech techIndex|}}
+                    <span class="tech-tag" data-editable data-path="projects.{{projectIndex}}.technologies_used.{{techIndex}}">{{tech}}</span>
+                    {{/each}}
+                </div>
+                {{/if}}
+                {{#if project.highlights}}
+                <ul class="highlights-list">
+                    {{#each project.highlights as |highlight highlightIndex|}}
+                    <li class="highlight-item" data-editable data-path="projects.{{projectIndex}}.highlights.{{highlightIndex}}">{{highlight}}</li>
+                    {{/each}}
+                </ul>
+                {{/if}}
+            </div>
+            {{/each}}
+        </section>
+        {{/render_section}}
+
+        <!-- Skills Section -->
+        {{#render_section "skills"}}
+        <section class="cv-section skills-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.skills.title">{{section_metadata.skills.title}}</h2>
+            {{#if skills.summary_text}}
+            <div class="skills-summary" data-editable data-path="skills.summary_text">{{skills.summary_text}}</div>
+            {{/if}}
+            {{#if skills.categorized}}
+            <div class="skills-categories">
+                {{#each skills.categorized as |category categoryIndex|}}
+                <div class="skill-category" data-deletable-item data-path="skills.categorized.{{categoryIndex}}">
+                    <h3 class="category-name" data-editable data-path="skills.categorized.{{categoryIndex}}.category_name">{{category.category_name}}</h3>
+                    <div class="skill-list">
+                        {{#each category.skill_list as |skill skillIndex|}}
+                        <span class="skill-tag" data-editable data-path="skills.categorized.{{categoryIndex}}.skill_list.{{skillIndex}}">{{skill}}</span>
+                        {{/each}}
+                    </div>
+                </div>
+                {{/each}}
+            </div>
+            {{/if}}
+        </section>
+        {{/render_section}}
+
+        <!-- Certifications Section -->
+        {{#render_section "certifications"}}
+        <section class="cv-section certifications-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.certifications.title">{{section_metadata.certifications.title}}</h2>
+            {{#each certifications as |cert certIndex|}}
+            <div class="certification-item" data-deletable-item data-path="certifications.{{certIndex}}">
+                <div class="certification-header">
+                    <div class="cert-info">
+                        <h3 class="cert-name" data-editable data-path="certifications.{{certIndex}}.name">{{cert.name}}</h3>
+                        <div class="issuing-org" data-editable data-path="certifications.{{certIndex}}.issuing_organization">{{cert.issuing_organization}}</div>
+                    </div>
+                    <div class="cert-date" data-editable data-path="certifications.{{certIndex}}.date_obtained">{{formatDate cert.date_obtained}}</div>
+                </div>
+                {{#if cert.credential_id}}
+                <div class="credential-id" data-editable data-path="certifications.{{certIndex}}.credential_id">ID: {{cert.credential_id}}</div>
+                {{/if}}
+                {{#if cert.credential_url}}
+                <a href="{{cert.credential_url}}" class="credential-url" data-editable data-path="certifications.{{certIndex}}.credential_url">{{cert.credential_url}}</a>
+                {{/if}}
+                {{#if cert.expiration_date}}
+                <div class="expiration-date">Expires: <span data-editable data-path="certifications.{{certIndex}}.expiration_date">{{formatDate cert.expiration_date}}</span></div>
+                {{/if}}
+            </div>
+            {{/each}}
+        </section>
+        {{/render_section}}
+
+        <!-- Awards Section -->
+        {{#render_section "awards"}}
+        <section class="cv-section awards-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.awards.title">{{section_metadata.awards.title}}</h2>
+            {{#each awards as |award awardIndex|}}
+            <div class="award-item" data-deletable-item data-path="awards.{{awardIndex}}">
+                <div class="award-header">
+                    <div class="award-info">
+                        <h3 class="award-name" data-editable data-path="awards.{{awardIndex}}.name">{{award.name}}</h3>
+                        <div class="awarding-body" data-editable data-path="awards.{{awardIndex}}.awarding_body">{{award.awarding_body}}</div>
+                    </div>
+                    <div class="award-date" data-editable data-path="awards.{{awardIndex}}.date_awarded">{{formatDate award.date_awarded}}</div>
+                </div>
+                {{#if award.description}}
+                <div class="award-description" data-editable data-path="awards.{{awardIndex}}.description">{{{award.description}}}</div>
+                {{/if}}
+            </div>
+            {{/each}}
+        </section>
+        {{/render_section}}
+
+        <!-- Publications Section -->
+        {{#render_section "publications"}}
+        <section class="cv-section publications-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.publications.title">{{section_metadata.publications.title}}</h2>
+            {{#each publications as |pub pubIndex|}}
+            <div class="publication-item" data-deletable-item data-path="publications.{{pubIndex}}">
+                <div class="publication-header">
+                    <div class="publication-info">
+                        <h3 class="publication-title" data-editable data-path="publications.{{pubIndex}}.title">{{pub.title}}</h3>
+                        <div class="publisher-info" data-editable data-path="publications.{{pubIndex}}.publisher_or_conference">{{pub.publisher_or_conference}}</div>
+                    </div>
+                    <div class="publication-date" data-editable data-path="publications.{{pubIndex}}.publication_date">{{formatDate pub.publication_date}}</div>
+                </div>
+                {{#if pub.url}}
+                <a href="{{pub.url}}" class="publication-url" data-editable data-path="publications.{{pubIndex}}.url">{{pub.url}}</a>
+                {{/if}}
+                {{#if pub.description}}
+                <div class="publication-description" data-editable data-path="publications.{{pubIndex}}.description">{{{pub.description}}}</div>
+                {{/if}}
+            </div>
+            {{/each}}
+        </section>
+        {{/render_section}}
+
+        <!-- Volunteer Experience Section -->
+        {{#render_section "volunteer_experience"}}
+        <section class="cv-section volunteer-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.volunteer_experience.title">{{section_metadata.volunteer_experience.title}}</h2>
+            {{#each volunteer_experience as |volunteer volunteerIndex|}}
+            <div class="volunteer-item" data-deletable-item data-path="volunteer_experience.{{volunteerIndex}}">
+                <div class="volunteer-header">
+                    <div class="volunteer-info">
+                        <h3 class="volunteer-role" data-editable data-path="volunteer_experience.{{volunteerIndex}}.role">{{volunteer.role}}</h3>
+                        <div class="organization-details">
+                            <span class="organization-name" data-editable data-path="volunteer_experience.{{volunteerIndex}}.organization_name">{{volunteer.organization_name}}</span>
+                            {{#if volunteer.cause}}
+                            <span class="cause" data-editable data-path="volunteer_experience.{{volunteerIndex}}.cause">{{volunteer.cause}}</span>
+                            {{/if}}
+                        </div>
+                    </div>
+                    <div class="volunteer-dates">
+                        <span data-editable data-path="volunteer_experience.{{volunteerIndex}}.start_date">{{formatDate volunteer.start_date}}</span> – <span data-editable data-path="volunteer_experience.{{volunteerIndex}}.end_date">{{formatDate volunteer.end_date}}</span>
+                    </div>
+                </div>
+                <div class="volunteer-description" data-editable data-path="volunteer_experience.{{volunteerIndex}}.description">{{{volunteer.description}}}</div>
+                {{#if volunteer.highlights}}
+                <ul class="highlights-list">
+                    {{#each volunteer.highlights as |highlight highlightIndex|}}
+                    <li class="highlight-item" data-editable data-path="volunteer_experience.{{volunteerIndex}}.highlights.{{highlightIndex}}">{{highlight}}</li>
+                    {{/each}}
+                </ul>
+                {{/if}}
+            </div>
+            {{/each}}
+        </section>
+        {{/render_section}}
+
+        <!-- Languages Section -->
+        {{#render_section "languages"}}
+        <section class="cv-section languages-section">
+            <h2 class="section-title" data-editable data-path="section_metadata.languages.title">{{section_metadata.languages.title}}</h2>
+            {{#each languages as |lang langIndex|}}
+            <div class="language-item" data-deletable-item data-path="languages.{{langIndex}}">
+                <span class="language-name" data-editable data-path="languages.{{langIndex}}.language_name">{{lang.language_name}}</span>
+                <span class="proficiency" data-editable data-path="languages.{{langIndex}}.proficiency">{{lang.proficiency}}</span>
+            </div>
+            {{/each}}
+        </section>
+        {{/render_section}}
+
+    </div>
+</body>
+</html>

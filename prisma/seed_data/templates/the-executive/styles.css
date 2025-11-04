@@ -1,0 +1,149 @@
+@import url('https://fonts.googleapis.com/css2?family=Raleway:wght@600;700&family=Roboto:wght@400&display=swap');
+
+body {
+    font-family: var(--typography-font-family-body);
+    font-size: var(--typography-font-size-body);
+    line-height: var(--typography-line-height-body);
+    color: var(--colors-text-body);
+    background-color: var(--colors-background-main);
+    margin: 0;
+    padding: 0;
+}
+
+.cv-container {
+    display: flex;
+    max-width: var(--layout-sizing-max-page-width);
+    margin: auto;
+    background-color: var(--colors-background-main);
+}
+
+.sidebar {
+    width: 35%;
+    background-color: var(--colors-background-sidebar);
+    color: var(--colors-text-sidebar);
+    padding: var(--layout-padding-sidebar);
+}
+
+.main-content {
+    width: 65%;
+    padding: var(--layout-padding-container);
+}
+
+.cv-header {
+    text-align: left;
+    margin-bottom: var(--layout-margins-section-bottom);
+}
+
+.cv-name {
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-h1);
+    font-weight: var(--typography-font-weight-bold);
+    color: var(--colors-theme-primary);
+    margin: 0;
+    line-height: var(--typography-line-height-headings);
+}
+
+.cv-job-title {
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-h3);
+    font-weight: var(--typography-font-weight-headings);
+    color: var(--colors-theme-accent);
+    margin-top: var(--layout-margins-below-page-title);
+}
+
+.sidebar-title {
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-h3);
+    font-weight: var(--typography-font-weight-headings);
+    color: var(--colors-theme-primary);
+    border-bottom: 2px solid var(--colors-theme-accent);
+    padding-bottom: var(--layout-margins-small-gap);
+    margin-bottom: var(--layout-margins-below-sidebar-title);
+}
+
+.section-title {
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-h2);
+    font-weight: var(--typography-font-weight-headings);
+    color: var(--colors-text-headings);
+    margin-bottom: var(--layout-margins-below-section-title);
+    border-bottom: 2px solid var(--colors-theme-accent);
+    padding-bottom: var(--layout-padding-section-title-bottom);
+}
+
+.contact-info ul, .languages-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.contact-info li, .language-item {
+    margin-bottom: var(--layout-margins-list-item);
+}
+
+.skills-section .skill-category {
+    margin-bottom: var(--layout-margins-below-sidebar-title);
+}
+
+.skill-category-title {
+    font-weight: var(--typography-font-weight-bold);
+    color: var(--colors-text-headings);
+    margin-bottom: var(--layout-margins-list-item);
+}
+
+.skill-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.skill-item {
+    margin-bottom: var(--layout-margins-small-gap);
+}
+
+.summary-text, .job-description, .education-description, .project-description, .volunteer-description {
+    margin-top: var(--layout-margins-above-details);
+}
+
+.experience-item, .education-item, .project-item, .certification-item, .award-item, .publication-item, .volunteer-item {
+    margin-bottom: var(--layout-margins-item-vertical);
+}
+
+.item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: var(--layout-margins-small-gap);
+}
+
+.job-title, .degree-name, .project-name, .cert-name, .award-name, .pub-title, .vol-role {
+    font-size: var(--typography-font-size-h3);
+    font-weight: var(--typography-font-weight-headings);
+    color: var(--colors-text-headings);
+    margin: 0;
+}
+
+.date-range {
+    font-size: var(--typography-font-size-small);
+    color: var(--colors-text-subtle);
+    font-weight: var(--typography-font-weight-normal);
+}
+
+.company-info, .institution-info {
+    font-weight: var(--typography-font-weight-bold);
+    color: var(--colors-text-body);
+}
+
+.highlights-list {
+    list-style-type: disc;
+    padding-left: var(--layout-padding-highlights-list);
+    margin-top: var(--layout-margins-above-details);
+}
+
+.highlight-item {
+    margin-bottom: var(--layout-margins-small-gap);
+}
+
+.cv-section {
+    margin-bottom: var(--layout-margins-section-bottom);
+}

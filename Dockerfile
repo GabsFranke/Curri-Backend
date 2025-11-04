@@ -1,5 +1,8 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
+
+# Update base packages for security
+RUN apk update && apk upgrade --no-cache
 
 WORKDIR /app
 
@@ -8,57 +11,119 @@ COPY package*.json ./
 COPY prisma ./prisma/
 
 # Install dependencies
-RUN npm ci
+RUN npm install --frozen-lockfile
 
-# Generate Prisma Client (before copying source for better caching)
+# Generate Prisma Client (will generate for both targets defined in schema)
 RUN npx prisma generate
 
 # Copy only necessary source and config files to improve layer caching
 COPY src ./src
 COPY nest-cli.json ./
-COPY tsconfig*.json ./
+COPY tsconfig.json ./
+COPY tsconfig.build.json ./
+
+# Debug: Check what files we have before build
+RUN ls -la
 
 # Build the application
 RUN npm run build
 
-# Production stage
-FROM node:20-alpine AS production
+# Verify build output exists
+RUN ls -la dist/
+RUN find dist/ -name "*.js" | head -20
+
+# Prune dev dependencies
+RUN npm prune --production
+
+# Production stage - Using full Debian image for complete Chromium support
+FROM node:22 AS production
 
 WORKDIR /app
 
-# Install production dependencies only
-COPY package*.json ./
+# Install Google Chrome and dependencies
+RUN apt-get update && apt-get install -y \
+    # Download and install Chrome
+    wget \
+    gnupg \
+    && wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/googlechrome-linux-keyring.gpg \
+    && sh -c 'echo "deb [arch=amd64 signed-by=/usr/share/keyrings/googlechrome-linux-keyring.gpg] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google.list' \
+    && apt-get update \
+    && apt-get install -y google-chrome-stable \
+    # Chrome dependencies (most are already included with Chrome)
+    fonts-liberation \
+    libasound2 \
+    libatk-bridge2.0-0 \
+    libatk1.0-0 \
+    libatspi2.0-0 \
+    libcairo2 \
+    libcups2 \
+    libdbus-1-3 \
+    libdrm2 \
+    libgbm1 \
+    libglib2.0-0 \
+    libgtk-3-0 \
+    libnspr4 \
+    libnss3 \
+    libpango-1.0-0 \
+    libx11-6 \
+    libxcb1 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxext6 \
+    libxfixes3 \
+    libxkbcommon0 \
+    libxrandr2 \
+    libxshmfence1 \
+    # Fonts
+    fonts-noto-color-emoji \
+    fonts-noto-cjk \
+    # Sharp dependencies
+    libvips-dev \
+    # Prisma dependencies
+    openssl \
+    # Utilities
+    ca-certificates \
+    dumb-init \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN npm ci --only=production && \
-    npm cache clean --force
+# Set Puppeteer to skip downloading Chromium and use installed Chrome
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    PUPPETEER_SKIP_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
+
+# Test that Chrome can launch (this will fail the build if Chrome is broken)
+RUN google-chrome-stable --version && \
+    echo "Chrome installed successfully: $(google-chrome-stable --version)"
+
+# Copy production dependencies from builder (already pruned)
+COPY --from=builder /app/node_modules ./node_modules
+
+# Copy package files (needed for runtime)
+COPY package*.json ./
 
 # Copy built application from builder
 COPY --from=builder /app/dist ./dist
 
-# Copy generated Prisma client from builder (needed by @prisma/client runtime)
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
-
 # Copy prisma schema (needed for migrations if run from container)
 COPY --from=builder /app/prisma ./prisma
 
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nestjs -u 1001
+# Create non-root user (Debian syntax)
+RUN groupadd --gid 1001 nodejs && \
+    useradd --uid 1001 --gid nodejs --shell /bin/bash --create-home nestjs
 
-# Set ownership
-RUN chown -R nestjs:nodejs /app
+# Create directories that need write access
+RUN mkdir -p /app/logs /app/uploads /tmp/chrome-user-data /tmp/chrome-cache && \
+    chown -R nestjs:nodejs /app && \
+    chmod -R 777 /tmp/chrome-user-data /tmp/chrome-cache
 
 USER nestjs
 
-# Set default port (can be overridden by Cloud Run)
-ENV PORT=1234
-
-# Expose port
-EXPOSE $PORT
+# Expose port (Cloud Run will set PORT env var dynamically)
+EXPOSE 8080
 
 # Health check with error handling
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
   CMD node -e "require('http').get('http://localhost:' + process.env.PORT + '/api/v1/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)}).on('error', () => process.exit(1))"
 
 # Start the application
-CMD ["node", "dist/main.js"]
+CMD ["node", "dist/src/main.js"]
