@@ -26,11 +26,7 @@ export class PdfProcessingService {
           '--disable-setuid-sandbox',
           '--disable-dev-shm-usage',
           '--disable-accelerated-2d-canvas',
-          '--no-first-run',
-          '--no-zygote',
           '--disable-gpu',
-          '--disable-software-rasterizer',
-          // Note: NOT using --single-process for PDF operations as it can cause stability issues
         ],
         timeout: 60000, // Increase timeout to 60 seconds
       };

@@ -37,31 +37,9 @@ export class ThumbnailGenerationService {
           '--disable-setuid-sandbox',
           '--disable-dev-shm-usage',
           '--disable-accelerated-2d-canvas',
-          '--no-first-run',
-          '--no-zygote',
           '--disable-gpu',
-          '--single-process', // Important for Cloud Run
-          '--disable-software-rasterizer',
-          '--disable-extensions',
-          '--disable-background-networking',
-          '--disable-background-timer-throttling',
-          '--disable-backgrounding-occluded-windows',
-          '--disable-breakpad',
-          '--disable-component-extensions-with-background-pages',
-          '--disable-features=TranslateUI,VizDisplayCompositor',
-          '--disable-ipc-flooding-protection',
-          '--disable-renderer-backgrounding',
-          '--force-color-profile=srgb',
-          '--hide-scrollbars',
-          '--metrics-recording-only',
-          '--mute-audio',
-          '--no-default-browser-check',
-          '--no-pings',
-          '--user-data-dir=/tmp/chrome-user-data',
-          '--disk-cache-dir=/tmp/chrome-cache',
-          '--disable-dbus', // Disable DBus to avoid connection errors in containers
         ],
-        timeout: 90000, // Increase timeout to 90 seconds for Cloud Run
+        timeout: 60000, // Increase timeout to 60 seconds for Cloud Run
         dumpio: true, // Debug
       };
 

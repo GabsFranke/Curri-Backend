@@ -55,11 +55,7 @@ export class TemplatePreviewService {
           '--disable-setuid-sandbox',
           '--disable-dev-shm-usage',
           '--disable-accelerated-2d-canvas',
-          '--no-first-run',
-          '--no-zygote',
           '--disable-gpu',
-          '--single-process', // Important for Cloud Run
-          '--disable-software-rasterizer',
           '--font-render-hinting=none', // Improve font rendering
         ],
         timeout: 60000, // Increase timeout to 60 seconds
