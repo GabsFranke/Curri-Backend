@@ -87,14 +87,24 @@ export class ThumbnailGenerationService {
 
       // Construct the full HTML document with embedded styles
       const fullHtml = this.buildFullHtml(htmlContent, finalCssString);
-      await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
+      // Use simpler wait strategy - domcontentloaded is more reliable than networkidle0
+      await page.setContent(fullHtml, {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      });
       await page.emulateMediaType('screen');
 
-      // Wait for the body tag to be present
-      await page.waitForSelector('body');
-
-      // Wait for all fonts to be loaded
-      await page.evaluateHandle('document.fonts.ready');
+      // Try to wait for fonts, but don't block if it fails
+      try {
+        await page.evaluate(() => {
+          return Promise.race([
+            document.fonts.ready,
+            new Promise((resolve) => setTimeout(resolve, 2000)),
+          ]);
+        });
+      } catch (fontError) {
+        this.logger.warn('Font loading check failed, continuing anyway');
+      }
 
       this.logger.log('Generating thumbnail screenshot...');
       const screenshotBuffer = await page.screenshot({

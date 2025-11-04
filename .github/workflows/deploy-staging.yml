@@ -82,10 +82,12 @@ jobs:
             --region=${{ env.GCP_REGION }} \
             --platform=managed \
             --allow-unauthenticated \
+            --execution-environment=gen2 \
+            --cpu-always-allocated \
             --memory=2Gi \
             --cpu=2 \
             --min-instances=0 \
-            --max-instances=10 \
+            --max-instances=5 \
             --timeout=300 \
             --set-env-vars="${ENV_VARS}" \
             --set-secrets="${SECRETS}" \
