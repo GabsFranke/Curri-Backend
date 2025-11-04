@@ -40,7 +40,6 @@ export class ThumbnailGenerationService {
           '--disable-gpu',
         ],
         timeout: 60000, // Increase timeout to 60 seconds for Cloud Run
-        dumpio: true, // Debug
       };
 
       const executablePath = this.configService.get<string>(
@@ -102,7 +101,7 @@ export class ThumbnailGenerationService {
             new Promise((resolve) => setTimeout(resolve, 2000)),
           ]);
         });
-      } catch (fontError) {
+      } catch {
         this.logger.warn('Font loading check failed, continuing anyway');
       }
 

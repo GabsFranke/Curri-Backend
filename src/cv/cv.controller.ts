@@ -188,10 +188,11 @@ export class CvController {
     @Req() req: AuthenticatedRequest,
   ): Promise<CvDownloadUrlDto> {
     const auth0UserId = req.user.auth0_user_id;
-    const url = (await this.cvService.getCvDownloadUrl(
-      auth0UserId,
-      id,
-    )) as unknown as string;
+    const urlResult = await this.cvService.getCvDownloadUrl(auth0UserId, id);
+
+    if (!urlResult.success) {
+      throw urlResult.error;
+    }
 
     // Track download activity
     const trackResult = await this.cvService.trackDownload(auth0UserId, id);
@@ -199,7 +200,7 @@ export class CvController {
       throw trackResult.error;
     }
 
-    return { downloadUrl: url };
+    return { downloadUrl: urlResult.data };
   }
 
   @Put(':id')
