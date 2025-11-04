@@ -35,31 +35,59 @@ RUN find dist/ -name "*.js" | head -20
 # Prune dev dependencies
 RUN npm prune --production
 
-# Production stage
-FROM node:20-alpine AS production
+# Production stage - Using Debian slim for better Chromium support
+FROM node:20-slim AS production
 
 WORKDIR /app
 
-# Install runtime dependencies for Puppeteer, Sharp, and Prisma
-RUN apk add --no-cache \
-    # Chromium and dependencies for Puppeteer
+# Install Chromium and dependencies (Debian has better Chromium support than Alpine)
+RUN apt-get update && apt-get install -y \
+    # Chromium browser
     chromium \
-    nss \
-    freetype \
-    harfbuzz \
-    ca-certificates \
-    ttf-freefont \
-    # Sharp dependencies (libvips)
-    vips-dev \
-    fftw-dev \
+    # Chromium dependencies
+    fonts-liberation \
+    libasound2 \
+    libatk-bridge2.0-0 \
+    libatk1.0-0 \
+    libatspi2.0-0 \
+    libcairo2 \
+    libcups2 \
+    libdbus-1-3 \
+    libdrm2 \
+    libgbm1 \
+    libglib2.0-0 \
+    libgtk-3-0 \
+    libnspr4 \
+    libnss3 \
+    libpango-1.0-0 \
+    libx11-6 \
+    libxcb1 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxext6 \
+    libxfixes3 \
+    libxkbcommon0 \
+    libxrandr2 \
+    libxshmfence1 \
+    # Fonts
+    fonts-noto-color-emoji \
+    fonts-noto-cjk \
+    # Sharp dependencies
+    libvips-dev \
     # Prisma dependencies
     openssl \
-    # General utilities
-    dumb-init
+    # Utilities
+    ca-certificates \
+    dumb-init \
+    && rm -rf /var/lib/apt/lists/*
 
 # Set Puppeteer to use installed Chromium
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+
+# Test that Chromium can launch (this will fail the build if Chromium is broken)
+RUN chromium --version && \
+    echo "Chromium installed successfully: $(chromium --version)"
 
 # Copy production dependencies from builder (already pruned)
 COPY --from=builder /app/node_modules ./node_modules

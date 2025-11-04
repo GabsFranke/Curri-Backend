@@ -49,6 +49,33 @@ jobs:
 
       - name: Deploy to Cloud Run
         run: |
+          # Define environment variables for better readability
+          ENV_VARS="NODE_ENV=production"
+          ENV_VARS="${ENV_VARS},PADDLE_ENVIRONMENT=sandbox"
+          ENV_VARS="${ENV_VARS},BILLING_MARKUP_PERCENTAGE=50"
+          ENV_VARS="${ENV_VARS},PADDLE_PRICE_ID_10USD=pri_01k7m2mv0byqr4nnawbqpbeywm"
+          ENV_VARS="${ENV_VARS},PADDLE_SUBSCRIPTION_PRICE_ID_PREMIUM=pri_01k7hsdxxb707x9wk4fzs37s64"
+          ENV_VARS="${ENV_VARS},STORAGE_PROVIDER=gcs"
+          ENV_VARS="${ENV_VARS},CORS_ORIGIN=https://curri-web-staging-68363428535.us-east1.run.app"
+          ENV_VARS="${ENV_VARS},FRONTEND_URL=https://curri-web-staging-68363428535.us-east1.run.app"
+          ENV_VARS="${ENV_VARS},PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium"
+
+          # Define secrets for better readability
+          SECRETS="DATABASE_URL=DATABASE_URL:latest"
+          SECRETS="${SECRETS},PADDLE_API_KEY=PADDLE_API_KEY:latest"
+          SECRETS="${SECRETS},PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest"
+          SECRETS="${SECRETS},AUTH0_DOMAIN=AUTH0_DOMAIN:latest"
+          SECRETS="${SECRETS},AUTH0_ISSUER_URL=AUTH0_ISSUER_URL:latest"
+          SECRETS="${SECRETS},AUTH0_AUDIENCE=AUTH0_AUDIENCE:latest"
+          SECRETS="${SECRETS},AUTH0_MANAGEMENT_AUDIENCE=AUTH0_MANAGEMENT_AUDIENCE:latest"
+          SECRETS="${SECRETS},AUTH0_CLIENT_ID=AUTH0_CLIENT_ID:latest"
+          SECRETS="${SECRETS},AUTH0_CLIENT_SECRET=AUTH0_CLIENT_SECRET:latest"
+          SECRETS="${SECRETS},GOOGLE_API_KEY=GOOGLE_API_KEY:latest"
+          SECRETS="${SECRETS},GCS_BUCKET_NAME=GCS_BUCKET_NAME:latest"
+          SECRETS="${SECRETS},CHUTES_API_KEY=CHUTES_API_KEY:latest"
+          SECRETS="${SECRETS},CHUTES_BASE_URL=CHUTES_BASE_URL:latest"
+
+          # Deploy to Cloud Run
           gcloud run deploy ${{ env.SERVICE_NAME }} \
             --image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:${{ github.sha }} \
             --region=${{ env.GCP_REGION }} \
@@ -59,8 +86,8 @@ jobs:
             --min-instances=0 \
             --max-instances=10 \
             --timeout=300 \
-            --set-env-vars="NODE_ENV=production,PADDLE_ENVIRONMENT=sandbox,BILLING_MARKUP_PERCENTAGE=50,PADDLE_PRICE_ID_10USD=pri_01k7m2mv0byqr4nnawbqpbeywm,PADDLE_SUBSCRIPTION_PRICE_ID_PREMIUM=pri_01k7hsdxxb707x9wk4fzs37s64,STORAGE_PROVIDER=gcs,CORS_ORIGIN=https://curri-web-staging-68363428535.us-east1.run.app,FRONTEND_URL=https://curri-web-staging-68363428535.us-east1.run.app,PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser" \
-            --set-secrets="DATABASE_URL=DATABASE_URL:latest,PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,AUTH0_DOMAIN=AUTH0_DOMAIN:latest,AUTH0_ISSUER_URL=AUTH0_ISSUER_URL:latest,AUTH0_AUDIENCE=AUTH0_AUDIENCE:latest,AUTH0_MANAGEMENT_AUDIENCE=AUTH0_MANAGEMENT_AUDIENCE:latest,AUTH0_CLIENT_ID=AUTH0_CLIENT_ID:latest,AUTH0_CLIENT_SECRET=AUTH0_CLIENT_SECRET:latest,GOOGLE_API_KEY=GOOGLE_API_KEY:latest,GCS_BUCKET_NAME=GCS_BUCKET_NAME:latest,CHUTES_API_KEY=CHUTES_API_KEY:latest,CHUTES_BASE_URL=CHUTES_BASE_URL:latest" \
+            --set-env-vars="${ENV_VARS}" \
+            --set-secrets="${SECRETS}" \
             --add-cloudsql-instances=curri-staging:us-east1:curri-staging-db
 
       - name: Show deployment URL
