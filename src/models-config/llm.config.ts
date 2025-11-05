@@ -240,7 +240,7 @@ export const DEFAULT_LLM_SETTINGS: {
         completionTokensPerDollar: 5000000,
       },
       'zai-org/GLM-4.6': {
-        promptTokensPerDollar: 2000000, // $0.50 / 1M
+        promptTokensPerDollar: 2500000, // $0.40/1M
         completionTokensPerDollar: 571429, // $1.75 / 1M
       },
     },
@@ -256,7 +256,7 @@ export const DEFAULT_LLM_SETTINGS: {
         supportsMedia: false, // GLM models don't support media inputs
       },
       'zai-org/GLM-4.6': {
-        name: 'GLM-4.6 FP8',
+        name: 'GLM-4.6',
         description: 'Good quality at an affordable price',
         costLabel: 'Cheap',
         isRecommended: false,
