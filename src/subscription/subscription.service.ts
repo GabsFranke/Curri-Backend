@@ -141,4 +141,28 @@ export class SubscriptionService {
           : '',
       }));
   }
+
+  /**
+   * Update subscription fields
+   * @param paddleSubscriptionId The Paddle subscription ID
+   * @param data Partial subscription data to update
+   * @returns Updated subscription
+   */
+  async updateSubscription(
+    paddleSubscriptionId: string,
+    data: Partial<Subscription>,
+  ): Promise<Subscription> {
+    try {
+      return await this.prisma.subscription.update({
+        where: { paddle_subscription_id: paddleSubscriptionId },
+        data,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to update subscription ${paddleSubscriptionId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
 }

@@ -488,7 +488,7 @@ export class PaddleWebhookController {
   }
 
   /**
-   * Handle subscription.updated event (tier changes)
+   * Handle subscription.updated event (tier changes and cancellation scheduling)
    */
   private async handleSubscriptionUpdated(
     event: PaddleWebhookEvent,
@@ -515,6 +515,19 @@ export class PaddleWebhookController {
     const newTier = this.getTierFromPriceId(newPriceId);
     const oldTier = existingSubscription.tier;
 
+    // Check if subscription is scheduled for cancellation
+    const isCanceledAtPeriodEnd = data.scheduledChange?.action === 'cancel';
+
+    // Check if local data is newer (from immediate API updates)
+    // If webhook occurred before the last local update, skip to avoid overwriting
+    const webhookTime = new Date(event.occurredAt);
+    if (existingSubscription.updated_at > webhookTime) {
+      this.logger.log(
+        `Skipping webhook update for ${data.id} - local data is newer (local: ${existingSubscription.updated_at}, webhook: ${webhookTime})`,
+      );
+      return;
+    }
+
     // Update subscription record
     await this.prisma.subscription.update({
       where: { paddle_subscription_id: data.id },
@@ -522,6 +535,8 @@ export class PaddleWebhookController {
         paddle_plan_id: newPriceId,
         tier: newTier,
         status: this.mapPaddleStatus(data.status),
+        cancel_at_period_end: isCanceledAtPeriodEnd,
+        canceled_at: isCanceledAtPeriodEnd ? new Date() : null,
       },
     });
 
@@ -537,7 +552,7 @@ export class PaddleWebhookController {
     }
 
     this.logger.log(
-      `Updated subscription ${data.id} from ${oldTier} to ${newTier}`,
+      `Updated subscription ${data.id} from ${oldTier} to ${newTier}${isCanceledAtPeriodEnd ? ' (scheduled for cancellation)' : ''}`,
     );
   }
 
@@ -587,7 +602,7 @@ export class PaddleWebhookController {
   }
 
   /**
-   * Handle subscription.canceled event
+   * Handle subscription.canceled event (final cancellation at period end)
    */
   private async handleSubscriptionCanceled(
     event: PaddleWebhookEvent,
@@ -596,17 +611,18 @@ export class PaddleWebhookController {
 
     this.logger.log(`Processing subscription.canceled: ${data.id}`);
 
-    // Update subscription status
+    // Update subscription status to fully canceled
     await this.prisma.subscription.update({
       where: { paddle_subscription_id: data.id },
       data: {
         status: SubscriptionStatus.CANCELED,
+        cancel_at_period_end: false, // No longer pending, it's actually canceled now
         canceled_at: new Date(),
       },
     });
 
     this.logger.log(
-      `Subscription ${data.id} canceled, user keeps remaining balance`,
+      `Subscription ${data.id} fully canceled, user keeps remaining balance`,
     );
   }
 
