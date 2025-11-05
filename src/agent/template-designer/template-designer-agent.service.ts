@@ -1,8 +1,4 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import {
-  ChatPromptTemplate,
-  MessagesPlaceholder,
-} from '@langchain/core/prompts';
 import { END, START, StateGraph } from '@langchain/langgraph';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { Runnable } from '@langchain/core/runnables';
@@ -13,8 +9,13 @@ import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { AgentState, AgentStateAnnotation } from '../types/agent-state';
 import { invokeWithRetry } from '../utils/invoke-with-retry.util';
+import { buildAgentMessages } from '../utils/build-agent-messages.util';
 import { InvokeTemplateDesignerAgentDto } from './dto/invoke-template-designer-agent.dto';
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
+import {
+  AIMessage,
+  AIMessageChunk,
+  BaseMessage,
+} from '@langchain/core/messages';
 import { StructuredToolInterface } from '@langchain/core/tools';
 import { TemplatesService } from 'src/cv/templates.service';
 import { TemplateDesignerToolkit } from '../tools/template-designer/template-designer.toolkit';
@@ -642,26 +643,20 @@ ${
         this.templateValidationService,
       );
 
-    const prompt = ChatPromptTemplate.fromMessages([
-      ['system', dynamicSystemPrompt],
-      new MessagesPlaceholder('messages'),
-    ]);
+    // No longer using ChatPromptTemplate - building messages dynamically in agent node
+    // to ensure system message is always first (Gemini compatibility)
 
     // Type assertion to ensure TypeScript knows llm is defined and has the bindTools method
     const typedLlm = llm as BaseChatModel & {
       bindTools: (tools: StructuredToolInterface[]) => Runnable;
     };
-    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools)) as Runnable<
-      AgentState,
-      AIMessage | AIMessageChunk
-    >;
     const toolNode = new ToolNode<AgentState>(tools);
 
     const workflow = new StateGraph(AgentStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
-            `Agent node - processing ${state.messages?.length || 0} messages`,
+            `Agent node - processing ${state.messages?.length || 0} messages from state`,
           );
 
           if (!state.messages || !Array.isArray(state.messages)) {
@@ -671,9 +666,25 @@ ${
             );
           }
 
+          // Build messages array with dynamic system message
+          const messages = buildAgentMessages(dynamicSystemPrompt, state);
+
+          if (state.context && Object.keys(state.context).length > 0) {
+            this.logger.debug('Added context to system message');
+          }
+
+          this.logger.debug(
+            `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
+          );
+
+          // Invoke LLM with tools using retry utility
+          const llmWithTools = typedLlm.bindTools(tools);
           const response = await invokeWithRetry(
-            agentRunnable,
-            state,
+            llmWithTools as unknown as Runnable<
+              BaseMessage[],
+              AIMessage | AIMessageChunk
+            >,
+            messages,
             this.logger,
           );
 

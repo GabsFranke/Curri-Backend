@@ -33,12 +33,11 @@ import { TemplateDesignerAgentService } from '../template-designer/template-desi
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
-import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import { HumanMessage } from '@langchain/core/messages';
 import { AgentState } from '../types/agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { PrismaService } from 'src/database/prisma.service';
-import { buildContextDescription } from '../utils/context-description.util';
 import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
 import { ContentFactory } from '../services/content-factory.service';
 import {
@@ -276,7 +275,8 @@ export class AgentStreamingController {
         model_group: modelGroup,
       } = dto;
 
-      let agentGraph;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let agentGraph: any;
       let agentType: string;
       let route: string;
 
@@ -310,26 +310,10 @@ export class AgentStreamingController {
 
       const newUserMessage = new HumanMessage({ content });
 
-      // Build messages array - add context message if context exists or changed
-      const messages: Array<HumanMessage | SystemMessage> = [];
-
-      // Add context as a system message (for both initial context and updates)
-      if (context && Object.keys(context).length > 0) {
-        const contextDescription = buildContextDescription(
-          context as unknown as Record<string, unknown>,
-        );
-
-        // Determine if this is initial context or an update
-        const isInitialContext = !previousContext;
-        const label = isInitialContext ? 'INITIAL CONTEXT' : 'CONTEXT UPDATE';
-
-        const contextMessage = new SystemMessage({
-          content: `[${label}] ${isInitialContext ? 'Working context' : 'The user has changed the working context'}:\n${contextDescription}`,
-        });
-        messages.push(contextMessage);
-      }
-
-      messages.push(newUserMessage);
+      // Build messages array - NO SystemMessage for context
+      // Context is stored in state.context and will be injected dynamically
+      // by the agent node to ensure system messages are always first
+      const messages: Array<HumanMessage> = [newUserMessage];
 
       const agentState: AgentState = {
         messages,
@@ -409,6 +393,7 @@ export class AgentStreamingController {
 
       switch (route) {
         case 'cv-writer':
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           agentGraph = await this.CvWriterAgentService.createGraph(
             auth0UserId,
             dto,
@@ -471,6 +456,7 @@ export class AgentStreamingController {
         auth0UserId,
         session_id,
         agentType,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
         agentGraph,
         agentState,
         signal,

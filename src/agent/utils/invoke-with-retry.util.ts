@@ -1,12 +1,19 @@
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
+import {
+  AIMessage,
+  AIMessageChunk,
+  BaseMessage,
+} from '@langchain/core/messages';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from '../../logger/logger.service';
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { AgentState } from '../types/agent-state';
 
 export async function invokeWithRetry(
-  agentRunnable: Runnable<AgentState, AIMessage | AIMessageChunk>,
-  state: AgentState,
+  agentRunnable: Runnable<
+    AgentState | BaseMessage[],
+    AIMessage | AIMessageChunk
+  >,
+  stateOrMessages: AgentState | BaseMessage[],
   logger: LoggerService,
   maxAttempts = 5,
 ): Promise<AIMessage | AIMessageChunk> {
@@ -24,7 +31,7 @@ export async function invokeWithRetry(
             logger.error(`LLM invocation error: ${errorMessage}`);
           },
         })
-        .invoke(state, { timeout: 300_000 });
+        .invoke(stateOrMessages, { timeout: 300_000 });
 
       const hasContent =
         response.content &&

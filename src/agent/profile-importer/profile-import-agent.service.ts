@@ -2,11 +2,11 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { InvokeProfileImporterAgentDto } from './dto/invoke-profile-importer-agent.dto';
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import {
-  ChatPromptTemplate,
-  MessagesPlaceholder,
-} from '@langchain/core/prompts';
+  AIMessage,
+  AIMessageChunk,
+  BaseMessage,
+} from '@langchain/core/messages';
 import { Runnable } from '@langchain/core/runnables';
 import { createCompleteProfileToolkit } from '../tools/profile-state';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
@@ -18,6 +18,7 @@ import { AgentState, AgentStateAnnotation } from '../types/agent-state';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { invokeWithRetry } from '../utils/invoke-with-retry.util';
+import { buildAgentMessages } from '../utils/build-agent-messages.util';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 
 const BASE_SYSTEM_PROMPT = `You are a "Data Import Specialist" agent. Your sole purpose is to intelligently merge a user's resume with their existing profile.
@@ -72,25 +73,19 @@ export class ProfileImportAgentService {
       new FinalizeImportTool(),
     ];
 
-    const prompt = ChatPromptTemplate.fromMessages([
-      ['system', BASE_SYSTEM_PROMPT],
-      new MessagesPlaceholder('messages'),
-    ]);
+    // No longer using ChatPromptTemplate - building messages dynamically in agent node
+    // to ensure system message is always first (Gemini compatibility)
 
     const typedLlm = llm as BaseChatModel & {
       bindTools: (tools: unknown[]) => unknown;
     };
-    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools)) as Runnable<
-      AgentState,
-      AIMessage | AIMessageChunk
-    >;
     const toolNode = new ToolNode<AgentState>(tools);
 
     const workflow = new StateGraph(AgentStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
-            `Agent node - processing ${state.messages?.length || 0} messages`,
+            `Agent node - processing ${state.messages?.length || 0} messages from state`,
           );
 
           if (!state.messages || !Array.isArray(state.messages)) {
@@ -100,9 +95,25 @@ export class ProfileImportAgentService {
             );
           }
 
+          // Build messages array with dynamic system message
+          const messages = buildAgentMessages(BASE_SYSTEM_PROMPT, state);
+
+          if (state.context && Object.keys(state.context).length > 0) {
+            this.logger.debug('Added context to system message');
+          }
+
+          this.logger.debug(
+            `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
+          );
+
+          // Invoke LLM with tools using retry utility
+          const llmWithTools = typedLlm.bindTools(tools);
           const response = await invokeWithRetry(
-            agentRunnable,
-            state,
+            llmWithTools as unknown as Runnable<
+              BaseMessage[],
+              AIMessage | AIMessageChunk
+            >,
+            messages,
             this.logger,
           );
 

@@ -1,0 +1,33 @@
+import { BaseMessage, SystemMessage } from '@langchain/core/messages';
+import { AgentState } from '../types/agent-state';
+import { buildContextDescription } from './context-description.util';
+
+/**
+ * Builds the complete messages array for LLM invocation with dynamic system message.
+ * This ensures the system message is always first (required for Gemini compatibility).
+ *
+ * @param baseSystemPrompt - The base system prompt for the agent
+ * @param state - The current agent state
+ * @returns Array of messages with system message first, followed by conversation history
+ */
+export function buildAgentMessages(
+  baseSystemPrompt: string,
+  state: AgentState,
+): BaseMessage[] {
+  const messages: BaseMessage[] = [];
+
+  // Build system message with context dynamically
+  let systemContent = baseSystemPrompt;
+  if (state.context && Object.keys(state.context).length > 0) {
+    const contextDesc = buildContextDescription(
+      state.context as unknown as Record<string, unknown>,
+    );
+    systemContent += `\n\n[WORKING CONTEXT]\n${contextDesc}`;
+  }
+  messages.push(new SystemMessage({ content: systemContent }));
+
+  // Add conversation history from state (no system messages in state.messages)
+  messages.push(...state.messages);
+
+  return messages;
+}

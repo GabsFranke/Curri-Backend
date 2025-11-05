@@ -1,11 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import {
-  ChatPromptTemplate,
-  MessagesPlaceholder,
-} from '@langchain/core/prompts';
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { Runnable } from '@langchain/core/runnables';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { Runnable } from '@langchain/core/runnables';
 import { CvService } from 'src/cv/cv.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
@@ -23,6 +19,7 @@ import {
   AIMessageChunk,
   BaseMessage,
 } from '@langchain/core/messages';
+import { buildAgentMessages } from '../utils/build-agent-messages.util';
 
 const BASE_SYSTEM_PROMPT = `You are the Curri Expert Tailor, a specialized AI assistant. Your mission is to act as a collaborative co-pilot, transforming a user's general profile into a CV perfectly tailored for a specific job opportunity.
 
@@ -86,7 +83,8 @@ export class CvWriterAgentService {
   async createGraph(
     authUserId: string,
     invokeDto: InvokeCvWriterAgentDto,
-  ): Promise<Runnable> {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ): Promise<any> {
     const llm = this.llmProxyService.getChatModel(
       invokeDto.model_group || 'quality',
       invokeDto.provider,
@@ -98,10 +96,6 @@ export class CvWriterAgentService {
         `Could not find model for group: ${invokeDto.model_group || 'quality'}`,
       );
     }
-
-    // Context is now provided via system messages in the conversation
-    // rather than in the static system prompt
-    const dynamicSystemPrompt = BASE_SYSTEM_PROMPT;
 
     const toolkits = createCvWriterToolkits(
       this.cvService,
@@ -128,19 +122,13 @@ export class CvWriterAgentService {
       ...toolkits.misc,
     ];
 
-    const prompt = ChatPromptTemplate.fromMessages([
-      ['system', dynamicSystemPrompt],
-      new MessagesPlaceholder('messages'),
-    ]);
+    // No longer using ChatPromptTemplate - building messages dynamically in agent node
+    // to ensure system message is always first (Gemini compatibility)
 
     // Type assertion to ensure TypeScript knows llm is defined and has the bindTools method
     const typedLlm = llm as BaseChatModel & {
       bindTools: (tools: unknown[]) => unknown;
     };
-    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools)) as Runnable<
-      AgentState,
-      AIMessage | AIMessageChunk
-    >;
 
     // Create a custom tool node that passes state context to tools
     const toolNode = async (state: AgentState) => {
@@ -216,7 +204,7 @@ export class CvWriterAgentService {
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
-            `Agent node - processing ${state.messages?.length || 0} messages`,
+            `Agent node - processing ${state.messages?.length || 0} messages from state`,
           );
 
           // Validate state
@@ -227,9 +215,27 @@ export class CvWriterAgentService {
             );
           }
 
+          // Build messages array with dynamic system message
+          const messages = buildAgentMessages(BASE_SYSTEM_PROMPT, state);
+
+          if (state.context && Object.keys(state.context).length > 0) {
+            this.logger.debug('Added context to system message');
+          }
+
+          this.logger.debug(
+            `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
+          );
+
+          // Invoke LLM with tools directly (not using the prompt template)
+          const llmWithTools = typedLlm.bindTools(tools);
+
+          // Use invokeWithRetry utility (cast to compatible type)
           const response = await invokeWithRetry(
-            agentRunnable,
-            state,
+            llmWithTools as unknown as Runnable<
+              BaseMessage[],
+              AIMessage | AIMessageChunk
+            >,
+            messages,
             this.logger,
           );
 

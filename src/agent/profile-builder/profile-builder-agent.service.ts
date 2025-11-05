@@ -1,8 +1,4 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import {
-  ChatPromptTemplate,
-  MessagesPlaceholder,
-} from '@langchain/core/prompts';
 import { END, START, StateGraph } from '@langchain/langgraph';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { Runnable } from '@langchain/core/runnables';
@@ -14,10 +10,15 @@ import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer
 import { createCompleteProfileBuilderToolkit } from '../tools/profile-builder/toolkits';
 import { InvokeProfileBuilderAgentDto } from './dto/invoke-profile-builder-agent.dto';
 import { getErrorMessage } from '../../common/utils/error.utils';
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
+import {
+  AIMessage,
+  AIMessageChunk,
+  BaseMessage,
+} from '@langchain/core/messages';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { AgentState, AgentStateAnnotation } from '../types';
 import { invokeWithRetry } from '../utils/invoke-with-retry.util';
+import { buildAgentMessages } from '../utils/build-agent-messages.util';
 
 const BASE_SYSTEM_PROMPT = `You are the Curri Profile Builder, a specialized AI career coach and profile optimization expert. Your mission is to help users build comprehensive, compelling professional profiles that showcase their unique value proposition and career trajectory.
 
@@ -259,26 +260,20 @@ export class ProfileBuilderAgentService {
       ...toolkit.metadata,
     ];
 
-    const prompt = ChatPromptTemplate.fromMessages([
-      ['system', dynamicSystemPrompt],
-      new MessagesPlaceholder('messages'),
-    ]);
+    // No longer using ChatPromptTemplate - building messages dynamically in agent node
+    // to ensure system message is always first (Gemini compatibility)
 
     // Type assertion to ensure TypeScript knows llm is defined and has the bindTools method
     const typedLlm = llm as BaseChatModel & {
       bindTools: (tools: unknown[]) => unknown;
     };
-    const agentRunnable = prompt.pipe(typedLlm.bindTools(tools)) as Runnable<
-      AgentState,
-      AIMessage | AIMessageChunk
-    >;
     const toolNode = new ToolNode<AgentState>(tools);
 
     const workflow = new StateGraph(AgentStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
-            `Profile Builder Agent node - processing ${state.messages?.length || 0} messages`,
+            `Profile Builder Agent node - processing ${state.messages?.length || 0} messages from state`,
           );
 
           // Validate state
@@ -289,9 +284,25 @@ export class ProfileBuilderAgentService {
             );
           }
 
+          // Build messages array with dynamic system message
+          const messages = buildAgentMessages(dynamicSystemPrompt, state);
+
+          if (state.context && Object.keys(state.context).length > 0) {
+            this.logger.debug('Added context to system message');
+          }
+
+          this.logger.debug(
+            `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
+          );
+
+          // Invoke LLM with tools using retry utility
+          const llmWithTools = typedLlm.bindTools(tools);
           const response = await invokeWithRetry(
-            agentRunnable,
-            state,
+            llmWithTools as unknown as Runnable<
+              BaseMessage[],
+              AIMessage | AIMessageChunk
+            >,
+            messages,
             this.logger,
           );
 
