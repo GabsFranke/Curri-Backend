@@ -6,6 +6,7 @@ import { PaddleService } from './paddle.service';
 import { BillingService } from '../billing/billing.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import {
   ProcessedEventStatus,
   SubscriptionStatus,
@@ -109,6 +110,23 @@ describe('PaddleWebhookController Integration Tests', () => {
       refundBalance: jest.fn(),
     };
 
+    const mockSubscriptionService = {
+      mapPaddleStatus: jest.fn((status: string) => {
+        switch (status.toLowerCase()) {
+          case 'active':
+            return SubscriptionStatus.ACTIVE;
+          case 'canceled':
+            return SubscriptionStatus.CANCELED;
+          case 'trialing':
+            return SubscriptionStatus.TRIALING;
+          case 'past_due':
+            return SubscriptionStatus.PASTDUE;
+          default:
+            return SubscriptionStatus.INCOMPLETE;
+        }
+      }),
+    };
+
     const mockPrismaService = {
       processedPaddleEvent: {
         findUnique: jest.fn(),
@@ -147,6 +165,10 @@ describe('PaddleWebhookController Integration Tests', () => {
         {
           provide: ConfigService,
           useValue: mockConfigService,
+        },
+        {
+          provide: SubscriptionService,
+          useValue: mockSubscriptionService,
         },
       ],
     }).compile();
@@ -397,13 +419,34 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'transaction.completed',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: transactionId,
           status: 'completed',
           customerId: 'ctm_123',
-          items: [{ priceId: 'pri_onetime_3', quantity: 1 }],
+          items: [
+            {
+              priceId: 'pri_onetime_3',
+              price: {
+                id: 'pri_onetime_3',
+                description: '$3 purchase',
+                unitPrice: { amount: '300', currencyCode: 'USD' },
+              },
+              quantity: 1,
+            },
+          ],
           customData: { auth0_user_id: auth0UserId },
-          details: { totals: { total: '300' } },
+          details: {
+            totals: {
+              total: '300',
+              subtotal: '300',
+              tax: '0',
+              credit: '0',
+              balance: '0',
+              discount: '0',
+              currencyCode: 'USD',
+            },
+          },
         },
       });
 
@@ -431,11 +474,34 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'transaction.completed',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: transactionId,
-          items: [{ priceId: 'pri_onetime_10', quantity: 1 }],
+          status: 'completed',
+          customerId: 'ctm_123',
+          items: [
+            {
+              priceId: 'pri_onetime_10',
+              price: {
+                id: 'pri_onetime_10',
+                description: '$10 purchase',
+                unitPrice: { amount: '1000', currencyCode: 'USD' },
+              },
+              quantity: 1,
+            },
+          ],
           customData: { auth0_user_id: auth0UserId },
-          details: { totals: { total: '1000' } },
+          details: {
+            totals: {
+              total: '1000',
+              subtotal: '1000',
+              tax: '0',
+              credit: '0',
+              balance: '0',
+              discount: '0',
+              currencyCode: 'USD',
+            },
+          },
         },
       });
 
@@ -464,11 +530,34 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'transaction.completed',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: 'txn_123',
-          items: [{ priceId: 'pri_onetime_10' }],
+          status: 'completed',
+          customerId: 'ctm_123',
+          items: [
+            {
+              priceId: 'pri_onetime_10',
+              price: {
+                id: 'pri_onetime_10',
+                description: '$10 purchase',
+                unitPrice: { amount: '1000', currencyCode: 'USD' },
+              },
+              quantity: 1,
+            },
+          ],
           customData: {}, // Missing auth0_user_id
-          details: { totals: { total: '1000' } },
+          details: {
+            totals: {
+              total: '1000',
+              subtotal: '1000',
+              tax: '0',
+              credit: '0',
+              balance: '0',
+              discount: '0',
+              currencyCode: 'USD',
+            },
+          },
         },
       });
 
@@ -491,11 +580,34 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'transaction.completed',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: 'txn_123',
-          items: [{ priceId: 'pri_unknown' }],
+          status: 'completed',
+          customerId: 'ctm_123',
+          items: [
+            {
+              priceId: 'pri_unknown',
+              price: {
+                id: 'pri_unknown',
+                description: 'Unknown purchase',
+                unitPrice: { amount: '1000', currencyCode: 'USD' },
+              },
+              quantity: 1,
+            },
+          ],
           customData: { auth0_user_id: auth0UserId },
-          details: { totals: { total: '1000' } },
+          details: {
+            totals: {
+              total: '1000',
+              subtotal: '1000',
+              tax: '0',
+              credit: '0',
+              balance: '0',
+              discount: '0',
+              currencyCode: 'USD',
+            },
+          },
         },
       });
 
@@ -530,13 +642,23 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'transaction.refunded',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: transactionId,
+          status: 'refunded',
           customerId: 'ctm_123',
+          items: [
+            {
+              price: { id: 'pri_onetime_10' },
+              quantity: 1,
+            },
+          ],
           customData: { auth0_user_id: auth0UserId },
           details: {
             totals: {
               total: refundAmount,
+              refund: refundAmount,
+              currencyCode: 'USD',
             },
           },
         },
@@ -570,12 +692,23 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'transaction.refunded',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: 'txn_partial',
+          status: 'refunded',
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: { id: 'pri_onetime_10' },
+              quantity: 1,
+            },
+          ],
           customData: { auth0_user_id: auth0UserId },
           details: {
             totals: {
               total: refundAmount,
+              refund: refundAmount,
+              currencyCode: 'USD',
             },
           },
         },
@@ -604,12 +737,23 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'transaction.refunded',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: 'txn_123',
+          status: 'refunded',
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: { id: 'pri_onetime_10' },
+              quantity: 1,
+            },
+          ],
           customData: { auth0_user_id: 'auth0|123' },
           details: {
             totals: {
               total: 'invalid',
+              refund: 'invalid',
+              currencyCode: 'USD',
             },
           },
         },
@@ -638,11 +782,21 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.created',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: subscriptionId,
           status: 'active',
           customerId: 'ctm_123',
-          items: [{ price: { id: priceId } }],
+          items: [
+            {
+              price: {
+                id: priceId,
+                description: 'Standard Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ],
           currentBillingPeriod: {
             startsAt: '2024-01-01T00:00:00Z',
             endsAt: '2024-02-01T00:00:00Z',
@@ -715,10 +869,21 @@ describe('PaddleWebhookController Integration Tests', () => {
         paddleService.unmarshalWebhook.mockResolvedValue({
           eventId: `evt_${testCase.priceId}`,
           eventType: 'subscription.created',
+          occurredAt: '2024-01-01T00:00:00Z',
           data: {
             id: 'sub_test',
             status: 'active',
-            items: [{ price: { id: testCase.priceId } }],
+            customerId: 'ctm_123',
+            items: [
+              {
+                price: {
+                  id: testCase.priceId,
+                  description: `${testCase.tier} Plan`,
+                  billingCycle: { interval: 'month', frequency: 1 },
+                },
+                quantity: 1,
+              },
+            ],
             currentBillingPeriod: {
               startsAt: '2024-01-01T00:00:00Z',
               endsAt: '2024-02-01T00:00:00Z',
@@ -765,10 +930,21 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.activated',
+        occurredAt: '2024-02-01T00:00:00Z',
         data: {
           id: subscriptionId,
           status: 'active',
-          items: [{ price: { id: 'pri_sub_premium' } }],
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: {
+                id: 'pri_sub_premium',
+                description: 'Premium Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ],
           currentBillingPeriod: {
             startsAt: '2024-02-01T00:00:00Z',
             endsAt: '2024-03-01T00:00:00Z',
@@ -788,6 +964,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         tier: SubscriptionTier.PREMIUM,
         current_period_start: new Date('2024-01-01T00:00:00Z'), // Older period
         current_period_end: new Date('2024-02-01T00:00:00Z'),
+        updated_at: new Date('2024-01-01T00:00:00Z'),
       });
 
       // Mock existing initial credit transaction (indicates this is a renewal)
@@ -840,10 +1017,25 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.updated',
+        occurredAt: '2024-01-15T00:00:00Z',
         data: {
           id: subscriptionId,
           status: 'active',
-          items: [{ price: { id: 'pri_sub_premium' } }], // Upgraded to PREMIUM
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: {
+                id: 'pri_sub_premium',
+                description: 'Premium Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ], // Upgraded to PREMIUM
+          currentBillingPeriod: {
+            startsAt: '2024-01-01T00:00:00Z',
+            endsAt: '2024-02-01T00:00:00Z',
+          },
         },
       });
 
@@ -857,6 +1049,8 @@ describe('PaddleWebhookController Integration Tests', () => {
         auth0_user_id: auth0UserId,
         tier: SubscriptionTier.BASIC,
         paddle_plan_id: 'pri_sub_basic',
+        cancel_at_period_end: false,
+        updated_at: new Date('2024-01-01T00:00:00Z'),
       });
 
       prismaService.subscription.update.mockResolvedValue({});
@@ -872,6 +1066,7 @@ describe('PaddleWebhookController Integration Tests', () => {
           paddle_plan_id: 'pri_sub_premium',
           tier: SubscriptionTier.PREMIUM,
           status: SubscriptionStatus.ACTIVE,
+          cancel_at_period_end: false,
         },
       });
 
@@ -894,10 +1089,25 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.updated',
+        occurredAt: '2024-01-15T00:00:00Z',
         data: {
           id: subscriptionId,
           status: 'active',
-          items: [{ price: { id: 'pri_sub_basic' } }], // Downgraded to BASIC
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: {
+                id: 'pri_sub_basic',
+                description: 'Basic Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ], // Downgraded to BASIC
+          currentBillingPeriod: {
+            startsAt: '2024-01-01T00:00:00Z',
+            endsAt: '2024-02-01T00:00:00Z',
+          },
         },
       });
 
@@ -911,6 +1121,8 @@ describe('PaddleWebhookController Integration Tests', () => {
         auth0_user_id: auth0UserId,
         tier: SubscriptionTier.PREMIUM,
         paddle_plan_id: 'pri_sub_premium',
+        cancel_at_period_end: false,
+        updated_at: new Date('2024-01-01T00:00:00Z'),
       });
 
       prismaService.subscription.update.mockResolvedValue({});
@@ -925,6 +1137,7 @@ describe('PaddleWebhookController Integration Tests', () => {
           paddle_plan_id: 'pri_sub_basic',
           tier: SubscriptionTier.BASIC,
           status: SubscriptionStatus.ACTIVE,
+          cancel_at_period_end: false,
         },
       });
 
@@ -945,10 +1158,21 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.updated',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: subscriptionId,
           status: 'active',
-          items: [{ price: { id: 'pri_sub_standard' } }],
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: {
+                id: 'pri_sub_standard',
+                description: 'Standard Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ],
           currentBillingPeriod: {
             startsAt: '2024-01-01T00:00:00Z',
             endsAt: '2024-02-01T00:00:00Z',
@@ -987,9 +1211,25 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.canceled',
+        occurredAt: '2024-01-15T00:00:00Z',
         data: {
           id: subscriptionId,
           status: 'canceled',
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: {
+                id: 'pri_sub_standard',
+                description: 'Standard Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ],
+          currentBillingPeriod: {
+            startsAt: '2024-01-01T00:00:00Z',
+            endsAt: '2024-02-01T00:00:00Z',
+          },
         },
       });
 
@@ -1006,6 +1246,7 @@ describe('PaddleWebhookController Integration Tests', () => {
         where: { paddle_subscription_id: subscriptionId },
         data: {
           status: SubscriptionStatus.CANCELED,
+          cancel_at_period_end: false,
           canceled_at: expect.any(Date),
         },
       });
@@ -1025,9 +1266,25 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.paused',
+        occurredAt: '2024-01-15T00:00:00Z',
         data: {
           id: subscriptionId,
           status: 'paused',
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: {
+                id: 'pri_sub_standard',
+                description: 'Standard Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ],
+          currentBillingPeriod: {
+            startsAt: '2024-01-01T00:00:00Z',
+            endsAt: '2024-02-01T00:00:00Z',
+          },
         },
       });
 
@@ -1058,9 +1315,25 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.resumed',
+        occurredAt: '2024-01-15T00:00:00Z',
         data: {
           id: subscriptionId,
           status: 'active',
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: {
+                id: 'pri_sub_standard',
+                description: 'Standard Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ],
+          currentBillingPeriod: {
+            startsAt: '2024-01-01T00:00:00Z',
+            endsAt: '2024-02-01T00:00:00Z',
+          },
         },
       });
 
@@ -1091,9 +1364,25 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.past_due',
+        occurredAt: '2024-01-15T00:00:00Z',
         data: {
           id: subscriptionId,
           status: 'past_due',
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: {
+                id: 'pri_sub_standard',
+                description: 'Standard Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ],
+          currentBillingPeriod: {
+            startsAt: '2024-01-01T00:00:00Z',
+            endsAt: '2024-02-01T00:00:00Z',
+          },
         },
       });
 
@@ -1127,6 +1416,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'unknown.event.type',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {},
       });
 
@@ -1152,11 +1442,34 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'transaction.completed',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: 'txn_123',
-          items: [{ priceId: 'pri_onetime_10' }],
+          status: 'completed',
+          customerId: 'ctm_123',
+          items: [
+            {
+              priceId: 'pri_onetime_10',
+              price: {
+                id: 'pri_onetime_10',
+                description: '$10 purchase',
+                unitPrice: { amount: '1000', currencyCode: 'USD' },
+              },
+              quantity: 1,
+            },
+          ],
           customData: { auth0_user_id: 'auth0|123' },
-          details: { totals: { total: '1000' } },
+          details: {
+            totals: {
+              total: '1000',
+              subtotal: '1000',
+              tax: '0',
+              credit: '0',
+              balance: '0',
+              discount: '0',
+              currencyCode: 'USD',
+            },
+          },
         },
       });
 
@@ -1186,10 +1499,21 @@ describe('PaddleWebhookController Integration Tests', () => {
       paddleService.unmarshalWebhook.mockResolvedValue({
         eventId,
         eventType: 'subscription.created',
+        occurredAt: '2024-01-01T00:00:00Z',
         data: {
           id: 'sub_123',
           status: 'active',
-          items: [{ price: { id: 'pri_sub_standard' } }],
+          customerId: 'ctm_123',
+          items: [
+            {
+              price: {
+                id: 'pri_sub_standard',
+                description: 'Standard Plan',
+                billingCycle: { interval: 'month', frequency: 1 },
+              },
+              quantity: 1,
+            },
+          ],
           currentBillingPeriod: {
             startsAt: '2024-01-01T00:00:00Z',
             endsAt: '2024-02-01T00:00:00Z',

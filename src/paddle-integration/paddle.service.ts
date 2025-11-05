@@ -272,11 +272,16 @@ export class PaddleService {
 
   /**
    * Cancel a subscription
+   * Automatically clears any scheduled changes before canceling
    * @param subscriptionId - Paddle subscription ID
    * @returns Updated subscription object
    */
   async cancelSubscription(subscriptionId: string): Promise<unknown> {
     try {
+      // Per Paddle's API, scheduled changes must be cleared before cancellation
+      await this.clearScheduledChanges(subscriptionId);
+
+      // Now cancel the subscription
       const updatedSubscription = await this.paddle.subscriptions.cancel(
         subscriptionId,
         {
@@ -296,20 +301,25 @@ export class PaddleService {
   }
 
   /**
-   * Reactivate a canceled subscription
+   * Reactivate a subscription scheduled for cancellation
+   * This removes the scheduled cancellation, not resume a paused subscription
    * @param subscriptionId - Paddle subscription ID
    * @returns Updated subscription object
    */
   async reactivateSubscription(subscriptionId: string): Promise<unknown> {
     try {
-      const updatedSubscription = await this.paddle.subscriptions.resume(
+      // To reactivate a subscription scheduled for cancellation,
+      // we need to update it and set scheduledChange to null
+      const updatedSubscription = await this.paddle.subscriptions.update(
         subscriptionId,
         {
-          effectiveFrom: 'immediately',
+          scheduledChange: null,
         },
       );
 
-      this.logger.log(`Reactivated subscription ${subscriptionId}`);
+      this.logger.log(
+        `Removed scheduled cancellation for subscription ${subscriptionId}`,
+      );
       return updatedSubscription;
     } catch (error) {
       this.logger.error(
@@ -380,6 +390,119 @@ export class PaddleService {
     } catch (error) {
       this.logger.error(
         `Failed to get management URL for subscription ${subscriptionId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Get full subscription details from Paddle (for debugging)
+   * @param subscriptionId - Paddle subscription ID
+   * @returns Full subscription object from Paddle
+   */
+  async getSubscriptionDetails(subscriptionId: string): Promise<unknown> {
+    try {
+      const subscription = await this.paddle.subscriptions.get(subscriptionId);
+      this.logger.log(
+        `Retrieved subscription details for ${subscriptionId}: ${JSON.stringify(subscription, null, 2)}`,
+      );
+      return subscription;
+    } catch (error) {
+      this.logger.error(
+        `Failed to get subscription details for ${subscriptionId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Get subscription sync data from Paddle
+   * Returns key fields that should be synced with local DB
+   * @param subscriptionId - Paddle subscription ID
+   * @returns Object with sync-relevant fields
+   */
+  async getSubscriptionSyncData(subscriptionId: string): Promise<{
+    isCanceledAtPeriodEnd: boolean;
+    status: string;
+    priceId: string;
+    currentPeriodStart: string;
+    currentPeriodEnd: string;
+  }> {
+    try {
+      const subscription = await this.paddle.subscriptions.get(subscriptionId);
+
+      // Check if subscription is scheduled for cancellation
+      const isCanceledAtPeriodEnd =
+        subscription.scheduledChange?.action === 'cancel';
+
+      const priceId = subscription.items[0]?.price?.id || '';
+
+      const { currentBillingPeriod } = subscription;
+      if (!currentBillingPeriod?.startsAt || !currentBillingPeriod?.endsAt) {
+        throw new Error(
+          `Subscription ${subscriptionId} is missing currentBillingPeriod and cannot be synced.`,
+        );
+      }
+
+      this.logger.log(
+        `Syncing subscription ${subscriptionId}: status=${subscription.status}, canceled=${isCanceledAtPeriodEnd}`,
+      );
+
+      return {
+        isCanceledAtPeriodEnd,
+        status: subscription.status,
+        priceId,
+        currentPeriodStart: currentBillingPeriod.startsAt,
+        currentPeriodEnd: currentBillingPeriod.endsAt,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Failed to get sync data for ${subscriptionId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Clear scheduled changes on a subscription
+   * This allows cancellation to proceed if there are pending changes
+   * @param subscriptionId - Paddle subscription ID
+   * @returns Updated subscription object
+   */
+  async clearScheduledChanges(subscriptionId: string): Promise<unknown> {
+    try {
+      // Get current subscription to check for scheduled changes
+      const subscription = await this.paddle.subscriptions.get(subscriptionId);
+
+      if (!subscription.scheduledChange) {
+        this.logger.log(
+          `No scheduled changes to clear for subscription ${subscriptionId}`,
+        );
+        return subscription;
+      }
+
+      this.logger.log(
+        `Clearing scheduled changes for subscription ${subscriptionId}: ${JSON.stringify(subscription.scheduledChange)}`,
+      );
+
+      // Update subscription to remove scheduled changes by setting scheduledChange to null
+      const updatedSubscription = await this.paddle.subscriptions.update(
+        subscriptionId,
+        {
+          scheduledChange: null,
+        },
+      );
+
+      this.logger.log(
+        `Cleared scheduled changes for subscription ${subscriptionId}`,
+      );
+      return updatedSubscription;
+    } catch (error) {
+      this.logger.error(
+        `Failed to clear scheduled changes for subscription ${subscriptionId}:`,
         error,
       );
       throw error;

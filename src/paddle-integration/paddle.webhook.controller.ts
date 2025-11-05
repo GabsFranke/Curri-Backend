@@ -13,6 +13,7 @@ import { BillingService } from '../billing/billing.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { ConfigService } from '@nestjs/config';
+import { SubscriptionService } from '../subscription/subscription.service';
 import {
   ProcessedEventStatus,
   SubscriptionStatus,
@@ -37,6 +38,7 @@ export class PaddleWebhookController {
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
     private readonly configService: ConfigService,
+    private readonly subscriptionService: SubscriptionService,
   ) {
     // Initialize price ID to amount mapping
     this.priceIdToAmountMap = new Map();
@@ -375,14 +377,14 @@ export class PaddleWebhookController {
         paddle_subscription_id: data.id,
         auth0_user_id: auth0UserId,
         paddle_plan_id: priceId,
-        status: this.mapPaddleStatus(data.status),
+        status: this.subscriptionService.mapPaddleStatus(data.status),
         tier,
         current_period_start: new Date(data.currentBillingPeriod.startsAt),
         current_period_end: new Date(data.currentBillingPeriod.endsAt),
       },
       update: {
         paddle_plan_id: priceId,
-        status: this.mapPaddleStatus(data.status),
+        status: this.subscriptionService.mapPaddleStatus(data.status),
         tier,
         current_period_start: new Date(data.currentBillingPeriod.startsAt),
         current_period_end: new Date(data.currentBillingPeriod.endsAt),
@@ -488,7 +490,7 @@ export class PaddleWebhookController {
   }
 
   /**
-   * Handle subscription.updated event (tier changes)
+   * Handle subscription.updated event (tier changes and cancellation scheduling)
    */
   private async handleSubscriptionUpdated(
     event: PaddleWebhookEvent,
@@ -515,14 +517,48 @@ export class PaddleWebhookController {
     const newTier = this.getTierFromPriceId(newPriceId);
     const oldTier = existingSubscription.tier;
 
+    // Check if subscription is scheduled for cancellation
+    const isCanceledAtPeriodEnd = data.scheduledChange?.action === 'cancel';
+
+    // Check if local data is newer (from immediate API updates)
+    // If webhook occurred before the last local update, skip to avoid overwriting
+    const webhookTime = new Date(event.occurredAt);
+    if (existingSubscription.updated_at > webhookTime) {
+      this.logger.log(
+        `Skipping webhook update for ${data.id} - local data is newer (local: ${existingSubscription.updated_at.toISOString()}, webhook: ${webhookTime.toISOString()})`,
+      );
+      return;
+    }
+
     // Update subscription record
+    const updateData: {
+      paddle_plan_id: string;
+      tier: SubscriptionTier;
+      status: SubscriptionStatus;
+      cancel_at_period_end: boolean;
+      canceled_at?: Date | null;
+    } = {
+      paddle_plan_id: newPriceId,
+      tier: newTier,
+      status: this.subscriptionService.mapPaddleStatus(data.status),
+      cancel_at_period_end: isCanceledAtPeriodEnd,
+    };
+
+    if (isCanceledAtPeriodEnd) {
+      // A cancellation has been scheduled
+      updateData.canceled_at = new Date();
+    } else if (
+      data.scheduledChange === null &&
+      existingSubscription.cancel_at_period_end
+    ) {
+      // A scheduled cancellation has been removed (reactivation)
+      updateData.canceled_at = null;
+    }
+    // For other updates (e.g., plan changes), we don't touch `canceled_at`
+
     await this.prisma.subscription.update({
       where: { paddle_subscription_id: data.id },
-      data: {
-        paddle_plan_id: newPriceId,
-        tier: newTier,
-        status: this.mapPaddleStatus(data.status),
-      },
+      data: updateData,
     });
 
     // Handle tier change
@@ -537,7 +573,7 @@ export class PaddleWebhookController {
     }
 
     this.logger.log(
-      `Updated subscription ${data.id} from ${oldTier} to ${newTier}`,
+      `Updated subscription ${data.id} from ${oldTier} to ${newTier}${isCanceledAtPeriodEnd ? ' (scheduled for cancellation)' : ''}`,
     );
   }
 
@@ -587,7 +623,7 @@ export class PaddleWebhookController {
   }
 
   /**
-   * Handle subscription.canceled event
+   * Handle subscription.canceled event (final cancellation at period end)
    */
   private async handleSubscriptionCanceled(
     event: PaddleWebhookEvent,
@@ -596,17 +632,18 @@ export class PaddleWebhookController {
 
     this.logger.log(`Processing subscription.canceled: ${data.id}`);
 
-    // Update subscription status
+    // Update subscription status to fully canceled
     await this.prisma.subscription.update({
       where: { paddle_subscription_id: data.id },
       data: {
         status: SubscriptionStatus.CANCELED,
+        cancel_at_period_end: false, // No longer pending, it's actually canceled now
         canceled_at: new Date(),
       },
     });
 
     this.logger.log(
-      `Subscription ${data.id} canceled, user keeps remaining balance`,
+      `Subscription ${data.id} fully canceled, user keeps remaining balance`,
     );
   }
 
@@ -673,24 +710,6 @@ export class PaddleWebhookController {
     this.logger.log(
       `Subscription ${data.id} is past due, no new credits added`,
     );
-  }
-
-  /**
-   * Map Paddle subscription status to our enum
-   */
-  private mapPaddleStatus(paddleStatus: string): SubscriptionStatus {
-    switch (paddleStatus.toLowerCase()) {
-      case 'active':
-        return SubscriptionStatus.ACTIVE;
-      case 'canceled':
-        return SubscriptionStatus.CANCELED;
-      case 'trialing':
-        return SubscriptionStatus.TRIALING;
-      case 'past_due':
-        return SubscriptionStatus.PASTDUE;
-      default:
-        return SubscriptionStatus.INCOMPLETE;
-    }
   }
 
   /**

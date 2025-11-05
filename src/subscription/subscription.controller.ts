@@ -38,12 +38,38 @@ export class SubscriptionController {
     private readonly paddleService: PaddleService,
   ) {}
 
+  /**
+   * Log critical sync failures for monitoring/alerting
+   * In production, this should trigger alerts (e.g., Sentry, CloudWatch)
+   */
+  private logCriticalSyncFailure(
+    operation: string,
+    subscriptionId: string,
+    error: unknown,
+  ): void {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+
+    this.logger.error(
+      `🚨 CRITICAL SYNC FAILURE 🚨
+Operation: ${operation}
+Subscription: ${subscriptionId}
+Error: ${errorMessage}
+Impact: Paddle succeeded but local DB is out of sync
+Resolution: Webhook will reconcile, or sync-on-read will fix on next fetch
+Action Required: Monitor for repeated failures`,
+      error instanceof Error ? error.stack : undefined,
+    );
+
+    // TODO: In production, send to monitoring service
+    // Example: Sentry.captureException(error, { tags: { critical: true, operation } });
+  }
+
   @Get('current')
   async getCurrentSubscription(@Req() req: AuthenticatedRequest) {
     const auth0UserId = req.user.auth0_user_id;
     this.logger.log(`Fetching current subscription for user: ${auth0UserId}`);
 
-    const subscription =
+    let subscription =
       await this.subscriptionService.getActiveSubscription(auth0UserId);
 
     if (!subscription) {
@@ -51,6 +77,72 @@ export class SubscriptionController {
         subscription: null,
         tierConfig: this.subscriptionService.getSubscriptionTierConfig('FREE'),
       };
+    }
+
+    // Sync with Paddle to ensure we have the latest data
+    try {
+      const paddleData = await this.paddleService.getSubscriptionSyncData(
+        subscription.paddle_subscription_id,
+      );
+
+      // Check what needs updating
+      const needsUpdate =
+        paddleData.isCanceledAtPeriodEnd !==
+          subscription.cancel_at_period_end ||
+        paddleData.status !== subscription.status ||
+        paddleData.priceId !== subscription.paddle_plan_id ||
+        new Date(paddleData.currentPeriodEnd).getTime() !==
+          subscription.current_period_end.getTime();
+
+      if (needsUpdate) {
+        this.logger.log(
+          `Syncing subscription ${subscription.paddle_subscription_id} with Paddle`,
+        );
+
+        // Get tier from price ID
+        const allTiers = this.subscriptionService.getAllSubscriptionTiers();
+        const tierConfig = allTiers.find(
+          (t) => t.priceId === paddleData.priceId,
+        );
+
+        const updateData: {
+          cancel_at_period_end: boolean;
+          canceled_at: Date | null;
+          status: 'ACTIVE' | 'CANCELED' | 'TRIALING' | 'PASTDUE' | 'INCOMPLETE';
+          current_period_start: Date;
+          current_period_end: Date;
+          tier?: 'FREE' | 'BASIC' | 'STANDARD' | 'PREMIUM' | 'PRO';
+          paddle_plan_id?: string;
+        } = {
+          cancel_at_period_end: paddleData.isCanceledAtPeriodEnd,
+          canceled_at: paddleData.isCanceledAtPeriodEnd ? new Date() : null,
+          status: this.subscriptionService.mapPaddleStatus(paddleData.status),
+          current_period_start: new Date(paddleData.currentPeriodStart),
+          current_period_end: new Date(paddleData.currentPeriodEnd),
+        };
+
+        // Only update tier/price if we found a matching tier
+        if (tierConfig) {
+          updateData.tier = tierConfig.tier as
+            | 'FREE'
+            | 'BASIC'
+            | 'STANDARD'
+            | 'PREMIUM'
+            | 'PRO';
+          updateData.paddle_plan_id = paddleData.priceId;
+        }
+
+        subscription = await this.subscriptionService.updateSubscription(
+          subscription.paddle_subscription_id,
+          updateData,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Failed to sync subscription with Paddle, using local data:`,
+        error,
+      );
+      // Continue with local data if Paddle sync fails
     }
 
     const tierConfig = this.subscriptionService.getSubscriptionTierConfig(
@@ -104,9 +196,37 @@ export class SubscriptionController {
       );
     }
 
+    // Cancel in Paddle (source of truth)
+    // This will automatically clear any scheduled changes first
     await this.paddleService.cancelSubscription(
       subscription.paddle_subscription_id,
     );
+
+    // Update local DB immediately (don't wait for webhook)
+    try {
+      await this.subscriptionService.updateSubscription(
+        subscription.paddle_subscription_id,
+        {
+          cancel_at_period_end: true,
+          canceled_at: new Date(),
+        },
+      );
+    } catch (dbError) {
+      // Critical: Paddle succeeded but DB update failed
+      this.logCriticalSyncFailure(
+        'cancel_subscription',
+        subscription.paddle_subscription_id,
+        dbError,
+      );
+
+      // Still return success to user since Paddle (source of truth) succeeded
+      // The sync-on-read will fix this on next page load
+      return {
+        message:
+          'Subscription will be canceled at the end of the current billing period',
+        warning: 'Update processing - please refresh in a moment',
+      };
+    }
 
     return {
       message:
@@ -131,9 +251,34 @@ export class SubscriptionController {
       );
     }
 
+    // Update Paddle (source of truth)
     await this.paddleService.reactivateSubscription(
       canceledSubscription.paddle_subscription_id,
     );
+
+    // Update local DB immediately (don't wait for webhook)
+    try {
+      await this.subscriptionService.updateSubscription(
+        canceledSubscription.paddle_subscription_id,
+        {
+          cancel_at_period_end: false,
+          canceled_at: null,
+        },
+      );
+    } catch (dbError) {
+      // Critical: Paddle succeeded but DB update failed
+      this.logCriticalSyncFailure(
+        'reactivate_subscription',
+        canceledSubscription.paddle_subscription_id,
+        dbError,
+      );
+
+      // Still return success since Paddle succeeded
+      return {
+        message: 'Subscription has been reactivated',
+        warning: 'Update processing - please refresh in a moment',
+      };
+    }
 
     return {
       message: 'Subscription has been reactivated',
@@ -155,13 +300,48 @@ export class SubscriptionController {
       throw new NotFoundException('No active subscription found');
     }
 
+    // Get the tier for the new price ID
+    const allTiers = this.subscriptionService.getAllSubscriptionTiers();
+    const newTierConfig = allTiers.find((t) => t.priceId === dto.newPriceId);
+
+    if (!newTierConfig) {
+      throw new BadRequestException('Invalid price ID');
+    }
+
+    // Update Paddle (source of truth)
     await this.paddleService.updateSubscriptionPlan(
       subscription.paddle_subscription_id,
       dto.newPriceId,
     );
 
+    // Update local DB immediately (don't wait for webhook)
+    try {
+      await this.subscriptionService.updateSubscription(
+        subscription.paddle_subscription_id,
+        {
+          tier: newTierConfig.tier,
+          paddle_plan_id: dto.newPriceId,
+        },
+      );
+    } catch (dbError) {
+      // Critical: Paddle succeeded but DB update failed
+      this.logCriticalSyncFailure(
+        'update_plan',
+        subscription.paddle_subscription_id,
+        dbError,
+      );
+
+      // Still return success since Paddle succeeded
+      return {
+        message: 'Subscription plan has been updated',
+        newTier: newTierConfig.tier,
+        warning: 'Update processing - please refresh in a moment',
+      };
+    }
+
     return {
       message: 'Subscription plan has been updated',
+      newTier: newTierConfig.tier,
     };
   }
 
@@ -183,6 +363,51 @@ export class SubscriptionController {
 
     return {
       managementUrl,
+    };
+  }
+
+  @Get('debug-details')
+  async getSubscriptionDebugDetails(@Req() req: AuthenticatedRequest) {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(
+      `Getting subscription debug details for user: ${auth0UserId}`,
+    );
+
+    const subscription =
+      await this.subscriptionService.getActiveSubscription(auth0UserId);
+
+    if (!subscription) {
+      throw new NotFoundException('No active subscription found');
+    }
+
+    const paddleDetails = await this.paddleService.getSubscriptionDetails(
+      subscription.paddle_subscription_id,
+    );
+
+    return {
+      localSubscription: subscription,
+      paddleSubscription: paddleDetails,
+    };
+  }
+
+  @Post('clear-scheduled-changes')
+  async clearScheduledChanges(@Req() req: AuthenticatedRequest) {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(`Clearing scheduled changes for user: ${auth0UserId}`);
+
+    const subscription =
+      await this.subscriptionService.getActiveSubscription(auth0UserId);
+
+    if (!subscription) {
+      throw new NotFoundException('No active subscription found');
+    }
+
+    await this.paddleService.clearScheduledChanges(
+      subscription.paddle_subscription_id,
+    );
+
+    return {
+      message: 'Scheduled changes cleared successfully',
     };
   }
 

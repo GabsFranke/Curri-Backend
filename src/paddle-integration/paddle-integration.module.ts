@@ -5,11 +5,13 @@ import { PaddleWebhookController } from './paddle.webhook.controller';
 import { BillingModule } from '../billing/billing.module';
 import { DatabaseModule } from '../database/database.module';
 import { LoggerModule } from '../logger/logger.module';
+import { SubscriptionModule } from '../subscription/subscription.module';
 
 @Module({
   imports: [
     ConfigModule,
     forwardRef(() => BillingModule),
+    forwardRef(() => SubscriptionModule),
     DatabaseModule,
     LoggerModule,
   ],
