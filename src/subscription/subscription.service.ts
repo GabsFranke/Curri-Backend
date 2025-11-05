@@ -165,4 +165,32 @@ export class SubscriptionService {
       throw error;
     }
   }
+
+  /**
+   * Map Paddle subscription status to our SubscriptionStatus enum
+   * @param paddleStatus The status string from Paddle
+   * @returns The corresponding SubscriptionStatus enum value
+   */
+  mapPaddleStatus(
+    paddleStatus: string,
+  ): 'ACTIVE' | 'CANCELED' | 'TRIALING' | 'PASTDUE' | 'INCOMPLETE' {
+    switch (paddleStatus.toLowerCase()) {
+      case 'active':
+        return 'ACTIVE';
+      case 'canceled':
+        return 'CANCELED';
+      case 'trialing':
+        return 'TRIALING';
+      case 'past_due':
+        return 'PASTDUE';
+      case 'paused':
+        // Paddle has a paused status, but we map it to CANCELED
+        return 'CANCELED';
+      default:
+        this.logger.warn(
+          `Unknown Paddle status: ${paddleStatus}, defaulting to INCOMPLETE`,
+        );
+        return 'INCOMPLETE';
+    }
+  }
 }

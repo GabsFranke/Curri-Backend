@@ -39,24 +39,6 @@ export class SubscriptionController {
   ) {}
 
   /**
-   * Map Paddle status string to our SubscriptionStatus enum
-   */
-  private mapPaddleStatus(
-    paddleStatus: string,
-  ): 'ACTIVE' | 'CANCELED' | 'TRIALING' | 'PASTDUE' | 'INCOMPLETE' | 'PAUSED' {
-    const statusMap: Record<string, any> = {
-      active: 'ACTIVE',
-      canceled: 'CANCELED',
-      trialing: 'TRIALING',
-      past_due: 'PASTDUE',
-      incomplete: 'INCOMPLETE',
-      paused: 'PAUSED',
-    };
-
-    return statusMap[paddleStatus] || 'ACTIVE';
-  }
-
-  /**
    * Log critical sync failures for monitoring/alerting
    * In production, this should trigger alerts (e.g., Sentry, CloudWatch)
    */
@@ -109,8 +91,8 @@ Action Required: Monitor for repeated failures`,
           subscription.cancel_at_period_end ||
         paddleData.status !== subscription.status ||
         paddleData.priceId !== subscription.paddle_plan_id ||
-        paddleData.currentPeriodEnd !==
-          subscription.current_period_end.toISOString();
+        new Date(paddleData.currentPeriodEnd).getTime() !==
+          subscription.current_period_end.getTime();
 
       if (needsUpdate) {
         this.logger.log(
@@ -123,17 +105,30 @@ Action Required: Monitor for repeated failures`,
           (t) => t.priceId === paddleData.priceId,
         );
 
-        const updateData: any = {
+        const updateData: {
+          cancel_at_period_end: boolean;
+          canceled_at: Date | null;
+          status: 'ACTIVE' | 'CANCELED' | 'TRIALING' | 'PASTDUE' | 'INCOMPLETE';
+          current_period_start: Date;
+          current_period_end: Date;
+          tier?: 'FREE' | 'BASIC' | 'STANDARD' | 'PREMIUM' | 'PRO';
+          paddle_plan_id?: string;
+        } = {
           cancel_at_period_end: paddleData.isCanceledAtPeriodEnd,
           canceled_at: paddleData.isCanceledAtPeriodEnd ? new Date() : null,
-          status: this.mapPaddleStatus(paddleData.status),
+          status: this.subscriptionService.mapPaddleStatus(paddleData.status),
           current_period_start: new Date(paddleData.currentPeriodStart),
           current_period_end: new Date(paddleData.currentPeriodEnd),
         };
 
         // Only update tier/price if we found a matching tier
         if (tierConfig) {
-          updateData.tier = tierConfig.tier;
+          updateData.tier = tierConfig.tier as
+            | 'FREE'
+            | 'BASIC'
+            | 'STANDARD'
+            | 'PREMIUM'
+            | 'PRO';
           updateData.paddle_plan_id = paddleData.priceId;
         }
 

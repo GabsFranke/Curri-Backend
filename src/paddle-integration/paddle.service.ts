@@ -278,15 +278,8 @@ export class PaddleService {
    */
   async cancelSubscription(subscriptionId: string): Promise<unknown> {
     try {
-      // First, check for and clear any scheduled changes
-      const subscription = await this.paddle.subscriptions.get(subscriptionId);
-
-      if (subscription.scheduledChange) {
-        this.logger.log(
-          `Clearing scheduled changes before cancellation: ${JSON.stringify(subscription.scheduledChange)}`,
-        );
-        await this.clearScheduledChanges(subscriptionId);
-      }
+      // Per Paddle's API, scheduled changes must be cleared before cancellation
+      await this.clearScheduledChanges(subscriptionId);
 
       // Now cancel the subscription
       const updatedSubscription = await this.paddle.subscriptions.cancel(
@@ -446,6 +439,13 @@ export class PaddleService {
 
       const priceId = subscription.items[0]?.price?.id || '';
 
+      const { currentBillingPeriod } = subscription;
+      if (!currentBillingPeriod?.startsAt || !currentBillingPeriod?.endsAt) {
+        throw new Error(
+          `Subscription ${subscriptionId} is missing currentBillingPeriod and cannot be synced.`,
+        );
+      }
+
       this.logger.log(
         `Syncing subscription ${subscriptionId}: status=${subscription.status}, canceled=${isCanceledAtPeriodEnd}`,
       );
@@ -454,8 +454,8 @@ export class PaddleService {
         isCanceledAtPeriodEnd,
         status: subscription.status,
         priceId,
-        currentPeriodStart: subscription.currentBillingPeriod?.startsAt || '',
-        currentPeriodEnd: subscription.currentBillingPeriod?.endsAt || '',
+        currentPeriodStart: currentBillingPeriod.startsAt,
+        currentPeriodEnd: currentBillingPeriod.endsAt,
       };
     } catch (error) {
       this.logger.error(
@@ -488,8 +488,7 @@ export class PaddleService {
         `Clearing scheduled changes for subscription ${subscriptionId}: ${JSON.stringify(subscription.scheduledChange)}`,
       );
 
-      // Update subscription to remove scheduled changes
-      // We do this by updating with current items and immediate effect
+      // Update subscription to remove scheduled changes by setting scheduledChange to null
       const updatedSubscription = await this.paddle.subscriptions.update(
         subscriptionId,
         {
