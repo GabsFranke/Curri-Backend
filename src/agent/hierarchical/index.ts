@@ -23,6 +23,8 @@ export * from './utils';
 // Specialists
 export * from './specialists/cv-content';
 export * from './specialists/template-composition';
+export * from './specialists/cv-review';
+export * from './specialists/profile-section';
 
 // Specialist Tools
 export * from './tools/specialist-tools';

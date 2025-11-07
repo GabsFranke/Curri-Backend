@@ -7,8 +7,8 @@
 export { createCVContentSpecialistTool } from './cv-content-specialist.tool';
 export { createTemplateCompositionSpecialistTool } from './template-composition-specialist.tool';
 export { createCVReviewSpecialistTool } from './cv-review-specialist.tool';
+export { createProfileSectionSpecialistTool } from './profile-section-specialist.tool';
 
 // TODO: Export other specialist tools as they are implemented
-// export { createProfileSectionSpecialistTool } from './profile-section-specialist.tool';
 // export { createProfileImportSpecialistTool } from './profile-import-specialist.tool';
 // export { createProfileAnalysisSpecialistTool } from './profile-analysis-specialist.tool';
