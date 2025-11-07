@@ -28,3 +28,16 @@ export * from './specialists/profile-section';
 
 // Specialist Tools
 export * from './tools/specialist-tools';
+
+// Coordinators
+export { DocumentCoordinatorService } from './coordinators/document-coordinator/document-coordinator.service';
+export { DocumentCoordinatorModule } from './coordinators/document-coordinator/document-coordinator.module';
+export { ProfilingCoordinatorService } from './coordinators/profiling-coordinator/profiling-coordinator.service';
+export { ProfilingCoordinatorModule } from './coordinators/profiling-coordinator/profiling-coordinator.module';
+
+// Coordinator Tools
+export * from './tools/coordinator-tools';
+
+// Supervisor
+export * from './supervisor/supervisor-agent.service';
+export * from './supervisor/supervisor-agent.module';
