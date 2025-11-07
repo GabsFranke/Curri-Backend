@@ -354,6 +354,9 @@ export class AgentStreamingService {
     this.logger.debug(`nodeName: ${nodeName}`);
     const nodeOutput = chunk[nodeName] as Record<string, unknown>;
 
+    // Track hierarchical agent execution
+    this.trackHierarchicalExecution(nodeOutput, nodeName, agentType);
+
     // Extract token usage from the chunk for billing
     const chunkTokenUsage = this.extractTokenUsageFromChunk(
       nodeOutput,
@@ -361,11 +364,21 @@ export class AgentStreamingService {
     );
 
     if (chunkTokenUsage) {
-      this.logger.debug(
-        `Billing for chunk usage: ${JSON.stringify(chunkTokenUsage)}`,
+      // Extract hierarchical context from state
+      const state = nodeOutput as AgentState;
+      const hierarchicalContext = this.extractHierarchicalContext(
+        state,
+        nodeName,
+        agentType,
       );
+
+      this.logger.debug(
+        `Billing for chunk usage: ${JSON.stringify(chunkTokenUsage)} (tier: ${hierarchicalContext.tier})`,
+      );
+
       try {
-        // Bill for the tokens used in this chunk
+        // Bill for the tokens used in this chunk with hierarchical context
+        // Note: AgentMetadata doesn't support custom metadata yet, but we log it for tracking
         await this.agentBillingService.processUsageBilling(
           authUserId,
           chunkTokenUsage,
@@ -382,6 +395,11 @@ export class AgentStreamingService {
             chunkTokenUsage,
           );
         chunkCredits = chunkCost.toNumber();
+
+        // Log hierarchical billing
+        this.logger.debug(
+          `Hierarchical billing: ${chunkCredits.toFixed(4)} cents (tier: ${hierarchicalContext.tier}, coordinator: ${hierarchicalContext.activeCoordinator || 'none'}, specialist: ${hierarchicalContext.activeSpecialist || 'none'}, model: ${chunkTokenUsage.model}, tokens: ${chunkTokenUsage.promptTokens}+${chunkTokenUsage.completionTokens})`,
+        );
       } catch (error) {
         if (error instanceof InsufficientFundsException) {
           this.logger.warn(
@@ -416,6 +434,12 @@ export class AgentStreamingService {
         },
       );
     }
+
+    // Log hierarchical state tracking
+    this.logHierarchicalState(nodeOutput as AgentState);
+
+    // Track shared artifacts
+    this.trackSharedArtifacts(nodeOutput as AgentState, subscriber);
 
     this.logger.debug(
       `Node output keys: ${Object.keys(nodeOutput || {}).join(', ')}`,
@@ -867,6 +891,7 @@ export class AgentStreamingService {
 
   /**
    * Extracts token usage from a stream chunk.
+   * Supports hierarchical agents (supervisor, coordinators, specialists).
    * @param nodeOutput The output from the graph node.
    * @param fallbackModelName A fallback model name if not found in metadata.
    * @returns TokenUsage object or null if no usage data is found.
@@ -888,6 +913,13 @@ export class AgentStreamingService {
           input_tokens: number;
           output_tokens: number;
         };
+        // Additional metadata for hierarchical agents
+        additional_kwargs?: {
+          usage?: {
+            prompt_tokens: number;
+            completion_tokens: number;
+          };
+        };
       }>;
     };
 
@@ -906,6 +938,7 @@ export class AgentStreamingService {
     let promptTokens = 0;
     let completionTokens = 0;
 
+    // Try response_metadata.tokenUsage (OpenAI format)
     if (lastMessage.response_metadata?.tokenUsage) {
       const usage = lastMessage.response_metadata.tokenUsage;
       promptTokens = usage.promptTokens || 0;
@@ -917,12 +950,23 @@ export class AgentStreamingService {
       this.logger.debug(
         `Extracted token usage (response_metadata): prompt=${promptTokens}, completion=${completionTokens}, model=${modelName}`,
       );
-    } else if (lastMessage.usage_metadata) {
+    }
+    // Try usage_metadata (Anthropic format)
+    else if (lastMessage.usage_metadata) {
       const usage = lastMessage.usage_metadata;
       promptTokens = usage.input_tokens || 0;
       completionTokens = usage.output_tokens || 0;
       this.logger.debug(
         `Extracted token usage (usage_metadata): input=${promptTokens}, output=${completionTokens}, model=${modelName}`,
+      );
+    }
+    // Try additional_kwargs.usage (alternative format)
+    else if (lastMessage.additional_kwargs?.usage) {
+      const usage = lastMessage.additional_kwargs.usage;
+      promptTokens = usage.prompt_tokens || 0;
+      completionTokens = usage.completion_tokens || 0;
+      this.logger.debug(
+        `Extracted token usage (additional_kwargs): prompt=${promptTokens}, completion=${completionTokens}, model=${modelName}`,
       );
     } else {
       return null;
@@ -1071,5 +1115,169 @@ export class AgentStreamingService {
       );
       return null;
     }
+  }
+
+  /**
+   * Track hierarchical agent execution by detecting coordinator and specialist invocations
+   * @param nodeOutput - The output from the graph node
+   * @param nodeName - The name of the node being executed
+   * @param agentType - The type of agent (supervisor, coordinator, specialist)
+   */
+  private trackHierarchicalExecution(
+    nodeOutput: Record<string, unknown>,
+    nodeName: string,
+    agentType: string,
+  ): void {
+    const state = nodeOutput as AgentState;
+
+    // Track active coordinator and specialist from state
+    if (state.active_coordinator) {
+      this.logger.debug(
+        `Active coordinator: ${state.active_coordinator} (node: ${nodeName})`,
+      );
+    }
+
+    if (state.active_specialist) {
+      this.logger.debug(
+        `Active specialist: ${state.active_specialist} (node: ${nodeName})`,
+      );
+    }
+
+    // Detect coordinator/specialist tool invocations from messages
+    const messages = state.messages || [];
+    const lastMessage = messages[messages.length - 1];
+
+    if (lastMessage && 'tool_calls' in lastMessage) {
+      const toolCalls = (
+        lastMessage as { tool_calls?: Array<{ name: string }> }
+      ).tool_calls;
+      if (toolCalls && toolCalls.length > 0) {
+        for (const toolCall of toolCalls) {
+          // Detect coordinator tools
+          if (
+            toolCall.name === 'document_coordinator' ||
+            toolCall.name === 'profiling_coordinator'
+          ) {
+            this.logger.log(
+              `Hierarchical execution: ${agentType} → ${toolCall.name} (tier: coordinator, node: ${nodeName})`,
+            );
+          }
+
+          // Detect specialist tools
+          if (
+            toolCall.name.endsWith('_specialist') ||
+            toolCall.name.includes('specialist')
+          ) {
+            this.logger.log(
+              `Hierarchical execution: ${agentType} → ${toolCall.name} (tier: specialist, node: ${nodeName})`,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Log hierarchical state tracking information
+   * @param state - The agent state
+   */
+  private logHierarchicalState(state: AgentState): void {
+    // Log hierarchy history if present
+    if (state.hierarchy_history && state.hierarchy_history.length > 0) {
+      const recentHistory = state.hierarchy_history.slice(-5); // Last 5 entries
+      const historyStr = recentHistory
+        .map((entry) => `${entry.tier}:${entry.agent}:${entry.action}`)
+        .join(' → ');
+      this.logger.debug(
+        `Hierarchy history (recent ${recentHistory.length} entries): ${historyStr}`,
+      );
+    }
+
+    // Log workflow progress if present
+    if (state.workflow_plan && state.workflow_plan.length > 0) {
+      const currentStep = state.current_step || 0;
+      const totalSteps = state.workflow_plan.length;
+      const currentWorkflowStep = state.workflow_plan[currentStep];
+
+      if (currentWorkflowStep) {
+        this.logger.debug(
+          `Workflow progress: ${currentStep + 1}/${totalSteps} - ${currentWorkflowStep.tier}:${currentWorkflowStep.agent} (${currentWorkflowStep.task}) [${currentWorkflowStep.status}]`,
+        );
+      } else {
+        this.logger.debug(
+          `Workflow progress: ${currentStep + 1}/${totalSteps}`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Track and emit shared artifacts updates
+   * @param state - The agent state
+   * @param subscriber - The stream subscriber
+   */
+  private trackSharedArtifacts(
+    state: AgentState,
+    subscriber: ReplaySubject<string>,
+  ): void {
+    if (
+      state.shared_artifacts &&
+      Object.keys(state.shared_artifacts).length > 0
+    ) {
+      const artifactKeys = Object.keys(state.shared_artifacts);
+      this.logger.debug(`Shared artifacts updated: ${artifactKeys.join(', ')}`);
+
+      // Emit artifacts as a separate event for frontend tracking
+      subscriber.next(
+        JSON.stringify({
+          event: 'artifacts',
+          data: {
+            artifacts: state.shared_artifacts,
+          },
+        }),
+      );
+    }
+  }
+
+  /**
+   * Extract hierarchical context from agent state for billing and tracking
+   * @param state - The agent state
+   * @param nodeName - The name of the node being executed
+   * @param agentType - The type of agent
+   * @returns Hierarchical context information
+   */
+  private extractHierarchicalContext(
+    state: AgentState,
+    nodeName: string,
+    agentType: string,
+  ): {
+    tier: 'supervisor' | 'coordinator' | 'specialist' | 'unknown';
+    activeCoordinator?: string;
+    activeSpecialist?: string;
+  } {
+    // Determine tier based on agent type and state
+    let tier: 'supervisor' | 'coordinator' | 'specialist' | 'unknown' =
+      'unknown';
+
+    if (agentType === 'supervisor' || agentType === 'multi-agent') {
+      tier = 'supervisor';
+    } else if (agentType.includes('coordinator') || state.active_coordinator) {
+      tier = 'coordinator';
+    } else if (agentType.includes('specialist') || state.active_specialist) {
+      tier = 'specialist';
+    }
+
+    // Override tier detection based on node name patterns
+    if (nodeName.includes('coordinator')) {
+      tier = 'coordinator';
+    } else if (nodeName.includes('specialist')) {
+      tier = 'specialist';
+    }
+
+    return {
+      tier,
+      activeCoordinator: state.active_coordinator,
+      activeSpecialist: state.active_specialist,
+    };
   }
 }
