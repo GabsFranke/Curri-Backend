@@ -104,6 +104,13 @@ export class TestingController {
         user_feedback: '',
         is_paused: false,
         agent_reasoning: '',
+        // Hierarchical agent fields
+        active_coordinator: undefined,
+        active_specialist: undefined,
+        hierarchy_history: [],
+        shared_artifacts: {},
+        workflow_plan: undefined,
+        current_step: 0,
       };
 
       const checkpoint = {
