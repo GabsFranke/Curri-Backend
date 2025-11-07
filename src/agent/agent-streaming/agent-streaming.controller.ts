@@ -106,7 +106,10 @@ export class AgentStreamingController {
 
     if (invokeDto.context && typeof invokeDto.context === 'string') {
       try {
-        const parsedContext = JSON.parse(invokeDto.context);
+        const parsedContext = JSON.parse(invokeDto.context) as Record<
+          string,
+          unknown
+        >;
         // Transform plain object to InvokeAgentContextDto instance
         const contextDto = new InvokeAgentContextDto();
         Object.assign(contextDto, parsedContext);
@@ -187,7 +190,8 @@ export class AgentStreamingController {
         await this.prisma.chatSession.update({
           where: { id: invokeDto.session_id },
           data: {
-            active_context: invokeDto.context as unknown as Prisma.InputJsonValue,
+            active_context:
+              invokeDto.context as unknown as Prisma.InputJsonValue,
             active_context_updated_at: new Date(),
           },
         });
