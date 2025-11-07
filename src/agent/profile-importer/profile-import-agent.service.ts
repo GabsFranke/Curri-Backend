@@ -154,8 +154,14 @@ export class ProfileImportAgentService {
 
             if (Array.isArray(lastMessage.content)) {
               const hasFunctionCall = lastMessage.content.some(
-                (item: { functionCall?: { name: string } }) =>
-                  item.functionCall && item.functionCall.name,
+                (item: unknown) => {
+                  const contentItem = item as {
+                    functionCall?: { name: string };
+                  };
+                  return (
+                    contentItem.functionCall && contentItem.functionCall.name
+                  );
+                },
               );
               if (hasFunctionCall) {
                 this.logger.debug('ROUTING TO TOOLS - functionCall format');
