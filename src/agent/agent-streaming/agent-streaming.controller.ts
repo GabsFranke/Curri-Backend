@@ -31,6 +31,7 @@ import { ProfileImportAgentService } from '../profile-importer/profile-import-ag
 import { ProfileBuilderAgentService } from '../profile-builder/profile-builder-agent.service';
 import { sanitizeUserIdForStorage } from 'src/common/utils/path-sanitization.utils';
 import { TemplateDesignerAgentService } from '../template-designer/template-designer-agent.service';
+import { SupervisorAgentService } from '../hierarchical/supervisor/supervisor-agent.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
@@ -63,6 +64,7 @@ export class AgentStreamingController {
     private readonly profileImportAgentService: ProfileImportAgentService,
     private readonly profileBuilderAgentService: ProfileBuilderAgentService,
     private readonly templateDesignerAgentService: TemplateDesignerAgentService,
+    private readonly supervisorAgentService: SupervisorAgentService,
     private readonly agentRouterService: AgentRouterService,
     private readonly chatService: ChatService,
     private readonly taskManagementService: TaskManagementService,
@@ -427,7 +429,22 @@ export class AgentStreamingController {
       );
 
       switch (route) {
+        case 'supervisor':
+          this.logger.log(
+            `Routing to supervisor agent for user ${auth0UserId} in session ${session_id}`,
+          );
+          agentGraph = this.supervisorAgentService.createGraph(
+            auth0UserId,
+            session_id,
+            modelGroup || 'quality',
+            targetProvider,
+          );
+          agentType = 'supervisor';
+          break;
         case 'cv-writer':
+          this.logger.log(
+            `Routing to LEGACY cv-writer agent for user ${auth0UserId} in session ${session_id}`,
+          );
           // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           agentGraph = await this.CvWriterAgentService.createGraph(
             auth0UserId,
@@ -436,6 +453,9 @@ export class AgentStreamingController {
           agentType = 'cv-writer';
           break;
         case 'profile-importer':
+          this.logger.log(
+            `Routing to LEGACY profile-importer agent for user ${auth0UserId} in session ${session_id}`,
+          );
           agentGraph = await this.profileImportAgentService.createGraph(
             auth0UserId,
             dto,
@@ -443,6 +463,9 @@ export class AgentStreamingController {
           agentType = 'profile-importer';
           break;
         case 'profile-builder':
+          this.logger.log(
+            `Routing to LEGACY profile-builder agent for user ${auth0UserId} in session ${session_id}`,
+          );
           agentGraph = await this.profileBuilderAgentService.createGraph(
             auth0UserId,
             dto,
@@ -450,6 +473,9 @@ export class AgentStreamingController {
           agentType = 'profile-builder';
           break;
         case 'template-designer':
+          this.logger.log(
+            `Routing to LEGACY template-designer agent for user ${auth0UserId} in session ${session_id}`,
+          );
           agentGraph = await this.templateDesignerAgentService.createGraph(
             auth0UserId,
             dto,
@@ -457,6 +483,9 @@ export class AgentStreamingController {
           agentType = 'template-designer';
           break;
         default: {
+          this.logger.log(
+            `No matching route for user ${auth0UserId} in session ${session_id}. Route: ${route}`,
+          );
           const noMatchContent =
             "Hi, how can I assist you? Please select a specialized agent or clarify your request, and I'll do my best to help.";
           await this.chatService.addMessage({

@@ -19,6 +19,7 @@ import { SummarizationAgentModule } from '../summarization/summarization-agent.m
 import { LangGraphCheckpointerModule } from '../services/langgraph-checkpointer.module';
 import { CvModule } from 'src/cv/cv.module';
 import { StorageModule } from 'src/storage/storage.module';
+import { SupervisorAgentModule } from '../hierarchical/supervisor/supervisor-agent.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { StorageModule } from 'src/storage/storage.module';
     TaskManagementModule,
     LlmProxyModule,
     forwardRef(() => TemplateDesignerAgentModule),
+    forwardRef(() => SupervisorAgentModule),
     BillingModule,
     forwardRef(() => SummarizationAgentModule),
     LangGraphCheckpointerModule,

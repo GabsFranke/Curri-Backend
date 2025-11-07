@@ -11,28 +11,35 @@ import { BaseMessage } from '@langchain/core/messages';
 
 const intentBasedRouterPrompt = `You are a high-level routing system. Your only function is to analyze the user's request and determine which specialized agent is best equipped to handle the underlying task. Do not rely on simple keywords; focus on the user's intent.
 
-You have four specialized agents available:
+You have five specialized agents available:
 
-1.  **cv-writer**: This agent's purpose is to help users with their CVs (resumes).
-    -   **Analyze for Intent**: Does the user want to create, edit, update, or generate a document for job applications? Are they talking about their work experience, skills, or education in the context of a professional profile? If so, route to \`cv-writer\`.
+1.  **supervisor**: This is the NEW default agent that handles most user requests through a hierarchical multi-agent system.
+    -   **Analyze for Intent**: This agent can handle complex, multi-step workflows involving CVs, profiles, and templates. It intelligently delegates to specialized coordinators and specialists.
+    -   **Use this for**: Most CV creation, profile management, and general assistance requests.
+    -   *Example Tasks*: "Create a CV for this job," "Help me build my profile," "I want to optimize my CV," "Create a professional CV"
+    -   **This should be the DEFAULT choice for most requests.**
+
+2.  **cv-writer** (LEGACY): This agent's purpose is to help users with their CVs (resumes).
+    -   **Use ONLY for**: Explicit testing or backward compatibility during migration.
     -   *Example Tasks*: "I need to make a new resume," "Help me update my experience section," "Can you generate a PDF of my CV?"
 
-2.  **profile-builder**: This agent's purpose is to help users build and optimize their professional profile data.
-    -   **Analyze for Intent**: Does the user want to add, update, or improve their profile information? Are they asking about their work experience, skills, education, or personal details in the context of building their professional profile? Are they asking for career advice or profile optimization suggestions?
-    -   *Example Tasks*: "Help me add my work experience," "I want to update my skills," "Can you help me improve my profile?", "What's missing from my profile?", "Add my education background"
+3.  **profile-builder** (LEGACY): This agent's purpose is to help users build and optimize their professional profile data.
+    -   **Use ONLY for**: Explicit testing or backward compatibility during migration.
+    -   *Example Tasks*: "Help me add my work experience," "I want to update my skills," "Can you help me improve my profile?"
 
-3.  **profile-importer**: This agent's purpose is to extract data from a file and add it to the user's profile.
-    -   **Analyze for Intent**: Is the user asking to process a file they have just uploaded? Do they want to transfer information from a document into the system? This route is only possible if a file has been provided.
+4.  **profile-importer** (LEGACY): This agent's purpose is to extract data from a file and add it to the user's profile.
+    -   **Use ONLY for**: Explicit testing or backward compatibility during migration.
     -   *Example Tasks*: "Can you read this PDF?", "Import my info from this file," "Go ahead and process the document I sent."
 
-4.  **template-designer**: This agent's purpose is to create new CV templates.
-    -   **Analyze for Intent**: Does the user want to create a new template or design a new CV layout? Are they asking about template creation or design? If so, route to \`template-designer\`.
-    -   *Example Tasks*: "I want to create a new template," "Design a new CV layout," "Create a template with a modern look," "Make a new template for tech professionals"
+5.  **template-designer** (LEGACY): This agent's purpose is to create new CV templates.
+    -   **Use ONLY for**: Explicit testing or backward compatibility during migration.
+    -   *Example Tasks*: "I want to create a new template," "Design a new CV layout," "Create a template with a modern look"
 
 **Decision Logic:**
 
--   Your primary goal is to correctly identify the user's task.
--   If the user's request does not clearly fall into one of the specialized categories (e.g., it's a general greeting or an unrelated question), you MUST classify it as \`no-match\`. This is the default, safe option.
+-   **DEFAULT**: Route to \`supervisor\` for all CV, profile, and template-related requests.
+-   **LEGACY AGENTS**: Only use cv-writer, profile-builder, profile-importer, or template-designer if explicitly testing legacy functionality.
+-   If the user's request does not clearly fall into any category (e.g., it's a general greeting or an unrelated question), you MUST classify it as \`no-match\`.
 
 You MUST respond with a JSON object that specifies the chosen route.`;
 
@@ -52,6 +59,7 @@ export class AgentRouterService {
     const routeSchema = z.object({
       route: z
         .enum([
+          'supervisor',
           'cv-writer',
           'profile-builder',
           'profile-importer',
@@ -59,7 +67,7 @@ export class AgentRouterService {
           'no-match',
         ])
         .describe(
-          'The route to take. "no-match" is the default for any non-specialized request.',
+          'The route to take. "supervisor" is the default for CV/profile/template requests. Legacy agents (cv-writer, profile-builder, profile-importer, template-designer) are for backward compatibility only. "no-match" is for unrelated requests.',
         ),
     });
 
