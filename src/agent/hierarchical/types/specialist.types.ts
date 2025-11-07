@@ -119,3 +119,32 @@ export const ProfileAnalysisSpecialistSchema = z.object({
 export type ProfileAnalysisSpecialistInput = z.infer<
   typeof ProfileAnalysisSpecialistSchema
 >;
+
+/**
+ * Schema for Profile Metadata Specialist tool input
+ */
+export const ProfileMetadataSpecialistSchema = z.object({
+  text: z.string().describe('Text to extract metadata from'),
+
+  context: z
+    .object({
+      source: z
+        .enum([
+          'resume_import',
+          'user_input',
+          'job_description',
+          'profile_section',
+        ])
+        .optional()
+        .describe('Source of the text for context-aware extraction'),
+      section: z
+        .string()
+        .optional()
+        .describe('Profile section type if applicable'),
+    })
+    .optional(),
+});
+
+export type ProfileMetadataSpecialistInput = z.infer<
+  typeof ProfileMetadataSpecialistSchema
+>;
