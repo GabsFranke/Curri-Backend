@@ -19,3 +19,10 @@ export * from './errors';
 
 // Utilities
 export * from './utils';
+
+// Specialists
+export * from './specialists/cv-content';
+export * from './specialists/template-composition';
+
+// Specialist Tools
+export * from './tools/specialist-tools';

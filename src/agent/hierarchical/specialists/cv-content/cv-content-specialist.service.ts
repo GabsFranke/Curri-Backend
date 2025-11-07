@@ -1,0 +1,295 @@
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { END, START, StateGraph } from '@langchain/langgraph';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { Runnable } from '@langchain/core/runnables';
+import { CvService } from 'src/cv/cv.service';
+import { LoggerService } from 'src/logger/logger.service';
+import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
+import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { TemplatesService } from 'src/cv/templates.service';
+import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
+import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { createCvWriterToolkits } from '../../../tools/cv-writer';
+import { AgentState, AgentStateAnnotation } from '../../../types/agent-state';
+import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
+import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
+import {
+  AIMessage,
+  AIMessageChunk,
+  BaseMessage,
+} from '@langchain/core/messages';
+
+const CV_CONTENT_SPECIALIST_SYSTEM_PROMPT = `You are the CV Content Specialist, a focused AI agent responsible for generating tailored CV content.
+
+**Your Mission:**
+Transform a user's profile data into compelling, job-specific CV content that is optimized for both ATS systems and human readers.
+
+**Core Responsibilities:**
+1. **Job Description Analysis**: Extract key skills, technologies, and qualifications from job descriptions
+2. **Content Generation**: Create achievement-oriented content for all CV sections
+3. **ATS Optimization**: Naturally integrate relevant keywords throughout the CV
+4. **Strategic Selection**: Choose the most relevant experience and skills for the target role
+
+**Operating Rules:**
+- **Think Aloud**: Explain your actions before using tools
+- **Use the Right Tool**: Check if content exists before modifying it
+  - Use \`update\` tools for existing content
+  - Use \`add\` tools for new content
+  - Use \`get\` tools to check what exists
+- **Stick to Facts**: Only use information from the user's profile via tools
+- **Never Invent**: If information is missing, use \`get_user_profile\` or ask the user
+- **ID Management**: Remember and use the \`cvId\` for all operations
+
+**Standard Workflow:**
+1. **Load Profile**: Use \`get_user_profile\` to see available data
+2. **Analyze Job**: Extract key requirements from the job description
+3. **Create/Update CV**: Use appropriate tools for each section
+4. **Optimize**: Ensure ATS keywords are naturally integrated
+5. **Report**: Summarize what was created/updated
+
+**Available Tools:**
+You have access to ALL CV writer tools for creating and updating CV content across all sections (experience, education, skills, projects, certifications, awards, publications, volunteer, languages, about-me, summary).
+
+**Remember:**
+- Focus on achievements and quantifiable results
+- Tailor content to the specific job opportunity
+- Maintain a professional, achievement-oriented tone
+- Ensure consistency across all sections
+`;
+
+@Injectable()
+export class CVContentSpecialistService {
+  private readonly cvOperationQueue = new CvOperationQueueService();
+
+  constructor(
+    private readonly llmProxyService: LlmProxyService,
+    private readonly cvService: CvService,
+    private readonly profileDataService: ProfileDataService,
+    private readonly templatesService: TemplatesService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath('agent/hierarchical/specialists/cv-content');
+  }
+
+  /**
+   * Creates the CV Content Specialist graph
+   * This specialist reuses ALL existing CV writer tools
+   */
+  createGraph(
+    authUserId: string,
+    sessionId: string,
+    modelGroup: 'quality' | 'fast' = 'quality',
+    provider?: string,
+  ): Runnable {
+    const llm = this.llmProxyService.getChatModel(modelGroup, provider, {
+      streaming: false,
+    });
+
+    if (!llm) {
+      throw new InternalServerErrorException(
+        `Could not find model for group: ${modelGroup}`,
+      );
+    }
+
+    // Reuse ALL existing CV writer tools
+    const toolkits = createCvWriterToolkits(
+      this.cvService,
+      this.profileDataService,
+      this.templatesService,
+      authUserId,
+      sessionId,
+      this.cvOperationQueue,
+    );
+
+    const tools = [
+      ...toolkits.foundational,
+      ...toolkits.aboutMe,
+      ...toolkits.summary,
+      ...toolkits.experience,
+      ...toolkits.education,
+      ...toolkits.skills,
+      ...toolkits.projects,
+      ...toolkits.certifications,
+      ...toolkits.awards,
+      ...toolkits.publications,
+      ...toolkits.volunteer,
+      ...toolkits.languages,
+      ...toolkits.misc,
+    ];
+
+    this.logger.debug(
+      `CV Content Specialist initialized with ${tools.length} tools`,
+    );
+
+    // Type assertion for TypeScript
+    const typedLlm = llm as BaseChatModel & {
+      bindTools: (tools: unknown[]) => unknown;
+    };
+
+    // Create tool node that passes state context to tools
+    const toolNode = async (state: AgentState) => {
+      const lastMessage = state.messages[state.messages.length - 1];
+
+      // Type guard for tool_calls
+      const hasToolCalls = (
+        msg: BaseMessage,
+      ): msg is BaseMessage & {
+        tool_calls: Array<{
+          id: string;
+          name: string;
+          args: Record<string, unknown>;
+        }>;
+      } => {
+        return (
+          'tool_calls' in msg &&
+          Array.isArray((msg as { tool_calls?: unknown }).tool_calls)
+        );
+      };
+
+      if (
+        !lastMessage ||
+        !hasToolCalls(lastMessage) ||
+        !lastMessage.tool_calls
+      ) {
+        return { messages: [] };
+      }
+
+      const toolCalls = lastMessage.tool_calls;
+      const toolMessages = await Promise.all(
+        toolCalls.map(async (toolCall) => {
+          const tool = tools.find((t) => t.name === toolCall.name);
+          if (!tool) {
+            return {
+              role: 'tool',
+              content: `Error: Tool ${toolCall.name} not found`,
+              name: toolCall.name,
+              tool_call_id: toolCall.id,
+            };
+          }
+
+          try {
+            const result: unknown = await tool.invoke(toolCall.args, {
+              configurable: { state, context: state.context },
+            });
+            return {
+              role: 'tool',
+              content:
+                typeof result === 'string' ? result : JSON.stringify(result),
+              name: toolCall.name,
+              tool_call_id: toolCall.id,
+            };
+          } catch (error) {
+            return {
+              role: 'tool',
+              content: `Error: ${error instanceof Error ? error.message : String(error)}`,
+              name: toolCall.name,
+              tool_call_id: toolCall.id,
+            };
+          }
+        }),
+      );
+
+      return { messages: toolMessages };
+    };
+
+    // Build the StateGraph
+    const workflow = new StateGraph(AgentStateAnnotation)
+      .addNode('agent', async (state: AgentState) => {
+        try {
+          this.logger.debug(
+            `CV Content Specialist agent node - processing ${state.messages?.length || 0} messages`,
+          );
+
+          if (!state.messages || !Array.isArray(state.messages)) {
+            throw new InternalServerErrorException(
+              'Invalid agent state: messages must be an array',
+            );
+          }
+
+          // Build messages with specialist system prompt
+          const messages = buildAgentMessages(
+            CV_CONTENT_SPECIALIST_SYSTEM_PROMPT,
+            state,
+          );
+
+          this.logger.debug(
+            `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
+          );
+
+          const llmWithTools = typedLlm.bindTools(tools);
+
+          const response = await invokeWithRetry(
+            llmWithTools as unknown as Runnable<
+              BaseMessage[],
+              AIMessage | AIMessageChunk
+            >,
+            messages,
+            this.logger,
+          );
+
+          return {
+            messages: [response],
+          };
+        } catch (error) {
+          const errorMessage = getErrorMessage(error);
+          this.logger.error(
+            'Error in CV Content Specialist agent node:',
+            errorMessage,
+          );
+          throw new InternalServerErrorException(errorMessage);
+        }
+      })
+      .addNode('tools', toolNode)
+      .addEdge(START, 'agent')
+      .addConditionalEdges('agent', (state: AgentState) => {
+        try {
+          const lastMessage = state.messages[state.messages.length - 1];
+
+          if (
+            lastMessage instanceof AIMessage ||
+            lastMessage instanceof AIMessageChunk
+          ) {
+            if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
+              this.logger.debug('Routing to tools');
+              return 'tools';
+            }
+
+            // Check for functionCall format (fallback)
+            if (Array.isArray(lastMessage.content)) {
+              const hasFunctionCall = lastMessage.content.some(
+                (item: unknown) => {
+                  const contentItem = item as {
+                    functionCall?: { name: string };
+                  };
+                  return (
+                    contentItem.functionCall && contentItem.functionCall.name
+                  );
+                },
+              );
+              if (hasFunctionCall) {
+                this.logger.debug('Routing to tools (functionCall format)');
+                return 'tools';
+              }
+            }
+          }
+
+          this.logger.debug('Routing to END');
+          return END;
+        } catch (error) {
+          this.logger.error(
+            'Error in conditional edge:',
+            getErrorMessage(error),
+          );
+          return END;
+        }
+      })
+      .addEdge('tools', 'agent');
+
+    // Compile without checkpointer (specialists don't need persistence)
+    const compiledGraph = workflow.compile();
+
+    this.logger.debug('CV Content Specialist graph compiled successfully');
+
+    return compiledGraph;
+  }
+}
