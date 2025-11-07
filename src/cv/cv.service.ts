@@ -628,8 +628,9 @@ export class CvService {
 
   /**
    * Generate a human-friendly filename for CV PDFs
-   * Format: {FullName}_{CompanyName}_{JobTitle}_{Month-Year}.pdf
+   * Format: {FullName}_{CompanyName}_{JobTitle}_{Month-Year}_{CV_ID_Short}.pdf
    * Falls back to CV name if company/job info is missing
+   * Includes short CV ID to ensure uniqueness
    */
   private generateHumanFriendlyFilename(cvMetadata: CvMetadata): string {
     const sanitize = (str: string): string => {
@@ -660,24 +661,28 @@ export class CvService {
     // Build filename parts
     const parts: string[] = [];
 
-    // Add full name if available
-    if (fullName) {
-      parts.push(fullName);
-    }
+    // Check if we have job context (company or job title)
+    const hasJobContext = !!(cvMetadata.company_name || cvMetadata.job_title);
 
-    // Add company name if available
-    if (cvMetadata.company_name) {
-      parts.push(sanitize(cvMetadata.company_name));
-    }
-
-    // Add job title if available
-    if (cvMetadata.job_title) {
-      parts.push(sanitize(cvMetadata.job_title));
-    }
-
-    // If no company/job info and no full name, use CV name as fallback
-    if (parts.length === 0 && cvMetadata.cv_name) {
-      parts.push(sanitize(cvMetadata.cv_name));
+    if (hasJobContext) {
+      // If CV is for a specific job, use: FullName_Company_JobTitle format
+      if (fullName) {
+        parts.push(fullName);
+      }
+      if (cvMetadata.company_name) {
+        parts.push(sanitize(cvMetadata.company_name));
+      }
+      if (cvMetadata.job_title) {
+        parts.push(sanitize(cvMetadata.job_title));
+      }
+    } else {
+      // If CV is NOT for a specific job, use the CV name as the primary identifier
+      if (cvMetadata.cv_name) {
+        parts.push(sanitize(cvMetadata.cv_name));
+      } else if (fullName) {
+        // Fallback to full name if no CV name
+        parts.push(fullName);
+      }
     }
 
     // Add month-year
@@ -688,6 +693,10 @@ export class CvService {
       // Only has month-year
       parts.unshift('Resume');
     }
+
+    // Add short CV ID (first 8 chars) to ensure uniqueness
+    const shortId = cvMetadata.id.substring(0, 8);
+    parts.push(shortId);
 
     return `${parts.join('_')}.pdf`;
   }
@@ -1105,7 +1114,11 @@ export class CvService {
       );
 
       // Generate human-friendly filename
+      this.logger.log(
+        `Generating filename for CV ${cvId}. CV Name: "${cvMetadata.cv_name}", Company: "${cvMetadata.company_name}", Job Title: "${cvMetadata.job_title}"`,
+      );
       const pdfFileName = this.generateHumanFriendlyFilename(cvMetadata);
+      this.logger.log(`Generated filename: ${pdfFileName}`);
       const sanitizedUserId = sanitizeUserIdForStorage(auth0_user_id);
       const filePath = `users/${sanitizedUserId}/cvs/${pdfFileName}`;
 

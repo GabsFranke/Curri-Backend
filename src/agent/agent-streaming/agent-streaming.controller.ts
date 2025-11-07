@@ -24,6 +24,7 @@ import { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
 import { Observable, map } from 'rxjs';
 import { Request } from 'express';
 import { InvokeAgentDto } from '../dto/invoke-agent.dto';
+import { InvokeAgentContextDto } from '../dto/invoke-agent-context.dto';
 import { CvWriterAgentService } from '../cv-writer/cv-writer-agent.service';
 import { AgentRouterService } from '../agent-router/agent-router.service';
 import { ProfileImportAgentService } from '../profile-importer/profile-import-agent.service';
@@ -105,10 +106,14 @@ export class AgentStreamingController {
 
     if (invokeDto.context && typeof invokeDto.context === 'string') {
       try {
-        invokeDto.context = JSON.parse(invokeDto.context) as Record<
-          string,
-          unknown
-        >;
+        const parsedContext = JSON.parse(invokeDto.context);
+        // Transform plain object to InvokeAgentContextDto instance
+        const contextDto = new InvokeAgentContextDto();
+        Object.assign(contextDto, parsedContext);
+        invokeDto.context = contextDto;
+        this.logger.log(
+          `Parsed context from string: ${JSON.stringify(invokeDto.context)}`,
+        );
       } catch (e) {
         throw new HttpException(
           `Invalid context format, ${e}`,
@@ -116,6 +121,10 @@ export class AgentStreamingController {
         );
       }
     }
+
+    this.logger.log(
+      `Context in DTO before session handling: ${JSON.stringify(invokeDto.context)}`,
+    );
 
     const activeTask = await this.taskManagementService.getActiveTaskForSession(
       auth0UserId,
@@ -144,9 +153,13 @@ export class AgentStreamingController {
 
     let contextChanged = false;
     let previousContext: ActiveContext | null = null;
+    let activeContext: ActiveContext | null = null;
 
     if (!existingSession) {
       // New session - create with active context
+      this.logger.log(
+        `Creating new session with context: ${JSON.stringify(invokeDto.context)}`,
+      );
       await this.prisma.chatSession.create({
         data: {
           id: invokeDto.session_id,
@@ -160,22 +173,28 @@ export class AgentStreamingController {
 
       // First message with context is a context change event
       contextChanged = !!invokeDto.context;
+      activeContext = invokeDto.context as ActiveContext | null;
+      this.logger.log(
+        `New session created. contextChanged: ${contextChanged}, activeContext: ${JSON.stringify(activeContext)}`,
+      );
     } else {
       // Existing session - check if context changed
       previousContext = existingSession.active_context as ActiveContext | null;
       contextChanged = hasContextChanged(previousContext, invokeDto.context);
 
-      if (contextChanged) {
-        // Update active context
+      if (contextChanged && invokeDto.context) {
+        // Only update if there's new context to set (don't overwrite with null/undefined)
         await this.prisma.chatSession.update({
           where: { id: invokeDto.session_id },
           data: {
-            active_context: invokeDto.context
-              ? (invokeDto.context as unknown as Prisma.InputJsonValue)
-              : Prisma.JsonNull,
+            active_context: invokeDto.context as unknown as Prisma.InputJsonValue,
             active_context_updated_at: new Date(),
           },
         });
+        activeContext = invokeDto.context as ActiveContext | null;
+      } else {
+        // Use existing session context if no new context provided
+        activeContext = previousContext;
       }
     }
 
@@ -212,6 +231,7 @@ export class AgentStreamingController {
       file,
       contextChanged,
       previousContext,
+      activeContext,
     ).catch((error) => {
       this.logger.error(
         `Unhandled error in executeAgent for task ${task.taskId}: ${
@@ -258,6 +278,7 @@ export class AgentStreamingController {
     file?: Express.Multer.File,
     contextChanged?: boolean,
     previousContext?: ActiveContext | null,
+    activeContext?: ActiveContext | null,
   ) {
     const { stream: subscriber, abortController } =
       this.taskManagementService.getTask(taskId);
@@ -269,11 +290,14 @@ export class AgentStreamingController {
       const {
         session_id,
         user_message,
-        context,
         target_agent_id,
         provider: targetProvider,
         model_group: modelGroup,
       } = dto;
+
+      // Use activeContext (from session) instead of dto.context
+      // This ensures context persists across multiple turns in the conversation
+      const context = activeContext || dto.context;
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let agentGraph: any;
