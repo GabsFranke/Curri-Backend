@@ -1,5 +1,4 @@
 import { tool } from '@langchain/core/tools';
-import { getCurrentTaskInput } from '@langchain/langgraph';
 import { HumanMessage } from '@langchain/core/messages';
 import { ProfilingCoordinatorService } from '../../coordinators/profiling-coordinator/profiling-coordinator.service';
 import { ProfilingCoordinatorSchema } from '../../types/coordinator.types';
@@ -20,18 +19,18 @@ export const createProfilingCoordinatorTool = (
   return tool(
     async (
       { task, query, context },
-      config: { toolCall?: { id: string } },
+      config: { toolCall?: { id: string }; configurable?: { state?: AgentState } },
     ): Promise<ReturnType<typeof createSubagentResponse>> => {
       try {
         logger.debug(
           `Profiling Coordinator tool invoked - task: ${task}, query: ${query}, authUserId: ${authUserId}`,
         );
 
-        // Get parent (supervisor) state using getCurrentTaskInput
-        const parentState = getCurrentTaskInput<AgentState>();
+        // Get parent state from config (passed by supervisor's tool node)
+        const parentState = config.configurable?.state;
 
         logger.debug(
-          `Parent state accessed - messages: ${parentState.messages?.length || 0}, hasArtifacts: ${!!parentState.shared_artifacts}`,
+          `Parent state accessed - messages: ${parentState?.messages?.length || 0}, hasArtifacts: ${!!parentState?.shared_artifacts}`,
         );
 
         // Create coordinator graph
@@ -46,12 +45,12 @@ export const createProfilingCoordinatorTool = (
           messages: [new HumanMessage(query)],
           // Pass parent context to coordinator
           context: {
-            ...parentState.context,
+            ...parentState?.context,
             task, // Include task type in context
             ...context,
           },
           // Pass shared artifacts from parent
-          shared_artifacts: parentState.shared_artifacts || {},
+          shared_artifacts: parentState?.shared_artifacts || {},
         };
 
         logger.debug('Invoking Profiling Coordinator graph');

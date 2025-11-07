@@ -1,5 +1,4 @@
 import { tool } from '@langchain/core/tools';
-import { getCurrentTaskInput } from '@langchain/langgraph';
 import { HumanMessage } from '@langchain/core/messages';
 import { ProfileImportSpecialistService } from '../../specialists/profile-import/profile-import-specialist.service';
 import { ProfileImportSpecialistSchema } from '../../types/specialist.types';
@@ -19,18 +18,18 @@ export const createProfileImportSpecialistTool = (
   return tool(
     async (
       { query, context },
-      config: { toolCall?: { id: string } },
+      config: { toolCall?: { id: string }; configurable?: { state?: AgentState } },
     ): Promise<ReturnType<typeof createSubagentResponse>> => {
       try {
         logger.debug(
           `Profile Import Specialist tool invoked - query: ${query}, authUserId: ${authUserId}`,
         );
 
-        // Get parent (coordinator) state using getCurrentTaskInput
-        const parentState = getCurrentTaskInput<AgentState>();
+        // Get parent (coordinator) state from config
+        const parentState = config.configurable?.state;
 
         logger.debug(
-          `Parent state accessed - messages: ${parentState.messages?.length || 0}, hasArtifacts: ${!!parentState.shared_artifacts}`,
+          `Parent state accessed - messages: ${parentState?.messages?.length || 0}, hasArtifacts: ${!!parentState?.shared_artifacts}`,
         );
 
         // Create specialist graph
@@ -44,11 +43,11 @@ export const createProfileImportSpecialistTool = (
           messages: [new HumanMessage(query)],
           // Pass parent context to specialist
           context: {
-            ...parentState.context,
+            ...parentState?.context,
             ...context,
           },
           // Pass shared artifacts from parent
-          shared_artifacts: parentState.shared_artifacts || {},
+          shared_artifacts: parentState?.shared_artifacts || {},
         };
 
         logger.debug('Invoking Profile Import Specialist graph');
