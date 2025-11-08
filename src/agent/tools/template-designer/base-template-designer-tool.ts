@@ -3,6 +3,12 @@ import { z } from 'zod';
 import { TemplatesService } from '../../../cv/templates.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
+import { AgentState } from '../../types/agent-state';
+import {
+  getResourceArtifact,
+  setResourceArtifact,
+  isValidResourceId,
+} from '../../hierarchical/utils/artifact-management.util';
 
 export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
   protected readonly logger = new LoggerService();
@@ -20,13 +26,115 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
       name: config.name,
       description: config.description,
       schema: config.schema,
-      func: async (args: Record<string, unknown>) => {
+      func: async (
+        args: Record<string, unknown>,
+        _runManager?: unknown,
+        runnableConfig?: {
+          configurable?: {
+            state?: AgentState;
+          };
+        },
+      ) => {
         this.logger.log(
           `${config.name} called with args: ${JSON.stringify(args)} by user ${this.auth0UserId}`,
         );
 
         try {
-          const result = await this.executeOperation(args);
+          // Get state from config
+          const state = runnableConfig?.configurable?.state;
+
+          // Retrieve templateId using artifact precedence if not provided in args
+          let templateId = args.template_id as string | undefined;
+          if (!templateId && state) {
+            templateId = getResourceArtifact(state, 'templateId', this.logger);
+            if (templateId) {
+              this.logger.debug(
+                `Using templateId from artifacts/context: ${templateId} for ${config.name}`,
+              );
+              // Update args with the retrieved templateId
+              args.template_id = templateId;
+            }
+          }
+
+          // Validate templateId format if present (some tools may not require it)
+          if (templateId && !isValidResourceId(templateId)) {
+            this.logger.warn(
+              `Invalid templateId format: ${String(templateId)}, attempting to use context templateId`,
+            );
+            // Try to fall back to context templateId
+            const contextTemplateId = state?.context?.templateId as
+              | string
+              | undefined;
+            if (contextTemplateId && isValidResourceId(contextTemplateId)) {
+              this.logger.debug(
+                `Falling back to context templateId: ${contextTemplateId}`,
+              );
+              templateId = contextTemplateId;
+              args.template_id = templateId;
+            } else {
+              return `Error: Invalid templateId format. Expected a valid UUID, got: ${String(templateId)}`;
+            }
+          }
+
+          // Verify template exists in database if templateId is present
+          if (templateId) {
+            try {
+              const template =
+                await this.templatesService.getTemplateById(templateId);
+              if (!template) {
+                this.logger.error(
+                  `Template ${templateId} not found for user ${this.auth0UserId}`,
+                );
+                return `Error: Template with ID ${templateId} not found. Please ensure the template exists before performing operations on it.`;
+              }
+            } catch (error) {
+              this.logger.error(
+                `Error checking template existence: ${getErrorMessage(error)}`,
+              );
+              return `Error: Template with ID ${templateId} not found. Please ensure the template exists before performing operations on it.`;
+            }
+          }
+
+          const result = await this.executeOperation(args, state);
+
+          // Parse result to check if it contains artifacts
+          let resultObj: { shared_artifacts?: Record<string, unknown> };
+          try {
+            resultObj = JSON.parse(result) as {
+              shared_artifacts?: Record<string, unknown>;
+            };
+          } catch {
+            // Not JSON, return as-is
+            return result;
+          }
+
+          // If templateId was used or created, preserve it in shared_artifacts
+          if (templateId || resultObj.shared_artifacts?.templateId) {
+            const finalTemplateId =
+              (resultObj.shared_artifacts?.templateId as string) || templateId;
+
+            const updatedArtifacts = state
+              ? setResourceArtifact(
+                  state.shared_artifacts || {},
+                  'templateId',
+                  finalTemplateId,
+                  this.logger,
+                )
+              : { templateId: finalTemplateId };
+
+            // Merge with any other artifacts from the operation result
+            const finalArtifacts = {
+              ...updatedArtifacts,
+              ...(resultObj.shared_artifacts || {}),
+              templateId: finalTemplateId, // Ensure templateId is preserved
+            };
+
+            return JSON.stringify({
+              ...resultObj,
+              shared_artifacts: finalArtifacts,
+            });
+          }
+
           return result;
         } catch (error) {
           const errorMessage = getErrorMessage(
@@ -66,5 +174,6 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
    */
   protected abstract executeOperation(
     args: Record<string, unknown>,
+    state?: AgentState,
   ): Promise<string>;
 }

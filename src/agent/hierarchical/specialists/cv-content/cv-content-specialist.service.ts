@@ -155,6 +155,8 @@ export class CVContentSpecialistService {
       }
 
       const toolCalls = lastMessage.tool_calls;
+      let mergedArtifacts: Record<string, unknown> = {};
+
       const toolMessages = await Promise.all(
         toolCalls.map(async (toolCall) => {
           const tool = tools.find((t) => t.name === toolCall.name);
@@ -171,10 +173,38 @@ export class CVContentSpecialistService {
             const result: unknown = await tool.invoke(toolCall.args, {
               configurable: { state, context: state.context },
             });
+
+            // Extract artifacts from tool response if present
+            let contentStr: string;
+            if (typeof result === 'string') {
+              contentStr = result;
+              try {
+                const parsed: unknown = JSON.parse(result);
+                if (
+                  parsed &&
+                  typeof parsed === 'object' &&
+                  'shared_artifacts' in parsed &&
+                  parsed.shared_artifacts &&
+                  typeof parsed.shared_artifacts === 'object'
+                ) {
+                  mergedArtifacts = {
+                    ...mergedArtifacts,
+                    ...(parsed.shared_artifacts as Record<string, unknown>),
+                  };
+                  this.logger.debug(
+                    `Extracted artifacts from ${toolCall.name}: ${JSON.stringify(parsed.shared_artifacts)}`,
+                  );
+                }
+              } catch {
+                // Not JSON or no artifacts, use as-is
+              }
+            } else {
+              contentStr = JSON.stringify(result);
+            }
+
             return {
               role: 'tool',
-              content:
-                typeof result === 'string' ? result : JSON.stringify(result),
+              content: contentStr,
               name: toolCall.name,
               tool_call_id: toolCall.id,
             };
@@ -189,7 +219,22 @@ export class CVContentSpecialistService {
         }),
       );
 
-      return { messages: toolMessages };
+      // Return messages and any extracted artifacts
+      const result: {
+        messages: unknown[];
+        shared_artifacts?: Record<string, unknown>;
+      } = {
+        messages: toolMessages,
+      };
+
+      if (Object.keys(mergedArtifacts).length > 0) {
+        result.shared_artifacts = mergedArtifacts;
+        this.logger.debug(
+          `Tool node returning artifacts: ${JSON.stringify(mergedArtifacts)}`,
+        );
+      }
+
+      return result;
     };
 
     // Build the StateGraph

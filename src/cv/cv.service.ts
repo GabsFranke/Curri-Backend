@@ -927,6 +927,30 @@ export class CvService {
     }
   }
 
+  /**
+   * Check if a CV exists for the given user
+   * @param auth0_user_id - The user's Auth0 ID
+   * @param cvId - The CV ID to check
+   * @returns True if the CV exists, false otherwise
+   */
+  async cvExists(auth0_user_id: string, cvId: string): Promise<boolean> {
+    try {
+      const cv = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+        select: { id: true },
+      });
+      return cv !== null;
+    } catch (error) {
+      this.logger.error(
+        `Error checking CV existence for ID ${cvId}: ${
+          (error as Error).message
+        }`,
+        (error as Error).stack,
+      );
+      return false;
+    }
+  }
+
   async getCvWithTemplate(
     auth0_user_id: string,
     cvId: string,

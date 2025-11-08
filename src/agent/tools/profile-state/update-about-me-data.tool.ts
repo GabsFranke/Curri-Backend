@@ -1,29 +1,37 @@
 import { z } from 'zod';
-import { DynamicStructuredTool } from '@langchain/core/tools';
 import { aboutMeSchema } from '../../schemas/user-profile-for-import.schema';
-import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
+import { BaseProfileStateTool } from './base-profile-state-tool';
 
-export class UpdateAboutMeDataTool extends DynamicStructuredTool {
+export class UpdateAboutMeDataTool extends BaseProfileStateTool {
   constructor() {
     super({
       name: 'update_about_me_data_tool',
       description: `Upserts the user's core profile information (About Me section).`,
       schema: aboutMeSchema,
-      func: (data: z.infer<typeof aboutMeSchema>): Promise<string> => {
-        const uiAction: UiActionDto = createUiAction('UPDATE_STATE', {
-          aboutMe: data,
-        });
-
-        const summary = `Successfully processed "About Me" data.`;
-
-        return Promise.resolve(
-          JSON.stringify({
-            summary,
-            uiAction,
-          }),
-        );
-      },
     });
+  }
+
+  protected executeOperation(args: Record<string, unknown>): {
+    summary: string;
+    uiAction: ReturnType<typeof createUiAction>;
+    profileDataUpdate: Record<string, unknown>;
+  } {
+    const data = args as z.infer<typeof aboutMeSchema>;
+
+    const uiAction = createUiAction('UPDATE_STATE', {
+      aboutMe: data,
+    });
+
+    const summary = `Successfully processed "About Me" data.`;
+
+    // Return profile data update for artifact storage
+    return {
+      summary,
+      uiAction,
+      profileDataUpdate: {
+        aboutMe: data,
+      },
+    };
   }
 }

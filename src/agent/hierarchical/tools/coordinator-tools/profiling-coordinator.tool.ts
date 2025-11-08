@@ -19,7 +19,10 @@ export const createProfilingCoordinatorTool = (
   return tool(
     async (
       { task, query, context },
-      config: { toolCall?: { id: string }; configurable?: { state?: AgentState } },
+      config: {
+        toolCall?: { id: string };
+        configurable?: { state?: AgentState };
+      },
     ): Promise<ReturnType<typeof createSubagentResponse>> => {
       try {
         logger.debug(

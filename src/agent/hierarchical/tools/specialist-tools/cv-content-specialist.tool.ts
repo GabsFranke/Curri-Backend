@@ -4,6 +4,7 @@ import { CVContentSpecialistService } from '../../specialists/cv-content/cv-cont
 import { CVContentSpecialistSchema } from '../../types/specialist.types';
 import { AgentState } from '../../../types/agent-state';
 import { createSubagentResponse } from '../../utils/state-injection.util';
+import { extractArtifacts } from '../../utils/artifact-management.util';
 import { LoggerService } from 'src/logger/logger.service';
 
 /**
@@ -19,7 +20,10 @@ export const createCVContentSpecialistTool = (
   return tool(
     async (
       { query, context },
-      config: { toolCall?: { id: string }; configurable?: { state?: AgentState } },
+      config: {
+        toolCall?: { id: string };
+        configurable?: { state?: AgentState };
+      },
     ): Promise<ReturnType<typeof createSubagentResponse>> => {
       try {
         logger.debug(
@@ -70,11 +74,12 @@ export const createCVContentSpecialistTool = (
             ? lastMessage.content
             : JSON.stringify(lastMessage.content);
 
-        // Extract cvId from shared artifacts if available
-        const artifacts: Record<string, unknown> = {};
-        if (result.shared_artifacts?.cvId) {
-          artifacts.cvId = result.shared_artifacts.cvId as string;
-        }
+        // Extract artifacts from specialist result
+        const artifacts = extractArtifacts(
+          result,
+          ['cvId', 'templateId'],
+          logger,
+        );
 
         logger.debug(
           `Returning CV Content Specialist response - outputLength: ${output.length}, artifacts: ${JSON.stringify(artifacts)}`,

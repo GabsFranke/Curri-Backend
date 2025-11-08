@@ -44,10 +44,35 @@ export class ContentFactory {
 
     this.logger.log(`Processing file of type: ${file.mimetype}`);
 
-    // Special handling for profile-importer: always convert PDF to text
-    if (agent === 'profile-importer' && file.mimetype === 'application/pdf') {
+    // PDF handling strategy:
+    // - LEGACY template-designer agent: Convert to image (for visual design analysis)
+    // - All other agents (including supervisor/hierarchical): Convert to text (for content extraction)
+    //
+    // Note: The new hierarchical architecture uses template-composition-specialist which is
+    // invoked as a tool by the document-coordinator. At this point, we only know the top-level
+    // agent is "supervisor", so we default to text extraction. The specialist can access the
+    // text content from the conversation context.
+    if (file.mimetype === 'application/pdf') {
+      // Only the LEGACY template-designer agent needs visual representation
+      if (agent === 'template-designer' && supportsMedia) {
+        this.logger.log(
+          'LEGACY template-designer agent with PDF: converting to image for visual analysis',
+        );
+        const base64Image = await this.pdfProcessingService.pdfToImage(
+          file.buffer,
+        );
+        content.push({
+          type: 'image_url',
+          image_url: {
+            url: `data:image/png;base64,${base64Image}`,
+          },
+        });
+        return content;
+      }
+
+      // All other agents (supervisor, profile-importer, cv-writer, etc.) get text
       this.logger.log(
-        'Profile-importer agent with PDF: converting to text (works with all models)',
+        `Agent ${agent} with PDF: converting to text (works with all models)`,
       );
       const text = await this.pdfProcessingService.pdfToText(file.buffer);
       this.logger.log(
@@ -60,7 +85,7 @@ export class ContentFactory {
       return content;
     }
 
-    // For models that don't support media, we can only handle text conversion
+    // For non-PDF files, check media support
     if (!supportsMedia) {
       this.logger.warn(
         `Model does not support media. File will be ignored for agent ${agent}.`,
@@ -68,22 +93,21 @@ export class ContentFactory {
       return content;
     }
 
-    // Handle media-capable models
-    if (provider === 'gemini') {
-      this.logger.log('Using Gemini provider, attaching file as media.');
-      content.push({
-        type: 'media',
-        mimeType: file.mimetype,
-        data: file.buffer.toString('base64'),
-      });
-    } else if (
-      provider === 'openai' ||
-      provider === 'anthropic' ||
-      provider === 'chutes'
-    ) {
-      this.logger.log(`Using ${provider} provider with media support.`);
-      if (file.mimetype.startsWith('image/')) {
-        this.logger.log('File is an image, creating image_url content.');
+    // Handle image files for media-capable models
+    if (file.mimetype.startsWith('image/')) {
+      if (provider === 'gemini') {
+        this.logger.log('Using Gemini provider, attaching image as media.');
+        content.push({
+          type: 'media',
+          mimeType: file.mimetype,
+          data: file.buffer.toString('base64'),
+        });
+      } else if (
+        provider === 'openai' ||
+        provider === 'anthropic' ||
+        provider === 'chutes'
+      ) {
+        this.logger.log(`Using ${provider} provider, attaching image.`);
         content.push({
           type: 'image_url',
           image_url: {
@@ -92,25 +116,14 @@ export class ContentFactory {
             )}`,
           },
         });
-      } else if (file.mimetype === 'application/pdf') {
-        this.logger.log('File is a PDF, converting to image for vision model.');
-        const base64Image = await this.pdfProcessingService.pdfToImage(
-          file.buffer,
-        );
-        content.push({
-          type: 'image_url',
-          image_url: {
-            url: `data:image/png;base64,${base64Image}`,
-          },
-        });
       } else {
         this.logger.warn(
-          `Unsupported file type for ${provider}: ${file.mimetype}. File will be ignored.`,
+          `Provider ${provider} does not support image files. File will be ignored.`,
         );
       }
     } else {
       this.logger.warn(
-        `Provider ${provider} does not support media files. File will be ignored.`,
+        `Unsupported file type for ${provider}: ${file.mimetype}. File will be ignored.`,
       );
     }
 

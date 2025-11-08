@@ -19,7 +19,10 @@ export const createCVReviewSpecialistTool = (
   return tool(
     async (
       { query, context },
-      config: { toolCall?: { id: string }; configurable?: { state?: AgentState } },
+      config: {
+        toolCall?: { id: string };
+        configurable?: { state?: AgentState };
+      },
     ): Promise<ReturnType<typeof createSubagentResponse>> => {
       try {
         logger.debug(

@@ -4,6 +4,7 @@ import { ProfileImportSpecialistService } from '../../specialists/profile-import
 import { ProfileImportSpecialistSchema } from '../../types/specialist.types';
 import { AgentState } from '../../../types/agent-state';
 import { createSubagentResponse } from '../../utils/state-injection.util';
+import { extractArtifacts } from '../../utils/artifact-management.util';
 import { LoggerService } from 'src/logger/logger.service';
 
 /**
@@ -18,7 +19,10 @@ export const createProfileImportSpecialistTool = (
   return tool(
     async (
       { query, context },
-      config: { toolCall?: { id: string }; configurable?: { state?: AgentState } },
+      config: {
+        toolCall?: { id: string };
+        configurable?: { state?: AgentState };
+      },
     ): Promise<ReturnType<typeof createSubagentResponse>> => {
       try {
         logger.debug(
@@ -68,14 +72,12 @@ export const createProfileImportSpecialistTool = (
             ? lastMessage.content
             : JSON.stringify(lastMessage.content);
 
-        // Extract import summary from shared artifacts if available
-        const artifacts: Record<string, unknown> = {};
-        if (result.shared_artifacts?.importSummary) {
-          artifacts.importSummary = result.shared_artifacts.importSummary;
-        }
-        if (result.shared_artifacts?.profileData) {
-          artifacts.profileData = result.shared_artifacts.profileData;
-        }
+        // Extract artifacts from specialist result
+        const artifacts = extractArtifacts(
+          result,
+          ['profileData', 'importSummary'],
+          logger,
+        );
 
         logger.debug(
           `Returning Profile Import Specialist response - outputLength: ${output.length}, artifacts: ${JSON.stringify(artifacts)}`,

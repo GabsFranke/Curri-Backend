@@ -4,6 +4,7 @@ import { ProfileAnalysisSpecialistService } from '../../specialists/profile-anal
 import { ProfileAnalysisSpecialistSchema } from '../../types/specialist.types';
 import { AgentState } from '../../../types/agent-state';
 import { createSubagentResponse } from '../../utils/state-injection.util';
+import { extractArtifacts } from '../../utils/artifact-management.util';
 import { LoggerService } from 'src/logger/logger.service';
 
 /**
@@ -19,7 +20,10 @@ export const createProfileAnalysisSpecialistTool = (
   return tool(
     async (
       { query, context },
-      config: { toolCall?: { id: string }; configurable?: { state?: AgentState } },
+      config: {
+        toolCall?: { id: string };
+        configurable?: { state?: AgentState };
+      },
     ): Promise<ReturnType<typeof createSubagentResponse>> => {
       try {
         logger.debug(
@@ -60,7 +64,7 @@ export const createProfileAnalysisSpecialistTool = (
         )) as AgentState;
 
         logger.debug(
-          `Profile Analysis Specialist completed - messages: ${result.messages?.length || 0}`,
+          `Profile Analysis Specialist completed - messages: ${result.messages?.length || 0}, hasArtifacts: ${!!result.shared_artifacts}`,
         );
 
         // Extract the final response from specialist
@@ -70,16 +74,18 @@ export const createProfileAnalysisSpecialistTool = (
             ? lastMessage.content
             : JSON.stringify(lastMessage.content);
 
+        // Extract artifacts from specialist result
+        const artifacts = extractArtifacts(result, ['analysisResults'], logger);
+
         logger.debug(
-          `Returning Profile Analysis Specialist response - outputLength: ${output.length}`,
+          `Returning Profile Analysis Specialist response - outputLength: ${output.length}, artifacts: ${JSON.stringify(artifacts)}`,
         );
 
-        // Return Command with analysis results
-        // Analysis results are in the output text, no artifacts needed
+        // Return Command with artifacts and messages
         return createSubagentResponse(
           output,
           config.toolCall?.id || '',
-          undefined, // No artifacts needed for analysis
+          Object.keys(artifacts).length > 0 ? artifacts : undefined,
         );
       } catch (error) {
         const errorMsg = error instanceof Error ? error.message : String(error);

@@ -4,6 +4,7 @@ import { ProfileSectionSpecialistService } from '../../specialists/profile-secti
 import { ProfileSectionSpecialistSchema } from '../../types/specialist.types';
 import { AgentState } from '../../../types/agent-state';
 import { createSubagentResponse } from '../../utils/state-injection.util';
+import { extractArtifacts } from '../../utils/artifact-management.util';
 import { LoggerService } from 'src/logger/logger.service';
 
 /**
@@ -18,7 +19,10 @@ export const createProfileSectionSpecialistTool = (
   return tool(
     async (
       { query, context },
-      config: { toolCall?: { id: string }; configurable?: { state?: AgentState } },
+      config: {
+        toolCall?: { id: string };
+        configurable?: { state?: AgentState };
+      },
     ): Promise<ReturnType<typeof createSubagentResponse>> => {
       try {
         logger.debug(
@@ -68,11 +72,8 @@ export const createProfileSectionSpecialistTool = (
             ? lastMessage.content
             : JSON.stringify(lastMessage.content);
 
-        // Extract profile data from shared artifacts if available
-        const artifacts: Record<string, unknown> = {};
-        if (result.shared_artifacts?.profileData) {
-          artifacts.profileData = result.shared_artifacts.profileData;
-        }
+        // Extract artifacts from specialist result
+        const artifacts = extractArtifacts(result, ['profileData'], logger);
 
         logger.debug(
           `Returning Profile Section Specialist response - outputLength: ${output.length}, artifacts: ${JSON.stringify(artifacts)}`,

@@ -4,6 +4,7 @@ import { TemplateCompositionSpecialistService } from '../../specialists/template
 import { TemplateCompositionSpecialistSchema } from '../../types/specialist.types';
 import { AgentState } from '../../../types/agent-state';
 import { createSubagentResponse } from '../../utils/state-injection.util';
+import { extractArtifacts } from '../../utils/artifact-management.util';
 import { LoggerService } from 'src/logger/logger.service';
 
 /**
@@ -19,7 +20,10 @@ export const createTemplateCompositionSpecialistTool = (
   return tool(
     async (
       { query, context },
-      config: { toolCall?: { id: string }; configurable?: { state?: AgentState } },
+      config: {
+        toolCall?: { id: string };
+        configurable?: { state?: AgentState };
+      },
     ): Promise<ReturnType<typeof createSubagentResponse>> => {
       try {
         logger.debug(
@@ -70,11 +74,8 @@ export const createTemplateCompositionSpecialistTool = (
             ? lastMessage.content
             : JSON.stringify(lastMessage.content);
 
-        // Extract templateId from shared artifacts if available
-        const artifacts: Record<string, unknown> = {};
-        if (result.shared_artifacts?.templateId) {
-          artifacts.templateId = result.shared_artifacts.templateId as string;
-        }
+        // Extract artifacts from specialist result
+        const artifacts = extractArtifacts(result, ['templateId'], logger);
 
         logger.debug(
           `Returning Template Composition Specialist response - outputLength: ${output.length}, artifacts: ${JSON.stringify(artifacts)}`,
