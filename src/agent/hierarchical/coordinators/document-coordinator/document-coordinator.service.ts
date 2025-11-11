@@ -13,7 +13,11 @@ import { AIMessage } from '@langchain/core/messages';
 import { CVContentSpecialistService } from '../../specialists/cv-content/cv-content-specialist.service';
 import { TemplateCompositionSpecialistService } from '../../specialists/template-composition/template-composition-specialist.service';
 import { CVReviewSpecialistService } from '../../specialists/cv-review/cv-review-specialist.service';
-import { DocumentCoordinatorRoutingSchema } from '../../../types/routing-schemas';
+import {
+  parseRoutingFromResponse,
+  stripRoutingTags,
+  isValidRoutingDecision,
+} from '../../../utils/routing-parser.util';
 
 const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = `You are the Document Coordinator, a mid-level orchestrator responsible for managing all CV and template-related operations.
 
@@ -58,10 +62,40 @@ Coordinate specialist agents to handle document workflows efficiently, ensuring 
 1. Invoke cv_review_specialist with cvId
 2. Return review results and recommendations
 
+**Routing Instructions:**
+When you need to delegate work to a specialist, include a routing decision in XML format at the end of your response:
+<routing>
+  <next>specialist_name</next>
+  <reasoning>brief explanation</reasoning>
+</routing>
+
+Valid specialist names:
+- cv_content_specialist (for CV content generation)
+- template_composition_specialist (for template creation/customization)
+- cv_review_specialist (for CV quality review)
+- __end__ (when task is complete, return to supervisor)
+
+**When to route:**
+- Route to a specialist when you need to perform an action
+- Route to __end__ when the document workflow is complete
+- If no routing tags are provided, you'll return to the supervisor (same as __end__)
+
+Example with routing:
+"I'll create a tailored CV for you based on that job description.
+
+<routing>
+  <next>cv_content_specialist</next>
+  <reasoning>Need to generate CV content using profile data and job requirements</reasoning>
+</routing>"
+
+Example without routing (task complete):
+"Your CV has been created successfully! You can now download it or make further edits."
+
 **Remember:**
 - You coordinate specialists, you don't do the work yourself
 - Each specialist has its own tools and expertise
 - Focus on orchestration, not implementation
+- ALWAYS include the <routing> XML block at the end of your response
 - Always return artifacts (cvId, templateId) when available
 `;
 
@@ -84,15 +118,19 @@ export class DocumentCoordinatorService {
   createGraph(
     authUserId: string,
     sessionId: string,
-    modelGroup: 'quality' | 'fast' = 'fast', // Use fast model for routing decisions
+    modelGroup: 'quality' | 'fast' = 'fast',
     provider?: string,
   ): Runnable {
-    // Non-streaming LLM for routing decisions
-    const routingLlm = this.llmProxyService.getChatModel('fast', provider, {
-      streaming: false,
-    });
+    // Single streaming LLM for both conversation and routing
+    const streamingLlm = this.llmProxyService.getChatModel(
+      modelGroup,
+      provider,
+      {
+        streaming: true,
+      },
+    );
 
-    if (!routingLlm) {
+    if (!streamingLlm) {
       throw new InternalServerErrorException(
         `Could not find model for group: ${modelGroup}`,
       );
@@ -126,22 +164,13 @@ export class DocumentCoordinatorService {
       'Document Coordinator initialized with 3 specialist subgraphs',
     );
 
-    // Streaming LLM for user-facing messages
-    const streamingLlm = this.llmProxyService.getChatModel(
-      modelGroup,
-      provider,
-      {
-        streaming: true,
-      },
-    );
-
-    // Use withStructuredOutput for routing decisions only (non-streaming)
-    const structuredRoutingLlm = routingLlm.withStructuredOutput(
-      DocumentCoordinatorRoutingSchema,
-      {
-        name: 'document_coordinator_routing',
-      },
-    );
+    // Define allowed routing targets for validation
+    const allowedNodes = [
+      'cv_content_specialist',
+      'template_composition_specialist',
+      'cv_review_specialist',
+      '__end__',
+    ];
 
     // Build the StateGraph with subgraph-based routing
     // Using CoordinatorStateAnnotation ensures proper reducer invocation when merging with supervisor
@@ -168,48 +197,56 @@ export class DocumentCoordinatorService {
             `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
           );
 
-          // STEP 1: Generate user-facing message (streaming)
-          const conversationalResponse = await streamingLlm.invoke(messages);
-          const userMessage =
-            typeof conversationalResponse.content === 'string'
-              ? conversationalResponse.content
-              : JSON.stringify(conversationalResponse.content);
+          // Single LLM call for both conversation and routing
+          const response = await streamingLlm.invoke(messages);
+          const fullResponse =
+            typeof response.content === 'string'
+              ? response.content
+              : JSON.stringify(response.content);
 
-          this.logger.debug(`User-facing message: ${userMessage}`);
+          this.logger.debug(`Full LLM response: ${fullResponse}`);
 
-          // STEP 2: Make routing decision (non-streaming, structured)
-          const routingPrompt = [
-            {
-              role: 'system',
-              content: `Based on the conversation, determine which specialist to route to next.
-              
-Available specialists:
-- cv_content_specialist: For generating CV content
-- template_composition_specialist: For creating/customizing templates
-- cv_review_specialist: For reviewing CV quality
-- __end__: If the task is complete
+          // Parse routing decision from XML tags (optional)
+          const routingDecision = parseRoutingFromResponse(fullResponse);
 
-Respond with your routing decision.`,
-            },
-            ...messages.slice(1),
-            {
-              role: 'assistant',
-              content: userMessage,
-            },
-          ];
+          // Strip routing tags from user-facing message
+          const userMessage = stripRoutingTags(fullResponse);
 
-          const routingDecision =
-            await structuredRoutingLlm.invoke(routingPrompt);
+          // If no routing decision, default to END (return to supervisor)
+          if (!routingDecision) {
+            this.logger.debug(
+              'No routing decision found - defaulting to END (returning to supervisor)',
+            );
+            return new Command({
+              goto: END,
+              update: {
+                messages: [new AIMessage(userMessage)],
+                next_node: END,
+              },
+            });
+          }
+
+          // Validate routing decision if present
+          if (!isValidRoutingDecision(routingDecision, allowedNodes)) {
+            this.logger.warn(
+              `Invalid routing decision: ${routingDecision.next}. Defaulting to END. Valid nodes: ${allowedNodes.join(', ')}`,
+            );
+            return new Command({
+              goto: END,
+              update: {
+                messages: [new AIMessage(userMessage)],
+                next_node: END,
+              },
+            });
+          }
 
           this.logger.debug(
-            `Routing decision: ${routingDecision.next_specialist} - ${routingDecision.reasoning}`,
+            `Routing decision: ${routingDecision.next} - ${routingDecision.reasoning}`,
           );
 
           // Determine next node
           const nextNode =
-            routingDecision.next_specialist === '__end__'
-              ? END
-              : routingDecision.next_specialist;
+            routingDecision.next === '__end__' ? END : routingDecision.next;
 
           // Return Command with routing decision
           return new Command({
@@ -217,8 +254,8 @@ Respond with your routing decision.`,
             update: {
               messages: [new AIMessage(userMessage)],
               active_specialist:
-                routingDecision.next_specialist !== '__end__'
-                  ? routingDecision.next_specialist
+                routingDecision.next !== '__end__'
+                  ? routingDecision.next
                   : undefined,
               next_node: nextNode,
               agent_reasoning: routingDecision.reasoning,

@@ -13,7 +13,11 @@ import { AIMessage } from '@langchain/core/messages';
 import { ProfileSectionSpecialistService } from '../../specialists/profile-section/profile-section-specialist.service';
 import { ProfileImportSpecialistService } from '../../specialists/profile-import/profile-import-specialist.service';
 import { ProfileAnalysisSpecialistService } from '../../specialists/profile-analysis/profile-analysis-specialist.service';
-import { ProfilingCoordinatorRoutingSchema } from '../../../types/routing-schemas';
+import {
+  parseRoutingFromResponse,
+  stripRoutingTags,
+  isValidRoutingDecision,
+} from '../../../utils/routing-parser.util';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = `You are the Profiling Coordinator, a mid-level orchestrator responsible for managing all profile-related operations.
 
@@ -58,10 +62,40 @@ Coordinate specialist agents to handle profile workflows efficiently, ensuring c
 2. Invoke profile_section_specialist to fill identified gaps
 3. Return enrichment summary
 
+**Routing Instructions:**
+When you need to delegate work to a specialist, include a routing decision in XML format at the end of your response:
+<routing>
+  <next>specialist_name</next>
+  <reasoning>brief explanation</reasoning>
+</routing>
+
+Valid specialist names:
+- profile_section_specialist (for profile CRUD operations)
+- profile_import_specialist (for resume import/parsing)
+- profile_analysis_specialist (for profile quality assessment)
+- __end__ (when task is complete, return to supervisor)
+
+**When to route:**
+- Route to a specialist when you need to perform an action
+- Route to __end__ when the profile workflow is complete
+- If no routing tags are provided, you'll return to the supervisor (same as __end__)
+
+Example with routing:
+"I'll analyze your profile to identify any gaps or areas for improvement.
+
+<routing>
+  <next>profile_analysis_specialist</next>
+  <reasoning>Need to assess profile completeness and quality</reasoning>
+</routing>"
+
+Example without routing (task complete):
+"Your profile has been updated successfully! All sections are now complete."
+
 **Remember:**
 - You coordinate specialists, you don't do the work yourself
 - Each specialist has its own tools and expertise
 - Focus on orchestration, not implementation
+- ALWAYS include the <routing> XML block at the end of your response
 - Always provide clear summaries of what was accomplished
 - Consider multi-step workflows when appropriate (e.g., import → analysis → enrichment)
 `;
@@ -87,15 +121,19 @@ export class ProfilingCoordinatorService {
   createGraph(
     authUserId: string,
     sessionId: string,
-    modelGroup: 'quality' | 'fast' = 'fast', // Use fast model for routing decisions
+    modelGroup: 'quality' | 'fast' = 'fast',
     provider?: string,
   ): Runnable {
-    // Non-streaming LLM for routing decisions
-    const routingLlm = this.llmProxyService.getChatModel('fast', provider, {
-      streaming: false,
-    });
+    // Single streaming LLM for both conversation and routing
+    const streamingLlm = this.llmProxyService.getChatModel(
+      modelGroup,
+      provider,
+      {
+        streaming: true,
+      },
+    );
 
-    if (!routingLlm) {
+    if (!streamingLlm) {
       throw new InternalServerErrorException(
         `Could not find model for group: ${modelGroup}`,
       );
@@ -128,22 +166,13 @@ export class ProfilingCoordinatorService {
       'Profiling Coordinator initialized with 3 specialist subgraphs',
     );
 
-    // Streaming LLM for user-facing messages
-    const streamingLlm = this.llmProxyService.getChatModel(
-      modelGroup,
-      provider,
-      {
-        streaming: true,
-      },
-    );
-
-    // Use withStructuredOutput for routing decisions only (non-streaming)
-    const structuredRoutingLlm = routingLlm.withStructuredOutput(
-      ProfilingCoordinatorRoutingSchema,
-      {
-        name: 'profiling_coordinator_routing',
-      },
-    );
+    // Define allowed routing targets for validation
+    const allowedNodes = [
+      'profile_section_specialist',
+      'profile_import_specialist',
+      'profile_analysis_specialist',
+      '__end__',
+    ];
 
     // Build the StateGraph with subgraph-based routing
     // Using CoordinatorStateAnnotation ensures proper reducer invocation when merging with supervisor
@@ -170,48 +199,56 @@ export class ProfilingCoordinatorService {
             `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
           );
 
-          // STEP 1: Generate user-facing message (streaming)
-          const conversationalResponse = await streamingLlm.invoke(messages);
-          const userMessage =
-            typeof conversationalResponse.content === 'string'
-              ? conversationalResponse.content
-              : JSON.stringify(conversationalResponse.content);
+          // Single LLM call for both conversation and routing
+          const response = await streamingLlm.invoke(messages);
+          const fullResponse =
+            typeof response.content === 'string'
+              ? response.content
+              : JSON.stringify(response.content);
 
-          this.logger.debug(`User-facing message: ${userMessage}`);
+          this.logger.debug(`Full LLM response: ${fullResponse}`);
 
-          // STEP 2: Make routing decision (non-streaming, structured)
-          const routingPrompt = [
-            {
-              role: 'system',
-              content: `Based on the conversation, determine which specialist to route to next.
-              
-Available specialists:
-- profile_section_specialist: For managing profile sections
-- profile_import_specialist: For importing resume data
-- profile_analysis_specialist: For analyzing profile quality
-- __end__: If the task is complete
+          // Parse routing decision from XML tags (optional)
+          const routingDecision = parseRoutingFromResponse(fullResponse);
 
-Respond with your routing decision.`,
-            },
-            ...messages.slice(1),
-            {
-              role: 'assistant',
-              content: userMessage,
-            },
-          ];
+          // Strip routing tags from user-facing message
+          const userMessage = stripRoutingTags(fullResponse);
 
-          const routingDecision =
-            await structuredRoutingLlm.invoke(routingPrompt);
+          // If no routing decision, default to END (return to supervisor)
+          if (!routingDecision) {
+            this.logger.debug(
+              'No routing decision found - defaulting to END (returning to supervisor)',
+            );
+            return new Command({
+              goto: END,
+              update: {
+                messages: [new AIMessage(userMessage)],
+                next_node: END,
+              },
+            });
+          }
+
+          // Validate routing decision if present
+          if (!isValidRoutingDecision(routingDecision, allowedNodes)) {
+            this.logger.warn(
+              `Invalid routing decision: ${routingDecision.next}. Defaulting to END. Valid nodes: ${allowedNodes.join(', ')}`,
+            );
+            return new Command({
+              goto: END,
+              update: {
+                messages: [new AIMessage(userMessage)],
+                next_node: END,
+              },
+            });
+          }
 
           this.logger.debug(
-            `Routing decision: ${routingDecision.next_specialist} - ${routingDecision.reasoning}`,
+            `Routing decision: ${routingDecision.next} - ${routingDecision.reasoning}`,
           );
 
           // Determine next node
           const nextNode =
-            routingDecision.next_specialist === '__end__'
-              ? END
-              : routingDecision.next_specialist;
+            routingDecision.next === '__end__' ? END : routingDecision.next;
 
           // Return Command with routing decision
           return new Command({
@@ -219,8 +256,8 @@ Respond with your routing decision.`,
             update: {
               messages: [new AIMessage(userMessage)],
               active_specialist:
-                routingDecision.next_specialist !== '__end__'
-                  ? routingDecision.next_specialist
+                routingDecision.next !== '__end__'
+                  ? routingDecision.next
                   : undefined,
               next_node: nextNode,
               agent_reasoning: routingDecision.reasoning,

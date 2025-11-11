@@ -9,8 +9,12 @@ import { buildAgentMessages } from '../../utils/build-agent-messages.util';
 import { AIMessage } from '@langchain/core/messages';
 import { DocumentCoordinatorService } from '../coordinators/document-coordinator/document-coordinator.service';
 import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinator/profiling-coordinator.service';
-import { SupervisorRoutingSchema } from '../../types/routing-schemas';
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
+import {
+  parseRoutingFromResponse,
+  stripRoutingTags,
+  isValidRoutingDecision,
+} from '../../utils/routing-parser.util';
 
 const SUPERVISOR_SYSTEM_PROMPT = `You are the Supervisor Agent, the top-level orchestrator for Curri's AI-powered CV builder platform.
 
@@ -65,11 +69,40 @@ Analyze user requests and delegate to appropriate coordinator agents to accompli
 - Celebrate successes ("Your CV is ready!")
 - Offer helpful suggestions when appropriate
 
+**Routing Instructions:**
+When you need to delegate work to a coordinator, include a routing decision in XML format at the end of your response:
+<routing>
+  <next>coordinator_name</next>
+  <reasoning>brief explanation</reasoning>
+</routing>
+
+Valid coordinator names:
+- document_coordinator (for CV/template operations)
+- profiling_coordinator (for profile operations)
+- __end__ (when task is complete or you need more user input)
+
+**When to route:**
+- Route to a coordinator when you need to perform an action (create CV, update profile, etc.)
+- Route to __end__ when asking clarifying questions or waiting for user input
+- If no routing tags are provided, the conversation will end (same as __end__)
+
+Example with routing:
+"I'll help you create a CV! Let me gather your profile information first.
+
+<routing>
+  <next>profiling_coordinator</next>
+  <reasoning>Need to fetch user profile data before creating CV</reasoning>
+</routing>"
+
+Example without routing (just conversation):
+"I'd be happy to help! What kind of CV would you like to create? Do you have a specific job description in mind?"
+
 **Remember:**
 - You orchestrate coordinators, you don't do the work yourself
 - Each coordinator has its own specialists and tools
 - Focus on understanding user intent and routing correctly
 - Always provide clear, user-friendly responses
+- ALWAYS include the <routing> XML block at the end of your response
 - Track artifacts (cvId, templateId, profileData) across workflows
 `;
 
@@ -118,12 +151,7 @@ export class SupervisorAgentService {
     modelGroup: 'quality' | 'fast' = 'quality', // Use quality model for supervisor
     provider?: string,
   ): Promise<Runnable> {
-    // Non-streaming LLM for routing decisions
-    const routingLlm = this.llmProxyService.getChatModel('fast', provider, {
-      streaming: false,
-    });
-
-    // Streaming LLM for user-facing messages (optional, for future use)
+    // Single streaming LLM for both conversation and routing
     const streamingLlm = this.llmProxyService.getChatModel(
       modelGroup,
       provider,
@@ -132,7 +160,7 @@ export class SupervisorAgentService {
       },
     );
 
-    if (!routingLlm) {
+    if (!streamingLlm) {
       throw new InternalServerErrorException(
         `Could not find model for group: ${modelGroup}`,
       );
@@ -157,13 +185,12 @@ export class SupervisorAgentService {
       'Supervisor Agent initialized with coordinator subgraphs',
     );
 
-    // Use withStructuredOutput for routing decisions only (non-streaming)
-    const structuredRoutingLlm = routingLlm.withStructuredOutput(
-      SupervisorRoutingSchema,
-      {
-        name: 'supervisor_routing',
-      },
-    );
+    // Define allowed routing targets for validation
+    const allowedNodes = [
+      'document_coordinator',
+      'profiling_coordinator',
+      '__end__',
+    ];
 
     // Build the StateGraph with subgraph-based routing
     const workflow = new StateGraph(AgentStateAnnotation)
@@ -186,59 +213,65 @@ export class SupervisorAgentService {
             `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
           );
 
-          // STEP 1: Generate user-facing message (streaming)
-          // This is what the user sees - conversational and explanatory
-          const conversationalResponse = await streamingLlm.invoke(messages);
-          const userMessage =
-            typeof conversationalResponse.content === 'string'
-              ? conversationalResponse.content
-              : JSON.stringify(conversationalResponse.content);
+          // Single LLM call for both conversation and routing
+          const response = await streamingLlm.invoke(messages);
+          const fullResponse =
+            typeof response.content === 'string'
+              ? response.content
+              : JSON.stringify(response.content);
 
-          this.logger.debug(`User-facing message: ${userMessage}`);
+          this.logger.debug(`Full LLM response: ${fullResponse}`);
 
-          // STEP 2: Make routing decision (non-streaming, structured)
-          // This is internal - determines which coordinator to invoke
-          const routingPrompt = [
-            {
-              role: 'system',
-              content: `Based on the conversation, determine which coordinator to route to next.
-              
-Available coordinators:
-- document_coordinator: For CV creation, template design, CV review
-- profiling_coordinator: For profile management, resume import, profile analysis
-- __end__: If the task is complete or you need user input
+          // Parse routing decision from XML tags (optional)
+          const routingDecision = parseRoutingFromResponse(fullResponse);
 
-Respond with your routing decision.`,
-            },
-            ...messages.slice(1), // Include conversation history
-            {
-              role: 'assistant',
-              content: userMessage, // Include what we just told the user
-            },
-          ];
+          // Strip routing tags from user-facing message
+          const userMessage = stripRoutingTags(fullResponse);
 
-          const routingDecision =
-            await structuredRoutingLlm.invoke(routingPrompt);
+          // If no routing decision, default to END (conversation continues, waiting for user)
+          if (!routingDecision) {
+            this.logger.debug(
+              'No routing decision found - defaulting to END (conversational response)',
+            );
+            return new Command({
+              goto: END,
+              update: {
+                messages: [new AIMessage(userMessage)],
+                next_node: END,
+              },
+            });
+          }
+
+          // Validate routing decision if present
+          if (!isValidRoutingDecision(routingDecision, allowedNodes)) {
+            this.logger.warn(
+              `Invalid routing decision: ${routingDecision.next}. Defaulting to END. Valid nodes: ${allowedNodes.join(', ')}`,
+            );
+            return new Command({
+              goto: END,
+              update: {
+                messages: [new AIMessage(userMessage)],
+                next_node: END,
+              },
+            });
+          }
 
           this.logger.debug(
-            `Supervisor routing decision - next: ${routingDecision.next_coordinator}, reasoning: ${routingDecision.reasoning}`,
+            `Supervisor routing decision - next: ${routingDecision.next}, reasoning: ${routingDecision.reasoning}`,
           );
 
           // Determine next node
           const nextNode =
-            routingDecision.next_coordinator === '__end__'
-              ? END
-              : routingDecision.next_coordinator;
+            routingDecision.next === '__end__' ? END : routingDecision.next;
 
           // Return Command with routing decision
-          // The user sees the conversational message, routing happens behind the scenes
           return new Command({
             goto: nextNode,
             update: {
-              messages: [new AIMessage(userMessage)], // User-facing message
+              messages: [new AIMessage(userMessage)], // Clean user-facing message
               active_coordinator:
-                routingDecision.next_coordinator !== '__end__'
-                  ? routingDecision.next_coordinator
+                routingDecision.next !== '__end__'
+                  ? routingDecision.next
                   : undefined,
               next_node: nextNode, // Store for conditional edge
               agent_reasoning: routingDecision.reasoning, // Store internal reasoning
