@@ -1,17 +1,53 @@
 # Hierarchical Multi-Agent Architecture
 
-This module implements a 4-tier multi-agent system for Curri's AI-powered CV builder using LangGraph's nested subagent pattern.
+This directory contains the implementation of Curri's hierarchical multi-agent system, designed to handle complex CV and profile operations through a coordinated network of specialized AI agents using LangGraph's subgraph composition pattern.
 
 ## Architecture Overview
 
+The system follows a 4-tier hierarchy where each tier delegates to the tier below through LangGraph subgraphs:
+
 ```
-Tier 1: Supervisor
-    ↓
-Tier 2: Coordinators (Document, Profiling)
-    ↓
-Tier 3: Specialists (CV Content, Template, Profile, etc.)
-    ↓
-Tier 4: Domain Tools (existing tools)
+┌─────────────────────────────────────────────────────────────┐
+│                     TIER 1: SUPERVISOR                       │
+│                                                               │
+│  SupervisorAgent - Top-level orchestrator                    │
+│  • Analyzes user intent and routes to coordinators          │
+│  • Manages conversation context with checkpointing          │
+│  • Coordinates multi-coordinator workflows                  │
+│  • Provides user-friendly responses                         │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                   TIER 2: COORDINATORS                       │
+│                                                               │
+│  DocumentCoordinator          ProfilingCoordinator           │
+│  • CV/template workflows      • Profile CRUD workflows       │
+│  • Multi-specialist tasks     • Resume import workflows      │
+│  • Quality assurance          • Profile analysis workflows   │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                    TIER 3: SPECIALISTS                       │
+│                                                               │
+│  CVContentSpecialist          ProfileSectionSpecialist       │
+│  TemplateCompositionSpec.     ProfileImportSpecialist        │
+│  CVReviewSpecialist           ProfileAnalysisSpecialist      │
+│                               ProfileMetadataSpecialist      │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                     TIER 4: DOMAIN TOOLS                     │
+│                                                               │
+│  • CV Writer Tools (50+ tools)                                │
+│  • Template Designer Tools (13 tools)                         │
+│  • Profile Builder Tools (5 tools)                            │
+│  • Profile State Tools (17 tools)                             │
+│  • Profile Importer Tools                                     │
+│  • Metadata Tools (20+ tools)                                 │
+└─────────────────────────────────────────────────────────────┘
 ```
 
 ## Directory Structure
@@ -19,175 +55,247 @@ Tier 4: Domain Tools (existing tools)
 ```
 hierarchical/
 ├── supervisor/                 # Tier 1: Top-level orchestrator
-├── coordinators/              # Tier 2: Domain workflow orchestrators
-│   ├── document-coordinator/  # CV and template operations
-│   └── profiling-coordinator/ # Profile operations
-├── specialists/               # Tier 3: Focused task executors
-│   ├── cv-content/           # CV content generation
-│   ├── template-composition/ # Template creation
-│   ├── cv-review/            # CV validation
-│   ├── profile-section/      # Profile CRUD operations
-│   ├── profile-import/       # Resume import
-│   └── profile-analysis/     # Profile quality analysis
-├── tools/                     # Agent-as-tool wrappers
-│   ├── coordinator-tools/    # Coordinator tool wrappers
-│   └── specialist-tools/     # Specialist tool wrappers
-├── types/                     # Shared type definitions
-│   ├── coordinator.types.ts  # Coordinator schemas and types
-│   ├── specialist.types.ts   # Specialist schemas and types
-│   └── hierarchy.types.ts    # Hierarchy-specific types
-├── errors/                    # Error hierarchy
+│   ├── supervisor-agent.service.ts
+│   ├── supervisor-agent.module.ts
+│   ├── README.md
+│   └── ARCHITECTURE.md
+│
+├── coordinators/               # Tier 2: Mid-level coordinators
+│   ├── document-coordinator/   # CV and template operations
+│   │   ├── document-coordinator.service.ts
+│   │   ├── document-coordinator.module.ts
+│   │   └── README.md
+│   └── profiling-coordinator/  # Profile operations
+│       ├── profiling-coordinator.service.ts
+│       ├── profiling-coordinator.module.ts
+│       └── README.md
+│
+├── specialists/                # Tier 3: Focused specialists
+│   ├── cv-content/            # CV content generation
+│   ├── cv-review/             # CV quality review
+│   ├── template-composition/  # Template creation
+│   ├── profile-section/       # Profile CRUD operations
+│   ├── profile-import/        # Resume import and parsing
+│   ├── profile-analysis/      # Profile quality analysis
+│   └── profile-metadata/      # Metadata extraction (shared)
+│
+├── errors/                     # Custom error classes
 │   ├── agent-execution.error.ts
 │   ├── coordinator-execution.error.ts
 │   └── specialist-execution.error.ts
-├── utils/                     # Utility functions
-│   └── state-injection.util.ts
-└── index.ts                   # Main exports
+│
+├── types/                      # Type definitions
+│   ├── coordinator.types.ts
+│   ├── specialist.types.ts
+│   └── hierarchy.types.ts
+│
+└── utils/                      # Utility functions
+    └── artifact-management.util.ts
 ```
-
-## Implementation Status
-
-### ✅ Phase 1: Foundation (Weeks 1-2) - COMPLETED
-
-- [x] Enhanced AgentState with hierarchical fields
-- [x] Base directory structure
-- [x] Shared type definitions
-- [x] Error hierarchy
-- [x] State injection utilities
-
-### 🔜 Phase 2: Specialist Agents (Weeks 3-5)
-
-- [ ] CV Content Specialist
-- [ ] Template Composition Specialist
-- [ ] CV Review Specialist
-- [ ] Profile Section Specialist
-- [ ] Profile Import Specialist
-- [ ] Profile Analysis Specialist
-
-### 🔜 Phase 3: Coordinator Agents (Weeks 6-7)
-
-- [ ] Document Coordinator
-- [ ] Profiling Coordinator
-
-### 🔜 Phase 4: Supervisor Agent (Week 8)
-
-- [ ] Supervisor Agent
-
-### 🔜 Phase 5: Integration and Testing (Weeks 9-10)
-
-- [ ] Agent Router updates
-- [ ] Agent Streaming updates
-- [ ] End-to-end integration testing
-- [ ] Monitoring and observability
-
-### 🔜 Phase 6: Rollout and Migration (Weeks 11-12)
-
-- [ ] Feature flag system
-- [ ] Gradual rollout
-- [ ] Documentation
 
 ## Key Concepts
 
-### Agent-as-Tool Pattern
+### Hierarchical Delegation
 
-All coordinators and specialists are wrapped as tools using the `tool()` decorator from LangChain. This allows parent agents to invoke child agents as if they were regular tools.
+Each tier delegates to the tier below using LangGraph's subgraph composition:
+- **Supervisor** → Coordinators (as subgraph nodes with routing via Command objects)
+- **Coordinators** → Specialists (as subgraph nodes with routing via Command objects)
+- **Specialists** → Domain Tools (via tool binding and tool calls)
 
-### State Context Injection
+### Routing Mechanism
 
-Child agents receive parent state via `getCurrentTaskInput<AgentState>()`, giving them access to:
-- Conversation messages
-- Shared artifacts
-- User context
+All agents use XML-based routing tags in their responses:
+```xml
+<routing>
+  <next>agent_name</next>
+  <reasoning>brief explanation</reasoning>
+</routing>
+```
 
-### Command Objects
+Valid routing targets:
+- Supervisor: `document_coordinator`, `profiling_coordinator`, `__end__`
+- Coordinators: specialist names or `__end__`
+- Specialists: No routing (return to parent automatically)
 
-Agents return `Command` objects to update multiple state fields:
+### State Management
+
+- **Supervisor**: Maintains conversation state with PostgreSQL checkpointing
+- **Coordinators**: Independent checkpointing for task memory (checkpointer: true)
+- **Specialists**: Stateless, no checkpointing
+- **Shared Artifacts**: Passed up the hierarchy via `shared_artifacts` field (cvId, templateId, profileData)
+
+### Model Selection
+
+- **Supervisor**: Quality model for intent analysis and conversation
+- **Coordinators**: Fast model for routing decisions
+- **Specialists**: Quality model for content operations
+
+### Handoff Behavior
+
+When an agent routes to a child agent, it hands off control:
+- Child agent receives subsequent user messages directly
+- Parent agent is bypassed until child completes
+- Child routes to `__end__` to hand back control
+- Tracked via `active_agent` and `active_coordinator`/`active_specialist` state fields
+
+### Error Handling
+
+Custom error classes for each tier:
+- `AgentExecutionError` - Generic agent errors with tier and agent name
+- `CoordinatorExecutionError` - Coordinator-specific errors with task context
+- `SpecialistExecutionError` - Specialist-specific errors with operation context
+
+All errors include:
+- User-friendly messages
+- Detailed context for logging
+- JSON serialization for monitoring
+
+## Common Workflows
+
+### Simple CV Creation
+```
+User: "Create a CV for this job"
+  ↓
+Supervisor (analyzes intent)
+  ↓
+Routes to: document_coordinator
+  ↓
+Document Coordinator (plans workflow)
+  ↓
+Routes to: cv_content_specialist
+  ↓
+CV Content Specialist (generates content using CV writer tools)
+  ↓
+Returns to: Document Coordinator
+  ↓
+Routes to: __end__
+  ↓
+Returns to: Supervisor
+  ↓
+Supervisor responds to user with cvId
+```
+
+### Multi-Coordinator Workflow
+```
+User: "Import my resume and create a CV"
+  ↓
+Supervisor (analyzes intent)
+  ↓
+Routes to: profiling_coordinator
+  ↓
+Profiling Coordinator → profile_import_specialist
+  ↓
+Returns to: Supervisor with import summary
+  ↓
+Supervisor (analyzes result)
+  ↓
+Routes to: document_coordinator
+  ↓
+Document Coordinator → cv_content_specialist
+  ↓
+Returns to: Supervisor with cvId
+  ↓
+Supervisor responds to user
+```
+
+## Usage
+
+### Creating a Supervisor Graph
+
 ```typescript
-return new Command({
-  update: {
-    shared_artifacts: { cvId: 'cv-123' },
-    messages: [new ToolMessage({ content: 'Done', tool_call_id })],
+import { createSupervisorGraph } from './supervisor/supervisor-agent.service';
+
+// Create supervisor graph with checkpointing
+const supervisorGraph = await createSupervisorGraph(
+  supervisorService,
+  authUserId,
+  sessionId,
+  logger,
+  'quality', // model group
+);
+
+// Invoke with user message
+const result = await supervisorGraph.invoke(
+  {
+    messages: [new HumanMessage('Create a CV for this job')],
+    context: { authUserId, sessionId },
   },
-});
-```
-
-### Hierarchy Tracking
-
-The enhanced AgentState tracks execution through all tiers:
-- `active_coordinator` - Currently executing coordinator
-- `active_specialist` - Currently executing specialist
-- `hierarchy_history` - Complete execution path
-- `shared_artifacts` - Data passed between tiers
-
-## Usage Examples
-
-### Creating a Hierarchy Entry
-
-```typescript
-import { createHierarchyEntry } from './utils';
-
-const entry = createHierarchyEntry({
-  tier: 'coordinator',
-  agent: 'DocumentCoordinator',
-  action: 'create_cv',
-  result: { cvId: 'cv-123' },
-});
-```
-
-### Creating a Command Response
-
-```typescript
-import { createSubagentResponse } from './utils';
-
-return createSubagentResponse(
-  'CV created successfully',
-  toolCallId,
-  { cvId: 'cv-123' },
+  {
+    configurable: {
+      thread_id: sessionId, // For checkpointing
+    },
+  },
 );
 ```
 
-### Handling Errors
+### Streaming Events
 
 ```typescript
-import { CoordinatorExecutionError } from './errors';
-
-throw new CoordinatorExecutionError(
-  'Failed to create CV',
-  'DocumentCoordinator',
-  'create_cv',
-  { reason: 'Invalid job description' },
-);
+// Stream events from supervisor
+for await (const event of supervisorGraph.streamEvents(
+  {
+    messages: [new HumanMessage('Create a CV')],
+    context: { authUserId, sessionId },
+  },
+  {
+    version: 'v2',
+    configurable: { thread_id: sessionId },
+  },
+)) {
+  if (event.event === 'on_chat_model_stream') {
+    // Handle streaming tokens from any tier
+    const chunk = event.data?.chunk;
+    // Process chunk...
+  }
+}
 ```
 
-## Testing Strategy
+### Accessing Shared Artifacts
 
-Each tier can be tested independently:
+```typescript
+// After workflow completion
+const finalState = await supervisorGraph.invoke(...);
 
-- **Specialists**: Mock domain tools
-- **Coordinators**: Mock specialist tools
-- **Supervisor**: Mock coordinator tools
-- **Integration**: Test complete workflows
+// Access artifacts created during workflow
+const cvId = finalState.shared_artifacts?.cvId;
+const templateId = finalState.shared_artifacts?.templateId;
+const profileData = finalState.shared_artifacts?.profileData;
+```
 
-## Design Documents
+## Testing
 
-For detailed design information, see:
-- `.kiro/specs/hierarchical-multi-agent-architecture/requirements.md`
-- `.kiro/specs/hierarchical-multi-agent-architecture/design.md`
-- `.kiro/specs/hierarchical-multi-agent-architecture/tasks.md`
+Each component has its own test suite:
 
-## Contributing
+```bash
+# Run all hierarchical agent tests
+npm test -- hierarchical
 
-When implementing new agents:
+# Run specific tier tests
+npm test -- hierarchical/supervisor
+npm test -- hierarchical/coordinators
+npm test -- hierarchical/specialists
 
-1. Follow the agent-as-tool pattern
-2. Use state injection utilities
-3. Return Command objects with artifacts
-4. Add hierarchy tracking
-5. Include comprehensive tests
-6. Update this README with status
+# Run specific component tests
+npm test -- hierarchical/coordinators/document-coordinator
+npm test -- hierarchical/specialists/cv-content
+```
 
-## References
+## Performance Considerations
 
-- [LangGraph Documentation](https://langchain-ai.github.io/langgraph/)
-- [Agent-as-Tool Pattern](https://langchain-ai.github.io/langgraph/how-tos/subgraph/)
-- [State Management](https://langchain-ai.github.io/langgraph/concepts/low_level/#state)
+- **Token Usage**: ~2000-5000 tokens per simple workflow
+  - Supervisor: ~500-1000 tokens (intent analysis)
+  - Coordinators: ~300-500 tokens (routing)
+  - Specialists: ~1000-3000 tokens (actual work)
+
+- **Latency**: Multi-tier workflows add latency but improve quality
+  - Simple workflows: 2-5 seconds
+  - Complex workflows: 5-15 seconds
+
+- **Parallel Execution**: Coordinators can invoke multiple specialists in parallel (future enhancement)
+
+## Related Documentation
+
+- [Design Document](../../../specs/hierarchical-multi-agent-architecture/design.md)
+- [Requirements Document](../../../specs/hierarchical-multi-agent-architecture/requirements.md)
+- [Supervisor Architecture](./supervisor/ARCHITECTURE.md)
+- [Development Plan](../../../specs/hierarchical-multi-agent-architecture/development-plan.md)

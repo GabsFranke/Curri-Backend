@@ -66,6 +66,7 @@ export class GraphStreamHandlerService {
     currentContext?: Record<string, unknown>,
     previousContext?: Record<string, unknown> | null,
     streamedMessageIds?: Set<string>,
+    billedMessageIds?: Set<string>,
   ): Promise<number> {
     let chunkCredits = 0;
 
@@ -98,6 +99,16 @@ export class GraphStreamHandlerService {
       this.logger.debug(`Regular graph event - nodeName: ${nodeName}`);
     }
 
+    // Handle interrupt events - these are internal state management, not user-facing
+    if (nodeName === '__interrupt__') {
+      this.logger.debug(
+        'Graph interrupted - coordinator waiting for user input. This is handled transparently.',
+      );
+      // Don't send anything to frontend - the coordinator's message was already sent
+      // The next user message will automatically resume the graph
+      return 0; // No credits for interrupt
+    }
+
     // Track hierarchical execution
     this.hierarchicalTracking.trackHierarchicalExecution(
       nodeOutput,
@@ -124,39 +135,108 @@ export class GraphStreamHandlerService {
           tier,
         );
 
-      this.logger.debug(
-        `Billing for chunk usage: ${JSON.stringify(chunkTokenUsage)} (tier: ${hierarchicalContext.tier})`,
-      );
+      // Create a unique identifier for this LLM call to prevent double-billing
+      // Use the message ID from the AIMessage if available, otherwise create a composite key
+      const messages = (nodeOutput as any).messages;
+      const lastMessage = Array.isArray(messages)
+        ? messages[messages.length - 1]
+        : null;
+      const messageId = lastMessage?.id;
 
-      try {
-        await this.agentBillingService.processUsageBilling(
-          authUserId,
-          chunkTokenUsage,
-          {
-            sessionId,
-            agentTaskId: taskId,
-            agentType: agentType,
-          },
-        );
+      // Create billing key: use message ID if available, otherwise use token counts + model as fingerprint
+      const billingKey =
+        messageId ||
+        `${chunkTokenUsage.model}-${chunkTokenUsage.promptTokens}-${chunkTokenUsage.completionTokens}`;
 
-        const chunkCost =
-          this.agentBillingService['billingService'].calculateCostInCents(
-            chunkTokenUsage,
-          );
-        chunkCredits = chunkCost.toNumber();
-
+      // Check if we've already billed for this LLM call
+      if (billedMessageIds?.has(billingKey)) {
         this.logger.debug(
-          `Hierarchical billing: ${chunkCredits.toFixed(4)} cents (tier: ${hierarchicalContext.tier}, coordinator: ${hierarchicalContext.activeCoordinator || 'none'}, specialist: ${hierarchicalContext.activeSpecialist || 'none'}, model: ${chunkTokenUsage.model}, tokens: ${chunkTokenUsage.promptTokens}+${chunkTokenUsage.completionTokens})`,
+          `Skipping duplicate billing for already-billed LLM call: ${billingKey} (tier: ${hierarchicalContext.tier})`,
         );
-      } catch (error) {
-        if (error instanceof InsufficientFundsException) {
-          this.logger.warn(
-            `Insufficient funds for user ${authUserId} during task ${taskId}. Aborting agent.`,
+      } else {
+        this.logger.debug(
+          `Billing for chunk usage: ${JSON.stringify(chunkTokenUsage)} (tier: ${hierarchicalContext.tier})`,
+        );
+
+        try {
+          // Calculate cost for this chunk BEFORE attempting to bill
+          const chunkCost =
+            this.agentBillingService['billingService'].calculateCostInCents(
+              chunkTokenUsage,
+            );
+
+          this.logger.debug(
+            `Pre-billing balance check: ${chunkCost.toString()} cents required for chunk`,
           );
-          const task = this.taskManagementService.getTask(taskId);
-          task.abortController.abort();
+
+          // Check balance BEFORE billing to prevent race condition
+          // This ensures user has sufficient funds for THIS specific LLM call
+          await this.agentBillingService.checkBalanceBeforeInvocation(
+            authUserId,
+            chunkCost,
+          );
+
+          // Balance check passed, proceed with billing
+          await this.agentBillingService.processUsageBilling(
+            authUserId,
+            chunkTokenUsage,
+            {
+              sessionId,
+              agentTaskId: taskId,
+              agentType: agentType,
+            },
+          );
+
+          chunkCredits = chunkCost.toNumber();
+
+          // Mark this LLM call as billed
+          billedMessageIds?.add(billingKey);
+
+          this.logger.debug(
+            `Hierarchical billing: ${chunkCredits.toFixed(4)} cents (tier: ${hierarchicalContext.tier}, coordinator: ${hierarchicalContext.activeCoordinator || 'none'}, specialist: ${hierarchicalContext.activeSpecialist || 'none'}, model: ${chunkTokenUsage.model}, tokens: ${chunkTokenUsage.promptTokens}+${chunkTokenUsage.completionTokens}, billingKey: ${billingKey})`,
+          );
+        } catch (error) {
+          if (error instanceof InsufficientFundsException) {
+            this.logger.warn(
+              `Insufficient funds for user ${authUserId} during task ${taskId}. Aborting agent.`,
+            );
+
+            // Send error message to client before aborting
+            subscriber.next(
+              JSON.stringify({
+                event: 'error',
+                data: {
+                  message:
+                    'Insufficient funds to continue processing. Please add funds to your account to resume.',
+                  error: 'InsufficientFunds',
+                  details: {
+                    requiredCents: (error as any).getResponse?.()?.details
+                      ?.requiredCents,
+                    availableCents: (error as any).getResponse?.()?.details
+                      ?.availableCents,
+                    shortfallCents: (error as any).getResponse?.()?.details
+                      ?.shortfallCents,
+                  },
+                  context: {
+                    sessionId,
+                    taskId,
+                    tier: hierarchicalContext.tier,
+                    agentType,
+                    model: chunkTokenUsage?.model,
+                    tokensAttempted:
+                      (chunkTokenUsage?.promptTokens || 0) +
+                      (chunkTokenUsage?.completionTokens || 0),
+                  },
+                },
+              }),
+            );
+
+            // Abort the agent execution
+            const task = this.taskManagementService.getTask(taskId);
+            task.abortController.abort();
+          }
+          throw error;
         }
-        throw error;
       }
     }
 
@@ -214,6 +294,7 @@ export class GraphStreamHandlerService {
         startTime,
         cumulativeCreditsUsed,
         chunkCredits,
+        namespace,
       );
       return chunkCredits;
     }
@@ -233,6 +314,7 @@ export class GraphStreamHandlerService {
         startTime,
         cumulativeCreditsUsed,
         chunkCredits,
+        namespace,
       );
       return chunkCredits;
     }
@@ -259,6 +341,8 @@ export class GraphStreamHandlerService {
       currentContext,
       previousContext,
       streamedMessageIds,
+      nodeName,
+      namespace,
     );
 
     return chunkCredits;
@@ -282,6 +366,7 @@ export class GraphStreamHandlerService {
     startTime?: number,
     cumulativeCreditsUsed?: number,
     chunkCredits?: number,
+    namespace?: string[],
   ): Promise<void> {
     const nodeOutputWithEndMessages = nodeOutput as {
       messages?: Array<{ content: string }>;
@@ -307,6 +392,13 @@ export class GraphStreamHandlerService {
       maxOutputTokens,
       elapsedTime,
       totalCredits,
+      undefined, // contextMetadata - not applicable for __end__ node (final summary)
+      {
+        tier,
+        agentName,
+        node: '__end__',
+        namespace,
+      },
     );
 
     subscriber.next(
@@ -330,6 +422,7 @@ export class GraphStreamHandlerService {
     startTime?: number,
     cumulativeCreditsUsed?: number,
     chunkCredits?: number,
+    namespace?: string[],
   ): Promise<void> {
     const nodeOutputWithToolMessages = nodeOutput as {
       messages?: Array<{
@@ -349,7 +442,7 @@ export class GraphStreamHandlerService {
     for (const message of nodeOutputWithToolMessages.messages) {
       if (!message.content) continue;
 
-      this.logger.debug(`Processing tool response: ${message.content}`);
+      this.logger.debug(`Processing tool response...`);
 
       let toolResultContent = message.content;
       try {
@@ -405,6 +498,12 @@ export class GraphStreamHandlerService {
         message.tool_call_id,
         elapsedTime,
         totalCredits,
+        {
+          tier,
+          agentName,
+          node: 'tools',
+          namespace,
+        },
       );
 
       subscriber.next(
@@ -441,6 +540,8 @@ export class GraphStreamHandlerService {
     currentContext?: Record<string, unknown>,
     previousContext?: Record<string, unknown> | null,
     streamedMessageIds?: Set<string>,
+    nodeName?: string,
+    namespace?: string[],
   ): Promise<void> {
     const nodeOutputWithMessagesAndPause = nodeOutput as {
       messages?: Array<{
@@ -514,6 +615,8 @@ export class GraphStreamHandlerService {
           contextChanged,
           currentContext,
           previousContext,
+          nodeName,
+          namespace,
         );
       }
 
@@ -530,6 +633,8 @@ export class GraphStreamHandlerService {
           startTime,
           cumulativeCreditsUsed,
           chunkCredits,
+          nodeName,
+          namespace,
         );
       }
     }
@@ -569,6 +674,8 @@ export class GraphStreamHandlerService {
     contextChanged?: boolean,
     currentContext?: Record<string, unknown>,
     previousContext?: Record<string, unknown> | null,
+    nodeName?: string,
+    namespace?: string[],
   ): Promise<void> {
     const elapsedTime = startTime ? (Date.now() - startTime) / 1000 : undefined;
     const totalCredits =
@@ -611,6 +718,12 @@ export class GraphStreamHandlerService {
         elapsedTime,
         totalCredits,
         contextMetadata,
+        {
+          tier,
+          agentName,
+          node: nodeName,
+          namespace,
+        },
       );
       subscriber.next(
         JSON.stringify({
@@ -651,6 +764,12 @@ export class GraphStreamHandlerService {
             elapsedTime,
             totalCredits,
             contextMetadata,
+            {
+              tier,
+              agentName,
+              node: nodeName,
+              namespace,
+            },
           );
           subscriber.next(
             JSON.stringify({
@@ -675,6 +794,8 @@ export class GraphStreamHandlerService {
     startTime?: number,
     cumulativeCreditsUsed?: number,
     chunkCredits?: number,
+    nodeName?: string,
+    namespace?: string[],
   ): Promise<void> {
     const elapsedTime = startTime ? (Date.now() - startTime) / 1000 : undefined;
     const totalCredits =
@@ -690,6 +811,12 @@ export class GraphStreamHandlerService {
         toolCall,
         elapsedTime,
         totalCredits,
+        {
+          tier,
+          agentName,
+          node: nodeName,
+          namespace,
+        },
       );
       subscriber.next(
         JSON.stringify({

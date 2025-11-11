@@ -1,115 +1,51 @@
-# Profile Analysis Specialist
+# Profile Analysis Specialist (Tier 3)
 
-## Overview
+The Profile Analysis Specialist evaluates user profiles to identify gaps, assess quality, and provide actionable recommendations for improvement.
 
-The Profile Analysis Specialist is a Tier 3 agent responsible for analyzing profile completeness and quality. It evaluates user profiles to identify gaps, assess quality, and provide actionable recommendations for improvement.
+## Responsibilities
 
-## Purpose
+1. **Completeness Analysis**: Assess which profile sections are complete, incomplete, or missing
+2. **Quality Scoring**: Evaluate the quality and depth of information in each section
+3. **Gap Identification**: Identify missing metadata, weak descriptions, and incomplete information
+4. **Recommendations**: Provide specific, actionable suggestions for profile improvement
 
-- Assess profile completeness across all sections
-- Calculate quality scores for profile sections
-- Identify metadata gaps and missing information
-- Provide specific, prioritized improvement recommendations
-- Evaluate profile strength and competitiveness
-- Check ATS optimization readiness
+## Tools Available
 
-## Architecture
+The specialist has access to profile reading tools:
 
-### Service: `ProfileAnalysisSpecialistService`
+### get_user_profile
+- **Purpose**: Retrieves complete profile data for analysis
+- **Use Case**: Get a comprehensive view of all profile sections
+- **Returns**: Complete profile structure with all sections
 
-**Location**: `profile-analysis-specialist.service.ts`
+### get_profile_section
+- **Purpose**: Retrieves data for a specific profile section
+- **Use Case**: Get detailed information about a particular section
+- **Parameters**: sectionType (aboutMe, experience, education, skills, etc.)
+- **Returns**: Section data
 
-**Responsibilities**:
-- Creates LangGraph StateGraph for profile analysis
-- Implements LLM-based analysis with profile reading tools
-- Provides structured analysis with completeness metrics
-- Generates actionable recommendations
+### list_profile_section
+- **Purpose**: Lists summary data for items in multi-item profile sections
+- **Use Case**: Get an overview of section items
+- **Parameters**: sectionType (experience, education, skills, etc.)
+- **Returns**: Array of summary information
 
-**Tools Available**:
-- `get_user_profile`: Retrieves complete profile data
-- `get_profile_section`: Retrieves specific section data
-- `list_profile_section`: Lists items in multi-item sections
-
-**Key Features**:
-- LLM-based analysis using quality models
-- Profile reading tools for data retrieval
-- Structured output with completeness percentage
-- Section-by-section quality scoring
-- Prioritized recommendations by impact
-
-### Tool Wrapper: `createProfileAnalysisSpecialistTool`
-
-**Location**: `../../tools/specialist-tools/profile-analysis-specialist.tool.ts`
-
-**Responsibilities**:
-- Wraps the specialist as a tool for coordinators
-- Handles state context injection from parent coordinator
-- Manages specialist invocation and response formatting
-- Returns Command objects with analysis results
-
-**Input Schema** (`ProfileAnalysisSpecialistSchema`):
-```typescript
-{
-  query: string;              // Description of analysis to perform
-  context?: {
-    sectionToAnalyze?: string; // Optional: specific section to focus on
-  };
-}
-```
-
-**Output**:
-- Structured analysis with completeness percentage
-- Section-by-section quality scores
-- Identified gaps and missing information
-- Prioritized recommendations for improvement
-
-## Usage
-
-### From Profiling Coordinator
-
-```typescript
-// Coordinator invokes Profile Analysis Specialist
-const analysisResult = await profileAnalysisSpecialistTool.invoke({
-  query: 'Analyze the user profile and identify areas for improvement',
-  context: {
-    sectionToAnalyze: 'experience', // Optional: focus on specific section
-  },
-});
-```
-
-### Standalone Testing
-
-```typescript
-// Create specialist graph
-const specialistGraph = profileAnalysisSpecialistService.createGraph(
-  'user123',
-  'session456',
-  'quality',
-);
-
-// Invoke with query
-const result = await specialistGraph.invoke({
-  messages: [
-    new HumanMessage('Analyze my profile completeness and provide recommendations'),
-  ],
-  context: { authUserId: 'user123' },
-});
-```
+**Total: 3 tools**
 
 ## Analysis Criteria
 
-### Section Completeness
-- About Me: Professional summary present and detailed
-- Experience: Work history with achievements and metrics
-- Education: Academic background with relevant details
-- Skills: Technical and soft skills categorized
-- Projects: Portfolio items with descriptions
-- Certifications: Professional credentials
-- Awards: Recognition and achievements
-- Publications: Academic or professional publications
-- Volunteer: Community involvement
+### 1. Section Completeness
+- **About Me**: Professional summary present and detailed
+- **Experience**: Work history with achievements and metrics
+- **Education**: Academic background with relevant details
+- **Skills**: Technical and soft skills categorized
+- **Projects**: Portfolio items with descriptions
+- **Certifications**: Professional credentials
+- **Awards**: Recognition and achievements
+- **Publications**: Academic or professional publications
+- **Volunteer**: Community involvement
 
-### Content Quality
+### 2. Content Quality
 - Achievement-oriented descriptions
 - Quantifiable results and metrics
 - Clear, professional language
@@ -117,7 +53,7 @@ const result = await specialistGraph.invoke({
 - Proper dates and locations
 - Detailed responsibilities and impact
 
-### Metadata Richness
+### 3. Metadata Richness
 - Skills and technologies identified
 - Companies and roles documented
 - Dates and durations complete
@@ -125,20 +61,13 @@ const result = await specialistGraph.invoke({
 - Metrics and achievements quantified
 - Certifications and education verified
 
-### Profile Strength
-- Overall completeness percentage (0-100%)
+### 4. Profile Strength
+- Overall completeness percentage
 - Section-by-section quality scores
 - Competitive positioning
 - ATS optimization readiness
 
-## Scoring Guidelines
-
-- **90-100%**: Excellent - Profile is comprehensive and competitive
-- **75-89%**: Good - Profile is solid with minor gaps
-- **60-74%**: Fair - Profile needs improvement in several areas
-- **Below 60%**: Needs Work - Significant gaps and missing information
-
-## Standard Workflow
+## Workflow
 
 1. **Retrieve Profile**: Use `get_user_profile` to fetch complete profile data
 2. **Analyze Sections**: Evaluate each section for completeness and quality
@@ -155,46 +84,110 @@ The specialist provides a structured analysis with:
 - Prioritized recommendations for improvement
 - Estimated impact of each recommendation
 
-## Dependencies
+## Scoring Guidelines
 
-- **LlmProxyModule**: For LLM access (quality models)
-- **ProfileDataModule**: For profile data retrieval
-- **LoggerModule**: For logging and debugging
+- **90-100%**: Excellent - Profile is comprehensive and competitive
+- **75-89%**: Good - Profile is solid with minor gaps
+- **60-74%**: Fair - Profile needs improvement in several areas
+- **Below 60%**: Needs Work - Significant gaps and missing information
 
-## Testing
+## System Prompt
 
-### Unit Tests
-- Test specialist with mocked profile data
-- Test completeness analysis
-- Test gap identification
-- Test quality scoring
-- Mock LLM responses for consistent testing
+The specialist's system prompt focuses on:
+- Thorough but concise analysis
+- Specific, actionable feedback
+- Constructive criticism
+- Industry standards and best practices
+- Prioritized recommendations by impact
 
-### Integration Tests
-- Test tool invocation from coordinator
-- Test state context injection
-- Test Command object returns
-- Test error handling
+Key instructions:
+- Be thorough but concise
+- Focus on high-impact improvements
+- Provide examples when suggesting changes
+- Consider industry standards and best practices
+- Prioritize recommendations by impact
+
+## Model Selection
+
+The specialist uses the **quality model** for:
+- Accurate profile analysis
+- Detailed quality assessment
+- Professional recommendations
+
+## Usage
+
+### As a Subgraph (from Coordinator)
+
+```typescript
+const profileAnalysisGraph = profileAnalysisSpecialistService.createGraph(
+  authUserId,
+  sessionId,
+  'quality',
+);
+
+const result = await profileAnalysisGraph.invoke({
+  messages: [new HumanMessage('Analyze my profile completeness')],
+  context: { authUserId, sessionId },
+});
+```
+
+### Standalone Invocation
+
+```typescript
+const graph = profileAnalysisSpecialistService.createGraph(
+  authUserId,
+  sessionId,
+  'quality',
+);
+
+const result = await graph.invoke({
+  messages: [
+    new HumanMessage('Check my profile and tell me what\'s missing'),
+  ],
+});
+```
+
+## Performance Considerations
+
+- **Token Usage**: ~1500-3000 tokens per analysis
+- **Latency**: ~3-6 seconds for comprehensive analysis
+- **No Checkpointing**: Stateless specialist, no persistence needed
 
 ## Error Handling
 
 The specialist handles errors gracefully:
-- Tool invocation errors are caught and logged
-- Profile retrieval errors return user-friendly messages
-- LLM errors are caught and reported to coordinator
-- All errors include context for debugging
+- Profile retrieval errors are caught and logged
+- Error messages are returned to the coordinator
+- Partial analysis is supported when possible
 
-## Performance Considerations
+## Testing Strategy
 
-- Uses quality models for thorough analysis
-- Profile reading tools are lightweight
-- Analysis is comprehensive but concise
-- Recommendations are prioritized by impact
+### Unit Tests
+- Mock profile data service
+- Test analysis criteria application
+- Verify scoring logic
+- Test error handling
 
-## Future Enhancements
+### Integration Tests
+- Test with real profile data service
+- Verify end-to-end analysis workflow
+- Test with various profile qualities
+- Validate recommendation accuracy
 
-- Add industry-specific analysis criteria
-- Implement competitive benchmarking
-- Add profile strength visualization
-- Support for custom analysis templates
-- Integration with job market data
+## Dependencies
+
+- ProfileDataService
+- LlmProxyModule
+- LoggerModule
+
+## Files
+
+- `profile-analysis-specialist.service.ts` - Main service implementation
+- `profile-analysis-specialist.module.ts` - NestJS module definition
+- `README.md` - This file
+
+## Related Documentation
+
+- [Profiling Coordinator](../../coordinators/profiling-coordinator/README.md)
+- [Profile Section Specialist](../profile-section/README.md)
+- [Hierarchical System Overview](../../README.md)

@@ -23,7 +23,6 @@ import { LlmProxyModule } from './llm-proxy/llm-proxy.module';
 import { TestModule } from './test/test.module';
 import { ProfileImportAgentModule } from './agent/profile-importer/profile-import-agent.module';
 import { AgentStreamingModule } from './agent/agent-streaming/agent-streaming.module';
-import { AgentRouterModule } from './agent/agent-router/agent-router.module';
 import { ModelsConfigModule } from './models-config/models-config.module';
 
 @Module({
@@ -79,7 +78,6 @@ import { ModelsConfigModule } from './models-config/models-config.module';
     LlmProxyModule,
     TestModule,
     AgentStreamingModule,
-    AgentRouterModule,
     ModelsConfigModule,
     ProfileImportAgentModule,
     LoggerModule,

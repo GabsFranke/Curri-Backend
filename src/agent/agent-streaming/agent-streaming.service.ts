@@ -43,6 +43,7 @@ export class AgentStreamingService {
     const processedToolCalls = new Set<string>();
     const createdCvIds = new Set<string>(); // Track CV IDs created during execution
     const streamedMessageIds = new Set<string>(); // Track message IDs that have been streamed to prevent duplicates
+    const billedMessageIds = new Set<string>(); // Track LLM calls that have been billed to prevent double-billing
 
     // Track cumulative execution time and credits
     const startTime = Date.now();
@@ -66,19 +67,68 @@ export class AgentStreamingService {
         `isGraph: ${isGraph}, agentExecutor type: ${agentExecutor?.constructor?.name}`,
       );
 
+      // Check if we're resuming from an interrupt
+      // This happens when a coordinator called interrupt() and is waiting for user input
+      let streamInput: Record<string, unknown> | unknown = initialState;
+      if (isGraph && 'getState' in agentExecutor) {
+        try {
+          const currentState = await (
+            agentExecutor as unknown as {
+              getState: (config: {
+                configurable: { thread_id: string };
+              }) => Promise<{
+                next: string[];
+                tasks?: Array<{ interrupts?: unknown[] }>;
+              }>;
+            }
+          ).getState({
+            configurable: { thread_id: sessionId },
+          });
+
+          // Check if there's a pending interrupt
+          const hasPendingInterrupt =
+            currentState?.next && currentState.next.length > 0;
+
+          if (hasPendingInterrupt) {
+            this.logger.debug(
+              'Detected pending interrupt - resuming with user message',
+            );
+            // Import Command dynamically to avoid circular dependencies
+            const { Command } = await import('@langchain/langgraph');
+
+            // Extract user message from initialState
+            const userMessage =
+              (initialState.messages as Array<{ content: string }>)?.[0]
+                ?.content ||
+              initialState.userMessage ||
+              '';
+
+            streamInput = new Command({ resume: userMessage }) as unknown;
+          }
+        } catch (error) {
+          // If getState fails, continue with normal execution
+          this.logger.debug(
+            `Could not check for pending interrupts: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          );
+        }
+      }
+
       const stream = isGraph
-        ? await agentExecutor.stream(initialState, {
-            signal,
-            recursionLimit: 100,
-            configurable: {
-              thread_id: sessionId, // Use sessionId as thread_id for state persistence
-            },
-            // Enable subgraph streaming for nested agent visibility
-            // Note: These options are part of LangGraph's streaming API
-            // TypeScript may not recognize them yet, but they are valid runtime options
-            subgraphs: true,
-            streamMode: 'updates' as const,
-          } as Partial<Record<string, unknown>>) // Type assertion needed for newer LangGraph streaming options
+        ? await agentExecutor.stream(
+            streamInput as Record<string, unknown>,
+            {
+              signal,
+              recursionLimit: 100,
+              configurable: {
+                thread_id: sessionId, // Use sessionId as thread_id for state persistence
+              },
+              // Enable subgraph streaming for nested agent visibility
+              // Note: These options are part of LangGraph's streaming API
+              // TypeScript may not recognize them yet, but they are valid runtime options
+              subgraphs: true,
+              streamMode: 'updates' as const,
+            } as Partial<Record<string, unknown>>,
+          ) // Type assertion needed for newer LangGraph streaming options
         : await agentExecutor.stream(initialState, { signal });
 
       for await (const chunk of stream as AsyncIterable<
@@ -138,6 +188,7 @@ export class AgentStreamingService {
               currentContext,
               previousContext,
               streamedMessageIds, // Pass the set to track streamed messages
+              billedMessageIds, // Pass the set to track billed LLM calls
             );
           if (chunkCredits) {
             cumulativeCreditsUsed += chunkCredits;

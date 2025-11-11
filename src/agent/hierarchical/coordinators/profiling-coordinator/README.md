@@ -203,29 +203,80 @@ const result = await graph.invoke({
 });
 ```
 
-## Implementation Status
+## Routing Mechanism
 
-✅ **Completed**:
-- Profiling Coordinator Service
-- Profiling Coordinator Module
-- Profiling Coordinator Tool Wrapper
-- System prompt design
-- Workflow orchestration logic
-- State management
-- Error handling
+The coordinator uses XML-based routing tags in its responses:
 
-## Next Steps
+```xml
+<routing>
+  <next>specialist_name</next>
+  <reasoning>brief explanation</reasoning>
+</routing>
+```
 
-1. Integrate with Supervisor Agent
-2. Add comprehensive unit tests
-3. Add integration tests
-4. Performance testing and optimization
-5. Monitor and refine workflows based on usage
+Valid routing targets:
+- `profile_section_specialist` - For profile CRUD operations
+- `profile_import_specialist` - For resume import/parsing
+- `profile_analysis_specialist` - For profile quality assessment
+- `__end__` - When task is complete, return to supervisor
+
+If no routing tags are provided, the coordinator returns to the supervisor (same as `__end__`).
+
+## State Management
+
+### Checkpointing
+The coordinator uses independent checkpointing (checkpointer: true) to maintain task memory:
+- Tracks workflow progress
+- Preserves specialist results
+- Maintains task context separate from supervisor
+
+### State Fields
+- `messages`: Conversation history
+- `active_agent`: Set to 'profiling_coordinator' when active
+- `active_specialist`: Currently active specialist (if any)
+- `shared_artifacts`: Data passed between specialists (profileData, completeness metrics)
+
+## Model Selection
+
+The coordinator uses the **fast model** for:
+- Efficient routing decisions
+- Quick workflow planning
+- Lower token costs
+
+Specialists use the **quality model** for actual content operations.
+
+## Testing Strategy
+
+### Unit Tests
+- Mock specialist services
+- Test workflow orchestration logic
+- Verify state passing
+- Test error handling
+
+### Integration Tests
+- Test with real specialist services
+- Verify end-to-end workflows
+- Test state context injection
+- Validate artifact management
+
+## Dependencies
+
+- ProfileSectionSpecialist (Tier 3)
+- ProfileImportSpecialist (Tier 3)
+- ProfileAnalysisSpecialist (Tier 3)
+- LlmProxyModule
+- LoggerModule
+
+## Files
+
+- `profiling-coordinator.service.ts` - Main service implementation
+- `profiling-coordinator.module.ts` - NestJS module definition
+- `README.md` - This file
+- `index.ts` - Exports
 
 ## Related Documentation
 
-- [Design Document](../../../../specs/hierarchical-multi-agent-architecture/design.md)
-- [Requirements Document](../../../../specs/hierarchical-multi-agent-architecture/requirements.md)
 - [Profile Section Specialist](../../specialists/profile-section/README.md)
 - [Profile Import Specialist](../../specialists/profile-import/README.md)
 - [Profile Analysis Specialist](../../specialists/profile-analysis/README.md)
+- [Hierarchical System Overview](../../README.md)

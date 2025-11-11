@@ -71,6 +71,10 @@ const createAgentStateAnnotation = () =>
     }),
 
     // --- Hierarchical agent tracking fields ---
+    active_agent: Annotation<string | undefined>({
+      reducer: (_x, y) => y, // Always take the new value (controls handoff)
+      default: () => 'supervisor', // Default to supervisor
+    }),
     active_coordinator: Annotation<string | undefined>({
       reducer: (_x, y) => y, // Always take the new value
     }),

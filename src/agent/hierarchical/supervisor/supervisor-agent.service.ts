@@ -97,6 +97,18 @@ Example with routing:
 Example without routing (just conversation):
 "I'd be happy to help! What kind of CV would you like to create? Do you have a specific job description in mind?"
 
+**Handoff Behavior:**
+When you route to a coordinator, you are **handing off control**. The coordinator will:
+- Take over the conversation
+- Handle subsequent user messages directly (without going through you)
+- Continue working until the task is complete
+- Hand control back to you when done
+
+This means:
+- Route to a coordinator when starting a multi-step workflow
+- The coordinator will manage the entire workflow
+- You'll regain control when the coordinator completes its task
+
 **Remember:**
 - You orchestrate coordinators, you don't do the work yourself
 - Each coordinator has its own specialists and tools
@@ -189,11 +201,20 @@ export class SupervisorAgentService {
     const allowedNodes = [
       'document_coordinator',
       'profiling_coordinator',
+      'supervisor', // Allow coordinators to explicitly route back to supervisor
       '__end__',
     ];
 
     // Build the StateGraph with subgraph-based routing
     const workflow = new StateGraph(AgentStateAnnotation)
+      // Entry point routing: check if a coordinator is active (handoff)
+      .addNode('router', (state: AgentState) => {
+        const activeAgent = state.active_agent || 'supervisor';
+        this.logger.debug(`Entry point router - active_agent: ${activeAgent}`);
+
+        // Router node just logs, actual routing happens in conditional edge
+        return {}; // No state changes
+      })
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
@@ -225,8 +246,11 @@ export class SupervisorAgentService {
           // Parse routing decision from XML tags (optional)
           const routingDecision = parseRoutingFromResponse(fullResponse);
 
-          // Strip routing tags from user-facing message
-          const userMessage = stripRoutingTags(fullResponse);
+          // Strip routing tags from user-facing message and update response content
+          const cleanContent = stripRoutingTags(fullResponse);
+          response.content = cleanContent;  // Modify response in place
+          
+          // Now response has clean content AND all metadata (token usage, etc.)
 
           // If no routing decision, default to END (conversation continues, waiting for user)
           if (!routingDecision) {
@@ -236,7 +260,7 @@ export class SupervisorAgentService {
             return new Command({
               goto: END,
               update: {
-                messages: [new AIMessage(userMessage)],
+                messages: [response],
                 next_node: END,
               },
             });
@@ -250,7 +274,7 @@ export class SupervisorAgentService {
             return new Command({
               goto: END,
               update: {
-                messages: [new AIMessage(userMessage)],
+                messages: [response],
                 next_node: END,
               },
             });
@@ -268,7 +292,11 @@ export class SupervisorAgentService {
           return new Command({
             goto: nextNode,
             update: {
-              messages: [new AIMessage(userMessage)], // Clean user-facing message
+              messages: [response], // Clean user-facing message with metadata
+              active_agent:
+                routingDecision.next !== '__end__'
+                  ? routingDecision.next
+                  : 'supervisor', // Handoff to coordinator or keep supervisor active
               active_coordinator:
                 routingDecision.next !== '__end__'
                   ? routingDecision.next
@@ -286,7 +314,26 @@ export class SupervisorAgentService {
       // Add coordinator subgraphs directly as nodes
       .addNode('document_coordinator', documentCoordinatorGraph)
       .addNode('profiling_coordinator', profilingCoordinatorGraph)
-      .addEdge(START, 'agent')
+      .addEdge(START, 'router') // Start with router to check for handoff
+      .addConditionalEdges('router', (state: AgentState) => {
+        try {
+          // Router node already set the goto via Command, but we need conditional edge
+          const activeAgent = state.active_agent || 'supervisor';
+          if (
+            activeAgent === 'document_coordinator' ||
+            activeAgent === 'profiling_coordinator'
+          ) {
+            return activeAgent;
+          }
+          return 'agent';
+        } catch (error) {
+          this.logger.error(
+            'Error in router conditional edge:',
+            getErrorMessage(error),
+          );
+          return 'agent'; // Default to supervisor on error
+        }
+      })
       .addConditionalEdges('agent', (state: AgentState) => {
         try {
           // Route based on next_node stored in state

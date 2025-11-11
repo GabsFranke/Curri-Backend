@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ChatRole, Prisma } from '@prisma/client';
 import { AddChatMessageDto } from 'src/chat/dto/add-chat-message.dto';
 import { TokenUsage } from 'src/billing/dto/token-usage.dto';
+import { type AgentTier } from '../../types/stream-events';
 
 @Injectable()
 export class MessageFactoryService {
@@ -20,6 +21,12 @@ export class MessageFactoryService {
       context: Record<string, unknown>;
       previousContext?: Record<string, unknown> | null;
     },
+    hierarchicalMetadata?: {
+      tier: AgentTier;
+      agentName: string;
+      node?: string;
+      namespace?: string[];
+    },
   ): AddChatMessageDto {
     const totalTokens =
       (tokenUsage?.promptTokens ?? 0) + (tokenUsage?.completionTokens ?? 0);
@@ -29,7 +36,8 @@ export class MessageFactoryService {
       session_id: sessionId,
       role: ChatRole.AGENT,
       content,
-      agent_type: agentType,
+      // Use the specific agent name from hierarchy if available, otherwise fall back to agentType
+      agent_type: hierarchicalMetadata?.agentName || agentType,
       metadata: {
         type: 'agent_response',
         agent_type: agentType,
@@ -38,6 +46,12 @@ export class MessageFactoryService {
         totalTokens: totalTokens,
         modelName: modelName,
         maxOutputTokens: maxOutputTokens,
+        ...(hierarchicalMetadata && {
+          tier: hierarchicalMetadata.tier,
+          agentName: hierarchicalMetadata.agentName,
+          node: hierarchicalMetadata.node,
+          namespace: hierarchicalMetadata.namespace,
+        }),
         ...(contextMetadata && {
           contextChangeEvent: contextMetadata.contextChangeEvent,
           context: contextMetadata.context,
@@ -57,19 +71,32 @@ export class MessageFactoryService {
     toolCall: { id: string; name: string; args: unknown },
     elapsedTime?: number,
     creditsUsed?: number,
+    hierarchicalMetadata?: {
+      tier: AgentTier;
+      agentName: string;
+      node?: string;
+      namespace?: string[];
+    },
   ): AddChatMessageDto {
     return {
       auth0_user_id: authUserId,
       session_id: sessionId,
       role: ChatRole.TOOL_CALL,
       content: `🔧 ${toolCall.name}`,
-      agent_type: agentType,
+      // Use the specific agent name from hierarchy if available, otherwise fall back to agentType
+      agent_type: hierarchicalMetadata?.agentName || agentType,
       metadata: {
         type: 'tool_call',
         tool_name: toolCall.name,
         tool_input: toolCall.args,
         tool_call_id: toolCall.id,
         tool_call: toolCall,
+        ...(hierarchicalMetadata && {
+          tier: hierarchicalMetadata.tier,
+          agentName: hierarchicalMetadata.agentName,
+          node: hierarchicalMetadata.node,
+          namespace: hierarchicalMetadata.namespace,
+        }),
       },
       elapsed_time: elapsedTime,
       credits_used:
@@ -86,18 +113,31 @@ export class MessageFactoryService {
     toolCallId: string,
     elapsedTime?: number,
     creditsUsed?: number,
+    hierarchicalMetadata?: {
+      tier: AgentTier;
+      agentName: string;
+      node?: string;
+      namespace?: string[];
+    },
   ): AddChatMessageDto {
     return {
       auth0_user_id: authUserId,
       session_id: sessionId,
       role: ChatRole.TOOL_RESULT,
       content: `Result from: ${toolName}`,
-      agent_type: agentType,
+      // Use the specific agent name from hierarchy if available, otherwise fall back to agentType
+      agent_type: hierarchicalMetadata?.agentName || agentType,
       metadata: {
         type: 'tool_result',
         tool_name: toolName,
         tool_output: toolResultContent,
         tool_call_id: toolCallId,
+        ...(hierarchicalMetadata && {
+          tier: hierarchicalMetadata.tier,
+          agentName: hierarchicalMetadata.agentName,
+          node: hierarchicalMetadata.node,
+          namespace: hierarchicalMetadata.namespace,
+        }),
       },
       elapsed_time: elapsedTime,
       credits_used:

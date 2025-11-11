@@ -25,12 +25,7 @@ import { Observable, map } from 'rxjs';
 import { Request } from 'express';
 import { InvokeAgentDto } from '../dto/invoke-agent.dto';
 import { InvokeAgentContextDto } from '../dto/invoke-agent-context.dto';
-import { CvWriterAgentService } from '../cv-writer/cv-writer-agent.service';
-import { AgentRouterService } from '../agent-router/agent-router.service';
-import { ProfileImportAgentService } from '../profile-importer/profile-import-agent.service';
-import { ProfileBuilderAgentService } from '../profile-builder/profile-builder-agent.service';
 import { sanitizeUserIdForStorage } from 'src/common/utils/path-sanitization.utils';
-import { TemplateDesignerAgentService } from '../template-designer/template-designer-agent.service';
 import { SupervisorAgentService } from '../hierarchical/supervisor/supervisor-agent.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
@@ -60,12 +55,7 @@ export class AgentStreamingController {
   constructor(
     private readonly logger: LoggerService,
     private readonly agentStreamingService: AgentStreamingService,
-    private readonly CvWriterAgentService: CvWriterAgentService,
-    private readonly profileImportAgentService: ProfileImportAgentService,
-    private readonly profileBuilderAgentService: ProfileBuilderAgentService,
-    private readonly templateDesignerAgentService: TemplateDesignerAgentService,
     private readonly supervisorAgentService: SupervisorAgentService,
-    private readonly agentRouterService: AgentRouterService,
     private readonly chatService: ChatService,
     private readonly taskManagementService: TaskManagementService,
     private readonly prisma: PrismaService,
@@ -308,16 +298,9 @@ export class AgentStreamingController {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let agentGraph: any;
       let agentType: string;
-      let route: string;
 
-      // Determine the route first
-      if (target_agent_id && target_agent_id !== 'auto') {
-        route = target_agent_id;
-      } else {
-        // Temporarily create a simple message to determine the route
-        const tempMessage = new HumanMessage({ content: user_message });
-        route = await this.agentRouterService.getRoute([tempMessage]);
-      }
+      // Always use supervisor (hierarchical architecture)
+      const route = 'supervisor';
 
       // Get the model information first (needed for both content creation and billing)
       const qualityModel = this.llmProxyService.getChatModel(
@@ -357,6 +340,7 @@ export class AgentStreamingController {
         is_paused: false,
         agent_reasoning: '',
         // Hierarchical agent fields
+        active_agent: 'supervisor', // Default to supervisor having control
         active_coordinator: undefined,
         active_specialist: undefined,
         hierarchy_history: [],
@@ -430,90 +414,17 @@ export class AgentStreamingController {
         'Processing New Message',
       );
 
-      switch (route) {
-        case 'supervisor':
-          this.logger.log(
-            `Routing to supervisor agent for user ${auth0UserId} in session ${session_id}`,
-          );
-          agentGraph = await this.supervisorAgentService.createGraph(
-            auth0UserId,
-            session_id,
-            modelGroup || 'quality',
-            targetProvider,
-          );
-          agentType = 'supervisor';
-          break;
-        case 'cv-writer':
-          this.logger.log(
-            `Routing to LEGACY cv-writer agent for user ${auth0UserId} in session ${session_id}`,
-          );
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-          agentGraph = await this.CvWriterAgentService.createGraph(
-            auth0UserId,
-            dto,
-          );
-          agentType = 'cv-writer';
-          break;
-        case 'profile-importer':
-          this.logger.log(
-            `Routing to LEGACY profile-importer agent for user ${auth0UserId} in session ${session_id}`,
-          );
-          agentGraph = await this.profileImportAgentService.createGraph(
-            auth0UserId,
-            dto,
-          );
-          agentType = 'profile-importer';
-          break;
-        case 'profile-builder':
-          this.logger.log(
-            `Routing to LEGACY profile-builder agent for user ${auth0UserId} in session ${session_id}`,
-          );
-          agentGraph = await this.profileBuilderAgentService.createGraph(
-            auth0UserId,
-            dto,
-          );
-          agentType = 'profile-builder';
-          break;
-        case 'template-designer':
-          this.logger.log(
-            `Routing to LEGACY template-designer agent for user ${auth0UserId} in session ${session_id}`,
-          );
-          agentGraph = await this.templateDesignerAgentService.createGraph(
-            auth0UserId,
-            dto,
-          );
-          agentType = 'template-designer';
-          break;
-        default: {
-          this.logger.log(
-            `No matching route for user ${auth0UserId} in session ${session_id}. Route: ${route}`,
-          );
-          const noMatchContent =
-            "Hi, how can I assist you? Please select a specialized agent or clarify your request, and I'll do my best to help.";
-          await this.chatService.addMessage({
-            auth0_user_id: auth0UserId,
-            session_id: session_id,
-            role: ChatRole.AGENT,
-            content: noMatchContent,
-            agent_type: 'Router',
-          });
-          subscriber.next(
-            JSON.stringify({
-              event: 'message',
-              data: {
-                role: 'assistant',
-                content: noMatchContent,
-                metadata: { type: 'agent_response', agent_type: 'Router' },
-              },
-            }),
-          );
-          await this.taskManagementService.updateTaskStatus(
-            taskId,
-            'completed',
-          );
-          return;
-        }
-      }
+      // Always use supervisor (hierarchical architecture)
+      this.logger.log(
+        `Routing to supervisor agent for user ${auth0UserId} in session ${session_id}`,
+      );
+      agentGraph = await this.supervisorAgentService.createGraph(
+        auth0UserId,
+        session_id,
+        modelGroup || 'quality',
+        targetProvider,
+      );
+      agentType = 'supervisor';
 
       const maxOutputTokens = modelMetadata?.maxOutputTokens;
 
@@ -667,19 +578,29 @@ export class AgentStreamingController {
       );
 
       // 3. Invoke summarization
-      const { summary, tokenUsage } = await this._invokeSummarization(
+      const { summary, tokenUsage, modelName } =
+        await this._invokeSummarization(
+          auth0UserId,
+          session_id,
+          estimatedOriginalTokens,
+          active_model_id,
+        );
+
+      // 4. Verify balance for actual cost before billing
+      await this._verifyBalanceForActualCost(
         auth0UserId,
         session_id,
-        estimatedOriginalTokens,
-        active_model_id,
+        tokenUsage,
+        modelName,
       );
 
-      // 4. Create child session and process billing
+      // 5. Create child session and process billing
       const newSessionId = await this._createChildSessionAndBill(
         auth0UserId,
         session_id,
         summary,
         tokenUsage,
+        modelName,
       );
 
       return { newSessionId };
@@ -824,6 +745,7 @@ export class AgentStreamingController {
   ): Promise<{
     summary: string;
     tokenUsage: { promptTokens: number; completionTokens: number };
+    modelName: string;
   }> {
     try {
       const result = await this.summarizationAgentService.summarizeSession(
@@ -837,7 +759,14 @@ export class AgentStreamingController {
         `Summarization completed for session ${session_id}. Token usage: ${result.tokenUsage.promptTokens + result.tokenUsage.completionTokens}`,
       );
 
-      return result;
+      // Get the model name for billing verification
+      const fastModel = this.llmProxyService.getChatModel('fast', 'gemini');
+      const modelName = this.extractModelName(fastModel);
+
+      return {
+        ...result,
+        modelName,
+      };
     } catch (summarizationError) {
       this.logger.error(
         `Summarization failed for session ${session_id}: ${summarizationError instanceof Error ? summarizationError.message : String(summarizationError)}`,
@@ -856,6 +785,53 @@ export class AgentStreamingController {
   }
 
   /**
+   * Verify user has sufficient balance for actual summarization cost
+   */
+  private async _verifyBalanceForActualCost(
+    auth0UserId: string,
+    session_id: string,
+    tokenUsage: { promptTokens: number; completionTokens: number },
+    modelName: string,
+  ): Promise<void> {
+    // Calculate actual cost based on real token usage
+    const actualCost = this.agentBillingService[
+      'billingService'
+    ].calculateCostInCents({
+      model: modelName,
+      promptTokens: tokenUsage.promptTokens,
+      completionTokens: tokenUsage.completionTokens,
+    });
+
+    this.logger.debug(
+      `Verifying balance for actual summarization cost: ${actualCost.toString()} cents (${tokenUsage.promptTokens} prompt + ${tokenUsage.completionTokens} completion tokens)`,
+    );
+
+    // Check if user has sufficient balance for actual cost
+    try {
+      await this.agentBillingService.checkBalanceBeforeInvocation(
+        auth0UserId,
+        actualCost,
+      );
+    } catch (balanceError) {
+      if (balanceError instanceof InsufficientFundsException) {
+        this.logger.warn(
+          `Insufficient funds for actual summarization cost for session ${session_id}. Estimated cost was lower than actual.`,
+        );
+        throw new HttpException(
+          {
+            error: 'InsufficientFunds',
+            message:
+              'Insufficient funds for summarization. The actual cost exceeded the estimate. Please add funds to your account.',
+            details: this.extractErrorDetails(balanceError),
+          },
+          HttpStatus.PAYMENT_REQUIRED,
+        );
+      }
+      throw balanceError;
+    }
+  }
+
+  /**
    * Create child session with summary and process billing
    */
   private async _createChildSessionAndBill(
@@ -863,11 +839,8 @@ export class AgentStreamingController {
     session_id: string,
     summary: string,
     tokenUsage: { promptTokens: number; completionTokens: number },
+    modelName: string,
   ): Promise<string> {
-    // Get the fast model from Gemini for billing (same model used for summarization)
-    const fastModel = this.llmProxyService.getChatModel('fast', 'gemini');
-    const modelName = this.extractModelName(fastModel);
-
     // Process billing before creating the child session
     try {
       await this.agentBillingService.processUsageBilling(

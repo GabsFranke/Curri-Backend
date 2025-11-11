@@ -16,7 +16,7 @@
 │  │  • Provides user-friendly responses                    │  │
 │  └───────────────────────────────────────────────────────┘  │
 │                                                               │
-│  Tools Available:                                             │
+│  Coordinator Subgraphs:                                       │
 │  • document_coordinator                                       │
 │  • profiling_coordinator                                      │
 └─────────────────────────────────────────────────────────────┘
@@ -62,6 +62,8 @@
 
 ## Supervisor Graph Structure
 
+The supervisor uses LangGraph's subgraph composition with XML-based routing:
+
 ```
 ┌─────────┐
 │  START  │
@@ -69,53 +71,139 @@
      │
      ▼
 ┌─────────────────────────────────────────────────────────┐
+│                   ROUTER NODE                            │
+│                                                           │
+│  • Checks active_agent for handoff state                │
+│  • Routes to active coordinator if handoff exists        │
+│  • Otherwise routes to supervisor agent node             │
+└─────────────────────────────────────────────────────────┘
+     │
+     ▼
+┌─────────────────────────────────────────────────────────┐
 │                    AGENT NODE                            │
 │                                                           │
 │  • Receives user message                                 │
 │  • Builds messages with system prompt                    │
-│  • Invokes LLM with coordinator tools bound              │
-│  • LLM analyzes intent and decides action                │
-│  • Returns AIMessage (with or without tool calls)        │
+│  • Invokes streaming LLM                                 │
+│  • LLM analyzes intent and returns response with         │
+│    optional XML routing tags                             │
+│  • Parses routing decision from XML tags                 │
+│  • Returns Command object with routing                   │
 └─────────────────────────────────────────────────────────┘
      │
      ▼
 ┌─────────────────────────────────────────────────────────┐
 │              CONDITIONAL EDGE                            │
 │                                                           │
-│  Has tool_calls? ──YES──> TOOLS NODE                    │
-│       │                                                   │
-│       NO                                                  │
-│       │                                                   │
-│       ▼                                                   │
-│      END                                                  │
+│  Routes based on next_node in state:                     │
+│  • document_coordinator                                  │
+│  • profiling_coordinator                                 │
+│  • END (conversation continues)                          │
 └─────────────────────────────────────────────────────────┘
      │
      ▼
 ┌─────────────────────────────────────────────────────────┐
-│                    TOOLS NODE                            │
+│              COORDINATOR SUBGRAPHS                       │
 │                                                           │
-│  • Extracts tool calls from last message                 │
-│  • For each tool call:                                   │
-│    - Find matching coordinator tool                      │
-│    - Invoke tool with args and state context             │
-│    - Coordinator executes its workflow                   │
-│    - Returns ToolMessage with result                     │
-│  • Returns all ToolMessages                              │
+│  • Coordinator executes as subgraph node                 │
+│  • Coordinator has its own agent loop                    │
+│  • Coordinator routes to specialist subgraphs            │
+│  • Coordinator returns to supervisor agent node          │
 └─────────────────────────────────────────────────────────┘
      │
      ▼
 ┌─────────────────────────────────────────────────────────┐
 │                    AGENT NODE                            │
 │                                                           │
-│  • Receives ToolMessages from coordinators               │
+│  • Receives coordinator results                          │
 │  • LLM processes results                                 │
 │  • Decides next action:                                  │
-│    - Call another coordinator (multi-step workflow)      │
-│    - Respond to user (workflow complete)                 │
+│    - Route to another coordinator (multi-step)           │
+│    - Route to END (workflow complete)                    │
 └─────────────────────────────────────────────────────────┘
      │
      ▼
    (loop back to conditional edge)
+```
+
+## XML-Based Routing
+
+The supervisor uses XML tags in LLM responses for routing decisions:
+
+### Routing Format
+```xml
+<routing>
+  <next>coordinator_name</next>
+  <reasoning>brief explanation</reasoning>
+</routing>
+```
+
+### Valid Routing Targets
+- `document_coordinator` - For CV/template operations
+- `profiling_coordinator` - For profile operations
+- `__end__` - When task is complete or waiting for user input
+
+### Routing Parser
+The `parseRoutingFromResponse()` utility extracts routing decisions:
+```typescript
+const routingDecision = parseRoutingFromResponse(fullResponse);
+// Returns: { next: 'document_coordinator', reasoning: '...' } or null
+```
+
+### User-Facing Message
+The `stripRoutingTags()` utility removes XML tags from user messages:
+```typescript
+const userMessage = stripRoutingTags(fullResponse);
+// Returns: Clean message without <routing> tags
+```
+
+## Command Objects
+
+The supervisor uses Command objects to update state and control routing:
+
+```typescript
+return new Command({
+  goto: nextNode, // 'document_coordinator', 'profiling_coordinator', or END
+  update: {
+    messages: [new AIMessage(userMessage)], // Clean user-facing message
+    active_agent: routingDecision.next !== '__end__' 
+      ? routingDecision.next 
+      : 'supervisor',
+    active_coordinator: routingDecision.next !== '__end__' 
+      ? routingDecision.next 
+      : undefined,
+    next_node: nextNode, // Stored for conditional edge
+    agent_reasoning: routingDecision.reasoning, // Internal reasoning
+  },
+});
+```
+
+## Handoff Behavior
+
+The supervisor implements a handoff mechanism for coordinator control:
+
+### Handoff to Coordinator
+When the supervisor routes to a coordinator:
+1. Sets `active_agent` to coordinator name
+2. Sets `active_coordinator` to coordinator name
+3. Router node checks `active_agent` on next user message
+4. Routes directly to coordinator, bypassing supervisor
+
+### Handoff Back to Supervisor
+When a coordinator completes:
+1. Coordinator routes to `__end__`
+2. Sets `active_agent` back to 'supervisor'
+3. Clears `active_coordinator`
+4. Returns to supervisor agent node
+5. Supervisor regains control of conversation
+
+### State Tracking
+```typescript
+{
+  active_agent: 'document_coordinator', // Currently active agent
+  active_coordinator: 'document_coordinator', // Currently active coordinator
+  active_specialist: undefined, // Set by coordinator when specialist is active
+}
 ```
 
 ## State Flow
@@ -125,138 +213,189 @@
 {
   messages: [HumanMessage("Create a CV for this job")],
   context: { authUserId, sessionId },
-  shared_artifacts: {}
+  shared_artifacts: {},
+  active_agent: 'supervisor',
 }
 ```
 
-### After Agent Node (LLM decides to call coordinator)
+### After Agent Node (supervisor routes to coordinator)
 ```typescript
 {
   messages: [
     HumanMessage("Create a CV for this job"),
-    AIMessage({
-      content: "I'll help you create a CV...",
-      tool_calls: [{
-        id: "call_123",
-        name: "document_coordinator",
-        args: {
-          task: "create_cv",
-          query: "Create a CV for software engineer role",
-          context: { jobDescription: "..." }
-        }
-      }]
-    })
+    AIMessage("I'll help you create a CV! Let me gather your profile information first.")
   ],
   context: { authUserId, sessionId },
-  shared_artifacts: {}
+  shared_artifacts: {},
+  active_agent: 'document_coordinator', // Handoff to coordinator
+  active_coordinator: 'document_coordinator',
+  next_node: 'document_coordinator',
+  agent_reasoning: 'Need to create CV using profile data',
 }
 ```
 
-### After Tools Node (coordinator completes)
+### After Coordinator Completes
 ```typescript
 {
   messages: [
     HumanMessage("Create a CV for this job"),
-    AIMessage({ ... tool_calls ... }),
-    ToolMessage({
-      content: "CV created successfully with ID: cv-123",
-      tool_call_id: "call_123",
-      name: "document_coordinator"
-    })
+    AIMessage("I'll help you create a CV..."),
+    AIMessage("CV created successfully with ID: cv-123") // From coordinator
   ],
   context: { authUserId, sessionId },
   shared_artifacts: {
     cvId: "cv-123",
-    lastCoordinator: "document_coordinator",
-    task: "create_cv"
-  }
+  },
+  active_agent: 'supervisor', // Handoff back to supervisor
+  active_coordinator: undefined,
 }
 ```
 
-### After Agent Node (final response)
+### After Supervisor Final Response
 ```typescript
 {
   messages: [
     HumanMessage("Create a CV for this job"),
-    AIMessage({ ... tool_calls ... }),
-    ToolMessage({ ... }),
-    AIMessage({
-      content: "Your CV is ready! I've created a tailored CV..."
-    })
+    AIMessage("I'll help you create a CV..."),
+    AIMessage("CV created successfully with ID: cv-123"),
+    AIMessage("Your CV is ready! I've created a tailored CV for the software engineer role.")
   ],
   context: { authUserId, sessionId },
   shared_artifacts: {
     cvId: "cv-123",
-    lastCoordinator: "document_coordinator",
-    task: "create_cv"
-  }
+  },
+  active_agent: 'supervisor',
 }
 ```
 
-## Coordinator Tool Invocation
+## Coordinator Subgraph Invocation
 
-When the supervisor invokes a coordinator tool:
+Coordinators are added as subgraph nodes directly in the supervisor graph:
 
-1. **Tool Wrapper** (`createDocumentCoordinatorTool`):
-   - Receives tool arguments (task, query, context)
-   - Uses `getCurrentTaskInput<AgentState>()` to access supervisor state
-   - Creates coordinator graph
-   - Invokes coordinator with query and parent state
+```typescript
+const workflow = new StateGraph(AgentStateAnnotation)
+  .addNode('router', routerNode)
+  .addNode('agent', agentNode)
+  .addNode('document_coordinator', documentCoordinatorGraph) // Subgraph
+  .addNode('profiling_coordinator', profilingCoordinatorGraph) // Subgraph
+  .addEdge(START, 'router')
+  .addConditionalEdges('router', routerLogic)
+  .addConditionalEdges('agent', routingLogic)
+  .addEdge('document_coordinator', 'agent') // Return to agent
+  .addEdge('profiling_coordinator', 'agent'); // Return to agent
+```
 
-2. **Coordinator Graph**:
-   - Receives initial state with query
-   - Has access to parent (supervisor) state via context
-   - Orchestrates specialist agents
-   - Returns final state with results
+### Subgraph Execution
+1. Supervisor routes to coordinator node
+2. Coordinator subgraph executes completely
+3. Coordinator returns final state
+4. State is merged with supervisor state
+5. Execution returns to supervisor agent node
 
-3. **Tool Wrapper Returns**:
-   - Extracts final message from coordinator
-   - Extracts artifacts (cvId, templateId, etc.)
-   - Returns ToolMessage with content and artifacts
+### State Merging
+- Messages are appended (reducer: append)
+- Shared artifacts are merged (reducer: merge)
+- Active agent fields are updated
+- Coordinator results are preserved
 
 ## Multi-Coordinator Workflows
 
 Example: "Import my resume and create a CV"
 
 ```
-User Message
+User Message: "Import my resume and create a CV"
     ↓
 Supervisor Agent (analyzes intent)
     ↓
-Calls profiling_coordinator (import_resume)
+Routes to: profiling_coordinator
     ↓
-ProfileImportSpecialist imports resume
+Profiling Coordinator (plans workflow)
     ↓
-Returns to Supervisor with import summary
+Routes to: profile_import_specialist
     ↓
-Supervisor analyzes result
+Profile Import Specialist (imports resume)
     ↓
-Calls document_coordinator (create_cv)
+Returns to: Profiling Coordinator
     ↓
-CVContentSpecialist generates CV
+Profiling Coordinator routes to: __end__
     ↓
-Returns to Supervisor with cvId
+Returns to: Supervisor Agent
+    ↓
+Supervisor Agent (analyzes import result)
+    ↓
+Routes to: document_coordinator
+    ↓
+Document Coordinator (plans workflow)
+    ↓
+Routes to: cv_content_specialist
+    ↓
+CV Content Specialist (generates CV)
+    ↓
+Returns to: Document Coordinator
+    ↓
+Document Coordinator routes to: __end__
+    ↓
+Returns to: Supervisor Agent
     ↓
 Supervisor provides final response to user
 ```
 
+## Checkpointing
+
+The supervisor uses PostgreSQL checkpointing for conversation persistence:
+
+### Checkpointer Configuration
+```typescript
+const checkpointer = await langGraphCheckpointerService.getCheckpointer();
+const compiledGraph = workflow.compile({ checkpointer });
+```
+
+### Thread ID
+Each conversation session has a unique thread ID:
+```typescript
+const result = await supervisorGraph.invoke(
+  { messages: [...], context: {...} },
+  {
+    configurable: {
+      thread_id: sessionId, // Unique per conversation
+    },
+  },
+);
+```
+
+### State Persistence
+- Conversation history persists across invocations
+- Shared artifacts are preserved
+- Handoff state is maintained
+- Coordinator results are stored
+
+### Checkpointing Hierarchy
+- **Supervisor**: PostgreSQL checkpointing (conversation state)
+- **Coordinators**: Independent checkpointing (task memory)
+- **Specialists**: No checkpointing (stateless)
+
 ## Error Handling
 
-### Coordinator Failure
+### Routing Validation
 ```typescript
-// If coordinator fails
-ToolMessage({
-  content: "Error: Failed to complete document operation - ...",
-  tool_call_id: "call_123",
-  name: "document_coordinator"
-})
-
-// Supervisor receives error and can:
-// 1. Explain the issue to user
-// 2. Suggest alternative approach
-// 3. Try different coordinator
-// 4. Ask for clarification
+if (!isValidRoutingDecision(routingDecision, allowedNodes)) {
+  logger.warn(`Invalid routing decision: ${routingDecision.next}`);
+  return new Command({
+    goto: END,
+    update: {
+      messages: [new AIMessage(userMessage)],
+      next_node: END,
+    },
+  });
+}
 ```
+
+### Coordinator Failure
+If a coordinator fails:
+1. Error is caught in coordinator subgraph
+2. Error message is returned in state
+3. Supervisor receives error state
+4. Supervisor can explain issue to user or try alternative
 
 ### Graceful Degradation
 - Coordinator errors don't crash supervisor
@@ -264,57 +403,64 @@ ToolMessage({
 - User receives helpful error messages
 - Partial results preserved in shared_artifacts
 
-## Integration Points
+## Streaming
 
-### AgentRouter (Task 12)
-```typescript
-// Route to supervisor by default
-if (shouldUseMultiAgent(userId)) {
-  return supervisorAgentService.createGraph(userId, sessionId);
-} else {
-  return legacyAgentRouter.getRoute(messages);
-}
-```
+The supervisor supports streaming responses:
 
-### AgentStreamingService (Task 13)
+### Streaming LLM
 ```typescript
-// Stream supervisor responses
-const supervisorGraph = supervisorAgentService.createGraph(
-  userId,
-  sessionId,
-  'quality'
+const streamingLlm = llmProxyService.getChatModel(
+  modelGroup,
+  provider,
+  { streaming: true }
 );
+```
 
-// Add checkpointer for conversation persistence
-const graphWithCheckpoint = supervisorGraph.withConfig({
-  checkpointer: memoryCheckpointer
-});
-
-// Stream events
-for await (const event of graphWithCheckpoint.streamEvents(...)) {
-  // Handle supervisor events
-  // Track hierarchy (supervisor → coordinator → specialist)
-  // Extract token usage at each tier
+### Stream Events
+```typescript
+for await (const event of supervisorGraph.streamEvents(
+  { messages: [...], context: {...} },
+  {
+    version: 'v2',
+    configurable: { thread_id: sessionId },
+  },
+)) {
+  if (event.event === 'on_chat_model_stream') {
+    // Handle streaming tokens from supervisor or coordinators
+    const chunk = event.data?.chunk;
+    // Process chunk...
+  }
 }
 ```
+
+### Streaming Hierarchy
+- Supervisor streams its responses
+- Coordinators stream their responses
+- Specialists stream their responses
+- All streams are captured by `streamEvents()`
 
 ## Performance Considerations
 
 ### Model Selection
-- **Supervisor**: Uses 'quality' model for better intent analysis
-- **Coordinators**: Use 'fast' model for efficient routing
-- **Specialists**: Use appropriate model based on task complexity
-
-### Parallel Execution
-- Coordinators can invoke multiple specialists in parallel
-- Supervisor invokes coordinators sequentially (for now)
-- Future: Parallel coordinator invocation for independent tasks
+- **Supervisor**: Quality model for better intent analysis and conversation
+- **Coordinators**: Fast model for efficient routing decisions
+- **Specialists**: Quality model for content operations
 
 ### Token Usage
-- Supervisor: ~500-1000 tokens per turn (intent analysis)
-- Coordinators: ~300-500 tokens per turn (routing)
+- Supervisor: ~500-1000 tokens per turn (intent analysis + routing)
+- Coordinators: ~300-500 tokens per turn (workflow planning + routing)
 - Specialists: ~1000-3000 tokens per turn (actual work)
 - Total: ~2000-5000 tokens per simple workflow
+
+### Latency
+- Simple workflows: 2-5 seconds
+- Complex workflows: 5-15 seconds
+- Multi-coordinator workflows: 10-20 seconds
+
+### Checkpointing Overhead
+- PostgreSQL checkpointing: ~50-100ms per turn
+- Minimal impact on user experience
+- Enables conversation persistence
 
 ## Monitoring
 
@@ -325,22 +471,71 @@ for await (const event of graphWithCheckpoint.streamEvents(...)) {
 - Average workflow completion time
 - Error rates by coordinator
 - Token usage per tier
+- Handoff frequency and duration
 
 ### Logging
 ```typescript
 // Supervisor logs
+logger.debug('Entry point router - active_agent: supervisor');
 logger.debug('Supervisor Agent node - processing N messages');
-logger.debug('Routing to tools - N tool calls');
-logger.debug('Invoking coordinator tool: document_coordinator');
-logger.debug('Coordinator tool completed successfully');
+logger.debug('Supervisor routing decision - next: document_coordinator');
+logger.debug('Routing to: document_coordinator');
+logger.debug('Coordinator returned to supervisor');
 logger.debug('Routing to END - workflow complete');
 ```
 
-## Next Steps
+### Hierarchy Tracking
+The system tracks execution through all tiers:
+- `active_agent` - Currently active agent
+- `active_coordinator` - Currently active coordinator
+- `active_specialist` - Currently active specialist
+- `agent_reasoning` - Internal reasoning for routing decisions
 
-1. **Integration with AgentRouter** (Task 12)
-2. **Integration with AgentStreamingService** (Task 13)
-3. **End-to-end testing** (Task 14)
-4. **Monitoring and logging** (Task 15)
-5. **Feature flag implementation** (Task 16)
-6. **Gradual rollout** (Task 18)
+## Integration Points
+
+### AgentStreamingService
+The supervisor integrates with the agent streaming service:
+
+```typescript
+// Create supervisor graph
+const supervisorGraph = await createSupervisorGraph(
+  supervisorService,
+  authUserId,
+  sessionId,
+  logger,
+  'quality',
+);
+
+// Stream events
+for await (const event of supervisorGraph.streamEvents(...)) {
+  // Handle events from all tiers
+  // Track hierarchy
+  // Extract token usage
+}
+```
+
+### AgentRouter
+The agent router can route to the supervisor:
+
+```typescript
+if (shouldUseHierarchicalAgent(userId)) {
+  return createSupervisorGraph(
+    supervisorService,
+    userId,
+    sessionId,
+    logger,
+  );
+} else {
+  return legacyAgentRouter.getRoute(messages);
+}
+```
+
+## Future Enhancements
+
+1. **Parallel Coordinator Invocation**: Execute independent coordinators in parallel
+2. **Dynamic Coordinator Selection**: Add/remove coordinators based on user needs
+3. **Coordinator Caching**: Cache coordinator results for similar requests
+4. **Advanced Routing**: Use structured output for routing decisions
+5. **Workflow Templates**: Pre-defined multi-coordinator workflows
+6. **Performance Optimization**: Reduce token usage and latency
+7. **Enhanced Monitoring**: Real-time dashboard for hierarchy tracking

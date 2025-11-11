@@ -1,5 +1,11 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { Command, END, START, StateGraph } from '@langchain/langgraph';
+import {
+  Command,
+  END,
+  START,
+  StateGraph,
+  interrupt,
+} from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
@@ -9,7 +15,7 @@ import {
   CoordinatorStateAnnotation,
 } from '../../../types/agent-state';
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
-import { AIMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { CVContentSpecialistService } from '../../specialists/cv-content/cv-content-specialist.service';
 import { TemplateCompositionSpecialistService } from '../../specialists/template-composition/template-composition-specialist.service';
 import { CVReviewSpecialistService } from '../../specialists/cv-review/cv-review-specialist.service';
@@ -69,18 +75,20 @@ When you need to delegate work to a specialist, include a routing decision in XM
   <reasoning>brief explanation</reasoning>
 </routing>
 
-Valid specialist names:
+Valid routing targets:
 - cv_content_specialist (for CV content generation)
 - template_composition_specialist (for template creation/customization)
 - cv_review_specialist (for CV quality review)
-- __end__ (when task is complete, return to supervisor)
+- supervisor (explicitly hand back control to supervisor)
+- __end__ (stay active, wait for user response)
 
 **When to route:**
 - Route to a specialist when you need to perform an action
-- Route to __end__ when the document workflow is complete
-- If no routing tags are provided, you'll return to the supervisor (same as __end__)
+- Route to __end__ when you want to wait for user input (you stay active)
+- Route to supervisor when the entire document workflow is complete and you're done
+- If no routing tags are provided, you'll stay active and wait for user response (same as __end__)
 
-Example with routing:
+Example routing to specialist:
 "I'll create a tailored CV for you based on that job description.
 
 <routing>
@@ -88,14 +96,36 @@ Example with routing:
   <reasoning>Need to generate CV content using profile data and job requirements</reasoning>
 </routing>"
 
-Example without routing (task complete):
-"Your CV has been created successfully! You can now download it or make further edits."
+Example staying active (waiting for user):
+"Your CV has been created successfully! Would you like me to review it for quality, or would you prefer to download it now?
+
+<routing>
+  <next>__end__</next>
+  <reasoning>Waiting for user decision on next steps</reasoning>
+</routing>"
+
+Example handing back to supervisor:
+"Your CV is complete and ready to download! Is there anything else I can help you with?
+
+<routing>
+  <next>supervisor</next>
+  <reasoning>Document workflow complete, handing back to supervisor for general assistance</reasoning>
+</routing>"
+
+**Handoff Behavior:**
+You have control of the conversation when active. You will:
+- Receive user messages directly (supervisor is bypassed)
+- Continue the conversation until you explicitly hand back to supervisor
+- Stay active by routing to __end__ or omitting routing tags
+- Hand control back to supervisor by routing to "supervisor"
 
 **Remember:**
 - You coordinate specialists, you don't do the work yourself
 - Each specialist has its own tools and expertise
 - Focus on orchestration, not implementation
 - ALWAYS include the <routing> XML block at the end of your response
+- Route to "supervisor" only when the entire workflow is complete
+- Route to __end__ to stay active and wait for user input
 - Always return artifacts (cvId, templateId) when available
 `;
 
@@ -169,12 +199,23 @@ export class DocumentCoordinatorService {
       'cv_content_specialist',
       'template_composition_specialist',
       'cv_review_specialist',
+      'supervisor',
       '__end__',
     ];
 
     // Build the StateGraph with subgraph-based routing
     // Using CoordinatorStateAnnotation ensures proper reducer invocation when merging with supervisor
     const workflow = new StateGraph(CoordinatorStateAnnotation)
+      .addNode('wait_for_user', (state: AgentState) => {
+        // This node calls interrupt() to pause and wait for user input
+        this.logger.debug('wait_for_user node - calling interrupt()');
+        const userInput = interrupt('waiting_for_user_input');
+        
+        // When resumed, add the user's message to state as HumanMessage
+        return {
+          messages: [new HumanMessage(userInput)],
+        };
+      })
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
@@ -209,19 +250,23 @@ export class DocumentCoordinatorService {
           // Parse routing decision from XML tags (optional)
           const routingDecision = parseRoutingFromResponse(fullResponse);
 
-          // Strip routing tags from user-facing message
-          const userMessage = stripRoutingTags(fullResponse);
+          // Strip routing tags from user-facing message and update response content
+          const cleanContent = stripRoutingTags(fullResponse);
+          response.content = cleanContent;  // Modify response in place
+          
+          // Now response has clean content AND all metadata (token usage, etc.)
 
-          // If no routing decision, default to END (return to supervisor)
+          // If no routing decision, stay active and wait for user (handoff continues)
           if (!routingDecision) {
             this.logger.debug(
-              'No routing decision found - defaulting to END (returning to supervisor)',
+              'No routing decision found - staying active, waiting for user input',
             );
+
+            // Return the message and route to wait_for_user node
             return new Command({
-              goto: END,
+              goto: 'wait_for_user',
               update: {
-                messages: [new AIMessage(userMessage)],
-                next_node: END,
+                messages: [response],
               },
             });
           }
@@ -229,13 +274,14 @@ export class DocumentCoordinatorService {
           // Validate routing decision if present
           if (!isValidRoutingDecision(routingDecision, allowedNodes)) {
             this.logger.warn(
-              `Invalid routing decision: ${routingDecision.next}. Defaulting to END. Valid nodes: ${allowedNodes.join(', ')}`,
+              `Invalid routing decision: ${routingDecision.next}. Staying active. Valid nodes: ${allowedNodes.join(', ')}`,
             );
+
+            // Return the message and route to wait_for_user node
             return new Command({
-              goto: END,
+              goto: 'wait_for_user',
               update: {
-                messages: [new AIMessage(userMessage)],
-                next_node: END,
+                messages: [response],
               },
             });
           }
@@ -244,17 +290,51 @@ export class DocumentCoordinatorService {
             `Routing decision: ${routingDecision.next} - ${routingDecision.reasoning}`,
           );
 
-          // Determine next node
-          const nextNode =
-            routingDecision.next === '__end__' ? END : routingDecision.next;
+          // Handle explicit handback to supervisor
+          if (routingDecision.next === 'supervisor') {
+            this.logger.debug(
+              'Coordinator explicitly handing back to supervisor',
+            );
+            return new Command({
+              goto: END,
+              update: {
+                messages: [response],
+                active_agent: 'supervisor', // Explicit handback
+                active_specialist: undefined,
+                next_node: END,
+                agent_reasoning: routingDecision.reasoning,
+              },
+            });
+          }
+
+          // Handle routing to __end__ (stay active, wait for user)
+          if (routingDecision.next === '__end__') {
+            this.logger.debug(
+              'Coordinator explicitly routing to __end__ - staying active, waiting for user input',
+            );
+
+            // Return the message and route to wait_for_user node
+            return new Command({
+              goto: 'wait_for_user',
+              update: {
+                messages: [response],
+                agent_reasoning: routingDecision.reasoning,
+              },
+            });
+          }
+
+          // Determine next node (specialist or supervisor)
+          const nextNode = routingDecision.next;
 
           // Return Command with routing decision
           return new Command({
             goto: nextNode,
             update: {
-              messages: [new AIMessage(userMessage)],
+              messages: [response],
+              // Keep coordinator active unless explicitly routing to supervisor
+              // Don't change active_agent - it stays as 'document_coordinator'
               active_specialist:
-                routingDecision.next !== '__end__'
+                routingDecision.next !== 'supervisor'
                   ? routingDecision.next
                   : undefined,
               next_node: nextNode,
@@ -262,6 +342,20 @@ export class DocumentCoordinatorService {
             },
           });
         } catch (error) {
+          // Check if this is an interrupt exception (which is expected behavior)
+          // Interrupt exceptions should propagate up to LangGraph
+          // LangGraph interrupt errors have an 'interrupts' key
+          const isInterrupt =
+            error &&
+            typeof error === 'object' &&
+            ('interrupts' in error ||
+              ('name' in error && error.name === 'NodeInterrupt'));
+
+          if (isInterrupt) {
+            this.logger.debug('Interrupt detected - propagating to LangGraph');
+            throw error; // Re-throw interrupt exceptions
+          }
+
           const errorMessage = getErrorMessage(error);
           this.logger.error(
             'Error in Document Coordinator agent node:',
@@ -295,7 +389,9 @@ export class DocumentCoordinatorService {
       // Specialists return to agent for next decision
       .addEdge('cv_content_specialist', 'agent')
       .addEdge('template_composition_specialist', 'agent')
-      .addEdge('cv_review_specialist', 'agent');
+      .addEdge('cv_review_specialist', 'agent')
+      // wait_for_user returns to agent after user responds
+      .addEdge('wait_for_user', 'agent');
 
     // Compile with independent checkpointer for task memory
     // Using checkpointer: true gives this coordinator its own checkpointer instance

@@ -47,27 +47,23 @@ The specialist reuses ALL existing profile builder and profile state tools:
 
 **Total: 40+ tools**
 
-## Usage Pattern
+## Usage
 
-### As a Tool (from Coordinator)
+### As a Subgraph (from Coordinator)
 
 ```typescript
-const profileSectionTool = createProfileSectionSpecialistTool(
-  profileSectionSpecialistService,
+const profileSectionGraph = profileSectionSpecialistService.createGraph(
   authUserId,
-  logger,
+  'quality',
 );
 
-// Invoke from coordinator
-const result = await profileSectionTool.invoke({
-  query: 'Add my experience at Google as a Senior Software Engineer',
-  context: {
-    sectionType: 'experience',
-  },
+const result = await profileSectionGraph.invoke({
+  messages: [new HumanMessage('Add my experience at Google as a Senior Software Engineer')],
+  context: { sectionType: 'experience' },
 });
 ```
 
-### As a Standalone Agent
+### Standalone Invocation
 
 ```typescript
 const graph = profileSectionSpecialistService.createGraph(
@@ -116,9 +112,30 @@ The specialist follows a metadata-first approach:
 
 The specialist uses a comprehensive system prompt that:
 - Explains the metadata-first approach
-- Provides guidance on tool selection
+- Provides guidance on tool selection (update vs add vs get)
 - Emphasizes data accuracy and completeness
 - Includes workflow instructions
+- Stresses never inventing information
+
+Key instructions:
+- Think aloud before using tools
+- Use the right tool based on whether content exists
+- Stick to facts from user input or existing profile
+- Remember and use item IDs for updates
+- Provide clear summaries of changes
+
+## Model Selection
+
+The specialist uses the **quality model** for:
+- Accurate metadata extraction
+- Proper tool selection
+- High-quality content generation
+
+## Performance Considerations
+
+- **Token Usage**: ~1500-3000 tokens per operation
+- **Latency**: ~3-6 seconds for CRUD operations
+- **No Checkpointing**: Stateless specialist, no persistence needed
 
 ## Error Handling
 
@@ -127,33 +144,37 @@ The specialist handles errors gracefully:
 - Error messages are returned to the coordinator
 - Partial success is supported (some operations succeed, others fail)
 
-## Testing
+## Testing Strategy
 
-Unit tests should cover:
-- Profile CRUD operations
-- Metadata extraction and management
-- Tool selection logic
-- Error handling
-- State management
+### Unit Tests
+- Mock profile data service
+- Test CRUD operations
+- Verify metadata extraction
+- Test tool selection logic
+- Test error handling
 
-## Integration
+### Integration Tests
+- Test with real profile data service
+- Verify end-to-end workflows
+- Test with various profile sections
+- Validate data accuracy
 
-The specialist integrates with:
-- **Profiling Coordinator**: Primary parent agent
-- **Profile Data Service**: Database operations
-- **LLM Proxy Service**: Language model access
-- **Logger Service**: Logging and monitoring
+## Dependencies
 
-## Performance Considerations
+- ProfileDataService
+- LlmProxyModule
+- LoggerModule
 
-- Uses quality model by default for accurate metadata extraction
-- No checkpointing (specialists are stateless)
-- Efficient tool selection based on operation type
-- Batch operations supported via metadata tools
+## Files
 
-## Future Enhancements
+- `profile-section-specialist.service.ts` - Main service implementation
+- `profile-section-specialist.module.ts` - NestJS module definition
+- `README.md` - This file
+- `index.ts` - Exports
 
-- Support for profile validation rules
-- Automated profile completeness scoring
-- Profile optimization suggestions
-- Integration with Profile Metadata Specialist for enhanced extraction
+## Related Documentation
+
+- [Profiling Coordinator](../../coordinators/profiling-coordinator/README.md)
+- [Profile Import Specialist](../profile-import/README.md)
+- [Profile Analysis Specialist](../profile-analysis/README.md)
+- [Hierarchical System Overview](../../README.md)
