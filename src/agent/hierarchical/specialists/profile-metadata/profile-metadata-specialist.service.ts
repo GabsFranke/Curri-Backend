@@ -5,7 +5,10 @@ import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
-import { AgentState, AgentStateAnnotation } from '../../../types/agent-state';
+import {
+  AgentState,
+  SpecialistStateAnnotation,
+} from '../../../types/agent-state';
 import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
 import {
@@ -288,7 +291,8 @@ export class ProfileMetadataSpecialistService {
     );
 
     // Build the StateGraph
-    const workflow = new StateGraph(AgentStateAnnotation)
+    // Using SpecialistStateAnnotation ensures proper reducer invocation when merging with coordinator
+    const workflow = new StateGraph(SpecialistStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(

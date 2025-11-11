@@ -25,7 +25,6 @@ import { ProfileImportAgentModule } from './agent/profile-importer/profile-impor
 import { AgentStreamingModule } from './agent/agent-streaming/agent-streaming.module';
 import { AgentRouterModule } from './agent/agent-router/agent-router.module';
 import { ModelsConfigModule } from './models-config/models-config.module';
-import { TestingModule } from './testing/testing.module';
 
 @Module({
   imports: [
@@ -84,7 +83,6 @@ import { TestingModule } from './testing/testing.module';
     ModelsConfigModule,
     ProfileImportAgentModule,
     LoggerModule,
-    ...(process.env.NODE_ENV !== 'production' ? [TestingModule] : []),
   ],
   controllers: [AppController],
   providers: [AppService],

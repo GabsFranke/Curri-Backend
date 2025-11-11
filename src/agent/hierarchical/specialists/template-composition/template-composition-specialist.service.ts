@@ -8,7 +8,10 @@ import { TemplatesService } from 'src/cv/templates.service';
 import { TemplateValidationService } from 'src/cv/template-validation.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { TemplateDesignerToolkit } from '../../../tools/template-designer/template-designer.toolkit';
-import { AgentState, AgentStateAnnotation } from '../../../types/agent-state';
+import {
+  AgentState,
+  SpecialistStateAnnotation,
+} from '../../../types/agent-state';
 import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
 import {
@@ -180,7 +183,8 @@ export class TemplateCompositionSpecialistService {
     };
 
     // Build the StateGraph
-    const workflow = new StateGraph(AgentStateAnnotation)
+    // Using SpecialistStateAnnotation ensures proper reducer invocation when merging with coordinator
+    const workflow = new StateGraph(SpecialistStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
@@ -281,4 +285,27 @@ export class TemplateCompositionSpecialistService {
 
     return compiledGraph;
   }
+}
+
+/**
+ * Factory function to create a Template Composition Specialist graph
+ * This is the recommended way to create specialist subgraphs for use in coordinators
+ */
+export function createTemplateCompositionSpecialistGraph(
+  authUserId: string,
+  sessionId: string,
+  llmProxyService: LlmProxyService,
+  templatesService: TemplatesService,
+  templateValidationService: TemplateValidationService,
+  logger: LoggerService,
+  modelGroup: 'quality' | 'fast' = 'quality',
+  provider?: string,
+): Runnable {
+  const service = new TemplateCompositionSpecialistService(
+    llmProxyService,
+    templatesService,
+    templateValidationService,
+    logger,
+  );
+  return service.createGraph(authUserId, sessionId, modelGroup, provider);
 }

@@ -6,7 +6,10 @@ import { CvService } from 'src/cv/cv.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
-import { AgentState, AgentStateAnnotation } from '../../../types/agent-state';
+import {
+  AgentState,
+  SpecialistStateAnnotation,
+} from '../../../types/agent-state';
 import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
 import {
@@ -229,7 +232,8 @@ export class CVReviewSpecialistService {
     };
 
     // Build the StateGraph
-    const workflow = new StateGraph(AgentStateAnnotation)
+    // Using SpecialistStateAnnotation ensures proper reducer invocation when merging with coordinator
+    const workflow = new StateGraph(SpecialistStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
@@ -328,4 +332,25 @@ export class CVReviewSpecialistService {
 
     return compiledGraph;
   }
+}
+
+/**
+ * Factory function to create a CV Review Specialist graph
+ * This is the recommended way to create specialist subgraphs for use in coordinators
+ */
+export function createCVReviewSpecialistGraph(
+  authUserId: string,
+  sessionId: string,
+  llmProxyService: LlmProxyService,
+  cvService: CvService,
+  logger: LoggerService,
+  modelGroup: 'quality' | 'fast' = 'quality',
+  provider?: string,
+): Runnable {
+  const service = new CVReviewSpecialistService(
+    llmProxyService,
+    cvService,
+    logger,
+  );
+  return service.createGraph(authUserId, sessionId, modelGroup, provider);
 }

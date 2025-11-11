@@ -39,7 +39,6 @@ services:
 
       # CORS
       CORS_ORIGIN: https://chuck-facilities-literary-recordings.trycloudflare.com
-      FRONTEND_URL: https://chuck-facilities-literary-recordings.trycloudflare.com
 
       # Database (connect to postgres_db service)
       DATABASE_URL: postgresql://devuser:devpassword@postgres_db:5432/curri_local_dev?schema=public

@@ -1,12 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { AgentStreamingService } from '../agent-streaming.service';
-import { ChatService } from '../../../chat/chat.service';
+import { TokenUsageExtractorService } from '../services/token-usage-extractor.service';
 import { LoggerService } from '../../../logger/logger.service';
-import { TaskManagementService } from '../../../task-management/task-management.service';
-import { AgentStateDebuggerService } from '../../services/agent-state-debugger.service';
-import { AgentBillingService } from '../../services/agent-billing.service';
-import { CvService } from '../../../cv/cv.service';
-import { STORAGE_SERVICE } from '../../../storage/storage.service.interface';
 
 /**
  * Test suite for multi-model token usage extraction and billing
@@ -14,19 +8,13 @@ import { STORAGE_SERVICE } from '../../../storage/storage.service.interface';
  * Tests the extraction of token usage from different LLM response formats
  * (OpenAI, Anthropic, Google) to ensure proper billing per chunk.
  */
-describe('AgentStreamingService - Multi-Model Billing', () => {
-  let service: AgentStreamingService;
+describe('TokenUsageExtractorService - Multi-Model Billing', () => {
+  let service: TokenUsageExtractorService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        AgentStreamingService,
-        {
-          provide: ChatService,
-          useValue: {
-            addMessage: jest.fn(),
-          },
-        },
+        TokenUsageExtractorService,
         {
           provide: LoggerService,
           useValue: {
@@ -37,56 +25,16 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
             warn: jest.fn(),
           },
         },
-        {
-          provide: TaskManagementService,
-          useValue: {
-            pauseTask: jest.fn(),
-            saveGraphState: jest.fn(),
-          },
-        },
-        {
-          provide: AgentStateDebuggerService,
-          useValue: {
-            recordNodeExecution: jest.fn(),
-            captureStateSnapshot: jest.fn(),
-          },
-        },
-        {
-          provide: AgentBillingService,
-          useValue: {
-            processUsageBilling: jest.fn(),
-          },
-        },
-        {
-          provide: CvService,
-          useValue: {
-            createCvMetadata: jest.fn(),
-            updateCvPreviewContent: jest.fn(),
-            getCvMetadata: jest.fn(),
-            listCvMetadata: jest.fn(),
-            deleteCvMetadata: jest.fn(),
-          },
-        },
-        {
-          provide: STORAGE_SERVICE,
-          useValue: {
-            uploadFile: jest.fn(),
-            deleteFile: jest.fn(),
-            getSignedUrl: jest.fn(),
-          },
-        },
       ],
     }).compile();
 
-    service = module.get<AgentStreamingService>(AgentStreamingService);
+    service = module.get<TokenUsageExtractorService>(
+      TokenUsageExtractorService,
+    );
   });
 
   describe('extractTokenUsageFromChunk', () => {
     it('should extract token usage from response_metadata format', () => {
-      const extractMethod = (service as any).extractTokenUsageFromChunk.bind(
-        service,
-      );
-
       const nodeOutput = {
         messages: [
           {
@@ -101,7 +49,7 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
         ],
       };
 
-      const result = extractMethod(nodeOutput);
+      const result = service.extractTokenUsageFromChunk(nodeOutput);
 
       expect(result).toEqual({
         model: 'gpt-4o',
@@ -111,10 +59,6 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
     });
 
     it('should extract token usage from usage_metadata format', () => {
-      const extractMethod = (service as any).extractTokenUsageFromChunk.bind(
-        service,
-      );
-
       const nodeOutput = {
         messages: [
           {
@@ -126,7 +70,10 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
         ],
       };
 
-      const result = extractMethod(nodeOutput, 'claude-3-5-sonnet-20241022');
+      const result = service.extractTokenUsageFromChunk(
+        nodeOutput,
+        'claude-3-5-sonnet-20241022',
+      );
 
       expect(result).toEqual({
         model: 'claude-3-5-sonnet-20241022',
@@ -136,10 +83,6 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
     });
 
     it('should return null when no token usage is found', () => {
-      const extractMethod = (service as any).extractTokenUsageFromChunk.bind(
-        service,
-      );
-
       const nodeOutput = {
         messages: [
           {
@@ -148,16 +91,12 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
         ],
       };
 
-      const result = extractMethod(nodeOutput);
+      const result = service.extractTokenUsageFromChunk(nodeOutput);
 
       expect(result).toBeNull();
     });
 
     it('should use fallback model name when not in metadata', () => {
-      const extractMethod = (service as any).extractTokenUsageFromChunk.bind(
-        service,
-      );
-
       const nodeOutput = {
         messages: [
           {
@@ -169,7 +108,10 @@ describe('AgentStreamingService - Multi-Model Billing', () => {
         ],
       };
 
-      const result = extractMethod(nodeOutput, 'gemini-1.5-pro');
+      const result = service.extractTokenUsageFromChunk(
+        nodeOutput,
+        'gemini-1.5-pro',
+      );
 
       expect(result).toEqual({
         model: 'gemini-1.5-pro',

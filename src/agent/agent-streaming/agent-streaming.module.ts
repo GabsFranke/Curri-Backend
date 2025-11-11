@@ -20,6 +20,15 @@ import { LangGraphCheckpointerModule } from '../services/langgraph-checkpointer.
 import { CvModule } from 'src/cv/cv.module';
 import { StorageModule } from 'src/storage/storage.module';
 import { SupervisorAgentModule } from '../hierarchical/supervisor/supervisor-agent.module';
+import {
+  MessageFactoryService,
+  TokenUsageExtractorService,
+  HierarchicalTrackingService,
+  GraphStreamHandlerService,
+  ExecutorStreamHandlerService,
+  FileAttachmentHandlerService,
+  CvThumbnailTriggerService,
+} from './services';
 
 @Module({
   imports: [
@@ -46,6 +55,13 @@ import { SupervisorAgentModule } from '../hierarchical/supervisor/supervisor-age
     ContentFactory,
     PdfProcessingService,
     AgentBillingService,
+    MessageFactoryService,
+    TokenUsageExtractorService,
+    HierarchicalTrackingService,
+    GraphStreamHandlerService,
+    ExecutorStreamHandlerService,
+    FileAttachmentHandlerService,
+    CvThumbnailTriggerService,
   ],
   exports: [AgentStreamingService, AgentBillingService],
 })

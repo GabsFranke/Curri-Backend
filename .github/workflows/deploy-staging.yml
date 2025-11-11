@@ -57,7 +57,6 @@ jobs:
           ENV_VARS="${ENV_VARS},PADDLE_SUBSCRIPTION_PRICE_ID_PREMIUM=pri_01k7hsdxxb707x9wk4fzs37s64"
           ENV_VARS="${ENV_VARS},STORAGE_PROVIDER=gcs"
           ENV_VARS="${ENV_VARS},CORS_ORIGIN=https://curri-web-staging-68363428535.us-east1.run.app"
-          ENV_VARS="${ENV_VARS},FRONTEND_URL=https://curri-web-staging-68363428535.us-east1.run.app"
           ENV_VARS="${ENV_VARS},PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable"
           ENV_VARS="${ENV_VARS},PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true"
 

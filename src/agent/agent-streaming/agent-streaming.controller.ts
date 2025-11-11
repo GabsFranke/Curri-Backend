@@ -363,6 +363,8 @@ export class AgentStreamingController {
         shared_artifacts: {},
         workflow_plan: undefined,
         current_step: 0,
+        goto: undefined,
+        next_node: undefined,
       };
 
       this.logger.log(
@@ -433,7 +435,7 @@ export class AgentStreamingController {
           this.logger.log(
             `Routing to supervisor agent for user ${auth0UserId} in session ${session_id}`,
           );
-          agentGraph = this.supervisorAgentService.createGraph(
+          agentGraph = await this.supervisorAgentService.createGraph(
             auth0UserId,
             session_id,
             modelGroup || 'quality',

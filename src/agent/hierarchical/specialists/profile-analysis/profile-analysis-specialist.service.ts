@@ -6,7 +6,10 @@ import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
-import { AgentState, AgentStateAnnotation } from '../../../types/agent-state';
+import {
+  AgentState,
+  SpecialistStateAnnotation,
+} from '../../../types/agent-state';
 import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
 import {
@@ -326,7 +329,8 @@ export class ProfileAnalysisSpecialistService {
     };
 
     // Build the StateGraph
-    const workflow = new StateGraph(AgentStateAnnotation)
+    // Using SpecialistStateAnnotation ensures proper reducer invocation when merging with coordinator
+    const workflow = new StateGraph(SpecialistStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
@@ -427,4 +431,25 @@ export class ProfileAnalysisSpecialistService {
 
     return compiledGraph;
   }
+}
+
+/**
+ * Factory function to create a Profile Analysis Specialist graph
+ * This is the recommended way to create specialist subgraphs for use in coordinators
+ */
+export function createProfileAnalysisSpecialistGraph(
+  authUserId: string,
+  sessionId: string,
+  llmProxyService: LlmProxyService,
+  profileDataService: ProfileDataService,
+  logger: LoggerService,
+  modelGroup: 'quality' | 'fast' = 'quality',
+  provider?: string,
+): Runnable {
+  const service = new ProfileAnalysisSpecialistService(
+    llmProxyService,
+    profileDataService,
+    logger,
+  );
+  return service.createGraph(authUserId, sessionId, modelGroup, provider);
 }

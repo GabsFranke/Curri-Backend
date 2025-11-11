@@ -1,24 +1,19 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { END, START, StateGraph } from '@langchain/langgraph';
-import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { Command, END, START, StateGraph } from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
-import { AgentState, AgentStateAnnotation } from '../../../types/agent-state';
-import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
-import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
 import {
-  AIMessage,
-  AIMessageChunk,
-  BaseMessage,
-} from '@langchain/core/messages';
+  AgentState,
+  CoordinatorStateAnnotation,
+} from '../../../types/agent-state';
+import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
+import { AIMessage } from '@langchain/core/messages';
 import { ProfileSectionSpecialistService } from '../../specialists/profile-section/profile-section-specialist.service';
 import { ProfileImportSpecialistService } from '../../specialists/profile-import/profile-import-specialist.service';
 import { ProfileAnalysisSpecialistService } from '../../specialists/profile-analysis/profile-analysis-specialist.service';
-import { createProfileSectionSpecialistTool } from '../../tools/specialist-tools/profile-section-specialist.tool';
-import { createProfileImportSpecialistTool } from '../../tools/specialist-tools/profile-import-specialist.tool';
-import { createProfileAnalysisSpecialistTool } from '../../tools/specialist-tools/profile-analysis-specialist.tool';
+import { ProfilingCoordinatorRoutingSchema } from '../../../types/routing-schemas';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = `You are the Profiling Coordinator, a mid-level orchestrator responsible for managing all profile-related operations.
 
@@ -95,138 +90,64 @@ export class ProfilingCoordinatorService {
     modelGroup: 'quality' | 'fast' = 'fast', // Use fast model for routing decisions
     provider?: string,
   ): Runnable {
-    const llm = this.llmProxyService.getChatModel(modelGroup, provider, {
+    // Non-streaming LLM for routing decisions
+    const routingLlm = this.llmProxyService.getChatModel('fast', provider, {
       streaming: false,
     });
 
-    if (!llm) {
+    if (!routingLlm) {
       throw new InternalServerErrorException(
         `Could not find model for group: ${modelGroup}`,
       );
     }
 
-    // Create specialist tools
-    const tools = [
-      createProfileSectionSpecialistTool(
-        this.profileSectionSpecialistService,
+    // Create specialist subgraphs
+    const profileSectionSpecialistGraph =
+      this.profileSectionSpecialistService.createGraph(
         authUserId,
-        this.logger,
-      ),
-      createProfileImportSpecialistTool(
-        this.profileImportSpecialistService,
-        authUserId,
-        this.logger,
-      ),
-      createProfileAnalysisSpecialistTool(
-        this.profileAnalysisSpecialistService,
-        authUserId,
-        sessionId,
-        this.logger,
-      ),
-    ];
-
-    this.logger.debug(
-      `Profiling Coordinator initialized with ${tools.length} specialist tools`,
-    );
-
-    // Type assertion for TypeScript
-    const typedLlm = llm as BaseChatModel & {
-      bindTools: (tools: unknown[]) => unknown;
-    };
-
-    // Create tool node that invokes specialist tools with state passing
-    const toolNode = async (state: AgentState) => {
-      const lastMessage = state.messages[state.messages.length - 1];
-
-      // Type guard for tool_calls
-      const hasToolCalls = (
-        msg: BaseMessage,
-      ): msg is BaseMessage & {
-        tool_calls: Array<{
-          id: string;
-          name: string;
-          args: Record<string, unknown>;
-        }>;
-      } => {
-        return (
-          'tool_calls' in msg &&
-          Array.isArray((msg as { tool_calls?: unknown }).tool_calls)
-        );
-      };
-
-      if (
-        !lastMessage ||
-        !hasToolCalls(lastMessage) ||
-        !lastMessage.tool_calls
-      ) {
-        return { messages: [] };
-      }
-
-      const toolCalls = lastMessage.tool_calls;
-
-      this.logger.debug(`Tool node processing ${toolCalls.length} tool calls`);
-
-      const toolMessages = await Promise.all(
-        toolCalls.map(async (toolCall) => {
-          const tool = tools.find((t) => t.name === toolCall.name);
-          if (!tool) {
-            this.logger.error(`Tool ${toolCall.name} not found`);
-            return {
-              role: 'tool',
-              content: `Error: Tool ${toolCall.name} not found`,
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          }
-
-          try {
-            this.logger.debug(`Invoking specialist tool: ${toolCall.name}`);
-
-            // Invoke specialist tool with state context
-            // Type assertion needed due to union type of tools array
-            const result: unknown = await (
-              tool as {
-                invoke: (
-                  args: Record<string, unknown>,
-                  config?: { configurable?: Record<string, unknown> },
-                ) => Promise<unknown>;
-              }
-            ).invoke(toolCall.args, {
-              configurable: { state, context: state.context },
-            });
-
-            this.logger.debug(
-              `Specialist tool ${toolCall.name} completed successfully`,
-            );
-
-            return {
-              role: 'tool',
-              content:
-                typeof result === 'string' ? result : JSON.stringify(result),
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          } catch (error) {
-            const errorMsg =
-              error instanceof Error ? error.message : String(error);
-            this.logger.error(
-              `Error invoking specialist tool ${toolCall.name}: ${errorMsg}`,
-            );
-            return {
-              role: 'tool',
-              content: `Error: ${errorMsg}`,
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          }
-        }),
+        'quality', // Use quality model for profile building
+        provider,
       );
 
-      return { messages: toolMessages };
-    };
+    const profileImportSpecialistGraph =
+      this.profileImportSpecialistService.createGraph(
+        authUserId,
+        'quality', // Use quality model for import parsing
+        provider,
+      );
 
-    // Build the StateGraph
-    const workflow = new StateGraph(AgentStateAnnotation)
+    const profileAnalysisSpecialistGraph =
+      this.profileAnalysisSpecialistService.createGraph(
+        authUserId,
+        sessionId,
+        'quality', // Use quality model for analysis
+        provider,
+      );
+
+    this.logger.debug(
+      'Profiling Coordinator initialized with 3 specialist subgraphs',
+    );
+
+    // Streaming LLM for user-facing messages
+    const streamingLlm = this.llmProxyService.getChatModel(
+      modelGroup,
+      provider,
+      {
+        streaming: true,
+      },
+    );
+
+    // Use withStructuredOutput for routing decisions only (non-streaming)
+    const structuredRoutingLlm = routingLlm.withStructuredOutput(
+      ProfilingCoordinatorRoutingSchema,
+      {
+        name: 'profiling_coordinator_routing',
+      },
+    );
+
+    // Build the StateGraph with subgraph-based routing
+    // Using CoordinatorStateAnnotation ensures proper reducer invocation when merging with supervisor
+    const workflow = new StateGraph(CoordinatorStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
@@ -249,20 +170,62 @@ export class ProfilingCoordinatorService {
             `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
           );
 
-          const llmWithTools = typedLlm.bindTools(tools);
+          // STEP 1: Generate user-facing message (streaming)
+          const conversationalResponse = await streamingLlm.invoke(messages);
+          const userMessage =
+            typeof conversationalResponse.content === 'string'
+              ? conversationalResponse.content
+              : JSON.stringify(conversationalResponse.content);
 
-          const response = await invokeWithRetry(
-            llmWithTools as unknown as Runnable<
-              BaseMessage[],
-              AIMessage | AIMessageChunk
-            >,
-            messages,
-            this.logger,
+          this.logger.debug(`User-facing message: ${userMessage}`);
+
+          // STEP 2: Make routing decision (non-streaming, structured)
+          const routingPrompt = [
+            {
+              role: 'system',
+              content: `Based on the conversation, determine which specialist to route to next.
+              
+Available specialists:
+- profile_section_specialist: For managing profile sections
+- profile_import_specialist: For importing resume data
+- profile_analysis_specialist: For analyzing profile quality
+- __end__: If the task is complete
+
+Respond with your routing decision.`,
+            },
+            ...messages.slice(1),
+            {
+              role: 'assistant',
+              content: userMessage,
+            },
+          ];
+
+          const routingDecision =
+            await structuredRoutingLlm.invoke(routingPrompt);
+
+          this.logger.debug(
+            `Routing decision: ${routingDecision.next_specialist} - ${routingDecision.reasoning}`,
           );
 
-          return {
-            messages: [response],
-          };
+          // Determine next node
+          const nextNode =
+            routingDecision.next_specialist === '__end__'
+              ? END
+              : routingDecision.next_specialist;
+
+          // Return Command with routing decision
+          return new Command({
+            goto: nextNode,
+            update: {
+              messages: [new AIMessage(userMessage)],
+              active_specialist:
+                routingDecision.next_specialist !== '__end__'
+                  ? routingDecision.next_specialist
+                  : undefined,
+              next_node: nextNode,
+              agent_reasoning: routingDecision.reasoning,
+            },
+          });
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(
@@ -272,44 +235,17 @@ export class ProfilingCoordinatorService {
           throw new InternalServerErrorException(errorMessage);
         }
       })
-      .addNode('tools', toolNode)
+      // Add specialist subgraphs directly as nodes
+      .addNode('profile_section_specialist', profileSectionSpecialistGraph)
+      .addNode('profile_import_specialist', profileImportSpecialistGraph)
+      .addNode('profile_analysis_specialist', profileAnalysisSpecialistGraph)
       .addEdge(START, 'agent')
+      // Route based on next_node stored in state
       .addConditionalEdges('agent', (state: AgentState) => {
         try {
-          const lastMessage = state.messages[state.messages.length - 1];
-
-          if (
-            lastMessage instanceof AIMessage ||
-            lastMessage instanceof AIMessageChunk
-          ) {
-            if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
-              this.logger.debug(
-                `Routing to tools - ${lastMessage.tool_calls.length} tool calls`,
-              );
-              return 'tools';
-            }
-
-            // Check for functionCall format (fallback)
-            if (Array.isArray(lastMessage.content)) {
-              const hasFunctionCall = lastMessage.content.some(
-                (item: unknown) => {
-                  const contentItem = item as {
-                    functionCall?: { name: string };
-                  };
-                  return (
-                    contentItem.functionCall && contentItem.functionCall.name
-                  );
-                },
-              );
-              if (hasFunctionCall) {
-                this.logger.debug('Routing to tools (functionCall format)');
-                return 'tools';
-              }
-            }
-          }
-
-          this.logger.debug('Routing to END - workflow complete');
-          return END;
+          const nextNode = (state as any).next_node || END;
+          this.logger.debug(`Conditional edge routing to: ${String(nextNode)}`);
+          return nextNode;
         } catch (error) {
           this.logger.error(
             'Error in conditional edge:',
@@ -318,13 +254,45 @@ export class ProfilingCoordinatorService {
           return END;
         }
       })
-      .addEdge('tools', 'agent');
+      // Specialists return to agent for next decision
+      .addEdge('profile_section_specialist', 'agent')
+      .addEdge('profile_import_specialist', 'agent')
+      .addEdge('profile_analysis_specialist', 'agent');
 
-    // Compile without checkpointer (coordinators don't need persistence)
-    const compiledGraph = workflow.compile();
+    // Compile with independent checkpointer for task memory
+    // Using checkpointer: true gives this coordinator its own checkpointer instance
+    // This allows it to maintain independent task context separate from the supervisor
+    const compiledGraph = workflow.compile({ checkpointer: true });
 
-    this.logger.debug('Profiling Coordinator graph compiled successfully');
+    this.logger.debug(
+      'Profiling Coordinator graph compiled successfully with independent checkpointer',
+    );
 
     return compiledGraph;
   }
+}
+
+/**
+ * Factory function to create a Profiling Coordinator graph
+ * This is the recommended way to create coordinator subgraphs for use in the supervisor
+ */
+export function createProfilingCoordinatorGraph(
+  authUserId: string,
+  sessionId: string,
+  llmProxyService: LlmProxyService,
+  profileSectionSpecialistService: ProfileSectionSpecialistService,
+  profileImportSpecialistService: ProfileImportSpecialistService,
+  profileAnalysisSpecialistService: ProfileAnalysisSpecialistService,
+  logger: LoggerService,
+  modelGroup: 'quality' | 'fast' = 'fast',
+  provider?: string,
+): Runnable {
+  const service = new ProfilingCoordinatorService(
+    llmProxyService,
+    profileSectionSpecialistService,
+    profileImportSpecialistService,
+    profileAnalysisSpecialistService,
+    logger,
+  );
+  return service.createGraph(authUserId, sessionId, modelGroup, provider);
 }

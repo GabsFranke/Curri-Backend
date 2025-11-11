@@ -1,24 +1,19 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { END, START, StateGraph } from '@langchain/langgraph';
-import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { Command, END, START, StateGraph } from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
-import { AgentState, AgentStateAnnotation } from '../../../types/agent-state';
-import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
-import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
 import {
-  AIMessage,
-  AIMessageChunk,
-  BaseMessage,
-} from '@langchain/core/messages';
+  AgentState,
+  CoordinatorStateAnnotation,
+} from '../../../types/agent-state';
+import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
+import { AIMessage } from '@langchain/core/messages';
 import { CVContentSpecialistService } from '../../specialists/cv-content/cv-content-specialist.service';
 import { TemplateCompositionSpecialistService } from '../../specialists/template-composition/template-composition-specialist.service';
 import { CVReviewSpecialistService } from '../../specialists/cv-review/cv-review-specialist.service';
-import { createCVContentSpecialistTool } from '../../tools/specialist-tools/cv-content-specialist.tool';
-import { createTemplateCompositionSpecialistTool } from '../../tools/specialist-tools/template-composition-specialist.tool';
-import { createCVReviewSpecialistTool } from '../../tools/specialist-tools/cv-review-specialist.tool';
+import { DocumentCoordinatorRoutingSchema } from '../../../types/routing-schemas';
 
 const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = `You are the Document Coordinator, a mid-level orchestrator responsible for managing all CV and template-related operations.
 
@@ -92,140 +87,65 @@ export class DocumentCoordinatorService {
     modelGroup: 'quality' | 'fast' = 'fast', // Use fast model for routing decisions
     provider?: string,
   ): Runnable {
-    const llm = this.llmProxyService.getChatModel(modelGroup, provider, {
+    // Non-streaming LLM for routing decisions
+    const routingLlm = this.llmProxyService.getChatModel('fast', provider, {
       streaming: false,
     });
 
-    if (!llm) {
+    if (!routingLlm) {
       throw new InternalServerErrorException(
         `Could not find model for group: ${modelGroup}`,
       );
     }
 
-    // Create specialist tools
-    const tools = [
-      createCVContentSpecialistTool(
-        this.cvContentSpecialistService,
+    // Create specialist subgraphs
+    const cvContentSpecialistGraph =
+      this.cvContentSpecialistService.createGraph(
         authUserId,
         sessionId,
-        this.logger,
-      ),
-      createTemplateCompositionSpecialistTool(
-        this.templateCompositionSpecialistService,
-        authUserId,
-        sessionId,
-        this.logger,
-      ),
-      createCVReviewSpecialistTool(
-        this.cvReviewSpecialistService,
-        authUserId,
-        sessionId,
-        this.logger,
-      ),
-    ];
-
-    this.logger.debug(
-      `Document Coordinator initialized with ${tools.length} specialist tools`,
-    );
-
-    // Type assertion for TypeScript
-    const typedLlm = llm as BaseChatModel & {
-      bindTools: (tools: unknown[]) => unknown;
-    };
-
-    // Create tool node that invokes specialist tools with state passing
-    const toolNode = async (state: AgentState) => {
-      const lastMessage = state.messages[state.messages.length - 1];
-
-      // Type guard for tool_calls
-      const hasToolCalls = (
-        msg: BaseMessage,
-      ): msg is BaseMessage & {
-        tool_calls: Array<{
-          id: string;
-          name: string;
-          args: Record<string, unknown>;
-        }>;
-      } => {
-        return (
-          'tool_calls' in msg &&
-          Array.isArray((msg as { tool_calls?: unknown }).tool_calls)
-        );
-      };
-
-      if (
-        !lastMessage ||
-        !hasToolCalls(lastMessage) ||
-        !lastMessage.tool_calls
-      ) {
-        return { messages: [] };
-      }
-
-      const toolCalls = lastMessage.tool_calls;
-
-      this.logger.debug(`Tool node processing ${toolCalls.length} tool calls`);
-
-      const toolMessages = await Promise.all(
-        toolCalls.map(async (toolCall) => {
-          const tool = tools.find((t) => t.name === toolCall.name);
-          if (!tool) {
-            this.logger.error(`Tool ${toolCall.name} not found`);
-            return {
-              role: 'tool',
-              content: `Error: Tool ${toolCall.name} not found`,
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          }
-
-          try {
-            this.logger.debug(`Invoking specialist tool: ${toolCall.name}`);
-
-            // Invoke specialist tool with state context
-            // Type assertion needed due to union type of tools array
-            const result: unknown = await (
-              tool as {
-                invoke: (
-                  args: Record<string, unknown>,
-                  config?: { configurable?: Record<string, unknown> },
-                ) => Promise<unknown>;
-              }
-            ).invoke(toolCall.args, {
-              configurable: { state, context: state.context },
-            });
-
-            this.logger.debug(
-              `Specialist tool ${toolCall.name} completed successfully`,
-            );
-
-            return {
-              role: 'tool',
-              content:
-                typeof result === 'string' ? result : JSON.stringify(result),
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          } catch (error) {
-            const errorMsg =
-              error instanceof Error ? error.message : String(error);
-            this.logger.error(
-              `Error invoking specialist tool ${toolCall.name}: ${errorMsg}`,
-            );
-            return {
-              role: 'tool',
-              content: `Error: ${errorMsg}`,
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          }
-        }),
+        'quality', // Use quality model for content generation
+        provider,
       );
 
-      return { messages: toolMessages };
-    };
+    const templateCompositionSpecialistGraph =
+      this.templateCompositionSpecialistService.createGraph(
+        authUserId,
+        sessionId,
+        'quality', // Use quality model for template design
+        provider,
+      );
 
-    // Build the StateGraph
-    const workflow = new StateGraph(AgentStateAnnotation)
+    const cvReviewSpecialistGraph = this.cvReviewSpecialistService.createGraph(
+      authUserId,
+      sessionId,
+      'quality', // Use quality model for review
+      provider,
+    );
+
+    this.logger.debug(
+      'Document Coordinator initialized with 3 specialist subgraphs',
+    );
+
+    // Streaming LLM for user-facing messages
+    const streamingLlm = this.llmProxyService.getChatModel(
+      modelGroup,
+      provider,
+      {
+        streaming: true,
+      },
+    );
+
+    // Use withStructuredOutput for routing decisions only (non-streaming)
+    const structuredRoutingLlm = routingLlm.withStructuredOutput(
+      DocumentCoordinatorRoutingSchema,
+      {
+        name: 'document_coordinator_routing',
+      },
+    );
+
+    // Build the StateGraph with subgraph-based routing
+    // Using CoordinatorStateAnnotation ensures proper reducer invocation when merging with supervisor
+    const workflow = new StateGraph(CoordinatorStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
@@ -248,20 +168,62 @@ export class DocumentCoordinatorService {
             `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
           );
 
-          const llmWithTools = typedLlm.bindTools(tools);
+          // STEP 1: Generate user-facing message (streaming)
+          const conversationalResponse = await streamingLlm.invoke(messages);
+          const userMessage =
+            typeof conversationalResponse.content === 'string'
+              ? conversationalResponse.content
+              : JSON.stringify(conversationalResponse.content);
 
-          const response = await invokeWithRetry(
-            llmWithTools as unknown as Runnable<
-              BaseMessage[],
-              AIMessage | AIMessageChunk
-            >,
-            messages,
-            this.logger,
+          this.logger.debug(`User-facing message: ${userMessage}`);
+
+          // STEP 2: Make routing decision (non-streaming, structured)
+          const routingPrompt = [
+            {
+              role: 'system',
+              content: `Based on the conversation, determine which specialist to route to next.
+              
+Available specialists:
+- cv_content_specialist: For generating CV content
+- template_composition_specialist: For creating/customizing templates
+- cv_review_specialist: For reviewing CV quality
+- __end__: If the task is complete
+
+Respond with your routing decision.`,
+            },
+            ...messages.slice(1),
+            {
+              role: 'assistant',
+              content: userMessage,
+            },
+          ];
+
+          const routingDecision =
+            await structuredRoutingLlm.invoke(routingPrompt);
+
+          this.logger.debug(
+            `Routing decision: ${routingDecision.next_specialist} - ${routingDecision.reasoning}`,
           );
 
-          return {
-            messages: [response],
-          };
+          // Determine next node
+          const nextNode =
+            routingDecision.next_specialist === '__end__'
+              ? END
+              : routingDecision.next_specialist;
+
+          // Return Command with routing decision
+          return new Command({
+            goto: nextNode,
+            update: {
+              messages: [new AIMessage(userMessage)],
+              active_specialist:
+                routingDecision.next_specialist !== '__end__'
+                  ? routingDecision.next_specialist
+                  : undefined,
+              next_node: nextNode,
+              agent_reasoning: routingDecision.reasoning,
+            },
+          });
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(
@@ -271,44 +233,20 @@ export class DocumentCoordinatorService {
           throw new InternalServerErrorException(errorMessage);
         }
       })
-      .addNode('tools', toolNode)
+      // Add specialist subgraphs directly as nodes
+      .addNode('cv_content_specialist', cvContentSpecialistGraph)
+      .addNode(
+        'template_composition_specialist',
+        templateCompositionSpecialistGraph,
+      )
+      .addNode('cv_review_specialist', cvReviewSpecialistGraph)
       .addEdge(START, 'agent')
+      // Route based on next_node stored in state
       .addConditionalEdges('agent', (state: AgentState) => {
         try {
-          const lastMessage = state.messages[state.messages.length - 1];
-
-          if (
-            lastMessage instanceof AIMessage ||
-            lastMessage instanceof AIMessageChunk
-          ) {
-            if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
-              this.logger.debug(
-                `Routing to tools - ${lastMessage.tool_calls.length} tool calls`,
-              );
-              return 'tools';
-            }
-
-            // Check for functionCall format (fallback)
-            if (Array.isArray(lastMessage.content)) {
-              const hasFunctionCall = lastMessage.content.some(
-                (item: unknown) => {
-                  const contentItem = item as {
-                    functionCall?: { name: string };
-                  };
-                  return (
-                    contentItem.functionCall && contentItem.functionCall.name
-                  );
-                },
-              );
-              if (hasFunctionCall) {
-                this.logger.debug('Routing to tools (functionCall format)');
-                return 'tools';
-              }
-            }
-          }
-
-          this.logger.debug('Routing to END - workflow complete');
-          return END;
+          const nextNode = (state as any).next_node || END;
+          this.logger.debug(`Conditional edge routing to: ${String(nextNode)}`);
+          return nextNode;
         } catch (error) {
           this.logger.error(
             'Error in conditional edge:',
@@ -317,13 +255,45 @@ export class DocumentCoordinatorService {
           return END;
         }
       })
-      .addEdge('tools', 'agent');
+      // Specialists return to agent for next decision
+      .addEdge('cv_content_specialist', 'agent')
+      .addEdge('template_composition_specialist', 'agent')
+      .addEdge('cv_review_specialist', 'agent');
 
-    // Compile without checkpointer (coordinators don't need persistence)
-    const compiledGraph = workflow.compile();
+    // Compile with independent checkpointer for task memory
+    // Using checkpointer: true gives this coordinator its own checkpointer instance
+    // This allows it to maintain independent task context separate from the supervisor
+    const compiledGraph = workflow.compile({ checkpointer: true });
 
-    this.logger.debug('Document Coordinator graph compiled successfully');
+    this.logger.debug(
+      'Document Coordinator graph compiled successfully with independent checkpointer',
+    );
 
     return compiledGraph;
   }
+}
+
+/**
+ * Factory function to create a Document Coordinator graph
+ * This is the recommended way to create coordinator subgraphs for use in the supervisor
+ */
+export function createDocumentCoordinatorGraph(
+  authUserId: string,
+  sessionId: string,
+  llmProxyService: LlmProxyService,
+  cvContentSpecialistService: CVContentSpecialistService,
+  templateCompositionSpecialistService: TemplateCompositionSpecialistService,
+  cvReviewSpecialistService: CVReviewSpecialistService,
+  logger: LoggerService,
+  modelGroup: 'quality' | 'fast' = 'fast',
+  provider?: string,
+): Runnable {
+  const service = new DocumentCoordinatorService(
+    llmProxyService,
+    cvContentSpecialistService,
+    templateCompositionSpecialistService,
+    cvReviewSpecialistService,
+    logger,
+  );
+  return service.createGraph(authUserId, sessionId, modelGroup, provider);
 }

@@ -4,6 +4,7 @@ import { DocumentCoordinatorModule } from '../coordinators/document-coordinator/
 import { ProfilingCoordinatorModule } from '../coordinators/profiling-coordinator/profiling-coordinator.module';
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { LoggerModule } from 'src/logger/logger.module';
+import { LangGraphCheckpointerModule } from '../../services/langgraph-checkpointer.module';
 
 /**
  * Supervisor Agent Module
@@ -14,6 +15,7 @@ import { LoggerModule } from 'src/logger/logger.module';
  * - DocumentCoordinatorModule: Handles CV and template operations
  * - ProfilingCoordinatorModule: Handles profile operations
  * - LlmProxyModule: Provides LLM access for intent analysis
+ * - LangGraphCheckpointerModule: Provides checkpointer for conversation state persistence
  * - LoggerModule: Provides logging capabilities
  */
 @Module({
@@ -21,6 +23,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     DocumentCoordinatorModule,
     ProfilingCoordinatorModule,
     LlmProxyModule,
+    LangGraphCheckpointerModule,
     LoggerModule,
   ],
   providers: [SupervisorAgentService],
