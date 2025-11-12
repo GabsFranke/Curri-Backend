@@ -24,6 +24,7 @@ import {
   stripRoutingTags,
   isValidRoutingDecision,
 } from '../../../utils/routing-parser.util';
+import { createSpecialistWrapper } from '../../utils/state-filter.util';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = `You are the Profiling Coordinator, a mid-level orchestrator responsible for managing all profile-related operations.
 
@@ -169,7 +170,7 @@ export class ProfilingCoordinatorService {
       );
     }
 
-    // Create specialist subgraphs
+    // Create specialist subgraphs (compiled)
     const profileSectionSpecialistGraph =
       this.profileSectionSpecialistService.createGraph(
         authUserId,
@@ -191,6 +192,26 @@ export class ProfilingCoordinatorService {
         'quality', // Use quality model for analysis
         provider,
       );
+
+    // Wrapper functions to filter specialist state before returning to coordinator
+    // This prevents bloating coordinator context with tool calls and tool messages
+    const callProfileSectionSpecialist = createSpecialistWrapper(
+      profileSectionSpecialistGraph,
+      this.logger,
+      'profile_section_specialist',
+    );
+
+    const callProfileImportSpecialist = createSpecialistWrapper(
+      profileImportSpecialistGraph,
+      this.logger,
+      'profile_import_specialist',
+    );
+
+    const callProfileAnalysisSpecialist = createSpecialistWrapper(
+      profileAnalysisSpecialistGraph,
+      this.logger,
+      'profile_analysis_specialist',
+    );
 
     this.logger.debug(
       'Profiling Coordinator initialized with 3 specialist subgraphs',
@@ -375,10 +396,11 @@ export class ProfilingCoordinatorService {
           throw new InternalServerErrorException(errorMessage);
         }
       })
-      // Add specialist subgraphs directly as nodes
-      .addNode('profile_section_specialist', profileSectionSpecialistGraph)
-      .addNode('profile_import_specialist', profileImportSpecialistGraph)
-      .addNode('profile_analysis_specialist', profileAnalysisSpecialistGraph)
+      // Add specialist wrapper functions as nodes (not the raw subgraphs)
+      // This allows us to filter state before it merges back into coordinator
+      .addNode('profile_section_specialist', callProfileSectionSpecialist)
+      .addNode('profile_import_specialist', callProfileImportSpecialist)
+      .addNode('profile_analysis_specialist', callProfileAnalysisSpecialist)
       .addEdge(START, 'agent')
       // Route based on next_node stored in state
       .addConditionalEdges('agent', (state: AgentState) => {

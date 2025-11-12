@@ -50,7 +50,13 @@ export class LlmProxyService {
     }
 
     // Log individual provider status
-    const allProviders = ['openai', 'gemini', 'anthropic', 'chutes'];
+    const allProviders = [
+      'openai',
+      'gemini',
+      'anthropic',
+      'chutes-glm',
+      'chutes-qwen',
+    ];
     for (const provider of allProviders) {
       const providerConfig =
         llmFullConfig.providers[
@@ -60,7 +66,10 @@ export class LlmProxyService {
         this.logger.debug(`${provider}: Not configured`);
       } else if (!providerConfig.apiKey) {
         this.logger.warn(`${provider}: Missing API key`);
-      } else if (provider === 'chutes' && !providerConfig.baseURL) {
+      } else if (
+        (provider === 'chutes-glm' || provider === 'chutes-qwen') &&
+        !providerConfig.baseURL
+      ) {
         this.logger.warn(`${provider}: Missing base URL`);
       } else {
         this.logger.log(
@@ -144,7 +153,8 @@ export class LlmProxyService {
           ...finalParams,
           anthropicApiKey: providerConfig.apiKey,
         });
-      case 'chutes':
+      case 'chutes-glm':
+      case 'chutes-qwen':
         // For Chutes (OpenAI-compatible endpoint)
         // Increase timeout to 60 seconds to prevent "Request was aborted" errors
         return new ChatOpenAI({

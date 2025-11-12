@@ -24,6 +24,7 @@ import {
   stripRoutingTags,
   isValidRoutingDecision,
 } from '../../../utils/routing-parser.util';
+import { createSpecialistWrapper } from '../../utils/state-filter.util';
 
 const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = `You are the Document Coordinator, a mid-level orchestrator responsible for managing all CV and template-related operations.
 
@@ -166,7 +167,7 @@ export class DocumentCoordinatorService {
       );
     }
 
-    // Create specialist subgraphs
+    // Create specialist subgraphs (compiled)
     const cvContentSpecialistGraph =
       this.cvContentSpecialistService.createGraph(
         authUserId,
@@ -188,6 +189,26 @@ export class DocumentCoordinatorService {
       sessionId,
       'quality', // Use quality model for review
       provider,
+    );
+
+    // Wrapper functions to filter specialist state before returning to coordinator
+    // This prevents bloating coordinator context with tool calls and tool messages
+    const callCVContentSpecialist = createSpecialistWrapper(
+      cvContentSpecialistGraph,
+      this.logger,
+      'cv_content_specialist',
+    );
+
+    const callTemplateCompositionSpecialist = createSpecialistWrapper(
+      templateCompositionSpecialistGraph,
+      this.logger,
+      'template_composition_specialist',
+    );
+
+    const callCVReviewSpecialist = createSpecialistWrapper(
+      cvReviewSpecialistGraph,
+      this.logger,
+      'cv_review_specialist',
     );
 
     this.logger.debug(
@@ -373,13 +394,11 @@ export class DocumentCoordinatorService {
           throw new InternalServerErrorException(errorMessage);
         }
       })
-      // Add specialist subgraphs directly as nodes
-      .addNode('cv_content_specialist', cvContentSpecialistGraph)
-      .addNode(
-        'template_composition_specialist',
-        templateCompositionSpecialistGraph,
-      )
-      .addNode('cv_review_specialist', cvReviewSpecialistGraph)
+      // Add specialist wrapper functions as nodes (not the raw subgraphs)
+      // This allows us to filter state before it merges back into coordinator
+      .addNode('cv_content_specialist', callCVContentSpecialist)
+      .addNode('template_composition_specialist', callTemplateCompositionSpecialist)
+      .addNode('cv_review_specialist', callCVReviewSpecialist)
       .addEdge(START, 'agent')
       // Route based on next_node stored in state
       .addConditionalEdges('agent', (state: AgentState) => {

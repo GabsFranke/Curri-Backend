@@ -45,14 +45,24 @@
       }
     ]
   },
-  "chutes": {
-    "zai-org/GLM-4.5-Air": {
-      "prompt": 0.1,
-      "completion": 0.2
+  "chutes-glm": {
+    "zai-org/GLM-4.5": {
+      "prompt": 0.35,
+      "completion": 1.55
     },
     "zai-org/GLM-4.6": {
       "prompt": 0.4,
       "completion": 1.75
+    }
+  },
+  "chutes-qwen": {
+    "Qwen/Qwen3-235B-A22B-Thinking-2507": {
+      "prompt": 0.11,
+      "completion": 0.6
+    },
+    "Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8": {
+      "prompt": 0.22,
+      "completion": 0.95
     }
   }
 }

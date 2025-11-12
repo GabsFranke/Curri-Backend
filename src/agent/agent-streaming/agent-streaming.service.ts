@@ -136,7 +136,7 @@ export class AgentStreamingService {
       >) {
         this.logger.debug({ message: '--- STREAM CHUNK ---', chunk });
 
-        // Log detailed chunk information for debugging
+        // Extract node information once for both checks
         if (isGraph && chunk) {
           let nodeName: string;
           let nodeOutput: Record<string, unknown>;
@@ -157,12 +157,26 @@ export class AgentStreamingService {
             nodeOutput = chunk[nodeName] as Record<string, unknown>;
           }
 
+          // Early check: Skip chunks without usage_metadata (state bubble-ups from subgraphs)
+          // These are chunks where state propagates up from a subgraph to parent, but no new LLM call occurred
+          const messages = (nodeOutput as { messages?: Array<{ usage_metadata?: unknown }> })?.messages;
+          const hasUsageMetadata = messages?.some(
+            (msg) => msg.usage_metadata !== undefined && msg.usage_metadata !== null
+          );
+
+          // Skip if no usage_metadata AND no messages (empty state updates like router node)
+          // Keep chunks that have messages even without usage_metadata (for tool messages, etc.)
+          if (!hasUsageMetadata && (!messages || messages.length === 0)) {
+            this.logger.debug(`Skipping empty chunk without usage_metadata - node: ${nodeName}`);
+            continue; // Skip to next chunk
+          }
+
+          // Log detailed chunk information for debugging
           this.logger.debug(
             `Processing node: ${nodeName}`,
             JSON.stringify({
-              hasMessages: !!(nodeOutput as { messages?: unknown[] })?.messages,
-              messageCount:
-                (nodeOutput as { messages?: unknown[] })?.messages?.length || 0,
+              hasMessages: !!messages,
+              messageCount: messages?.length || 0,
               isPaused: !!(nodeOutput as { is_paused?: boolean })?.is_paused,
               outputKeys: Object.keys(nodeOutput || {}),
             }),
