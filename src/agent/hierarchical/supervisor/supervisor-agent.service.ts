@@ -261,7 +261,8 @@ export class SupervisorAgentService {
               goto: END,
               update: {
                 messages: [response],
-                next_node: END,
+                next_node: undefined,
+                active_coordinator: undefined,
               },
             });
           }
@@ -275,7 +276,8 @@ export class SupervisorAgentService {
               goto: END,
               update: {
                 messages: [response],
-                next_node: END,
+                next_node: undefined,
+                active_coordinator: undefined,
               },
             });
           }

@@ -4,7 +4,6 @@
  */
 
 export type {
-  HierarchyHistoryEntry,
   WorkflowStep,
 } from '../../types/agent-state';
 

@@ -331,19 +331,15 @@ export class AgentStreamingController {
       const agentState: AgentState = {
         messages,
         context: { ...context },
-        agent_outcome: undefined,
         intermediate_steps: [],
         steps: [],
         parts: [],
-        current_goal: '',
-        user_feedback: '',
         is_paused: false,
         agent_reasoning: '',
         // Hierarchical agent fields
         active_agent: 'supervisor', // Default to supervisor having control
         active_coordinator: undefined,
         active_specialist: undefined,
-        hierarchy_history: [],
         shared_artifacts: {},
         workflow_plan: undefined,
         current_step: 0,

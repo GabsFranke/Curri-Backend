@@ -270,7 +270,6 @@ export class AgentStateDebuggerService {
       this.logger.log(
         `  Context Keys: ${Object.keys(state.context || {}).join(', ')}`,
       );
-      this.logger.log(`  Current Goal: ${state.current_goal || 'None'}`);
       this.logger.log(`  Is Paused: ${state.is_paused || false}`);
       this.logger.log(
         `  Intermediate Steps: ${state.intermediate_steps?.length || 0}`,

@@ -265,10 +265,13 @@ export class ProfilingCoordinatorService {
             );
 
             // Return the message and route to wait_for_user node
+            // Clear routing state to prevent stale values
             return new Command({
               goto: 'wait_for_user',
               update: {
                 messages: [response],
+                next_node: undefined,
+                active_specialist: undefined,
               },
             });
           }
@@ -280,10 +283,13 @@ export class ProfilingCoordinatorService {
             );
 
             // Return the message and route to wait_for_user node
+            // Clear routing state to prevent stale values
             return new Command({
               goto: 'wait_for_user',
               update: {
                 messages: [response],
+                next_node: undefined,
+                active_specialist: undefined,
               },
             });
           }
@@ -303,7 +309,7 @@ export class ProfilingCoordinatorService {
                 messages: [response],
                 active_agent: 'supervisor', // Explicit handback
                 active_specialist: undefined,
-                next_node: END,
+                next_node: undefined,
                 agent_reasoning: routingDecision.reasoning,
               },
             });
@@ -316,10 +322,13 @@ export class ProfilingCoordinatorService {
             );
 
             // Return the message and route to wait_for_user node
+            // Clear routing state to prevent stale values
             return new Command({
               goto: 'wait_for_user',
               update: {
                 messages: [response],
+                next_node: undefined,
+                active_specialist: undefined,
                 agent_reasoning: routingDecision.reasoning,
               },
             });

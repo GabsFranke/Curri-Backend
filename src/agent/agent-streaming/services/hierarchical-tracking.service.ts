@@ -103,16 +103,6 @@ export class HierarchicalTrackingService {
       );
     }
 
-    if (state.hierarchy_history && state.hierarchy_history.length > 0) {
-      const recentHistory = state.hierarchy_history.slice(-5);
-      const historyStr = recentHistory
-        .map((entry) => `${entry.tier}:${entry.agent}:${entry.action}`)
-        .join(' → ');
-      this.logger.debug(
-        `Hierarchy history (recent ${recentHistory.length} entries): ${historyStr}`,
-      );
-    }
-
     if (state.workflow_plan && state.workflow_plan.length > 0) {
       const currentStep = state.current_step || 0;
       const totalSteps = state.workflow_plan.length;

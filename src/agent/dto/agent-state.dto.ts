@@ -20,7 +20,6 @@ export const AgentStateAnnotation = Annotation.Root({
     default: () => [],
   }),
   context: Annotation<AgentContext | undefined>(),
-  agent_outcome: Annotation<AgentAction | AgentFinish | undefined>(),
   intermediate_steps: Annotation<TypedAgentStep[]>({
     reducer: (x, y) => x.concat(y),
     default: () => [],

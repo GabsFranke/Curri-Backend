@@ -5,17 +5,6 @@ import { type AgentContext } from '../dto/agent-state.dto';
 import { type TypedAgentStep } from './agent-stream.types';
 
 /**
- * Represents an entry in the hierarchy execution history
- */
-export interface HierarchyHistoryEntry {
-  tier: 'supervisor' | 'coordinator' | 'specialist';
-  agent: string;
-  timestamp: string;
-  action: string;
-  result?: unknown;
-}
-
-/**
  * Represents a step in a multi-step workflow
  */
 export interface WorkflowStep {
@@ -41,7 +30,6 @@ const createAgentStateAnnotation = () =>
       default: () => [],
     }),
     context: Annotation<AgentContext | undefined>(),
-    agent_outcome: Annotation<AgentAction | AgentFinish | undefined>(),
     intermediate_steps: Annotation<TypedAgentStep[]>({
       reducer: (x, y) => x.concat(y),
       default: () => [],
@@ -55,18 +43,13 @@ const createAgentStateAnnotation = () =>
       default: () => [],
     }),
 
-    // --- New conversational fields ---
-    current_goal: Annotation<string>(),
-    user_feedback: Annotation<string>({
-      reducer: (_x, y) => y, // Always take the new value
-      default: () => '',
-    }),
+    // --- Conversational fields ---
     is_paused: Annotation<boolean>({
       reducer: (_x, y) => y, // Always take the new value
       default: () => false,
     }),
     agent_reasoning: Annotation<string>({
-      reducer: (x, y) => (x ?? '') + y, // Append new reasoning
+      reducer: (_x, y) => y, // Always take the new value (replace strategy)
       default: () => '',
     }),
 
@@ -80,10 +63,6 @@ const createAgentStateAnnotation = () =>
     }),
     active_specialist: Annotation<string | undefined>({
       reducer: (_x, y) => y, // Always take the new value
-    }),
-    hierarchy_history: Annotation<HierarchyHistoryEntry[]>({
-      reducer: (x, y) => x.concat(y), // Append new history entries
-      default: () => [],
     }),
 
     // --- Shared artifacts for data passing between tiers ---
