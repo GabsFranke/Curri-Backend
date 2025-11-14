@@ -19,6 +19,8 @@ import {
   AIMessageChunk,
   BaseMessage,
 } from '@langchain/core/messages';
+import { processSpecialistResponse } from '../../utils/state-filter.util';
+import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
 
 const TEMPLATE_COMPOSITION_SPECIALIST_SYSTEM_PROMPT = `You are the Template Composition Specialist, a focused AI agent responsible for creating and customizing CV templates.
 
@@ -61,6 +63,8 @@ You have access to ALL template designer tools for creating and updating templat
 - Print-friendly designs (PDF generation)
 - Responsive to content length
 - ATS-friendly structure
+
+${TASK_RESULT_REPORTING_INSTRUCTIONS}
 
 **Remember:**
 - Templates must render correctly in Puppeteer for PDF generation
@@ -218,9 +222,13 @@ export class TemplateCompositionSpecialistService {
             this.logger,
           );
 
-          return {
-            messages: [response],
-          };
+          // Process specialist response: extract task result, strip XML, update workflow
+          return processSpecialistResponse(
+            response,
+            state,
+            this.logger,
+            'template_composition_specialist',
+          );
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(

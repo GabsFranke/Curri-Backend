@@ -1,6 +1,7 @@
 import { BaseMessage, SystemMessage } from '@langchain/core/messages';
 import { AgentState } from '../types/agent-state';
 import { buildContextDescription } from './context-description.util';
+import { WorkflowManager } from './workflow-manager.util';
 
 /**
  * Builds the complete messages array for LLM invocation with dynamic system message.
@@ -18,12 +19,21 @@ export function buildAgentMessages(
 
   // Build system message with context dynamically
   let systemContent = baseSystemPrompt;
+
+  // Add working context if present
   if (state.context && Object.keys(state.context).length > 0) {
     const contextDesc = buildContextDescription(
       state.context as unknown as Record<string, unknown>,
     );
     systemContent += `\n\n[WORKING CONTEXT]\n${contextDesc}`;
   }
+
+  // Add workflow state if present
+  if (state.workflow_plan && state.workflow_plan.length > 0) {
+    const workflowState = WorkflowManager.formatForPrompt(state);
+    systemContent += `\n\n[WORKFLOW STATE]\n${workflowState}`;
+  }
+
   messages.push(new SystemMessage({ content: systemContent }));
 
   // Add conversation history from state (no system messages in state.messages)

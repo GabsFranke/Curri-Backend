@@ -342,7 +342,9 @@ export class AgentStreamingController {
         active_specialist: undefined,
         shared_artifacts: {},
         workflow_plan: undefined,
-        current_step: 0,
+        current_task_index: 0,
+        completed_task_ids: [],
+        max_workflow_tasks: 10,
         goto: undefined,
         next_node: undefined,
       };

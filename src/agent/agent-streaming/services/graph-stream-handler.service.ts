@@ -595,8 +595,15 @@ export class GraphStreamHandlerService {
       if (message.id) {
         streamedMessageIds?.add(message.id);
       }
-      // Handle content first
-      if (message.content) {
+
+      // Check if this message has tool calls
+      const hasToolCalls =
+        message instanceof AIMessage && message.tool_calls?.length;
+
+      // Handle content first, but skip if message has tool calls
+      // When an AIMessage has tool_calls, the content field often contains
+      // JSON-encoded tool call information which should not be shown to users
+      if (message.content && !hasToolCalls) {
         await this.handleMessageContent(
           message.content,
           subscriber,
@@ -621,7 +628,7 @@ export class GraphStreamHandlerService {
       }
 
       // Handle tool calls
-      if (message instanceof AIMessage && message.tool_calls?.length) {
+      if (hasToolCalls && message.tool_calls) {
         await this.handleToolCalls(
           message.tool_calls,
           subscriber,

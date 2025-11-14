@@ -5,16 +5,10 @@ import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { AgentState, AgentStateAnnotation } from '../../types/agent-state';
-import { buildAgentMessages } from '../../utils/build-agent-messages.util';
-import { AIMessage } from '@langchain/core/messages';
 import { DocumentCoordinatorService } from '../coordinators/document-coordinator/document-coordinator.service';
 import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinator/profiling-coordinator.service';
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
-import {
-  parseRoutingFromResponse,
-  stripRoutingTags,
-  isValidRoutingDecision,
-} from '../../utils/routing-parser.util';
+import { executeAgentNode } from '../utils/agent-node.util';
 
 const SUPERVISOR_SYSTEM_PROMPT = `You are the Supervisor Agent, the top-level orchestrator for Curri's AI-powered CV builder platform.
 
@@ -69,6 +63,112 @@ Analyze user requests and delegate to appropriate coordinator agents to accompli
 - Celebrate successes ("Your CV is ready!")
 - Offer helpful suggestions when appropriate
 
+**Workflow Creation:**
+
+You MUST create a workflow plan for EVERY user request that requires action. This provides consistent tracking and progress visibility for all tasks, whether simple or complex.
+
+**When to Create Workflows:**
+- ALWAYS create workflows when delegating to coordinators
+- Single-step requests (e.g., "Create a CV") → Create 1-task workflow
+- Multi-step requests (e.g., "Import my resume and create a CV") → Create multi-task workflow
+- Any request that requires coordinator or specialist action
+
+**When NOT to Create Workflows:**
+- Clarifying questions or conversational responses (no action needed)
+- User is just asking for information (no action needed)
+- You're responding with __end__ without delegating to any coordinator
+
+**Workflow XML Format:**
+When creating a workflow, include it in your response using this format:
+
+<workflow>
+  <task agent="profiling_coordinator" description="Import resume and build profile" />
+  <task agent="document_coordinator" description="Create CV from profile data" />
+</workflow>
+
+**Workflow Examples:**
+
+Example 1 - Single-step workflow:
+"I'll create a CV for you based on your profile!
+
+<workflow>
+  <task agent="document_coordinator" description="Create CV from profile data" />
+</workflow>
+
+<routing>
+  <next>document_coordinator</next>
+  <reasoning>Creating CV using document coordinator</reasoning>
+</routing>"
+
+Example 2 - Two-step workflow:
+"I'll help you import your resume and create a CV! Here's my plan:
+1. Import your resume to build your profile
+2. Create a CV using your profile data
+
+Let's start with importing your resume.
+
+<workflow>
+  <task agent="profiling_coordinator" description="Import resume and build profile" />
+  <task agent="document_coordinator" description="Create CV from profile data" />
+</workflow>
+
+<routing>
+  <next>profiling_coordinator</next>
+  <reasoning>Starting workflow with resume import</reasoning>
+</routing>"
+
+Example 3 - Three-step workflow:
+"I'll help you optimize your profile and create a tailored CV! Here's what I'll do:
+1. Analyze your current profile
+2. Enhance your profile with AI suggestions
+3. Generate a CV tailored to the job
+
+<workflow>
+  <task agent="profiling_coordinator" description="Analyze profile completeness" />
+  <task agent="profiling_coordinator" description="Enhance profile with AI suggestions" />
+  <task agent="document_coordinator" description="Create tailored CV" />
+</workflow>
+
+<routing>
+  <next>profiling_coordinator</next>
+  <reasoning>Starting workflow with profile analysis</reasoning>
+</routing>"
+
+**Workflow State Visibility:**
+
+When a workflow is active, you'll see a [WORKFLOW STATE] section in your context showing:
+- Current progress (Task X/Y)
+- Completed tasks (✓)
+- Current task (→)
+- Pending tasks (○)
+- In-progress tasks (⋯)
+
+Example workflow state:
+
+[WORKFLOW STATE]
+Progress: Task 2/3
+ ✓ Task 1: Import resume and build profile [coordinator/profiling_coordinator]
+ → Task 2: Enhance profile with AI suggestions [coordinator/profiling_coordinator]
+ ○ Task 3: Create tailored CV [coordinator/document_coordinator]
+
+Use this information to:
+- Track what's been completed
+- Know what's currently happening
+- See what's coming next
+- Provide accurate progress updates to the user
+
+**Loop Prevention:**
+
+The system tracks which agents have been called to prevent infinite loops. You'll see warnings in the workflow state if an agent has been called multiple times:
+
+⚠ Repeated calls: profiling_coordinator(2x)
+
+**Best Practices:**
+- If you see repeated calls, consider whether you're making progress or stuck in a loop
+- Don't call the same coordinator for the same task repeatedly
+- If a coordinator fails, try a different approach or ask the user for help
+- The system will automatically stop workflows that exceed 10 tasks
+
 **Routing Instructions:**
 When you need to delegate work to a coordinator, include a routing decision in XML format at the end of your response:
 <routing>
@@ -116,6 +216,9 @@ This means:
 - Always provide clear, user-friendly responses
 - ALWAYS include the <routing> XML block at the end of your response
 - Track artifacts (cvId, templateId, profileData) across workflows
+- Create workflows for multi-step requests to improve organization and tracking
+- Use workflow state to provide accurate progress updates
+- Watch for loop warnings and avoid repeating the same actions
 `;
 
 /**
@@ -215,104 +318,17 @@ export class SupervisorAgentService {
         // Router node just logs, actual routing happens in conditional edge
         return {}; // No state changes
       })
-      .addNode('agent', async (state: AgentState) => {
-        try {
-          this.logger.debug(
-            `Supervisor Agent node - processing ${state.messages?.length || 0} messages`,
-          );
-
-          if (!state.messages || !Array.isArray(state.messages)) {
-            throw new InternalServerErrorException(
-              'Invalid agent state: messages must be an array',
-            );
-          }
-
-          // Build messages with supervisor system prompt
-          const messages = buildAgentMessages(SUPERVISOR_SYSTEM_PROMPT, state);
-
-          this.logger.debug(
-            `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
-          );
-
-          // Single LLM call for both conversation and routing
-          const response = await streamingLlm.invoke(messages);
-          const fullResponse =
-            typeof response.content === 'string'
-              ? response.content
-              : JSON.stringify(response.content);
-
-          this.logger.debug(`Full LLM response: ${fullResponse}`);
-
-          // Parse routing decision from XML tags (optional)
-          const routingDecision = parseRoutingFromResponse(fullResponse);
-
-          // Strip routing tags from user-facing message and update response content
-          const cleanContent = stripRoutingTags(fullResponse);
-          response.content = cleanContent;  // Modify response in place
-          
-          // Now response has clean content AND all metadata (token usage, etc.)
-
-          // If no routing decision, default to END (conversation continues, waiting for user)
-          if (!routingDecision) {
-            this.logger.debug(
-              'No routing decision found - defaulting to END (conversational response)',
-            );
-            return new Command({
-              goto: END,
-              update: {
-                messages: [response],
-                next_node: undefined,
-                active_coordinator: undefined,
-              },
-            });
-          }
-
-          // Validate routing decision if present
-          if (!isValidRoutingDecision(routingDecision, allowedNodes)) {
-            this.logger.warn(
-              `Invalid routing decision: ${routingDecision.next}. Defaulting to END. Valid nodes: ${allowedNodes.join(', ')}`,
-            );
-            return new Command({
-              goto: END,
-              update: {
-                messages: [response],
-                next_node: undefined,
-                active_coordinator: undefined,
-              },
-            });
-          }
-
-          this.logger.debug(
-            `Supervisor routing decision - next: ${routingDecision.next}, reasoning: ${routingDecision.reasoning}`,
-          );
-
-          // Determine next node
-          const nextNode =
-            routingDecision.next === '__end__' ? END : routingDecision.next;
-
-          // Return Command with routing decision
-          return new Command({
-            goto: nextNode,
-            update: {
-              messages: [response], // Clean user-facing message with metadata
-              active_agent:
-                routingDecision.next !== '__end__'
-                  ? routingDecision.next
-                  : 'supervisor', // Handoff to coordinator or keep supervisor active
-              active_coordinator:
-                routingDecision.next !== '__end__'
-                  ? routingDecision.next
-                  : undefined,
-              next_node: nextNode, // Store for conditional edge
-              agent_reasoning: routingDecision.reasoning, // Store internal reasoning
-            },
-          });
-        } catch (error) {
-          const errorMessage = getErrorMessage(error);
-          this.logger.error('Error in Supervisor Agent node:', errorMessage);
-          throw new InternalServerErrorException(errorMessage);
-        }
-      })
+      .addNode('agent', (state: AgentState) =>
+        executeAgentNode(state, streamingLlm, this.logger, {
+          agentType: 'supervisor',
+          agentName: 'Supervisor',
+          systemPrompt: SUPERVISOR_SYSTEM_PROMPT,
+          allowedNodes,
+          defaultRoute: 'END',
+          enableLoopPrevention: false,
+          checkWorkflowCompletion: false,
+        }),
+      )
       // Add coordinator subgraphs directly as nodes
       .addNode('document_coordinator', documentCoordinatorGraph)
       .addNode('profiling_coordinator', profilingCoordinatorGraph)

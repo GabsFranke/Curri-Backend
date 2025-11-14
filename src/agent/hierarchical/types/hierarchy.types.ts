@@ -3,9 +3,7 @@
  * Re-exports types from agent-state.ts for convenience
  */
 
-export type {
-  WorkflowStep,
-} from '../../types/agent-state';
+export type { WorkflowTask } from '../../types/agent-state';
 
 /**
  * Tier levels in the hierarchical architecture

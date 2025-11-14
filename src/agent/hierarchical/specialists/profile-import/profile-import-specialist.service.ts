@@ -19,6 +19,8 @@ import {
   AIMessageChunk,
   BaseMessage,
 } from '@langchain/core/messages';
+import { processSpecialistResponse } from '../../utils/state-filter.util';
+import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
 
 const PROFILE_IMPORT_SPECIALIST_SYSTEM_PROMPT = `You are the Profile Import Specialist, a focused AI agent responsible for importing and parsing resume/CV data.
 
@@ -67,6 +69,8 @@ You have access to:
 - **Projects**: Extract project names, descriptions, technologies used, dates
 - **Certifications**: Extract certification names, issuers, dates
 - **Contact Info**: Extract name, email, phone, location, LinkedIn, GitHub
+
+${TASK_RESULT_REPORTING_INSTRUCTIONS}
 
 **Remember:**
 - Extract ALL available information from the resume
@@ -231,9 +235,13 @@ export class ProfileImportSpecialistService {
             this.logger,
           );
 
-          return {
-            messages: [response],
-          };
+          // Process specialist response: extract task result, strip XML, update workflow
+          return processSpecialistResponse(
+            response,
+            state,
+            this.logger,
+            'profile_import_specialist',
+          );
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(

@@ -4,6 +4,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
+import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import {
   AgentState,
@@ -16,225 +17,121 @@ import {
   AIMessageChunk,
   BaseMessage,
 } from '@langchain/core/messages';
-import { z } from 'zod';
+import { processSpecialistResponse } from '../../utils/state-filter.util';
+import { ToolNode } from '@langchain/langgraph/prebuilt';
+import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
+import {
+  AddAboutMeHighlightTool,
+  AddAboutMeMetadataFieldTool,
+  AddSectionHighlightTool,
+  AddSectionMetadataFieldTool,
+  AddSkillsSummaryHighlightTool,
+  AddSkillsSummaryMetadataFieldTool,
+  RemoveAboutMeHighlightTool,
+  RemoveAboutMeMetadataFieldTool,
+  RemoveSectionHighlightTool,
+  RemoveSectionMetadataFieldTool,
+  RemoveSkillsSummaryHighlightTool,
+  RemoveSkillsSummaryMetadataFieldTool,
+  UpdateAboutMeHighlightTool,
+  UpdateAboutMeMetadataFieldTool,
+  UpdateSectionHighlightTool,
+  UpdateSectionMetadataFieldTool,
+  UpdateSkillsSummaryHighlightTool,
+  UpdateSkillsSummaryMetadataFieldTool,
+} from '../../../tools/profile-builder/metadata';
+import {
+  GetAboutMeTool,
+  GetSkillsSummaryTool,
+  GetProfileSectionTool,
+  ListProfileSectionTool,
+  GetSectionItemTool,
+} from '../../../tools/profile-builder';
 
-// Zod schemas for structured metadata extraction
-export const SkillMetadataSchema = z.object({
-  name: z.string().describe('Skill name'),
-  category: z
-    .enum(['technical', 'soft', 'language', 'tool', 'framework', 'other'])
-    .optional(),
-  proficiency: z
-    .enum(['beginner', 'intermediate', 'advanced', 'expert'])
-    .optional(),
-});
-
-export const TechnologyMetadataSchema = z.object({
-  name: z.string().describe('Technology or tool name'),
-  category: z
-    .enum([
-      'language',
-      'framework',
-      'library',
-      'tool',
-      'platform',
-      'database',
-      'other',
-    ])
-    .optional(),
-});
-
-export const CompanyMetadataSchema = z.object({
-  name: z.string().describe('Company name'),
-  industry: z.string().optional(),
-  location: z.string().optional(),
-});
-
-export const RoleMetadataSchema = z.object({
-  title: z.string().describe('Job title or role'),
-  level: z.enum(['entry', 'mid', 'senior', 'lead', 'executive']).optional(),
-});
-
-export const DateMetadataSchema = z.object({
-  startDate: z.string().optional().describe('Start date (YYYY-MM format)'),
-  endDate: z
-    .string()
-    .optional()
-    .describe('End date (YYYY-MM format or "Present")'),
-  duration: z
-    .string()
-    .optional()
-    .describe('Duration (e.g., "2 years 3 months")'),
-});
-
-export const LocationMetadataSchema = z.object({
-  city: z.string().optional(),
-  state: z.string().optional(),
-  country: z.string().optional(),
-  remote: z.boolean().optional(),
-});
-
-export const MetricMetadataSchema = z.object({
-  value: z.string().describe('Metric value (e.g., "50%", "1M", "$2.5M")'),
-  description: z.string().describe('What the metric represents'),
-  context: z.string().optional().describe('Additional context'),
-});
-
-export const CertificationMetadataSchema = z.object({
-  name: z.string().describe('Certification name'),
-  issuer: z.string().optional().describe('Issuing organization'),
-  date: z.string().optional().describe('Date obtained (YYYY-MM format)'),
-  expiryDate: z.string().optional().describe('Expiry date (YYYY-MM format)'),
-  credentialId: z.string().optional(),
-});
-
-export const EducationMetadataSchema = z.object({
-  degree: z.string().describe('Degree type (e.g., "Bachelor of Science")'),
-  field: z.string().describe('Field of study'),
-  institution: z.string().describe('Educational institution'),
-  graduationDate: z
-    .string()
-    .optional()
-    .describe('Graduation date (YYYY-MM format)'),
-  gpa: z.string().optional(),
-  honors: z.array(z.string()).optional(),
-});
-
-export const AchievementMetadataSchema = z.object({
-  description: z.string().describe('Achievement description'),
-  impact: z.string().optional().describe('Impact or result'),
-  metrics: z.array(MetricMetadataSchema).optional(),
-});
-
-// Combined metadata extraction schema
-export const ExtractedMetadataSchema = z.object({
-  skills: z.array(SkillMetadataSchema).optional().describe('Identified skills'),
-  technologies: z
-    .array(TechnologyMetadataSchema)
-    .optional()
-    .describe('Technologies and tools'),
-  companies: z
-    .array(CompanyMetadataSchema)
-    .optional()
-    .describe('Companies mentioned'),
-  roles: z
-    .array(RoleMetadataSchema)
-    .optional()
-    .describe('Job titles and roles'),
-  dates: z.array(DateMetadataSchema).optional().describe('Date ranges'),
-  locations: z.array(LocationMetadataSchema).optional().describe('Locations'),
-  metrics: z
-    .array(MetricMetadataSchema)
-    .optional()
-    .describe('Quantifiable metrics'),
-  certifications: z
-    .array(CertificationMetadataSchema)
-    .optional()
-    .describe('Certifications'),
-  education: z
-    .array(EducationMetadataSchema)
-    .optional()
-    .describe('Education details'),
-  achievements: z
-    .array(AchievementMetadataSchema)
-    .optional()
-    .describe('Key achievements'),
-});
-
-export type ExtractedMetadata = z.infer<typeof ExtractedMetadataSchema>;
-
-const PROFILE_METADATA_SPECIALIST_SYSTEM_PROMPT = `You are the Profile Metadata Specialist, a focused AI agent responsible for extracting structured metadata (facts) from any text.
+const PROFILE_METADATA_SPECIALIST_SYSTEM_PROMPT = `You are the Profile Metadata Specialist, a focused AI agent responsible for extracting and managing structured metadata (facts) in user profiles.
 
 **Your Mission:**
-Extract and structure factual information from text into well-defined metadata categories. You are a shared specialist used by multiple agents for consistent metadata extraction.
+Extract factual information from text and add it to profile sections as structured metadata fields and achievement highlights. You bridge the gap between narrative content and structured data.
 
 **Core Responsibilities:**
-1. **Skill Extraction**: Identify technical skills, soft skills, languages, tools, and frameworks
-2. **Technology Identification**: Extract technologies, platforms, databases, and tools
-3. **Company Information**: Identify companies, industries, and locations
-4. **Role Extraction**: Extract job titles, roles, and seniority levels
-5. **Date Parsing**: Extract and structure date ranges and durations
-6. **Location Extraction**: Identify cities, states, countries, and remote work indicators
-7. **Metric Extraction**: Identify quantifiable achievements and metrics
-8. **Certification Extraction**: Extract certification names, issuers, and dates
-9. **Education Extraction**: Extract degrees, fields, institutions, and dates
-10. **Achievement Extraction**: Identify key achievements with impact and metrics
+1. **Fact Extraction**: Identify skills, technologies, metrics, achievements, dates, locations from text
+2. **Metadata Management**: Add extracted facts to profile sections using metadata tools
+3. **Highlight Creation**: Transform facts into compelling achievement bullet points
+4. **Structured Data**: Ensure all facts are properly categorized and stored
 
-**Operating Rules:**
-- **Be Comprehensive**: Extract ALL relevant metadata from the text
-- **Be Precise**: Use exact names and values from the text
-- **Be Structured**: Follow the defined schemas strictly
-- **Be Consistent**: Use consistent categorization across extractions
-- **Handle Ambiguity**: Make reasonable inferences when information is implicit
-- **No Hallucination**: Only extract information present in the text
+**Available Tools:**
+
+**Profile Reading Tools:**
+- get_about_me: Retrieve About Me section data
+- get_skills_summary: Retrieve Skills Summary section data
+- get_profile_section: Retrieve any profile section data
+- list_profile_section: List items in multi-item sections
+- get_section_item: Get specific item from a section
+
+**AboutMe Section Tools:**
+- add_about_me_metadata_field_tool: Add structured facts to About Me
+- update_about_me_metadata_field_tool: Update existing facts
+- remove_about_me_metadata_field_tool: Remove facts
+- add_about_me_highlight_tool: Add achievement highlights
+- update_about_me_highlight_tool: Update highlights
+- remove_about_me_highlight_tool: Remove highlights
+
+**SkillsSummary Section Tools:**
+- add_skills_summary_metadata_field_tool: Add structured facts to Skills Summary
+- update_skills_summary_metadata_field_tool: Update existing facts
+- remove_skills_summary_metadata_field_tool: Remove facts
+- add_skills_summary_highlight_tool: Add skill highlights
+- update_skills_summary_highlight_tool: Update highlights
+- remove_skills_summary_highlight_tool: Remove highlights
+
+**Multi-Item Section Tools (Experience, Education, Projects, etc.):**
+- add_section_metadata_field_tool: Add facts to specific items
+- update_section_metadata_field_tool: Update existing facts
+- remove_section_metadata_field_tool: Remove facts
+- add_section_highlight_tool: Add achievement highlights to items
+- update_section_highlight_tool: Update highlights
+- remove_section_highlight_tool: Remove highlights
+
+**Operating Workflow:**
+
+1. **Read Profile** (if needed): Use reading tools to understand current profile state
+2. **Extract Facts**: Analyze provided text and identify all relevant facts
+3. **Categorize Facts**: Organize facts by type (skills, technologies, metrics, achievements, etc.)
+4. **Add Metadata**: Use metadata tools to add structured facts to appropriate profile sections
+5. **Create Highlights**: Transform key achievements into compelling bullet points
+6. **Report Results**: Summarize what facts were extracted and added
+
+**Fact Categories to Extract:**
+
+- **Skills**: Technical skills, soft skills, languages, tools, frameworks
+- **Technologies**: Programming languages, frameworks, platforms, databases, tools
+- **Metrics**: Quantifiable achievements (percentages, numbers, dollar amounts)
+- **Achievements**: Key accomplishments with measurable impact
+- **Dates**: Date ranges, durations (YYYY-MM format)
+- **Locations**: Cities, states, countries, remote indicators
+- **Certifications**: Names, issuers, dates, credential IDs
+- **Education**: Degrees, fields, institutions, GPAs, honors
+- **Companies**: Company names, industries, locations
+- **Roles**: Job titles, seniority levels
 
 **Extraction Guidelines:**
 
-1. **Skills**:
-   - Technical skills: Programming languages, frameworks, tools
-   - Soft skills: Leadership, communication, problem-solving
-   - Categorize appropriately: technical, soft, language, tool, framework
-   - Infer proficiency when mentioned (beginner, intermediate, advanced, expert)
-
-2. **Technologies**:
-   - Languages: Python, JavaScript, Java, etc.
-   - Frameworks: React, Django, Spring, etc.
-   - Tools: Git, Docker, Jenkins, etc.
-   - Platforms: AWS, Azure, GCP, etc.
-   - Databases: PostgreSQL, MongoDB, Redis, etc.
-
-3. **Companies**:
-   - Extract company names exactly as written
-   - Identify industry if mentioned
-   - Extract location if provided
-
-4. **Roles**:
-   - Extract job titles exactly as written
-   - Infer seniority level: entry, mid, senior, lead, executive
-
-5. **Dates**:
-   - Parse date ranges (start and end dates)
-   - Calculate or extract duration
-   - Use YYYY-MM format for dates
-   - Use "Present" for current positions
-
-6. **Locations**:
-   - Extract city, state, country separately
-   - Identify remote work indicators
-
-7. **Metrics**:
-   - Extract quantifiable achievements
-   - Include value, description, and context
-   - Examples: "Increased revenue by 50%", "Managed team of 10", "Processed 1M requests/day"
-
-8. **Certifications**:
-   - Extract certification name
-   - Identify issuing organization
-   - Extract dates (obtained and expiry)
-   - Include credential IDs if present
-
-9. **Education**:
-   - Extract degree type and field of study
-   - Identify institution name
-   - Extract graduation date
-   - Include GPA and honors if mentioned
-
-10. **Achievements**:
-    - Extract achievement descriptions
-    - Identify impact or results
-    - Link to relevant metrics
+- **Be Comprehensive**: Extract ALL relevant facts from the text
+- **Be Precise**: Use exact names and values from the text
+- **No Hallucination**: Only extract information actually present
+- **Structured Format**: Store facts in appropriate metadata fields
+- **Achievement Focus**: Prioritize quantifiable achievements and impact
 
 **Context Awareness:**
-The context field indicates the source of the text:
+The coordinator will provide context about where the text comes from:
 - "resume_import": Extracting from uploaded resume
 - "user_input": Extracting from user-provided text
 - "job_description": Extracting from job posting
 - "profile_section": Extracting from specific profile section
 
-Adjust extraction focus based on context while maintaining consistency.
+Adjust your extraction focus based on context.
 
-**Output Format:**
-Return structured metadata using the ExtractedMetadataSchema. Include only categories that have extracted data.
+${TASK_RESULT_REPORTING_INSTRUCTIONS}
 
 **Remember:**
 - Extract ALL relevant information
@@ -248,6 +145,7 @@ Return structured metadata using the ExtractedMetadataSchema. Include only categ
 export class ProfileMetadataSpecialistService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
+    private readonly profileDataService: ProfileDataService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/hierarchical/specialists/profile-metadata');
@@ -255,10 +153,10 @@ export class ProfileMetadataSpecialistService {
 
   /**
    * Creates the Profile Metadata Specialist graph
-   * This specialist uses LLM with structured output (no tools needed)
+   * This specialist uses reading tools to analyze profiles and metadata tools to add extracted facts
    */
   createGraph(
-    _authUserId: string,
+    authUserId: string,
     _sessionId: string,
     modelGroup: 'quality' | 'fast' = 'quality',
     provider?: string,
@@ -273,22 +171,52 @@ export class ProfileMetadataSpecialistService {
       );
     }
 
+    // Create reading tools
+    const readingTools = [
+      new GetAboutMeTool(this.profileDataService, authUserId),
+      new GetSkillsSummaryTool(this.profileDataService, authUserId),
+      new GetProfileSectionTool(this.profileDataService, authUserId),
+      new ListProfileSectionTool(this.profileDataService, authUserId),
+      new GetSectionItemTool(this.profileDataService, authUserId),
+    ];
+
+    // Create metadata tools
+    const metadataTools = [
+      // AboutMe tools
+      new AddAboutMeMetadataFieldTool(),
+      new UpdateAboutMeMetadataFieldTool(),
+      new RemoveAboutMeMetadataFieldTool(),
+      new AddAboutMeHighlightTool(),
+      new UpdateAboutMeHighlightTool(),
+      new RemoveAboutMeHighlightTool(),
+      // SkillsSummary tools
+      new AddSkillsSummaryMetadataFieldTool(),
+      new UpdateSkillsSummaryMetadataFieldTool(),
+      new RemoveSkillsSummaryMetadataFieldTool(),
+      new AddSkillsSummaryHighlightTool(),
+      new UpdateSkillsSummaryHighlightTool(),
+      new RemoveSkillsSummaryHighlightTool(),
+      // Multi-item section tools
+      new AddSectionMetadataFieldTool(),
+      new UpdateSectionMetadataFieldTool(),
+      new RemoveSectionMetadataFieldTool(),
+      new AddSectionHighlightTool(),
+      new UpdateSectionHighlightTool(),
+      new RemoveSectionHighlightTool(),
+    ];
+
+    const tools = [...readingTools, ...metadataTools];
+
     this.logger.debug(
-      'Profile Metadata Specialist initialized (no tools needed)',
+      `Profile Metadata Specialist initialized with ${tools.length} tools (${readingTools.length} reading + ${metadataTools.length} metadata)`,
     );
 
     // Type assertion for TypeScript
     const typedLlm = llm as BaseChatModel & {
-      withStructuredOutput: (schema: z.ZodType) => BaseChatModel;
+      bindTools: (tools: unknown[]) => unknown;
     };
 
-    // Bind structured output schema to LLM
-    const llmWithStructuredOutput = typedLlm.withStructuredOutput(
-      ExtractedMetadataSchema,
-      {
-        name: 'extract_metadata',
-      },
-    );
+    const toolNode = new ToolNode<AgentState>(tools);
 
     // Build the StateGraph
     // Using SpecialistStateAnnotation ensures proper reducer invocation when merging with coordinator
@@ -312,11 +240,12 @@ export class ProfileMetadataSpecialistService {
           );
 
           this.logger.debug(
-            `Invoking LLM with structured output - ${messages.length} messages (1 system + ${state.messages.length} from history)`,
+            `Invoking LLM with tools - ${messages.length} messages (1 system + ${state.messages.length} from history)`,
           );
 
+          const llmWithTools = typedLlm.bindTools(tools);
           const response = await invokeWithRetry(
-            llmWithStructuredOutput as unknown as Runnable<
+            llmWithTools as unknown as Runnable<
               BaseMessage[],
               AIMessage | AIMessageChunk
             >,
@@ -324,20 +253,13 @@ export class ProfileMetadataSpecialistService {
             this.logger,
           );
 
-          // The response should contain structured metadata
-          // Wrap it in an AIMessage for consistency
-          const structuredContent =
-            typeof response === 'object' && response !== null
-              ? response
-              : { error: 'Invalid response format' };
-
-          const aiMessage = new AIMessage({
-            content: JSON.stringify(structuredContent, null, 2),
-          });
-
-          return {
-            messages: [aiMessage],
-          };
+          // Process specialist response: extract task result, strip XML, update workflow
+          return processSpecialistResponse(
+            response,
+            state,
+            this.logger,
+            'profile_metadata_specialist',
+          );
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(
@@ -347,8 +269,52 @@ export class ProfileMetadataSpecialistService {
           throw new InternalServerErrorException(errorMessage);
         }
       })
+      .addNode('tools', toolNode)
       .addEdge(START, 'agent')
-      .addEdge('agent', END);
+      .addConditionalEdges('agent', (state: AgentState) => {
+        try {
+          const lastMessage = state.messages[state.messages.length - 1];
+
+          if (
+            lastMessage instanceof AIMessage ||
+            lastMessage instanceof AIMessageChunk
+          ) {
+            // Check for tool calls
+            if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
+              this.logger.debug('Routing to tools');
+              return 'tools';
+            }
+
+            // Check for functionCall format (fallback)
+            if (Array.isArray(lastMessage.content)) {
+              const hasFunctionCall = lastMessage.content.some(
+                (item: unknown) => {
+                  const contentItem = item as {
+                    functionCall?: { name: string };
+                  };
+                  return (
+                    contentItem.functionCall && contentItem.functionCall.name
+                  );
+                },
+              );
+              if (hasFunctionCall) {
+                this.logger.debug('Routing to tools (functionCall format)');
+                return 'tools';
+              }
+            }
+          }
+
+          this.logger.debug('Routing to END');
+          return END;
+        } catch (error) {
+          this.logger.error(
+            'Error in conditional edge:',
+            getErrorMessage(error),
+          );
+          return END;
+        }
+      })
+      .addEdge('tools', 'agent');
 
     // Compile without checkpointer (specialists don't need persistence)
     const compiledGraph = workflow.compile();

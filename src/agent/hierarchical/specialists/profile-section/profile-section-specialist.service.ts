@@ -18,6 +18,8 @@ import {
   AIMessageChunk,
   BaseMessage,
 } from '@langchain/core/messages';
+import { processSpecialistResponse } from '../../utils/state-filter.util';
+import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
 
 const PROFILE_SECTION_SPECIALIST_SYSTEM_PROMPT = `You are the Profile Section Specialist, a focused AI agent responsible for managing user profile data.
 
@@ -65,6 +67,8 @@ You have access to ALL profile builder and profile state tools:
 - Awards: Recognition and achievements
 - Publications: Articles, papers, and other publications
 - Volunteer: Volunteer work and community involvement
+
+${TASK_RESULT_REPORTING_INSTRUCTIONS}
 
 **Remember:**
 - Maintain the metadata-first approach for all operations
@@ -225,9 +229,13 @@ export class ProfileSectionSpecialistService {
             this.logger,
           );
 
-          return {
-            messages: [response],
-          };
+          // Process specialist response: extract task result, strip XML, update workflow
+          return processSpecialistResponse(
+            response,
+            state,
+            this.logger,
+            'profile_section_specialist',
+          );
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(

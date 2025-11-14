@@ -104,18 +104,18 @@ export class HierarchicalTrackingService {
     }
 
     if (state.workflow_plan && state.workflow_plan.length > 0) {
-      const currentStep = state.current_step || 0;
-      const totalSteps = state.workflow_plan.length;
-      const currentWorkflowStep = state.workflow_plan[currentStep];
+      const currentTaskIndex = state.current_task_index || 0;
+      const totalTasks = state.workflow_plan.length;
+      const displayIndex =
+        currentTaskIndex >= totalTasks ? totalTasks : currentTaskIndex + 1;
+      const currentWorkflowTask = state.workflow_plan[currentTaskIndex];
 
-      if (currentWorkflowStep) {
+      if (currentWorkflowTask) {
         this.logger.debug(
-          `Workflow progress: ${currentStep + 1}/${totalSteps} - ${currentWorkflowStep.tier}:${currentWorkflowStep.agent} (${currentWorkflowStep.task}) [${currentWorkflowStep.status}]`,
+          `Workflow progress: ${displayIndex}/${totalTasks} - ${currentWorkflowTask.tier}:${currentWorkflowTask.agent} (${currentWorkflowTask.description}) [${currentWorkflowTask.status}]`,
         );
       } else {
-        this.logger.debug(
-          `Workflow progress: ${currentStep + 1}/${totalSteps}`,
-        );
+        this.logger.debug(`Workflow progress: ${displayIndex}/${totalTasks}`);
       }
     }
   }

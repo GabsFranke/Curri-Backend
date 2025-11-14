@@ -30,7 +30,11 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(state as AgentState, mockLogger, 'test_specialist');
+    const result = filterSpecialistState(
+      state as AgentState,
+      mockLogger,
+      'test_specialist',
+    );
 
     // Should only keep AIMessages without tool_calls
     expect(result.messages).toHaveLength(1);
@@ -49,7 +53,11 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(state as AgentState, mockLogger, 'test_specialist');
+    const result = filterSpecialistState(
+      state as AgentState,
+      mockLogger,
+      'test_specialist',
+    );
 
     // Should only keep AIMessages without tool_calls
     expect(result.messages).toHaveLength(1);
@@ -68,7 +76,11 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(state as AgentState, mockLogger, 'test_specialist');
+    const result = filterSpecialistState(
+      state as AgentState,
+      mockLogger,
+      'test_specialist',
+    );
 
     // Should keep both AIMessages, filter out HumanMessages
     expect(result.messages).toHaveLength(2);
@@ -85,7 +97,11 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(state as AgentState, mockLogger, 'test_specialist');
+    const result = filterSpecialistState(
+      state as AgentState,
+      mockLogger,
+      'test_specialist',
+    );
 
     // Should only keep assistant messages
     expect(result.messages).toHaveLength(1);
@@ -120,7 +136,11 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(state as AgentState, mockLogger, 'test_specialist');
+    const result = filterSpecialistState(
+      state as AgentState,
+      mockLogger,
+      'test_specialist',
+    );
 
     expect(result.messages).toHaveLength(0);
   });

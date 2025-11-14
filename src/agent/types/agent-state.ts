@@ -1,19 +1,20 @@
 import { type BaseMessage } from '@langchain/core/messages';
-import { type AgentAction, type AgentFinish } from '@langchain/core/agents';
 import { Annotation, messagesStateReducer } from '@langchain/langgraph';
 import { type AgentContext } from '../dto/agent-state.dto';
 import { type TypedAgentStep } from './agent-stream.types';
 
 /**
- * Represents a step in a multi-step workflow
+ * Represents a task in the workflow management system
  */
-export interface WorkflowStep {
-  stepNumber: number;
+export interface WorkflowTask {
+  index: number; // Array position (0, 1, 2, 3...)
+  id: string; // Display ID ("1", "1.1", "1.2", "2")
+  depth: number; // 0 = task, 1 = subtask, 2 = sub-subtask
   tier: 'supervisor' | 'coordinator' | 'specialist';
-  agent: string;
-  task: string;
+  agent: string; // Agent name (e.g., "profiling_coordinator")
+  description: string; // Human-readable task description
   status: 'pending' | 'in_progress' | 'completed' | 'failed';
-  result?: unknown;
+  result?: unknown; // Optional result data from task execution
 }
 
 /**
@@ -72,10 +73,20 @@ const createAgentStateAnnotation = () =>
     }),
 
     // --- Workflow tracking for multi-step workflows ---
-    workflow_plan: Annotation<WorkflowStep[] | undefined>(),
-    current_step: Annotation<number>({
+    workflow_plan: Annotation<WorkflowTask[] | undefined>({
+      reducer: (_x, y) => y, // Replace entire plan
+    }),
+    current_task_index: Annotation<number>({
       reducer: (_x, y) => y, // Always take the new value
       default: () => 0,
+    }),
+    completed_task_ids: Annotation<string[]>({
+      reducer: (x, y) => [...x, ...y], // Append
+      default: () => [],
+    }),
+    max_workflow_tasks: Annotation<number>({
+      reducer: (_x, y) => y,
+      default: () => 10,
     }),
 
     // --- Routing support for subgraph-based architecture ---

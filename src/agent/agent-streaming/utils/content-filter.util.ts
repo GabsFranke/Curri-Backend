@@ -64,10 +64,21 @@ export function parseJsonContent(content: string): string {
     const parsed = JSON.parse(content) as Array<{
       type: string;
       text?: string;
+      functionCall?: { name: string; args: unknown };
     }>;
 
     // If it's an empty array, return empty string (will be filtered out)
     if (Array.isArray(parsed) && parsed.length === 0) {
+      return '';
+    }
+
+    // Filter out tool call content - these are internal LLM structures
+    // that should not be shown to users
+    if (
+      Array.isArray(parsed) &&
+      parsed.length > 0 &&
+      parsed[0].type === 'functionCall'
+    ) {
       return '';
     }
 

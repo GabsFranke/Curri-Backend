@@ -19,6 +19,8 @@ import {
 } from '@langchain/core/messages';
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { processSpecialistResponse } from '../../utils/state-filter.util';
+import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
 
 const CV_REVIEW_SPECIALIST_SYSTEM_PROMPT = `You are the CV Review Specialist, a focused AI agent responsible for validating CV quality and providing actionable feedback.
 
@@ -79,6 +81,8 @@ Provide a structured review with:
 - Section-by-section feedback
 - Specific improvement suggestions
 - ATS optimization recommendations
+
+${TASK_RESULT_REPORTING_INSTRUCTIONS}
 
 **Remember:**
 - Be thorough but concise
@@ -267,9 +271,13 @@ export class CVReviewSpecialistService {
             this.logger,
           );
 
-          return {
-            messages: [response],
-          };
+          // Process specialist response: extract task result, strip XML, update workflow
+          return processSpecialistResponse(
+            response,
+            state,
+            this.logger,
+            'cv_review_specialist',
+          );
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(

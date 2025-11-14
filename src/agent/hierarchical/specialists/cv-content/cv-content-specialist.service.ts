@@ -21,6 +21,8 @@ import {
   AIMessageChunk,
   BaseMessage,
 } from '@langchain/core/messages';
+import { processSpecialistResponse } from '../../utils/state-filter.util';
+import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
 
 const CV_CONTENT_SPECIALIST_SYSTEM_PROMPT = `You are the CV Content Specialist, a focused AI agent responsible for generating tailored CV content.
 
@@ -52,6 +54,8 @@ Transform a user's profile data into compelling, job-specific CV content that is
 
 **Available Tools:**
 You have access to ALL CV writer tools for creating and updating CV content across all sections (experience, education, skills, projects, certifications, awards, publications, volunteer, languages, about-me, summary).
+
+${TASK_RESULT_REPORTING_INSTRUCTIONS}
 
 **Remember:**
 - Focus on achievements and quantifiable results
@@ -276,9 +280,13 @@ export class CVContentSpecialistService {
             this.logger,
           );
 
-          return {
-            messages: [response],
-          };
+          // Process specialist response: extract task result, strip XML, update workflow
+          return processSpecialistResponse(
+            response,
+            state,
+            this.logger,
+            'cv_content_specialist',
+          );
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(
