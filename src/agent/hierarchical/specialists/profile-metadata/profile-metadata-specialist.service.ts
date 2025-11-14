@@ -19,53 +19,23 @@ import {
 } from '@langchain/core/messages';
 import { processSpecialistResponse } from '../../utils/state-filter.util';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
-import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
-import {
-  AddAboutMeHighlightTool,
-  AddAboutMeMetadataFieldTool,
-  AddSectionHighlightTool,
-  AddSectionMetadataFieldTool,
-  AddSkillsSummaryHighlightTool,
-  AddSkillsSummaryMetadataFieldTool,
-  RemoveAboutMeHighlightTool,
-  RemoveAboutMeMetadataFieldTool,
-  RemoveSectionHighlightTool,
-  RemoveSectionMetadataFieldTool,
-  RemoveSkillsSummaryHighlightTool,
-  RemoveSkillsSummaryMetadataFieldTool,
-  UpdateAboutMeHighlightTool,
-  UpdateAboutMeMetadataFieldTool,
-  UpdateSectionHighlightTool,
-  UpdateSectionMetadataFieldTool,
-  UpdateSkillsSummaryHighlightTool,
-  UpdateSkillsSummaryMetadataFieldTool,
-} from '../../../tools/profile-builder/metadata';
-import {
-  GetAboutMeTool,
-  GetSkillsSummaryTool,
-  GetProfileSectionTool,
-  ListProfileSectionTool,
-  GetSectionItemTool,
-} from '../../../tools/profile-builder';
+import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
+import { PROFILE_METADATA_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
+import { PROFILE_METADATA_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profile-metadata.constant';
+import { createCompleteProfileBuilderToolkit } from '../../../tools/profile-builder/toolkits';
 
-const PROFILE_METADATA_SPECIALIST_SYSTEM_PROMPT = `You are the Profile Metadata Specialist, a focused AI agent responsible for extracting and managing structured metadata (facts) in user profiles.
-
-**Your Mission:**
-Extract factual information from text and add it to profile sections as structured metadata fields and achievement highlights. You bridge the gap between narrative content and structured data.
-
-**Core Responsibilities:**
-1. **Fact Extraction**: Identify skills, technologies, metrics, achievements, dates, locations from text
-2. **Metadata Management**: Add extracted facts to profile sections using metadata tools
-3. **Highlight Creation**: Transform facts into compelling achievement bullet points
-4. **Structured Data**: Ensure all facts are properly categorized and stored
-
-**Available Tools:**
+const PROFILE_METADATA_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
+  role: PROFILE_METADATA_SPECIALIST_ROLE,
+  mission:
+    'Extract factual information from text and add it to profile sections as structured metadata fields and achievement highlights',
+  capabilities: PROFILE_METADATA_SPECIALIST_CAPABILITIES,
+  toolGuidance: `**Available Tools:**
 
 **Profile Reading Tools:**
 - get_about_me: Retrieve About Me section data
 - get_skills_summary: Retrieve Skills Summary section data
 - get_profile_section: Retrieve any profile section data
-- list_profile_section: List items in multi-item sections
+- list_profile_section_items: List items in multi-item sections
 - get_section_item: Get specific item from a section
 
 **AboutMe Section Tools:**
@@ -93,29 +63,17 @@ Extract factual information from text and add it to profile sections as structur
 - remove_section_highlight_tool: Remove highlights
 
 **Operating Workflow:**
-
 1. **Read Profile** (if needed): Use reading tools to understand current profile state
 2. **Extract Facts**: Analyze provided text and identify all relevant facts
 3. **Categorize Facts**: Organize facts by type (skills, technologies, metrics, achievements, etc.)
 4. **Add Metadata**: Use metadata tools to add structured facts to appropriate profile sections
 5. **Create Highlights**: Transform key achievements into compelling bullet points
-6. **Report Results**: Summarize what facts were extracted and added
-
-**Fact Categories to Extract:**
-
-- **Skills**: Technical skills, soft skills, languages, tools, frameworks
-- **Technologies**: Programming languages, frameworks, platforms, databases, tools
-- **Metrics**: Quantifiable achievements (percentages, numbers, dollar amounts)
-- **Achievements**: Key accomplishments with measurable impact
-- **Dates**: Date ranges, durations (YYYY-MM format)
-- **Locations**: Cities, states, countries, remote indicators
-- **Certifications**: Names, issuers, dates, credential IDs
-- **Education**: Degrees, fields, institutions, GPAs, honors
-- **Companies**: Company names, industries, locations
-- **Roles**: Job titles, seniority levels
+6. **Report Results**: Summarize what facts were extracted and added`,
+  additionalGuidance: `**Fact Categories to Extract:**
+- Skills, Technologies, Metrics, Achievements, Dates (YYYY-MM format)
+- Locations, Certifications, Education, Companies, Roles
 
 **Extraction Guidelines:**
-
 - **Be Comprehensive**: Extract ALL relevant facts from the text
 - **Be Precise**: Use exact names and values from the text
 - **No Hallucination**: Only extract information actually present
@@ -131,15 +89,13 @@ The coordinator will provide context about where the text comes from:
 
 Adjust your extraction focus based on context.
 
-${TASK_RESULT_REPORTING_INSTRUCTIONS}
-
 **Remember:**
 - Extract ALL relevant information
 - Be precise and accurate
 - Follow schemas strictly
 - No hallucination - only extract what's present
-- Maintain consistency across extractions
-`;
+- Maintain consistency across extractions`,
+});
 
 @Injectable()
 export class ProfileMetadataSpecialistService {
@@ -171,44 +127,15 @@ export class ProfileMetadataSpecialistService {
       );
     }
 
-    // Create reading tools
-    const readingTools = [
-      new GetAboutMeTool(this.profileDataService, authUserId),
-      new GetSkillsSummaryTool(this.profileDataService, authUserId),
-      new GetProfileSectionTool(this.profileDataService, authUserId),
-      new ListProfileSectionTool(this.profileDataService, authUserId),
-      new GetSectionItemTool(this.profileDataService, authUserId),
-    ];
+    const toolkit = createCompleteProfileBuilderToolkit(
+      this.profileDataService,
+      authUserId,
+    );
 
-    // Create metadata tools
-    const metadataTools = [
-      // AboutMe tools
-      new AddAboutMeMetadataFieldTool(),
-      new UpdateAboutMeMetadataFieldTool(),
-      new RemoveAboutMeMetadataFieldTool(),
-      new AddAboutMeHighlightTool(),
-      new UpdateAboutMeHighlightTool(),
-      new RemoveAboutMeHighlightTool(),
-      // SkillsSummary tools
-      new AddSkillsSummaryMetadataFieldTool(),
-      new UpdateSkillsSummaryMetadataFieldTool(),
-      new RemoveSkillsSummaryMetadataFieldTool(),
-      new AddSkillsSummaryHighlightTool(),
-      new UpdateSkillsSummaryHighlightTool(),
-      new RemoveSkillsSummaryHighlightTool(),
-      // Multi-item section tools
-      new AddSectionMetadataFieldTool(),
-      new UpdateSectionMetadataFieldTool(),
-      new RemoveSectionMetadataFieldTool(),
-      new AddSectionHighlightTool(),
-      new UpdateSectionHighlightTool(),
-      new RemoveSectionHighlightTool(),
-    ];
-
-    const tools = [...readingTools, ...metadataTools];
+    const tools = [...toolkit.reading, ...toolkit.metadata];
 
     this.logger.debug(
-      `Profile Metadata Specialist initialized with ${tools.length} tools (${readingTools.length} reading + ${metadataTools.length} metadata)`,
+      `Profile Metadata Specialist initialized with ${tools.length} tools (${toolkit.reading.length} reading + ${toolkit.metadata.length} metadata)`,
     );
 
     // Type assertion for TypeScript

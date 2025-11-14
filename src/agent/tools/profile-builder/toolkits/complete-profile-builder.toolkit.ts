@@ -4,7 +4,7 @@ import {
   GetAboutMeTool,
   GetSkillsSummaryTool,
   GetProfileSectionTool,
-  ListProfileSectionTool,
+  ListProfileSectionItemsTool,
   GetSectionItemTool,
   createAllMetadataFieldsToolkit,
 } from '../index';
@@ -31,7 +31,7 @@ export interface ProfileBuilderToolkit {
     | GetAboutMeTool
     | GetSkillsSummaryTool
     | GetProfileSectionTool
-    | ListProfileSectionTool
+    | ListProfileSectionItemsTool
     | GetSectionItemTool
   >;
 
@@ -62,7 +62,7 @@ export function createCompleteProfileBuilderToolkit(
     new GetAboutMeTool(profileDataService, authUserId),
     new GetSkillsSummaryTool(profileDataService, authUserId),
     new GetProfileSectionTool(profileDataService, authUserId),
-    new ListProfileSectionTool(profileDataService, authUserId),
+    new ListProfileSectionItemsTool(profileDataService, authUserId),
     new GetSectionItemTool(profileDataService, authUserId),
   ];
 
@@ -101,7 +101,7 @@ export function createProfileAnalysisToolkit(
     new GetAboutMeTool(profileDataService, authUserId),
     new GetSkillsSummaryTool(profileDataService, authUserId),
     new GetProfileSectionTool(profileDataService, authUserId),
-    new ListProfileSectionTool(profileDataService, authUserId),
+    new ListProfileSectionItemsTool(profileDataService, authUserId),
     new GetSectionItemTool(profileDataService, authUserId),
   ];
 
@@ -129,7 +129,7 @@ export function createProfileCreationToolkit(
     new GetAboutMeTool(profileDataService, authUserId),
     new GetSkillsSummaryTool(profileDataService, authUserId),
     new GetProfileSectionTool(profileDataService, authUserId),
-    new ListProfileSectionTool(profileDataService, authUserId),
+    new ListProfileSectionItemsTool(profileDataService, authUserId),
     new GetSectionItemTool(profileDataService, authUserId),
   ];
 

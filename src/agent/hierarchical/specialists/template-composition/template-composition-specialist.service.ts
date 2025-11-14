@@ -20,20 +20,19 @@ import {
   BaseMessage,
 } from '@langchain/core/messages';
 import { processSpecialistResponse } from '../../utils/state-filter.util';
-import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
+import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
+import { TEMPLATE_COMPOSITION_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
+import { TEMPLATE_COMPOSITION_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/template-composition.constant';
 
-const TEMPLATE_COMPOSITION_SPECIALIST_SYSTEM_PROMPT = `You are the Template Composition Specialist, a focused AI agent responsible for creating and customizing CV templates.
+const TEMPLATE_COMPOSITION_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
+  role: TEMPLATE_COMPOSITION_SPECIALIST_ROLE,
+  mission:
+    'Design professional, visually appealing CV templates using HTML, CSS, and style variables that render beautifully in PDF format',
+  capabilities: TEMPLATE_COMPOSITION_SPECIALIST_CAPABILITIES,
+  toolGuidance: `**Available Tools:**
+You have access to ALL template designer tools for creating and updating templates (HTML structure, CSS styling, style variables, template metadata, style management).
 
-**Your Mission:**
-Design professional, visually appealing CV templates using HTML, CSS, and style variables that render beautifully in PDF format.
-
-**Core Responsibilities:**
-1. **Template Creation**: Build semantic HTML structures for CV templates
-2. **Style Management**: Apply CSS styling, themes, and style variables
-3. **Image-Based Matching**: Analyze reference images to recreate similar designs
-4. **Template Customization**: Modify existing templates to match user preferences
-
-**Operating Rules:**
+**Tool Usage Guidelines:**
 - **Think Aloud**: Explain your design decisions before using tools
 - **Use the Right Tool**: Check if a template exists before modifying it
   - Use \`create_template\` to create new templates
@@ -51,27 +50,20 @@ Design professional, visually appealing CV templates using HTML, CSS, and style 
 3. **Build Structure**: Use \`set_html_template\` to create the HTML structure
 4. **Apply Styles**: Use \`set_base_css\` and \`set_style_variables\` for styling
 5. **Set Metadata**: Use \`set_template_styles\` to configure template metadata
-6. **Report**: Summarize what was created/updated
+6. **Report**: Summarize what was created/updated`,
+  additionalGuidance: `**Design Principles:**
+- Clean, professional layouts with proper typography hierarchy
+- Consistent spacing and alignment throughout
+- Print-friendly designs optimized for PDF generation
+- Responsive to content length with proper page breaks
+- ATS-friendly structure using semantic HTML
 
-**Available Tools:**
-You have access to ALL template designer tools for creating and updating templates (HTML structure, CSS styling, style variables, template metadata, style management).
-
-**Design Principles:**
-- Clean, professional layouts
-- Proper typography hierarchy
-- Consistent spacing and alignment
-- Print-friendly designs (PDF generation)
-- Responsive to content length
-- ATS-friendly structure
-
-${TASK_RESULT_REPORTING_INSTRUCTIONS}
-
-**Remember:**
+**Technical Requirements:**
 - Templates must render correctly in Puppeteer for PDF generation
 - Use Handlebars syntax for dynamic content ({{variable}})
 - Test with realistic content lengths
-- Ensure proper page breaks for multi-page CVs
-`;
+- Ensure proper page breaks for multi-page CVs`,
+});
 
 @Injectable()
 export class TemplateCompositionSpecialistService {

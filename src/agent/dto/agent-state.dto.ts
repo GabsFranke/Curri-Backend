@@ -1,5 +1,4 @@
 import { type BaseMessage } from '@langchain/core/messages';
-import { type AgentAction, type AgentFinish } from '@langchain/core/agents';
 import { Annotation } from '@langchain/langgraph';
 import { type TypedAgentStep } from '../types/agent-stream.types';
 

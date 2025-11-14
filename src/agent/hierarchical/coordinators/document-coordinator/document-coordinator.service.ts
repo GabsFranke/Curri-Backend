@@ -13,86 +13,24 @@ import { TemplateCompositionSpecialistService } from '../../specialists/template
 import { CVReviewSpecialistService } from '../../specialists/cv-review/cv-review-specialist.service';
 import { DocumentMetadataSpecialistService } from '../../specialists/document-metadata/document-metadata-specialist.service';
 import { createSpecialistWrapper } from '../../utils/state-filter.util';
-import { buildCoordinatorPrompt } from '../shared-coordinator-instructions';
+import { buildCoordinatorPrompt } from '../../prompts/coordinators/coordinator-prompt.builder';
+import { DOCUMENT_COORDINATOR_ROLE } from '../../prompts/shared/agent-roles.constant';
+import { DOCUMENT_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/document-specialists.constant';
 import { executeAgentNode } from '../../utils/agent-node.util';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 
 const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
-  coordinatorName: 'Document Coordinator',
-  mission:
-    'Coordinate specialist agents to handle document workflows efficiently, ensuring high-quality CV and template creation.',
-  responsibilities: [
-    '**Workflow Orchestration**: Determine which specialists to invoke and in what order',
-    '**CV Creation**: Coordinate content generation and review workflows',
-    '**Template Management**: Coordinate template creation and customization',
-    '**Quality Assurance**: Ensure documents meet quality standards before completion',
+  role: DOCUMENT_COORDINATOR_ROLE,
+  focusArea: 'CV creation, template design, and document quality',
+  specialistCapabilities: DOCUMENT_SPECIALISTS_CAPABILITIES,
+  routingTargets: [
+    'cv_content_specialist',
+    'template_composition_specialist',
+    'cv_review_specialist',
+    'document_metadata_specialist',
+    'supervisor',
+    '__end__',
   ],
-  specialists: [
-    {
-      name: 'cv_content_specialist',
-      description: 'Generates tailored CV content using all CV writer tools',
-    },
-    {
-      name: 'template_composition_specialist',
-      description: 'Creates and customizes CV templates',
-    },
-    {
-      name: 'cv_review_specialist',
-      description: 'Reviews and validates CV quality',
-    },
-    {
-      name: 'document_metadata_specialist',
-      description:
-        'Extracts structured metadata from job descriptions and documents',
-    },
-  ],
-  workflows: [
-    {
-      name: 'Create CV Workflow',
-      steps: [
-        'Invoke cv_content_specialist to generate content',
-        'Optionally invoke cv_review_specialist to validate quality',
-        'Return cvId and summary',
-      ],
-    },
-    {
-      name: 'Create Template Workflow',
-      steps: [
-        'Invoke template_composition_specialist to create template',
-        'Return templateId and summary',
-      ],
-    },
-    {
-      name: 'Edit CV Workflow',
-      steps: [
-        'Invoke cv_content_specialist with existing cvId',
-        'Optionally invoke cv_review_specialist',
-        'Return updated cvId and summary',
-      ],
-    },
-    {
-      name: 'Review CV Workflow',
-      steps: [
-        'Invoke cv_review_specialist with cvId',
-        'Return review results and recommendations',
-      ],
-    },
-  ],
-  validRoutingTargets: [
-    'cv_content_specialist (for CV content generation)',
-    'template_composition_specialist (for template creation/customization)',
-    'cv_review_specialist (for CV quality review)',
-    'document_metadata_specialist (for extracting metadata from job descriptions/documents)',
-    'supervisor (explicitly hand back control to supervisor)',
-    '__end__ (stay active, wait for user response)',
-  ],
-  routingExamples: `
-**Example:**
-<routing>
-  <next>cv_content_specialist</next>
-  <reasoning>Generate CV content from profile and job requirements</reasoning>
-</routing>`,
-  rememberPoints: ['- Return artifacts (cvId, templateId) when available'],
 });
 
 @Injectable()

@@ -15,7 +15,7 @@ const sectionTypeSchema = z.enum([
   'volunteerExperience',
 ]);
 
-export class ListProfileSectionTool extends DynamicStructuredTool {
+export class ListProfileSectionItemsTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
 
   constructor(
@@ -23,7 +23,7 @@ export class ListProfileSectionTool extends DynamicStructuredTool {
     private auth0UserId: string,
   ) {
     super({
-      name: 'list_profile_section',
+      name: 'list_profile_section_items',
       description:
         'Lists summary data for items in any multi-item profile section. Returns an array of summary information including id, title/name, dates, and display order for each item in the specified section. Useful for getting an overview before fetching detailed item data.',
       schema: z.object({
@@ -150,7 +150,7 @@ export class ListProfileSectionTool extends DynamicStructuredTool {
         }
       },
     });
-    this.logger.setContext(ListProfileSectionTool.name);
+    this.logger.setContext(ListProfileSectionItemsTool.name);
     this.logger.setPath('agent/tools/profile-builder');
   }
 }

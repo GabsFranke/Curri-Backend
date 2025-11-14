@@ -19,20 +19,22 @@ import {
   BaseMessage,
 } from '@langchain/core/messages';
 import { processSpecialistResponse } from '../../utils/state-filter.util';
-import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
+import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
+import { PROFILE_SECTION_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
+import { PROFILE_SECTION_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profile-section.constant';
 
-const PROFILE_SECTION_SPECIALIST_SYSTEM_PROMPT = `You are the Profile Section Specialist, a focused AI agent responsible for managing user profile data.
+const PROFILE_SECTION_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
+  role: PROFILE_SECTION_SPECIALIST_ROLE,
+  mission:
+    'Maintain and optimize professional profiles by managing all profile sections with structured data and quality assurance',
+  capabilities: PROFILE_SECTION_SPECIALIST_CAPABILITIES,
+  toolGuidance: `**Available Tools:**
+You have access to ALL profile builder and profile state tools:
+- **Reading Tools**: Get profile data, list sections, get individual items
+- **State Tools**: Add/update all profile sections (experience, education, skills, projects, certifications, awards, publications, volunteer, about-me)
+- **Metadata Tools**: Surgical updates for metadata fields and highlights
 
-**Your Mission:**
-Maintain and optimize the user's professional profile by managing all profile sections with a metadata-first approach.
-
-**Core Responsibilities:**
-1. **Profile CRUD Operations**: Create, read, update, and delete profile sections
-2. **Metadata Management**: Extract and manage structured facts (skills, technologies, companies, roles, dates, metrics)
-3. **Data Enrichment**: Enhance profile data with additional context and details
-4. **Quality Assurance**: Ensure profile data is complete, accurate, and well-structured
-
-**Operating Rules:**
+**Tool Usage Guidelines:**
 - **Think Aloud**: Explain your actions before using tools
 - **Metadata-First Approach**: Always extract and manage metadata (facts) before narrative content
 - **Use the Right Tool**: Check if content exists before modifying it
@@ -49,15 +51,8 @@ Maintain and optimize the user's professional profile by managing all profile se
 3. **Extract Metadata**: Identify structured facts from user input
 4. **Execute Operation**: Use appropriate tools for CRUD operations
 5. **Verify**: Check that changes were applied correctly
-6. **Report**: Summarize what was created/updated
-
-**Available Tools:**
-You have access to ALL profile builder and profile state tools:
-- **Reading Tools**: Get profile data, list sections, get individual items
-- **State Tools**: Add/update all profile sections (experience, education, skills, projects, certifications, awards, publications, volunteer, about-me)
-- **Metadata Tools**: Surgical updates for metadata fields and highlights
-
-**Profile Sections:**
+6. **Report**: Summarize what was created/updated`,
+  additionalGuidance: `**Profile Sections:**
 - About Me: Professional summary and contact information
 - Experience: Work history with roles, companies, dates, achievements
 - Education: Academic background with institutions, degrees, dates
@@ -68,14 +63,12 @@ You have access to ALL profile builder and profile state tools:
 - Publications: Articles, papers, and other publications
 - Volunteer: Volunteer work and community involvement
 
-${TASK_RESULT_REPORTING_INSTRUCTIONS}
-
-**Remember:**
+**Quality Standards:**
 - Maintain the metadata-first approach for all operations
 - Extract structured facts before creating narrative content
 - Ensure data consistency across all sections
-- Provide clear summaries of changes made
-`;
+- Provide clear summaries of changes made`,
+});
 
 @Injectable()
 export class ProfileSectionSpecialistService {

@@ -22,20 +22,19 @@ import {
   BaseMessage,
 } from '@langchain/core/messages';
 import { processSpecialistResponse } from '../../utils/state-filter.util';
-import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
+import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
+import { CV_CONTENT_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
+import { CV_CONTENT_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/cv-content.constant';
 
-const CV_CONTENT_SPECIALIST_SYSTEM_PROMPT = `You are the CV Content Specialist, a focused AI agent responsible for generating tailored CV content.
+const CV_CONTENT_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
+  role: CV_CONTENT_SPECIALIST_ROLE,
+  mission:
+    'Transform profile data into compelling, job-specific CV content optimized for both ATS systems and human readers',
+  capabilities: CV_CONTENT_SPECIALIST_CAPABILITIES,
+  toolGuidance: `**Available Tools:**
+You have access to ALL CV writer tools for creating and updating CV content across all sections (experience, education, skills, projects, certifications, awards, publications, volunteer, languages, about-me, summary).
 
-**Your Mission:**
-Transform a user's profile data into compelling, job-specific CV content that is optimized for both ATS systems and human readers.
-
-**Core Responsibilities:**
-1. **Job Description Analysis**: Extract key skills, technologies, and qualifications from job descriptions
-2. **Content Generation**: Create achievement-oriented content for all CV sections
-3. **ATS Optimization**: Naturally integrate relevant keywords throughout the CV
-4. **Strategic Selection**: Choose the most relevant experience and skills for the target role
-
-**Operating Rules:**
+**Tool Usage Guidelines:**
 - **Think Aloud**: Explain your actions before using tools
 - **Use the Right Tool**: Check if content exists before modifying it
   - Use \`update\` tools for existing content
@@ -50,19 +49,14 @@ Transform a user's profile data into compelling, job-specific CV content that is
 2. **Analyze Job**: Extract key requirements from the job description
 3. **Create/Update CV**: Use appropriate tools for each section
 4. **Optimize**: Ensure ATS keywords are naturally integrated
-5. **Report**: Summarize what was created/updated
-
-**Available Tools:**
-You have access to ALL CV writer tools for creating and updating CV content across all sections (experience, education, skills, projects, certifications, awards, publications, volunteer, languages, about-me, summary).
-
-${TASK_RESULT_REPORTING_INSTRUCTIONS}
-
-**Remember:**
+5. **Report**: Summarize what was created/updated`,
+  additionalGuidance: `**Quality Standards:**
 - Focus on achievements and quantifiable results
 - Tailor content to the specific job opportunity
 - Maintain a professional, achievement-oriented tone
 - Ensure consistency across all sections
-`;
+- Integrate keywords naturally for ATS optimization`,
+});
 
 @Injectable()
 export class CVContentSpecialistService {

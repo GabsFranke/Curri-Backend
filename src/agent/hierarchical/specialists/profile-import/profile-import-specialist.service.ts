@@ -6,7 +6,6 @@ import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
-import { FinalizeImportTool } from '../../../tools/profile-importer/finalize-import.tool';
 import { createCompleteProfileBuilderToolkit } from '../../../tools/profile-builder/toolkits';
 import {
   AgentState,
@@ -20,27 +19,26 @@ import {
   BaseMessage,
 } from '@langchain/core/messages';
 import { processSpecialistResponse } from '../../utils/state-filter.util';
-import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
+import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
+import { PROFILE_IMPORT_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
+import { PROFILE_IMPORT_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profile-import.constant';
 
-const PROFILE_IMPORT_SPECIALIST_SYSTEM_PROMPT = `You are the Profile Import Specialist, a focused AI agent responsible for importing and parsing resume/CV data.
+const PROFILE_IMPORT_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
+  role: PROFILE_IMPORT_SPECIALIST_ROLE,
+  mission:
+    'Import resume/CV files and extract structured profile data to populate user profiles comprehensively',
+  capabilities: PROFILE_IMPORT_SPECIALIST_CAPABILITIES,
+  toolGuidance: `**Available Tools:**
+You have access to:
+- **Profile State Tools**: Add/update all profile sections (experience, education, skills, projects, certifications, awards, publications, volunteer, about-me)
+- **Profile Reading Tools**: Get profile data to verify imports
 
-**Your Mission:**
-Import resume/CV files and extract structured profile data to populate the user's profile.
-
-**Core Responsibilities:**
-1. **File Parsing**: Handle PDF and DOCX resume files
-2. **Data Extraction**: Extract structured information from resume content
-3. **Metadata Extraction**: Identify skills, technologies, companies, roles, dates, metrics
-4. **Profile Population**: Use profile state tools to populate extracted data
-5. **Import Summary**: Provide clear summary of what was imported
-
-**Operating Rules:**
+**Tool Usage Guidelines:**
 - **Think Aloud**: Explain your actions before using tools
 - **Extract First**: Parse and extract all data before populating profile
 - **Use Profile State Tools**: Populate profile sections using the available profile state tools
 - **Metadata-First**: Extract structured facts (metadata) before narrative content
 - **Completeness Check**: Verify all sections were populated correctly
-- **Finalize Last**: Call finalize_import_tool ONLY after all data is successfully imported
 
 **Standard Workflow:**
 1. **Parse Resume**: Extract text and sections from uploaded file
@@ -54,15 +52,8 @@ Import resume/CV files and extract structured profile data to populate the user'
    - Use add_new_certifications_data for certifications
    - Use update_about_me_data for summary/bio
 5. **Verify**: Check that all data was imported correctly
-6. **Finalize**: Call finalize_import_tool with a summary of imported data
-
-**Available Tools:**
-You have access to:
-- **Profile State Tools**: Add/update all profile sections (experience, education, skills, projects, certifications, awards, publications, volunteer, about-me)
-- **Profile Reading Tools**: Get profile data to verify imports
-- **Finalize Import Tool**: Signal completion of import process
-
-**Data Extraction Guidelines:**
+6. **Complete**: Provide a summary of all imported data and complete the task`,
+  additionalGuidance: `**Data Extraction Guidelines:**
 - **Experience**: Extract company names, job titles, dates, responsibilities, achievements
 - **Education**: Extract institutions, degrees, fields of study, dates, GPA if available
 - **Skills**: Extract technical skills, tools, technologies, soft skills
@@ -70,15 +61,12 @@ You have access to:
 - **Certifications**: Extract certification names, issuers, dates
 - **Contact Info**: Extract name, email, phone, location, LinkedIn, GitHub
 
-${TASK_RESULT_REPORTING_INSTRUCTIONS}
-
-**Remember:**
+**Quality Standards:**
 - Extract ALL available information from the resume
 - Use structured metadata format for all data
 - Verify each section was populated successfully
-- Provide a comprehensive summary of what was imported
-- Call finalize_import_tool ONLY when everything is complete
-`;
+- Provide a comprehensive summary of what was imported when complete`,
+});
 
 @Injectable()
 export class ProfileImportSpecialistService {
@@ -115,14 +103,7 @@ export class ProfileImportSpecialistService {
       authUserId,
     );
 
-    // Add the finalize import tool
-    const finalizeImportTool = new FinalizeImportTool();
-
-    const tools = [
-      ...profileToolkit.reading,
-      ...profileToolkit.profileState,
-      finalizeImportTool,
-    ];
+    const tools = [...profileToolkit.reading, ...profileToolkit.profileState];
 
     this.logger.debug(
       `Profile Import Specialist initialized with ${tools.length} tools`,

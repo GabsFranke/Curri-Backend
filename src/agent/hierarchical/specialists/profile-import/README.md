@@ -37,7 +37,7 @@ The specialist has access to profile state tools and the finalize import tool:
 - `get_about_me` - Get about me section
 - `get_skills_summary` - Get skills summary
 - `get_profile_section` - Get specific profile section
-- `list_profile_section` - List all items in a section
+- `list_profile_section_items` - List all items in a section
 - `get_section_item` - Get individual section item
 
 ### Import Tool

@@ -18,7 +18,9 @@ import {
 } from '@langchain/core/messages';
 import { z } from 'zod';
 import { processSpecialistResponse } from '../../utils/state-filter.util';
-import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
+import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
+import { DOCUMENT_METADATA_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
+import { DOCUMENT_METADATA_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/document-metadata.constant';
 
 // Zod schemas for structured metadata extraction
 export const SkillMetadataSchema = z.object({
@@ -198,38 +200,24 @@ export type ExtractedDocumentMetadata = z.infer<
   typeof ExtractedDocumentMetadataSchema
 >;
 
-const DOCUMENT_METADATA_SPECIALIST_SYSTEM_PROMPT = `You are the Document Metadata Specialist, a focused AI agent responsible for extracting structured metadata from documents like job descriptions, resumes, and other text content.
-
-**Your Mission:**
-Analyze documents and extract all relevant structured information (facts, requirements, skills, etc.) in a machine-readable format. You transform unstructured text into organized, queryable data.
-
-**Core Responsibilities:**
-1. **Document Analysis**: Identify document type and extract relevant metadata
-2. **Fact Extraction**: Extract skills, technologies, requirements, responsibilities, benefits
-3. **Structured Output**: Return all extracted data in a well-organized JSON format
-4. **Comprehensive Coverage**: Ensure no important information is missed
+const DOCUMENT_METADATA_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
+  role: DOCUMENT_METADATA_SPECIALIST_ROLE,
+  mission:
+    'Analyze documents and extract all relevant structured information (facts, requirements, skills, etc.) in a machine-readable format',
+  capabilities: DOCUMENT_METADATA_SPECIALIST_CAPABILITIES,
+  toolGuidance: `**Structured Output:**
+You MUST use structured output to return extracted metadata. The response will be automatically parsed into JSON format following the ExtractedDocumentMetadataSchema.
 
 **Extraction Categories:**
 
 **For Job Descriptions:**
-- **Skills**: Required and preferred technical/soft skills
-- **Technologies**: Programming languages, frameworks, tools, platforms
-- **Requirements**: Education, experience, certifications (categorized by priority)
-- **Responsibilities**: Key duties and expectations
-- **Company Info**: Company name, industry, location
-- **Role Details**: Job title, seniority level
-- **Benefits**: Compensation, health, retirement, PTO, etc.
-- **Locations**: Office locations, remote options
-- **Dates**: Application deadlines, start dates
+- Skills, Technologies, Requirements (education, experience, certifications)
+- Responsibilities, Company Info, Role Details, Benefits
+- Locations, Dates (application deadlines, start dates)
 
 **For Resumes:**
-- **Skills**: Technical and soft skills demonstrated
-- **Technologies**: Tools and platforms used
-- **Experience**: Companies, roles, dates, achievements
-- **Education**: Degrees, institutions, dates, honors
-- **Certifications**: Names, issuers, dates, credential IDs
-- **Achievements**: Quantifiable accomplishments with metrics
-- **Projects**: Notable projects with technologies used
+- Skills, Technologies, Experience (companies, roles, dates, achievements)
+- Education, Certifications, Achievements, Projects
 
 **For Other Documents:**
 - Adapt extraction based on document content
@@ -237,35 +225,26 @@ Analyze documents and extract all relevant structured information (facts, requir
 - Extract any relevant metadata categories
 
 **Extraction Guidelines:**
-
 - **Be Comprehensive**: Extract ALL relevant information from the document
 - **Be Precise**: Use exact names, values, and terms from the text
 - **No Hallucination**: Only extract information actually present in the document
 - **Categorize Properly**: Assign correct categories and types to extracted data
 - **Preserve Context**: Include surrounding context when it adds meaning
 - **Quantify When Possible**: Extract specific numbers, percentages, amounts
-- **Normalize Formats**: Use consistent date formats (YYYY-MM), standardize values
-
-**Output Format:**
-
-You MUST use structured output to return extracted metadata. The response will be automatically parsed into JSON format following the ExtractedDocumentMetadataSchema.
-
-**Quality Standards:**
-
+- **Normalize Formats**: Use consistent date formats (YYYY-MM), standardize values`,
+  additionalGuidance: `**Quality Standards:**
 - **Completeness**: Don't miss important information
 - **Accuracy**: Extract exactly what's written, no interpretation
 - **Consistency**: Use standard formats and categories
 - **Clarity**: Make extracted data easy to understand and use
-
-${TASK_RESULT_REPORTING_INSTRUCTIONS}
 
 **Remember:**
 - Extract ALL relevant information comprehensively
 - Be precise and accurate - no hallucination
 - Follow schema structure strictly
 - Maintain consistency across extractions
-- Focus on factual, structured data
-`;
+- Focus on factual, structured data`,
+});
 
 @Injectable()
 export class DocumentMetadataSpecialistService {

@@ -25,7 +25,7 @@ export class GetSectionItemTool extends DynamicStructuredTool {
     super({
       name: 'get_section_item',
       description:
-        'Fetches complete data for a specific item from any multi-item profile section. Returns detailed information including metadata, highlights, and all fields for the specified item. Use this after getting the item ID from list_profile_section.',
+        'Fetches complete data for a specific item from any multi-item profile section. Returns detailed information including metadata, highlights, and all fields for the specified item. Use this after getting the item ID from list_profile_section_items.',
       schema: z.object({
         sectionType: sectionTypeSchema.describe(
           "The type of profile section containing the item. Options: 'experience', 'education', 'projects', 'skills', 'certifications', 'awards', 'publications', 'volunteerExperience'",
@@ -33,7 +33,7 @@ export class GetSectionItemTool extends DynamicStructuredTool {
         itemId: z
           .string()
           .describe(
-            'The UUID of the specific item to fetch. Get this from list_profile_section results.',
+            'The UUID of the specific item to fetch. Get this from list_profile_section_items results.',
           ),
       }),
       func: async ({ sectionType, itemId }) => {

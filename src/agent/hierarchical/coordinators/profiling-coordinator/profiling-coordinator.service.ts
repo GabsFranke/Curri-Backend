@@ -13,106 +13,37 @@ import { ProfileImportSpecialistService } from '../../specialists/profile-import
 import { ProfileAnalysisSpecialistService } from '../../specialists/profile-analysis/profile-analysis-specialist.service';
 import { ProfileMetadataSpecialistService } from '../../specialists/profile-metadata/profile-metadata-specialist.service';
 import { createSpecialistWrapper } from '../../utils/state-filter.util';
-import { buildCoordinatorPrompt } from '../shared-coordinator-instructions';
+import { buildCoordinatorPrompt } from '../../prompts/coordinators/coordinator-prompt.builder';
+import { PROFILING_COORDINATOR_ROLE } from '../../prompts/shared/agent-roles.constant';
+import { PROFILING_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profiling-specialists.constant';
 import { executeAgentNode } from '../../utils/agent-node.util';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
-  coordinatorName: 'Profiling Coordinator',
-  mission:
-    'Coordinate specialist agents to handle profile workflows with a metadata-first approach, ensuring comprehensive, fact-based profile data management.',
-  responsibilities: [
-    '**Metadata-First Orchestration**: Ensure facts are extracted and structured before profile updates',
-    '**Profile Management**: Coordinate profile section CRUD operations with fact awareness',
-    '**Resume Import**: Coordinate resume parsing with metadata extraction',
-    '**Profile Analysis**: Coordinate profile quality assessment and fact gap identification',
-    '**Fact Awareness**: Make users conscious of missing facts that could strengthen their profile',
+  role: PROFILING_COORDINATOR_ROLE,
+  focusArea:
+    'Profile building, resume import, metadata extraction, and quality analysis',
+  specialistCapabilities: PROFILING_SPECIALISTS_CAPABILITIES,
+  routingTargets: [
+    'profile_metadata_specialist',
+    'profile_section_specialist',
+    'profile_import_specialist',
+    'profile_analysis_specialist',
+    'supervisor',
+    '__end__',
   ],
-  specialists: [
-    {
-      name: 'profile_metadata_specialist',
-      description:
-        'Extracts structured facts (skills, technologies, metrics, achievements) from text',
-    },
-    {
-      name: 'profile_section_specialist',
-      description:
-        'Manages profile sections using all profile builder and state tools',
-    },
-    {
-      name: 'profile_import_specialist',
-      description: 'Imports and parses resume/CV files',
-    },
-    {
-      name: 'profile_analysis_specialist',
-      description: 'Analyzes profile completeness and quality',
-    },
-  ],
-  workflows: [
-    {
-      name: 'Add Profile Content Workflow (Metadata-First)',
-      steps: [
-        'If user provides narrative text, invoke profile_metadata_specialist to extract facts',
-        'Invoke profile_section_specialist with extracted facts to update profile',
-        'Return summary highlighting added facts',
-      ],
-    },
-    {
-      name: 'Import Resume Workflow (Metadata-First)',
-      steps: [
-        'Invoke profile_import_specialist to parse and import resume data',
-        'Invoke profile_metadata_specialist to extract additional facts from descriptions',
-        'Optionally invoke profile_analysis_specialist to assess fact completeness',
-        'Return import summary with fact highlights',
-      ],
-    },
-    {
-      name: 'Analyze Profile Workflow',
-      steps: [
-        'Invoke profile_analysis_specialist to evaluate profile quality and fact gaps',
-        'Return analysis results with fact-based recommendations',
-      ],
-    },
-    {
-      name: 'Profile Enrichment Workflow (Metadata-First)',
-      steps: [
-        'Invoke profile_analysis_specialist to identify fact gaps',
-        'Ask user for missing facts through strategic questions',
-        'Invoke profile_metadata_specialist to structure user responses',
-        'Invoke profile_section_specialist to add structured facts',
-        'Return enrichment summary',
-      ],
-    },
-    {
-      name: 'Enhance Existing Content Workflow',
-      steps: [
-        'Invoke profile_metadata_specialist to extract facts from existing descriptions',
-        'Invoke profile_section_specialist to add extracted facts as metadata',
-        'Return summary of fact enhancements',
-      ],
-    },
-  ],
-  validRoutingTargets: [
-    'profile_metadata_specialist (for extracting facts from text)',
-    'profile_section_specialist (for profile CRUD operations)',
-    'profile_import_specialist (for resume import/parsing)',
-    'profile_analysis_specialist (for profile quality assessment)',
-    'supervisor (explicitly hand back control to supervisor)',
-    '__end__ (stay active, wait for user response)',
-  ],
-  routingExamples: `
-**Example (Metadata-First):**
-<routing>
-  <next>profile_metadata_specialist</next>
-  <reasoning>Extract facts from user's experience description before adding to profile</reasoning>
-</routing>`,
-  rememberPoints: [
-    '- **Metadata === Facts**: Always think "facts first, content second"',
-    '- Extract facts from user input before updating profile sections',
-    '- Make users aware of missing facts through strategic questioning',
-    '- Provide clear summaries highlighting added/extracted facts',
-    '- Consider multi-step workflows (e.g., import → extract facts → analysis → enrichment)',
-  ],
+  additionalGuidance: `**Metadata-First Approach:**
+
+I follow a metadata-first philosophy where facts are extracted and structured before profile updates:
+- When users provide narrative text, I extract facts first, then update the profile
+- I make users aware of missing facts that could strengthen their profile
+- I ensure all profile data is structured, searchable, and ready for CV generation
+- I think "facts first, content second" in all workflows
+
+**Strategic Workflows:**
+- Import resume → Extract metadata → Populate profile → Analyze completeness
+- Analyze gaps → Guide user → Extract metadata → Enrich profile
+- Review quality → Identify weak sections → Help enhance → Validate improvements`,
 });
 
 @Injectable()

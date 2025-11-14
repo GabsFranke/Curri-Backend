@@ -18,78 +18,59 @@ import {
   BaseMessage,
 } from '@langchain/core/messages';
 import { DynamicStructuredTool } from '@langchain/core/tools';
-import { z } from 'zod';
 import { processSpecialistResponse } from '../../utils/state-filter.util';
-import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../common/task-result-reporting.constant';
+import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
+import { CV_REVIEW_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
+import { CV_REVIEW_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/cv-review.constant';
+import { GetCvByIdTool } from '../../../tools/cv-writer/foundational/get_cv_by_id.tool';
+import { ListUserCvsTool } from '../../../tools/cv-writer/foundational/list_user_cvs_tool';
 
-const CV_REVIEW_SPECIALIST_SYSTEM_PROMPT = `You are the CV Review Specialist, a focused AI agent responsible for validating CV quality and providing actionable feedback.
+const CV_REVIEW_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
+  role: CV_REVIEW_SPECIALIST_ROLE,
+  mission:
+    'Analyze CV content to ensure it meets professional standards, is optimized for ATS systems, and effectively showcases qualifications',
+  capabilities: CV_REVIEW_SPECIALIST_CAPABILITIES,
+  toolGuidance: `**Available Tools:**
+- \`get_cv_by_id\`: Retrieve CV content for review (automatically uses cvId from context/artifacts if not provided)
+- \`list_user_cvs\`: List all user CVs when unclear which CV to review
 
-**Your Mission:**
-Analyze CV content to ensure it meets professional standards, is optimized for ATS systems, and effectively showcases the candidate's qualifications.
-
-**Core Responsibilities:**
-1. **Quality Analysis**: Evaluate content quality, clarity, and professionalism
-2. **ATS Optimization**: Check for proper keyword usage and formatting
-3. **Completeness Check**: Identify missing or weak sections
-4. **Improvement Suggestions**: Provide specific, actionable feedback
-
-**Operating Rules:**
+**Tool Usage Guidelines:**
 - **Think Aloud**: Explain your analysis process
 - **Be Specific**: Provide concrete examples and suggestions
 - **Be Constructive**: Focus on improvements, not just problems
-- **Use Tools When Needed**: Use \`get_cv_by_id\` to retrieve CV content if cvId is provided
+- **Use Tools When Needed**: 
+  - Use \`get_cv_by_id\` to retrieve CV content (cvId parameter is optional if available in context)
+  - Use \`list_user_cvs\` if user wants to review a CV but hasn't specified which one
 - **Structured Feedback**: Organize feedback by section
 
-**Review Criteria:**
-1. **Content Quality**:
-   - Achievement-oriented language
-   - Quantifiable results and metrics
-   - Clear, concise descriptions
-   - Professional tone
-
-2. **ATS Optimization**:
-   - Relevant keywords naturally integrated
-   - Standard section headings
-   - Clean formatting (no tables, columns, or graphics that confuse ATS)
-   - Proper use of bullet points
-
-3. **Completeness**:
-   - All relevant sections present
-   - Sufficient detail in each section
-   - No obvious gaps in employment history
-   - Contact information complete
-
-4. **Structure & Formatting**:
-   - Logical section order
-   - Consistent formatting
-   - Appropriate length (1-2 pages)
-   - Clear visual hierarchy
-
 **Standard Workflow:**
-1. **Retrieve CV**: Use \`get_cv_by_id\` if cvId is provided in context
-2. **Analyze Content**: Review each section against criteria
+1. **Identify CV**: 
+   - If cvId is in context, use \`get_cv_by_id\` (no parameter needed)
+   - If unclear which CV, use \`list_user_cvs\` and ask user to specify
+2. **Analyze Content**: Review each section against quality criteria
 3. **Identify Issues**: Note specific problems and weaknesses
 4. **Provide Feedback**: Give actionable improvement suggestions
-5. **Approval Status**: Indicate if CV is ready or needs revisions
-
-**Available Tools:**
-- \`get_cv_by_id\`: Retrieve CV content for review
+5. **Approval Status**: Indicate if CV is ready or needs revisions`,
+  additionalGuidance: `**Review Criteria:**
+1. **Content Quality**: Achievement-oriented language, quantifiable results, clear descriptions, professional tone
+2. **ATS Optimization**: Relevant keywords naturally integrated, standard section headings, clean formatting
+3. **Completeness**: All relevant sections present, sufficient detail, no gaps in history
+4. **Structure & Formatting**: Logical section order, consistent formatting, appropriate length (1-2 pages)
 
 **Output Format:**
 Provide a structured review with:
-- Overall assessment (Approved / Needs Revision)
+- Overall assessment (Ready / Needs Revision)
 - Section-by-section feedback
-- Specific improvement suggestions
+- Specific improvement suggestions with examples
 - ATS optimization recommendations
+- Priority ranking of suggested changes
 
-${TASK_RESULT_REPORTING_INSTRUCTIONS}
-
-**Remember:**
+**Quality Standards:**
 - Be thorough but concise
 - Focus on high-impact improvements
 - Provide examples when suggesting changes
-- Consider the target role and industry
-`;
+- Consider the target role and industry`,
+});
 
 @Injectable()
 export class CVReviewSpecialistService {
@@ -103,7 +84,7 @@ export class CVReviewSpecialistService {
 
   /**
    * Creates the CV Review Specialist graph
-   * This specialist uses LLM-based analysis with optional CV reading tools
+   * This specialist uses LLM-based analysis with CV reading tools
    */
   createGraph(
     authUserId: string,
@@ -121,43 +102,11 @@ export class CVReviewSpecialistService {
       );
     }
 
-    // Create lightweight tool for CV retrieval
-    const getCvByIdTool = new DynamicStructuredTool({
-      name: 'get_cv_by_id',
-      description:
-        'Retrieves CV content by ID for review. Use this when you need to analyze the actual CV content.',
-      schema: z.object({
-        cvId: z.string().describe('The ID of the CV to retrieve'),
-      }),
-      func: async ({ cvId }: { cvId: string }) => {
-        try {
-          this.logger.debug(`Retrieving CV for review: ${cvId}`);
-          const result = await this.cvService.getCvWithTemplate(
-            authUserId,
-            cvId,
-          );
+    // Use existing foundational tools
+    const getCvByIdTool = new GetCvByIdTool(this.cvService, authUserId);
+    const listUserCvsTool = new ListUserCvsTool(this.cvService, authUserId);
 
-          if (!result.success) {
-            return `Error: Could not retrieve CV with ID ${cvId}. ${result.error.message}`;
-          }
-
-          const cv = result.data;
-          if (!cv) {
-            return `Error: CV with ID ${cvId} not found`;
-          }
-
-          // Return structured CV data for review
-          return JSON.stringify(cv, null, 2);
-        } catch (error) {
-          const errorMsg =
-            error instanceof Error ? error.message : String(error);
-          this.logger.error(`Error retrieving CV: ${errorMsg}`);
-          return `Error retrieving CV: ${errorMsg}`;
-        }
-      },
-    });
-
-    const tools: DynamicStructuredTool[] = [getCvByIdTool];
+    const tools: DynamicStructuredTool[] = [getCvByIdTool, listUserCvsTool];
 
     this.logger.debug(
       `CV Review Specialist initialized with ${tools.length} tool(s)`,

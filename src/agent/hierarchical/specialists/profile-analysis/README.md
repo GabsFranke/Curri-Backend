@@ -24,7 +24,7 @@ The specialist has access to profile reading tools:
 - **Parameters**: sectionType (aboutMe, experience, education, skills, etc.)
 - **Returns**: Section data
 
-### list_profile_section
+### list_profile_section_items
 - **Purpose**: Lists summary data for items in multi-item profile sections
 - **Use Case**: Get an overview of section items
 - **Parameters**: sectionType (experience, education, skills, etc.)
