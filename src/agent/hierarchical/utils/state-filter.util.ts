@@ -1,4 +1,4 @@
-import { AgentState } from '../../types/agent-state';
+import { AgentState, SpecialistActionRecord } from '../../types/agent-state';
 import { LoggerService } from 'src/logger/logger.service';
 import { WorkflowManager } from '../../utils/workflow-manager.util';
 import {
@@ -15,6 +15,7 @@ import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
  * - Keep all AIMessages without tool_calls (specialist responses)
  * - Remove all HumanMessages (coordinator already has them in its context)
  * - Remove all ToolMessages and AIMessages with tool_calls
+ * - Track tool calls in structured action records for coordinator visibility
  *
  * This prevents:
  * 1. Context bloat from tool execution details
@@ -24,7 +25,7 @@ import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
  * @param result - The specialist's returned state
  * @param logger - Logger instance for debugging
  * @param specialistName - Name of the specialist for logging
- * @returns Filtered state with only specialist responses
+ * @returns Filtered state with only specialist responses and action records
  */
 export function filterSpecialistState(
   result: AgentState,
@@ -32,6 +33,7 @@ export function filterSpecialistState(
   specialistName: string,
 ): AgentState {
   const originalCount = result.messages?.length || 0;
+  const trackedToolCalls: string[] = [];
 
   const filteredMessages = (result.messages || []).filter((msg: any) => {
     const messageType = msg.constructor?.name || '';
@@ -47,9 +49,19 @@ export function filterSpecialistState(
       return false;
     }
 
-    // Keep AIMessages without tool_calls (specialist responses)
+    // Handle AIMessages
     if (messageType === 'AIMessage' || messageRole === 'assistant') {
-      return !msg.tool_calls || msg.tool_calls.length === 0;
+      // Track tool calls by name before filtering
+      if (msg.tool_calls && msg.tool_calls.length > 0) {
+        msg.tool_calls.forEach((toolCall: any) => {
+          const toolName = toolCall.name || 'unknown_tool';
+          trackedToolCalls.push(toolName);
+        });
+        // Filter out AIMessages with tool_calls
+        return false;
+      }
+      // Keep AIMessages without tool_calls (specialist responses)
+      return true;
     }
 
     // Filter out any other message types
@@ -60,9 +72,28 @@ export function filterSpecialistState(
     `Filtered ${specialistName} state: ${originalCount} -> ${filteredMessages.length} messages`,
   );
 
+  if (trackedToolCalls.length > 0) {
+    logger.debug(
+      `${specialistName} used tools: ${trackedToolCalls.join(', ')}`,
+    );
+  }
+
+  // Create action record for this specialist
+  const actionRecord: SpecialistActionRecord[] =
+    trackedToolCalls.length > 0
+      ? [
+          {
+            specialist: specialistName,
+            toolsUsed: trackedToolCalls,
+            timestamp: Date.now(),
+          },
+        ]
+      : [];
+
   return {
     ...result,
     messages: filteredMessages,
+    trackedToolCalls: actionRecord.length > 0 ? actionRecord : undefined,
   };
 }
 

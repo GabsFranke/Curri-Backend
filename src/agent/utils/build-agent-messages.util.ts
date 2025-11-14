@@ -2,6 +2,7 @@ import { BaseMessage, SystemMessage } from '@langchain/core/messages';
 import { AgentState } from '../types/agent-state';
 import { buildContextDescription } from './context-description.util';
 import { WorkflowManager } from './workflow-manager.util';
+import { formatToolSummary } from './format-tool-summary.util';
 
 /**
  * Builds the complete messages array for LLM invocation with dynamic system message.
@@ -32,6 +33,14 @@ export function buildAgentMessages(
   if (state.workflow_plan && state.workflow_plan.length > 0) {
     const workflowState = WorkflowManager.formatForPrompt(state);
     systemContent += `\n\n[WORKFLOW STATE]\n${workflowState}`;
+  }
+
+  // Add tool summary if present (for coordinators to see specialist actions)
+  if (state.trackedToolCalls && state.trackedToolCalls.length > 0) {
+    const toolSummary = formatToolSummary(state.trackedToolCalls);
+    if (toolSummary) {
+      systemContent += `\n\n${toolSummary}`;
+    }
   }
 
   messages.push(new SystemMessage({ content: systemContent }));

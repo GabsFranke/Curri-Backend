@@ -18,6 +18,15 @@ export interface WorkflowTask {
 }
 
 /**
+ * Records the actions taken by a specialist for coordinator visibility
+ */
+export interface SpecialistActionRecord {
+  specialist: string; // e.g., "profile_metadata_specialist"
+  toolsUsed: string[]; // e.g., ["get_profile_section", "add_about_me_metadata_field_tool"]
+  timestamp?: number; // Optional for ordering
+}
+
+/**
  * Shared state schema definition factory
  * Creates a new state annotation with the same structure but as a separate object
  * This ensures LangGraph properly invokes reducers when merging subgraph updates
@@ -95,6 +104,19 @@ const createAgentStateAnnotation = () =>
     }),
     next_node: Annotation<string | symbol | undefined>({
       reducer: (_x, y) => y, // Always take the new value (for conditional edge routing)
+      default: () => undefined,
+    }),
+
+    // --- Tool tracking for observability ---
+    trackedToolCalls: Annotation<SpecialistActionRecord[] | undefined>({
+      reducer: (x, y) => {
+        // Append new action records to existing ones
+        const existing = x || [];
+        const incoming = y || [];
+        return existing.length > 0 || incoming.length > 0
+          ? [...existing, ...incoming]
+          : undefined;
+      },
       default: () => undefined,
     }),
   });

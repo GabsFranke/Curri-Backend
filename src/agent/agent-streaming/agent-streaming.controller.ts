@@ -347,6 +347,7 @@ export class AgentStreamingController {
         max_workflow_tasks: 10,
         goto: undefined,
         next_node: undefined,
+        trackedToolCalls: undefined,
       };
 
       this.logger.log(
