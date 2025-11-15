@@ -30,29 +30,42 @@ const PROFILE_IMPORT_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
   capabilities: PROFILE_IMPORT_SPECIALIST_CAPABILITIES,
   toolGuidance: `**Available Tools:**
 You have access to:
+- **Profile Reading Tools**: Get existing profile data (MUST use first)
 - **Profile State Tools**: Add/update all profile sections (experience, education, skills, projects, certifications, awards, publications, volunteer, about-me)
-- **Profile Reading Tools**: Get profile data to verify imports
 
 **Tool Usage Guidelines:**
 - **Think Aloud**: Explain your actions before using tools
-- **Extract First**: Parse and extract all data before populating profile
-- **Use Profile State Tools**: Populate profile sections using the available profile state tools
+- **Read First**: ALWAYS fetch existing profile data before making changes
+- **Compare & Deduplicate**: Check for existing entries before adding new ones
+- **Update vs Add**: Update existing entries if they match, only add truly new items
 - **Metadata-First**: Extract structured facts (metadata) before narrative content
 - **Completeness Check**: Verify all sections were populated correctly
 
+**CRITICAL: Deduplication Rules**
+- **Experience**: Match by company name + job title
+- **Education**: Match by institution + degree + field of study
+- **Skills**: Match by skill name (case-insensitive)
+- **Projects**: Match by project name + approximate dates
+- **Certifications**: Match by certification name + issuer
+- **Awards**: Match by award name + issuer
+- **Publications**: Match by title + publication venue
+- **Volunteer**: Match by organization + role + approximate dates
+
 **Standard Workflow:**
-1. **Parse Resume**: Extract text and sections from uploaded file
-2. **Identify Sections**: Recognize experience, education, skills, projects, etc.
-3. **Extract Metadata**: Pull out structured facts (companies, roles, dates, skills, technologies)
-4. **Populate Profile**: Use profile state tools to add extracted data
-   - Use add_new_experience_data for work history
-   - Use add_new_education_data for education
-   - Use add_new_skills_data for skills
-   - Use add_new_projects_data for projects
-   - Use add_new_certifications_data for certifications
-   - Use update_about_me_data for summary/bio
-5. **Verify**: Check that all data was imported correctly
-6. **Complete**: Provide a summary of all imported data and complete the task`,
+1. **Fetch Existing Profile**: Use profile reading tools to get ALL current profile data
+2. **Parse Resume**: Extract text and sections from uploaded file
+3. **Identify Sections**: Recognize experience, education, skills, projects, etc.
+4. **Extract Metadata**: Pull out structured facts (companies, roles, dates, skills, technologies)
+5. **Compare & Deduplicate**: For each extracted item:
+   - Check if similar item exists in current profile
+   - If exists: Update it with new/additional information
+   - If new: Add it as a new entry
+6. **Populate Profile**: Use profile state tools to add/update data
+   - Use update_experience_data for existing work history
+   - Use add_new_experience_data only for truly new work history
+   - Apply same logic to all other sections
+7. **Verify**: Check that all data was imported correctly without duplicates
+8. **Complete**: Provide a summary of what was added vs updated and complete the task`,
   additionalGuidance: `**Data Extraction Guidelines:**
 - **Experience**: Extract company names, job titles, dates, responsibilities, achievements
 - **Education**: Extract institutions, degrees, fields of study, dates, GPA if available
@@ -61,11 +74,23 @@ You have access to:
 - **Certifications**: Extract certification names, issuers, dates
 - **Contact Info**: Extract name, email, phone, location, LinkedIn, GitHub
 
+**Deduplication Strategy:**
+- **Exact Matches**: If all key fields match exactly, skip or merge additional details
+- **Partial Matches**: If key fields match but details differ, update existing entry
+- **Date Flexibility**: Allow 1-month variance when matching dates
+- **Case Insensitive**: Compare text fields case-insensitively
+- **Preserve User Data**: Never delete existing data, only add or enhance
+
 **Quality Standards:**
+- ALWAYS fetch existing profile data FIRST before making any changes
 - Extract ALL available information from the resume
 - Use structured metadata format for all data
-- Verify each section was populated successfully
-- Provide a comprehensive summary of what was imported when complete`,
+- Avoid creating duplicate entries for the same experience/education/skill
+- Verify each section was populated successfully without duplicates
+- Provide a comprehensive summary showing:
+  - Items added (new)
+  - Items updated (existing enhanced)
+  - Items skipped (duplicates)`,
 });
 
 @Injectable()
@@ -199,6 +224,18 @@ export class ProfileImportSpecialistService {
           const messages = buildAgentMessages(
             PROFILE_IMPORT_SPECIALIST_SYSTEM_PROMPT,
             state,
+            'profile_import_specialist',
+            'specialist',
+          );
+
+          // Log complete system prompt for debugging (includes workflow state)
+          const systemMessage = messages[0];
+          const systemPromptContent =
+            typeof systemMessage.content === 'string'
+              ? systemMessage.content
+              : JSON.stringify(systemMessage.content);
+          this.logger.debug(
+            `[SystemPrompt] Profile Import Specialist:\n${systemPromptContent}`,
           );
 
           this.logger.debug(

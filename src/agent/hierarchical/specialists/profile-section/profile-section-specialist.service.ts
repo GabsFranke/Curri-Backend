@@ -205,6 +205,18 @@ export class ProfileSectionSpecialistService {
           const messages = buildAgentMessages(
             PROFILE_SECTION_SPECIALIST_SYSTEM_PROMPT,
             state,
+            'profile_section_specialist',
+            'specialist',
+          );
+
+          // Log complete system prompt for debugging (includes workflow state)
+          const systemMessage = messages[0];
+          const systemPromptContent =
+            typeof systemMessage.content === 'string'
+              ? systemMessage.content
+              : JSON.stringify(systemMessage.content);
+          this.logger.debug(
+            `[SystemPrompt] Profile Section Specialist:\n${systemPromptContent}`,
           );
 
           this.logger.debug(

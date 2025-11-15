@@ -392,6 +392,230 @@ describe('parseWorkflowFromResponse', () => {
       ],
     });
   });
+
+  it('should parse task with optional goal field', () => {
+    const response = `Creating task with goal.
+
+<workflow>
+  <task agent="profile_import_specialist" description="Parse resume file" goal="Extract all work experience and education data" />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      tasks: [
+        {
+          agent: 'profile_import_specialist',
+          description: 'Parse resume file',
+          goal: 'Extract all work experience and education data',
+        },
+      ],
+    });
+  });
+
+  it('should parse task with optional context field', () => {
+    const response = `Creating task with context.
+
+<workflow>
+  <task agent="cv_content_specialist" description="Generate CV content" context="User is applying for senior software engineer role at tech startup" />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      tasks: [
+        {
+          agent: 'cv_content_specialist',
+          description: 'Generate CV content',
+          context: 'User is applying for senior software engineer role at tech startup',
+        },
+      ],
+    });
+  });
+
+  it('should parse task with optional constraints field', () => {
+    const response = `Creating task with constraints.
+
+<workflow>
+  <task agent="document_coordinator" description="Create CV" constraints="Must fit on one page, use professional tone" />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      tasks: [
+        {
+          agent: 'document_coordinator',
+          description: 'Create CV',
+          constraints: 'Must fit on one page, use professional tone',
+        },
+      ],
+    });
+  });
+
+  it('should parse task with all optional context fields', () => {
+    const response = `Creating task with all optional fields.
+
+<workflow>
+  <task agent="profile_import_specialist" description="Parse resume file" goal="Extract all relevant data" context="User uploaded a PDF resume" constraints="Handle multi-column layouts" />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      tasks: [
+        {
+          agent: 'profile_import_specialist',
+          description: 'Parse resume file',
+          goal: 'Extract all relevant data',
+          context: 'User uploaded a PDF resume',
+          constraints: 'Handle multi-column layouts',
+        },
+      ],
+    });
+  });
+
+  it('should parse subtask with optional context fields', () => {
+    const response = `Creating subtask with optional fields.
+
+<workflow>
+  <subtask agent="profile_section_specialist" description="Populate work experience" goal="Create detailed work history" context="User has 10 years of experience" constraints="Focus on last 5 years" />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      subtasks: [
+        {
+          agent: 'profile_section_specialist',
+          description: 'Populate work experience',
+          goal: 'Create detailed work history',
+          context: 'User has 10 years of experience',
+          constraints: 'Focus on last 5 years',
+        },
+      ],
+    });
+  });
+
+  it('should handle attributes in any order', () => {
+    const response = `Creating task with attributes in different order.
+
+<workflow>
+  <task goal="Extract data" agent="profile_import_specialist" constraints="Handle errors gracefully" description="Parse resume file" context="PDF format" />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      tasks: [
+        {
+          agent: 'profile_import_specialist',
+          description: 'Parse resume file',
+          goal: 'Extract data',
+          context: 'PDF format',
+          constraints: 'Handle errors gracefully',
+        },
+      ],
+    });
+  });
+
+  it('should omit optional fields when empty', () => {
+    const response = `Creating task with empty optional fields.
+
+<workflow>
+  <task agent="coordinator" description="Do work" goal="" context="" constraints="" />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      tasks: [
+        {
+          agent: 'coordinator',
+          description: 'Do work',
+        },
+      ],
+    });
+  });
+
+  it('should trim whitespace from optional fields', () => {
+    const response = `Creating task with whitespace in optional fields.
+
+<workflow>
+  <task agent="coordinator" description="Do work" goal="  Extract data  " context="  User context  " constraints="  Some constraints  " />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      tasks: [
+        {
+          agent: 'coordinator',
+          description: 'Do work',
+          goal: 'Extract data',
+          context: 'User context',
+          constraints: 'Some constraints',
+        },
+      ],
+    });
+  });
+
+  it('should handle mixed tasks with and without optional fields', () => {
+    const response = `Creating mixed workflow.
+
+<workflow>
+  <task agent="coordinator1" description="Task without optional fields" />
+  <task agent="coordinator2" description="Task with goal" goal="Achieve something" />
+  <task agent="coordinator3" description="Task with all fields" goal="Goal" context="Context" constraints="Constraints" />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      tasks: [
+        {
+          agent: 'coordinator1',
+          description: 'Task without optional fields',
+        },
+        {
+          agent: 'coordinator2',
+          description: 'Task with goal',
+          goal: 'Achieve something',
+        },
+        {
+          agent: 'coordinator3',
+          description: 'Task with all fields',
+          goal: 'Goal',
+          context: 'Context',
+          constraints: 'Constraints',
+        },
+      ],
+    });
+  });
+
+  it('should maintain backward compatibility with old format', () => {
+    const response = `Old format workflow.
+
+<workflow>
+  <task agent="profiling_coordinator" description="Import resume and build profile" />
+  <task agent="document_coordinator" description="Create CV" />
+</workflow>`;
+
+    const result = parseWorkflowFromResponse(response);
+
+    expect(result).toEqual({
+      tasks: [
+        {
+          agent: 'profiling_coordinator',
+          description: 'Import resume and build profile',
+        },
+        {
+          agent: 'document_coordinator',
+          description: 'Create CV',
+        },
+      ],
+    });
+  });
 });
 
 describe('stripWorkflowTags', () => {

@@ -257,6 +257,18 @@ export class CVContentSpecialistService {
           const messages = buildAgentMessages(
             CV_CONTENT_SPECIALIST_SYSTEM_PROMPT,
             state,
+            'cv_content_specialist',
+            'specialist',
+          );
+
+          // Log complete system prompt for debugging (includes workflow state)
+          const systemMessage = messages[0];
+          const systemPromptContent =
+            typeof systemMessage.content === 'string'
+              ? systemMessage.content
+              : JSON.stringify(systemMessage.content);
+          this.logger.debug(
+            `[SystemPrompt] CV Content Specialist:\n${systemPromptContent}`,
           );
 
           this.logger.debug(

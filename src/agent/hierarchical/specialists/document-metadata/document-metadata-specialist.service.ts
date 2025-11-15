@@ -303,6 +303,18 @@ export class DocumentMetadataSpecialistService {
           const messages = buildAgentMessages(
             DOCUMENT_METADATA_SPECIALIST_SYSTEM_PROMPT,
             state,
+            'document_metadata_specialist',
+            'specialist',
+          );
+
+          // Log complete system prompt for debugging (includes workflow state)
+          const systemMessage = messages[0];
+          const systemPromptContent =
+            typeof systemMessage.content === 'string'
+              ? systemMessage.content
+              : JSON.stringify(systemMessage.content);
+          this.logger.debug(
+            `[SystemPrompt] Document Metadata Specialist:\n${systemPromptContent}`,
           );
 
           this.logger.debug(

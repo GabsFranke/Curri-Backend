@@ -21,3 +21,18 @@ export * from './update-section-highlight.tool';
 export * from './add-section-metadata-field.tool';
 export * from './update-section-metadata-field.tool';
 export * from './remove-section-metadata-field.tool';
+
+// Bulk Operations - AboutMe Section
+export * from './bulk-add-about-me-metadata.tool';
+export * from './bulk-update-about-me-metadata.tool';
+export * from './bulk-remove-about-me-metadata.tool';
+
+// Bulk Operations - SkillsSummary Section
+export * from './bulk-add-skills-summary-metadata.tool';
+export * from './bulk-update-skills-summary-metadata.tool';
+export * from './bulk-remove-skills-summary-metadata.tool';
+
+// Bulk Operations - Multi-Item Sections
+export * from './bulk-add-section-metadata.tool';
+export * from './bulk-update-section-metadata.tool';
+export * from './bulk-remove-section-metadata.tool';

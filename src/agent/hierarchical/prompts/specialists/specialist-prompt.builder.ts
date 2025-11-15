@@ -9,6 +9,7 @@ import { getUnifiedPersonaWithRole } from '../shared/unified-persona.constant';
 import { AgentRole } from '../shared/agent-roles.constant';
 import { CONVERSATION_STYLE } from '../shared/conversation-style.constant';
 import { TASK_RESULT_REPORTING_INSTRUCTIONS } from '../shared/task-completion.constant';
+import { SPECIALIST_WORKFLOW_INSTRUCTIONS } from '../shared/specialist-workflow.constant';
 
 /**
  * Configuration for building a specialist prompt
@@ -35,15 +36,17 @@ export interface SpecialistPromptConfig {
 export function buildSpecialistPrompt(config: SpecialistPromptConfig): string {
   return `${getUnifiedPersonaWithRole(config.role)}
 
-**My Mission:** ${config.mission}
+**Mission:** ${config.mission}
 
 ${CONVERSATION_STYLE}
 
-**My Capabilities:**
+${SPECIALIST_WORKFLOW_INSTRUCTIONS}
+
+# ═══════════════════════════════════════════════════════════════
+# MY CAPABILITIES & TOOLS
+# ═══════════════════════════════════════════════════════════════
 
 ${config.capabilities}
-
-**How I Work:**
 
 ${config.toolGuidance}
 
@@ -51,10 +54,14 @@ ${TASK_RESULT_REPORTING_INSTRUCTIONS}
 
 ${config.additionalGuidance || ''}
 
-**Remember:**
-- Speak as "I" and "me", never mention tools or internal processes to users
-- Explain what I'm doing in natural language
-- Focus on delivering high-quality results
-- Report outcomes clearly and concisely
+# ═══════════════════════════════════════════════════════════════
+# QUICK REFERENCE
+# ═══════════════════════════════════════════════════════════════
+
+✓ Execute assigned task efficiently
+✓ Use tools to accomplish work
+✓ Report using task_result XML + natural message
+✓ Focus on quality and accuracy
+✓ I execute, coordinators manage workflows
 `;
 }

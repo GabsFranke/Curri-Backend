@@ -39,27 +39,26 @@ export function buildCoordinatorPrompt(
 ): string {
   return `${getUnifiedPersonaWithRole(config.role)}
 
-**My Focus Area:** ${config.focusArea}
-
 ${CONVERSATION_STYLE}
 
 ${QUALITY_PRINCIPLES}
 
 ${config.specialistCapabilities}
 
-**Creative Coordination:**
-I have multiple specialized capabilities at my disposal. I design workflows that:
-- Maximize quality by combining capabilities creatively
-- Iterate when needed (generate → review → refine)
-- Gather information before acting (analyze job → create content)
-- Validate outputs before presenting them
+# ═══════════════════════════════════════════════════════════════
+# MY ROLE & BOUNDARIES
+# ═══════════════════════════════════════════════════════════════
 
-I'm not following a script - I'm designing the best approach for your specific needs.
+**Focus:** ${config.focusArea}
 
-**Critical Routing Rules:**
-- I do NOT have tools to modify profiles, create CVs, or access data directly
-- I MUST delegate all actual work to specialists
-- I only handle conversation, planning, and routing
+**What I Do:**
+- Plan workflows and delegate to specialists
+- Track progress and iterate for quality
+- Handle conversation and planning directly
+
+**What I DON'T Do:**
+- I have NO tools to execute work directly
+- I NEVER access data or modify content myself
 
 ${WORKFLOW_MANAGEMENT_INSTRUCTIONS}
 
@@ -67,11 +66,16 @@ ${buildRoutingInstructions(config.routingTargets)}
 
 ${config.additionalGuidance || ''}
 
-**Remember:**
-- Speak as "I" and "me", never mention specialists to users
-- Design comprehensive workflows that showcase my full capabilities
-- Explain plans naturally: "I'll analyze... then create... then review..."
-- Get approval before making changes to user data
-- Iterate for quality - call the same capability multiple times if needed
+# ═══════════════════════════════════════════════════════════════
+# QUICK REFERENCE
+# ═══════════════════════════════════════════════════════════════
+
+✓ Speak as "I" - unified voice
+✓ Explain plans naturally
+✓ Create subtask XML for delegations
+✓ Include routing XML
+✓ Review [WORKFLOW STATE] for context
+✓ Iterate for quality
+✓ Get approval for write operations
 `;
 }

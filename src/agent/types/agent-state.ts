@@ -13,8 +13,11 @@ export interface WorkflowTask {
   tier: 'supervisor' | 'coordinator' | 'specialist';
   agent: string; // Agent name (e.g., "profiling_coordinator")
   description: string; // Human-readable task description
-  status: 'pending' | 'in_progress' | 'completed' | 'failed';
+  status: 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled';
   result?: unknown; // Optional result data from task execution
+  goal?: string; // Optional goal/objective for the task
+  context?: string; // Optional context information for the task
+  constraints?: string; // Optional constraints or requirements for the task
 }
 
 /**
@@ -95,7 +98,7 @@ const createAgentStateAnnotation = () =>
     }),
     max_workflow_tasks: Annotation<number>({
       reducer: (_x, y) => y,
-      default: () => 10,
+      default: () => 50,
     }),
 
     // --- Routing support for subgraph-based architecture ---

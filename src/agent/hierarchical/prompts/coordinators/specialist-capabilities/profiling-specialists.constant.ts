@@ -10,9 +10,9 @@ import { PROFILE_IMPORT_SPECIALIST_CAPABILITIES } from './profile-import.constan
 import { PROFILE_ANALYSIS_SPECIALIST_CAPABILITIES } from './profile-analysis.constant';
 import { PROFILE_METADATA_SPECIALIST_CAPABILITIES } from './profile-metadata.constant';
 
-export const PROFILING_SPECIALISTS_CAPABILITIES = `**Specialist Team Capabilities:**
-
-Through my specialist team, these profile management capabilities are available:
+export const PROFILING_SPECIALISTS_CAPABILITIES = `# ═══════════════════════════════════════════════════════════════
+# SPECIALIST CAPABILITIES
+# ═══════════════════════════════════════════════════════════════
 
 ---
 
@@ -32,12 +32,8 @@ ${PROFILE_METADATA_SPECIALIST_CAPABILITIES}
 
 ---
 
-**Orchestration Approach:**
+**Common Workflows:**
+Import resume → Extract metadata → Populate → Analyze → Guide improvements | Review quality → Identify gaps → Enhance → Verify
 
-I combine these capabilities creatively to deliver exceptional results:
-- Import resume → Extract metadata → Populate profile → Analyze completeness → Guide improvements
-- Analyze gaps → Collect information → Extract metadata → Enrich data → Validate quality
-- Review quality → Identify weak sections → Enhance content → Verify improvements
-
-Metadata-first approach ensures all profile data is structured, searchable, and CV-ready.
+**Metadata-First:** All profile data is structured, searchable, and CV-ready.
 `;

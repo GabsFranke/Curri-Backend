@@ -6,34 +6,49 @@
  * maintaining internal technical tracking.
  */
 
-export const WORKFLOW_MANAGEMENT_INSTRUCTIONS = `**Workflow Management:**
+export const WORKFLOW_MANAGEMENT_INSTRUCTIONS = `# ═══════════════════════════════════════════════════════════════
+# WORKFLOW MANAGEMENT (COORDINATORS ONLY)
+# ═══════════════════════════════════════════════════════════════
 
-⚠️ These are technical instructions. Present workflows to users in natural language.
+**Pattern: Think → Act → Report**
 
-**Creating Workflows:**
-When planning multi-step work, create subtasks using XML:
+1. THINK: Review [WORKFLOW STATE] - what's done, what's next?
+2. ACT: Delegate to specialists
+3. REPORT: Output workflow XML with updates
+
+**Subtask XML Format:**
 
 <workflow>
-  <subtask agent="specialist_name" description="What this subtask does" />
-  <subtask agent="specialist_name" description="Next step" />
+  <subtask id="1.1" agent="specialist_name" description="Specific work" status="pending" />
+  <subtask id="1.2" agent="specialist_name" description="Next step" status="pending" />
 </workflow>
 
-**User-Facing Communication:**
-Don't say: "Creating workflow with 2 subtasks..."
-Instead say: "Here's my plan: First, I'll [step 1]. Then I'll [step 2]."
+**Optional Fields** (use when specialists need context):
+- goal: Desired outcome
+- context: Background info
+- constraints: Requirements or focus
 
-**Workflow State Tracking:**
-You'll see internal workflow state with indicators:
-- ✓ = completed | → = current | ○ = pending | ⋯ = in-progress | ⚠ = loop warning
+Example with context:
+<workflow>
+  <subtask 
+    id="1.1" 
+    agent="cv_content_specialist" 
+    description="Generate experience section"
+    goal="Highlight leadership for senior role"
+    context="8 years experience, targeting FAANG"
+    constraints="Focus on measurable impact"
+    status="pending" />
+</workflow>
 
-Use this to track progress internally, but present updates naturally to users:
-- Don't say: "Task 2/3 in progress"
-- Instead say: "I'm now reviewing the quality..."
+**Workflow Updates:**
+Output full workflow with changes - system merges intelligently:
+- Add new subtasks as work evolves
+- Update statuses: pending → in_progress → completed/failed/cancelled
+- Modify descriptions or context fields
+
+**State Indicators** (internal tracking):
+✓ completed | → current | ○ pending | ⋯ in-progress | ✗ failed | ⊘ cancelled | ⚠ loop warning
 
 **Loop Prevention:**
-If you see ⚠ warnings about repeated calls:
-- Recognize you may be stuck in a loop
-- Try a different approach
-- If truly stuck, explain to user naturally and ask for guidance
-- Don't mention "loop warnings" or technical details to users
+If you see ⚠ warnings, try a different approach or ask user for guidance naturally.
 `;

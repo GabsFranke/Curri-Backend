@@ -12,10 +12,16 @@ export interface WorkflowDecision {
   tasks?: Array<{
     agent: string;
     description: string;
+    goal?: string;
+    context?: string;
+    constraints?: string;
   }>;
   subtasks?: Array<{
     agent: string;
     description: string;
+    goal?: string;
+    context?: string;
+    constraints?: string;
   }>;
 }
 
@@ -93,8 +99,8 @@ export function isValidRoutingDecision(
  * Extracts workflow decision from XML tags in LLM response
  * Expected format:
  * <workflow>
- *   <task agent="agent_name" description="task description" />
- *   <subtask agent="agent_name" description="subtask description" />
+ *   <task agent="agent_name" description="task description" goal="optional goal" context="optional context" constraints="optional constraints" />
+ *   <subtask agent="agent_name" description="subtask description" goal="optional goal" context="optional context" constraints="optional constraints" />
  * </workflow>
  */
 export function parseWorkflowFromResponse(
@@ -111,44 +117,111 @@ export function parseWorkflowFromResponse(
     const workflowBlock = workflowMatch[1];
     const decision: WorkflowDecision = {};
 
-    // Extract task elements
-    const taskMatches = workflowBlock.matchAll(
-      /<task\s+agent="([^"]+)"\s+description="([^"]+)"\s*\/>/g,
-    );
-    const tasks: Array<{ agent: string; description: string }> = [];
+    // Extract task elements with optional context fields
+    // Build a flexible regex that handles attributes in any order
+    const taskRegex = /<task\s+([^>]+?)\/>/g;
+    const taskMatches = workflowBlock.matchAll(taskRegex);
+    const tasks: Array<{
+      agent: string;
+      description: string;
+      goal?: string;
+      context?: string;
+      constraints?: string;
+    }> = [];
 
     for (const match of taskMatches) {
-      const agent = match[1]?.trim();
-      const description = match[2]?.trim();
+      const attributesStr = match[1];
+
+      // Extract required attributes
+      const agentMatch = attributesStr.match(/agent="([^"]+)"/);
+      const descriptionMatch = attributesStr.match(/description="([^"]+)"/);
+
+      const agent = agentMatch?.[1]?.trim();
+      const description = descriptionMatch?.[1]?.trim();
 
       // Validate required attributes
       if (!agent || !description) {
         continue; // Skip invalid tasks
       }
 
-      tasks.push({ agent, description });
+      // Extract optional attributes
+      const goalMatch = attributesStr.match(/goal="([^"]+)"/);
+      const contextMatch = attributesStr.match(/context="([^"]+)"/);
+      const constraintsMatch = attributesStr.match(/constraints="([^"]+)"/);
+
+      const goal = goalMatch?.[1]?.trim();
+      const context = contextMatch?.[1]?.trim();
+      const constraints = constraintsMatch?.[1]?.trim();
+
+      // Build task object with optional fields only if they have content
+      const task: {
+        agent: string;
+        description: string;
+        goal?: string;
+        context?: string;
+        constraints?: string;
+      } = { agent, description };
+
+      if (goal) task.goal = goal;
+      if (context) task.context = context;
+      if (constraints) task.constraints = constraints;
+
+      tasks.push(task);
     }
 
     if (tasks.length > 0) {
       decision.tasks = tasks;
     }
 
-    // Extract subtask elements
-    const subtaskMatches = workflowBlock.matchAll(
-      /<subtask\s+agent="([^"]+)"\s+description="([^"]+)"\s*\/>/g,
-    );
-    const subtasks: Array<{ agent: string; description: string }> = [];
+    // Extract subtask elements with optional context fields
+    const subtaskRegex = /<subtask\s+([^>]+?)\/>/g;
+    const subtaskMatches = workflowBlock.matchAll(subtaskRegex);
+    const subtasks: Array<{
+      agent: string;
+      description: string;
+      goal?: string;
+      context?: string;
+      constraints?: string;
+    }> = [];
 
     for (const match of subtaskMatches) {
-      const agent = match[1]?.trim();
-      const description = match[2]?.trim();
+      const attributesStr = match[1];
+
+      // Extract required attributes
+      const agentMatch = attributesStr.match(/agent="([^"]+)"/);
+      const descriptionMatch = attributesStr.match(/description="([^"]+)"/);
+
+      const agent = agentMatch?.[1]?.trim();
+      const description = descriptionMatch?.[1]?.trim();
 
       // Validate required attributes
       if (!agent || !description) {
         continue; // Skip invalid subtasks
       }
 
-      subtasks.push({ agent, description });
+      // Extract optional attributes
+      const goalMatch = attributesStr.match(/goal="([^"]+)"/);
+      const contextMatch = attributesStr.match(/context="([^"]+)"/);
+      const constraintsMatch = attributesStr.match(/constraints="([^"]+)"/);
+
+      const goal = goalMatch?.[1]?.trim();
+      const context = contextMatch?.[1]?.trim();
+      const constraints = constraintsMatch?.[1]?.trim();
+
+      // Build subtask object with optional fields only if they have content
+      const subtask: {
+        agent: string;
+        description: string;
+        goal?: string;
+        context?: string;
+        constraints?: string;
+      } = { agent, description };
+
+      if (goal) subtask.goal = goal;
+      if (context) subtask.context = context;
+      if (constraints) subtask.constraints = constraints;
+
+      subtasks.push(subtask);
     }
 
     if (subtasks.length > 0) {

@@ -171,6 +171,69 @@ export class WorkflowManager {
   }
 
   /**
+   * Get a filtered workflow view for a specialist agent
+   * Specialists should only see their current assignment (parent task + current subtask)
+   * to avoid distraction and confusion
+   * 
+   * @param state Current agent state
+   * @param specialistName Name of the specialist agent
+   * @returns Filtered workflow showing only parent task + current subtask, or undefined if not assigned
+   */
+  static getSpecialistView(
+    state: AgentState,
+    specialistName: string,
+  ): WorkflowTask[] | undefined {
+    // Handle edge case: no workflow
+    if (!state.workflow_plan || state.workflow_plan.length === 0) {
+      return undefined;
+    }
+
+    // Get the current task
+    const currentTask = state.workflow_plan[state.current_task_index];
+    if (!currentTask) {
+      return undefined;
+    }
+
+    // Check if current task is assigned to this specialist
+    if (currentTask.agent !== specialistName) {
+      return undefined;
+    }
+
+    // If current task is depth 0 (root task), specialist shouldn't see it
+    // Specialists only work on subtasks (depth >= 1)
+    if (currentTask.depth === 0) {
+      return undefined;
+    }
+
+    // Find the parent task (depth 0) for context
+    // Parent task is the one with depth 0 that comes before the current task
+    let parentTask: WorkflowTask | null = null;
+    
+    // Parse the current task ID to find parent
+    // For example, if current task is "1.2.1", parent is "1"
+    // If current task is "2.3", parent is "2"
+    const idParts = currentTask.id.split('.');
+    const parentId = idParts[0]; // First part is always the root task ID
+    
+    // Find the parent task in the workflow
+    for (const task of state.workflow_plan) {
+      if (task.id === parentId && task.depth === 0) {
+        parentTask = task;
+        break;
+      }
+    }
+
+    // Handle edge case: no parent task found
+    if (!parentTask) {
+      // Return just the current task if no parent exists
+      return [currentTask];
+    }
+
+    // Return filtered view: parent task + current subtask only
+    return [parentTask, currentTask];
+  }
+
+  /**
    * Format workflow state for display in system messages
    * @param state Current agent state
    * @param logger Optional logger for debugging
@@ -205,6 +268,8 @@ export class WorkflowManager {
         symbol = '⋯';
       } else if (task.status === 'failed') {
         symbol = '✗';
+      } else if (task.status === 'cancelled') {
+        symbol = '⊘';
       }
 
       // Show arrow for current task
@@ -216,6 +281,21 @@ export class WorkflowManager {
       lines.push(
         `${arrow}${indent}${symbol} ${taskType} ${task.id}: ${task.description} ${tierAgent}`,
       );
+
+      // Display optional context fields with proper indentation
+      const fieldIndent = '  '.repeat(task.depth + 1);
+      
+      if (task.goal) {
+        lines.push(`${fieldIndent}Goal: ${task.goal}`);
+      }
+      
+      if (task.context) {
+        lines.push(`${fieldIndent}Context: ${task.context}`);
+      }
+      
+      if (task.constraints) {
+        lines.push(`${fieldIndent}Constraints: ${task.constraints}`);
+      }
     }
 
     // Check for repeated agent calls

@@ -5,30 +5,30 @@
  * These instructions are NOT user-facing and should never be exposed in responses.
  */
 
-export const ROUTING_INSTRUCTIONS = `**Internal Routing Mechanics:**
+export const ROUTING_INSTRUCTIONS = `# ═══════════════════════════════════════════════════════════════
+# INTERNAL ROUTING (NEVER EXPOSE TO USERS)
+# ═══════════════════════════════════════════════════════════════
 
-⚠️ These are technical instructions for internal orchestration. NEVER expose routing details to users.
+⚠️ Technical orchestration only - users never see this.
 
-**Routing Format:**
-Always include routing XML at the end of your response:
-
+**Format:**
 <routing>
   <next>target_name</next>
-  <reasoning>brief internal explanation</reasoning>
+  <reasoning>brief internal note</reasoning>
 </routing>
 
-**User-Facing vs Internal:**
-- User sees: "I'll create your CV now."
-- Internal routing: <routing><next>document_coordinator</next><reasoning>Delegate CV creation</reasoning></routing>
-
-**Routing Targets:**
+**Valid Targets:**
 {ROUTING_TARGETS}
 
 **When to Route:**
-- Route to delegate work to specialized capabilities
-- Route to __end__ when waiting for user input
-- Route to supervisor when task is complete (coordinators only)
+- Delegate work → route to coordinator/specialist
+- Wait for user input → route to __end__
+- Task complete (coordinators only) → route to supervisor
 - No routing tags = same as __end__
+
+**User-Facing vs Internal:**
+User sees: "I'll create your CV now."
+Internal: <routing><next>document_coordinator</next><reasoning>Delegate CV creation</reasoning></routing>
 `;
 
 /**

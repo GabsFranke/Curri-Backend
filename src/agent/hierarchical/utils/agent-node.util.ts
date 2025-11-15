@@ -16,7 +16,11 @@ import {
   stripTaskResultTags,
 } from '../../utils/routing-parser.util';
 import { WorkflowManager } from '../../utils/workflow-manager.util';
-import { inferTier, insertSubtasks } from '../../utils/workflow-helpers.util';
+import {
+  mergeWorkflows,
+  type ParsedTask,
+} from '../../utils/workflow-merge.util';
+import { WorkflowPersistenceService } from '../../services/workflow-persistence.service';
 
 /**
  * Configuration for agent node behavior
@@ -36,6 +40,12 @@ export interface AgentNodeConfig {
   enableLoopPrevention?: boolean;
   /** Whether to check workflow completion (coordinators only) */
   checkWorkflowCompletion?: boolean;
+  /** Workflow persistence service for saving workflows */
+  workflowPersistence?: WorkflowPersistenceService;
+  /** Chat session ID for workflow persistence */
+  chatSessionId?: string;
+  /** Current workflow session ID (if resuming) */
+  workflowSessionId?: string;
 }
 
 /**
@@ -60,7 +70,23 @@ export async function executeAgentNode(
     }
 
     // Build messages with agent system prompt
-    const messages = buildAgentMessages(config.systemPrompt, state);
+    // Pass agentName and agentTier for workflow filtering (specialists get filtered view)
+    const agentTier: 'supervisor' | 'coordinator' | 'specialist' =
+      config.agentType === 'supervisor' ? 'supervisor' : 'coordinator';
+    const messages = buildAgentMessages(
+      config.systemPrompt,
+      state,
+      config.agentName,
+      agentTier,
+    );
+
+    // Log complete system prompt for debugging (includes workflow state)
+    const systemMessage = messages[0];
+    const systemPromptContent =
+      typeof systemMessage.content === 'string'
+        ? systemMessage.content
+        : JSON.stringify(systemMessage.content);
+    logger.debug(`[SystemPrompt] ${config.agentName}:\n${systemPromptContent}`);
 
     logger.debug(
       `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
@@ -119,72 +145,147 @@ export async function executeAgentNode(
       ...taskResultUpdate,
     };
 
-    // Handle workflow creation (supervisor) or subtask creation (coordinators)
-    if (config.agentType === 'supervisor') {
-      // Supervisor creates top-level workflow plans
-      if (workflowDecision?.tasks && workflowDecision.tasks.length > 0) {
+    // Handle workflow creation/update using merge approach
+    if (workflowDecision?.tasks || workflowDecision?.subtasks) {
+      const agentTier: 'supervisor' | 'coordinator' | 'specialist' =
+        config.agentType === 'supervisor' ? 'supervisor' : 'coordinator';
+
+      // Convert workflow decision to ParsedTask format
+      const incomingTasks: ParsedTask[] = [];
+
+      if (config.agentType === 'supervisor' && workflowDecision?.tasks) {
+        // Supervisor creates top-level tasks
         logger.debug(
-          `Creating workflow plan with ${workflowDecision.tasks.length} tasks`,
+          `Supervisor creating/updating workflow with ${workflowDecision.tasks.length} tasks`,
         );
 
-        const workflowPlan: WorkflowTask[] = workflowDecision.tasks.map(
-          (task: { agent: string; description: string }, idx: number) => ({
-            index: idx,
-            id: String(idx + 1),
-            depth: 0,
-            tier: inferTier(task.agent),
-            agent: task.agent,
-            description: task.description,
-            status: idx === 0 ? ('in_progress' as const) : ('pending' as const),
-          }),
+        workflowDecision.tasks.forEach(
+          (
+            task: {
+              agent: string;
+              description: string;
+              status?: string;
+              goal?: string;
+              context?: string;
+              constraints?: string;
+            },
+            idx: number,
+          ) => {
+            incomingTasks.push({
+              id: String(idx + 1),
+              agent: task.agent,
+              description: task.description,
+              status:
+                (task.status as any) || (idx === 0 ? 'in_progress' : 'pending'),
+              goal: task.goal,
+              context: task.context,
+              constraints: task.constraints,
+            });
+          },
         );
-
-        stateUpdate.workflow_plan = workflowPlan;
-        stateUpdate.current_task_index = 0;
-
+      } else if (workflowDecision?.subtasks) {
+        // Coordinator creates subtasks
         logger.debug(
-          `Workflow plan created: ${workflowPlan.map((t) => `${t.id}. ${t.description} [${t.tier}/${t.agent}]`).join(', ')}`,
-        );
-      }
-    } else {
-      // Coordinators create subtasks
-      if (workflowDecision?.subtasks && workflowDecision.subtasks.length > 0) {
-        logger.debug(
-          `Coordinator creating ${workflowDecision.subtasks.length} subtasks`,
+          `Coordinator creating/updating workflow with ${workflowDecision.subtasks.length} subtasks`,
         );
 
         const currentTask = WorkflowManager.getCurrentTask(state);
+        const parentId = currentTask?.id || '1'; // Default to '1' if no current task
 
-        if (currentTask) {
-          const subtasks: WorkflowTask[] = workflowDecision.subtasks.map(
-            (subtask: { agent: string; description: string }, idx: number) => ({
-              index: 0,
-              id: `${currentTask.id}.${idx + 1}`,
-              depth: currentTask.depth + 1,
-              tier: inferTier(subtask.agent),
+        workflowDecision.subtasks.forEach(
+          (
+            subtask: {
+              agent: string;
+              description: string;
+              status?: string;
+              goal?: string;
+              context?: string;
+              constraints?: string;
+            },
+            idx: number,
+          ) => {
+            incomingTasks.push({
+              id: `${parentId}.${idx + 1}`,
               agent: subtask.agent,
               description: subtask.description,
-              status: idx === 0 ? 'in_progress' : 'pending',
-            }),
-          );
+              status:
+                (subtask.status as any) ||
+                (idx === 0 ? 'in_progress' : 'pending'),
+              goal: subtask.goal,
+              context: subtask.context,
+              constraints: subtask.constraints,
+            });
+          },
+        );
 
-          const newPlan = insertSubtasks(
-            state.workflow_plan!,
-            state.current_task_index,
-            subtasks,
-          );
-
-          stateUpdate.workflow_plan = newPlan;
-          stateUpdate.current_task_index = state.current_task_index + 1;
-
-          logger.debug(
-            `Inserted ${subtasks.length} subtasks after task ${currentTask.id}. Current index: ${state.current_task_index} -> ${state.current_task_index + 1}`,
-          );
-        } else {
-          logger.warn(
-            'Coordinator tried to create subtasks but no current task found in workflow',
-          );
+        // If no current task exists, create implicit root task
+        if (!currentTask && !state.workflow_plan?.length) {
+          logger.debug('Creating implicit root task for coordinator workflow');
+          incomingTasks.unshift({
+            id: '1',
+            agent: config.agentName.toLowerCase().replace(/\s+/g, '_'),
+            description: `${config.agentName} workflow`,
+            status: 'in_progress',
+          });
         }
+      }
+
+      // Merge with existing workflow
+      const existingWorkflow = state.workflow_plan || [];
+      const mergedWorkflow = mergeWorkflows(
+        existingWorkflow,
+        incomingTasks,
+        agentTier,
+        logger,
+      );
+
+      stateUpdate.workflow_plan = mergedWorkflow;
+
+      // Update current_task_index to point to the first in_progress task
+      // This is critical for specialists to see their assigned task
+      const inProgressIndex = mergedWorkflow.findIndex(
+        (task) => task.status === 'in_progress',
+      );
+
+      if (inProgressIndex !== -1) {
+        // Found an in_progress task - update index to point to it
+        stateUpdate.current_task_index = inProgressIndex;
+        logger.debug(
+          `Updated current_task_index to ${inProgressIndex} (task ${mergedWorkflow[inProgressIndex].id})`,
+        );
+      } else if (!state.workflow_plan?.length && mergedWorkflow.length > 0) {
+        // New workflow with no in_progress task - start at index 0
+        stateUpdate.current_task_index = 0;
+        logger.debug('New workflow created, current_task_index set to 0');
+      }
+
+      logger.debug(
+        `Workflow merged: ${mergedWorkflow.length} total tasks (${incomingTasks.length} incoming, ${existingWorkflow.length} existing)`,
+      );
+
+      // Persist workflow asynchronously if persistence service is available
+      if (config.workflowPersistence && config.chatSessionId) {
+        config.workflowPersistence
+          .saveWorkflow(
+            config.chatSessionId,
+            mergedWorkflow,
+            config.workflowSessionId,
+          )
+          .then((sessionId) => {
+            if (sessionId) {
+              logger.debug(`Workflow persisted to session: ${sessionId}`);
+              // Update workflowSessionId for future saves
+              if (!config.workflowSessionId) {
+                config.workflowSessionId = sessionId;
+              }
+            }
+          })
+          .catch((error) => {
+            logger.error(
+              'Failed to persist workflow (non-blocking)',
+              error instanceof Error ? error.stack : undefined,
+            );
+          });
       }
     }
 
@@ -299,7 +400,7 @@ export async function executeAgentNode(
     if (config.enableLoopPrevention) {
       const nextAgent = routingDecision.next;
 
-      // Check if max tasks exceeded
+      // Check if max tasks exceeded (hard limit: 50)
       if (WorkflowManager.hasExceededMaxTasks(state)) {
         logger.warn(
           `Workflow has exceeded max tasks (${state.max_workflow_tasks}). Routing to wait_for_user.`,
@@ -312,19 +413,29 @@ export async function executeAgentNode(
                 "I've completed the available steps in this workflow. The task limit has been reached.",
               ),
             ],
-            ...WorkflowManager.reset(),
+            // Do not reset workflow - just stop execution
           },
         });
       }
 
-      // Check if agent has looped (called more than 2 times)
+      // Log warning at 20 tasks but allow continuation
+      if (
+        state.current_task_index >= 20 &&
+        state.current_task_index < state.max_workflow_tasks
+      ) {
+        logger.warn(
+          `Workflow has reached ${state.current_task_index} tasks (warning threshold: 20). Continuing but monitoring closely.`,
+        );
+      }
+
+      // Check if agent has looped (hard limit: 5 calls)
       if (
         nextAgent !== 'supervisor' &&
         nextAgent !== '__end__' &&
-        WorkflowManager.hasAgentLooped(state, nextAgent, 2)
+        WorkflowManager.hasAgentLooped(state, nextAgent, 4) // 4 means 5th call will be blocked
       ) {
         logger.warn(
-          `Agent loop detected: ${nextAgent} has been called more than 2 times. Routing to wait_for_user.`,
+          `Agent loop detected: ${nextAgent} has been called 5 or more times. Routing to wait_for_user.`,
         );
         return new Command({
           goto: 'wait_for_user',
@@ -334,8 +445,20 @@ export async function executeAgentNode(
                 "I've completed this task. Let me know if you need anything else!",
               ),
             ],
+            // Do not reset workflow - just stop execution
           },
         });
+      }
+
+      // Log warning at 3 agent calls but allow continuation
+      if (
+        nextAgent !== 'supervisor' &&
+        nextAgent !== '__end__' &&
+        WorkflowManager.hasAgentLooped(state, nextAgent, 2) // 2 means 3rd call triggers warning
+      ) {
+        logger.warn(
+          `Agent loop warning: ${nextAgent} has been called 3 or more times. Allowing continuation but monitoring closely.`,
+        );
       }
     }
 

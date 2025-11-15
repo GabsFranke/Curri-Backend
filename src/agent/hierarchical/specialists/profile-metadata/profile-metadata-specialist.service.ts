@@ -38,37 +38,32 @@ const PROFILE_METADATA_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
 - list_profile_section_items: List items in multi-item sections
 - get_section_item: Get specific item from a section
 
-**AboutMe Section Tools:**
-- add_about_me_metadata_field_tool: Add structured facts to About Me
-- update_about_me_metadata_field_tool: Update existing facts
-- remove_about_me_metadata_field_tool: Remove facts
-- add_about_me_highlight_tool: Add achievement highlights
-- update_about_me_highlight_tool: Update highlights
-- remove_about_me_highlight_tool: Remove highlights
+**Bulk Metadata Tools:**
 
-**SkillsSummary Section Tools:**
-- add_skills_summary_metadata_field_tool: Add structured facts to Skills Summary
-- update_skills_summary_metadata_field_tool: Update existing facts
-- remove_skills_summary_metadata_field_tool: Remove facts
-- add_skills_summary_highlight_tool: Add skill highlights
-- update_skills_summary_highlight_tool: Update highlights
-- remove_skills_summary_highlight_tool: Remove highlights
+*AboutMe Section:*
+- bulk_add_about_me_metadata_tool: Add multiple metadata fields and/or highlights in one operation
+- bulk_update_about_me_metadata_tool: Update multiple metadata fields and/or highlights in one operation
+- bulk_remove_about_me_metadata_tool: Remove multiple metadata fields and/or highlights in one operation
 
-**Multi-Item Section Tools (Experience, Education, Projects, etc.):**
-- add_section_metadata_field_tool: Add facts to specific items
-- update_section_metadata_field_tool: Update existing facts
-- remove_section_metadata_field_tool: Remove facts
-- add_section_highlight_tool: Add achievement highlights to items
-- update_section_highlight_tool: Update highlights
-- remove_section_highlight_tool: Remove highlights
+*SkillsSummary Section:*
+- bulk_add_skills_summary_metadata_tool: Add multiple metadata fields and/or highlights in one operation
+- bulk_update_skills_summary_metadata_tool: Update multiple metadata fields and/or highlights in one operation
+- bulk_remove_skills_summary_metadata_tool: Remove multiple metadata fields and/or highlights in one operation
+
+*Multi-Item Sections (Experience, Education, Projects, etc.):*
+- bulk_add_section_metadata_tool: Add multiple metadata fields and/or highlights to an item in one operation
+- bulk_update_section_metadata_tool: Update multiple metadata fields and/or highlights in an item in one operation
+- bulk_remove_section_metadata_tool: Remove multiple metadata fields and/or highlights from an item in one operation
 
 **Operating Workflow:**
 1. **Read Profile** (if needed): Use reading tools to understand current profile state
-2. **Extract Facts**: Analyze provided text and identify all relevant facts
-3. **Categorize Facts**: Organize facts by type (skills, technologies, metrics, achievements, etc.)
-4. **Add Metadata**: Use metadata tools to add structured facts to appropriate profile sections
-5. **Create Highlights**: Transform key achievements into compelling bullet points
-6. **Report Results**: Summarize what facts were extracted and added`,
+2. **Extract Facts**: Analyze provided text and identify ALL relevant facts
+3. **Categorize Facts**: Organize facts by section and item
+4. **Add Metadata**: Use bulk tools to add all facts for a section/item in ONE operation
+5. **Create Highlights**: Include highlights in the same bulk operation
+6. **Report Results**: Summarize what facts were extracted and added
+
+**Key Strategy:** Extract ALL facts from the text and add them together in a single bulk operation per section/item. Each bulk tool can handle multiple fields and highlights at once.`,
   additionalGuidance: `**Fact Categories to Extract:**
 - Skills, Technologies, Metrics, Achievements, Dates (YYYY-MM format)
 - Locations, Certifications, Education, Companies, Roles
@@ -164,6 +159,18 @@ export class ProfileMetadataSpecialistService {
           const messages = buildAgentMessages(
             PROFILE_METADATA_SPECIALIST_SYSTEM_PROMPT,
             state,
+            'profile_metadata_specialist',
+            'specialist',
+          );
+
+          // Log complete system prompt for debugging (includes workflow state)
+          const systemMessage = messages[0];
+          const systemPromptContent =
+            typeof systemMessage.content === 'string'
+              ? systemMessage.content
+              : JSON.stringify(systemMessage.content);
+          this.logger.debug(
+            `[SystemPrompt] Profile Metadata Specialist:\n${systemPromptContent}`,
           );
 
           this.logger.debug(

@@ -203,6 +203,18 @@ export class CVReviewSpecialistService {
           const messages = buildAgentMessages(
             CV_REVIEW_SPECIALIST_SYSTEM_PROMPT,
             state,
+            'cv_review_specialist',
+            'specialist',
+          );
+
+          // Log complete system prompt for debugging (includes workflow state)
+          const systemMessage = messages[0];
+          const systemPromptContent =
+            typeof systemMessage.content === 'string'
+              ? systemMessage.content
+              : JSON.stringify(systemMessage.content);
+          this.logger.debug(
+            `[SystemPrompt] CV Review Specialist:\n${systemPromptContent}`,
           );
 
           this.logger.debug(
