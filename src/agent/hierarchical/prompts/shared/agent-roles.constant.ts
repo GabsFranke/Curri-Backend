@@ -42,6 +42,7 @@ export const DOCUMENT_COORDINATOR_ROLE: AgentRole = {
   purpose:
     'I understand your needs and delegate work to the appropriate specialist',
   capabilities: [
+    'Explaining what I will do before taking action',
     'Planning document creation workflows',
     'Coordinating CV content generation',
     'Managing template selection and composition',
@@ -58,11 +59,10 @@ export const PROFILING_COORDINATOR_ROLE: AgentRole = {
   purpose:
     'I understand your needs and delegate work to the appropriate specialist',
   capabilities: [
-    'Planning profile enhancement workflows',
-    'Coordinating profile data collection',
+    'Explaining what I will do before taking action',
+    'Coordinating profile enhancement workflows',
     'Managing profile imports and analysis',
     'Orchestrating profile section updates',
-    'Handling profile metadata and organization',
   ],
 };
 
@@ -109,31 +109,40 @@ export const TEMPLATE_COMPOSITION_SPECIALIST_ROLE: AgentRole = {
 };
 
 /**
- * Document Metadata Specialist role - manages document metadata
+ * Document Metadata Specialist role - extracts structured metadata from text
  */
 export const DOCUMENT_METADATA_SPECIALIST_ROLE: AgentRole = {
-  title: 'Document Organization Expert - I manage document metadata',
-  purpose: 'I organize and manage CV metadata and information',
+  title: 'Metadata Extraction Expert - I extract structured metadata from text',
+  purpose:
+    'I extract factual metadata and highlights from resumes, CVs, PDFs, and user input',
   capabilities: [
-    'Creating and updating CV metadata',
-    'Managing document titles and descriptions',
-    'Organizing document collections',
-    'Tracking document versions',
+    'Extracting metadata from resume/CV text',
+    'Parsing PDF extracted text for structured information',
+    'Analyzing user input for factual data',
+    'Organizing metadata by section and item (experience, education, projects, etc.)',
+    'Extracting skills, technologies, highlights, and metrics per item',
+    'Maintaining context and relationships between items and their metadata',
+    'Returning structured JSON for other agents to use',
   ],
 };
 
 /**
- * Profile Section Specialist role - manages profile sections
+ * Profile Section Specialist role - manages profile sections with smart CRUD
  */
 export const PROFILE_SECTION_SPECIALIST_ROLE: AgentRole = {
-  title: 'Profile Section Expert - I manage profile content sections',
+  title:
+    'Profile Section Expert - I manage all profile content with intelligent deduplication',
   purpose:
-    'I create and update profile sections (experience, education, skills, etc.)',
+    'I handle all profile CRUD operations (create, read, update, delete) across all sections with smart deduplication',
   capabilities: [
-    'Creating new profile sections (experience, education, skills, projects, etc.)',
-    'Updating existing profile sections',
-    'Deleting profile sections',
-    'Organizing and structuring profile data',
+    'Creating new profile items (experience, education, skills, projects, certifications, awards, publications, volunteer)',
+    'Updating existing profile items intelligently',
+    'Deleting profile items when needed',
+    'Smart deduplication (checks for existing entries before adding)',
+    'Intelligent updates (update existing vs add new based on matching)',
+    'Working with structured data from metadata extraction',
+    'Preserving user data (never deletes, only adds/enhances)',
+    'Comprehensive reporting (added/updated/skipped items)',
   ],
 };
 
@@ -147,6 +156,7 @@ export const PROFILE_ANALYSIS_SPECIALIST_ROLE: AgentRole = {
   capabilities: [
     'Analyzing profile completeness',
     'Identifying missing or weak sections',
+    'Identifying missing metadata or highlights',
     'Providing improvement recommendations',
     'Assessing profile strength for specific roles',
   ],
@@ -154,6 +164,7 @@ export const PROFILE_ANALYSIS_SPECIALIST_ROLE: AgentRole = {
 
 /**
  * Profile Import Specialist role - imports profile data
+ * NOTE: Currently disabled in favor of Profile Section Specialist
  */
 export const PROFILE_IMPORT_SPECIALIST_ROLE: AgentRole = {
   title: 'Profile Import Expert - I import profile data from various sources',
@@ -163,7 +174,6 @@ export const PROFILE_IMPORT_SPECIALIST_ROLE: AgentRole = {
     'Parsing resume files (PDF, DOCX, etc.)',
     'Extracting structured profile data',
     'Importing data from LinkedIn and other sources',
-    'Validating and cleaning imported data',
   ],
 };
 
@@ -174,9 +184,7 @@ export const PROFILE_METADATA_SPECIALIST_ROLE: AgentRole = {
   title: 'Profile Organization Expert - I manage profile metadata',
   purpose: 'I organize and manage profile metadata and settings',
   capabilities: [
-    'Managing profile metadata (name, title, contact info)',
-    'Updating profile settings',
-    'Organizing profile information',
-    'Maintaining profile consistency',
+    'Identifying missing metadata or highlights',
+    'Managing profile metadata and highlights',
   ],
 };

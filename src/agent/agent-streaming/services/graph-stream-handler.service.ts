@@ -19,7 +19,11 @@ import { MessageFactoryService } from './message-factory.service';
 import { TokenUsageExtractorService } from './token-usage-extractor.service';
 import { HierarchicalTrackingService } from './hierarchical-tracking.service';
 import { CvService } from 'src/cv/cv.service';
-import { cleanContent, isEmptyContent } from '../utils/content-filter.util';
+import {
+  cleanContent,
+  isEmptyContent,
+  hasFunctionCalls,
+} from '../utils/content-filter.util';
 
 @Injectable()
 export class GraphStreamHandlerService {
@@ -596,39 +600,63 @@ export class GraphStreamHandlerService {
         streamedMessageIds?.add(message.id);
       }
 
-      // Check if this message has tool calls
-      const hasToolCalls =
+      // Check if this message has tool calls (both explicit and embedded in content)
+      const hasExplicitToolCalls =
         message instanceof AIMessage && message.tool_calls?.length;
 
-      // Handle content first, but skip if message has tool calls
-      // When an AIMessage has tool_calls, the content field often contains
-      // JSON-encoded tool call information which should not be shown to users
-      if (message.content && !hasToolCalls) {
-        await this.handleMessageContent(
-          message.content,
-          subscriber,
-          authUserId,
-          sessionId,
-          agentType,
-          tier,
-          agentName,
-          chunkTokenUsage,
-          modelName,
-          maxOutputTokens,
-          startTime,
-          cumulativeCreditsUsed,
-          chunkCredits,
-          firstAgentMessageSent,
-          contextChanged,
-          currentContext,
-          previousContext,
-          nodeName,
-          namespace,
+      // Check for embedded function calls in content (JSON-encoded)
+      const hasEmbeddedFunctionCalls =
+        message.content && hasFunctionCalls(message.content);
+
+      if (hasEmbeddedFunctionCalls) {
+        this.logger.debug(
+          `Detected embedded function calls in message content (node: ${nodeName}, tier: ${tier})`,
         );
       }
 
-      // Handle tool calls
-      if (hasToolCalls && message.tool_calls) {
+      // Handle content - the cleanContent function will filter out functionCall items
+      // from JSON-encoded content arrays while preserving text content
+      // Only process content if it exists and isn't purely function calls
+      if (message.content) {
+        // Clean the content first to see if there's any actual text
+        const cleanedContent = cleanContent(
+          typeof message.content === 'string'
+            ? message.content
+            : JSON.stringify(message.content),
+        );
+
+        // Only handle content if there's actual text after filtering
+        if (!isEmptyContent(cleanedContent)) {
+          await this.handleMessageContent(
+            message.content,
+            subscriber,
+            authUserId,
+            sessionId,
+            agentType,
+            tier,
+            agentName,
+            chunkTokenUsage,
+            modelName,
+            maxOutputTokens,
+            startTime,
+            cumulativeCreditsUsed,
+            chunkCredits,
+            firstAgentMessageSent,
+            contextChanged,
+            currentContext,
+            previousContext,
+            nodeName,
+            namespace,
+          );
+        } else if (hasEmbeddedFunctionCalls) {
+          this.logger.debug(
+            `Skipping content that only contains function calls (node: ${nodeName}, tier: ${tier})`,
+          );
+        }
+      }
+
+      // Handle explicit tool calls
+      if (hasExplicitToolCalls && message.tool_calls) {
         await this.handleToolCalls(
           message.tool_calls,
           subscriber,

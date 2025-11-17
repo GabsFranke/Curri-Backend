@@ -38,10 +38,10 @@ export function buildAgentMessages(
     // Show full workflow for all agent tiers
     const workflowState = WorkflowManager.formatForPrompt(state);
     systemContent += `\n\n[WORKFLOW STATE]\n${workflowState}`;
-    
+
     // Add specialist-specific assignment instructions
     if (agentTier === 'specialist') {
-      systemContent += `\n\nYou are currently assigned to a task in the workflow above. Focus on executing your specific task using your available tools. When complete, report your results using the <task_result> XML format.`;
+      systemContent += `\n\nYou are currently assigned to a task in the workflow above. Focus on executing your specific task using your available tools.`;
     }
   }
 

@@ -292,7 +292,13 @@ describe('workflow-merge.util', () => {
 
       const result = mergeWorkflows(existing, incoming, 'supervisor');
 
-      expect(result.map((t) => t.id)).toEqual(['1', '1.1', '1.1.1', '1.2', '2']);
+      expect(result.map((t) => t.id)).toEqual([
+        '1',
+        '1.1',
+        '1.1.1',
+        '1.2',
+        '2',
+      ]);
     });
 
     it('should preserve existing tasks not in incoming (agents may not have full context)', () => {

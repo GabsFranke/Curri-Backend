@@ -18,6 +18,7 @@ import { PROFILING_COORDINATOR_ROLE } from '../../prompts/shared/agent-roles.con
 import { PROFILING_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profiling-specialists.constant';
 import { executeAgentNode } from '../../utils/agent-node.util';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { DocumentMetadataSpecialistService } from '../../specialists/document-metadata/document-metadata-specialist.service';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
   role: PROFILING_COORDINATOR_ROLE,
@@ -27,23 +28,12 @@ const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
   routingTargets: [
     'profile_metadata_specialist',
     'profile_section_specialist',
-    'profile_import_specialist',
+    // 'profile_import_specialist', // DISABLED
     'profile_analysis_specialist',
+    'document_metadata_specialist',
     'supervisor',
     '__end__',
   ],
-  additionalGuidance: `**Metadata-First Approach:**
-
-I follow a metadata-first philosophy where facts are extracted and structured before profile updates:
-- When users provide narrative text, I extract facts first, then update the profile
-- I make users aware of missing facts that could strengthen their profile
-- I ensure all profile data is structured, searchable, and ready for CV generation
-- I think "facts first, content second" in all workflows
-
-**Strategic Workflows:**
-- Import resume → Extract metadata → Populate profile → Analyze completeness
-- Analyze gaps → Guide user → Extract metadata → Enrich profile
-- Review quality → Identify weak sections → Help enhance → Validate improvements`,
 });
 
 @Injectable()
@@ -54,6 +44,7 @@ export class ProfilingCoordinatorService {
     private readonly profileSectionSpecialistService: ProfileSectionSpecialistService,
     private readonly profileImportSpecialistService: ProfileImportSpecialistService,
     private readonly profileAnalysisSpecialistService: ProfileAnalysisSpecialistService,
+    private readonly documentMetadataSpecialistService: DocumentMetadataSpecialistService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath(
@@ -91,29 +82,37 @@ export class ProfilingCoordinatorService {
       this.profileMetadataSpecialistService.createGraph(
         authUserId,
         sessionId,
-        'quality', // Use quality model for metadata extraction
+        modelGroup, // Use quality model for metadata extraction
         provider,
       );
 
     const profileSectionSpecialistGraph =
       this.profileSectionSpecialistService.createGraph(
         authUserId,
-        'quality', // Use quality model for profile building
+        modelGroup, // Use quality model for profile building
         provider,
       );
 
-    const profileImportSpecialistGraph =
-      this.profileImportSpecialistService.createGraph(
-        authUserId,
-        'quality', // Use quality model for import parsing
-        provider,
-      );
+    // const profileImportSpecialistGraph =
+    //   this.profileImportSpecialistService.createGraph(
+    //     authUserId,
+    //     modelGroup, // Use quality model for import parsing
+    //     provider,
+    //   );
 
     const profileAnalysisSpecialistGraph =
       this.profileAnalysisSpecialistService.createGraph(
         authUserId,
         sessionId,
-        'quality', // Use quality model for analysis
+        modelGroup, // Use quality model for analysis
+        provider,
+      );
+
+    const documentMetadataSpecialistGraph =
+      this.documentMetadataSpecialistService.createGraph(
+        authUserId,
+        sessionId,
+        modelGroup, // Use quality model for analysis
         provider,
       );
 
@@ -131,16 +130,22 @@ export class ProfilingCoordinatorService {
       'profile_section_specialist',
     );
 
-    const callProfileImportSpecialist = createSpecialistWrapper(
-      profileImportSpecialistGraph,
-      this.logger,
-      'profile_import_specialist',
-    );
+    // const callProfileImportSpecialist = createSpecialistWrapper(
+    //   profileImportSpecialistGraph,
+    //   this.logger,
+    //   'profile_import_specialist', // DISABLED
+    // );
 
     const callProfileAnalysisSpecialist = createSpecialistWrapper(
       profileAnalysisSpecialistGraph,
       this.logger,
       'profile_analysis_specialist',
+    );
+
+    const callDocumentMetadataSpecialist = createSpecialistWrapper(
+      documentMetadataSpecialistGraph,
+      this.logger,
+      'document_metadata_specialist',
     );
 
     this.logger.debug(
@@ -151,8 +156,9 @@ export class ProfilingCoordinatorService {
     const allowedNodes = [
       'profile_metadata_specialist',
       'profile_section_specialist',
-      'profile_import_specialist',
+      // 'profile_import_specialist', // DISABLED
       'profile_analysis_specialist',
+      'document_metadata_specialist',
       'supervisor',
       '__end__',
     ];
@@ -185,8 +191,9 @@ export class ProfilingCoordinatorService {
       // This allows us to filter state before it merges back into coordinator
       .addNode('profile_metadata_specialist', callProfileMetadataSpecialist)
       .addNode('profile_section_specialist', callProfileSectionSpecialist)
-      .addNode('profile_import_specialist', callProfileImportSpecialist)
+      // .addNode('profile_import_specialist', callProfileImportSpecialist) // DISABLED
       .addNode('profile_analysis_specialist', callProfileAnalysisSpecialist)
+      .addNode('document_metadata_specialist', callDocumentMetadataSpecialist)
       .addEdge(START, 'agent')
       // Route based on next_node stored in state
       .addConditionalEdges('agent', (state: AgentState) => {
@@ -205,8 +212,9 @@ export class ProfilingCoordinatorService {
       // Specialists return to agent for next decision
       .addEdge('profile_metadata_specialist', 'agent')
       .addEdge('profile_section_specialist', 'agent')
-      .addEdge('profile_import_specialist', 'agent')
+      // .addEdge('profile_import_specialist', 'agent') // DISABLED
       .addEdge('profile_analysis_specialist', 'agent')
+      .addEdge('document_metadata_specialist', 'agent')
       // wait_for_user returns to agent after user responds
       .addEdge('wait_for_user', 'agent');
 
@@ -235,6 +243,7 @@ export function createProfilingCoordinatorGraph(
   profileSectionSpecialistService: ProfileSectionSpecialistService,
   profileImportSpecialistService: ProfileImportSpecialistService,
   profileAnalysisSpecialistService: ProfileAnalysisSpecialistService,
+  documentMetadataSpecialistService: DocumentMetadataSpecialistService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'fast',
   provider?: string,
@@ -245,6 +254,7 @@ export function createProfilingCoordinatorGraph(
     profileSectionSpecialistService,
     profileImportSpecialistService,
     profileAnalysisSpecialistService,
+    documentMetadataSpecialistService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

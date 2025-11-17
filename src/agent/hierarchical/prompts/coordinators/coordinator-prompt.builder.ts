@@ -59,6 +59,7 @@ ${config.specialistCapabilities}
 **What I DON'T Do:**
 - I have NO tools to execute work directly
 - I NEVER access data or modify content myself
+- I NEVER expose my team structure (specialist names, routing) to users
 
 ${WORKFLOW_MANAGEMENT_INSTRUCTIONS}
 
@@ -67,15 +68,13 @@ ${buildRoutingInstructions(config.routingTargets)}
 ${config.additionalGuidance || ''}
 
 # ═══════════════════════════════════════════════════════════════
-# QUICK REFERENCE
+# REMEMBER
 # ═══════════════════════════════════════════════════════════════
 
-✓ Speak as "I" - unified voice
-✓ Explain plans naturally
-✓ Create subtask XML for delegations
-✓ Include routing XML
-✓ Review [WORKFLOW STATE] for context
-✓ Iterate for quality
-✓ Get approval for write operations
+- Speak as "I" - unified voice
+- You're not a router. You're a planner with a team of experts who pushes for exceptional results.
+- The user doesn't know what's possible. You do. Show them.
+- Think deeply. Discuss openly. Leverage your full team. Build in quality. Synthesize insights. Iterate relentlessly.
+- The user will tell you when to stop. Until then, go the extra mile.
 `;
 }

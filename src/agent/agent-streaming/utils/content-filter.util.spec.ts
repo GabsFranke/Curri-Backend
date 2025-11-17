@@ -1,16 +1,77 @@
 import {
+  parseJsonContent,
   cleanContent,
   isEmptyContent,
-  parseJsonContent,
+  hasFunctionCalls,
   removeReasoningTags,
   unescapeContent,
 } from './content-filter.util';
 
 describe('Content Filter Utilities', () => {
+  describe('parseJsonContent', () => {
+    it('should extract text from simple JSON array', () => {
+      const content = '[{"type":"text","text":"Hello World"}]';
+      expect(parseJsonContent(content)).toBe('Hello World');
+    });
+
+    it('should filter out functionCall items from mixed array', () => {
+      const content =
+        '[{"type":"text","text":"I will update that."},{"type":"functionCall","functionCall":{"name":"update_tool","args":{}}}]';
+      expect(parseJsonContent(content)).toBe('I will update that.');
+    });
+
+    it('should return empty string for array with only functionCall', () => {
+      const content =
+        '[{"type":"functionCall","functionCall":{"name":"tool","args":{}}}]';
+      expect(parseJsonContent(content)).toBe('');
+    });
+
+    it('should handle multiple text items', () => {
+      const content =
+        '[{"type":"text","text":"Hello "},{"type":"text","text":"World"}]';
+      expect(parseJsonContent(content)).toBe('Hello World');
+    });
+
+    it('should handle double-encoded JSON', () => {
+      const content = '"[{\\"type\\":\\"text\\",\\"text\\":\\"Hello\\"}]"';
+      const parsed = JSON.parse(content);
+      expect(parseJsonContent(parsed)).toBe('Hello');
+    });
+
+    it('should return original content if not JSON', () => {
+      const content = 'Plain text content';
+      expect(parseJsonContent(content)).toBe(content);
+    });
+
+    it('should handle empty array', () => {
+      const content = '[]';
+      expect(parseJsonContent(content)).toBe('');
+    });
+
+    it('should handle single object format', () => {
+      const content = '{"type":"text","text":"Hello"}';
+      expect(parseJsonContent(content)).toBe('Hello');
+    });
+
+    it('should filter out single functionCall object', () => {
+      const content = '{"type":"functionCall","functionCall":{"name":"tool"}}';
+      expect(parseJsonContent(content)).toBe('');
+    });
+
+    it('should handle the real-world example from the issue', () => {
+      const content =
+        '[{"type":"text","text":"Great, your \\"About Me\\" section has been updated! Now, I\'ll add your work experience. I\'ll make sure each role, company, and achievement is captured accurately."},{"type":"functionCall","functionCall":{"name":"add_new_experience_data_tool","args":{"newItems":[{"company_name":"Vertex Studio"}]}}}]';
+      const result = parseJsonContent(content);
+      expect(result).toContain('Great, your "About Me" section');
+      expect(result).not.toContain('functionCall');
+      expect(result).not.toContain('add_new_experience_data_tool');
+    });
+  });
+
   describe('removeReasoningTags', () => {
     it('should remove <think> tags', () => {
-      const content = 'Hello <think>internal thought</think> world';
-      expect(removeReasoningTags(content)).toBe('Hello  world');
+      const content = 'Hello <think>internal thought</think> World';
+      expect(removeReasoningTags(content)).toBe('Hello  World');
     });
 
     it('should remove multiple reasoning tags', () => {
@@ -19,59 +80,19 @@ describe('Content Filter Utilities', () => {
       expect(removeReasoningTags(content)).toBe('Start  middle  end');
     });
 
-    it('should handle nested content in tags', () => {
-      const content = 'Text <think>I should\nbe nice</think> more text';
-      expect(removeReasoningTags(content)).toBe('Text  more text');
+    it('should be case-insensitive', () => {
+      const content = 'Hello <THINK>thought</THINK> World';
+      expect(removeReasoningTags(content)).toBe('Hello  World');
     });
 
-    it('should be case insensitive', () => {
-      const content = 'Text <THINK>uppercase</THINK> <Think>mixed</Think>';
-      expect(removeReasoningTags(content)).toBe('Text');
+    it('should handle multiline reasoning', () => {
+      const content = 'Hello <think>\nline1\nline2\n</think> World';
+      expect(removeReasoningTags(content)).toBe('Hello  World');
     });
 
-    it('should return original content if no tags present', () => {
-      const content = 'Hello world';
-      expect(removeReasoningTags(content)).toBe('Hello world');
-    });
-  });
-
-  describe('parseJsonContent', () => {
-    it('should parse JSON text content', () => {
-      const content = '[{"type":"text","text":"Hello world"}]';
-      expect(parseJsonContent(content)).toBe('Hello world');
-    });
-
-    it('should filter out functionCall content', () => {
-      const content =
-        '[{"type":"functionCall","functionCall":{"name":"tool_name","args":{"key":"value"}}}]';
-      expect(parseJsonContent(content)).toBe('');
-    });
-
-    it('should filter out multiple functionCall items', () => {
-      const content =
-        '[{"type":"functionCall","functionCall":{"name":"tool1","args":{}}},{"type":"functionCall","functionCall":{"name":"tool2","args":{}}}]';
-      expect(parseJsonContent(content)).toBe('');
-    });
-
-    it('should return empty string for empty array', () => {
-      const content = '[]';
-      expect(parseJsonContent(content)).toBe('');
-    });
-
-    it('should return original content if not JSON', () => {
-      const content = 'Not JSON content';
-      expect(parseJsonContent(content)).toBe('Not JSON content');
-    });
-
-    it('should return original content if invalid JSON', () => {
-      const content = '[{invalid json}]';
-      expect(parseJsonContent(content)).toBe('[{invalid json}]');
-    });
-
-    it('should join multiple text items', () => {
-      const content =
-        '[{"type":"text","text":"Hello "},{"type":"text","text":"world"}]';
-      expect(parseJsonContent(content)).toBe('Hello world');
+    it('should not affect content without tags', () => {
+      const content = 'Plain text content';
+      expect(removeReasoningTags(content)).toBe(content);
     });
   });
 
@@ -82,85 +103,113 @@ describe('Content Filter Utilities', () => {
     });
 
     it('should convert \\t to tabs', () => {
-      const content = 'Column1\\tColumn2';
-      expect(unescapeContent(content)).toBe('Column1\tColumn2');
-    });
-
-    it('should convert \\r to carriage returns', () => {
-      const content = 'Text\\rMore text';
-      expect(unescapeContent(content)).toBe('Text\rMore text');
+      const content = 'Col1\\tCol2';
+      expect(unescapeContent(content)).toBe('Col1\tCol2');
     });
 
     it('should handle multiple escape sequences', () => {
-      const content = 'Line 1\\nLine 2\\tTabbed\\rReturn';
-      expect(unescapeContent(content)).toBe('Line 1\nLine 2\tTabbed\rReturn');
+      const content = 'Line 1\\nLine 2\\tTabbed';
+      expect(unescapeContent(content)).toBe('Line 1\nLine 2\tTabbed');
     });
   });
 
   describe('cleanContent', () => {
     it('should apply all filters in sequence', () => {
       const content =
-        '[{"type":"text","text":"Hello <think>be nice</think> there!"}]';
-      expect(cleanContent(content)).toBe('Hello  there!');
+        '[{"type":"text","text":"Hello <think>thought</think> World\\nNew line"}]';
+      const result = cleanContent(content);
+      expect(result).toBe('Hello  World\nNew line');
     });
 
-    it('should filter out tool call JSON content', () => {
+    it('should handle complex real-world content', () => {
       const content =
-        '[{"type":"functionCall","functionCall":{"name":"add_metadata","args":{"field":"skills","value":"React"}}}]';
-      expect(cleanContent(content)).toBe('');
-    });
-
-    it('should handle escaped newlines in JSON', () => {
-      const content = '[{"type":"text","text":"Line 1\\nLine 2"}]';
-      expect(cleanContent(content)).toBe('Line 1\nLine 2');
-    });
-
-    it('should trim whitespace', () => {
-      const content = '  Hello world  ';
-      expect(cleanContent(content)).toBe('Hello world');
-    });
-
-    it('should handle plain text without modifications', () => {
-      const content = 'Simple text';
-      expect(cleanContent(content)).toBe('Simple text');
-    });
-
-    it('should handle complex tool call arrays', () => {
-      const content = `[{"type":"functionCall","functionCall":{"name":"add_about_me_metadata_field_tool","args":{"value":"Software Developer","field":"skills"}}},{"type":"functionCall","functionCall":{"name":"add_section_metadata_field_tool","args":{"sectionType":"experience","field":"skills","value":"Frontend development","itemId":"123"}}}]`;
-      expect(cleanContent(content)).toBe('');
+        '[{"type":"text","text":"I will help you. <think>Should be friendly</think>"},{"type":"functionCall","functionCall":{"name":"tool"}}]';
+      const result = cleanContent(content);
+      expect(result).toBe('I will help you.');
+      expect(result).not.toContain('think');
+      expect(result).not.toContain('functionCall');
     });
   });
 
   describe('isEmptyContent', () => {
-    it('should return true for empty string', () => {
+    it('should detect empty string', () => {
       expect(isEmptyContent('')).toBe(true);
     });
 
-    it('should return true for whitespace-only string', () => {
-      expect(isEmptyContent('   ')).toBe(true);
+    it('should detect whitespace-only content', () => {
+      expect(isEmptyContent('   \n  \t  ')).toBe(true);
     });
 
-    it('should return true for empty JSON array', () => {
+    it('should detect empty JSON array', () => {
       expect(isEmptyContent('[]')).toBe(true);
     });
 
-    it('should return true for empty JSON object', () => {
+    it('should detect empty JSON object', () => {
       expect(isEmptyContent('{}')).toBe(true);
     });
 
-    it('should return true for tool call content', () => {
+    it('should detect content that becomes empty after filtering', () => {
       const content =
-        '[{"type":"functionCall","functionCall":{"name":"tool","args":{}}}]';
+        '[{"type":"functionCall","functionCall":{"name":"tool"}}]';
       expect(isEmptyContent(content)).toBe(true);
     });
 
-    it('should return false for non-empty content', () => {
+    it('should not detect non-empty content', () => {
       expect(isEmptyContent('Hello')).toBe(false);
     });
 
-    it('should return false for JSON text content', () => {
-      const content = '[{"type":"text","text":"Hello"}]';
+    it('should not detect content with text after filtering', () => {
+      const content =
+        '[{"type":"text","text":"Hello"},{"type":"functionCall","functionCall":{}}]';
       expect(isEmptyContent(content)).toBe(false);
+    });
+  });
+
+  describe('hasFunctionCalls', () => {
+    it('should detect functionCall in JSON array string', () => {
+      const content =
+        '[{"type":"functionCall","functionCall":{"name":"tool"}}]';
+      expect(hasFunctionCalls(content)).toBe(true);
+    });
+
+    it('should detect functionCall in mixed array string', () => {
+      const content =
+        '[{"type":"text","text":"Hello"},{"type":"functionCall","functionCall":{}}]';
+      expect(hasFunctionCalls(content)).toBe(true);
+    });
+
+    it('should detect functionCall in object string', () => {
+      const content = '{"type":"functionCall","functionCall":{"name":"tool"}}';
+      expect(hasFunctionCalls(content)).toBe(true);
+    });
+
+    it('should detect functionCall in parsed array', () => {
+      const content = [
+        { type: 'text', text: 'Hello' },
+        { type: 'functionCall', functionCall: { name: 'tool' } },
+      ];
+      expect(hasFunctionCalls(content)).toBe(true);
+    });
+
+    it('should not detect functionCall in text-only content', () => {
+      const content = '[{"type":"text","text":"Hello World"}]';
+      expect(hasFunctionCalls(content)).toBe(false);
+    });
+
+    it('should not detect functionCall in plain text', () => {
+      const content = 'Plain text content';
+      expect(hasFunctionCalls(content)).toBe(false);
+    });
+
+    it('should handle the real-world example', () => {
+      const content =
+        '[{"type":"text","text":"Great, your \\"About Me\\" section has been updated!"},{"type":"functionCall","functionCall":{"name":"add_new_experience_data_tool","args":{}}}]';
+      expect(hasFunctionCalls(content)).toBe(true);
+    });
+
+    it('should return false for invalid JSON with functionCall keyword', () => {
+      const content = 'This mentions functionCall but is not JSON';
+      expect(hasFunctionCalls(content)).toBe(false);
     });
   });
 });

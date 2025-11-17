@@ -21,7 +21,7 @@ export interface ParsedTask {
 
 /**
  * Merge incoming workflow tasks with existing workflow
- * 
+ *
  * Rules:
  * - Match tasks by ID
  * - Update existing tasks with new values
@@ -29,7 +29,7 @@ export interface ParsedTask {
  * - Keep tasks that are omitted (agents may not have full context)
  * - Coordinators and supervisors can mark tasks as cancelled by omitting them
  * - Re-sort by hierarchical ID after merge
- * 
+ *
  * @param existing Current workflow tasks
  * @param incoming Parsed tasks from agent output
  * @param agentTier Tier of the agent making the update
@@ -87,7 +87,9 @@ export function mergeWorkflows(
         constraints: incomingTask.constraints,
       });
 
-      logger?.debug(`Added new task ${incomingTask.id}: ${incomingTask.description}`);
+      logger?.debug(
+        `Added new task ${incomingTask.id}: ${incomingTask.description}`,
+      );
     }
   }
 
@@ -97,7 +99,11 @@ export function mergeWorkflows(
   if (agentTier === 'supervisor' || agentTier === 'coordinator') {
     for (const [id, task] of merged.entries()) {
       const incomingHasTask = incoming.find((t) => t.id === id);
-      if (!incomingHasTask && task.status !== 'completed' && task.status !== 'cancelled') {
+      if (
+        !incomingHasTask &&
+        task.status !== 'completed' &&
+        task.status !== 'cancelled'
+      ) {
         // Task was omitted by coordinator/supervisor - they may want to remove it
         // For safety, we'll keep it but this is where removal logic could go
         logger?.debug(
@@ -126,14 +132,14 @@ export function mergeWorkflows(
 
 /**
  * Compare two hierarchical task IDs for sorting
- * 
+ *
  * Examples:
  * - "1" < "2"
  * - "1.1" < "1.2"
  * - "1.1" < "2"
  * - "1.1.1" < "1.1.2"
  * - "1.9" < "1.10"
- * 
+ *
  * @param a First task ID
  * @param b Second task ID
  * @returns Negative if a < b, positive if a > b, zero if equal
@@ -157,12 +163,12 @@ export function compareIds(a: string, b: string): number {
 
 /**
  * Calculate depth from hierarchical task ID
- * 
+ *
  * Examples:
  * - "1" -> 0 (task)
  * - "1.1" -> 1 (subtask)
  * - "1.1.1" -> 2 (action)
- * 
+ *
  * @param id Hierarchical task ID
  * @returns Depth level (0 = task, 1 = subtask, 2 = action)
  */
@@ -172,12 +178,12 @@ export function calculateDepth(id: string): number {
 
 /**
  * Infer agent tier from agent name
- * 
+ *
  * Rules:
  * - "supervisor" -> supervisor
  * - "*_coordinator" -> coordinator
  * - Everything else -> specialist
- * 
+ *
  * @param agentName Name of the agent
  * @returns Inferred tier
  */

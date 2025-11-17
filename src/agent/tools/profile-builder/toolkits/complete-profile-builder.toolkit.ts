@@ -7,6 +7,7 @@ import {
   ListProfileSectionItemsTool,
   GetSectionItemTool,
 } from '../index';
+import { GetUserProfileTool } from '../../get_user_profile_tool';
 import {
   // Profile State Toolkits
   createCompleteProfileToolkit,
@@ -28,6 +29,7 @@ export interface ProfileBuilderToolkit {
    * Profile reading tools for analyzing current state
    */
   reading: Array<
+    | GetUserProfileTool
     | GetAboutMeTool
     | GetSkillsSummaryTool
     | GetProfileSectionTool
@@ -70,6 +72,7 @@ export function createCompleteProfileBuilderToolkit(
 ): ProfileBuilderToolkit {
   // Profile Reading Tools (Phase 1)
   const readingTools = [
+    new GetUserProfileTool(profileDataService, authUserId),
     new GetAboutMeTool(profileDataService, authUserId),
     new GetSkillsSummaryTool(profileDataService, authUserId),
     new GetProfileSectionTool(profileDataService, authUserId),
@@ -117,6 +120,7 @@ export function createProfileAnalysisToolkit(
   useBulkTools: boolean = true,
 ) {
   const readingTools = [
+    new GetUserProfileTool(profileDataService, authUserId),
     new GetAboutMeTool(profileDataService, authUserId),
     new GetSkillsSummaryTool(profileDataService, authUserId),
     new GetProfileSectionTool(profileDataService, authUserId),
@@ -147,6 +151,7 @@ export function createProfileCreationToolkit(
   authUserId: string,
 ) {
   const readingTools = [
+    new GetUserProfileTool(profileDataService, authUserId),
     new GetAboutMeTool(profileDataService, authUserId),
     new GetSkillsSummaryTool(profileDataService, authUserId),
     new GetProfileSectionTool(profileDataService, authUserId),

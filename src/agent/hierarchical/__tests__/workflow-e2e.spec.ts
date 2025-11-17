@@ -71,11 +71,7 @@ describe('Workflow Management - End-to-End Tests', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Resume parsed successfully!
-
-<task_result>
-  <success>Extracted 3 work experiences and 2 education entries</success>
-</task_result>`,
+              content: `Resume parsed successfully! Extracted 3 work experiences and 2 education entries.`,
             }),
           ],
         }),
@@ -87,11 +83,7 @@ describe('Workflow Management - End-to-End Tests', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Profile sections populated!
-
-<task_result>
-  <success>All sections updated with resume data</success>
-</task_result>`,
+              content: `Profile sections populated! All sections updated with resume data.`,
             }),
           ],
         }),
@@ -103,11 +95,7 @@ describe('Workflow Management - End-to-End Tests', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Profile analysis complete!
-
-<task_result>
-  <success>Profile is 85% complete</success>
-</task_result>`,
+              content: `Profile analysis complete! Profile is 85% complete.`,
             }),
           ],
         }),
@@ -119,11 +107,7 @@ describe('Workflow Management - End-to-End Tests', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Metadata extracted successfully!
-
-<task_result>
-  <success>Extracted facts and metadata</success>
-</task_result>`,
+              content: `Metadata extracted successfully! Extracted facts and metadata.`,
             }),
           ],
         }),
@@ -135,11 +119,7 @@ describe('Workflow Management - End-to-End Tests', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `CV content generated!
-
-<task_result>
-  <success>CV tailored to job description</success>
-</task_result>`,
+              content: `CV content generated! CV tailored to job description.`,
             }),
           ],
         }),
@@ -151,11 +131,7 @@ describe('Workflow Management - End-to-End Tests', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `CV reviewed!
-
-<task_result>
-  <success>CV meets quality standards</success>
-</task_result>`,
+              content: `CV reviewed! CV meets quality standards.`,
             }),
           ],
         }),
@@ -167,11 +143,7 @@ describe('Workflow Management - End-to-End Tests', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Template created!
-
-<task_result>
-  <success>Template composition complete</success>
-</task_result>`,
+              content: `Template created! Template composition complete.`,
             }),
           ],
         }),
@@ -183,11 +155,7 @@ describe('Workflow Management - End-to-End Tests', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Document metadata extracted!
-
-<task_result>
-  <success>Metadata extraction complete</success>
-</task_result>`,
+              content: `Document metadata extracted! Metadata extraction complete.`,
             }),
           ],
         }),

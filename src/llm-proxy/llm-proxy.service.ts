@@ -182,7 +182,12 @@ export class LlmProxyService {
         'LLM configuration is not loaded.',
       );
     }
-    return targetProviderName || llmFullConfig.availableProviders[0];
+    const resolvedProvider =
+      targetProviderName || llmFullConfig.availableProviders[0];
+    this.logger.debug(
+      `getProviderName - input: ${targetProviderName}, resolved: ${resolvedProvider}`,
+    );
+    return resolvedProvider;
   }
 
   /**

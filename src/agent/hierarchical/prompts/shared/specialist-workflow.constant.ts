@@ -13,7 +13,7 @@ export const SPECIALIST_WORKFLOW_INSTRUCTIONS = `# ═════════�
 
 1. THINK: Review [WORKFLOW STATE] - understand what's needed
 2. ACT: Execute using your tools
-3. REPORT: Communicate results clearly
+3. REPORT: Conclude your work with a small summary
 
 **[WORKFLOW STATE] Contains:**
 - Task description
@@ -22,7 +22,6 @@ export const SPECIALIST_WORKFLOW_INSTRUCTIONS = `# ═════════�
 **Your Focus:**
 - Execute assigned task efficiently
 - Use tools to accomplish work
-- Report results using task_result XML
 
 **What You DON'T Do:**
 - Don't create/modify workflows

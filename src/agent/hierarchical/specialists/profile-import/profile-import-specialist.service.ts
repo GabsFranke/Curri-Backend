@@ -1,24 +1,13 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { END, START, StateGraph } from '@langchain/langgraph';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
-import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { createCompleteProfileBuilderToolkit } from '../../../tools/profile-builder/toolkits';
-import {
-  AgentState,
-  SpecialistStateAnnotation,
-} from '../../../types/agent-state';
-import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
-import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
-import {
-  AIMessage,
-  AIMessageChunk,
-  BaseMessage,
-} from '@langchain/core/messages';
-import { processSpecialistResponse } from '../../utils/state-filter.util';
+import { buildSpecialistGraph } from '../shared/specialist-graph-builder';
+import { createToolNode } from '../shared/create-tool-node.util';
+
 import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
 import { PROFILE_IMPORT_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
 import { PROFILE_IMPORT_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profile-import.constant';
@@ -30,7 +19,8 @@ const PROFILE_IMPORT_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
   capabilities: PROFILE_IMPORT_SPECIALIST_CAPABILITIES,
   toolGuidance: `**Available Tools:**
 You have access to:
-- **Profile Reading Tools**: Get existing profile data (MUST use first)
+- **get_user_profile**: Fetches the COMPLETE profile in ONE call (USE THIS FIRST!)
+- **Profile Reading Tools**: Get specific sections if needed (get_profile_section, get_about_me, etc.)
 - **Profile State Tools**: Add/update all profile sections (experience, education, skills, projects, certifications, awards, publications, volunteer, about-me)
 
 **Tool Usage Guidelines:**
@@ -52,7 +42,7 @@ You have access to:
 - **Volunteer**: Match by organization + role + approximate dates
 
 **Standard Workflow:**
-1. **Fetch Existing Profile**: Use profile reading tools to get ALL current profile data
+1. **Fetch Existing Profile**: Use get_user_profile to get ALL current profile data in ONE efficient call
 2. **Parse Resume**: Extract text and sections from uploaded file
 3. **Identify Sections**: Recognize experience, education, skills, projects, etc.
 4. **Extract Metadata**: Pull out structured facts (companies, roles, dates, skills, technologies)
@@ -139,188 +129,19 @@ export class ProfileImportSpecialistService {
       bindTools: (tools: unknown[]) => unknown;
     };
 
-    // Create tool node that passes state context to tools
-    const toolNode = async (state: AgentState) => {
-      const lastMessage = state.messages[state.messages.length - 1];
-
-      // Type guard for tool_calls
-      const hasToolCalls = (
-        msg: BaseMessage,
-      ): msg is BaseMessage & {
-        tool_calls: Array<{
-          id: string;
-          name: string;
-          args: Record<string, unknown>;
-        }>;
-      } => {
-        return (
-          'tool_calls' in msg &&
-          Array.isArray((msg as { tool_calls?: unknown }).tool_calls)
-        );
-      };
-
-      if (
-        !lastMessage ||
-        !hasToolCalls(lastMessage) ||
-        !lastMessage.tool_calls
-      ) {
-        return { messages: [] };
-      }
-
-      const toolCalls = lastMessage.tool_calls;
-      const toolMessages = await Promise.all(
-        toolCalls.map(async (toolCall) => {
-          const tool = tools.find((t) => t.name === toolCall.name);
-          if (!tool) {
-            return {
-              role: 'tool',
-              content: `Error: Tool ${toolCall.name} not found`,
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          }
-
-          try {
-            const result: unknown = await tool.invoke(toolCall.args, {
-              configurable: { state, context: state.context },
-            });
-            return {
-              role: 'tool',
-              content:
-                typeof result === 'string' ? result : JSON.stringify(result),
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          } catch (error) {
-            return {
-              role: 'tool',
-              content: `Error: ${error instanceof Error ? error.message : String(error)}`,
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          }
-        }),
-      );
-
-      return { messages: toolMessages };
-    };
+    // Create tool node using shared utility
+    const toolNode = createToolNode(tools);
 
     // Build the StateGraph
-    // Using SpecialistStateAnnotation ensures proper reducer invocation when merging with coordinator
-    const workflow = new StateGraph(SpecialistStateAnnotation)
-      .addNode('agent', async (state: AgentState) => {
-        try {
-          this.logger.debug(
-            `Profile Import Specialist agent node - processing ${state.messages?.length || 0} messages`,
-          );
-
-          if (!state.messages || !Array.isArray(state.messages)) {
-            throw new InternalServerErrorException(
-              'Invalid agent state: messages must be an array',
-            );
-          }
-
-          // Build messages with specialist system prompt
-          const messages = buildAgentMessages(
-            PROFILE_IMPORT_SPECIALIST_SYSTEM_PROMPT,
-            state,
-            'profile_import_specialist',
-            'specialist',
-          );
-
-          // Log complete system prompt for debugging (includes workflow state)
-          const systemMessage = messages[0];
-          const systemPromptContent =
-            typeof systemMessage.content === 'string'
-              ? systemMessage.content
-              : JSON.stringify(systemMessage.content);
-          this.logger.debug(
-            `[SystemPrompt] Profile Import Specialist:\n${systemPromptContent}`,
-          );
-
-          this.logger.debug(
-            `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
-          );
-
-          const llmWithTools = typedLlm.bindTools(tools);
-
-          const response = await invokeWithRetry(
-            llmWithTools as unknown as Runnable<
-              BaseMessage[],
-              AIMessage | AIMessageChunk
-            >,
-            messages,
-            this.logger,
-          );
-
-          // Process specialist response: extract task result, strip XML, update workflow
-          return processSpecialistResponse(
-            response,
-            state,
-            this.logger,
-            'profile_import_specialist',
-          );
-        } catch (error) {
-          const errorMessage = getErrorMessage(error);
-          this.logger.error(
-            'Error in Profile Import Specialist agent node:',
-            errorMessage,
-          );
-          throw new InternalServerErrorException(errorMessage);
-        }
-      })
-      .addNode('tools', toolNode)
-      .addEdge(START, 'agent')
-      .addConditionalEdges('agent', (state: AgentState) => {
-        try {
-          const lastMessage = state.messages[state.messages.length - 1];
-
-          if (
-            lastMessage instanceof AIMessage ||
-            lastMessage instanceof AIMessageChunk
-          ) {
-            if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
-              this.logger.debug('Routing to tools');
-              return 'tools';
-            }
-
-            // Check for functionCall format (fallback)
-            if (Array.isArray(lastMessage.content)) {
-              const hasFunctionCall = lastMessage.content.some(
-                (item: unknown) => {
-                  const contentItem = item as {
-                    functionCall?: { name: string };
-                  };
-                  return (
-                    contentItem.functionCall && contentItem.functionCall.name
-                  );
-                },
-              );
-              if (hasFunctionCall) {
-                this.logger.debug('Routing to tools (functionCall format)');
-                return 'tools';
-              }
-            }
-          }
-
-          this.logger.debug('Routing to END');
-          return END;
-        } catch (error) {
-          this.logger.error(
-            'Error in conditional edge:',
-            getErrorMessage(error),
-          );
-          return END;
-        }
-      })
-      .addEdge('tools', 'agent');
-
-    // Compile without checkpointer (specialists don't need persistence)
-    const compiledGraph = workflow.compile();
-
-    this.logger.debug('Profile Import Specialist graph compiled successfully');
-
-    return compiledGraph;
+    // Build the StateGraph using the shared builder
+    return buildSpecialistGraph({
+      specialistName: 'Profile Import Specialist',
+      systemPrompt: PROFILE_IMPORT_SPECIALIST_SYSTEM_PROMPT,
+      tools,
+      typedLlm,
+      toolNode,
+      logger: this.logger,
+    });
   }
 }
 

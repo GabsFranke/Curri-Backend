@@ -337,7 +337,12 @@ describe('WorkflowManager', () => {
       };
 
       const state: Partial<AgentState> = {
-        workflow_plan: [firstParent, firstSubtask, secondParent, currentSubtask],
+        workflow_plan: [
+          firstParent,
+          firstSubtask,
+          secondParent,
+          currentSubtask,
+        ],
         current_task_index: 3,
       };
 
@@ -395,269 +400,269 @@ describe('WorkflowManager', () => {
   });
 });
 
-  describe('formatForPrompt', () => {
-    it('should return empty string when no workflow exists', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: undefined,
-        current_task_index: 0,
-        completed_task_ids: [],
-      };
+describe('formatForPrompt', () => {
+  it('should return empty string when no workflow exists', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: undefined,
+      current_task_index: 0,
+      completed_task_ids: [],
+    };
 
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
 
-      expect(result).toBe('');
-    });
-
-    it('should return empty string when workflow is empty', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: [],
-        current_task_index: 0,
-        completed_task_ids: [],
-      };
-
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
-
-      expect(result).toBe('');
-    });
-
-    it('should display cancelled status with ⊘ symbol', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: [
-          {
-            index: 0,
-            id: '1',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Cancelled task',
-            status: 'cancelled',
-          },
-        ],
-        current_task_index: 0,
-        completed_task_ids: [],
-      };
-
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
-
-      expect(result).toContain('⊘');
-      expect(result).toContain('Cancelled task');
-    });
-
-    it('should display goal field when present', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: [
-          {
-            index: 0,
-            id: '1',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Task with goal',
-            status: 'in_progress',
-            goal: 'Extract user profile data',
-          },
-        ],
-        current_task_index: 0,
-        completed_task_ids: [],
-      };
-
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
-
-      expect(result).toContain('Goal: Extract user profile data');
-    });
-
-    it('should display context field when present', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: [
-          {
-            index: 0,
-            id: '1',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Task with context',
-            status: 'in_progress',
-            context: 'User uploaded a PDF resume',
-          },
-        ],
-        current_task_index: 0,
-        completed_task_ids: [],
-      };
-
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
-
-      expect(result).toContain('Context: User uploaded a PDF resume');
-    });
-
-    it('should display constraints field when present', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: [
-          {
-            index: 0,
-            id: '1',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Task with constraints',
-            status: 'in_progress',
-            constraints: 'Must preserve original formatting',
-          },
-        ],
-        current_task_index: 0,
-        completed_task_ids: [],
-      };
-
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
-
-      expect(result).toContain('Constraints: Must preserve original formatting');
-    });
-
-    it('should display all optional fields when present', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: [
-          {
-            index: 0,
-            id: '1',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Task with all fields',
-            status: 'in_progress',
-            goal: 'Extract user profile data',
-            context: 'User uploaded a PDF resume',
-            constraints: 'Must preserve original formatting',
-          },
-        ],
-        current_task_index: 0,
-        completed_task_ids: [],
-      };
-
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
-
-      expect(result).toContain('Goal: Extract user profile data');
-      expect(result).toContain('Context: User uploaded a PDF resume');
-      expect(result).toContain('Constraints: Must preserve original formatting');
-    });
-
-    it('should properly indent optional fields for subtasks', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: [
-          {
-            index: 0,
-            id: '1',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Parent task',
-            status: 'in_progress',
-          },
-          {
-            index: 1,
-            id: '1.1',
-            depth: 1,
-            tier: 'specialist',
-            agent: 'test_specialist',
-            description: 'Subtask with fields',
-            status: 'in_progress',
-            goal: 'Parse resume',
-            context: 'PDF format',
-          },
-        ],
-        current_task_index: 1,
-        completed_task_ids: [],
-      };
-
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
-
-      // Subtask should have 2 spaces indent, optional fields should have 4 spaces
-      expect(result).toContain('  ⋯ Subtask 1.1');
-      expect(result).toContain('    Goal: Parse resume');
-      expect(result).toContain('    Context: PDF format');
-    });
-
-    it('should not display optional fields when not present', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: [
-          {
-            index: 0,
-            id: '1',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Task without optional fields',
-            status: 'in_progress',
-          },
-        ],
-        current_task_index: 0,
-        completed_task_ids: [],
-      };
-
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
-
-      expect(result).not.toContain('Goal:');
-      expect(result).not.toContain('Context:');
-      expect(result).not.toContain('Constraints:');
-    });
-
-    it('should display all status symbols correctly', () => {
-      const state: Partial<AgentState> = {
-        workflow_plan: [
-          {
-            index: 0,
-            id: '1',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Completed task',
-            status: 'completed',
-          },
-          {
-            index: 1,
-            id: '2',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'In progress task',
-            status: 'in_progress',
-          },
-          {
-            index: 2,
-            id: '3',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Failed task',
-            status: 'failed',
-          },
-          {
-            index: 3,
-            id: '4',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Cancelled task',
-            status: 'cancelled',
-          },
-          {
-            index: 4,
-            id: '5',
-            depth: 0,
-            tier: 'coordinator',
-            agent: 'test_coordinator',
-            description: 'Pending task',
-            status: 'pending',
-          },
-        ],
-        current_task_index: 1,
-        completed_task_ids: ['1'],
-      };
-
-      const result = WorkflowManager.formatForPrompt(state as AgentState);
-
-      expect(result).toContain('✓'); // completed
-      expect(result).toContain('⋯'); // in_progress
-      expect(result).toContain('✗'); // failed
-      expect(result).toContain('⊘'); // cancelled
-      expect(result).toContain('○'); // pending
-    });
+    expect(result).toBe('');
   });
+
+  it('should return empty string when workflow is empty', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: [],
+      current_task_index: 0,
+      completed_task_ids: [],
+    };
+
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
+
+    expect(result).toBe('');
+  });
+
+  it('should display cancelled status with ⊘ symbol', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: [
+        {
+          index: 0,
+          id: '1',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Cancelled task',
+          status: 'cancelled',
+        },
+      ],
+      current_task_index: 0,
+      completed_task_ids: [],
+    };
+
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
+
+    expect(result).toContain('⊘');
+    expect(result).toContain('Cancelled task');
+  });
+
+  it('should display goal field when present', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: [
+        {
+          index: 0,
+          id: '1',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Task with goal',
+          status: 'in_progress',
+          goal: 'Extract user profile data',
+        },
+      ],
+      current_task_index: 0,
+      completed_task_ids: [],
+    };
+
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
+
+    expect(result).toContain('Goal: Extract user profile data');
+  });
+
+  it('should display context field when present', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: [
+        {
+          index: 0,
+          id: '1',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Task with context',
+          status: 'in_progress',
+          context: 'User uploaded a PDF resume',
+        },
+      ],
+      current_task_index: 0,
+      completed_task_ids: [],
+    };
+
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
+
+    expect(result).toContain('Context: User uploaded a PDF resume');
+  });
+
+  it('should display constraints field when present', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: [
+        {
+          index: 0,
+          id: '1',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Task with constraints',
+          status: 'in_progress',
+          constraints: 'Must preserve original formatting',
+        },
+      ],
+      current_task_index: 0,
+      completed_task_ids: [],
+    };
+
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
+
+    expect(result).toContain('Constraints: Must preserve original formatting');
+  });
+
+  it('should display all optional fields when present', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: [
+        {
+          index: 0,
+          id: '1',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Task with all fields',
+          status: 'in_progress',
+          goal: 'Extract user profile data',
+          context: 'User uploaded a PDF resume',
+          constraints: 'Must preserve original formatting',
+        },
+      ],
+      current_task_index: 0,
+      completed_task_ids: [],
+    };
+
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
+
+    expect(result).toContain('Goal: Extract user profile data');
+    expect(result).toContain('Context: User uploaded a PDF resume');
+    expect(result).toContain('Constraints: Must preserve original formatting');
+  });
+
+  it('should properly indent optional fields for subtasks', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: [
+        {
+          index: 0,
+          id: '1',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Parent task',
+          status: 'in_progress',
+        },
+        {
+          index: 1,
+          id: '1.1',
+          depth: 1,
+          tier: 'specialist',
+          agent: 'test_specialist',
+          description: 'Subtask with fields',
+          status: 'in_progress',
+          goal: 'Parse resume',
+          context: 'PDF format',
+        },
+      ],
+      current_task_index: 1,
+      completed_task_ids: [],
+    };
+
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
+
+    // Subtask should have 2 spaces indent, optional fields should have 4 spaces
+    expect(result).toContain('  ⋯ Subtask 1.1');
+    expect(result).toContain('    Goal: Parse resume');
+    expect(result).toContain('    Context: PDF format');
+  });
+
+  it('should not display optional fields when not present', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: [
+        {
+          index: 0,
+          id: '1',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Task without optional fields',
+          status: 'in_progress',
+        },
+      ],
+      current_task_index: 0,
+      completed_task_ids: [],
+    };
+
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
+
+    expect(result).not.toContain('Goal:');
+    expect(result).not.toContain('Context:');
+    expect(result).not.toContain('Constraints:');
+  });
+
+  it('should display all status symbols correctly', () => {
+    const state: Partial<AgentState> = {
+      workflow_plan: [
+        {
+          index: 0,
+          id: '1',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Completed task',
+          status: 'completed',
+        },
+        {
+          index: 1,
+          id: '2',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'In progress task',
+          status: 'in_progress',
+        },
+        {
+          index: 2,
+          id: '3',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Failed task',
+          status: 'failed',
+        },
+        {
+          index: 3,
+          id: '4',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Cancelled task',
+          status: 'cancelled',
+        },
+        {
+          index: 4,
+          id: '5',
+          depth: 0,
+          tier: 'coordinator',
+          agent: 'test_coordinator',
+          description: 'Pending task',
+          status: 'pending',
+        },
+      ],
+      current_task_index: 1,
+      completed_task_ids: ['1'],
+    };
+
+    const result = WorkflowManager.formatForPrompt(state as AgentState);
+
+    expect(result).toContain('✓'); // completed
+    expect(result).toContain('⋯'); // in_progress
+    expect(result).toContain('✗'); // failed
+    expect(result).toContain('⊘'); // cancelled
+    expect(result).toContain('○'); // pending
+  });
+});

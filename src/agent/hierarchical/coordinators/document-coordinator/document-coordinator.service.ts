@@ -76,7 +76,7 @@ export class DocumentCoordinatorService {
       this.cvContentSpecialistService.createGraph(
         authUserId,
         sessionId,
-        'quality', // Use quality model for content generation
+        modelGroup, // Use quality model for content generation
         provider,
       );
 
@@ -84,14 +84,14 @@ export class DocumentCoordinatorService {
       this.templateCompositionSpecialistService.createGraph(
         authUserId,
         sessionId,
-        'quality', // Use quality model for template design
+        modelGroup, // Use quality model for template design
         provider,
       );
 
     const cvReviewSpecialistGraph = this.cvReviewSpecialistService.createGraph(
       authUserId,
       sessionId,
-      'quality', // Use quality model for review
+      modelGroup, // Use quality model for review
       provider,
     );
 
@@ -99,7 +99,7 @@ export class DocumentCoordinatorService {
       this.documentMetadataSpecialistService.createGraph(
         authUserId,
         sessionId,
-        'quality', // Use quality model for metadata extraction
+        modelGroup, // Use quality model for metadata extraction
         provider,
       );
 

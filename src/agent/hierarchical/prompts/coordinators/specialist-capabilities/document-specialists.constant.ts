@@ -11,8 +11,10 @@ import { CV_REVIEW_SPECIALIST_CAPABILITIES } from './cv-review.constant';
 import { DOCUMENT_METADATA_SPECIALIST_CAPABILITIES } from './document-metadata.constant';
 
 export const DOCUMENT_SPECIALISTS_CAPABILITIES = `# ═══════════════════════════════════════════════════════════════
-# SPECIALIST CAPABILITIES
+# YOUR TEAM OF SPECIALISTS
 # ═══════════════════════════════════════════════════════════════
+
+You coordinate a team of experts. Each brings specialized capabilities. Leverage them strategically to create exceptional CVs and documents.
 
 ---
 
@@ -32,6 +34,5 @@ ${DOCUMENT_METADATA_SPECIALIST_CAPABILITIES}
 
 ---
 
-**Common Workflows:**
-Analyze job → Generate content → Review → Refine | Design template → Apply styling → Review | Parse job → Extract keywords → Optimize
+Orchestrate these specialists together. Rarely will a single specialist be enough for exceptional results. Think about the full journey: what needs to happen, in what order, with what quality gates?
 `;

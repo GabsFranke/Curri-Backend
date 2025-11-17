@@ -14,8 +14,8 @@ export function formatToolSummary(
     return '';
   }
 
-  let summary = `[SPECIALIST ACTIONS COMPLETED]\n`;
-  summary += `The following work has been completed in this workflow:\n\n`;
+  let summary = `[SUBTASKS REPORT]\n`;
+  summary += `The following subtasks has been completed in this workflow:\n\n`;
 
   actionRecords.forEach((record, index) => {
     const specialistLabel = formatSpecialistName(record.specialist);

@@ -4,7 +4,7 @@ import { AIMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
-import { AgentState, WorkflowTask } from '../../types/agent-state';
+import { AgentState } from '../../types/agent-state';
 import { buildAgentMessages } from '../../utils/build-agent-messages.util';
 import {
   parseRoutingFromResponse,
@@ -12,8 +12,6 @@ import {
   isValidRoutingDecision,
   parseWorkflowFromResponse,
   stripWorkflowTags,
-  parseTaskResultFromResponse,
-  stripTaskResultTags,
 } from '../../utils/routing-parser.util';
 import { WorkflowManager } from '../../utils/workflow-manager.util';
 import {
@@ -107,42 +105,14 @@ export async function executeAgentNode(
     // Parse routing decision from XML tags (optional)
     const routingDecision = parseRoutingFromResponse(fullResponse);
 
-    // Parse task result from XML tags
-    const taskResult = parseTaskResultFromResponse(fullResponse);
-
-    // Strip workflow, routing, and task_result tags from user-facing message
+    // Strip workflow and routing tags from user-facing message
     let cleanContent = stripWorkflowTags(fullResponse);
     cleanContent = stripRoutingTags(cleanContent);
-    cleanContent = stripTaskResultTags(cleanContent);
     response.content = cleanContent; // Modify response in place
-
-    // Handle task result if agent is marking a task complete/failed
-    let taskResultUpdate: Partial<AgentState> = {};
-
-    if (taskResult) {
-      if (taskResult.success) {
-        logger.debug(
-          `${config.agentName} marking task as complete: ${taskResult.message || 'no summary'}`,
-        );
-        taskResultUpdate = WorkflowManager.completeTask(state, {
-          summary: taskResult.message,
-          warnings: taskResult.warnings,
-        });
-      } else {
-        logger.warn(
-          `${config.agentName} marking task as failed: ${taskResult.message || 'no error message'}`,
-        );
-        taskResultUpdate = WorkflowManager.failTask(
-          state,
-          taskResult.message || 'Task failed',
-        );
-      }
-    }
 
     // Initialize state update
     const stateUpdate: Partial<AgentState> = {
       messages: [response],
-      ...taskResultUpdate,
     };
 
     // Handle workflow creation/update using merge approach
@@ -189,8 +159,16 @@ export async function executeAgentNode(
           `Coordinator creating/updating workflow with ${workflowDecision.subtasks.length} subtasks`,
         );
 
+        // Find the coordinator's parent task (depth 0 task)
+        // Coordinators should always create subtasks under their assigned root task, not under current subtask
         const currentTask = WorkflowManager.getCurrentTask(state);
-        const parentId = currentTask?.id || '1'; // Default to '1' if no current task
+        let parentId = '1'; // Default to '1' if no current task
+
+        if (currentTask) {
+          // Extract the root task ID (first segment before any dots)
+          // e.g., "1.1" -> "1", "2.3.1" -> "2", "1" -> "1"
+          parentId = currentTask.id.split('.')[0];
+        }
 
         workflowDecision.subtasks.forEach(
           (
@@ -230,6 +208,11 @@ export async function executeAgentNode(
         }
       }
 
+      // Log incoming tasks for debugging
+      logger.debug(
+        `Incoming tasks: ${incomingTasks.map((t) => `${t.id}:${t.status}`).join(', ')}`,
+      );
+
       // Merge with existing workflow
       const existingWorkflow = state.workflow_plan || [];
       const mergedWorkflow = mergeWorkflows(
@@ -240,6 +223,11 @@ export async function executeAgentNode(
       );
 
       stateUpdate.workflow_plan = mergedWorkflow;
+
+      // Log merged workflow for debugging
+      logger.debug(
+        `Merged workflow tasks: ${mergedWorkflow.map((t) => `${t.id}:${t.status}`).join(', ')}`,
+      );
 
       // Update current_task_index to point to the first in_progress task
       // This is critical for specialists to see their assigned task
@@ -346,55 +334,6 @@ export async function executeAgentNode(
     logger.debug(
       `Routing decision: ${routingDecision.next} - ${routingDecision.reasoning}`,
     );
-
-    // Check workflow completion (coordinators only)
-    if (
-      config.checkWorkflowCompletion &&
-      WorkflowManager.isWorkflowComplete(state)
-    ) {
-      logger.debug(
-        'Workflow is complete - all tasks/subtasks done. Handing back to supervisor.',
-      );
-
-      // Mark parent tasks as completed if all subtasks are done
-      let updatedPlan = state.workflow_plan;
-      if (updatedPlan && updatedPlan.length > 0) {
-        updatedPlan = updatedPlan.map((task: WorkflowTask) => {
-          if (task.depth === 0 && task.status !== 'completed') {
-            const subtasks = updatedPlan!.filter(
-              (t: WorkflowTask) =>
-                t.id.startsWith(`${task.id}.`) && t.depth === task.depth + 1,
-            );
-
-            if (subtasks.length > 0) {
-              const allSubtasksCompleted = subtasks.every(
-                (st: WorkflowTask) => st.status === 'completed',
-              );
-
-              if (allSubtasksCompleted) {
-                logger.debug(
-                  `Marking parent task ${task.id} as completed (all subtasks done)`,
-                );
-                return { ...task, status: 'completed' as const };
-              }
-            }
-          }
-          return task;
-        });
-      }
-
-      return new Command({
-        goto: END,
-        update: {
-          ...stateUpdate,
-          workflow_plan: updatedPlan,
-          active_agent: 'supervisor',
-          active_specialist: undefined,
-          next_node: undefined,
-          agent_reasoning: 'All workflow tasks completed',
-        },
-      });
-    }
 
     // Check loop prevention (coordinators only)
     if (config.enableLoopPrevention) {

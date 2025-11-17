@@ -1,6 +1,5 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
@@ -11,238 +10,105 @@ import {
 } from '../../../types/agent-state';
 import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
-import {
-  AIMessage,
-  AIMessageChunk,
-  BaseMessage,
-} from '@langchain/core/messages';
-import { z } from 'zod';
-import { processSpecialistResponse } from '../../utils/state-filter.util';
+import { AIMessage } from '@langchain/core/messages';
+
 import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
 import { DOCUMENT_METADATA_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
 import { DOCUMENT_METADATA_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/document-metadata.constant';
+import { ExtractedMetadataSchema } from './schemas/metadata-extraction.schema';
 
-// Zod schemas for structured metadata extraction
-export const SkillMetadataSchema = z.object({
-  name: z.string().describe('Skill name'),
-  category: z
-    .enum(['technical', 'soft', 'language', 'tool', 'framework', 'other'])
-    .optional(),
-  proficiency: z
-    .enum(['beginner', 'intermediate', 'advanced', 'expert'])
-    .optional(),
-});
+// Generate schema description for the prompt
+const generateSchemaDescription = (): string => {
+  return `
+**Output Format:**
+Return your response as a JSON code block wrapped in \`\`\`json\`\`\` tags.
 
-export const TechnologyMetadataSchema = z.object({
-  name: z.string().describe('Technology or tool name'),
-  category: z
-    .enum([
-      'language',
-      'framework',
-      'library',
-      'tool',
-      'platform',
-      'database',
-      'other',
-    ])
-    .optional(),
-});
+**Schema Structure (Flexible):**
+\`\`\`json
+{
+  "sourceType": "resume | cv | pdf_text | user_input | job_description",
+  "experience": [
+    {
+      "company": "string",
+      "position": "string",
+      "location": { "city": "string", "state": "string", "country": "string", "remote": boolean },
+      "dates": { "startDate": "YYYY-MM", "endDate": "YYYY-MM or Present", "duration": "string" },
+      "skills": [{ "name": "string", "category": "string", "proficiency": "string" }],
+      "technologies": [{ "name": "string", "category": "string" }],
+      "highlights": [{ "description": "string", "impact": "string", "metrics": [...] }],
+      "responsibilities": ["string"],
+      "industry": "string",
+      "companySize": "string",
+      "employmentType": "string"
+      // Add any other relevant fields you identify
+    }
+  ],
+  "education": [...],
+  "projects": [...],
+  "certifications": [...],
+  "awards": [...],
+  "publications": [...],
+  "volunteer": [...],
+  "globalSkills": [...],
+  "globalTechnologies": [...],
+  "summary": "string",
+  "extractionNotes": "string"
+  // Add any other top-level fields you identify
+}
+\`\`\`
 
-export const CompanyMetadataSchema = z.object({
-  name: z.string().describe('Company name'),
-  industry: z.string().optional(),
-  location: z.string().optional(),
-});
-
-export const RoleMetadataSchema = z.object({
-  title: z.string().describe('Job title or role'),
-  level: z.enum(['entry', 'mid', 'senior', 'lead', 'executive']).optional(),
-});
-
-export const DateMetadataSchema = z.object({
-  startDate: z.string().optional().describe('Start date (YYYY-MM format)'),
-  endDate: z
-    .string()
-    .optional()
-    .describe('End date (YYYY-MM format or "Present")'),
-  duration: z
-    .string()
-    .optional()
-    .describe('Duration (e.g., "2 years 3 months")'),
-});
-
-export const LocationMetadataSchema = z.object({
-  city: z.string().optional(),
-  state: z.string().optional(),
-  country: z.string().optional(),
-  remote: z.boolean().optional(),
-});
-
-export const MetricMetadataSchema = z.object({
-  value: z.string().describe('Metric value (e.g., "50%", "1M", "$2.5M")'),
-  description: z.string().describe('What the metric represents'),
-  context: z.string().optional().describe('Additional context'),
-});
-
-export const CertificationMetadataSchema = z.object({
-  name: z.string().describe('Certification name'),
-  issuer: z.string().optional().describe('Issuing organization'),
-  date: z.string().optional().describe('Date obtained (YYYY-MM format)'),
-  expiryDate: z.string().optional().describe('Expiry date (YYYY-MM format)'),
-  credentialId: z.string().optional(),
-});
-
-export const EducationMetadataSchema = z.object({
-  degree: z.string().describe('Degree type (e.g., "Bachelor of Science")'),
-  field: z.string().describe('Field of study'),
-  institution: z.string().describe('Educational institution'),
-  graduationDate: z
-    .string()
-    .optional()
-    .describe('Graduation date (YYYY-MM format)'),
-  gpa: z.string().optional(),
-  honors: z.array(z.string()).optional(),
-});
-
-export const AchievementMetadataSchema = z.object({
-  description: z.string().describe('Achievement description'),
-  impact: z.string().optional().describe('Impact or result'),
-  metrics: z.array(MetricMetadataSchema).optional(),
-});
-
-export const ResponsibilityMetadataSchema = z.object({
-  description: z.string().describe('Responsibility or duty description'),
-  category: z
-    .enum(['leadership', 'technical', 'collaboration', 'delivery', 'other'])
-    .optional(),
-});
-
-export const BenefitMetadataSchema = z.object({
-  type: z
-    .enum([
-      'compensation',
-      'health',
-      'retirement',
-      'time_off',
-      'professional_development',
-      'work_life_balance',
-      'other',
-    ])
-    .describe('Benefit category'),
-  description: z.string().describe('Benefit description'),
-});
-
-export const RequirementMetadataSchema = z.object({
-  type: z
-    .enum(['required', 'preferred', 'nice_to_have'])
-    .describe('Requirement priority'),
-  category: z
-    .enum(['skill', 'experience', 'education', 'certification', 'other'])
-    .describe('Requirement category'),
-  description: z.string().describe('Requirement description'),
-});
-
-// Combined metadata extraction schema for documents
-export const ExtractedDocumentMetadataSchema = z.object({
-  documentType: z
-    .enum(['job_description', 'resume', 'cover_letter', 'other'])
-    .describe('Type of document analyzed'),
-  skills: z.array(SkillMetadataSchema).optional().describe('Identified skills'),
-  technologies: z
-    .array(TechnologyMetadataSchema)
-    .optional()
-    .describe('Technologies and tools'),
-  companies: z
-    .array(CompanyMetadataSchema)
-    .optional()
-    .describe('Companies mentioned'),
-  roles: z
-    .array(RoleMetadataSchema)
-    .optional()
-    .describe('Job titles and roles'),
-  dates: z.array(DateMetadataSchema).optional().describe('Date ranges'),
-  locations: z.array(LocationMetadataSchema).optional().describe('Locations'),
-  metrics: z
-    .array(MetricMetadataSchema)
-    .optional()
-    .describe('Quantifiable metrics'),
-  certifications: z
-    .array(CertificationMetadataSchema)
-    .optional()
-    .describe('Certifications'),
-  education: z
-    .array(EducationMetadataSchema)
-    .optional()
-    .describe('Education details'),
-  achievements: z
-    .array(AchievementMetadataSchema)
-    .optional()
-    .describe('Key achievements'),
-  responsibilities: z
-    .array(ResponsibilityMetadataSchema)
-    .optional()
-    .describe('Job responsibilities'),
-  requirements: z
-    .array(RequirementMetadataSchema)
-    .optional()
-    .describe('Job requirements'),
-  benefits: z
-    .array(BenefitMetadataSchema)
-    .optional()
-    .describe('Benefits offered'),
-  summary: z
-    .string()
-    .optional()
-    .describe('Brief summary of the document content'),
-});
-
-export type ExtractedDocumentMetadata = z.infer<
-  typeof ExtractedDocumentMetadataSchema
->;
+**Important:** The schema is flexible - you can add additional key-value pairs you identify as relevant.
+`;
+};
 
 const DOCUMENT_METADATA_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
   role: DOCUMENT_METADATA_SPECIALIST_ROLE,
   mission:
-    'Analyze documents and extract all relevant structured information (facts, requirements, skills, etc.) in a machine-readable format',
+    'Extract structured metadata from text sources (resumes, CVs, PDF text, user input) organized by section and item to maintain context and relationships',
   capabilities: DOCUMENT_METADATA_SPECIALIST_CAPABILITIES,
-  toolGuidance: `**Structured Output:**
-You MUST use structured output to return extracted metadata. The response will be automatically parsed into JSON format following the ExtractedDocumentMetadataSchema.
+  toolGuidance: `${generateSchemaDescription()}
 
-**Extraction Categories:**
+**Source Types:**
+- **Resume/CV**: Structured career documents
+- **PDF Text**: Extracted text from PDF files
+- **User Input**: Free-form text provided by users
+- **Job Description**: Job posting text (for analysis and targeting)
 
-**For Job Descriptions:**
-- Skills, Technologies, Requirements (education, experience, certifications)
-- Responsibilities, Company Info, Role Details, Benefits
-- Locations, Dates (application deadlines, start dates)
-
-**For Resumes:**
-- Skills, Technologies, Experience (companies, roles, dates, achievements)
-- Education, Certifications, Achievements, Projects
-
-**For Other Documents:**
-- Adapt extraction based on document content
-- Focus on factual, structured information
-- Extract any relevant metadata categories
+**Organization Principle:**
+Metadata is organized BY ITEM/SECTION to maintain context:
+- Each experience item has its own skills, technologies, highlights
+- Each education item has its own skills, technologies, highlights
+- Each project has its own technologies, skills, highlights
+- This prevents mixing metadata from different contexts
 
 **Extraction Guidelines:**
-- **Be Comprehensive**: Extract ALL relevant information from the document
+- **Organize by Item**: Keep metadata grouped with its source item
+- **Be Comprehensive**: Extract ALL relevant information
 - **Be Precise**: Use exact names, values, and terms from the text
-- **No Hallucination**: Only extract information actually present in the document
-- **Categorize Properly**: Assign correct categories and types to extracted data
-- **Preserve Context**: Include surrounding context when it adds meaning
+- **No Hallucination**: Only extract information actually present
+- **Preserve Context**: Maintain relationships between items and their metadata
 - **Quantify When Possible**: Extract specific numbers, percentages, amounts
-- **Normalize Formats**: Use consistent date formats (YYYY-MM), standardize values`,
+- **Normalize Formats**: Use consistent date formats (YYYY-MM)
+- **Be Flexible**: Add any additional fields you identify as relevant`,
   additionalGuidance: `**Quality Standards:**
+- **Context Preservation**: Keep metadata organized by item/section
 - **Completeness**: Don't miss important information
 - **Accuracy**: Extract exactly what's written, no interpretation
 - **Consistency**: Use standard formats and categories
 - **Clarity**: Make extracted data easy to understand and use
+- **Flexibility**: Identify and include any relevant metadata not in the base schema
+
+**Example Organization:**
+If a resume mentions "Python" in two different jobs:
+- Job 1 (2020-2022): Include Python in THIS job's technologies
+- Job 2 (2018-2020): Include Python in THIS job's technologies
+- Do NOT create a single flat list of technologies
 
 **Remember:**
+- Organize metadata BY ITEM to maintain context
 - Extract ALL relevant information comprehensively
 - Be precise and accurate - no hallucination
-- Follow schema structure strictly
-- Maintain consistency across extractions
+- Output as JSON in code block: \`\`\`json { ... } \`\`\`
 - Focus on factual, structured data`,
 });
 
@@ -257,7 +123,7 @@ export class DocumentMetadataSpecialistService {
 
   /**
    * Creates the Document Metadata Specialist graph
-   * This specialist uses structured output to extract metadata from documents
+   * This specialist extracts metadata and returns it as JSON
    */
   createGraph(
     _authUserId: string,
@@ -278,12 +144,7 @@ export class DocumentMetadataSpecialistService {
     this.logger.debug('Document Metadata Specialist initialized');
 
     // Type assertion for TypeScript
-    const typedLlm = llm as BaseChatModel & {
-      withStructuredOutput: (
-        schema: z.ZodType,
-        config?: { name?: string },
-      ) => unknown;
-    };
+    const typedLlm = llm;
 
     // Build the StateGraph
     const workflow = new StateGraph(SpecialistStateAnnotation)
@@ -317,42 +178,144 @@ export class DocumentMetadataSpecialistService {
             `[SystemPrompt] Document Metadata Specialist:\n${systemPromptContent}`,
           );
 
-          this.logger.debug(
-            `Invoking LLM with structured output - ${messages.length} messages`,
-          );
+          this.logger.debug(`Invoking LLM - ${messages.length} messages`);
 
-          // Use structured output for metadata extraction
-          const llmWithStructuredOutput = typedLlm.withStructuredOutput(
-            ExtractedDocumentMetadataSchema,
-            { name: 'extract_document_metadata' },
-          ) as unknown as Runnable<BaseMessage[], AIMessage>;
-
-          const structuredResponse = (await invokeWithRetry(
-            llmWithStructuredOutput,
+          // Regular LLM invocation - agent will return JSON in code block
+          const response = await invokeWithRetry(
+            typedLlm as unknown as Runnable,
             messages,
             this.logger,
-          )) as unknown as ExtractedDocumentMetadata;
+          );
 
           this.logger.debug(
-            'Structured metadata extracted:',
-            JSON.stringify(structuredResponse, null, 2),
+            'Metadata extraction response received:',
+            typeof response.content === 'string'
+              ? response.content.substring(0, 500)
+              : Array.isArray(response.content)
+                ? `Array with ${response.content.length} parts`
+                : 'non-string content',
           );
 
-          // Convert structured output to AIMessage for state management
-          const aiMessage = new AIMessage({
-            content: JSON.stringify(structuredResponse, null, 2),
-            additional_kwargs: {
-              extracted_metadata: structuredResponse,
-            },
-          });
+          // Try to parse JSON from response (flexible parsing)
+          let extractedMetadata = null;
+          let contentToParse = '';
 
-          // Process specialist response
-          return processSpecialistResponse(
-            aiMessage,
-            state,
-            this.logger,
-            'document_metadata_specialist',
-          );
+          // Handle both string and array content
+          if (typeof response.content === 'string') {
+            contentToParse = response.content;
+          } else if (Array.isArray(response.content)) {
+            // If content is an array, concatenate all text parts
+            contentToParse = response.content
+              .map((part) => {
+                if (typeof part === 'string') return part;
+                if (part && typeof part === 'object' && 'text' in part)
+                  return part.text;
+                return '';
+              })
+              .join('\n');
+            this.logger.debug(
+              'Concatenated array content:',
+              contentToParse.substring(0, 500),
+            );
+          }
+
+          if (contentToParse) {
+            // Skip any <tool_code> sections - we only want the JSON
+            const toolCodeMatch = contentToParse.match(
+              /<tool_code>\s*([\s\S]*?)\s*<\/tool_code>/,
+            );
+            if (toolCodeMatch) {
+              this.logger.debug(
+                'Found <tool_code> section, will skip it and look for JSON elsewhere',
+              );
+              // Remove tool_code section from content
+              contentToParse = contentToParse.replace(
+                /<tool_code>\s*[\s\S]*?\s*<\/tool_code>/g,
+                '',
+              );
+            }
+
+            // Extract JSON from code block if present
+            const jsonMatch = contentToParse.match(
+              /```json\s*([\s\S]*?)\s*```/,
+            );
+            if (jsonMatch) {
+              try {
+                extractedMetadata = JSON.parse(jsonMatch[1]);
+                this.logger.debug(
+                  'Parsed metadata from JSON code block:',
+                  JSON.stringify(extractedMetadata, null, 2).substring(0, 500),
+                );
+              } catch (parseError) {
+                this.logger.warn(
+                  'Failed to parse JSON from code block:',
+                  getErrorMessage(parseError),
+                );
+              }
+            }
+
+            // If no code block, try parsing the whole content
+            if (!extractedMetadata) {
+              try {
+                extractedMetadata = JSON.parse(contentToParse.trim());
+                this.logger.debug(
+                  'Parsed metadata from raw content:',
+                  JSON.stringify(extractedMetadata, null, 2).substring(0, 500),
+                );
+              } catch (parseError) {
+                this.logger.warn(
+                  'Failed to parse JSON from raw content:',
+                  getErrorMessage(parseError),
+                );
+              }
+            }
+          }
+
+          // Validate against schema (flexible - won't fail on extra fields)
+          if (extractedMetadata) {
+            try {
+              const validated =
+                ExtractedMetadataSchema.parse(extractedMetadata);
+              this.logger.debug('Metadata validated successfully');
+
+              // Add validated metadata to response
+              const aiMessage = new AIMessage({
+                content: response.content,
+                additional_kwargs: {
+                  ...response.additional_kwargs,
+                  extracted_metadata: validated,
+                },
+              });
+
+              // Return specialist response
+              return {
+                messages: [aiMessage],
+              };
+            } catch (validationError) {
+              this.logger.warn(
+                'Metadata validation failed (continuing anyway):',
+                getErrorMessage(validationError),
+              );
+              // Continue with unvalidated metadata
+              const aiMessage = new AIMessage({
+                content: response.content,
+                additional_kwargs: {
+                  ...response.additional_kwargs,
+                  extracted_metadata: extractedMetadata,
+                },
+              });
+
+              return {
+                messages: [aiMessage],
+              };
+            }
+          }
+
+          // If no metadata extracted, return response as-is
+          this.logger.warn('No metadata extracted from response');
+          return {
+            messages: [response],
+          };
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(

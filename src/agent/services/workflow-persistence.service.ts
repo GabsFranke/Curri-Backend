@@ -56,7 +56,10 @@ export class WorkflowPersistenceService {
         index: dbTask.task_index,
         id: dbTask.task_id,
         depth: dbTask.depth,
-        tier: dbTask.tier.toLowerCase() as 'supervisor' | 'coordinator' | 'specialist',
+        tier: dbTask.tier.toLowerCase() as
+          | 'supervisor'
+          | 'coordinator'
+          | 'specialist',
         agent: dbTask.agent,
         description: dbTask.description,
         status: dbTask.status.toLowerCase() as
@@ -198,7 +201,9 @@ export class WorkflowPersistenceService {
         },
       });
 
-      this.logger.debug(`Workflow session ${workflowSessionId} marked as completed`);
+      this.logger.debug(
+        `Workflow session ${workflowSessionId} marked as completed`,
+      );
       return true;
     } catch (error) {
       this.logger.error(
@@ -224,7 +229,9 @@ export class WorkflowPersistenceService {
         },
       });
 
-      this.logger.debug(`Workflow session ${workflowSessionId} marked as abandoned`);
+      this.logger.debug(
+        `Workflow session ${workflowSessionId} marked as abandoned`,
+      );
       return true;
     } catch (error) {
       this.logger.error(

@@ -4,6 +4,7 @@ import { ProfileSectionSpecialistModule } from '../../specialists/profile-sectio
 import { ProfileImportSpecialistModule } from '../../specialists/profile-import/profile-import-specialist.module';
 import { ProfileAnalysisSpecialistModule } from '../../specialists/profile-analysis/profile-analysis-specialist.module';
 import { ProfileMetadataSpecialistModule } from '../../specialists/profile-metadata/profile-metadata-specialist.module';
+import { DocumentMetadataSpecialistModule } from '../../specialists/document-metadata/document-metadata-specialist.module';
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { LoggerModule } from 'src/logger/logger.module';
 
@@ -13,6 +14,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     ProfileSectionSpecialistModule,
     ProfileImportSpecialistModule,
     ProfileAnalysisSpecialistModule,
+    DocumentMetadataSpecialistModule,
     LlmProxyModule,
     LoggerModule,
   ],

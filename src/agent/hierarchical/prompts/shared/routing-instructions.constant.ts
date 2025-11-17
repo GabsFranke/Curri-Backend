@@ -26,6 +26,10 @@ export const ROUTING_INSTRUCTIONS = `# ═════════════�
 - Task complete (coordinators only) → route to supervisor
 - No routing tags = same as __end__
 
+**When NOT to Route:**
+- When user approval is required
+- When user feedback is required
+
 **User-Facing vs Internal:**
 User sees: "I'll create your CV now."
 Internal: <routing><next>document_coordinator</next><reasoning>Delegate CV creation</reasoning></routing>

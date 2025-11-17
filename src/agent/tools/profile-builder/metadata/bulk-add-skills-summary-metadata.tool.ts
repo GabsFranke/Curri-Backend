@@ -50,9 +50,7 @@ export class BulkAddSkillsSummaryMetadataTool extends DynamicStructuredTool {
           payload,
         );
 
-        const fieldsSummary = fields
-          .map(({ field }) => field)
-          .join(', ');
+        const fieldsSummary = fields.map(({ field }) => field).join(', ');
         const highlightsSummary = highlights
           ? ` and ${highlights.length} highlights`
           : '';

@@ -1,24 +1,12 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { END, START, StateGraph } from '@langchain/langgraph';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Runnable } from '@langchain/core/runnables';
+import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
-import { getErrorMessage } from '../../../../common/utils/error.utils';
-import {
-  AgentState,
-  SpecialistStateAnnotation,
-} from '../../../types/agent-state';
-import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
-import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
-import {
-  AIMessage,
-  AIMessageChunk,
-  BaseMessage,
-} from '@langchain/core/messages';
-import { processSpecialistResponse } from '../../utils/state-filter.util';
-import { ToolNode } from '@langchain/langgraph/prebuilt';
+import { AgentState } from '../../../types/agent-state';
+import { buildSpecialistGraph } from '../shared/specialist-graph-builder';
 import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
 import { PROFILE_METADATA_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
 import { PROFILE_METADATA_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profile-metadata.constant';
@@ -141,122 +129,14 @@ export class ProfileMetadataSpecialistService {
     const toolNode = new ToolNode<AgentState>(tools);
 
     // Build the StateGraph
-    // Using SpecialistStateAnnotation ensures proper reducer invocation when merging with coordinator
-    const workflow = new StateGraph(SpecialistStateAnnotation)
-      .addNode('agent', async (state: AgentState) => {
-        try {
-          this.logger.debug(
-            `Profile Metadata Specialist agent node - processing ${state.messages?.length || 0} messages`,
-          );
-
-          if (!state.messages || !Array.isArray(state.messages)) {
-            throw new InternalServerErrorException(
-              'Invalid agent state: messages must be an array',
-            );
-          }
-
-          // Build messages with specialist system prompt
-          const messages = buildAgentMessages(
-            PROFILE_METADATA_SPECIALIST_SYSTEM_PROMPT,
-            state,
-            'profile_metadata_specialist',
-            'specialist',
-          );
-
-          // Log complete system prompt for debugging (includes workflow state)
-          const systemMessage = messages[0];
-          const systemPromptContent =
-            typeof systemMessage.content === 'string'
-              ? systemMessage.content
-              : JSON.stringify(systemMessage.content);
-          this.logger.debug(
-            `[SystemPrompt] Profile Metadata Specialist:\n${systemPromptContent}`,
-          );
-
-          this.logger.debug(
-            `Invoking LLM with tools - ${messages.length} messages (1 system + ${state.messages.length} from history)`,
-          );
-
-          const llmWithTools = typedLlm.bindTools(tools);
-          const response = await invokeWithRetry(
-            llmWithTools as unknown as Runnable<
-              BaseMessage[],
-              AIMessage | AIMessageChunk
-            >,
-            messages,
-            this.logger,
-          );
-
-          // Process specialist response: extract task result, strip XML, update workflow
-          return processSpecialistResponse(
-            response,
-            state,
-            this.logger,
-            'profile_metadata_specialist',
-          );
-        } catch (error) {
-          const errorMessage = getErrorMessage(error);
-          this.logger.error(
-            'Error in Profile Metadata Specialist agent node:',
-            errorMessage,
-          );
-          throw new InternalServerErrorException(errorMessage);
-        }
-      })
-      .addNode('tools', toolNode)
-      .addEdge(START, 'agent')
-      .addConditionalEdges('agent', (state: AgentState) => {
-        try {
-          const lastMessage = state.messages[state.messages.length - 1];
-
-          if (
-            lastMessage instanceof AIMessage ||
-            lastMessage instanceof AIMessageChunk
-          ) {
-            // Check for tool calls
-            if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
-              this.logger.debug('Routing to tools');
-              return 'tools';
-            }
-
-            // Check for functionCall format (fallback)
-            if (Array.isArray(lastMessage.content)) {
-              const hasFunctionCall = lastMessage.content.some(
-                (item: unknown) => {
-                  const contentItem = item as {
-                    functionCall?: { name: string };
-                  };
-                  return (
-                    contentItem.functionCall && contentItem.functionCall.name
-                  );
-                },
-              );
-              if (hasFunctionCall) {
-                this.logger.debug('Routing to tools (functionCall format)');
-                return 'tools';
-              }
-            }
-          }
-
-          this.logger.debug('Routing to END');
-          return END;
-        } catch (error) {
-          this.logger.error(
-            'Error in conditional edge:',
-            getErrorMessage(error),
-          );
-          return END;
-        }
-      })
-      .addEdge('tools', 'agent');
-
-    // Compile without checkpointer (specialists don't need persistence)
-    const compiledGraph = workflow.compile();
-
-    this.logger.debug(
-      'Profile Metadata Specialist graph compiled successfully',
-    );
-
-    return compiledGraph;
+    // Build the StateGraph using the shared builder
+    return buildSpecialistGraph({
+      specialistName: 'Profile Metadata Specialist',
+      systemPrompt: PROFILE_METADATA_SPECIALIST_SYSTEM_PROMPT,
+      tools,
+      typedLlm,
+      toolNode,
+      logger: this.logger,
+    });
   }
 }

@@ -9,10 +9,7 @@ describe('buildAgentMessages', () => {
     workflow?: WorkflowTask[],
     currentIndex = 0,
   ): AgentState => ({
-    messages: [
-      new HumanMessage('Hello'),
-      new AIMessage('Hi there!'),
-    ],
+    messages: [new HumanMessage('Hello'), new AIMessage('Hi there!')],
     context: undefined,
     intermediate_steps: [],
     parts: [],

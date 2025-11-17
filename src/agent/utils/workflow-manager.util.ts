@@ -174,7 +174,7 @@ export class WorkflowManager {
    * Get a filtered workflow view for a specialist agent
    * Specialists should only see their current assignment (parent task + current subtask)
    * to avoid distraction and confusion
-   * 
+   *
    * @param state Current agent state
    * @param specialistName Name of the specialist agent
    * @returns Filtered workflow showing only parent task + current subtask, or undefined if not assigned
@@ -208,13 +208,13 @@ export class WorkflowManager {
     // Find the parent task (depth 0) for context
     // Parent task is the one with depth 0 that comes before the current task
     let parentTask: WorkflowTask | null = null;
-    
+
     // Parse the current task ID to find parent
     // For example, if current task is "1.2.1", parent is "1"
     // If current task is "2.3", parent is "2"
     const idParts = currentTask.id.split('.');
     const parentId = idParts[0]; // First part is always the root task ID
-    
+
     // Find the parent task in the workflow
     for (const task of state.workflow_plan) {
       if (task.id === parentId && task.depth === 0) {
@@ -272,8 +272,8 @@ export class WorkflowManager {
         symbol = '⊘';
       }
 
-      // Show arrow for current task
-      const arrow = task.index === currentIndex ? '→ ' : '  ';
+      // Show arrow only for in_progress tasks (regardless of index)
+      const arrow = task.status === 'in_progress' ? '→ ' : '  ';
 
       const taskType = task.depth === 0 ? 'Task' : 'Subtask';
       const tierAgent = `[${task.tier}/${task.agent}]`;
@@ -284,15 +284,15 @@ export class WorkflowManager {
 
       // Display optional context fields with proper indentation
       const fieldIndent = '  '.repeat(task.depth + 1);
-      
+
       if (task.goal) {
         lines.push(`${fieldIndent}Goal: ${task.goal}`);
       }
-      
+
       if (task.context) {
         lines.push(`${fieldIndent}Context: ${task.context}`);
       }
-      
+
       if (task.constraints) {
         lines.push(`${fieldIndent}Constraints: ${task.constraints}`);
       }

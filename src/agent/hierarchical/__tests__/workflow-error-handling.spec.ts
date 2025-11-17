@@ -72,11 +72,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Resume parsed successfully!
-
-<task_result>
-  <success>Extracted data</success>
-</task_result>`,
+              content: `Resume parsed successfully! Extracted data.`,
             }),
           ],
         }),
@@ -88,11 +84,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Profile sections populated!
-
-<task_result>
-  <success>All sections updated</success>
-</task_result>`,
+              content: `Profile sections populated! All sections updated.`,
             }),
           ],
         }),
@@ -104,11 +96,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Profile analysis complete!
-
-<task_result>
-  <success>Profile analyzed</success>
-</task_result>`,
+              content: `Profile analysis complete! Profile analyzed.`,
             }),
           ],
         }),
@@ -120,11 +108,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Metadata extracted successfully!
-
-<task_result>
-  <success>Extracted facts and metadata</success>
-</task_result>`,
+              content: `Metadata extracted successfully! Extracted facts and metadata.`,
             }),
           ],
         }),
@@ -136,11 +120,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `CV content generated!
-
-<task_result>
-  <success>CV tailored</success>
-</task_result>`,
+              content: `CV content generated! CV tailored.`,
             }),
           ],
         }),
@@ -152,11 +132,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `CV reviewed!
-
-<task_result>
-  <success>CV meets standards</success>
-</task_result>`,
+              content: `CV reviewed! CV meets standards.`,
             }),
           ],
         }),
@@ -168,11 +144,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Template created!
-
-<task_result>
-  <success>Template complete</success>
-</task_result>`,
+              content: `Template created! Template complete.`,
             }),
           ],
         }),
@@ -184,11 +156,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         invoke: jest.fn().mockResolvedValue({
           messages: [
             new AIMessage({
-              content: `Document metadata extracted!
-
-<task_result>
-  <success>Metadata extraction complete</success>
-</task_result>`,
+              content: `Document metadata extracted! Metadata extraction complete.`,
             }),
           ],
         }),
@@ -392,18 +360,14 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
       }
     });
 
-    it('should handle malformed task_result XML gracefully', async () => {
+    it('should handle specialist responses with unusual content gracefully', async () => {
       // Test through supervisor to avoid checkpointer issues
       const mockSpecialistWithBadXML = {
         createGraph: jest.fn().mockReturnValue({
           invoke: jest.fn().mockResolvedValue({
             messages: [
               new AIMessage({
-                content: `Task done!
-
-<task_result>
-  <success>Unclosed tag
-</task_result>`,
+                content: `Task done! Processing complete.`,
               }),
             ],
           }),
@@ -533,8 +497,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         recursionLimit: 20,
       });
 
-      // System should handle malformed task_result gracefully
-      // Either by parsing what it can or assuming success (backward compatible)
+      // System should handle specialist responses gracefully
       expect(result).toBeDefined();
       expect(result.messages).toBeDefined();
     });
@@ -832,7 +795,7 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
       expect(result.workflow_plan).toBeDefined();
     });
 
-    it('should handle specialist response without task_result XML (assumes success)', async () => {
+    it('should handle specialist response with plain text content', async () => {
       const mockSpecialistNoXML = {
         createGraph: jest.fn().mockReturnValue({
           invoke: jest.fn().mockResolvedValue({
@@ -968,12 +931,11 @@ describe('Workflow Management - Error Handling and Edge Cases', () => {
         recursionLimit: 20,
       });
 
-      // Specialist without task_result XML should be assumed successful (backward compatible)
+      // Specialist with plain text response should work normally
       expect(result).toBeDefined();
       expect(result.messages).toBeDefined();
 
-      // The system should handle missing task_result XML gracefully
-      // Note: Warning may or may not be logged depending on execution path
+      // The system should handle plain text responses gracefully
       // The key is that the system doesn't crash and continues functioning
     });
   });

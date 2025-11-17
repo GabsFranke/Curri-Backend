@@ -1,5 +1,4 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { END, START, StateGraph } from '@langchain/langgraph';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Runnable } from '@langchain/core/runnables';
 import { CvService } from 'src/cv/cv.service';
@@ -8,20 +7,10 @@ import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
-import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { createCvWriterToolkits } from '../../../tools/cv-writer';
-import {
-  AgentState,
-  SpecialistStateAnnotation,
-} from '../../../types/agent-state';
-import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
-import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
-import {
-  AIMessage,
-  AIMessageChunk,
-  BaseMessage,
-} from '@langchain/core/messages';
-import { processSpecialistResponse } from '../../utils/state-filter.util';
+import { buildSpecialistGraph } from '../shared/specialist-graph-builder';
+import { createToolNode } from '../shared/create-tool-node.util';
+
 import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
 import { CV_CONTENT_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
 import { CV_CONTENT_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/cv-content.constant';
@@ -127,233 +116,18 @@ export class CVContentSpecialistService {
       bindTools: (tools: unknown[]) => unknown;
     };
 
-    // Create tool node that passes state context to tools
-    const toolNode = async (state: AgentState) => {
-      const lastMessage = state.messages[state.messages.length - 1];
+    // Create tool node using shared utility (includes artifact handling)
+    const toolNode = createToolNode(tools);
 
-      // Type guard for tool_calls
-      const hasToolCalls = (
-        msg: BaseMessage,
-      ): msg is BaseMessage & {
-        tool_calls: Array<{
-          id: string;
-          name: string;
-          args: Record<string, unknown>;
-        }>;
-      } => {
-        return (
-          'tool_calls' in msg &&
-          Array.isArray((msg as { tool_calls?: unknown }).tool_calls)
-        );
-      };
-
-      if (
-        !lastMessage ||
-        !hasToolCalls(lastMessage) ||
-        !lastMessage.tool_calls
-      ) {
-        return { messages: [] };
-      }
-
-      const toolCalls = lastMessage.tool_calls;
-      let mergedArtifacts: Record<string, unknown> = {};
-
-      const toolMessages = await Promise.all(
-        toolCalls.map(async (toolCall) => {
-          const tool = tools.find((t) => t.name === toolCall.name);
-          if (!tool) {
-            return {
-              role: 'tool',
-              content: `Error: Tool ${toolCall.name} not found`,
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          }
-
-          try {
-            const result: unknown = await tool.invoke(toolCall.args, {
-              configurable: { state, context: state.context },
-            });
-
-            // Extract artifacts from tool response if present
-            let contentStr: string;
-            if (typeof result === 'string') {
-              contentStr = result;
-              try {
-                const parsed: unknown = JSON.parse(result);
-                if (
-                  parsed &&
-                  typeof parsed === 'object' &&
-                  'shared_artifacts' in parsed &&
-                  parsed.shared_artifacts &&
-                  typeof parsed.shared_artifacts === 'object'
-                ) {
-                  mergedArtifacts = {
-                    ...mergedArtifacts,
-                    ...(parsed.shared_artifacts as Record<string, unknown>),
-                  };
-                  this.logger.debug(
-                    `Extracted artifacts from ${toolCall.name}: ${JSON.stringify(parsed.shared_artifacts)}`,
-                  );
-                }
-              } catch {
-                // Not JSON or no artifacts, use as-is
-              }
-            } else {
-              contentStr = JSON.stringify(result);
-            }
-
-            return {
-              role: 'tool',
-              content: contentStr,
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          } catch (error) {
-            return {
-              role: 'tool',
-              content: `Error: ${error instanceof Error ? error.message : String(error)}`,
-              name: toolCall.name,
-              tool_call_id: toolCall.id,
-            };
-          }
-        }),
-      );
-
-      // Return messages and any extracted artifacts
-      const result: {
-        messages: unknown[];
-        shared_artifacts?: Record<string, unknown>;
-      } = {
-        messages: toolMessages,
-      };
-
-      if (Object.keys(mergedArtifacts).length > 0) {
-        result.shared_artifacts = mergedArtifacts;
-        this.logger.debug(
-          `Tool node returning artifacts: ${JSON.stringify(mergedArtifacts)}`,
-        );
-      }
-
-      return result;
-    };
-
-    // Build the StateGraph
-    // Using SpecialistStateAnnotation ensures proper reducer invocation when merging with coordinator
-    const workflow = new StateGraph(SpecialistStateAnnotation)
-      .addNode('agent', async (state: AgentState) => {
-        try {
-          this.logger.debug(
-            `CV Content Specialist agent node - processing ${state.messages?.length || 0} messages`,
-          );
-
-          if (!state.messages || !Array.isArray(state.messages)) {
-            throw new InternalServerErrorException(
-              'Invalid agent state: messages must be an array',
-            );
-          }
-
-          // Build messages with specialist system prompt
-          const messages = buildAgentMessages(
-            CV_CONTENT_SPECIALIST_SYSTEM_PROMPT,
-            state,
-            'cv_content_specialist',
-            'specialist',
-          );
-
-          // Log complete system prompt for debugging (includes workflow state)
-          const systemMessage = messages[0];
-          const systemPromptContent =
-            typeof systemMessage.content === 'string'
-              ? systemMessage.content
-              : JSON.stringify(systemMessage.content);
-          this.logger.debug(
-            `[SystemPrompt] CV Content Specialist:\n${systemPromptContent}`,
-          );
-
-          this.logger.debug(
-            `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
-          );
-
-          const llmWithTools = typedLlm.bindTools(tools);
-
-          const response = await invokeWithRetry(
-            llmWithTools as unknown as Runnable<
-              BaseMessage[],
-              AIMessage | AIMessageChunk
-            >,
-            messages,
-            this.logger,
-          );
-
-          // Process specialist response: extract task result, strip XML, update workflow
-          return processSpecialistResponse(
-            response,
-            state,
-            this.logger,
-            'cv_content_specialist',
-          );
-        } catch (error) {
-          const errorMessage = getErrorMessage(error);
-          this.logger.error(
-            'Error in CV Content Specialist agent node:',
-            errorMessage,
-          );
-          throw new InternalServerErrorException(errorMessage);
-        }
-      })
-      .addNode('tools', toolNode)
-      .addEdge(START, 'agent')
-      .addConditionalEdges('agent', (state: AgentState) => {
-        try {
-          const lastMessage = state.messages[state.messages.length - 1];
-
-          if (
-            lastMessage instanceof AIMessage ||
-            lastMessage instanceof AIMessageChunk
-          ) {
-            if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
-              this.logger.debug('Routing to tools');
-              return 'tools';
-            }
-
-            // Check for functionCall format (fallback)
-            if (Array.isArray(lastMessage.content)) {
-              const hasFunctionCall = lastMessage.content.some(
-                (item: unknown) => {
-                  const contentItem = item as {
-                    functionCall?: { name: string };
-                  };
-                  return (
-                    contentItem.functionCall && contentItem.functionCall.name
-                  );
-                },
-              );
-              if (hasFunctionCall) {
-                this.logger.debug('Routing to tools (functionCall format)');
-                return 'tools';
-              }
-            }
-          }
-
-          this.logger.debug('Routing to END');
-          return END;
-        } catch (error) {
-          this.logger.error(
-            'Error in conditional edge:',
-            getErrorMessage(error),
-          );
-          return END;
-        }
-      })
-      .addEdge('tools', 'agent');
-
-    // Compile without checkpointer (specialists don't need persistence)
-    const compiledGraph = workflow.compile();
-
-    this.logger.debug('CV Content Specialist graph compiled successfully');
-
-    return compiledGraph;
+    // Build the StateGraph using the shared builder
+    return buildSpecialistGraph({
+      specialistName: 'CV Content Specialist',
+      systemPrompt: CV_CONTENT_SPECIALIST_SYSTEM_PROMPT,
+      tools,
+      typedLlm,
+      toolNode,
+      logger: this.logger,
+    });
   }
 }
 

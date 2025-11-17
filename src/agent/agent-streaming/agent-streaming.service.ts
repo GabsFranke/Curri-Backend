@@ -265,7 +265,12 @@ export class AgentStreamingService {
               tier: 'supervisor' | 'coordinator' | 'specialist';
               agent: string;
               description: string;
-              status: 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled';
+              status:
+                | 'pending'
+                | 'in_progress'
+                | 'completed'
+                | 'failed'
+                | 'cancelled';
               result?: unknown;
               goal?: string;
               context?: string;
