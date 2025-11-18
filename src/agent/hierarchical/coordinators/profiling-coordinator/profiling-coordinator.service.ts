@@ -17,7 +17,7 @@ import { buildCoordinatorPrompt } from '../../prompts/coordinators/coordinator-p
 import { PROFILING_COORDINATOR_ROLE } from '../../prompts/shared/agent-roles.constant';
 import { PROFILING_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profiling-specialists.constant';
 import { executeAgentNode } from '../../utils/agent-node.util';
-import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { createRoutingEdge } from '../../utils/routing-edge.util';
 import { DocumentMetadataSpecialistService } from '../../specialists/document-metadata/document-metadata-specialist.service';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
@@ -82,21 +82,21 @@ export class ProfilingCoordinatorService {
       this.profileMetadataSpecialistService.createGraph(
         authUserId,
         sessionId,
-        modelGroup, // Use quality model for metadata extraction
+        modelGroup,
         provider,
       );
 
     const profileSectionSpecialistGraph =
       this.profileSectionSpecialistService.createGraph(
         authUserId,
-        modelGroup, // Use quality model for profile building
+        modelGroup,
         provider,
       );
 
     // const profileImportSpecialistGraph =
     //   this.profileImportSpecialistService.createGraph(
     //     authUserId,
-    //     modelGroup, // Use quality model for import parsing
+    //     modelGroup,
     //     provider,
     //   );
 
@@ -104,7 +104,7 @@ export class ProfilingCoordinatorService {
       this.profileAnalysisSpecialistService.createGraph(
         authUserId,
         sessionId,
-        modelGroup, // Use quality model for analysis
+        modelGroup,
         provider,
       );
 
@@ -112,7 +112,7 @@ export class ProfilingCoordinatorService {
       this.documentMetadataSpecialistService.createGraph(
         authUserId,
         sessionId,
-        modelGroup, // Use quality model for analysis
+        modelGroup,
         provider,
       );
 
@@ -182,7 +182,6 @@ export class ProfilingCoordinatorService {
           agentName: 'Profiling Coordinator',
           systemPrompt: PROFILING_COORDINATOR_SYSTEM_PROMPT,
           allowedNodes,
-          defaultRoute: 'wait_for_user',
           enableLoopPrevention: true,
           checkWorkflowCompletion: true,
         }),
@@ -195,20 +194,8 @@ export class ProfilingCoordinatorService {
       .addNode('profile_analysis_specialist', callProfileAnalysisSpecialist)
       .addNode('document_metadata_specialist', callDocumentMetadataSpecialist)
       .addEdge(START, 'agent')
-      // Route based on next_node stored in state
-      .addConditionalEdges('agent', (state: AgentState) => {
-        try {
-          const nextNode = (state as any).next_node || END;
-          this.logger.debug(`Conditional edge routing to: ${String(nextNode)}`);
-          return nextNode;
-        } catch (error) {
-          this.logger.error(
-            'Error in conditional edge:',
-            getErrorMessage(error),
-          );
-          return END;
-        }
-      })
+      // Route based on next_node stored in state (forces explicit routing)
+      .addConditionalEdges('agent', createRoutingEdge(this.logger))
       // Specialists return to agent for next decision
       .addEdge('profile_metadata_specialist', 'agent')
       .addEdge('profile_section_specialist', 'agent')

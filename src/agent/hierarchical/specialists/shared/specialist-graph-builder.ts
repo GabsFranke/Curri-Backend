@@ -84,7 +84,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         };
       } catch (error) {
         const errorMessage = getErrorMessage(error);
-        logger.error(`Error in ${specialistName} agent node:`, errorMessage);
+        logger.error(`Error in ${specialistName} agent node: ${errorMessage}`);
         throw new InternalServerErrorException(errorMessage);
       }
     })

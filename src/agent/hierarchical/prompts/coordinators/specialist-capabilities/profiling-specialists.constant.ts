@@ -34,4 +34,12 @@ ${DOCUMENT_METADATA_SPECIALIST_CAPABILITIES}
 
 ---
 
+**CRITICAL - STATE MANAGEMENT**:
+The Profile Section Specialist and Profile Metadata Specialist modify UI state only - their changes are NOT automatically saved to the database. 
+
+When coordinating these specialists:
+- Remind users to SAVE their changes before switching contexts or routing elsewhere
+- Unsaved changes won't be accessible to any READ tools
+- If a specialist notices empty/missing data after profile updates were made, the user likely hasn't saved their changes yet
+
 Orchestrate these specialists together. Rarely will a single specialist be enough for exceptional results. Think about the full journey: what needs to happen, in what order, with what quality gates?`;

@@ -187,15 +187,6 @@ export class DocumentMetadataSpecialistService {
             this.logger,
           );
 
-          this.logger.debug(
-            'Metadata extraction response received:',
-            typeof response.content === 'string'
-              ? response.content.substring(0, 500)
-              : Array.isArray(response.content)
-                ? `Array with ${response.content.length} parts`
-                : 'non-string content',
-          );
-
           // Try to parse JSON from response (flexible parsing)
           let extractedMetadata = null;
           let contentToParse = '';
@@ -213,10 +204,6 @@ export class DocumentMetadataSpecialistService {
                 return '';
               })
               .join('\n');
-            this.logger.debug(
-              'Concatenated array content:',
-              contentToParse.substring(0, 500),
-            );
           }
 
           if (contentToParse) {
@@ -242,14 +229,9 @@ export class DocumentMetadataSpecialistService {
             if (jsonMatch) {
               try {
                 extractedMetadata = JSON.parse(jsonMatch[1]);
-                this.logger.debug(
-                  'Parsed metadata from JSON code block:',
-                  JSON.stringify(extractedMetadata, null, 2).substring(0, 500),
-                );
               } catch (parseError) {
                 this.logger.warn(
-                  'Failed to parse JSON from code block:',
-                  getErrorMessage(parseError),
+                  `Failed to parse JSON from code block: ${getErrorMessage(parseError)}`,
                 );
               }
             }
@@ -258,14 +240,9 @@ export class DocumentMetadataSpecialistService {
             if (!extractedMetadata) {
               try {
                 extractedMetadata = JSON.parse(contentToParse.trim());
-                this.logger.debug(
-                  'Parsed metadata from raw content:',
-                  JSON.stringify(extractedMetadata, null, 2).substring(0, 500),
-                );
               } catch (parseError) {
                 this.logger.warn(
-                  'Failed to parse JSON from raw content:',
-                  getErrorMessage(parseError),
+                  `Failed to parse JSON from code block: ${getErrorMessage(parseError)}`,
                 );
               }
             }
@@ -293,8 +270,7 @@ export class DocumentMetadataSpecialistService {
               };
             } catch (validationError) {
               this.logger.warn(
-                'Metadata validation failed (continuing anyway):',
-                getErrorMessage(validationError),
+                `Metadata validation failed (continuing anyway): ${getErrorMessage(validationError)}`,
               );
               // Continue with unvalidated metadata
               const aiMessage = new AIMessage({
@@ -319,8 +295,7 @@ export class DocumentMetadataSpecialistService {
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           this.logger.error(
-            'Error in Document Metadata Specialist agent node:',
-            errorMessage,
+            `Error in Document Metadata Specialist agent node: ${errorMessage}`,
           );
           throw new InternalServerErrorException(errorMessage);
         }

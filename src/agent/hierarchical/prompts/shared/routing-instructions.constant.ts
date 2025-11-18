@@ -6,10 +6,13 @@
  */
 
 export const ROUTING_INSTRUCTIONS = `# ═══════════════════════════════════════════════════════════════
-# INTERNAL ROUTING (NEVER EXPOSE TO USERS)
+# ORCHESTRATION MECHANICS (Part 2: Routing)
 # ═══════════════════════════════════════════════════════════════
 
 ⚠️ Technical orchestration only - users never see this.
+
+**Every Response Needs Routing:**
+After you speak or plan, you MUST route to the next step. No exceptions.
 
 **Format:**
 <routing>
@@ -20,19 +23,15 @@ export const ROUTING_INSTRUCTIONS = `# ═════════════�
 **Valid Targets:**
 {ROUTING_TARGETS}
 
-**When to Route:**
+**Routing Rules:**
 - Delegate work → route to coordinator/specialist
 - Wait for user input → route to __end__
 - Task complete (coordinators only) → route to supervisor
-- No routing tags = same as __end__
+- ⚠️ ALWAYS provide routing tags - no default routing exists
 
-**When NOT to Route:**
-- When user approval is required
-- When user feedback is required
-
-**User-Facing vs Internal:**
-User sees: "I'll create your CV now."
-Internal: <routing><next>document_coordinator</next><reasoning>Delegate CV creation</reasoning></routing>
+**Internal:**
+- User does NOT see routing xml
+- All routing xml is handled internally by you and the system
 `;
 
 /**

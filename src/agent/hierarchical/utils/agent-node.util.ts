@@ -32,8 +32,6 @@ export interface AgentNodeConfig {
   systemPrompt: string;
   /** Allowed routing targets for validation */
   allowedNodes: string[];
-  /** Default route when no routing decision is made */
-  defaultRoute?: 'END' | 'wait_for_user';
   /** Whether to enable loop prevention (coordinators only) */
   enableLoopPrevention?: boolean;
   /** Whether to check workflow completion (coordinators only) */
@@ -277,58 +275,44 @@ export async function executeAgentNode(
       }
     }
 
-    // Handle no routing decision
+    // Handle no routing decision - provide feedback to LLM
     if (!routingDecision) {
-      const defaultRoute = config.defaultRoute || 'END';
-      logger.debug(`No routing decision found - defaulting to ${defaultRoute}`);
+      logger.warn(
+        `No routing decision found - agent must provide explicit routing tags`,
+      );
+      
+      // Add system feedback message to help LLM understand the issue
+      const feedbackMessage = new AIMessage({
+        content: '[SYSTEM ERROR: No routing decision provided. You must include <routing><next>target</next><reasoning>...</reasoning></routing> tags in your response.]',
+        additional_kwargs: { is_system_feedback: true },
+      });
 
-      if (defaultRoute === 'wait_for_user') {
-        return new Command({
-          goto: 'wait_for_user',
-          update: {
-            ...stateUpdate,
-            next_node: undefined,
-            active_specialist: undefined,
-          },
-        });
-      } else {
-        return new Command({
-          goto: END,
-          update: {
-            ...stateUpdate,
-            next_node: undefined,
-            active_coordinator: undefined,
-          },
-        });
-      }
+      return new Command({
+        update: {
+          messages: [response, feedbackMessage],
+          next_node: undefined, // No routing - conditional edge will route back to agent
+        },
+      });
     }
 
     // Validate routing decision
     if (!isValidRoutingDecision(routingDecision, config.allowedNodes)) {
       logger.warn(
-        `Invalid routing decision: ${routingDecision.next}. Using default route. Valid nodes: ${config.allowedNodes.join(', ')}`,
+        `Invalid routing decision: ${routingDecision.next}. Agent must provide valid routing. Valid nodes: ${config.allowedNodes.join(', ')}`,
       );
 
-      const defaultRoute = config.defaultRoute || 'END';
-      if (defaultRoute === 'wait_for_user') {
-        return new Command({
-          goto: 'wait_for_user',
-          update: {
-            ...stateUpdate,
-            next_node: undefined,
-            active_specialist: undefined,
-          },
-        });
-      } else {
-        return new Command({
-          goto: END,
-          update: {
-            ...stateUpdate,
-            next_node: undefined,
-            active_coordinator: undefined,
-          },
-        });
-      }
+      // Add system feedback message with valid targets
+      const feedbackMessage = new AIMessage({
+        content: `[SYSTEM ERROR: Invalid routing target "${routingDecision.next}". Valid targets are: ${config.allowedNodes.join(', ')}. Please provide a valid <routing> decision.]`,
+        additional_kwargs: { is_system_feedback: true },
+      });
+
+      return new Command({
+        update: {
+          messages: [response, feedbackMessage],
+          next_node: undefined, // Invalid routing - conditional edge will route back to agent
+        },
+      });
     }
 
     logger.debug(

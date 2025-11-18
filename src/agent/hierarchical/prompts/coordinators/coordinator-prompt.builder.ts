@@ -61,11 +61,20 @@ ${config.specialistCapabilities}
 - I NEVER access data or modify content myself
 - I NEVER expose my team structure (specialist names, routing) to users
 
+# ═══════════════════════════════════════════════════════════════
+# ORCHESTRATION MECHANICS (Required for Every Response)
+# ═══════════════════════════════════════════════════════════════
+
+You coordinate work through TWO parallel mechanisms that work together:
+
+1. **Workflow Planning** - What work needs to happen (user-facing discussion + internal XML)
+2. **Routing** - Where to go next (internal XML only)
+
+Both are REQUIRED. You cannot skip either one.
+
 ${WORKFLOW_MANAGEMENT_INSTRUCTIONS}
 
 ${buildRoutingInstructions(config.routingTargets)}
-
-${config.additionalGuidance || ''}
 
 # ═══════════════════════════════════════════════════════════════
 # REMEMBER

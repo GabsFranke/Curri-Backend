@@ -17,7 +17,7 @@ import { buildCoordinatorPrompt } from '../../prompts/coordinators/coordinator-p
 import { DOCUMENT_COORDINATOR_ROLE } from '../../prompts/shared/agent-roles.constant';
 import { DOCUMENT_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/document-specialists.constant';
 import { executeAgentNode } from '../../utils/agent-node.util';
-import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { createRoutingEdge } from '../../utils/routing-edge.util';
 
 const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
   role: DOCUMENT_COORDINATOR_ROLE,
@@ -76,7 +76,7 @@ export class DocumentCoordinatorService {
       this.cvContentSpecialistService.createGraph(
         authUserId,
         sessionId,
-        modelGroup, // Use quality model for content generation
+        modelGroup,
         provider,
       );
 
@@ -84,14 +84,14 @@ export class DocumentCoordinatorService {
       this.templateCompositionSpecialistService.createGraph(
         authUserId,
         sessionId,
-        modelGroup, // Use quality model for template design
+        modelGroup,
         provider,
       );
 
     const cvReviewSpecialistGraph = this.cvReviewSpecialistService.createGraph(
       authUserId,
       sessionId,
-      modelGroup, // Use quality model for review
+      modelGroup,
       provider,
     );
 
@@ -99,7 +99,7 @@ export class DocumentCoordinatorService {
       this.documentMetadataSpecialistService.createGraph(
         authUserId,
         sessionId,
-        modelGroup, // Use quality model for metadata extraction
+        modelGroup,
         provider,
       );
 
@@ -162,7 +162,6 @@ export class DocumentCoordinatorService {
           agentName: 'Document Coordinator',
           systemPrompt: DOCUMENT_COORDINATOR_SYSTEM_PROMPT,
           allowedNodes,
-          defaultRoute: 'wait_for_user',
           enableLoopPrevention: true,
           checkWorkflowCompletion: true,
         }),
@@ -177,20 +176,8 @@ export class DocumentCoordinatorService {
       .addNode('cv_review_specialist', callCVReviewSpecialist)
       .addNode('document_metadata_specialist', callDocumentMetadataSpecialist)
       .addEdge(START, 'agent')
-      // Route based on next_node stored in state
-      .addConditionalEdges('agent', (state: AgentState) => {
-        try {
-          const nextNode = (state as any).next_node || END;
-          this.logger.debug(`Conditional edge routing to: ${String(nextNode)}`);
-          return nextNode;
-        } catch (error) {
-          this.logger.error(
-            'Error in conditional edge:',
-            getErrorMessage(error),
-          );
-          return END;
-        }
-      })
+      // Route based on next_node stored in state (forces explicit routing)
+      .addConditionalEdges('agent', createRoutingEdge(this.logger))
       // Specialists return to agent for next decision
       .addEdge('cv_content_specialist', 'agent')
       .addEdge('template_composition_specialist', 'agent')

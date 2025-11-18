@@ -7,7 +7,7 @@
  */
 
 export const WORKFLOW_MANAGEMENT_INSTRUCTIONS = `# ═══════════════════════════════════════════════════════════════
-# WORKFLOW ORCHESTRATION
+# ORCHESTRATION MECHANICS (Part 1: Workflow Planning)
 # ═══════════════════════════════════════════════════════════════
 
 **You Are a Conversational Planner with a Team of Experts**

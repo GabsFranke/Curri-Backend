@@ -153,9 +153,21 @@ export function createToolNode(tools: StructuredToolInterface[]) {
             tool_call_id: toolCall.id,
           };
         } catch (error) {
+          // Enhanced error handling with actionable guidance
+          let errorMessage = error instanceof Error ? error.message : String(error);
+          
+          // Detect Zod validation errors and provide specific guidance
+          if (errorMessage.includes('Expected string, received number')) {
+            const fieldMatch = errorMessage.match(/at (\w+)/);
+            const field = fieldMatch ? fieldMatch[1] : 'unknown field';
+            errorMessage = `Validation Error: The field "${field}" must be a STRING, not a number. You provided a number but the schema requires a string. Please convert the value to a string (e.g., "123" instead of 123) and try again.`;
+          } else if (errorMessage.includes('Expected') && errorMessage.includes('received')) {
+            errorMessage = `Validation Error: ${errorMessage}. Please check the data types of your input parameters and ensure they match the expected schema.`;
+          }
+          
           return {
             role: 'tool',
-            content: `Error: ${error instanceof Error ? error.message : String(error)}`,
+            content: `Error: ${errorMessage}`,
             name: toolCall.name,
             tool_call_id: toolCall.id,
           };

@@ -10,6 +10,7 @@ import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinat
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 import { executeAgentNode } from '../utils/agent-node.util';
 import { buildSupervisorPrompt } from '../prompts/supervisor/supervisor-prompt.builder';
+import { createRoutingEdge } from '../utils/routing-edge.util';
 
 /**
  * Supervisor system prompt built using the unified persona framework.
@@ -90,14 +91,16 @@ export class SupervisorAgentService {
       this.documentCoordinatorService.createGraph(
         authUserId,
         sessionId,
-        'fast', // Use fast model for coordinator routing
+        modelGroup,
+        provider,
       );
 
     const profilingCoordinatorGraph =
       this.profilingCoordinatorService.createGraph(
         authUserId,
         sessionId,
-        'fast', // Use fast model for coordinator routing
+        modelGroup,
+        provider,
       );
 
     this.logger.debug(
@@ -128,7 +131,7 @@ export class SupervisorAgentService {
           agentName: 'Supervisor',
           systemPrompt: SUPERVISOR_SYSTEM_PROMPT,
           allowedNodes,
-          defaultRoute: 'END',
+          // No defaultRoute - force explicit routing via routing tags
           enableLoopPrevention: false,
           checkWorkflowCompletion: false,
         }),
@@ -156,21 +159,7 @@ export class SupervisorAgentService {
           return 'agent'; // Default to supervisor on error
         }
       })
-      .addConditionalEdges('agent', (state: AgentState) => {
-        try {
-          // Route based on next_node stored in state
-          // This was set by the Command.update in the agent node
-          const nextNode = (state as any).next_node || END;
-          this.logger.debug(`Routing to: ${String(nextNode)}`);
-          return nextNode;
-        } catch (error) {
-          this.logger.error(
-            'Error in conditional edge:',
-            getErrorMessage(error),
-          );
-          return END;
-        }
-      })
+      .addConditionalEdges('agent', createRoutingEdge(this.logger))
       // Coordinators return to agent for next decision
       .addEdge('document_coordinator', 'agent')
       .addEdge('profiling_coordinator', 'agent');
