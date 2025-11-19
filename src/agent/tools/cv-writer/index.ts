@@ -12,7 +12,7 @@ import { createSkillsToolkit } from './skills/skills.toolkit';
 import { createSummaryToolkit } from './summary/summary.toolkit';
 import { createVolunteerToolkit } from './volunteer/volunteer.toolkit';
 import { CvService } from 'src/cv/cv.service';
-import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { CvOperationQueueService } from '../../services/cv-operation-queue.service';
 
@@ -20,7 +20,7 @@ import { CvOperationQueueService } from '../../services/cv-operation-queue.servi
  * A factory function to create all toolkits for the CV Writer Agent.
  * This provides a structured and maintainable way to assemble the agent's capabilities.
  * @param cvService - The service for interacting with CV data.
- * @param profileDataService - The service for interacting with user profile data.
+ * @param profileVersionService - The service for interacting with user profile version data.
  * @param templatesService - The service for managing CV templates.
  * @param authUserId - The authenticated user's ID.
  * @param chat_session_id - The chat session ID.
@@ -29,7 +29,7 @@ import { CvOperationQueueService } from '../../services/cv-operation-queue.servi
  */
 export const createCvWriterToolkits = (
   cvService: CvService,
-  profileDataService: ProfileDataService,
+  profileVersionService: ProfileVersionService,
   templatesService: TemplatesService,
   authUserId: string,
   chat_session_id: string,
@@ -51,7 +51,7 @@ export const createCvWriterToolkits = (
     ),
     foundational: createFoundationalToolkit(
       cvService,
-      profileDataService,
+      profileVersionService,
       templatesService,
       authUserId,
       chat_session_id,

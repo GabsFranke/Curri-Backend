@@ -2,6 +2,7 @@
 export * from './experience.toolkit';
 export * from './education.toolkit';
 export * from './skills.toolkit';
+export * from './skills-summary.toolkit';
 export * from './certifications.toolkit';
 export * from './projects.toolkit';
 export * from './publications.toolkit';

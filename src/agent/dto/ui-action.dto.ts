@@ -9,7 +9,8 @@ export type UiActionType =
   | 'UPDATE_PROFILE_ITEM'
   | 'UPDATE_CV_SECTION'
   | 'TEMPLATE_CREATED'
-  | 'TEMPLATE_UPDATED';
+  | 'TEMPLATE_UPDATED'
+  | 'PROFILE_ITEMS_STAGED';
 
 export class UiActionDto {
   @ApiProperty({

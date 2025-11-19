@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { updateExperienceSchema } from '../../schemas/user-profile-for-import.schema';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseProfileStateTool } from './base-profile-state-tool';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { CreatorType } from '@prisma/client';
 
 const schema = z.object({
   updatedItems: z
@@ -12,40 +14,76 @@ const schema = z.object({
 });
 
 export class UpdateExperienceDataTool extends BaseProfileStateTool {
-  constructor() {
-    super({
+  constructor(
+    profileVersionService: ProfileVersionService,
+    auth0UserId: string,
+  ) {
+    super(profileVersionService, auth0UserId, {
       name: 'update_experience_data_tool',
       description: `Updates one or more existing work experience entries in the user's profile. Use this tool for entries that already have an ID.`,
       schema,
     });
   }
 
-  protected executeOperation(args: Record<string, unknown>): {
+  protected async executeOperation(args: Record<string, unknown>): Promise<{
     summary: string;
     uiAction: ReturnType<typeof createUiAction>;
-    profileDataUpdate: Record<string, unknown>;
-  } {
+  }> {
     const { updatedItems } = args as z.infer<typeof schema>;
 
-    const uiAction = createUiAction('UPDATE_STATE', {
-      experience: {
-        newItems: [], // No new items in this tool
-        updatedItems,
-      },
+    const sectionType = this.getSectionType('experience');
+    const results = {
+      updated: [] as any[],
+      skipped: [] as any[],
+    };
+
+    for (const updatedItem of updatedItems) {
+      // The ID field should be the canonical_id
+      const canonicalId = updatedItem.id;
+
+      if (!canonicalId) {
+        this.logger.warn('Update item missing ID, skipping');
+        results.skipped.push(updatedItem);
+        continue;
+      }
+
+      try {
+        // Create draft version for the update
+        const draftVersion =
+          await this.profileVersionService.createDraftVersion({
+            userId: this.auth0UserId,
+            sectionType,
+            data: updatedItem,
+            createdBy: CreatorType.AGENT,
+            canonicalId,
+          });
+
+        results.updated.push({
+          ...draftVersion.data,
+          canonical_id: draftVersion.canonical_id,
+          version: draftVersion.version,
+          id: draftVersion.id,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Failed to create draft for canonical_id ${canonicalId}:`,
+          error,
+        );
+        results.skipped.push(updatedItem);
+      }
+    }
+
+    const uiAction = createUiAction('PROFILE_ITEMS_STAGED', {
+      section: 'experience',
+      updated: results.updated,
+      skipped: results.skipped,
     });
 
-    const summary = `Successfully processed ${updatedItems.length} updated experience entries.`;
+    const summary = `Updated ${results.updated.length} experience item(s), skipped ${results.skipped.length} item(s).`;
 
-    // Return profile data update for artifact storage
     return {
       summary,
       uiAction,
-      profileDataUpdate: {
-        experience: {
-          newItems: [],
-          updatedItems,
-        },
-      },
     };
   }
 }

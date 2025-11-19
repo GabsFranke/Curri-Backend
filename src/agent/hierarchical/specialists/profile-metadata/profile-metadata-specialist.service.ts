@@ -5,6 +5,7 @@ import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { AgentState } from '../../../types/agent-state';
 import { buildSpecialistGraph } from '../shared/specialist-graph-builder';
 import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
@@ -85,6 +86,7 @@ export class ProfileMetadataSpecialistService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly profileDataService: ProfileDataService,
+    private readonly profileVersionService: ProfileVersionService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/hierarchical/specialists/profile-metadata');
@@ -112,6 +114,7 @@ export class ProfileMetadataSpecialistService {
 
     const toolkit = createCompleteProfileBuilderToolkit(
       this.profileDataService,
+      this.profileVersionService,
       authUserId,
     );
 

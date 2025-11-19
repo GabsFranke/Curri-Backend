@@ -6,6 +6,7 @@ import { CvService } from 'src/cv/cv.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 import { CvOperationQueueService } from '../services/cv-operation-queue.service';
@@ -69,6 +70,7 @@ export class CvWriterAgentService {
     private readonly llmProxyService: LlmProxyService,
     private readonly cvService: CvService,
     private readonly profileDataService: ProfileDataService,
+    private readonly profileVersionService: ProfileVersionService,
     private readonly templatesService: TemplatesService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
@@ -99,7 +101,7 @@ export class CvWriterAgentService {
 
     const toolkits = createCvWriterToolkits(
       this.cvService,
-      this.profileDataService,
+      this.profileVersionService,
       this.templatesService,
       authUserId,
       invokeDto.session_id,

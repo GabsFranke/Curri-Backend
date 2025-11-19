@@ -1,8 +1,9 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { ProfileDataService } from '../../../profile-data/profile-data.service';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
+import { SectionType } from '@prisma/client';
 
 const sectionTypeSchema = z.enum([
   'experience',
@@ -19,26 +20,49 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
 
   constructor(
-    private profileDataService: ProfileDataService,
+    private profileVersionService: ProfileVersionService,
     private auth0UserId: string,
   ) {
     super({
       name: 'list_profile_section_items',
       description:
-        'Lists summary data for items in any multi-item profile section. Returns an array of summary information including id, title/name, dates, and display order for each item in the specified section. Useful for getting an overview before fetching detailed item data.',
+        'Lists summary data for items in any multi-item profile section. Returns an array of summary information including canonical_id, title/name, dates, status, and version for each item in the specified section. By default returns only active items, but can optionally include draft items. Useful for getting an overview before fetching detailed item data.',
       schema: z.object({
         sectionType: sectionTypeSchema.describe(
           "The type of profile section to list. Options: 'experience', 'education', 'projects', 'skills', 'certifications', 'awards', 'publications', 'volunteerExperience'",
         ),
+        includeDrafts: z
+          .boolean()
+          .optional()
+          .describe(
+            'Whether to include draft items in addition to active items. Set to true when checking for duplicates. Defaults to false.',
+          ),
       }),
-      func: async ({ sectionType }) => {
+      func: async ({ sectionType, includeDrafts = false }) => {
         try {
-          const sectionData = await this.profileDataService.getProfileSection(
-            this.auth0UserId,
+          const prismaSection = this.mapSectionTypeToPrisma(
             sectionType as string,
           );
 
-          if (!sectionData || !Array.isArray(sectionData)) {
+          let items: any[];
+
+          if (includeDrafts) {
+            // Get both active and draft items
+            const profileWithDrafts =
+              await this.profileVersionService.getProfileWithDrafts(
+                this.auth0UserId,
+                prismaSection,
+              );
+            items = [...profileWithDrafts.active, ...profileWithDrafts.drafts];
+          } else {
+            // Get only active items
+            items = await this.profileVersionService.getActiveProfile(
+              this.auth0UserId,
+              prismaSection,
+            );
+          }
+
+          if (!items || items.length === 0) {
             this.logger.log(
               `No ${sectionType} data found for user ${this.auth0UserId}`,
             );
@@ -46,86 +70,88 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
           }
 
           // Create summary data based on section type
-          const summaryData = (
-            sectionData as unknown as Array<Record<string, unknown>>
-          ).map((item) => {
+          const summaryData = items.map((item) => {
+            const itemData = item.data as Record<string, unknown>;
             const baseInfo = {
-              id: item.id as string,
-              displayOrder: item.display_order as number,
-              createdAt: item.created_at as Date,
-              updatedAt: item.updated_at as Date,
+              canonical_id: item.canonical_id,
+              version: item.version,
+              status: item.status,
+              created_by: item.created_by,
+              created_at: item.created_at,
             };
 
             switch (sectionType) {
               case 'experience':
                 return {
                   ...baseInfo,
-                  title: `${item.job_title as string} at ${item.company_name as string}`,
-                  jobTitle: item.job_title as string,
-                  companyName: item.company_name as string,
-                  location: item.location as string | undefined,
-                  startDate: item.start_date as Date | undefined,
-                  endDate: item.end_date as Date | undefined,
+                  title: `${itemData.job_title as string} at ${itemData.company_name as string}`,
+                  jobTitle: itemData.job_title as string,
+                  companyName: itemData.company_name as string,
+                  location: itemData.location as string | undefined,
+                  startDate: itemData.start_date as Date | undefined,
+                  endDate: itemData.end_date as Date | undefined,
                 };
               case 'education':
                 return {
                   ...baseInfo,
-                  title: `${(item.degree_name as string) || 'Degree'} at ${item.institution_name as string}`,
-                  institutionName: item.institution_name as string,
-                  degreeName: item.degree_name as string | undefined,
-                  fieldOfStudy: item.field_of_study as string | undefined,
-                  startDate: item.start_date as Date | undefined,
-                  endDate: item.end_date as Date | undefined,
+                  title: `${(itemData.degree_name as string) || 'Degree'} at ${itemData.institution_name as string}`,
+                  institutionName: itemData.institution_name as string,
+                  degreeName: itemData.degree_name as string | undefined,
+                  fieldOfStudy: itemData.field_of_study as string | undefined,
+                  startDate: itemData.start_date as Date | undefined,
+                  endDate: itemData.end_date as Date | undefined,
                 };
               case 'projects':
                 return {
                   ...baseInfo,
-                  title: item.project_name as string,
-                  projectName: item.project_name as string,
-                  role: item.role as string | undefined,
-                  projectUrl: item.project_url as string | undefined,
+                  title: itemData.project_name as string,
+                  projectName: itemData.project_name as string,
+                  role: itemData.role as string | undefined,
+                  projectUrl: itemData.project_url as string | undefined,
                 };
               case 'skills':
                 return {
                   ...baseInfo,
-                  title: item.skill_name as string,
-                  skillName: item.skill_name as string,
-                  category: item.category as string | undefined,
-                  proficiency: item.proficiency as string | undefined,
+                  title: itemData.skill_name as string,
+                  skillName: itemData.skill_name as string,
+                  category: itemData.category as string | undefined,
+                  proficiency: itemData.proficiency as string | undefined,
                 };
               case 'certifications':
                 return {
                   ...baseInfo,
-                  title: `${item.name as string} - ${item.issuing_organization as string}`,
-                  name: item.name as string,
-                  issuingOrganization: item.issuing_organization as string,
-                  issueDate: item.issue_date as Date | undefined,
-                  expirationDate: item.expiration_date as Date | undefined,
+                  title: `${itemData.name as string} - ${itemData.issuing_organization as string}`,
+                  name: itemData.name as string,
+                  issuingOrganization: itemData.issuing_organization as string,
+                  issueDate: itemData.issue_date as Date | undefined,
+                  expirationDate: itemData.expiration_date as Date | undefined,
                 };
               case 'awards':
                 return {
                   ...baseInfo,
-                  title: item.title as string,
-                  awarder: item.awarder as string | undefined,
-                  date: item.date as Date | undefined,
+                  title: itemData.title as string,
+                  awarder: itemData.awarder as string | undefined,
+                  date: itemData.date as Date | undefined,
                 };
               case 'publications':
                 return {
                   ...baseInfo,
-                  title: item.title as string,
-                  publisher: item.publisher as string | undefined,
-                  publicationDate: item.publication_date as Date | undefined,
-                  url: item.url as string | undefined,
+                  title: itemData.title as string,
+                  publisher: itemData.publisher as string | undefined,
+                  publicationDate: itemData.publication_date as
+                    | Date
+                    | undefined,
+                  url: itemData.url as string | undefined,
                 };
               case 'volunteerExperience':
                 return {
                   ...baseInfo,
-                  title: `${item.role as string} at ${item.organization as string}`,
-                  organization: item.organization as string,
-                  role: item.role as string,
-                  cause: item.cause as string | undefined,
-                  startDate: item.start_date as Date | undefined,
-                  endDate: item.end_date as Date | undefined,
+                  title: `${itemData.role as string} at ${itemData.organization as string}`,
+                  organization: itemData.organization as string,
+                  role: itemData.role as string,
+                  cause: itemData.cause as string | undefined,
+                  startDate: itemData.start_date as Date | undefined,
+                  endDate: itemData.end_date as Date | undefined,
                 };
               default:
                 return baseInfo;
@@ -136,6 +162,7 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
             sectionType,
             itemCount: summaryData.length,
             items: summaryData as Record<string, unknown>[],
+            includedDrafts: includeDrafts,
           };
 
           return JSON.stringify(responseData);
@@ -152,5 +179,19 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
     });
     this.logger.setContext(ListProfileSectionItemsTool.name);
     this.logger.setPath('agent/tools/profile-builder');
+  }
+
+  private mapSectionTypeToPrisma(sectionType: string): SectionType {
+    const mapping: Record<string, SectionType> = {
+      experience: SectionType.EXPERIENCE,
+      education: SectionType.EDUCATION,
+      skills: SectionType.SKILLS,
+      projects: SectionType.PROJECTS,
+      certifications: SectionType.CERTIFICATIONS,
+      awards: SectionType.AWARDS,
+      publications: SectionType.PUBLICATIONS,
+      volunteerExperience: SectionType.VOLUNTEER_EXPERIENCE,
+    };
+    return mapping[sectionType] || SectionType.EXPERIENCE;
   }
 }

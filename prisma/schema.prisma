@@ -84,6 +84,38 @@ enum WorkflowTaskTier {
   @@schema("user_content")
 }
 
+enum ProfileItemStatus {
+  ACTIVE // Current user-approved version
+  DRAFT // Pending approval (agent or user)
+  SUPERSEDED // Replaced by newer version
+  ARCHIVED // Old version, moved to archive
+
+  @@schema("user_content")
+}
+
+enum CreatorType {
+  USER // Created/edited by user
+  AGENT // Created by AI agent
+  IMPORT // Imported from external source (resume, LinkedIn, etc.)
+
+  @@schema("user_content")
+}
+
+enum SectionType {
+  ABOUT_ME // Single item section
+  EXPERIENCE // Array section
+  EDUCATION // Array section
+  SKILLS // Array section
+  SKILLS_SUMMARY // Single item section
+  CERTIFICATIONS // Array section
+  PROJECTS // Array section
+  PUBLICATIONS // Array section
+  AWARDS // Array section
+  VOLUNTEER_EXPERIENCE // Array section
+
+  @@schema("user_content")
+}
+
 enum CvStatus {
   DRAFT // Initial state or when being actively edited by agent
   PREVIEW_READY // Agent has produced a version for user review
@@ -122,11 +154,11 @@ enum ProcessedEventStatus {
 }
 
 enum TransactionType {
-  PURCHASE           // One-time balance purchase
-  DEDUCTION          // Usage deduction
-  REFUND             // Refund from Paddle
+  PURCHASE // One-time balance purchase
+  DEDUCTION // Usage deduction
+  REFUND // Refund from Paddle
   SUBSCRIPTION_CREDIT // Monthly subscription credits
-  ADJUSTMENT         // Manual adjustment by admin
+  ADJUSTMENT // Manual adjustment by admin
 
   @@schema("identity_billing")
 }
@@ -159,6 +191,7 @@ model AppUser {
   agent_tasks            AgentTask[]
   ChatSession            ChatSession[]
   templates              Template[]
+  profile_item_versions  ProfileItemVersion[]
 
   @@map("app_users")
   @@schema("identity_billing")
@@ -211,29 +244,29 @@ model ProcessedPaddleEvent {
 }
 
 model Transaction {
-  id                     String          @id @default(uuid())
-  auth0_user_id          String          @map("auth0_user_id")
-  app_user               AppUser         @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  
+  id            String  @id @default(uuid())
+  auth0_user_id String  @map("auth0_user_id")
+  app_user      AppUser @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+
   // Transaction details
-  type                   TransactionType
-  amount_cents           Decimal         @map("amount_cents") @db.Decimal(10, 4) // Positive for credits, negative for deductions
-  balance_after_cents    Decimal         @map("balance_after_cents") @db.Decimal(10, 4)
-  
+  type                TransactionType
+  amount_cents        Decimal         @map("amount_cents") @db.Decimal(10, 4) // Positive for credits, negative for deductions
+  balance_after_cents Decimal         @map("balance_after_cents") @db.Decimal(10, 4)
+
   // Metadata
-  description            String?         @db.Text
-  metadata               Json?           // Store additional context (model, tokens, etc.)
-  
+  description String? @db.Text
+  metadata    Json? // Store additional context (model, tokens, etc.)
+
   // Paddle references (for purchases)
-  paddle_transaction_id  String?         @unique @map("paddle_transaction_id")
-  paddle_subscription_id String?         @map("paddle_subscription_id")
-  
+  paddle_transaction_id  String? @unique @map("paddle_transaction_id")
+  paddle_subscription_id String? @map("paddle_subscription_id")
+
   // Agent usage references (for deductions)
-  agent_task_id          String?         @map("agent_task_id")
-  session_id             String?         @map("session_id")
-  
-  created_at             DateTime        @default(now()) @map("created_at")
-  
+  agent_task_id String? @map("agent_task_id")
+  session_id    String? @map("session_id")
+
+  created_at DateTime @default(now()) @map("created_at")
+
   @@index([auth0_user_id])
   @@index([created_at])
   @@map("transactions")
@@ -471,10 +504,10 @@ model TemplateStyle {
   sort_order  Int      @default(0) @map("sort_order")
   created_at  DateTime @default(now()) @map("created_at")
   updated_at  DateTime @updatedAt @map("updated_at")
-  
+
   // Relations
   templateRelations TemplateStyleRelation[]
-  
+
   @@map("TemplateStyle")
   @@schema("user_content")
 }
@@ -482,56 +515,56 @@ model TemplateStyle {
 model TemplateStyleRelation {
   template_id String
   style_id    String
-  
-  template   Template       @relation(fields: [template_id], references: [id], onDelete: Cascade)
-  style      TemplateStyle  @relation(fields: [style_id], references: [id], onDelete: Cascade)
-  
+
+  template Template      @relation(fields: [template_id], references: [id], onDelete: Cascade)
+  style    TemplateStyle @relation(fields: [style_id], references: [id], onDelete: Cascade)
+
   @@id([template_id, style_id])
   @@map("template_style_relations")
   @@schema("user_content")
 }
 
 model Template {
-  id                String           @id @default(uuid())
-  seed_key          String?          @unique @map("seed_key") // New field for unique seed identification
-  name              String           @db.Text
-  description       String?          @db.Text
-  auth0_user_id     String?          @map("auth0_user_id")
-  style_variables   Json             @default("{}") @map("style_variables")
-  base_css          String           @default("") @map("base_css") @db.Text
-  html_template     String           @map("html_template") @db.Text
-  preview_image_url String?          @map("preview_image_url") @db.Text
-  is_public         Boolean          @default(false) @map("is_public")
-  created_at        DateTime         @default(now()) @map("created_at")
-  updated_at        DateTime         @updatedAt @map("updated_at")
-  
+  id                String   @id @default(uuid())
+  seed_key          String?  @unique @map("seed_key") // New field for unique seed identification
+  name              String   @db.Text
+  description       String?  @db.Text
+  auth0_user_id     String?  @map("auth0_user_id")
+  style_variables   Json     @default("{}") @map("style_variables")
+  base_css          String   @default("") @map("base_css") @db.Text
+  html_template     String   @map("html_template") @db.Text
+  preview_image_url String?  @map("preview_image_url") @db.Text
+  is_public         Boolean  @default(false) @map("is_public")
+  created_at        DateTime @default(now()) @map("created_at")
+  updated_at        DateTime @updatedAt @map("updated_at")
+
   // Relations
-  user             AppUser?                @relation(fields: [auth0_user_id], references: [auth0_user_id])
-  styleRelations   TemplateStyleRelation[]
-  cvs              CvMetadata[]
-  
+  user           AppUser?                @relation(fields: [auth0_user_id], references: [auth0_user_id])
+  styleRelations TemplateStyleRelation[]
+  cvs            CvMetadata[]
+
   @@map("templates")
   @@schema("user_content")
 }
 
 model ChatSession {
-  id                        String        @id @default(uuid())
-  auth0_user_id             String        @map("auth0_user_id")
-  app_user                  AppUser       @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  title                     String?       @db.Text
-  parent_session_id         String?       @map("parent_session_id")
-  parent_session            ChatSession?  @relation("SessionHierarchy", fields: [parent_session_id], references: [id])
-  child_sessions            ChatSession[] @relation("SessionHierarchy")
-  summarized_at             DateTime?     @map("summarized_at")
-  
-  active_context            Json?         @map("active_context")
-  active_context_updated_at DateTime?     @map("active_context_updated_at")
-  
-  created_at                DateTime      @default(now()) @map("created_at")
-  updated_at                DateTime      @updatedAt @map("updated_at")
-  graph_state_thread_id     String?       @map("graph_state_thread_id")
-  graph_state_auth0_user_id String?       @map("graph_state_auth0_user_id")
-  graph_state               GraphState?   @relation(fields: [graph_state_thread_id, graph_state_auth0_user_id], references: [thread_id, auth0_user_id])
+  id                String        @id @default(uuid())
+  auth0_user_id     String        @map("auth0_user_id")
+  app_user          AppUser       @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  title             String?       @db.Text
+  parent_session_id String?       @map("parent_session_id")
+  parent_session    ChatSession?  @relation("SessionHierarchy", fields: [parent_session_id], references: [id])
+  child_sessions    ChatSession[] @relation("SessionHierarchy")
+  summarized_at     DateTime?     @map("summarized_at")
+
+  active_context            Json?     @map("active_context")
+  active_context_updated_at DateTime? @map("active_context_updated_at")
+
+  created_at                DateTime    @default(now()) @map("created_at")
+  updated_at                DateTime    @updatedAt @map("updated_at")
+  graph_state_thread_id     String?     @map("graph_state_thread_id")
+  graph_state_auth0_user_id String?     @map("graph_state_auth0_user_id")
+  graph_state               GraphState? @relation(fields: [graph_state_thread_id, graph_state_auth0_user_id], references: [thread_id, auth0_user_id])
 
   chat_history      ChatHistory[]
   cv_metadata       CvMetadata[]
@@ -546,36 +579,36 @@ model ChatSession {
 }
 
 model CvMetadata {
-  id                       String                      @id @default(uuid())
-  auth0_user_id            String                      @map("auth0_user_id")
-  app_user                 AppUser                     @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  cv_name                  String?                     @map("cv_name") @db.Text
-  chat_session_id          String?                     @map("chat_session_id") // Links to a ChatHistory session_id if applicable
-  status                   CvStatus
-  template_id              String                      @map("template_id")
-  template                 Template                    @relation(fields: [template_id], references: [id])
-  job_description          String?                     @map("job_description") @db.Text
-  job_title                String?                     @map("job_title")
-  company_name             String?                     @map("company_name")
-  job_post_url             String?                     @map("job_post_url")
-  preview_content          Json?                       @map("preview_content") // Structured JSON of the CV content for preview
-  content_embedding        Unsupported("vector(768)")? @map("content_embedding") // pgvector type for 768 dimensions, if is_favorite is true
-  pdf_storage_location_key String?                     @map("pdf_storage_location_key") @db.Text // Key for cloud storage
-  is_favorite              Boolean                     @default(false) @map("is_favorite")
-  style_overrides          Json?                       @default("{}") @map("style_overrides")
-  section_visibility       Json?                       @default("{}") @map("section_visibility")
-  section_metadata         Json?                       @default("{}") @map("section_metadata") // Stores metadata for each section, e.g., title
-  error_message            String?                     @map("error_message") @db.Text
-  created_at               DateTime                    @default(now()) @map("created_at")
-  updated_at               DateTime                    @updatedAt @map("updated_at")
-  version                  String?                     @map("version")
-  notes                    String?                     @db.Text
-  thumbnail_storage_location_key String?               @map("thumbnail_storage_location_key") @db.Text
-  tags                     String[]                    @default([])
-  last_downloaded_at       DateTime?                   @map("last_downloaded_at")
-  application_count        Int                         @default(0) @map("application_count")
+  id                             String                      @id @default(uuid())
+  auth0_user_id                  String                      @map("auth0_user_id")
+  app_user                       AppUser                     @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  cv_name                        String?                     @map("cv_name") @db.Text
+  chat_session_id                String?                     @map("chat_session_id") // Links to a ChatHistory session_id if applicable
+  status                         CvStatus
+  template_id                    String                      @map("template_id")
+  template                       Template                    @relation(fields: [template_id], references: [id])
+  job_description                String?                     @map("job_description") @db.Text
+  job_title                      String?                     @map("job_title")
+  company_name                   String?                     @map("company_name")
+  job_post_url                   String?                     @map("job_post_url")
+  preview_content                Json?                       @map("preview_content") // Structured JSON of the CV content for preview
+  content_embedding              Unsupported("vector(768)")? @map("content_embedding") // pgvector type for 768 dimensions, if is_favorite is true
+  pdf_storage_location_key       String?                     @map("pdf_storage_location_key") @db.Text // Key for cloud storage
+  is_favorite                    Boolean                     @default(false) @map("is_favorite")
+  style_overrides                Json?                       @default("{}") @map("style_overrides")
+  section_visibility             Json?                       @default("{}") @map("section_visibility")
+  section_metadata               Json?                       @default("{}") @map("section_metadata") // Stores metadata for each section, e.g., title
+  error_message                  String?                     @map("error_message") @db.Text
+  created_at                     DateTime                    @default(now()) @map("created_at")
+  updated_at                     DateTime                    @updatedAt @map("updated_at")
+  version                        String?                     @map("version")
+  notes                          String?                     @db.Text
+  thumbnail_storage_location_key String?                     @map("thumbnail_storage_location_key") @db.Text
+  tags                           String[]                    @default([])
+  last_downloaded_at             DateTime?                   @map("last_downloaded_at")
+  application_count              Int                         @default(0) @map("application_count")
 
-  chat_session ChatSession? @relation(fields: [chat_session_id], references: [id])
+  chat_session ChatSession?    @relation(fields: [chat_session_id], references: [id])
   applications CvApplication[]
 
   @@index([auth0_user_id])
@@ -598,7 +631,7 @@ model CvApplication {
   application_url  String?                @map("application_url") @db.Text
   contact_person   String?                @map("contact_person") @db.Text
   follow_up_date   DateTime?              @map("follow_up_date")
-  priority         CvApplicationPriority? 
+  priority         CvApplicationPriority?
   source           String?                @db.Text
   created_at       DateTime               @default(now()) @map("created_at")
   updated_at       DateTime               @updatedAt @map("updated_at")
@@ -679,5 +712,57 @@ model WorkflowTask {
   @@index([status])
   @@index([agent])
   @@map("workflow_tasks")
+  @@schema("user_content")
+}
+
+model ProfileItemVersion {
+  id            String      @id @default(uuid())
+  auth0_user_id String      @map("auth0_user_id")
+  canonical_id  String      @map("canonical_id") // Logical item ID (same across versions)
+  section_type  SectionType @map("section_type") // Enum for type safety
+  version       Int // Version number (1, 2, 3...)
+  parent_id     String?     @map("parent_id") // Previous version ID
+
+  // Status
+  status ProfileItemStatus @default(DRAFT)
+
+  // Metadata
+  created_by    CreatorType @map("created_by")
+  created_at    DateTime    @default(now()) @map("created_at")
+  user_approved Boolean     @default(false) @map("user_approved") // Track if user explicitly approved this version
+  user_edited   Boolean     @default(false) @map("user_edited") // Track if user manually edited after agent suggestion
+
+  // Data snapshot (full item at this version)
+  data Json // Stores complete item data as JSON
+
+  // Relations
+  app_user AppUser              @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  parent   ProfileItemVersion?  @relation("VersionHistory", fields: [parent_id], references: [id], onDelete: SetNull)
+  children ProfileItemVersion[] @relation("VersionHistory")
+
+  @@unique([canonical_id, version])
+  @@index([canonical_id, status, version(sort: Desc)])
+  @@index([auth0_user_id, section_type, status])
+  @@index([created_at(sort: Desc)])
+  @@index([status, created_by])
+  @@map("profile_item_versions")
+  @@schema("user_content")
+}
+
+model ProfileItemVersionArchive {
+  id            String      @id
+  auth0_user_id String      @map("auth0_user_id")
+  canonical_id  String      @map("canonical_id")
+  section_type  SectionType @map("section_type")
+  version       Int
+  data          Json
+  created_by    CreatorType @map("created_by")
+  created_at    DateTime    @map("created_at")
+  archived_at   DateTime    @default(now()) @map("archived_at")
+
+  @@index([canonical_id])
+  @@index([auth0_user_id, section_type])
+  @@index([archived_at(sort: Desc)])
+  @@map("profile_item_version_archive")
   @@schema("user_content")
 }

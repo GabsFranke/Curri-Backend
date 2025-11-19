@@ -1,86 +1,42 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { LoggerService } from '../../../logger/logger.service';
-import { AgentState } from '../../types/agent-state';
-import {
-  getResourceArtifact,
-  setResourceArtifact,
-} from '../../hierarchical/utils/artifact-management.util';
 import { createUiAction } from '../../dto/ui-action.factory';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { SectionType } from '@prisma/client';
 
 /**
  * Base class for profile state management tools
- * Handles artifact storage and merging for profile data updates
+ * Uses ProfileVersionService to persist drafts to database
  */
 export abstract class BaseProfileStateTool extends DynamicStructuredTool {
   protected readonly logger = new LoggerService();
 
-  constructor(toolConfig: {
-    name: string;
-    description: string;
-    schema: z.ZodSchema<Record<string, unknown>>;
-  }) {
+  constructor(
+    protected readonly profileVersionService: ProfileVersionService,
+    protected readonly auth0UserId: string,
+    toolConfig: {
+      name: string;
+      description: string;
+      schema: z.ZodSchema<Record<string, unknown>>;
+    },
+  ) {
     super({
       name: toolConfig.name,
       description: toolConfig.description,
       schema: toolConfig.schema,
-      // eslint-disable-next-line @typescript-eslint/require-await
-      func: async (
-        args: Record<string, unknown>,
-        _runManager?: unknown,
-        runnableConfig?: {
-          configurable?: {
-            state?: AgentState;
-          };
-        },
-      ) => {
+      func: async (args: Record<string, unknown>) => {
         this.logger.debug(
           `${toolConfig.name} called with args: ${JSON.stringify(args)}`,
         );
 
         try {
-          // Get state from config
-          const state = runnableConfig?.configurable?.state;
-
           // Execute the tool-specific operation
-          const { summary, uiAction, profileDataUpdate } =
-            this.executeOperation(args);
-
-          // Get existing profileData artifact
-          let existingProfileData: Record<string, unknown> = {};
-          if (state) {
-            existingProfileData =
-              getResourceArtifact<Record<string, unknown>>(
-                state,
-                'profileData',
-                this.logger,
-              ) || {};
-          }
-
-          // Merge new profile data with existing
-          const updatedProfileData = {
-            ...existingProfileData,
-            ...profileDataUpdate,
-          };
-
-          this.logger.debug(
-            `Merged profileData artifact for ${toolConfig.name}: ${JSON.stringify(updatedProfileData)}`,
-          );
-
-          // Store updated profileData in shared_artifacts
-          const updatedArtifacts = state
-            ? setResourceArtifact(
-                state.shared_artifacts || {},
-                'profileData',
-                updatedProfileData,
-                this.logger,
-              )
-            : { profileData: updatedProfileData };
+          const { summary, uiAction } = await this.executeOperation(args);
 
           return JSON.stringify({
             summary,
             uiAction,
-            shared_artifacts: updatedArtifacts,
           });
         } catch (error) {
           const errorMessage =
@@ -97,11 +53,35 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
 
   /**
    * Abstract method that subclasses must implement to define their specific operation
-   * @returns Object containing summary, uiAction, and profileDataUpdate
+   * @returns Object containing summary and uiAction (PROFILE_ITEMS_STAGED)
    */
-  protected abstract executeOperation(args: Record<string, unknown>): {
+  protected abstract executeOperation(args: Record<string, unknown>): Promise<{
     summary: string;
     uiAction: ReturnType<typeof createUiAction>;
-    profileDataUpdate: Record<string, unknown>;
-  };
+  }>;
+
+  /**
+   * Helper method to get section type enum from string
+   */
+  protected getSectionType(sectionName: string): SectionType {
+    const sectionTypeMap: Record<string, SectionType> = {
+      aboutMe: SectionType.ABOUT_ME,
+      experience: SectionType.EXPERIENCE,
+      education: SectionType.EDUCATION,
+      skills: SectionType.SKILLS,
+      skillsSummary: SectionType.SKILLS_SUMMARY,
+      certifications: SectionType.CERTIFICATIONS,
+      projects: SectionType.PROJECTS,
+      publications: SectionType.PUBLICATIONS,
+      awards: SectionType.AWARDS,
+      volunteerExperience: SectionType.VOLUNTEER_EXPERIENCE,
+    };
+
+    const sectionType = sectionTypeMap[sectionName];
+    if (!sectionType) {
+      throw new Error(`Unknown section type: ${sectionName}`);
+    }
+
+    return sectionType;
+  }
 }

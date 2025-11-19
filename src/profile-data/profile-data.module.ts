@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ProfileDataController } from './profile-data.controller';
+import { ProfileVersionController } from './profile-version.controller';
 import { ProfileExperienceController } from './profile-experience.controller';
 import { ProfileEducationController } from './profile-education.controller';
 import { ProfileProjectController } from './profile-project.controller';
@@ -17,6 +18,7 @@ import { ProfileCertificationService } from './profile-certification.service';
 import { ProfileAwardService } from './profile-award.service';
 import { ProfilePublicationService } from './profile-publication.service';
 import { ProfileVolunteerExperienceService } from './profile-volunteer-experience.service';
+import { ProfileVersionService } from './profile-version.service';
 import { AuthModule } from '../auth/auth.module'; // For AuthGuard
 import { DatabaseModule } from '../database/database.module'; // For PrismaService
 import { ConfigModule as NestConfigModule } from '@nestjs/config'; // For ConfigService, aliased to avoid name clash if we have a local ConfigModule
@@ -31,6 +33,7 @@ import { LoggerModule } from 'src/logger/logger.module';
   ],
   controllers: [
     ProfileDataController,
+    ProfileVersionController,
     ProfileExperienceController,
     ProfileEducationController,
     ProfileProjectController,
@@ -42,6 +45,7 @@ import { LoggerModule } from 'src/logger/logger.module';
   ],
   providers: [
     ProfileDataService,
+    ProfileVersionService,
     ProfileExperienceService,
     ProfileEducationService,
     ProfileProjectService,
@@ -51,6 +55,6 @@ import { LoggerModule } from 'src/logger/logger.module';
     ProfilePublicationService,
     ProfileVolunteerExperienceService,
   ],
-  exports: [ProfileDataService], // Export if other modules need to inject ProfileDataService
+  exports: [ProfileDataService, ProfileVersionService], // Export if other modules need to inject these services
 })
 export class ProfileDataModule {}

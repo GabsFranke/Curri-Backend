@@ -4,6 +4,7 @@ import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { createCompleteProfileBuilderToolkit } from '../../../tools/profile-builder/toolkits';
 import { buildSpecialistGraph } from '../shared/specialist-graph-builder';
 import { createToolNode } from '../shared/create-tool-node.util';
@@ -88,6 +89,7 @@ export class ProfileImportSpecialistService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly profileDataService: ProfileDataService,
+    private readonly profileVersionService: ProfileVersionService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/hierarchical/specialists/profile-import');
@@ -115,6 +117,7 @@ export class ProfileImportSpecialistService {
     // Reuse existing profile state tools for populating imported data
     const profileToolkit = createCompleteProfileBuilderToolkit(
       this.profileDataService,
+      this.profileVersionService,
       authUserId,
     );
 
@@ -153,6 +156,7 @@ export function createProfileImportSpecialistGraph(
   authUserId: string,
   llmProxyService: LlmProxyService,
   profileDataService: ProfileDataService,
+  profileVersionService: ProfileVersionService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -160,6 +164,7 @@ export function createProfileImportSpecialistGraph(
   const service = new ProfileImportSpecialistService(
     llmProxyService,
     profileDataService,
+    profileVersionService,
     logger,
   );
   return service.createGraph(authUserId, modelGroup, provider);

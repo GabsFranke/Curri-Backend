@@ -5,6 +5,7 @@ import { DynamicStructuredTool } from '@langchain/core/tools';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { buildSpecialistGraph } from '../shared/specialist-graph-builder';
 import { createToolNode } from '../shared/create-tool-node.util';
 
@@ -78,6 +79,7 @@ export class ProfileAnalysisSpecialistService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly profileDataService: ProfileDataService,
+    private readonly profileVersionService: ProfileVersionService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/hierarchical/specialists/profile-analysis');
@@ -105,15 +107,15 @@ export class ProfileAnalysisSpecialistService {
 
     // Use existing profile reading tools
     const getUserProfileTool = new GetUserProfileTool(
-      this.profileDataService,
+      this.profileVersionService,
       authUserId,
     );
     const getProfileSectionTool = new GetProfileSectionTool(
-      this.profileDataService,
+      this.profileVersionService,
       authUserId,
     );
     const listProfileSectionTool = new ListProfileSectionItemsTool(
-      this.profileDataService,
+      this.profileVersionService,
       authUserId,
     );
 
@@ -157,6 +159,7 @@ export function createProfileAnalysisSpecialistGraph(
   sessionId: string,
   llmProxyService: LlmProxyService,
   profileDataService: ProfileDataService,
+  profileVersionService: ProfileVersionService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -164,6 +167,7 @@ export function createProfileAnalysisSpecialistGraph(
   const service = new ProfileAnalysisSpecialistService(
     llmProxyService,
     profileDataService,
+    profileVersionService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

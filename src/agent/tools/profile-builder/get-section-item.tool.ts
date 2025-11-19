@@ -1,6 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { ProfileDataService } from '../../../profile-data/profile-data.service';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
 
@@ -19,53 +19,68 @@ export class GetSectionItemTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
 
   constructor(
-    private profileDataService: ProfileDataService,
+    private profileVersionService: ProfileVersionService,
     private auth0UserId: string,
   ) {
     super({
       name: 'get_section_item',
       description:
-        'Fetches complete data for a specific item from any multi-item profile section. Returns detailed information including metadata, highlights, and all fields for the specified item. Use this after getting the item ID from list_profile_section_items.',
+        'Fetches complete data for a specific item from any multi-item profile section using its canonical_id. Returns detailed information including metadata, highlights, version info, and all fields for the specified item. Use this after getting the canonical_id from list_profile_section_items.',
       schema: z.object({
         sectionType: sectionTypeSchema.describe(
           "The type of profile section containing the item. Options: 'experience', 'education', 'projects', 'skills', 'certifications', 'awards', 'publications', 'volunteerExperience'",
         ),
-        itemId: z
+        canonicalId: z
           .string()
           .describe(
-            'The UUID of the specific item to fetch. Get this from list_profile_section_items results.',
+            'The canonical_id of the specific item to fetch. Get this from list_profile_section_items results.',
           ),
       }),
-      func: async ({ sectionType, itemId }) => {
+      func: async ({ sectionType, canonicalId }) => {
         try {
-          const itemData = await this.profileDataService.getSectionItem(
-            this.auth0UserId,
-            sectionType as string,
-            itemId as string,
+          // Get version history for this item
+          const versions = await this.profileVersionService.getVersionHistory(
+            canonicalId as string,
           );
 
-          if (!itemData) {
+          if (!versions || versions.length === 0) {
             this.logger.log(
-              `Item ${itemId} not found in ${sectionType} section for user ${this.auth0UserId}`,
+              `Item ${canonicalId} not found in ${sectionType} section for user ${this.auth0UserId}`,
             );
-            return `Item with ID ${itemId} not found in ${sectionType} section for this user.`;
+            return `Item with canonical_id ${canonicalId} not found in ${sectionType} section for this user.`;
           }
+
+          // Get the active version (or latest if no active)
+          const activeVersion =
+            versions.find((v) => v.status === 'ACTIVE') || versions[0];
+
+          const itemData = {
+            ...activeVersion.data,
+            canonical_id: activeVersion.canonical_id,
+            version: activeVersion.version,
+            status: activeVersion.status,
+            created_by: activeVersion.created_by,
+            created_at: activeVersion.created_at,
+            user_approved: activeVersion.user_approved,
+            user_edited: activeVersion.user_edited,
+          };
 
           const responseData: Record<string, unknown> = {
             sectionType,
-            itemId,
+            canonicalId,
             itemData: itemData,
+            versionCount: versions.length,
           };
 
           return JSON.stringify(responseData);
         } catch (error) {
-          const contextMessage = `Error in GetSectionItemTool for user ${this.auth0UserId}, section ${sectionType}, item ${itemId}`;
+          const contextMessage = `Error in GetSectionItemTool for user ${this.auth0UserId}, section ${sectionType}, item ${canonicalId}`;
           const errorMessage = getErrorMessage(error, contextMessage);
           this.logger.error(
             errorMessage,
             error instanceof Error ? error.stack : undefined,
           );
-          return `Error: Could not retrieve ${sectionType} item ${itemId}. Details: ${getErrorMessage(error)}`;
+          return `Error: Could not retrieve ${sectionType} item ${canonicalId}. Details: ${getErrorMessage(error)}`;
         }
       },
     });

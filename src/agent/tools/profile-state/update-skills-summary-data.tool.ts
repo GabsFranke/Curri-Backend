@@ -1,0 +1,54 @@
+import { z } from 'zod';
+import { skillsSummarySchema } from '../../schemas/user-profile-for-import.schema';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
+import { BaseProfileStateTool } from './base-profile-state-tool';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { CreatorType } from '@prisma/client';
+
+export class UpdateSkillsSummaryDataTool extends BaseProfileStateTool {
+  constructor(
+    profileVersionService: ProfileVersionService,
+    auth0UserId: string,
+  ) {
+    super(profileVersionService, auth0UserId, {
+      name: 'update_skills_summary_data_tool',
+      description: `Upserts the user's skills summary section.`,
+      schema: skillsSummarySchema,
+    });
+  }
+
+  protected async executeOperation(args: Record<string, unknown>): Promise<{
+    summary: string;
+    uiAction: ReturnType<typeof createUiAction>;
+  }> {
+    const data = args as z.infer<typeof skillsSummarySchema>;
+
+    // Create draft version for single-item section
+    const draftVersion =
+      await this.profileVersionService.updateSingleItemSection({
+        userId: this.auth0UserId,
+        sectionType: 'SKILLS_SUMMARY',
+        data,
+        createdBy: CreatorType.AGENT,
+      });
+
+    const uiAction = createUiAction('PROFILE_ITEMS_STAGED', {
+      section: 'skillsSummary',
+      updated: [
+        {
+          ...draftVersion.data,
+          canonical_id: draftVersion.canonical_id,
+          version: draftVersion.version,
+          id: draftVersion.id,
+        },
+      ],
+    });
+
+    const summary = `Successfully created draft for Skills Summary section.`;
+
+    return {
+      summary,
+      uiAction,
+    };
+  }
+}

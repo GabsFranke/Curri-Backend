@@ -1,37 +1,47 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { ProfileDataService } from '../../../profile-data/profile-data.service';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
+import { SectionType } from '@prisma/client';
 
 export class GetSkillsSummaryTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
 
   constructor(
-    private profileDataService: ProfileDataService,
+    private profileVersionService: ProfileVersionService,
     private auth0UserId: string,
   ) {
     super({
       name: 'get_skills_summary',
       description:
-        "Fetches the user's Skills Summary profile section, including description, metadata, and highlights. Returns null if no Skills Summary data exists for the user.",
+        "Fetches the user's active Skills Summary profile section, including description, metadata, and highlights. Returns the current active version. Returns null if no Skills Summary data exists for the user.",
       schema: z.object({}), // No input parameters
       func: async () => {
         try {
           const skillsSummaryData =
-            await this.profileDataService.getProfileSection(
+            await this.profileVersionService.getActiveProfile(
               this.auth0UserId,
-              'skillsSummary',
+              SectionType.SKILLS_SUMMARY,
             );
 
-          if (!skillsSummaryData) {
+          if (!skillsSummaryData || skillsSummaryData.length === 0) {
             this.logger.log(
               `No Skills Summary data found for user ${this.auth0UserId}`,
             );
             return 'No Skills Summary data found for this user.';
           }
 
-          return JSON.stringify(skillsSummaryData);
+          // Skills Summary is a single-item section, so return the first (and only) item's data
+          const skillsSummary = {
+            ...skillsSummaryData[0].data,
+            canonical_id: skillsSummaryData[0].canonical_id,
+            version: skillsSummaryData[0].version,
+            created_at: skillsSummaryData[0].created_at,
+            created_by: skillsSummaryData[0].created_by,
+          };
+
+          return JSON.stringify(skillsSummary);
         } catch (error) {
           const contextMessage = `Error in GetSkillsSummaryTool for user ${this.auth0UserId}`;
           const errorMessage = getErrorMessage(error, contextMessage);

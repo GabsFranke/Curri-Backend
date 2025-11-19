@@ -160,9 +160,9 @@ export class SupervisorAgentService {
         }
       })
       .addConditionalEdges('agent', createRoutingEdge(this.logger))
-      // Coordinators return to agent for next decision
-      .addEdge('document_coordinator', 'agent')
-      .addEdge('profiling_coordinator', 'agent');
+      // Coordinators return to router to check if they're still active
+      .addEdge('document_coordinator', 'router')
+      .addEdge('profiling_coordinator', 'router');
 
     // Compile with checkpointing support for supervisor
     // Supervisor maintains conversation state across the entire workflow

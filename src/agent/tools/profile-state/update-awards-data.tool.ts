@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { updateAwardSchema } from '../../schemas/user-profile-for-import.schema';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseProfileStateTool } from './base-profile-state-tool';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { CreatorType } from '@prisma/client';
 
 const schema = z.object({
   updatedItems: z
@@ -12,39 +14,74 @@ const schema = z.object({
 });
 
 export class UpdateAwardsDataTool extends BaseProfileStateTool {
-  constructor() {
-    super({
+  constructor(
+    profileVersionService: ProfileVersionService,
+    auth0UserId: string,
+  ) {
+    super(profileVersionService, auth0UserId, {
       name: 'update_awards_data_tool',
       description: `Updates one or more existing awards in the user's profile. Use this tool for entries that already have an ID.`,
       schema,
     });
   }
 
-  protected executeOperation(args: Record<string, unknown>): {
+  protected async executeOperation(args: Record<string, unknown>): Promise<{
     summary: string;
     uiAction: ReturnType<typeof createUiAction>;
-    profileDataUpdate: Record<string, unknown>;
-  } {
+  }> {
     const { updatedItems } = args as z.infer<typeof schema>;
 
-    const uiAction = createUiAction('UPDATE_STATE', {
-      awards: {
-        newItems: [],
-        updatedItems,
-      },
+    const sectionType = this.getSectionType('awards');
+    const results = {
+      updated: [] as any[],
+      skipped: [] as any[],
+    };
+
+    for (const updatedItem of updatedItems) {
+      const canonicalId = updatedItem.id;
+
+      if (!canonicalId) {
+        this.logger.warn('Update item missing ID, skipping');
+        results.skipped.push(updatedItem);
+        continue;
+      }
+
+      try {
+        const draftVersion =
+          await this.profileVersionService.createDraftVersion({
+            userId: this.auth0UserId,
+            sectionType,
+            data: updatedItem,
+            createdBy: CreatorType.AGENT,
+            canonicalId,
+          });
+
+        results.updated.push({
+          ...draftVersion.data,
+          canonical_id: draftVersion.canonical_id,
+          version: draftVersion.version,
+          id: draftVersion.id,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Failed to create draft for canonical_id ${canonicalId}:`,
+          error,
+        );
+        results.skipped.push(updatedItem);
+      }
+    }
+
+    const uiAction = createUiAction('PROFILE_ITEMS_STAGED', {
+      section: 'awards',
+      updated: results.updated,
+      skipped: results.skipped,
     });
 
-    const summary = `Successfully processed ${updatedItems.length} updated award entries.`;
+    const summary = `Updated ${results.updated.length} award item(s), skipped ${results.skipped.length} item(s).`;
 
     return {
       summary,
       uiAction,
-      profileDataUpdate: {
-        awards: {
-          newItems: [],
-          updatedItems,
-        },
-      },
     };
   }
 }

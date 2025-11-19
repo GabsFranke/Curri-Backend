@@ -6,6 +6,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 import { createCompleteProfileBuilderToolkit } from '../tools/profile-builder/toolkits';
 import { InvokeProfileBuilderAgentDto } from './dto/invoke-profile-builder-agent.dto';
@@ -215,6 +216,7 @@ export class ProfileBuilderAgentService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly profileDataService: ProfileDataService,
+    private readonly profileVersionService: ProfileVersionService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
   ) {
@@ -250,11 +252,12 @@ export class ProfileBuilderAgentService {
 
     const toolkit = createCompleteProfileBuilderToolkit(
       this.profileDataService,
+      this.profileVersionService,
       authUserId,
     );
 
     const tools = [
-      new GetUserProfileTool(this.profileDataService, authUserId),
+      new GetUserProfileTool(this.profileVersionService, authUserId),
       ...toolkit.reading,
       ...toolkit.profileState,
       ...toolkit.metadata,

@@ -65,15 +65,16 @@ export class LoggerService implements NestLoggerService {
 
   private createLogger(context: string): winston.Logger {
     // Sanitize context to prevent invalid filenames
-    const sanitizedContext = context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
-    
+    const sanitizedContext =
+      context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
+
     const logDirectory = path.join(
       process.cwd(),
       'logs',
       'current',
       this.logPath || '',
     );
-    
+
     // Ensure directory path is valid before creating
     try {
       if (!fs.existsSync(logDirectory)) {
@@ -129,8 +130,11 @@ export class LoggerService implements NestLoggerService {
 
   private getLogger(context: string): winston.Logger {
     // Sanitize context before using it
-    const sanitizedContext = context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
-    const loggerKey = this.logPath ? `${this.logPath}/${sanitizedContext}` : sanitizedContext;
+    const sanitizedContext =
+      context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
+    const loggerKey = this.logPath
+      ? `${this.logPath}/${sanitizedContext}`
+      : sanitizedContext;
     if (!this.loggers.has(loggerKey)) {
       return this.createLogger(sanitizedContext);
     }

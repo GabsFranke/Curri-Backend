@@ -1,3 +1,4 @@
+import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { UpdateAboutMeDataTool } from '../update-about-me-data.tool';
 
 /**
@@ -8,6 +9,9 @@ export const aboutMeToolkit = [UpdateAboutMeDataTool];
 /**
  * Create about me toolkit instances
  */
-export function createAboutMeToolkit() {
-  return [new UpdateAboutMeDataTool()];
+export function createAboutMeToolkit(
+  profileVersionService: ProfileVersionService,
+  auth0UserId: string,
+) {
+  return [new UpdateAboutMeDataTool(profileVersionService, auth0UserId)];
 }

@@ -1,5 +1,5 @@
 import { CvService } from 'src/cv/cv.service';
-import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { CreateCvMetadataTool } from './create-cv-metadata.tool';
 import { GetCvByIdTool } from './get_cv_by_id.tool';
@@ -13,7 +13,7 @@ import { ListUserCvsTool } from './list_user_cvs_tool';
  * fetching user profiles and CVs, and generating final PDF documents.
  *
  * @param cvService - The service for interacting with CV data.
- * @param profileDataService - The service for interacting with user profile data.
+ * @param profileVersionService - The service for interacting with user profile version data.
  * @param templatesService - The service for managing CV templates.
  * @param authUserId - The authenticated user's ID.
  * @param chat_session_id - The chat session ID.
@@ -21,7 +21,7 @@ import { ListUserCvsTool } from './list_user_cvs_tool';
  */
 export const createFoundationalToolkit = (
   cvService: CvService,
-  profileDataService: ProfileDataService,
+  profileVersionService: ProfileVersionService,
   templatesService: TemplatesService,
   authUserId: string,
   chat_session_id: string,
@@ -29,7 +29,7 @@ export const createFoundationalToolkit = (
   return [
     new CreateCvMetadataTool(cvService, authUserId, chat_session_id),
     new GetCvByIdTool(cvService, authUserId),
-    new GetUserProfileTool(profileDataService, authUserId),
+    new GetUserProfileTool(profileVersionService, authUserId),
     new ListAvailableCvTemplatesTool(templatesService),
     new ListUserCvsTool(cvService, authUserId),
   ];

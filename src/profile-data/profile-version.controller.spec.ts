@@ -1,0 +1,425 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ProfileVersionController } from './profile-version.controller';
+import { ProfileVersionService } from './profile-version.service';
+import { LoggerService } from '../logger/logger.service';
+import { SectionType, ProfileItemStatus, CreatorType } from '@prisma/client';
+import { UnauthorizedException, BadRequestException } from '@nestjs/common';
+
+describe('ProfileVersionController', () => {
+  let controller: ProfileVersionController;
+  let service: ProfileVersionService;
+
+  const mockProfileVersionService = {
+    getActiveProfile: jest.fn(),
+    getProfileWithDrafts: jest.fn(),
+    getVersionHistory: jest.fn(),
+    getConflicts: jest.fn(),
+    createDraftVersion: jest.fn(),
+    updateSingleItemSection: jest.fn(),
+    createListItem: jest.fn(),
+    deleteDraft: jest.fn(),
+    promoteDraftToActive: jest.fn(),
+    revertToVersion: jest.fn(),
+    resolveConflict: jest.fn(),
+  };
+
+  const mockLoggerService = {
+    setPath: jest.fn(),
+    log: jest.fn(),
+    error: jest.fn(),
+    warn: jest.fn(),
+    debug: jest.fn(),
+  };
+
+  const mockAuthenticatedRequest = {
+    user: {
+      auth0_user_id: 'auth0|123456',
+      email: 'test@example.com',
+    },
+  } as any;
+
+  const mockProfileItemVersion = {
+    id: 'version-123',
+    auth0_user_id: 'auth0|123456',
+    canonical_id: 'experience-abc',
+    section_type: SectionType.EXPERIENCE,
+    version: 1,
+    parent_id: null,
+    status: ProfileItemStatus.ACTIVE,
+    created_by: CreatorType.USER,
+    created_at: new Date('2024-01-01'),
+    user_approved: true,
+    user_edited: false,
+    data: {
+      job_title: 'Senior Developer',
+      company_name: 'Acme Corp',
+    },
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [ProfileVersionController],
+      providers: [
+        {
+          provide: ProfileVersionService,
+          useValue: mockProfileVersionService,
+        },
+        {
+          provide: LoggerService,
+          useValue: mockLoggerService,
+        },
+      ],
+    }).compile();
+
+    controller = module.get<ProfileVersionController>(ProfileVersionController);
+    service = module.get<ProfileVersionService>(ProfileVersionService);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => {
+    expect(controller).toBeDefined();
+  });
+
+  describe('getProfileSection', () => {
+    it('should return active profile items when includeDrafts is false', async () => {
+      const mockItems = [mockProfileItemVersion];
+      mockProfileVersionService.getActiveProfile.mockResolvedValue(mockItems);
+
+      const result = await controller.getProfileSection(
+        'EXPERIENCE',
+        false,
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockItems);
+      expect(mockProfileVersionService.getActiveProfile).toHaveBeenCalledWith(
+        'auth0|123456',
+        SectionType.EXPERIENCE,
+      );
+    });
+
+    it('should return profile with drafts when includeDrafts is true', async () => {
+      const mockResponse = {
+        active: [mockProfileItemVersion],
+        drafts: [],
+      };
+      mockProfileVersionService.getProfileWithDrafts.mockResolvedValue(
+        mockResponse,
+      );
+
+      const result = await controller.getProfileSection(
+        'EXPERIENCE',
+        true,
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockResponse);
+      expect(
+        mockProfileVersionService.getProfileWithDrafts,
+      ).toHaveBeenCalledWith('auth0|123456', SectionType.EXPERIENCE);
+    });
+
+    it('should throw UnauthorizedException when user is not authenticated', async () => {
+      const requestWithoutUser = { user: null } as any;
+
+      await expect(
+        controller.getProfileSection('EXPERIENCE', false, requestWithoutUser),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should throw BadRequestException for invalid section type', async () => {
+      await expect(
+        controller.getProfileSection(
+          'INVALID_SECTION',
+          false,
+          mockAuthenticatedRequest,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('getVersionHistory', () => {
+    it('should return version history for a canonical item', async () => {
+      const mockVersions = [mockProfileItemVersion];
+      mockProfileVersionService.getVersionHistory.mockResolvedValue(
+        mockVersions,
+      );
+
+      const result = await controller.getVersionHistory(
+        'experience-abc',
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockVersions);
+      expect(mockProfileVersionService.getVersionHistory).toHaveBeenCalledWith(
+        'experience-abc',
+      );
+    });
+
+    it('should throw UnauthorizedException when user does not own the item', async () => {
+      const mockVersions = [
+        { ...mockProfileItemVersion, auth0_user_id: 'auth0|different-user' },
+      ];
+      mockProfileVersionService.getVersionHistory.mockResolvedValue(
+        mockVersions,
+      );
+
+      await expect(
+        controller.getVersionHistory(
+          'experience-abc',
+          mockAuthenticatedRequest,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('getConflicts', () => {
+    it('should return conflicts for all sections', async () => {
+      const mockConflicts = [
+        {
+          canonical_id: 'experience-abc',
+          section_type: SectionType.EXPERIENCE,
+          active_version: mockProfileItemVersion,
+          draft_versions: [],
+        },
+      ];
+      mockProfileVersionService.getConflicts.mockResolvedValue(mockConflicts);
+
+      const result = await controller.getConflicts(
+        undefined,
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockConflicts);
+      expect(mockProfileVersionService.getConflicts).toHaveBeenCalledWith(
+        'auth0|123456',
+        undefined,
+      );
+    });
+
+    it('should return conflicts filtered by section type', async () => {
+      const mockConflicts: any[] = [];
+      mockProfileVersionService.getConflicts.mockResolvedValue(mockConflicts);
+
+      const result = await controller.getConflicts(
+        'EXPERIENCE',
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockConflicts);
+      expect(mockProfileVersionService.getConflicts).toHaveBeenCalledWith(
+        'auth0|123456',
+        SectionType.EXPERIENCE,
+      );
+    });
+  });
+
+  describe('createItem', () => {
+    it('should create a list item for list sections', async () => {
+      const createItemDto = {
+        sectionType: SectionType.EXPERIENCE,
+        data: { job_title: 'Developer' },
+      };
+      mockProfileVersionService.createListItem.mockResolvedValue(
+        mockProfileItemVersion,
+      );
+
+      const result = await controller.createItem(
+        'EXPERIENCE',
+        createItemDto,
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockProfileItemVersion);
+      expect(mockProfileVersionService.createListItem).toHaveBeenCalledWith({
+        userId: 'auth0|123456',
+        sectionType: 'EXPERIENCE',
+        data: createItemDto.data,
+        createdBy: 'USER',
+      });
+    });
+
+    it('should update single item section for single-item sections', async () => {
+      const createItemDto = {
+        sectionType: SectionType.ABOUT_ME,
+        data: { summary: 'My summary' },
+      };
+      mockProfileVersionService.updateSingleItemSection.mockResolvedValue(
+        mockProfileItemVersion,
+      );
+
+      const result = await controller.createItem(
+        'ABOUT_ME',
+        createItemDto,
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockProfileItemVersion);
+      expect(
+        mockProfileVersionService.updateSingleItemSection,
+      ).toHaveBeenCalledWith({
+        userId: 'auth0|123456',
+        sectionType: 'ABOUT_ME',
+        data: createItemDto.data,
+        createdBy: 'USER',
+      });
+    });
+
+    it('should throw BadRequestException when section types do not match', async () => {
+      const createItemDto = {
+        sectionType: SectionType.EDUCATION,
+        data: {},
+      };
+
+      await expect(
+        controller.createItem(
+          'EXPERIENCE',
+          createItemDto,
+          mockAuthenticatedRequest,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('createDraft', () => {
+    it('should create a draft version', async () => {
+      const createDraftDto = {
+        sectionType: SectionType.EXPERIENCE,
+        data: { job_title: 'Developer' },
+        createdBy: CreatorType.AGENT,
+        canonicalId: 'experience-abc',
+      };
+      mockProfileVersionService.createDraftVersion.mockResolvedValue(
+        mockProfileItemVersion,
+      );
+
+      const result = await controller.createDraft(
+        'EXPERIENCE',
+        createDraftDto,
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockProfileItemVersion);
+      expect(mockProfileVersionService.createDraftVersion).toHaveBeenCalledWith(
+        {
+          userId: 'auth0|123456',
+          sectionType: SectionType.EXPERIENCE,
+          data: createDraftDto.data,
+          createdBy: CreatorType.AGENT,
+          canonicalId: 'experience-abc',
+        },
+      );
+    });
+  });
+
+  describe('deleteDraft', () => {
+    it('should delete a draft version', async () => {
+      const mockVersions = [mockProfileItemVersion];
+      mockProfileVersionService.getVersionHistory.mockResolvedValue(
+        mockVersions,
+      );
+      mockProfileVersionService.deleteDraft.mockResolvedValue(undefined);
+
+      const result = await controller.deleteDraft(
+        'version-123',
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual({ message: 'Draft deleted successfully' });
+      expect(mockProfileVersionService.deleteDraft).toHaveBeenCalledWith(
+        'version-123',
+      );
+    });
+
+    it('should throw UnauthorizedException when user does not own the version', async () => {
+      const mockVersions = [
+        { ...mockProfileItemVersion, auth0_user_id: 'auth0|different-user' },
+      ];
+      mockProfileVersionService.getVersionHistory.mockResolvedValue(
+        mockVersions,
+      );
+
+      await expect(
+        controller.deleteDraft('version-123', mockAuthenticatedRequest),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('promoteDraft', () => {
+    it('should promote a draft to active', async () => {
+      const mockVersions = [mockProfileItemVersion];
+      mockProfileVersionService.getVersionHistory.mockResolvedValue(
+        mockVersions,
+      );
+      mockProfileVersionService.promoteDraftToActive.mockResolvedValue(
+        mockProfileItemVersion,
+      );
+
+      const result = await controller.promoteDraft(
+        'version-123',
+        { userEdited: false },
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockProfileItemVersion);
+      expect(
+        mockProfileVersionService.promoteDraftToActive,
+      ).toHaveBeenCalledWith({
+        versionId: 'version-123',
+        userEdited: false,
+      });
+    });
+  });
+
+  describe('revertToVersion', () => {
+    it('should revert to a previous version', async () => {
+      const mockVersions = [mockProfileItemVersion];
+      mockProfileVersionService.getVersionHistory.mockResolvedValue(
+        mockVersions,
+      );
+      mockProfileVersionService.revertToVersion.mockResolvedValue(
+        mockProfileItemVersion,
+      );
+
+      const result = await controller.revertToVersion(
+        'version-123',
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockProfileItemVersion);
+      expect(mockProfileVersionService.revertToVersion).toHaveBeenCalledWith({
+        canonicalId: 'experience-abc',
+        versionId: 'version-123',
+      });
+    });
+  });
+
+  describe('resolveConflict', () => {
+    it('should resolve a conflict by choosing a version', async () => {
+      const mockVersions = [mockProfileItemVersion];
+      mockProfileVersionService.getVersionHistory.mockResolvedValue(
+        mockVersions,
+      );
+      mockProfileVersionService.resolveConflict.mockResolvedValue(
+        mockProfileItemVersion,
+      );
+
+      const result = await controller.resolveConflict(
+        'experience-abc',
+        { chosenVersionId: 'version-123' },
+        mockAuthenticatedRequest,
+      );
+
+      expect(result).toEqual(mockProfileItemVersion);
+      expect(mockProfileVersionService.resolveConflict).toHaveBeenCalledWith({
+        canonicalId: 'experience-abc',
+        chosenVersionId: 'version-123',
+      });
+    });
+  });
+});

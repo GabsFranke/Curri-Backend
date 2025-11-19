@@ -5,6 +5,7 @@ import { CvService } from 'src/cv/cv.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 import { createCvWriterToolkits } from '../../../tools/cv-writer';
@@ -55,6 +56,7 @@ export class CVContentSpecialistService {
     private readonly llmProxyService: LlmProxyService,
     private readonly cvService: CvService,
     private readonly profileDataService: ProfileDataService,
+    private readonly profileVersionService: ProfileVersionService,
     private readonly templatesService: TemplatesService,
     private readonly logger: LoggerService,
   ) {
@@ -84,7 +86,7 @@ export class CVContentSpecialistService {
     // Reuse ALL existing CV writer tools
     const toolkits = createCvWriterToolkits(
       this.cvService,
-      this.profileDataService,
+      this.profileVersionService,
       this.templatesService,
       authUserId,
       sessionId,
@@ -141,6 +143,7 @@ export function createCVContentSpecialistGraph(
   llmProxyService: LlmProxyService,
   cvService: CvService,
   profileDataService: ProfileDataService,
+  profileVersionService: ProfileVersionService,
   templatesService: TemplatesService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
@@ -150,6 +153,7 @@ export function createCVContentSpecialistGraph(
     llmProxyService,
     cvService,
     profileDataService,
+    profileVersionService,
     templatesService,
     logger,
   );
