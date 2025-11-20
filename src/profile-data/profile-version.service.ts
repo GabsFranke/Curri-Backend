@@ -25,6 +25,7 @@ import {
   CreateListItemOptions,
   UpdateListItemOptions,
 } from './types/profile-version.types';
+import { deepEqual } from 'fast-equals';
 
 /**
  * Service for managing profile item versions
@@ -108,9 +109,19 @@ export class ProfileVersionService {
       .filter((v) => v.status === ProfileItemStatus.ACTIVE)
       .map(this.mapPrismaToVersion);
 
-    const drafts = versions
+    const allDrafts = versions
       .filter((v) => v.status === ProfileItemStatus.DRAFT)
       .map(this.mapPrismaToVersion);
+
+    // Filter out drafts that are identical to their active parent
+    // This prevents users from seeing drafts with no actual changes
+    const drafts = this.filterIdenticalDrafts(allDrafts, active);
+
+    if (allDrafts.length > drafts.length) {
+      this.logger.log(
+        `Filtered out ${allDrafts.length - drafts.length} identical draft(s) for user ${userId}`,
+      );
+    }
 
     return { active, drafts };
   }
@@ -290,6 +301,27 @@ export class ProfileVersionService {
     let nextVersion = 1;
 
     if (canonicalId) {
+      // ONE DRAFT RULE: Only one draft per item at a time
+      // If a draft already exists, replace it with the new one
+      const existingDraft = await this.prisma.profileItemVersion.findFirst({
+        where: {
+          canonical_id: canonicalId,
+          status: ProfileItemStatus.DRAFT,
+        },
+        orderBy: { version: 'desc' },
+      });
+
+      if (existingDraft) {
+        this.logger.log(
+          `Replacing existing draft ${existingDraft.id} with new draft for canonical_id ${canonicalId}`,
+        );
+
+        // Delete the old draft (whether user-edited or not)
+        await this.prisma.profileItemVersion.delete({
+          where: { id: existingDraft.id },
+        });
+      }
+
       // Updating existing item - find current active version
       parentVersion = await this.prisma.profileItemVersion.findFirst({
         where: {
@@ -500,6 +532,46 @@ export class ProfileVersionService {
    * Delete a draft version
    * @param versionId - ID of the draft version to delete
    */
+  /**
+   * Update draft data in-place (for user editing of drafts)
+   * @param versionId - ID of the draft version to update
+   * @param data - New data for the draft
+   * @param userEdited - Whether this edit was made by the user
+   * @returns Updated draft version
+   */
+  async updateDraftData(
+    versionId: string,
+    data: any,
+    userEdited = true,
+  ): Promise<ProfileItemVersion> {
+    this.logger.log(`Updating draft data for version ${versionId}`);
+
+    const version = await this.prisma.profileItemVersion.findUnique({
+      where: { id: versionId },
+    });
+
+    if (!version) {
+      throw new NotFoundException(`Version ${versionId} not found`);
+    }
+
+    if (version.status !== ProfileItemStatus.DRAFT) {
+      throw new BadRequestException(
+        `Version ${versionId} is not a draft (status: ${version.status})`,
+      );
+    }
+
+    const updated = await this.prisma.profileItemVersion.update({
+      where: { id: versionId },
+      data: {
+        data: data,
+        user_edited: userEdited,
+      },
+    });
+
+    this.logger.log(`Updated draft version ${versionId}`);
+    return this.mapPrismaToVersion(updated);
+  }
+
   async deleteDraft(versionId: string): Promise<void> {
     this.logger.log(`Deleting draft version ${versionId}`);
 
@@ -1019,5 +1091,73 @@ export class ProfileVersionService {
       user_edited: prismaVersion.user_edited,
       data: prismaVersion.data,
     };
+  }
+
+  /**
+   * Filter out drafts that are identical to their active parent
+   * This prevents users from seeing drafts with no actual changes
+   * @param drafts - Array of draft versions
+   * @param active - Array of active versions
+   * @returns Filtered array of drafts (only non-identical ones)
+   */
+  private filterIdenticalDrafts(
+    drafts: ProfileItemVersion[],
+    active: ProfileItemVersion[],
+  ): ProfileItemVersion[] {
+    return drafts.filter((draft) => {
+      // Find the active parent with the same canonical_id
+      const activeParent = active.find(
+        (a) => a.canonical_id === draft.canonical_id,
+      );
+
+      // If no active parent exists, keep the draft (it's a new item)
+      if (!activeParent) {
+        return true;
+      }
+
+      // Deep compare the data objects
+      const isIdentical = this.areDataObjectsEqual(
+        draft.data,
+        activeParent.data,
+      );
+
+      // If identical, filter it out (return false)
+      // If different, keep it (return true)
+      if (isIdentical) {
+        this.logger.log(
+          `Filtering out identical draft ${draft.id} for canonical_id: ${draft.canonical_id}`,
+        );
+        return false;
+      }
+
+      // Debug: Log what's different (to help troubleshoot false positives)
+      this.logger.debug(
+        `Keeping draft ${draft.id} for ${draft.canonical_id} - detected changes`,
+      );
+      this.logger.debug(`Draft data: ${JSON.stringify(draft.data)}`);
+      this.logger.debug(`Active data: ${JSON.stringify(activeParent.data)}`);
+
+      return true;
+    });
+  }
+
+  /**
+   * Deep equality check for data objects
+   * Uses fast-equals library for reliable deep comparison
+   * @param obj1 - First object
+   * @param obj2 - Second object
+   * @returns True if objects are deeply equal
+   */
+  private areDataObjectsEqual(obj1: any, obj2: any): boolean {
+    try {
+      // Use fast-equals for deep comparison
+      // This handles nested objects, arrays, dates, RegExp, Maps, Sets, etc.
+      // and is much faster and more reliable than custom implementations
+      return deepEqual(obj1, obj2);
+    } catch (error) {
+      this.logger.error('Error comparing data objects:', error);
+      // If comparison fails, assume they're different (keep the draft)
+      return false;
+    }
   }
 }
