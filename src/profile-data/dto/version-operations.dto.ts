@@ -94,6 +94,14 @@ export class UpdateDraftVersionDto {
   @IsObject()
   @IsNotEmpty()
   data: any;
+
+  @ApiPropertyOptional({
+    description: 'Whether this edit was made by the user',
+    example: true,
+  })
+  @IsBoolean()
+  @IsOptional()
+  user_edited?: boolean;
 }
 
 /**

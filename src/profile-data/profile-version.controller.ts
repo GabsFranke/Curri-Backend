@@ -1,5 +1,5 @@
 import { Request } from 'express';
-import { AppUser, SectionType } from '@prisma/client';
+import { AppUser, SectionType, CreatorType } from '@prisma/client';
 import {
   Controller,
   Get,
@@ -515,17 +515,122 @@ export class ProfileVersionController {
       throw new BadRequestException('Can only update draft versions');
     }
 
-    // Delete the old draft and create a new one with updated data
-    await this.profileVersionService.deleteDraft(versionId);
-
-    const result = await this.profileVersionService.createDraftVersion({
-      userId: auth0UserId,
-      sectionType: version.section_type,
-      data: updateDraftDto.data,
-      createdBy: version.created_by,
-      canonicalId: version.canonical_id,
-    });
+    // Update the draft data in-place
+    const result = await this.profileVersionService.updateDraftData(
+      versionId,
+      updateDraftDto.data,
+      updateDraftDto.user_edited,
+    );
+    
     return this.transformToProfileItem(result);
+  }
+
+  /**
+   * Update an active item (creates new ACTIVE version with history)
+   * PUT /api/v1/profile/:sectionType/:canonicalId
+   */
+  @Put(':sectionType/:canonicalId')
+  @ApiOperation({
+    summary: 'Update an active item',
+    description: 'Creates a new ACTIVE version and supersedes the old one (preserves history)',
+  })
+  @ApiParam({
+    name: 'sectionType',
+    description: 'Section type',
+    enum: Object.values(SectionType),
+    example: 'EXPERIENCE',
+  })
+  @ApiParam({
+    name: 'canonicalId',
+    description: 'Canonical ID of the item',
+    example: 'experience-123e4567-e89b-12d3-a456-426614174000',
+  })
+  @ApiBody({ type: UpdateDraftVersionDto })
+  @ApiResponse({
+    status: 200,
+    description: 'New ACTIVE version created',
+    type: ProfileItemVersionResponseDto,
+  })
+  async updateActiveItem(
+    @Param('sectionType') sectionType: string,
+    @Param('canonicalId') canonicalId: string,
+    @Body() updateDto: UpdateDraftVersionDto,
+    @Req() req: Request,
+  ): Promise<ProfileItemVersionResponseDto> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException('User not authenticated');
+    }
+
+    this.logger.log(
+      `PUT /profile/${sectionType}/${canonicalId} called by user ${auth0UserId}`,
+    );
+
+    // Check if this is a single-item section or list section
+    const isSingleItemSection = 
+      sectionType === 'ABOUT_ME' || sectionType === 'SKILLS_SUMMARY';
+
+    let result;
+    if (isSingleItemSection) {
+      // Use updateSingleItemSection for single-item sections
+      result = await this.profileVersionService.updateSingleItemSection({
+        userId: auth0UserId,
+        sectionType: sectionType as 'ABOUT_ME' | 'SKILLS_SUMMARY',
+        data: updateDto.data,
+        createdBy: CreatorType.USER,
+      });
+    } else {
+      // Use updateListItem for list sections
+      result = await this.profileVersionService.updateListItem({
+        canonicalId,
+        data: updateDto.data,
+        createdBy: CreatorType.USER,
+      });
+    }
+
+    return this.transformToProfileItem(result);
+  }
+
+  /**
+   * Delete an item (archives all versions)
+   * DELETE /api/v1/profile/:sectionType/:canonicalId
+   */
+  @Delete(':sectionType/:canonicalId')
+  @ApiOperation({
+    summary: 'Delete an item',
+    description: 'Archives all versions of an item (marks as ARCHIVED)',
+  })
+  @ApiParam({
+    name: 'sectionType',
+    description: 'Section type',
+    enum: Object.values(SectionType),
+    example: 'EXPERIENCE',
+  })
+  @ApiParam({
+    name: 'canonicalId',
+    description: 'Canonical ID of the item',
+    example: 'experience-123e4567-e89b-12d3-a456-426614174000',
+  })
+  @ApiResponse({
+    status: 204,
+    description: 'Item deleted successfully',
+  })
+  async deleteItem(
+    @Param('sectionType') sectionType: string,
+    @Param('canonicalId') canonicalId: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException('User not authenticated');
+    }
+
+    this.logger.log(
+      `DELETE /profile/${sectionType}/${canonicalId} called by user ${auth0UserId}`,
+    );
+
+    // Use deleteListItem (works for both single and list items)
+    await this.profileVersionService.deleteListItem(canonicalId);
   }
 
   /**
