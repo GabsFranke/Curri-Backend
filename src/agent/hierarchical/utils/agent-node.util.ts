@@ -8,6 +8,7 @@ import { AgentState } from '../../types/agent-state';
 import { buildAgentMessages } from '../../utils/build-agent-messages.util';
 import {
   parseRoutingFromResponse,
+  parseRoutingFromResponseWithError,
   stripRoutingTags,
   isValidRoutingDecision,
   parseWorkflowFromResponse,
@@ -100,8 +101,9 @@ export async function executeAgentNode(
     // Parse workflow decision from XML tags
     const workflowDecision = parseWorkflowFromResponse(fullResponse);
 
-    // Parse routing decision from XML tags (optional)
-    const routingDecision = parseRoutingFromResponse(fullResponse);
+    // Parse routing decision from XML tags with error details
+    const routingResult = parseRoutingFromResponseWithError(fullResponse);
+    const routingDecision = routingResult.decision;
 
     // Strip workflow and routing tags from user-facing message
     let cleanContent = stripWorkflowTags(fullResponse);
@@ -275,22 +277,27 @@ export async function executeAgentNode(
       }
     }
 
-    // Handle no routing decision - provide feedback to LLM
+    // Handle no routing decision - provide specific feedback to LLM
     if (!routingDecision) {
+      const errorType = routingResult.error?.type || 'unknown';
+      const errorDetails = routingResult.error?.details || 'Unknown error';
+
       logger.warn(
-        `No routing decision found - agent must provide explicit routing tags`,
+        `Routing parse failed (${errorType}): ${routingResult.error?.message}`,
       );
-      
-      // Add system feedback message to help LLM understand the issue
+
+      // Add system feedback message with specific error details
       const feedbackMessage = new AIMessage({
-        content: '[SYSTEM ERROR: No routing decision provided. You must include <routing><next>target</next><reasoning>...</reasoning></routing> tags in your response.]',
+        content: `[SYSTEM ERROR: ${routingResult.error?.message || 'No routing decision provided'}. ${errorDetails}]`,
         additional_kwargs: { is_system_feedback: true },
       });
 
       return new Command({
         update: {
           messages: [response, feedbackMessage],
-          next_node: undefined, // No routing - conditional edge will route back to agent
+          routing: {
+            next_node: undefined, // No routing - conditional edge will route back to agent
+          },
         },
       });
     }
@@ -310,7 +317,9 @@ export async function executeAgentNode(
       return new Command({
         update: {
           messages: [response, feedbackMessage],
-          next_node: undefined, // Invalid routing - conditional edge will route back to agent
+          routing: {
+            next_node: undefined, // Invalid routing - conditional edge will route back to agent
+          },
         },
       });
     }
@@ -395,10 +404,12 @@ export async function executeAgentNode(
         goto: END,
         update: {
           ...stateUpdate,
-          active_agent: 'supervisor',
-          active_specialist: undefined,
-          next_node: undefined,
-          agent_reasoning: routingDecision.reasoning,
+          routing: {
+            active_agent: 'supervisor',
+            active_specialist: undefined, // Clear specialist when handing back
+            next_node: undefined,
+            reasoning: routingDecision.reasoning,
+          },
         },
       });
     }
@@ -407,15 +418,18 @@ export async function executeAgentNode(
     if (routingDecision.next === '__end__') {
       if (config.agentType === 'coordinator') {
         logger.debug(
-          'Coordinator routing to __end__ - staying active, waiting for user input',
+          'Coordinator routing to __end__ - task complete, bubbling up to supervisor',
         );
         return new Command({
-          goto: 'wait_for_user',
+          goto: END,
           update: {
             ...stateUpdate,
-            next_node: undefined,
-            active_specialist: undefined,
-            agent_reasoning: routingDecision.reasoning,
+            routing: {
+              active_agent: 'supervisor', // Reset to supervisor when coordinator completes
+              active_specialist: undefined, // Clear specialist
+              next_node: undefined,
+              reasoning: routingDecision.reasoning,
+            },
           },
         });
       } else {
@@ -424,9 +438,12 @@ export async function executeAgentNode(
           goto: END,
           update: {
             ...stateUpdate,
-            next_node: undefined,
-            active_coordinator: undefined,
-            agent_reasoning: routingDecision.reasoning,
+            routing: {
+              active_agent: 'supervisor',
+              active_specialist: undefined, // Clear specialist
+              next_node: undefined,
+              reasoning: routingDecision.reasoning,
+            },
           },
         });
       }
@@ -442,29 +459,36 @@ export async function executeAgentNode(
         goto: nextNode,
         update: {
           ...stateUpdate,
-          active_agent:
-            routingDecision.next !== '__end__'
-              ? routingDecision.next
-              : 'supervisor',
-          active_coordinator:
-            routingDecision.next !== '__end__'
-              ? routingDecision.next
-              : undefined,
-          next_node: nextNode,
-          agent_reasoning: routingDecision.reasoning,
+          routing: {
+            active_agent:
+              routingDecision.next !== '__end__'
+                ? routingDecision.next
+                : 'supervisor',
+            active_specialist: undefined, // Clear specialist when supervisor routes
+            next_node: nextNode,
+            reasoning: routingDecision.reasoning,
+          },
         },
       });
     } else {
+      // Coordinator routing logic
+      // If routing to wait_for_user, set active_agent to this coordinator
+      // Clear active_specialist when coordinator agent runs (not direct specialist routing)
+      const coordinatorName = config.agentName.toLowerCase().replace(/\s+/g, '_');
+      
       return new Command({
         goto: nextNode,
         update: {
           ...stateUpdate,
-          active_specialist:
-            routingDecision.next !== 'supervisor'
-              ? routingDecision.next
-              : undefined,
-          next_node: nextNode,
-          agent_reasoning: routingDecision.reasoning,
+          routing: {
+            active_agent:
+              routingDecision.next === 'wait_for_user'
+                ? coordinatorName
+                : state.routing?.active_agent || 'supervisor',
+            active_specialist: undefined, // Clear when coordinator agent runs
+            next_node: nextNode,
+            reasoning: routingDecision.reasoning,
+          },
         },
       });
     }

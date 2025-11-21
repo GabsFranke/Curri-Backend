@@ -79,20 +79,21 @@ When a specialist completes work and you need to continue, follow the same patte
    - Share insights and findings
    - Explain what comes next and why
 
-2. **Then, Output Updated Workflow XML:**
+2. **Then, Output Targeted Workflow Updates (ONLY changed tasks):**
+   - Include ONLY the tasks that changed (status updates, new tasks)
    - Mark completed subtasks based on evidence
    - Add new subtasks if the work evolved
    - Update statuses: pending → in_progress → completed/failed/cancelled
+
+Example targeted update (only changed tasks):
+<workflow>
+  <subtask id="1.1" agent="specialist_name" description="..." status="completed" />
+  <subtask id="1.4" agent="new_specialist" description="..." status="pending" />
+</workflow>
 
 3. **Finally, Route to Next Step:**
    - Continue to the next pending subtask
    - Or route to a new specialist if needed
 
-System merges workflow changes intelligently - just output the full updated workflow.
-
-**State Indicators** (internal tracking):
-✓ completed | → current | ○ pending | ⋯ in-progress | ✗ failed | ⊘ cancelled | ⚠ loop warning
-
-**Loop Prevention:**
-If you see ⚠ warnings, try a different approach or ask user for guidance naturally.
+The system intelligently merges your updates with the existing workflow - you don't need to repeat unchanged tasks.
 `;

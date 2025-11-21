@@ -16,7 +16,8 @@ export const SPECIALIST_WORKFLOW_INSTRUCTIONS = `# ═════════�
 3. REPORT: Conclude your work with a small summary
 
 **[WORKFLOW STATE] Contains:**
-- Task description
+- XML representation of the workflow
+- Your current task assignment with description
 - Optional context fields (goal, context, constraints)
 
 **Your Focus:**

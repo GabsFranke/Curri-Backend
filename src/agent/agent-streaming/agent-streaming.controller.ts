@@ -335,18 +335,18 @@ export class AgentStreamingController {
         steps: [],
         parts: [],
         is_paused: false,
-        agent_reasoning: '',
-        // Hierarchical agent fields
-        active_agent: 'supervisor', // Default to supervisor having control
-        active_coordinator: undefined,
-        active_specialist: undefined,
+        // Consolidated routing state
+        routing: {
+          active_agent: 'supervisor', // Default to supervisor having control
+          next_node: undefined,
+          reasoning: undefined,
+        },
         shared_artifacts: {},
         workflow_plan: undefined,
         current_task_index: 0,
         completed_task_ids: [],
         max_workflow_tasks: 10,
         goto: undefined,
-        next_node: undefined,
         trackedToolCalls: undefined,
       };
 

@@ -31,7 +31,7 @@ export async function invokeWithRetry(
             logger.error(`LLM invocation error: ${errorMessage}`);
           },
         })
-        .invoke(stateOrMessages, { timeout: 300_000 });
+        .invoke(stateOrMessages, { timeout: 120_000 });
 
       const hasContent =
         response.content &&

@@ -1,5 +1,6 @@
 import {
   parseRoutingFromResponse,
+  parseRoutingFromResponseWithError,
   stripRoutingTags,
   isValidRoutingDecision,
   parseWorkflowFromResponse,
@@ -93,6 +94,114 @@ describe('routing-parser.util', () => {
         next: '__end__',
         reasoning: 'All work is done',
       });
+    });
+
+    it('should strip unknown XML tags from routing block', () => {
+      const response = `I'll help you with that!
+
+<routing>
+  <next>document_coordinator</next>
+  <reasoning>User wants to create a CV</reasoning>
+  <confidence>high</confidence>
+  <priority>urgent</priority>
+  <estimated_time>5 minutes</estimated_time>
+</routing>`;
+
+      const result = parseRoutingFromResponse(response);
+
+      // Should only extract known tags (next and reasoning)
+      expect(result).toEqual({
+        next: 'document_coordinator',
+        reasoning: 'User wants to create a CV',
+      });
+    });
+  });
+
+  describe('parseRoutingFromResponseWithError', () => {
+    it('should return error details for missing routing', () => {
+      const response = 'Just a regular response without routing.';
+
+      const result = parseRoutingFromResponseWithError(response);
+
+      expect(result.decision).toBeNull();
+      expect(result.error).toEqual({
+        type: 'missing',
+        message: 'No routing decision found',
+        details:
+          'Response must include <routing><next>target</next></routing> tags',
+      });
+    });
+
+    it('should sanitize and recover from malformed XML with extra tags', () => {
+      const response = `Response text.
+
+<routing>
+  <next>coordinator</next>
+  <reasoning>Unclosed reasoning tag
+</routing>`;
+
+      const result = parseRoutingFromResponseWithError(response);
+
+      // Sanitizer extracts valid tags and rebuilds XML
+      expect(result.decision).toEqual({
+        next: 'coordinator',
+        reasoning: undefined, // Unclosed tag is ignored
+      });
+      expect(result.error).toBeUndefined();
+    });
+
+    it('should return error details for missing next tag', () => {
+      const response = `Response text.
+
+<routing>
+  <reasoning>Some reasoning</reasoning>
+</routing>`;
+
+      const result = parseRoutingFromResponseWithError(response);
+
+      expect(result.decision).toBeNull();
+      expect(result.error).toEqual({
+        type: 'invalid_structure',
+        message: 'Invalid routing structure',
+        details:
+          'Routing block must contain a <next> tag with a valid target node name',
+      });
+    });
+
+    it('should return decision without error for valid routing', () => {
+      const response = `I'll help you with that!
+
+<routing>
+  <next>document_coordinator</next>
+  <reasoning>User wants to create a CV</reasoning>
+</routing>`;
+
+      const result = parseRoutingFromResponseWithError(response);
+
+      expect(result.decision).toEqual({
+        next: 'document_coordinator',
+        reasoning: 'User wants to create a CV',
+      });
+      expect(result.error).toBeUndefined();
+    });
+
+    it('should strip unknown tags and return decision', () => {
+      const response = `Processing request.
+
+<routing>
+  <next>coordinator</next>
+  <confidence>high</confidence>
+  <reasoning>Valid reason</reasoning>
+  <priority>urgent</priority>
+</routing>`;
+
+      const result = parseRoutingFromResponseWithError(response);
+
+      expect(result.decision).toEqual({
+        next: 'coordinator',
+        reasoning: 'Valid reason',
+      });
+      expect(result.error).toBeUndefined();
     });
   });
 

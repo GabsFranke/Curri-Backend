@@ -1,5 +1,5 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { END, START, StateGraph } from '@langchain/langgraph';
+import { END, START, StateGraph, interrupt } from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
@@ -10,7 +10,11 @@ import {
 } from '../../../types/agent-state';
 import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
-import { AIMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage } from '@langchain/core/messages';
+import {
+  parseRoutingFromResponse,
+  stripRoutingTags,
+} from '../../../utils/routing-parser.util';
 
 import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
 import { DOCUMENT_METADATA_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
@@ -130,6 +134,7 @@ export class DocumentMetadataSpecialistService {
     _sessionId: string,
     modelGroup: 'quality' | 'fast' = 'quality',
     provider?: string,
+    parentCoordinator: string = 'profiling_coordinator',
   ): Runnable {
     const llm = this.llmProxyService.getChatModel(modelGroup, provider, {
       streaming: false,
@@ -148,6 +153,25 @@ export class DocumentMetadataSpecialistService {
 
     // Build the StateGraph
     const workflow = new StateGraph(SpecialistStateAnnotation)
+      .addNode('wait_for_user', (state: AgentState) => {
+        // This node calls interrupt() to pause and wait for user input
+        this.logger.debug(
+          'wait_for_user node (Document Metadata Specialist) - calling interrupt()',
+        );
+        const userInput = interrupt('waiting_for_user_input');
+
+        this.logger.debug(`User input received after interrupt: ${userInput}`);
+
+        // When resumed, add the user's message to state as HumanMessage
+        // Clear routing state to force fresh routing decision
+        return {
+          messages: [new HumanMessage(userInput)],
+          routing: {
+            next_node: undefined,
+            reasoning: undefined,
+          },
+        };
+      })
       .addNode('agent', async (state: AgentState) => {
         try {
           this.logger.debug(
@@ -186,6 +210,14 @@ export class DocumentMetadataSpecialistService {
             messages,
             this.logger,
           );
+
+          // Parse routing decision from response
+          const responseContent =
+            typeof response.content === 'string'
+              ? response.content
+              : JSON.stringify(response.content);
+
+          const routingDecision = parseRoutingFromResponse(responseContent);
 
           // Try to parse JSON from response (flexible parsing)
           let extractedMetadata = null;
@@ -255,42 +287,122 @@ export class DocumentMetadataSpecialistService {
                 ExtractedMetadataSchema.parse(extractedMetadata);
               this.logger.debug('Metadata validated successfully');
 
+              // Strip routing tags from user-facing message
+              const cleanContent = stripRoutingTags(
+                typeof response.content === 'string'
+                  ? response.content
+                  : JSON.stringify(response.content),
+              );
+
               // Add validated metadata to response
               const aiMessage = new AIMessage({
-                content: response.content,
+                content: cleanContent,
                 additional_kwargs: {
                   ...response.additional_kwargs,
                   extracted_metadata: validated,
                 },
               });
 
-              // Return specialist response
+              // Return specialist response with routing state
+              // Clear active_specialist when not waiting (END or other routing)
+              const routingState = routingDecision
+                ? {
+                    next_node: routingDecision.next,
+                    reasoning: routingDecision.reasoning,
+                    active_agent:
+                      routingDecision.next === 'wait_for_user'
+                        ? parentCoordinator
+                        : undefined,
+                    active_specialist:
+                      routingDecision.next === 'wait_for_user'
+                        ? 'document_metadata_specialist'
+                        : undefined, // Clear when not waiting
+                  }
+                : undefined;
+
               return {
                 messages: [aiMessage],
+                routing: routingState,
               };
             } catch (validationError) {
               this.logger.warn(
                 `Metadata validation failed (continuing anyway): ${getErrorMessage(validationError)}`,
               );
               // Continue with unvalidated metadata
+              // Strip routing tags from user-facing message
+              const cleanContent = stripRoutingTags(
+                typeof response.content === 'string'
+                  ? response.content
+                  : JSON.stringify(response.content),
+              );
+
               const aiMessage = new AIMessage({
-                content: response.content,
+                content: cleanContent,
                 additional_kwargs: {
                   ...response.additional_kwargs,
                   extracted_metadata: extractedMetadata,
                 },
               });
 
+              // Return specialist response with routing state
+              // Clear active_specialist when not waiting (END or other routing)
+              const routingState = routingDecision
+                ? {
+                    next_node: routingDecision.next,
+                    reasoning: routingDecision.reasoning,
+                    active_agent:
+                      routingDecision.next === 'wait_for_user'
+                        ? parentCoordinator
+                        : undefined,
+                    active_specialist:
+                      routingDecision.next === 'wait_for_user'
+                        ? 'document_metadata_specialist'
+                        : undefined, // Clear when not waiting
+                  }
+                : undefined;
+
               return {
                 messages: [aiMessage],
+                routing: routingState,
               };
             }
           }
 
           // If no metadata extracted, return response as-is
           this.logger.warn('No metadata extracted from response');
+
+          // Strip routing tags from user-facing message
+          const cleanContent = stripRoutingTags(
+            typeof response.content === 'string'
+              ? response.content
+              : JSON.stringify(response.content),
+          );
+
+          const cleanMessage = new AIMessage({
+            content: cleanContent,
+            id: response.id,
+          });
+
+          // Return specialist response with routing state
+          // Clear active_specialist when not waiting (END or other routing)
+          const routingState = routingDecision
+            ? {
+                next_node: routingDecision.next,
+                reasoning: routingDecision.reasoning,
+                active_agent:
+                  routingDecision.next === 'wait_for_user'
+                    ? parentCoordinator
+                    : undefined,
+                active_specialist:
+                  routingDecision.next === 'wait_for_user'
+                    ? 'document_metadata_specialist'
+                    : undefined, // Clear when not waiting
+              }
+            : undefined;
+
           return {
-            messages: [response],
+            messages: [cleanMessage],
+            routing: routingState,
           };
         } catch (error) {
           const errorMessage = getErrorMessage(error);
@@ -301,7 +413,25 @@ export class DocumentMetadataSpecialistService {
         }
       })
       .addEdge(START, 'agent')
-      .addEdge('agent', END);
+      .addConditionalEdges('agent', (state: AgentState) => {
+        try {
+          // Check for routing decision
+          const nextNode = state.routing?.next_node;
+          if (nextNode) {
+            const target = nextNode === '__end__' ? END : nextNode;
+            this.logger.debug(`Routing to: ${String(target)}`);
+            return target as string;
+          }
+
+          // Default to END if no routing decision
+          this.logger.debug('No routing decision - defaulting to END');
+          return END;
+        } catch (error) {
+          this.logger.error('Error in conditional edge:', getErrorMessage(error));
+          return END;
+        }
+      })
+      .addEdge('wait_for_user', 'agent');
 
     // Compile without checkpointer (specialists don't need persistence)
     const compiledGraph = workflow.compile();

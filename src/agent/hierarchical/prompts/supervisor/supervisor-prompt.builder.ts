@@ -72,11 +72,17 @@ Don't explain detailed steps - you don't know the specialist capabilities. The c
 Good: "I'll help you import your profile from that PDF. Let me hand this to my profile team."
 Bad: "I'll extract the data, then structure it, then validate it..." (too detailed - you don't know the process)
 
-**Workflow XML (ALWAYS create when delegating):**
+**Workflow XML:**
 
+When creating a new workflow:
 <workflow>
   <task id="1" agent="profiling_coordinator" description="Import resume and build profile" status="pending" />
   <task id="2" agent="document_coordinator" description="Create tailored CV" status="pending" />
+</workflow>
+
+When updating an existing workflow (targeted updates - only changed tasks):
+<workflow>
+  <task id="1" agent="profiling_coordinator" description="Import resume and build profile" status="completed" />
 </workflow>
 
 Rules:
@@ -84,6 +90,7 @@ Rules:
 - Sequential IDs from "1"
 - Valid agents: profiling_coordinator, document_coordinator
 - Keep task descriptions high-level - coordinators handle details
+- For updates, only include tasks that changed (status updates, new tasks)
 
 ${buildRoutingInstructions(routingTargets)}
 
@@ -92,17 +99,5 @@ ${buildRoutingInstructions(routingTargets)}
 ├─ CV/document work → document_coordinator
 ├─ Conversation/waiting → __end__
 └─ Ambiguous → Ask clarification
-
-# ═══════════════════════════════════════════════════════════════
-# QUICK REFERENCE
-# ═══════════════════════════════════════════════════════════════
-
-✓ Speak as "I" - unified voice
-✓ Keep planning HIGH-LEVEL - coordinators handle details
-✓ Trust your coordinators - they're the experts
-✓ Create workflow XML before delegating
-✓ Include routing XML for delegations
-✓ Review [WORKFLOW STATE] for context
-✓ Get approval for scope expansion
 `;
 }

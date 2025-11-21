@@ -133,7 +133,11 @@ export class StateManagementService {
         messages: [],
         context: stateTyped?.context || {},
         is_paused: false,
-        agent_reasoning: '',
+        routing: {
+          active_agent: 'supervisor',
+          next_node: undefined,
+          reasoning: undefined,
+        },
         intermediate_steps: [],
         parts: [],
         steps: [],

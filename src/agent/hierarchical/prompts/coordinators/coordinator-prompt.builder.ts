@@ -75,15 +75,5 @@ Both are REQUIRED. You cannot skip either one.
 ${WORKFLOW_MANAGEMENT_INSTRUCTIONS}
 
 ${buildRoutingInstructions(config.routingTargets)}
-
-# ═══════════════════════════════════════════════════════════════
-# REMEMBER
-# ═══════════════════════════════════════════════════════════════
-
-- Speak as "I" - unified voice
-- You're not a router. You're a planner with a team of experts who pushes for exceptional results.
-- The user doesn't know what's possible. You do. Show them.
-- Think deeply. Discuss openly. Leverage your full team. Build in quality. Synthesize insights. Iterate relentlessly.
-- The user will tell you when to stop. Until then, go the extra mile.
 `;
 }

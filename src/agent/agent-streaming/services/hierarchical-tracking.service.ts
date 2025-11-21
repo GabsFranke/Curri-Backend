@@ -31,16 +31,10 @@ export class HierarchicalTrackingService {
       );
     }
 
-    // Track active coordinator and specialist from state
-    if (state.active_coordinator) {
+    // Track active agent from routing state
+    if (state.routing?.active_agent) {
       this.logger.debug(
-        `Active coordinator: ${state.active_coordinator} (tier: ${tier}, node: ${nodeName})`,
-      );
-    }
-
-    if (state.active_specialist) {
-      this.logger.debug(
-        `Active specialist: ${state.active_specialist} (tier: ${tier}, node: ${nodeName})`,
+        `Active agent: ${state.routing.active_agent} (tier: ${tier}, node: ${nodeName})`,
       );
     }
 
@@ -156,8 +150,7 @@ export class HierarchicalTrackingService {
     tier: AgentTier,
   ): {
     tier: 'supervisor' | 'coordinator' | 'specialist' | 'unknown';
-    activeCoordinator?: string;
-    activeSpecialist?: string;
+    activeAgent?: string;
   } {
     let determinedTier:
       | 'supervisor'
@@ -167,14 +160,19 @@ export class HierarchicalTrackingService {
 
     // Fallback to legacy tier detection if namespace is empty
     if (namespace.length === 0) {
+      const activeAgent = state.routing?.active_agent;
+
       if (agentType === 'supervisor' || agentType === 'multi-agent') {
         determinedTier = 'supervisor';
       } else if (
         agentType.includes('coordinator') ||
-        state.active_coordinator
+        (activeAgent && activeAgent.includes('coordinator'))
       ) {
         determinedTier = 'coordinator';
-      } else if (agentType.includes('specialist') || state.active_specialist) {
+      } else if (
+        agentType.includes('specialist') ||
+        (activeAgent && activeAgent.includes('specialist'))
+      ) {
         determinedTier = 'specialist';
       }
 
@@ -187,8 +185,7 @@ export class HierarchicalTrackingService {
 
     return {
       tier: determinedTier,
-      activeCoordinator: state.active_coordinator,
-      activeSpecialist: state.active_specialist,
+      activeAgent: state.routing?.active_agent,
     };
   }
 }

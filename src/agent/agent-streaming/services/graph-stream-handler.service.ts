@@ -197,7 +197,7 @@ export class GraphStreamHandlerService {
           billedMessageIds?.add(billingKey);
 
           this.logger.debug(
-            `Hierarchical billing: ${chunkCredits.toFixed(4)} cents (tier: ${hierarchicalContext.tier}, coordinator: ${hierarchicalContext.activeCoordinator || 'none'}, specialist: ${hierarchicalContext.activeSpecialist || 'none'}, model: ${chunkTokenUsage.model}, tokens: ${chunkTokenUsage.promptTokens}+${chunkTokenUsage.completionTokens}, billingKey: ${billingKey})`,
+            `Hierarchical billing: ${chunkCredits.toFixed(4)} cents (tier: ${hierarchicalContext.tier}, agent: ${hierarchicalContext.activeAgent || 'none'}, model: ${chunkTokenUsage.model}, tokens: ${chunkTokenUsage.promptTokens}+${chunkTokenUsage.completionTokens}, billingKey: ${billingKey})`,
           );
         } catch (error) {
           if (error instanceof InsufficientFundsException) {

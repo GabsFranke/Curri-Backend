@@ -26,12 +26,11 @@ export interface ParsedTask {
  * - Match tasks by ID
  * - Update existing tasks with new values
  * - Add new tasks that don't exist
- * - Keep tasks that are omitted (agents may not have full context)
- * - Coordinators and supervisors can mark tasks as cancelled by omitting them
+ * - Keep tasks that are omitted (targeted updates - agents only send changed tasks)
  * - Re-sort by hierarchical ID after merge
  *
  * @param existing Current workflow tasks
- * @param incoming Parsed tasks from agent output
+ * @param incoming Parsed tasks from agent output (may be partial update)
  * @param agentTier Tier of the agent making the update
  * @param logger Optional logger for debugging
  * @returns Merged and sorted workflow tasks
@@ -44,12 +43,12 @@ export function mergeWorkflows(
 ): WorkflowTask[] {
   const merged = new Map<string, WorkflowTask>();
 
-  // Start with existing tasks
+  // Start with existing tasks (preserve all existing tasks)
   for (const task of existing) {
     merged.set(task.id, task);
   }
 
-  // Update or add from incoming
+  // Update or add from incoming (targeted updates)
   for (const incomingTask of incoming) {
     const existingTask = merged.get(incomingTask.id);
 
@@ -67,7 +66,7 @@ export function mergeWorkflows(
       });
 
       logger?.debug(
-        `Merged task ${incomingTask.id}: updated description and status`,
+        `Updated task ${incomingTask.id}: ${existingTask.status} → ${incomingTask.status ?? existingTask.status}`,
       );
     } else {
       // ADD: New task
@@ -93,26 +92,6 @@ export function mergeWorkflows(
     }
   }
 
-  // Handle removals (only if agent has authority)
-  // For now, we keep omitted tasks but could mark them as cancelled
-  // This is safer as agents may not have full context
-  if (agentTier === 'supervisor' || agentTier === 'coordinator') {
-    for (const [id, task] of merged.entries()) {
-      const incomingHasTask = incoming.find((t) => t.id === id);
-      if (
-        !incomingHasTask &&
-        task.status !== 'completed' &&
-        task.status !== 'cancelled'
-      ) {
-        // Task was omitted by coordinator/supervisor - they may want to remove it
-        // For safety, we'll keep it but this is where removal logic could go
-        logger?.debug(
-          `Task ${id} was omitted by ${agentTier} but keeping it (not marking as cancelled)`,
-        );
-      }
-    }
-  }
-
   // Sort by hierarchical ID to maintain proper order
   const sortedTasks = Array.from(merged.values()).sort((a, b) =>
     compareIds(a.id, b.id),
@@ -123,8 +102,12 @@ export function mergeWorkflows(
     task.index = index;
   });
 
+  // Determine if this was a full replacement or targeted update
+  const isTargetedUpdate = incoming.length < existing.length;
+  const updateType = isTargetedUpdate ? 'targeted update' : 'full workflow';
+
   logger?.debug(
-    `Workflow merge complete: ${sortedTasks.length} tasks (${incoming.length} incoming, ${existing.length} existing)`,
+    `Workflow merge complete (${updateType}): ${sortedTasks.length} total tasks (${incoming.length} incoming, ${existing.length} existing)`,
   );
 
   return sortedTasks;

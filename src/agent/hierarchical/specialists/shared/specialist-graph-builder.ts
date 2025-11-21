@@ -1,8 +1,9 @@
-import { StateGraph, START, END } from '@langchain/langgraph';
+import { StateGraph, START, END, interrupt } from '@langchain/langgraph';
 import {
   AIMessage,
   AIMessageChunk,
   BaseMessage,
+  HumanMessage,
 } from '@langchain/core/messages';
 import { Runnable } from '@langchain/core/runnables';
 import { InternalServerErrorException } from '@nestjs/common';
@@ -14,6 +15,7 @@ import {
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
 import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
+import { parseRoutingFromResponse, stripRoutingTags } from '../../../utils/routing-parser.util';
 
 export interface SpecialistGraphConfig {
   specialistName: string;
@@ -22,17 +24,36 @@ export interface SpecialistGraphConfig {
   typedLlm: unknown;
   toolNode: ((state: AgentState) => Promise<{ messages: unknown[] }>) | unknown;
   logger: LoggerService;
+  /** Parent coordinator name (e.g., 'document_coordinator', 'profiling_coordinator') */
+  parentCoordinator: string;
 }
 
 /**
  * Creates a standardized StateGraph for specialist agents.
- * All specialists follow the same pattern: agent -> conditional edge -> tools/END -> agent
+ * All specialists follow the same pattern: agent -> conditional edge -> tools/wait_for_user/END -> agent
  */
 export function buildSpecialistGraph(config: SpecialistGraphConfig) {
-  const { specialistName, systemPrompt, tools, typedLlm, toolNode, logger } =
+  const { specialistName, systemPrompt, tools, typedLlm, toolNode, logger, parentCoordinator } =
     config;
 
   const workflow = new StateGraph(SpecialistStateAnnotation)
+    .addNode('wait_for_user', (state: AgentState) => {
+      // This node calls interrupt() to pause and wait for user input
+      logger.debug(`wait_for_user node (${specialistName}) - calling interrupt()`);
+      const userInput = interrupt('waiting_for_user_input');
+
+      logger.debug(`User input received after interrupt: ${userInput}`);
+
+      // When resumed, add the user's message to state as HumanMessage
+      // Clear routing state to force fresh routing decision
+      return {
+        messages: [new HumanMessage(userInput)],
+        routing: {
+          next_node: undefined,
+          reasoning: undefined,
+        },
+      };
+    })
     .addNode('agent', async (state: AgentState) => {
       try {
         logger.debug(
@@ -78,9 +99,45 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
           logger,
         );
 
-        // Return specialist response
+        // Parse routing decision from response
+        const responseContent =
+          typeof response.content === 'string'
+            ? response.content
+            : JSON.stringify(response.content);
+
+        const routingDecision = parseRoutingFromResponse(responseContent);
+
+        // Strip routing tags from user-facing message
+        const cleanContent = stripRoutingTags(responseContent);
+
+        // Create clean message for user
+        const cleanMessage = new AIMessage({
+          content: cleanContent,
+          tool_calls: response.tool_calls,
+          id: response.id,
+        });
+
+        // Return specialist response with routing state
+        // If routing to wait_for_user, set active_agent to parent coordinator AND active_specialist to this specialist
+        // If routing to END, clear active_specialist (task complete)
+        const routingState = routingDecision
+          ? {
+              next_node: routingDecision.next,
+              reasoning: routingDecision.reasoning,
+              active_agent:
+                routingDecision.next === 'wait_for_user'
+                  ? parentCoordinator
+                  : undefined,
+              active_specialist:
+                routingDecision.next === 'wait_for_user'
+                  ? specialistName.toLowerCase().replace(/\s+/g, '_')
+                  : undefined, // Clear when not waiting (END or other routing)
+            }
+          : undefined;
+
         return {
-          messages: [response],
+          messages: [cleanMessage],
+          routing: routingState,
         };
       } catch (error) {
         const errorMessage = getErrorMessage(error);
@@ -94,6 +151,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
       try {
         const lastMessage = state.messages[state.messages.length - 1];
 
+        // Check for tool calls first (highest priority)
         if (
           lastMessage instanceof AIMessage ||
           lastMessage instanceof AIMessageChunk
@@ -122,14 +180,24 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
           }
         }
 
-        logger.debug('Routing to END');
+        // Check for routing decision
+        const nextNode = state.routing?.next_node;
+        if (nextNode) {
+          const target = nextNode === '__end__' ? END : nextNode;
+          logger.debug(`Routing to: ${String(target)}`);
+          return target as string;
+        }
+
+        // Default to END if no routing decision
+        logger.debug('No routing decision - defaulting to END');
         return END;
       } catch (error) {
         logger.error('Error in conditional edge:', getErrorMessage(error));
         return END;
       }
     })
-    .addEdge('tools', 'agent');
+    .addEdge('tools', 'agent')
+    .addEdge('wait_for_user', 'agent');
 
   // Compile without checkpointer (specialists don't need persistence)
   const compiledGraph = workflow.compile();

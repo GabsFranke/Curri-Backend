@@ -210,17 +210,6 @@ export class AgentStreamingService {
             );
             continue; // Skip to next chunk
           }
-
-          // Log detailed chunk information for debugging
-          this.logger.debug(
-            `Processing node: ${nodeName}`,
-            JSON.stringify({
-              hasMessages: !!messages,
-              messageCount: messages?.length || 0,
-              isPaused: !!(nodeOutput as { is_paused?: boolean })?.is_paused,
-              outputKeys: Object.keys(nodeOutput || {}),
-            }),
-          );
         }
 
         if (isGraph) {

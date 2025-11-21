@@ -117,6 +117,7 @@ export class CVReviewSpecialistService {
       typedLlm,
       toolNode,
       logger: this.logger,
+      parentCoordinator: 'document_coordinator',
     });
   }
 }

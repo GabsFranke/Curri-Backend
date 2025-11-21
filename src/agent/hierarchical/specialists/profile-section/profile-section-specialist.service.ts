@@ -151,6 +151,7 @@ export class ProfileSectionSpecialistService {
       typedLlm,
       toolNode,
       logger: this.logger,
+      parentCoordinator: 'profiling_coordinator',
     });
   }
 }

@@ -112,6 +112,7 @@ export class TemplateCompositionSpecialistService {
       typedLlm,
       toolNode,
       logger: this.logger,
+      parentCoordinator: 'document_coordinator',
     });
   }
 }

@@ -30,6 +30,22 @@ export interface SpecialistActionRecord {
 }
 
 /**
+ * Consolidated routing state for agent orchestration
+ * Replaces multiple scattered routing fields with a single source of truth
+ * All fields are optional to support partial updates via the merge reducer
+ */
+export interface RoutingState {
+  /** Currently active agent (supervisor, coordinator name, or specialist name) */
+  active_agent?: string;
+  /** Currently active specialist (if a specialist is waiting for user input) */
+  active_specialist?: string;
+  /** Next node to route to (for conditional edge routing) */
+  next_node?: string | symbol;
+  /** Reasoning behind the routing decision */
+  reasoning?: string;
+}
+
+/**
  * Shared state schema definition factory
  * Creates a new state annotation with the same structure but as a separate object
  * This ensures LangGraph properly invokes reducers when merging subgraph updates
@@ -61,21 +77,15 @@ const createAgentStateAnnotation = () =>
       reducer: (_x, y) => y, // Always take the new value
       default: () => false,
     }),
-    agent_reasoning: Annotation<string>({
-      reducer: (_x, y) => y, // Always take the new value (replace strategy)
-      default: () => '',
-    }),
 
-    // --- Hierarchical agent tracking fields ---
-    active_agent: Annotation<string | undefined>({
-      reducer: (_x, y) => y, // Always take the new value (controls handoff)
-      default: () => 'supervisor', // Default to supervisor
-    }),
-    active_coordinator: Annotation<string | undefined>({
-      reducer: (_x, y) => y, // Always take the new value
-    }),
-    active_specialist: Annotation<string | undefined>({
-      reducer: (_x, y) => y, // Always take the new value
+    // --- Routing state (consolidated) ---
+    routing: Annotation<RoutingState>({
+      reducer: (x, y) => ({ ...x, ...y }), // Merge routing updates
+      default: () => ({
+        active_agent: 'supervisor',
+        next_node: undefined,
+        reasoning: undefined,
+      }),
     }),
 
     // --- Shared artifacts for data passing between tiers ---
@@ -104,10 +114,6 @@ const createAgentStateAnnotation = () =>
     // --- Routing support for subgraph-based architecture ---
     goto: Annotation<string | undefined>({
       reducer: (_x, y) => y, // Always take the new value (replace strategy)
-    }),
-    next_node: Annotation<string | symbol | undefined>({
-      reducer: (_x, y) => y, // Always take the new value (for conditional edge routing)
-      default: () => undefined,
     }),
 
     // --- Tool tracking for observability ---

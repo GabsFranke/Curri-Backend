@@ -15,17 +15,17 @@ describe('buildAgentMessages', () => {
     parts: [],
     steps: [],
     is_paused: false,
-    agent_reasoning: '',
-    active_agent: 'supervisor',
-    active_coordinator: undefined,
-    active_specialist: undefined,
+    routing: {
+      active_agent: 'supervisor',
+      next_node: undefined,
+      reasoning: undefined,
+    },
     shared_artifacts: {},
     workflow_plan: workflow,
     current_task_index: currentIndex,
     completed_task_ids: [],
     max_workflow_tasks: 10,
     goto: undefined,
-    next_node: undefined,
     trackedToolCalls: undefined,
   });
 

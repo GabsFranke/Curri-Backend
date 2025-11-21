@@ -1,5 +1,5 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { END, START, StateGraph } from '@langchain/langgraph';
+import { START, StateGraph } from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
@@ -111,20 +111,11 @@ export class SupervisorAgentService {
     const allowedNodes = [
       'document_coordinator',
       'profiling_coordinator',
-      'supervisor', // Allow coordinators to explicitly route back to supervisor
       '__end__',
     ];
 
     // Build the StateGraph with subgraph-based routing
     const workflow = new StateGraph(AgentStateAnnotation)
-      // Entry point routing: check if a coordinator is active (handoff)
-      .addNode('router', (state: AgentState) => {
-        const activeAgent = state.active_agent || 'supervisor';
-        this.logger.debug(`Entry point router - active_agent: ${activeAgent}`);
-
-        // Router node just logs, actual routing happens in conditional edge
-        return {}; // No state changes
-      })
       .addNode('agent', (state: AgentState) =>
         executeAgentNode(state, streamingLlm, this.logger, {
           agentType: 'supervisor',
@@ -139,11 +130,12 @@ export class SupervisorAgentService {
       // Add coordinator subgraphs directly as nodes
       .addNode('document_coordinator', documentCoordinatorGraph)
       .addNode('profiling_coordinator', profilingCoordinatorGraph)
-      .addEdge(START, 'router') // Start with router to check for handoff
-      .addConditionalEdges('router', (state: AgentState) => {
+      // Entry point routing: check if a coordinator is active (handoff)
+      .addConditionalEdges(START, (state: AgentState) => {
         try {
-          // Router node already set the goto via Command, but we need conditional edge
-          const activeAgent = state.active_agent || 'supervisor';
+          const activeAgent = state.routing?.active_agent || 'supervisor';
+          this.logger.debug(`Entry point routing - active_agent: ${activeAgent}`);
+          
           if (
             activeAgent === 'document_coordinator' ||
             activeAgent === 'profiling_coordinator'
@@ -153,16 +145,54 @@ export class SupervisorAgentService {
           return 'agent';
         } catch (error) {
           this.logger.error(
-            'Error in router conditional edge:',
+            'Error in entry point routing:',
             getErrorMessage(error),
           );
           return 'agent'; // Default to supervisor on error
         }
       })
       .addConditionalEdges('agent', createRoutingEdge(this.logger))
-      // Coordinators return to router to check if they're still active
-      .addEdge('document_coordinator', 'router')
-      .addEdge('profiling_coordinator', 'router');
+      // Coordinators route back to entry point to check if they're still active
+      .addConditionalEdges('document_coordinator', (state: AgentState) => {
+        try {
+          const activeAgent = state.routing?.active_agent || 'supervisor';
+          this.logger.debug(`Document coordinator exit - active_agent: ${activeAgent}`);
+          
+          if (activeAgent === 'document_coordinator') {
+            return 'document_coordinator'; // Stay in coordinator
+          }
+          if (activeAgent === 'profiling_coordinator') {
+            return 'profiling_coordinator'; // Switch to profiling coordinator
+          }
+          return 'agent'; // Return to supervisor
+        } catch (error) {
+          this.logger.error(
+            'Error in document coordinator routing:',
+            getErrorMessage(error),
+          );
+          return 'agent';
+        }
+      })
+      .addConditionalEdges('profiling_coordinator', (state: AgentState) => {
+        try {
+          const activeAgent = state.routing?.active_agent || 'supervisor';
+          this.logger.debug(`Profiling coordinator exit - active_agent: ${activeAgent}`);
+          
+          if (activeAgent === 'profiling_coordinator') {
+            return 'profiling_coordinator'; // Stay in coordinator
+          }
+          if (activeAgent === 'document_coordinator') {
+            return 'document_coordinator'; // Switch to document coordinator
+          }
+          return 'agent'; // Return to supervisor
+        } catch (error) {
+          this.logger.error(
+            'Error in profiling coordinator routing:',
+            getErrorMessage(error),
+          );
+          return 'agent';
+        }
+      });
 
     // Compile with checkpointing support for supervisor
     // Supervisor maintains conversation state across the entire workflow

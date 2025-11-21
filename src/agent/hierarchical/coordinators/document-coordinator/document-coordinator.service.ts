@@ -18,6 +18,7 @@ import { DOCUMENT_COORDINATOR_ROLE } from '../../prompts/shared/agent-roles.cons
 import { DOCUMENT_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/document-specialists.constant';
 import { executeAgentNode } from '../../utils/agent-node.util';
 import { createRoutingEdge } from '../../utils/routing-edge.util';
+import { getErrorMessage } from 'src/common/utils/error.utils';
 
 const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
   role: DOCUMENT_COORDINATOR_ROLE,
@@ -28,8 +29,8 @@ const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
     'template_composition_specialist',
     'cv_review_specialist',
     'document_metadata_specialist',
-    'supervisor',
-    '__end__',
+    'wait_for_user',
+    'END',
   ],
 });
 
@@ -101,6 +102,7 @@ export class DocumentCoordinatorService {
         sessionId,
         modelGroup,
         provider,
+        'document_coordinator',
       );
 
     // Wrapper functions to filter specialist state before returning to coordinator
@@ -139,7 +141,7 @@ export class DocumentCoordinatorService {
       'template_composition_specialist',
       'cv_review_specialist',
       'document_metadata_specialist',
-      'supervisor',
+      'wait_for_user',
       '__end__',
     ];
 
@@ -151,9 +153,17 @@ export class DocumentCoordinatorService {
         this.logger.debug('wait_for_user node - calling interrupt()');
         const userInput = interrupt('waiting_for_user_input');
 
+        this.logger.debug(`User input received after interrupt: ${userInput}`);
+
         // When resumed, add the user's message to state as HumanMessage
+        // Clear routing state (but keep active_specialist for direct routing)
         return {
           messages: [new HumanMessage(userInput)],
+          routing: {
+            next_node: undefined,
+            reasoning: undefined,
+            active_specialist: state.routing?.active_specialist, // Preserve for direct routing
+          },
         };
       })
       .addNode('agent', (state: AgentState) =>
@@ -175,7 +185,34 @@ export class DocumentCoordinatorService {
       )
       .addNode('cv_review_specialist', callCVReviewSpecialist)
       .addNode('document_metadata_specialist', callDocumentMetadataSpecialist)
-      .addEdge(START, 'agent')
+      // Entry point routing: check if a specialist is active (direct handoff)
+      .addConditionalEdges(START, (state: AgentState) => {
+        try {
+          const activeSpecialist = state.routing?.active_specialist;
+          this.logger.debug(
+            `Entry point routing - active_specialist: ${activeSpecialist}`,
+          );
+
+          // If a specialist is waiting, route directly to it (bypass coordinator agent)
+          if (
+            activeSpecialist === 'cv_content_specialist' ||
+            activeSpecialist === 'template_composition_specialist' ||
+            activeSpecialist === 'cv_review_specialist' ||
+            activeSpecialist === 'document_metadata_specialist'
+          ) {
+            return activeSpecialist;
+          }
+
+          // Otherwise, route to coordinator agent for decision
+          return 'agent';
+        } catch (error) {
+          this.logger.error(
+            'Error in entry point routing:',
+            getErrorMessage(error),
+          );
+          return 'agent'; // Default to coordinator agent on error
+        }
+      })
       // Route based on next_node stored in state (forces explicit routing)
       .addConditionalEdges('agent', createRoutingEdge(this.logger))
       // Specialists return to agent for next decision

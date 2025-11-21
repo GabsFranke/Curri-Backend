@@ -234,7 +234,39 @@ export class WorkflowManager {
   }
 
   /**
-   * Format workflow state for display in system messages
+   * Format workflow state as XML for display in system messages
+   * @param state Current agent state
+   * @returns XML string for [WORKFLOW STATE] section
+   */
+  static formatAsXml(state: AgentState): string {
+    if (!state.workflow_plan || state.workflow_plan.length === 0) {
+      return '';
+    }
+
+    const lines: string[] = ['<workflow>'];
+
+    for (const task of state.workflow_plan) {
+      const tagName = task.depth === 0 ? 'task' : 'subtask';
+      const attrs: string[] = [
+        `id="${task.id}"`,
+        `agent="${task.agent}"`,
+        `description="${task.description}"`,
+        `status="${task.status}"`,
+      ];
+
+      if (task.goal) attrs.push(`goal="${task.goal}"`);
+      if (task.context) attrs.push(`context="${task.context}"`);
+      if (task.constraints) attrs.push(`constraints="${task.constraints}"`);
+
+      lines.push(`  <${tagName} ${attrs.join(' ')} />`);
+    }
+
+    lines.push('</workflow>');
+    return lines.join('\n');
+  }
+
+  /**
+   * Format workflow state for display in system messages (legacy formatted version)
    * @param state Current agent state
    * @param logger Optional logger for debugging
    * @returns Formatted string for [WORKFLOW STATE] section

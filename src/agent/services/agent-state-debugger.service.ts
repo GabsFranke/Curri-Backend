@@ -297,9 +297,9 @@ export class AgentStateDebuggerService {
       }
 
       // Log agent reasoning if present
-      if (state.agent_reasoning) {
+      if (state.routing?.reasoning) {
         this.logger.log(
-          `  Agent Reasoning: ${state.agent_reasoning.substring(0, 200)}...`,
+          `  Agent Reasoning: ${state.routing.reasoning.substring(0, 200)}...`,
         );
       }
     } catch (error) {

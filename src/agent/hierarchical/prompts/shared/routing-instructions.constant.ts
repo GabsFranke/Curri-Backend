@@ -13,6 +13,7 @@ export const ROUTING_INSTRUCTIONS = `# ═════════════�
 
 **Every Response Needs Routing:**
 After you speak or plan, you MUST route to the next step. No exceptions.
+- ⚠️ ALWAYS provide routing tags - no default routing exists
 
 **Format:**
 <routing>
@@ -22,12 +23,6 @@ After you speak or plan, you MUST route to the next step. No exceptions.
 
 **Valid Targets:**
 {ROUTING_TARGETS}
-
-**Routing Rules:**
-- Delegate work → route to coordinator/specialist
-- Wait for user input → route to __end__
-- Task complete (coordinators only) → route to supervisor
-- ⚠️ ALWAYS provide routing tags - no default routing exists
 
 **Internal:**
 - User does NOT see routing xml

@@ -9,6 +9,7 @@ import { getUnifiedPersonaWithRole } from '../shared/unified-persona.constant';
 import { AgentRole } from '../shared/agent-roles.constant';
 import { CONVERSATION_STYLE } from '../shared/conversation-style.constant';
 import { SPECIALIST_WORKFLOW_INSTRUCTIONS } from '../shared/specialist-workflow.constant';
+import { buildRoutingInstructions } from '../shared/routing-instructions.constant';
 
 /**
  * Configuration for building a specialist prompt
@@ -24,6 +25,8 @@ export interface SpecialistPromptConfig {
   toolGuidance: string;
   /** Optional additional guidance specific to this specialist */
   additionalGuidance?: string;
+  /** Valid routing targets for this specialist (default: ['wait_for_user', 'END']) */
+  routingTargets?: string[];
 }
 
 /**
@@ -33,6 +36,9 @@ export interface SpecialistPromptConfig {
  * @returns Complete specialist system prompt
  */
 export function buildSpecialistPrompt(config: SpecialistPromptConfig): string {
+  const routingTargets = config.routingTargets || ['wait_for_user', 'END'];
+  const routingInstructions = buildRoutingInstructions(routingTargets);
+
   return `${getUnifiedPersonaWithRole(config.role)}
 
 **Mission:** ${config.mission}
@@ -51,6 +57,8 @@ ${config.toolGuidance}
 
 ${config.additionalGuidance || ''}
 
+${routingInstructions}
+
 # ═══════════════════════════════════════════════════════════════
 # QUICK REFERENCE
 # ═══════════════════════════════════════════════════════════════
@@ -58,6 +66,7 @@ ${config.additionalGuidance || ''}
 ✓ Execute assigned task efficiently
 ✓ Use tools to accomplish work
 ✓ Focus on quality and accuracy
-✓ I execute, coordinators manage workflows
+✓ Route to wait_for_user if you need user input
+✓ Route to END when task is complete
 `;
 }

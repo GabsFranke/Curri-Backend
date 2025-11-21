@@ -35,9 +35,9 @@ export function buildAgentMessages(
 
   // Add workflow state if present
   if (state.workflow_plan && state.workflow_plan.length > 0) {
-    // Show full workflow for all agent tiers
-    const workflowState = WorkflowManager.formatForPrompt(state);
-    systemContent += `\n\n[WORKFLOW STATE]\n${workflowState}`;
+    // Show full workflow as XML for all agent tiers
+    const workflowXml = WorkflowManager.formatAsXml(state);
+    systemContent += `\n\n[WORKFLOW STATE]\n${workflowXml}`;
 
     // Add specialist-specific assignment instructions
     if (agentTier === 'specialist') {

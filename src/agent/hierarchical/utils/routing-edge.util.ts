@@ -18,9 +18,9 @@ export function createRoutingEdge(
   logger: LoggerService,
   agentNodeName: string = 'agent',
 ) {
-  return (state: AgentState) => {
+  return (state: AgentState): string => {
     try {
-      const nextNode = (state as any).next_node;
+      const nextNode = state.routing?.next_node;
 
       // If no routing tag was provided, route back to agent to force explicit routing
       if (!nextNode) {
@@ -33,7 +33,7 @@ export function createRoutingEdge(
       // If routing tag exists, use it
       const target = nextNode === '__end__' ? END : nextNode;
       logger.debug(`Routing to: ${String(target)}`);
-      return target;
+      return target as string;
     } catch (error) {
       logger.error(
         `Error in routing conditional edge: ${getErrorMessage(error)}`,

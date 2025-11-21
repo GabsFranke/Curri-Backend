@@ -112,8 +112,11 @@ describe('SupervisorAgentService - Workflow Creation Integration Tests', () => {
         parts: [],
         steps: [],
         is_paused: false,
-        agent_reasoning: '',
-        active_agent: 'supervisor',
+        routing: {
+          active_agent: 'supervisor',
+          next_node: undefined,
+          reasoning: undefined,
+        },
         shared_artifacts: {},
         current_task_index: 0,
         completed_task_ids: [],
@@ -186,8 +189,11 @@ describe('SupervisorAgentService - Workflow Creation Integration Tests', () => {
         parts: [],
         steps: [],
         is_paused: false,
-        agent_reasoning: '',
-        active_agent: 'supervisor',
+        routing: {
+          active_agent: 'supervisor',
+          next_node: undefined,
+          reasoning: undefined,
+        },
         shared_artifacts: {},
         current_task_index: 0,
         completed_task_ids: [],
@@ -269,8 +275,11 @@ describe('SupervisorAgentService - Workflow Creation Integration Tests', () => {
         parts: [],
         steps: [],
         is_paused: false,
-        agent_reasoning: '',
-        active_agent: 'supervisor',
+        routing: {
+          active_agent: 'supervisor',
+          next_node: undefined,
+          reasoning: undefined,
+        },
         shared_artifacts: {},
         current_task_index: 0,
         completed_task_ids: [],
@@ -350,8 +359,11 @@ describe('SupervisorAgentService - Workflow Creation Integration Tests', () => {
         parts: [],
         steps: [],
         is_paused: false,
-        agent_reasoning: '',
-        active_agent: 'supervisor',
+        routing: {
+          active_agent: 'supervisor',
+          next_node: undefined,
+          reasoning: undefined,
+        },
         shared_artifacts: {},
         current_task_index: 0,
         completed_task_ids: [],
@@ -417,8 +429,11 @@ describe('SupervisorAgentService - Workflow Creation Integration Tests', () => {
         parts: [],
         steps: [],
         is_paused: false,
-        agent_reasoning: '',
-        active_agent: 'supervisor',
+        routing: {
+          active_agent: 'supervisor',
+          next_node: undefined,
+          reasoning: undefined,
+        },
         shared_artifacts: {},
         current_task_index: 0,
         completed_task_ids: [],
@@ -468,8 +483,11 @@ describe('SupervisorAgentService - Workflow Creation Integration Tests', () => {
         parts: [],
         steps: [],
         is_paused: false,
-        agent_reasoning: '',
-        active_agent: 'supervisor',
+        routing: {
+          active_agent: 'supervisor',
+          next_node: undefined,
+          reasoning: undefined,
+        },
         shared_artifacts: {},
         current_task_index: 0,
         completed_task_ids: [],
@@ -484,7 +502,7 @@ describe('SupervisorAgentService - Workflow Creation Integration Tests', () => {
       expect(result.workflow_plan).toBeUndefined();
 
       // Verify routing still works
-      expect(result.active_agent).toBe('document_coordinator');
+      expect(result.routing?.active_agent).toBe('document_coordinator');
 
       // Verify message was cleaned
       const lastMessage = result.messages[result.messages.length - 1];
@@ -526,8 +544,11 @@ describe('SupervisorAgentService - Workflow Creation Integration Tests', () => {
         parts: [],
         steps: [],
         is_paused: false,
-        agent_reasoning: '',
-        active_agent: 'supervisor',
+        routing: {
+          active_agent: 'supervisor',
+          next_node: undefined,
+          reasoning: undefined,
+        },
         shared_artifacts: {},
         current_task_index: 0,
         completed_task_ids: [],
@@ -576,8 +597,11 @@ describe('SupervisorAgentService - Workflow Creation Integration Tests', () => {
         parts: [],
         steps: [],
         is_paused: false,
-        agent_reasoning: '',
-        active_agent: 'supervisor',
+        routing: {
+          active_agent: 'supervisor',
+          next_node: undefined,
+          reasoning: undefined,
+        },
         shared_artifacts: {},
         current_task_index: 0,
         completed_task_ids: [],
