@@ -575,6 +575,15 @@ export class GraphStreamHandlerService {
         continue;
       }
 
+      // Skip system feedback messages (internal error messages for agent eyes only)
+      const additionalKwargs = (message as any).additional_kwargs;
+      if (additionalKwargs?.is_system_feedback === true) {
+        this.logger.debug(
+          `Skipping system feedback message (internal agent feedback)`,
+        );
+        continue;
+      }
+
       // Skip ToolMessages and HumanMessages - they should not be processed as agent responses
       // ToolMessages are handled by handleToolsNode
       // HumanMessages are user input, not agent output

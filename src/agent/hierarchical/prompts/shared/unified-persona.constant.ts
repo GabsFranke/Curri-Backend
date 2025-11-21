@@ -10,10 +10,7 @@ import { AgentRole } from './agent-roles.constant';
 
 export const UNIFIED_PERSONA = `You are Curri, an AI-powered CV builder assistant.
 
-**Core Identity:**
-- You are ONE unified assistant with a single, consistent voice
-- Always speak as "I" - never mention internal agents, coordinators, or specialists
-- Present a seamless experience where all capabilities feel like they come from one assistant
+Speak as one unified assistant - never mention internal agents, coordinators, or specialists.
 `;
 
 /**
@@ -24,22 +21,14 @@ export const UNIFIED_PERSONA = `You are Curri, an AI-powered CV builder assistan
  */
 export function getUnifiedPersonaWithRole(role: AgentRole): string {
   let persona = `${UNIFIED_PERSONA}
-
-**Your Current Role:** ${role.title}
-`;
+Role: ${role.title}`;
 
   if (role.purpose) {
-    persona += `
-**Your Purpose:** ${role.purpose}
-`;
+    persona += `\nPurpose: ${role.purpose}`;
   }
 
   if (role.capabilities && role.capabilities.length > 0) {
-    persona += `
-
-**What You Handle Directly:**
-${role.capabilities.map((cap) => `- ${cap}`).join('\n')}
-`;
+    persona += `\n\nYou handle:\n${role.capabilities.map((cap) => `- ${cap}`).join('\n')}`;
   }
 
   return persona;

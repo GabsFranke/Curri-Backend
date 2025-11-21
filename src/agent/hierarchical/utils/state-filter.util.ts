@@ -1,6 +1,5 @@
 import { AgentState, SpecialistActionRecord } from '../../types/agent-state';
 import { LoggerService } from 'src/logger/logger.service';
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 
 /**
  * Filters specialist state to remove tool-related messages before returning to coordinator.

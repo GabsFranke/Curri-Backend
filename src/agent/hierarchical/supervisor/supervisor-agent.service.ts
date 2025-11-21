@@ -11,6 +11,8 @@ import { LangGraphCheckpointerService } from '../../services/langgraph-checkpoin
 import { executeAgentNode } from '../utils/agent-node.util';
 import { buildSupervisorPrompt } from '../prompts/supervisor/supervisor-prompt.builder';
 import { createRoutingEdge } from '../utils/routing-edge.util';
+import { TodoService } from 'src/task-management/services';
+import { TodoWriteTool } from 'src/task-management/tools';
 
 /**
  * Supervisor system prompt built using the unified persona framework.
@@ -56,6 +58,7 @@ export class SupervisorAgentService {
     private readonly documentCoordinatorService: DocumentCoordinatorService,
     private readonly profilingCoordinatorService: ProfilingCoordinatorService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/hierarchical/supervisor');
@@ -107,6 +110,14 @@ export class SupervisorAgentService {
       'Supervisor Agent initialized with coordinator subgraphs',
     );
 
+    // Create TodoWriteTool for supervisor
+    const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
+    const tools = [todoWriteTool];
+
+    this.logger.debug(
+      `Supervisor Agent initialized with ${tools.length} tool(s)`,
+    );
+
     // Define allowed routing targets for validation
     const allowedNodes = [
       'document_coordinator',
@@ -124,7 +135,8 @@ export class SupervisorAgentService {
           allowedNodes,
           // No defaultRoute - force explicit routing via routing tags
           enableLoopPrevention: false,
-          checkWorkflowCompletion: false,
+          tools,
+          todoService: this.todoService,
         }),
       )
       // Add coordinator subgraphs directly as nodes
@@ -134,8 +146,10 @@ export class SupervisorAgentService {
       .addConditionalEdges(START, (state: AgentState) => {
         try {
           const activeAgent = state.routing?.active_agent || 'supervisor';
-          this.logger.debug(`Entry point routing - active_agent: ${activeAgent}`);
-          
+          this.logger.debug(
+            `Entry point routing - active_agent: ${activeAgent}`,
+          );
+
           if (
             activeAgent === 'document_coordinator' ||
             activeAgent === 'profiling_coordinator'
@@ -156,8 +170,10 @@ export class SupervisorAgentService {
       .addConditionalEdges('document_coordinator', (state: AgentState) => {
         try {
           const activeAgent = state.routing?.active_agent || 'supervisor';
-          this.logger.debug(`Document coordinator exit - active_agent: ${activeAgent}`);
-          
+          this.logger.debug(
+            `Document coordinator exit - active_agent: ${activeAgent}`,
+          );
+
           if (activeAgent === 'document_coordinator') {
             return 'document_coordinator'; // Stay in coordinator
           }
@@ -176,8 +192,10 @@ export class SupervisorAgentService {
       .addConditionalEdges('profiling_coordinator', (state: AgentState) => {
         try {
           const activeAgent = state.routing?.active_agent || 'supervisor';
-          this.logger.debug(`Profiling coordinator exit - active_agent: ${activeAgent}`);
-          
+          this.logger.debug(
+            `Profiling coordinator exit - active_agent: ${activeAgent}`,
+          );
+
           if (activeAgent === 'profiling_coordinator') {
             return 'profiling_coordinator'; // Stay in coordinator
           }

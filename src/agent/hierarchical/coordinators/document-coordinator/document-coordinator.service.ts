@@ -1,5 +1,5 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { END, START, StateGraph, interrupt } from '@langchain/langgraph';
+import { START, StateGraph, interrupt } from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
@@ -19,6 +19,8 @@ import { DOCUMENT_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/sp
 import { executeAgentNode } from '../../utils/agent-node.util';
 import { createRoutingEdge } from '../../utils/routing-edge.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
+import { TodoService } from 'src/task-management/services';
+import { TodoWriteTool } from 'src/task-management/tools';
 
 const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
   role: DOCUMENT_COORDINATOR_ROLE,
@@ -42,6 +44,7 @@ export class DocumentCoordinatorService {
     private readonly templateCompositionSpecialistService: TemplateCompositionSpecialistService,
     private readonly cvReviewSpecialistService: CVReviewSpecialistService,
     private readonly documentMetadataSpecialistService: DocumentMetadataSpecialistService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/hierarchical/coordinators/document-coordinator');
@@ -135,6 +138,14 @@ export class DocumentCoordinatorService {
       'Document Coordinator initialized with 4 specialist subgraphs',
     );
 
+    // Create TodoWriteTool for coordinator
+    const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
+    const tools = [todoWriteTool];
+
+    this.logger.debug(
+      `Document Coordinator initialized with ${tools.length} tool(s)`,
+    );
+
     // Define allowed routing targets for validation
     const allowedNodes = [
       'cv_content_specialist',
@@ -173,7 +184,8 @@ export class DocumentCoordinatorService {
           systemPrompt: DOCUMENT_COORDINATOR_SYSTEM_PROMPT,
           allowedNodes,
           enableLoopPrevention: true,
-          checkWorkflowCompletion: true,
+          tools,
+          todoService: this.todoService,
         }),
       )
       // Add specialist wrapper functions as nodes (not the raw subgraphs)
@@ -248,6 +260,7 @@ export function createDocumentCoordinatorGraph(
   templateCompositionSpecialistService: TemplateCompositionSpecialistService,
   cvReviewSpecialistService: CVReviewSpecialistService,
   documentMetadataSpecialistService: DocumentMetadataSpecialistService,
+  todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'fast',
   provider?: string,
@@ -258,6 +271,7 @@ export function createDocumentCoordinatorGraph(
     templateCompositionSpecialistService,
     cvReviewSpecialistService,
     documentMetadataSpecialistService,
+    todoService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

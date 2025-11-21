@@ -1,0 +1,415 @@
+import { TodoWriteTool } from './todo-write.tool';
+import { TodoService } from '../services/todo.service';
+import { Todo, TodoStatus } from '@prisma/client';
+
+describe('TodoWriteTool', () => {
+  let tool: TodoWriteTool;
+  let mockTodoService: jest.Mocked<TodoService>;
+  const sessionId = 'test-session-123';
+
+  beforeEach(() => {
+    // Create mock TodoService
+    mockTodoService = {
+      writeTodos: jest.fn(),
+      getTodos: jest.fn(),
+      getTodosForAgent: jest.fn(),
+    } as any;
+
+    // Create tool instance
+    tool = new TodoWriteTool(mockTodoService, sessionId);
+  });
+
+  describe('Tool Configuration', () => {
+    it('should have correct name', () => {
+      expect(tool.name).toBe('todo_write');
+    });
+
+    it('should have description', () => {
+      expect(tool.description).toBeDefined();
+      expect(tool.description.length).toBeGreaterThan(0);
+    });
+
+    it('should have schema defined', () => {
+      expect(tool.schema).toBeDefined();
+    });
+  });
+
+  describe('Creating Todos', () => {
+    it('should create top-level todos successfully', async () => {
+      const mockTodos: Todo[] = [
+        {
+          id: 'uuid-1',
+          session_id: sessionId,
+          todo_id: '1',
+          content: 'Import profile data',
+          status: TodoStatus.IN_PROGRESS,
+          owner: 'profiling_coordinator',
+          parent_id: null,
+          depth: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        {
+          id: 'uuid-2',
+          session_id: sessionId,
+          todo_id: '2',
+          content: 'Create CV',
+          status: TodoStatus.PENDING,
+          owner: 'document_coordinator',
+          parent_id: null,
+          depth: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      ];
+
+      mockTodoService.writeTodos.mockResolvedValue(mockTodos);
+
+      const result = await tool.func({
+        merge: false,
+        todos: [
+          {
+            id: '1',
+            content: 'Import profile data',
+            status: 'in_progress',
+            owner: 'profiling_coordinator',
+          },
+          {
+            id: '2',
+            content: 'Create CV',
+            status: 'pending',
+            owner: 'document_coordinator',
+          },
+        ],
+      });
+
+      expect(mockTodoService.writeTodos).toHaveBeenCalledWith(
+        sessionId,
+        [
+          {
+            id: '1',
+            content: 'Import profile data',
+            status: 'in_progress',
+            owner: 'profiling_coordinator',
+          },
+          {
+            id: '2',
+            content: 'Create CV',
+            status: 'pending',
+            owner: 'document_coordinator',
+          },
+        ],
+        false,
+      );
+
+      expect(result).toContain('Successfully replaced todos');
+      expect(result).toContain('Import profile data');
+      expect(result).toContain('Create CV');
+      expect(result).toContain('Total: 2 todo(s)');
+    });
+
+    it('should create child todos with hierarchical IDs', async () => {
+      const mockTodos: Todo[] = [
+        {
+          id: 'uuid-1',
+          session_id: sessionId,
+          todo_id: '1',
+          content: 'Import profile data',
+          status: TodoStatus.IN_PROGRESS,
+          owner: 'profiling_coordinator',
+          parent_id: null,
+          depth: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        {
+          id: 'uuid-2',
+          session_id: sessionId,
+          todo_id: '1.1',
+          content: 'Parse resume',
+          status: TodoStatus.PENDING,
+          owner: 'profile_import_specialist',
+          parent_id: '1',
+          depth: 1,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      ];
+
+      mockTodoService.writeTodos.mockResolvedValue(mockTodos);
+
+      const result = await tool.func({
+        merge: true,
+        todos: [
+          {
+            id: '1.1',
+            content: 'Parse resume',
+            status: 'pending',
+            owner: 'profile_import_specialist',
+          },
+        ],
+      });
+
+      expect(mockTodoService.writeTodos).toHaveBeenCalledWith(
+        sessionId,
+        [
+          {
+            id: '1.1',
+            content: 'Parse resume',
+            status: 'pending',
+            owner: 'profile_import_specialist',
+          },
+        ],
+        true,
+      );
+
+      expect(result).toContain('Successfully merged todos');
+      expect(result).toContain('Parse resume');
+    });
+  });
+
+  describe('Updating Todos', () => {
+    it('should update todo status only', async () => {
+      const mockTodos: Todo[] = [
+        {
+          id: 'uuid-1',
+          session_id: sessionId,
+          todo_id: '1.1',
+          content: 'Parse resume',
+          status: TodoStatus.COMPLETED,
+          owner: 'profile_import_specialist',
+          parent_id: '1',
+          depth: 1,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      ];
+
+      mockTodoService.writeTodos.mockResolvedValue(mockTodos);
+
+      const result = await tool.func({
+        merge: true,
+        todos: [
+          {
+            id: '1.1',
+            status: 'completed',
+          },
+        ],
+      });
+
+      expect(mockTodoService.writeTodos).toHaveBeenCalledWith(
+        sessionId,
+        [
+          {
+            id: '1.1',
+            content: undefined,
+            status: 'completed',
+            owner: undefined,
+          },
+        ],
+        true,
+      );
+
+      expect(result).toContain('Successfully merged todos');
+      expect(result).toContain('✓'); // Completed icon
+    });
+  });
+
+  describe('Error Handling', () => {
+    it('should handle validation errors', async () => {
+      const result = await tool.func({
+        merge: true,
+        todos: [], // Empty array should fail validation
+      } as any);
+
+      expect(result).toContain('Validation error');
+      expect(mockTodoService.writeTodos).not.toHaveBeenCalled();
+    });
+
+    it('should handle service errors', async () => {
+      mockTodoService.writeTodos.mockRejectedValue(
+        new Error('Parent todo not found'),
+      );
+
+      const result = await tool.func({
+        merge: true,
+        todos: [
+          {
+            id: '1.1',
+            content: 'Test',
+            status: 'pending',
+          },
+        ],
+      });
+
+      expect(result).toContain('Error: Parent todo not found');
+    });
+
+    it('should handle invalid hierarchical ID format', async () => {
+      mockTodoService.writeTodos.mockRejectedValue(
+        new Error(
+          'Invalid todo ID format: abc. Must be hierarchical like "1", "1.1", "1.2.1"',
+        ),
+      );
+
+      const result = await tool.func({
+        merge: false,
+        todos: [
+          {
+            id: 'abc',
+            content: 'Invalid ID',
+            status: 'pending',
+          },
+        ],
+      });
+
+      expect(result).toContain('Invalid todo ID format');
+    });
+  });
+
+  describe('Status Icons', () => {
+    it('should display correct status icons', async () => {
+      const mockTodos: Todo[] = [
+        {
+          id: 'uuid-1',
+          session_id: sessionId,
+          todo_id: '1',
+          content: 'Pending todo',
+          status: TodoStatus.PENDING,
+          owner: null,
+          parent_id: null,
+          depth: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        {
+          id: 'uuid-2',
+          session_id: sessionId,
+          todo_id: '2',
+          content: 'In progress todo',
+          status: TodoStatus.IN_PROGRESS,
+          owner: null,
+          parent_id: null,
+          depth: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        {
+          id: 'uuid-3',
+          session_id: sessionId,
+          todo_id: '3',
+          content: 'Completed todo',
+          status: TodoStatus.COMPLETED,
+          owner: null,
+          parent_id: null,
+          depth: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        {
+          id: 'uuid-4',
+          session_id: sessionId,
+          todo_id: '4',
+          content: 'Cancelled todo',
+          status: TodoStatus.CANCELLED,
+          owner: null,
+          parent_id: null,
+          depth: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      ];
+
+      mockTodoService.writeTodos.mockResolvedValue(mockTodos);
+
+      const result = await tool.func({
+        merge: false,
+        todos: [
+          { id: '1', content: 'Pending todo', status: 'pending' },
+          { id: '2', content: 'In progress todo', status: 'in_progress' },
+          { id: '3', content: 'Completed todo', status: 'completed' },
+          { id: '4', content: 'Cancelled todo', status: 'cancelled' },
+        ],
+      });
+
+      expect(result).toContain('○'); // Pending
+      expect(result).toContain('⋯'); // In progress
+      expect(result).toContain('✓'); // Completed
+      expect(result).toContain('✗'); // Cancelled
+    });
+  });
+
+  describe('Hierarchical Display', () => {
+    it('should indent child todos correctly', async () => {
+      const mockTodos: Todo[] = [
+        {
+          id: 'uuid-1',
+          session_id: sessionId,
+          todo_id: '1',
+          content: 'Parent todo',
+          status: TodoStatus.IN_PROGRESS,
+          owner: 'coordinator',
+          parent_id: null,
+          depth: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        {
+          id: 'uuid-2',
+          session_id: sessionId,
+          todo_id: '1.1',
+          content: 'Child todo',
+          status: TodoStatus.PENDING,
+          owner: 'specialist',
+          parent_id: '1',
+          depth: 1,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        {
+          id: 'uuid-3',
+          session_id: sessionId,
+          todo_id: '1.1.1',
+          content: 'Grandchild todo',
+          status: TodoStatus.PENDING,
+          owner: 'specialist',
+          parent_id: '1.1',
+          depth: 2,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      ];
+
+      mockTodoService.writeTodos.mockResolvedValue(mockTodos);
+
+      const result = await tool.func({
+        merge: false,
+        todos: [
+          {
+            id: '1',
+            content: 'Parent todo',
+            status: 'in_progress',
+            owner: 'coordinator',
+          },
+          {
+            id: '1.1',
+            content: 'Child todo',
+            status: 'pending',
+            owner: 'specialist',
+          },
+          {
+            id: '1.1.1',
+            content: 'Grandchild todo',
+            status: 'pending',
+            owner: 'specialist',
+          },
+        ],
+      });
+
+      // Check that indentation is present (2 spaces per depth level)
+      expect(result).toContain('⋯ 1: Parent todo');
+      expect(result).toContain('  ○ 1.1: Child todo');
+      expect(result).toContain('    ○ 1.1.1: Grandchild todo');
+    });
+  });
+});

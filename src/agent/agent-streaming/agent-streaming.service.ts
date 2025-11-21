@@ -8,7 +8,6 @@ import { GraphStreamHandlerService } from './services/graph-stream-handler.servi
 import { ExecutorStreamHandlerService } from './services/executor-stream-handler.service';
 import { FileAttachmentHandlerService } from './services/file-attachment-handler.service';
 import { CvThumbnailTriggerService } from './services/cv-thumbnail-trigger.service';
-import { WorkflowPersistenceService } from '../services/workflow-persistence.service';
 
 @Injectable()
 export class AgentStreamingService {
@@ -18,7 +17,6 @@ export class AgentStreamingService {
     private readonly executorStreamHandler: ExecutorStreamHandlerService,
     private readonly fileAttachmentHandler: FileAttachmentHandlerService,
     private readonly cvThumbnailTrigger: CvThumbnailTriggerService,
-    private readonly workflowPersistence: WorkflowPersistenceService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -54,40 +52,7 @@ export class AgentStreamingService {
     // Track if we've sent the first agent message (for context metadata)
     let firstAgentMessageSent = false;
 
-    // Track workflow session ID for persistence
-    let workflowSessionId: string | undefined;
-
     try {
-      // Load existing workflow from database if available
-      // This is done asynchronously and won't block if database is unavailable
-      try {
-        const loadedWorkflow =
-          await this.workflowPersistence.loadWorkflow(sessionId);
-        if (loadedWorkflow) {
-          this.logger.debug(
-            `Loaded existing workflow session ${loadedWorkflow.sessionId} with ${loadedWorkflow.tasks.length} tasks`,
-          );
-          workflowSessionId = loadedWorkflow.sessionId;
-          // Merge loaded workflow into initial state
-          initialState.workflow_plan = loadedWorkflow.tasks;
-          // Calculate current_task_index from task statuses
-          const inProgressIndex = loadedWorkflow.tasks.findIndex(
-            (t) => t.status === 'in_progress',
-          );
-          initialState.current_task_index =
-            inProgressIndex >= 0 ? inProgressIndex : 0;
-          // Populate completed_task_ids from completed tasks
-          initialState.completed_task_ids = loadedWorkflow.tasks
-            .filter((t) => t.status === 'completed')
-            .map((t) => t.id);
-        }
-      } catch (loadError) {
-        // Log error but continue with in-memory workflow (fallback)
-        this.logger.warn(
-          `Failed to load workflow from database, continuing with in-memory workflow: ${loadError instanceof Error ? loadError.message : 'Unknown error'}`,
-        );
-      }
-
       // Check if the agent is a StateGraph by checking for specific properties
       const isGraph =
         agentExecutor &&
@@ -244,46 +209,7 @@ export class AgentStreamingService {
             }
           }
 
-          // Persist workflow updates asynchronously (non-blocking)
-          // Check if this chunk contains workflow_plan updates
-          if (nodeOutput && 'workflow_plan' in nodeOutput) {
-            const workflowPlan = nodeOutput.workflow_plan as Array<{
-              index: number;
-              id: string;
-              depth: number;
-              tier: 'supervisor' | 'coordinator' | 'specialist';
-              agent: string;
-              description: string;
-              status:
-                | 'pending'
-                | 'in_progress'
-                | 'completed'
-                | 'failed'
-                | 'cancelled';
-              result?: unknown;
-              goal?: string;
-              context?: string;
-              constraints?: string;
-            }>;
-
-            if (workflowPlan && workflowPlan.length > 0) {
-              // Save workflow asynchronously without blocking the stream
-              this.workflowPersistence
-                .saveWorkflow(sessionId, workflowPlan, workflowSessionId)
-                .then((savedSessionId) => {
-                  if (savedSessionId && !workflowSessionId) {
-                    // Store the session ID for subsequent saves
-                    workflowSessionId = savedSessionId;
-                  }
-                })
-                .catch((saveError) => {
-                  // Log error but don't fail the stream
-                  this.logger.warn(
-                    `Failed to persist workflow update: ${saveError instanceof Error ? saveError.message : 'Unknown error'}`,
-                  );
-                });
-            }
-          }
+          // Workflow persistence has been removed - using todo system instead
         } else {
           await this.executorStreamHandler.handleExecutorStreamChunk(
             chunk as unknown as StreamChunk,

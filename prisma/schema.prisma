@@ -56,30 +56,11 @@ enum ChatRole {
   @@schema("user_content")
 }
 
-enum WorkflowSessionStatus {
-  ACTIVE
-  COMPLETED
-  ABANDONED
-  FAILED
-
-  @@schema("user_content")
-}
-
-enum WorkflowTaskStatus {
+enum TodoStatus {
   PENDING
   IN_PROGRESS
   COMPLETED
-  FAILED
   CANCELLED
-  SKIPPED
-
-  @@schema("user_content")
-}
-
-enum WorkflowTaskTier {
-  SUPERVISOR
-  COORDINATOR
-  SPECIALIST
 
   @@schema("user_content")
 }
@@ -566,15 +547,37 @@ model ChatSession {
   graph_state_auth0_user_id String?     @map("graph_state_auth0_user_id")
   graph_state               GraphState? @relation(fields: [graph_state_thread_id, graph_state_auth0_user_id], references: [thread_id, auth0_user_id])
 
-  chat_history      ChatHistory[]
-  cv_metadata       CvMetadata[]
-  agent_tasks       AgentTask[]
-  workflow_sessions WorkflowSession[]
+  chat_history ChatHistory[]
+  cv_metadata  CvMetadata[]
+  agent_tasks  AgentTask[]
+  todos        Todo[]
 
   @@unique([graph_state_thread_id, graph_state_auth0_user_id])
   @@index([auth0_user_id])
   @@index([parent_session_id])
   @@map("chat_sessions")
+  @@schema("user_content")
+}
+
+model Todo {
+  id         String     @id @default(uuid())
+  session_id String     @map("session_id")
+  todo_id    String     @map("todo_id") // Hierarchical: "1", "1.1", "1.2.1"
+  content    String     @db.Text
+  status     TodoStatus @default(PENDING)
+  owner      String?    @db.Text // Agent responsible (e.g., "profiling_coordinator")
+  parent_id  String?    @map("parent_id") // Derived from todo_id
+  depth      Int        @default(0) // Calculated: 0 for "1", 1 for "1.1", 2 for "1.1.1"
+  created_at DateTime   @default(now()) @map("created_at")
+  updated_at DateTime   @updatedAt @map("updated_at")
+
+  chat_session ChatSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+
+  @@unique([session_id, todo_id])
+  @@index([session_id, status])
+  @@index([session_id, owner])
+  @@index([session_id, parent_id])
+  @@map("todos")
   @@schema("user_content")
 }
 
@@ -668,50 +671,6 @@ model AgentTask {
   @@index([auth0_user_id])
   @@index([session_id]) // Add index for session_id
   @@map("agent_tasks")
-  @@schema("user_content")
-}
-
-model WorkflowSession {
-  id              String                @id @default(uuid())
-  chat_session_id String                @map("chat_session_id")
-  chat_session    ChatSession           @relation(fields: [chat_session_id], references: [id], onDelete: Cascade)
-  status          WorkflowSessionStatus @default(ACTIVE)
-  created_at      DateTime              @default(now()) @map("created_at")
-  updated_at      DateTime              @updatedAt @map("updated_at")
-  completed_at    DateTime?             @map("completed_at")
-
-  tasks WorkflowTask[]
-
-  // Note: Partial unique constraint (WHERE status = 'ACTIVE') is defined in migration SQL
-  // Prisma doesn't fully support partial constraints, so we use @@index here
-  @@index([chat_session_id])
-  @@map("workflow_sessions")
-  @@schema("user_content")
-}
-
-model WorkflowTask {
-  id                  String             @id @default(uuid())
-  workflow_session_id String             @map("workflow_session_id")
-  workflow_session    WorkflowSession    @relation(fields: [workflow_session_id], references: [id], onDelete: Cascade)
-  task_index          Int                @map("task_index")
-  task_id             String             @map("task_id") // Hierarchical ID like "1", "1.1", "1.2.1"
-  depth               Int                @default(0)
-  tier                WorkflowTaskTier
-  agent               String
-  description         String             @db.Text
-  status              WorkflowTaskStatus @default(PENDING)
-  result              Json?
-  goal                String?            @db.Text
-  context             String?            @db.Text
-  constraints         String?            @db.Text
-  created_at          DateTime           @default(now()) @map("created_at")
-  updated_at          DateTime           @updatedAt @map("updated_at")
-
-  @@unique([workflow_session_id, task_id])
-  @@index([workflow_session_id])
-  @@index([status])
-  @@index([agent])
-  @@map("workflow_tasks")
   @@schema("user_content")
 }
 

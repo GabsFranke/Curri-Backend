@@ -11,6 +11,8 @@ import { CvOperationQueueService } from '../../../services/cv-operation-queue.se
 import { createCvWriterToolkits } from '../../../tools/cv-writer';
 import { buildSpecialistGraph } from '../shared/specialist-graph-builder';
 import { createToolNode } from '../shared/create-tool-node.util';
+import { TodoService } from 'src/task-management/services';
+import { TodoWriteTool } from 'src/task-management/tools';
 
 import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
 import { CV_CONTENT_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
@@ -58,6 +60,7 @@ export class CVContentSpecialistService {
     private readonly profileDataService: ProfileDataService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly templatesService: TemplatesService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/hierarchical/specialists/cv-content');
@@ -93,6 +96,9 @@ export class CVContentSpecialistService {
       this.cvOperationQueue,
     );
 
+    // Create TodoWriteTool for specialist
+    const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
+
     const tools = [
       ...toolkits.foundational,
       ...toolkits.aboutMe,
@@ -107,6 +113,7 @@ export class CVContentSpecialistService {
       ...toolkits.volunteer,
       ...toolkits.languages,
       ...toolkits.misc,
+      todoWriteTool,
     ];
 
     this.logger.debug(
@@ -146,6 +153,7 @@ export function createCVContentSpecialistGraph(
   profileDataService: ProfileDataService,
   profileVersionService: ProfileVersionService,
   templatesService: TemplatesService,
+  todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -156,6 +164,7 @@ export function createCVContentSpecialistGraph(
     profileDataService,
     profileVersionService,
     templatesService,
+    todoService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

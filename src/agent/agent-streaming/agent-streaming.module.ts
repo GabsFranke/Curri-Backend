@@ -16,7 +16,6 @@ import { LangGraphCheckpointerModule } from '../services/langgraph-checkpointer.
 import { CvModule } from 'src/cv/cv.module';
 import { StorageModule } from 'src/storage/storage.module';
 import { SupervisorAgentModule } from '../hierarchical/supervisor/supervisor-agent.module';
-import { WorkflowPersistenceModule } from '../services/workflow-persistence.module';
 import {
   MessageFactoryService,
   TokenUsageExtractorService,
@@ -40,7 +39,6 @@ import {
     LangGraphCheckpointerModule,
     forwardRef(() => CvModule),
     StorageModule,
-    WorkflowPersistenceModule,
   ],
   controllers: [AgentStreamingController],
   providers: [

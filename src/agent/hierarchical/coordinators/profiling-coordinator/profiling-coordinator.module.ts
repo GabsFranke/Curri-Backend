@@ -7,6 +7,7 @@ import { ProfileMetadataSpecialistModule } from '../../specialists/profile-metad
 import { DocumentMetadataSpecialistModule } from '../../specialists/document-metadata/document-metadata-specialist.module';
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { LoggerModule } from 'src/logger/logger.module';
+import { TaskManagementModule } from 'src/task-management/task-management.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     ProfileAnalysisSpecialistModule,
     DocumentMetadataSpecialistModule,
     LlmProxyModule,
+    TaskManagementModule,
     LoggerModule,
   ],
   providers: [ProfilingCoordinatorService],

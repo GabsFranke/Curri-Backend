@@ -1,5 +1,5 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { END, START, StateGraph, interrupt } from '@langchain/langgraph';
+import { START, StateGraph, interrupt } from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
@@ -20,6 +20,8 @@ import { executeAgentNode } from '../../utils/agent-node.util';
 import { createRoutingEdge } from '../../utils/routing-edge.util';
 import { DocumentMetadataSpecialistService } from '../../specialists/document-metadata/document-metadata-specialist.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
+import { TodoService } from 'src/task-management/services';
+import { TodoWriteTool } from 'src/task-management/tools';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
   role: PROFILING_COORDINATOR_ROLE,
@@ -46,6 +48,7 @@ export class ProfilingCoordinatorService {
     private readonly profileImportSpecialistService: ProfileImportSpecialistService,
     private readonly profileAnalysisSpecialistService: ProfileAnalysisSpecialistService,
     private readonly documentMetadataSpecialistService: DocumentMetadataSpecialistService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath(
@@ -154,6 +157,14 @@ export class ProfilingCoordinatorService {
       'Profiling Coordinator initialized with 4 specialist subgraphs (metadata-first approach)',
     );
 
+    // Create TodoWriteTool for coordinator
+    const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
+    const tools = [todoWriteTool];
+
+    this.logger.debug(
+      `Profiling Coordinator initialized with ${tools.length} tool(s)`,
+    );
+
     // Define allowed routing targets for validation
     const allowedNodes = [
       'profile_metadata_specialist',
@@ -193,7 +204,8 @@ export class ProfilingCoordinatorService {
           systemPrompt: PROFILING_COORDINATOR_SYSTEM_PROMPT,
           allowedNodes,
           enableLoopPrevention: true,
-          checkWorkflowCompletion: true,
+          tools,
+          todoService: this.todoService,
         }),
       )
       // Add specialist wrapper functions as nodes (not the raw subgraphs)
@@ -268,6 +280,7 @@ export function createProfilingCoordinatorGraph(
   profileImportSpecialistService: ProfileImportSpecialistService,
   profileAnalysisSpecialistService: ProfileAnalysisSpecialistService,
   documentMetadataSpecialistService: DocumentMetadataSpecialistService,
+  todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'fast',
   provider?: string,
@@ -279,6 +292,7 @@ export function createProfilingCoordinatorGraph(
     profileImportSpecialistService,
     profileAnalysisSpecialistService,
     documentMetadataSpecialistService,
+    todoService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

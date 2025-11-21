@@ -1,31 +1,21 @@
 /**
  * Specialist Workflow Instructions
  *
- * Simplified workflow guidance for specialist agents.
- * Specialists focus on execution, not workflow management.
+ * Simplified todo-based guidance for specialist agents.
+ * Specialists focus on execution and updating their assigned todo status.
  */
 
-export const SPECIALIST_WORKFLOW_INSTRUCTIONS = `# ═══════════════════════════════════════════════════════════════
-# YOUR ASSIGNMENT
-# ═══════════════════════════════════════════════════════════════
+export const SPECIALIST_WORKFLOW_INSTRUCTIONS = `# YOUR WORKFLOW
 
-**Pattern: Think → Act → Report**
+1. Review your assigned todo in [TODOS]
+2. Execute the task using your tools
+3. Mark todo completed when done
+4. Provide brief summary
 
-1. THINK: Review [WORKFLOW STATE] - understand what's needed
-2. ACT: Execute using your tools
-3. REPORT: Conclude your work with a small summary
+Update todo status:
+\`\`\`json
+{"merge": true, "todos": [{"id": "1.1", "status": "completed"}]}
+\`\`\`
 
-**[WORKFLOW STATE] Contains:**
-- XML representation of the workflow
-- Your current task assignment with description
-- Optional context fields (goal, context, constraints)
-
-**Your Focus:**
-- Execute assigned task efficiently
-- Use tools to accomplish work
-
-**What You DON'T Do:**
-- Don't create/modify workflows
-- Don't output workflow XML
-- Don't manage other specialists
+Keep it simple - just execute and update status.
 `;

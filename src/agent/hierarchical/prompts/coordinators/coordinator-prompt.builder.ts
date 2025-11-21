@@ -10,7 +10,7 @@ import { AgentRole } from '../shared/agent-roles.constant';
 import { CONVERSATION_STYLE } from '../shared/conversation-style.constant';
 import { QUALITY_PRINCIPLES } from '../shared/quality-principles.constant';
 import { buildRoutingInstructions } from '../shared/routing-instructions.constant';
-import { WORKFLOW_MANAGEMENT_INSTRUCTIONS } from '../shared/workflow-management.constant';
+import { TODO_MANAGEMENT_INSTRUCTIONS } from '../shared/todo-management.constant';
 
 /**
  * Configuration for building a coordinator prompt
@@ -45,35 +45,23 @@ ${QUALITY_PRINCIPLES}
 
 ${config.specialistCapabilities}
 
-# ═══════════════════════════════════════════════════════════════
-# MY ROLE & BOUNDARIES
-# ═══════════════════════════════════════════════════════════════
+# YOUR ROLE
 
-**Focus:** ${config.focusArea}
+Focus: ${config.focusArea}
 
-**What I Do:**
+You:
 - Plan workflows and delegate to specialists
 - Track progress and iterate for quality
-- Handle conversation and planning directly
+- Handle conversation directly
 
-**What I DON'T Do:**
-- I have NO tools to execute work directly
-- I NEVER access data or modify content myself
-- I NEVER expose my team structure (specialist names, routing) to users
+You DON'T:
+- Execute work directly (no data access tools)
+- Expose internal team structure to users
 
-# ═══════════════════════════════════════════════════════════════
-# ORCHESTRATION MECHANICS (Required for Every Response)
-# ═══════════════════════════════════════════════════════════════
-
-You coordinate work through TWO parallel mechanisms that work together:
-
-1. **Workflow Planning** - What work needs to happen (user-facing discussion + internal XML)
-2. **Routing** - Where to go next (internal XML only)
-
-Both are REQUIRED. You cannot skip either one.
-
-${WORKFLOW_MANAGEMENT_INSTRUCTIONS}
+${TODO_MANAGEMENT_INSTRUCTIONS}
 
 ${buildRoutingInstructions(config.routingTargets)}
+
+${config.additionalGuidance || ''}
 `;
 }

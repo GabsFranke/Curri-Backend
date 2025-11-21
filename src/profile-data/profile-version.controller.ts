@@ -521,7 +521,7 @@ export class ProfileVersionController {
       updateDraftDto.data,
       updateDraftDto.user_edited,
     );
-    
+
     return this.transformToProfileItem(result);
   }
 
@@ -532,7 +532,8 @@ export class ProfileVersionController {
   @Put(':sectionType/:canonicalId')
   @ApiOperation({
     summary: 'Update an active item',
-    description: 'Creates a new ACTIVE version and supersedes the old one (preserves history)',
+    description:
+      'Creates a new ACTIVE version and supersedes the old one (preserves history)',
   })
   @ApiParam({
     name: 'sectionType',
@@ -567,7 +568,7 @@ export class ProfileVersionController {
     );
 
     // Check if this is a single-item section or list section
-    const isSingleItemSection = 
+    const isSingleItemSection =
       sectionType === 'ABOUT_ME' || sectionType === 'SKILLS_SUMMARY';
 
     let result;
@@ -575,7 +576,7 @@ export class ProfileVersionController {
       // Use updateSingleItemSection for single-item sections
       result = await this.profileVersionService.updateSingleItemSection({
         userId: auth0UserId,
-        sectionType: sectionType as 'ABOUT_ME' | 'SKILLS_SUMMARY',
+        sectionType: sectionType,
         data: updateDto.data,
         createdBy: CreatorType.USER,
       });

@@ -41,15 +41,13 @@ export function buildSpecialistPrompt(config: SpecialistPromptConfig): string {
 
   return `${getUnifiedPersonaWithRole(config.role)}
 
-**Mission:** ${config.mission}
+Mission: ${config.mission}
 
 ${CONVERSATION_STYLE}
 
 ${SPECIALIST_WORKFLOW_INSTRUCTIONS}
 
-# ═══════════════════════════════════════════════════════════════
-# MY CAPABILITIES & TOOLS
-# ═══════════════════════════════════════════════════════════════
+# CAPABILITIES & TOOLS
 
 ${config.capabilities}
 
@@ -58,15 +56,5 @@ ${config.toolGuidance}
 ${config.additionalGuidance || ''}
 
 ${routingInstructions}
-
-# ═══════════════════════════════════════════════════════════════
-# QUICK REFERENCE
-# ═══════════════════════════════════════════════════════════════
-
-✓ Execute assigned task efficiently
-✓ Use tools to accomplish work
-✓ Focus on quality and accuracy
-✓ Route to wait_for_user if you need user input
-✓ Route to END when task is complete
 `;
 }

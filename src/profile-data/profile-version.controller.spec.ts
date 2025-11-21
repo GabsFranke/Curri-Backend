@@ -21,6 +21,7 @@ describe('ProfileVersionController', () => {
     promoteDraftToActive: jest.fn(),
     revertToVersion: jest.fn(),
     resolveConflict: jest.fn(),
+    getVersionById: jest.fn(),
   };
 
   const mockLoggerService = {
@@ -96,7 +97,18 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockItems);
+      // Controller transforms the response
+      const expectedResult = mockItems.map(item => {
+        const { data, ...versionMetadata } = item;
+        return {
+          version: versionMetadata,
+          data: data,
+          hasDrafts: false,
+          hasConflicts: false,
+        };
+      });
+
+      expect(result).toEqual(expectedResult);
       expect(mockProfileVersionService.getActiveProfile).toHaveBeenCalledWith(
         'auth0|123456',
         SectionType.EXPERIENCE,
@@ -118,7 +130,23 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockResponse);
+      // Controller transforms the response
+      const transformItem = (item: any) => {
+        const { data, ...versionMetadata } = item;
+        return {
+          version: versionMetadata,
+          data: data,
+          hasDrafts: false,
+          hasConflicts: false,
+        };
+      };
+
+      const expectedResult = {
+        active: mockResponse.active.map(transformItem),
+        drafts: mockResponse.drafts.map(transformItem),
+      };
+
+      expect(result).toEqual(expectedResult);
       expect(
         mockProfileVersionService.getProfileWithDrafts,
       ).toHaveBeenCalledWith('auth0|123456', SectionType.EXPERIENCE);

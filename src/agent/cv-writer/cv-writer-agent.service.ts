@@ -218,7 +218,7 @@ export class CvWriterAgentService {
           }
 
           // Build messages array with dynamic system message
-          const messages = buildAgentMessages(BASE_SYSTEM_PROMPT, state);
+          const messages = await buildAgentMessages(BASE_SYSTEM_PROMPT, state);
 
           if (state.context && Object.keys(state.context).length > 0) {
             this.logger.debug('Added context to system message');

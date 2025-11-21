@@ -4,23 +4,6 @@ import { type AgentContext } from '../dto/agent-state.dto';
 import { type TypedAgentStep } from './agent-stream.types';
 
 /**
- * Represents a task in the workflow management system
- */
-export interface WorkflowTask {
-  index: number; // Array position (0, 1, 2, 3...)
-  id: string; // Display ID ("1", "1.1", "1.2", "2")
-  depth: number; // 0 = task, 1 = subtask, 2 = sub-subtask
-  tier: 'supervisor' | 'coordinator' | 'specialist';
-  agent: string; // Agent name (e.g., "profiling_coordinator")
-  description: string; // Human-readable task description
-  status: 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled';
-  result?: unknown; // Optional result data from task execution
-  goal?: string; // Optional goal/objective for the task
-  context?: string; // Optional context information for the task
-  constraints?: string; // Optional constraints or requirements for the task
-}
-
-/**
  * Records the actions taken by a specialist for coordinator visibility
  */
 export interface SpecialistActionRecord {
@@ -92,23 +75,6 @@ const createAgentStateAnnotation = () =>
     shared_artifacts: Annotation<Record<string, unknown>>({
       reducer: (x, y) => ({ ...x, ...y }), // Merge artifacts
       default: () => ({}),
-    }),
-
-    // --- Workflow tracking for multi-step workflows ---
-    workflow_plan: Annotation<WorkflowTask[] | undefined>({
-      reducer: (_x, y) => y, // Replace entire plan
-    }),
-    current_task_index: Annotation<number>({
-      reducer: (_x, y) => y, // Always take the new value
-      default: () => 0,
-    }),
-    completed_task_ids: Annotation<string[]>({
-      reducer: (x, y) => [...x, ...y], // Append
-      default: () => [],
-    }),
-    max_workflow_tasks: Annotation<number>({
-      reducer: (_x, y) => y,
-      default: () => 50,
     }),
 
     // --- Routing support for subgraph-based architecture ---

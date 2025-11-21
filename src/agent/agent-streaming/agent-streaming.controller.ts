@@ -295,10 +295,6 @@ export class AgentStreamingController {
       // This ensures context persists across multiple turns in the conversation
       const context = activeContext || dto.context;
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let agentGraph: any;
-      let agentType: string;
-
       // Always use supervisor (hierarchical architecture)
       const route = 'supervisor';
 
@@ -342,10 +338,6 @@ export class AgentStreamingController {
           reasoning: undefined,
         },
         shared_artifacts: {},
-        workflow_plan: undefined,
-        current_task_index: 0,
-        completed_task_ids: [],
-        max_workflow_tasks: 10,
         goto: undefined,
         trackedToolCalls: undefined,
       };
@@ -417,13 +409,13 @@ export class AgentStreamingController {
       this.logger.log(
         `Routing to supervisor agent for user ${auth0UserId} in session ${session_id}`,
       );
-      agentGraph = await this.supervisorAgentService.createGraph(
+      const agentGraph = await this.supervisorAgentService.createGraph(
         auth0UserId,
         session_id,
         modelGroup || 'quality',
         targetProvider,
       );
-      agentType = 'supervisor';
+      const agentType = 'supervisor';
 
       const maxOutputTokens = modelMetadata?.maxOutputTokens;
 
@@ -432,7 +424,7 @@ export class AgentStreamingController {
         auth0UserId,
         session_id,
         agentType,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+
         agentGraph,
         agentState,
         signal,

@@ -1,6 +1,6 @@
-import { BaseMessage } from '@langchain/core/messages';
 import { StructuredToolInterface } from '@langchain/core/tools';
 import { AgentState } from '../../../types/agent-state';
+import { extractToolCalls } from '../../utils/extract-tool-calls.util';
 
 /**
  * Creates a standardized tool node for specialist agents.
@@ -13,90 +13,8 @@ export function createToolNode(tools: StructuredToolInterface[]) {
   return async (state: AgentState) => {
     const lastMessage = state.messages[state.messages.length - 1];
 
-    // Type guard for tool_calls
-    const hasToolCalls = (
-      msg: BaseMessage,
-    ): msg is BaseMessage & {
-      tool_calls: Array<{
-        id: string;
-        name: string;
-        args: Record<string, unknown>;
-      }>;
-    } => {
-      return (
-        'tool_calls' in msg &&
-        Array.isArray((msg as { tool_calls?: unknown }).tool_calls)
-      );
-    };
-
-    // Extract tool calls from either tool_calls array or functionCall format
-    let toolCalls: Array<{
-      id: string;
-      name: string;
-      args: Record<string, unknown>;
-    }> = [];
-
-    if (hasToolCalls(lastMessage) && lastMessage.tool_calls?.length > 0) {
-      toolCalls = lastMessage.tool_calls;
-    } else if (Array.isArray(lastMessage.content)) {
-      // Handle functionCall format (e.g., from GLM models)
-      // This can be nested/double-encoded, so we need to recursively extract
-      const extractFunctionCalls = (
-        content: unknown[],
-      ): Array<{ name: string; args: Record<string, unknown> }> => {
-        const calls: Array<{ name: string; args: Record<string, unknown> }> =
-          [];
-
-        for (const item of content) {
-          if (typeof item === 'string') {
-            // Handle double-encoded JSON strings
-            const trimmed = item.trim();
-            if (
-              (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
-              (trimmed.startsWith('{') && trimmed.endsWith('}'))
-            ) {
-              try {
-                const parsed = JSON.parse(item);
-                if (Array.isArray(parsed)) {
-                  calls.push(...extractFunctionCalls(parsed));
-                } else if (parsed.functionCall && parsed.functionCall.name) {
-                  calls.push({
-                    name: parsed.functionCall.name,
-                    args: parsed.functionCall.args || {},
-                  });
-                }
-              } catch {
-                // Not valid JSON, skip
-              }
-            }
-          } else if (typeof item === 'object' && item !== null) {
-            const contentItem = item as {
-              type?: string;
-              functionCall?: { name: string; args: Record<string, unknown> };
-            };
-
-            if (contentItem.functionCall && contentItem.functionCall.name) {
-              calls.push({
-                name: contentItem.functionCall.name,
-                args: contentItem.functionCall.args || {},
-              });
-            }
-          }
-        }
-
-        return calls;
-      };
-
-      const functionCalls = extractFunctionCalls(lastMessage.content);
-
-      if (functionCalls.length > 0) {
-        toolCalls = functionCalls.map((call, index) => ({
-          id: `functionCall_${index}_${Date.now()}`,
-          name: call.name,
-          args: call.args,
-        }));
-      }
-    }
+    // Extract tool calls using shared utility
+    const toolCalls = extractToolCalls(lastMessage);
 
     if (!lastMessage || toolCalls.length === 0) {
       return { messages: [] };

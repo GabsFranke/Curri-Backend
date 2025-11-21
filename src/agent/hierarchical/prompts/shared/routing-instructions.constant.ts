@@ -5,28 +5,21 @@
  * These instructions are NOT user-facing and should never be exposed in responses.
  */
 
-export const ROUTING_INSTRUCTIONS = `# ═══════════════════════════════════════════════════════════════
-# ORCHESTRATION MECHANICS (Part 2: Routing)
-# ═══════════════════════════════════════════════════════════════
+export const ROUTING_INSTRUCTIONS = `# ROUTING (Internal Only)
 
-⚠️ Technical orchestration only - users never see this.
+After responding, provide routing decision:
 
-**Every Response Needs Routing:**
-After you speak or plan, you MUST route to the next step. No exceptions.
-- ⚠️ ALWAYS provide routing tags - no default routing exists
-
-**Format:**
 <routing>
   <next>target_name</next>
-  <reasoning>brief internal note</reasoning>
+  <reasoning>brief note</reasoning>
 </routing>
 
-**Valid Targets:**
-{ROUTING_TARGETS}
+Valid targets: {ROUTING_TARGETS}
 
-**Internal:**
-- User does NOT see routing xml
-- All routing xml is handled internally by you and the system
+Rules:
+- If you call tools, routing comes AFTER tool execution
+- If no tools, include routing in your response
+- Users never see routing tags
 `;
 
 /**

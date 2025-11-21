@@ -39,6 +39,24 @@ export function removeReasoningTags(content: string): string {
 }
 
 /**
+ * Remove system feedback messages from content
+ *
+ * System feedback messages are internal error messages meant for the agent,
+ * not for users. They start with [SYSTEM ERROR: or [SYSTEM WARNING:.
+ *
+ * @param content - The content to filter
+ * @returns Content with system feedback removed
+ *
+ * @example
+ * const content = "[SYSTEM ERROR: No routing decision found] Hello there!";
+ * const filtered = removeSystemFeedback(content);
+ * // Result: "Hello there!"
+ */
+export function removeSystemFeedback(content: string): string {
+  return content.replace(/\[SYSTEM (ERROR|WARNING):[\s\S]*?\]/gi, '').trim();
+}
+
+/**
  * Parse JSON-encoded content arrays and filter out function calls
  *
  * Some LLMs return content as JSON-encoded arrays like:

@@ -5,6 +5,7 @@ import { ProfilingCoordinatorModule } from '../coordinators/profiling-coordinato
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { LoggerModule } from 'src/logger/logger.module';
 import { LangGraphCheckpointerModule } from '../../services/langgraph-checkpointer.module';
+import { TaskManagementModule } from 'src/task-management/task-management.module';
 
 /**
  * Supervisor Agent Module
@@ -16,6 +17,7 @@ import { LangGraphCheckpointerModule } from '../../services/langgraph-checkpoint
  * - ProfilingCoordinatorModule: Handles profile operations
  * - LlmProxyModule: Provides LLM access for intent analysis
  * - LangGraphCheckpointerModule: Provides checkpointer for conversation state persistence
+ * - TaskManagementModule: Provides todo management capabilities
  * - LoggerModule: Provides logging capabilities
  */
 @Module({
@@ -24,6 +26,7 @@ import { LangGraphCheckpointerModule } from '../../services/langgraph-checkpoint
     ProfilingCoordinatorModule,
     LlmProxyModule,
     LangGraphCheckpointerModule,
+    TaskManagementModule,
     LoggerModule,
   ],
   providers: [SupervisorAgentService],

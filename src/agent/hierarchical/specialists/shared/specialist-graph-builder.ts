@@ -15,7 +15,11 @@ import {
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
 import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
-import { parseRoutingFromResponse, stripRoutingTags } from '../../../utils/routing-parser.util';
+import {
+  parseRoutingFromResponse,
+  stripRoutingTags,
+} from '../../../utils/routing-parser.util';
+import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
 
 export interface SpecialistGraphConfig {
   specialistName: string;
@@ -33,13 +37,22 @@ export interface SpecialistGraphConfig {
  * All specialists follow the same pattern: agent -> conditional edge -> tools/wait_for_user/END -> agent
  */
 export function buildSpecialistGraph(config: SpecialistGraphConfig) {
-  const { specialistName, systemPrompt, tools, typedLlm, toolNode, logger, parentCoordinator } =
-    config;
+  const {
+    specialistName,
+    systemPrompt,
+    tools,
+    typedLlm,
+    toolNode,
+    logger,
+    parentCoordinator,
+  } = config;
 
   const workflow = new StateGraph(SpecialistStateAnnotation)
-    .addNode('wait_for_user', (state: AgentState) => {
+    .addNode('wait_for_user', (_state: AgentState) => {
       // This node calls interrupt() to pause and wait for user input
-      logger.debug(`wait_for_user node (${specialistName}) - calling interrupt()`);
+      logger.debug(
+        `wait_for_user node (${specialistName}) - calling interrupt()`,
+      );
       const userInput = interrupt('waiting_for_user_input');
 
       logger.debug(`User input received after interrupt: ${userInput}`);
@@ -67,7 +80,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         }
 
         // Build messages with specialist system prompt
-        const messages = buildAgentMessages(
+        const messages = await buildAgentMessages(
           systemPrompt,
           state,
           specialistName.toLowerCase().replace(/\s+/g, '_'),
@@ -151,32 +164,14 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
       try {
         const lastMessage = state.messages[state.messages.length - 1];
 
-        // Check for tool calls first (highest priority)
+        // Check for tool calls using shared utility (handles all formats)
         if (
           lastMessage instanceof AIMessage ||
           lastMessage instanceof AIMessageChunk
         ) {
-          if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
+          if (hasAnyToolCalls(lastMessage)) {
             logger.debug('Routing to tools');
             return 'tools';
-          }
-
-          // Check for functionCall format (fallback)
-          if (Array.isArray(lastMessage.content)) {
-            const hasFunctionCall = lastMessage.content.some(
-              (item: unknown) => {
-                const contentItem = item as {
-                  functionCall?: { name: string };
-                };
-                return (
-                  contentItem.functionCall && contentItem.functionCall.name
-                );
-              },
-            );
-            if (hasFunctionCall) {
-              logger.debug('Routing to tools (functionCall format)');
-              return 'tools';
-            }
           }
         }
 

@@ -7,19 +7,43 @@ import { getErrorMessage } from '../../../common/utils/error.utils';
 import { AgentState } from '../../types/agent-state';
 import { buildAgentMessages } from '../../utils/build-agent-messages.util';
 import {
-  parseRoutingFromResponse,
   parseRoutingFromResponseWithError,
   stripRoutingTags,
   isValidRoutingDecision,
-  parseWorkflowFromResponse,
-  stripWorkflowTags,
 } from '../../utils/routing-parser.util';
-import { WorkflowManager } from '../../utils/workflow-manager.util';
-import {
-  mergeWorkflows,
-  type ParsedTask,
-} from '../../utils/workflow-merge.util';
-import { WorkflowPersistenceService } from '../../services/workflow-persistence.service';
+import { hasAnyToolCalls } from './extract-tool-calls.util';
+
+/**
+ * Extracts text content from LLM response
+ * Handles both string responses and structured responses (e.g., Google Gemini)
+ */
+function extractTextContent(content: unknown): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+
+  // Handle array of content blocks (Google Gemini format)
+  if (Array.isArray(content)) {
+    return content
+      .map((block) => {
+        if (typeof block === 'string') {
+          return block;
+        }
+        if (block && typeof block === 'object') {
+          // Extract text from {type: "text", text: "..."} format
+          if ('text' in block && typeof block.text === 'string') {
+            return block.text;
+          }
+          // Skip function calls and other non-text blocks
+        }
+        return '';
+      })
+      .join('');
+  }
+
+  // Fallback: stringify unknown formats
+  return JSON.stringify(content);
+}
 
 /**
  * Configuration for agent node behavior
@@ -35,19 +59,15 @@ export interface AgentNodeConfig {
   allowedNodes: string[];
   /** Whether to enable loop prevention (coordinators only) */
   enableLoopPrevention?: boolean;
-  /** Whether to check workflow completion (coordinators only) */
-  checkWorkflowCompletion?: boolean;
-  /** Workflow persistence service for saving workflows */
-  workflowPersistence?: WorkflowPersistenceService;
-  /** Chat session ID for workflow persistence */
-  chatSessionId?: string;
-  /** Current workflow session ID (if resuming) */
-  workflowSessionId?: string;
+  /** Optional tools to bind to the LLM */
+  tools?: unknown[];
+  /** Optional TodoService for fetching and displaying todos */
+  todoService?: any; // Using any to avoid circular dependency
 }
 
 /**
  * Shared agent node logic for supervisor and coordinators
- * Handles LLM invocation, response parsing, workflow management, and routing
+ * Handles LLM invocation, response parsing, and routing
  */
 export async function executeAgentNode(
   state: AgentState,
@@ -67,17 +87,18 @@ export async function executeAgentNode(
     }
 
     // Build messages with agent system prompt
-    // Pass agentName and agentTier for workflow filtering (specialists get filtered view)
+    // Pass agentName and agentTier for todo filtering
     const agentTier: 'supervisor' | 'coordinator' | 'specialist' =
       config.agentType === 'supervisor' ? 'supervisor' : 'coordinator';
-    const messages = buildAgentMessages(
+    const messages = await buildAgentMessages(
       config.systemPrompt,
       state,
       config.agentName,
       agentTier,
+      config.todoService,
     );
 
-    // Log complete system prompt for debugging (includes workflow state)
+    // Log complete system prompt for debugging
     const systemMessage = messages[0];
     const systemPromptContent =
       typeof systemMessage.content === 'string'
@@ -89,197 +110,52 @@ export async function executeAgentNode(
       `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
     );
 
+    // Bind tools to LLM if provided
+    const llmToUse =
+      config.tools && config.tools.length > 0
+        ? (streamingLlm as any).bindTools(config.tools)
+        : streamingLlm;
+
     // Single LLM call for both conversation and routing
-    const response = await streamingLlm.invoke(messages);
-    const fullResponse =
-      typeof response.content === 'string'
-        ? response.content
-        : JSON.stringify(response.content);
+    const response = await llmToUse.invoke(messages);
+    
+    // Extract text content from structured response (handles Google Gemini format)
+    const fullResponse = extractTextContent(response.content);
 
     logger.debug(`Full LLM response: ${fullResponse}`);
 
-    // Parse workflow decision from XML tags
-    const workflowDecision = parseWorkflowFromResponse(fullResponse);
+    // Check if response includes tool calls using shared utility
+    const hasToolCalls = hasAnyToolCalls(response);
 
     // Parse routing decision from XML tags with error details
     const routingResult = parseRoutingFromResponseWithError(fullResponse);
     const routingDecision = routingResult.decision;
 
-    // Strip workflow and routing tags from user-facing message
-    let cleanContent = stripWorkflowTags(fullResponse);
-    cleanContent = stripRoutingTags(cleanContent);
+    // Strip routing tags from user-facing message
+    const cleanContent = stripRoutingTags(fullResponse);
     response.content = cleanContent; // Modify response in place
 
-    // Initialize state update
-    const stateUpdate: Partial<AgentState> = {
-      messages: [response],
-    };
-
-    // Handle workflow creation/update using merge approach
-    if (workflowDecision?.tasks || workflowDecision?.subtasks) {
-      const agentTier: 'supervisor' | 'coordinator' | 'specialist' =
-        config.agentType === 'supervisor' ? 'supervisor' : 'coordinator';
-
-      // Convert workflow decision to ParsedTask format
-      const incomingTasks: ParsedTask[] = [];
-
-      if (config.agentType === 'supervisor' && workflowDecision?.tasks) {
-        // Supervisor creates top-level tasks
-        logger.debug(
-          `Supervisor creating/updating workflow with ${workflowDecision.tasks.length} tasks`,
-        );
-
-        workflowDecision.tasks.forEach(
-          (
-            task: {
-              agent: string;
-              description: string;
-              status?: string;
-              goal?: string;
-              context?: string;
-              constraints?: string;
-            },
-            idx: number,
-          ) => {
-            incomingTasks.push({
-              id: String(idx + 1),
-              agent: task.agent,
-              description: task.description,
-              status:
-                (task.status as any) || (idx === 0 ? 'in_progress' : 'pending'),
-              goal: task.goal,
-              context: task.context,
-              constraints: task.constraints,
-            });
-          },
-        );
-      } else if (workflowDecision?.subtasks) {
-        // Coordinator creates subtasks
-        logger.debug(
-          `Coordinator creating/updating workflow with ${workflowDecision.subtasks.length} subtasks`,
-        );
-
-        // Find the coordinator's parent task (depth 0 task)
-        // Coordinators should always create subtasks under their assigned root task, not under current subtask
-        const currentTask = WorkflowManager.getCurrentTask(state);
-        let parentId = '1'; // Default to '1' if no current task
-
-        if (currentTask) {
-          // Extract the root task ID (first segment before any dots)
-          // e.g., "1.1" -> "1", "2.3.1" -> "2", "1" -> "1"
-          parentId = currentTask.id.split('.')[0];
-        }
-
-        workflowDecision.subtasks.forEach(
-          (
-            subtask: {
-              agent: string;
-              description: string;
-              status?: string;
-              goal?: string;
-              context?: string;
-              constraints?: string;
-            },
-            idx: number,
-          ) => {
-            incomingTasks.push({
-              id: `${parentId}.${idx + 1}`,
-              agent: subtask.agent,
-              description: subtask.description,
-              status:
-                (subtask.status as any) ||
-                (idx === 0 ? 'in_progress' : 'pending'),
-              goal: subtask.goal,
-              context: subtask.context,
-              constraints: subtask.constraints,
-            });
-          },
-        );
-
-        // If no current task exists, create implicit root task
-        if (!currentTask && !state.workflow_plan?.length) {
-          logger.debug('Creating implicit root task for coordinator workflow');
-          incomingTasks.unshift({
-            id: '1',
-            agent: config.agentName.toLowerCase().replace(/\s+/g, '_'),
-            description: `${config.agentName} workflow`,
-            status: 'in_progress',
-          });
-        }
-      }
-
-      // Log incoming tasks for debugging
-      logger.debug(
-        `Incoming tasks: ${incomingTasks.map((t) => `${t.id}:${t.status}`).join(', ')}`,
-      );
-
-      // Merge with existing workflow
-      const existingWorkflow = state.workflow_plan || [];
-      const mergedWorkflow = mergeWorkflows(
-        existingWorkflow,
-        incomingTasks,
-        agentTier,
-        logger,
-      );
-
-      stateUpdate.workflow_plan = mergedWorkflow;
-
-      // Log merged workflow for debugging
-      logger.debug(
-        `Merged workflow tasks: ${mergedWorkflow.map((t) => `${t.id}:${t.status}`).join(', ')}`,
-      );
-
-      // Update current_task_index to point to the first in_progress task
-      // This is critical for specialists to see their assigned task
-      const inProgressIndex = mergedWorkflow.findIndex(
-        (task) => task.status === 'in_progress',
-      );
-
-      if (inProgressIndex !== -1) {
-        // Found an in_progress task - update index to point to it
-        stateUpdate.current_task_index = inProgressIndex;
-        logger.debug(
-          `Updated current_task_index to ${inProgressIndex} (task ${mergedWorkflow[inProgressIndex].id})`,
-        );
-      } else if (!state.workflow_plan?.length && mergedWorkflow.length > 0) {
-        // New workflow with no in_progress task - start at index 0
-        stateUpdate.current_task_index = 0;
-        logger.debug('New workflow created, current_task_index set to 0');
-      }
-
-      logger.debug(
-        `Workflow merged: ${mergedWorkflow.length} total tasks (${incomingTasks.length} incoming, ${existingWorkflow.length} existing)`,
-      );
-
-      // Persist workflow asynchronously if persistence service is available
-      if (config.workflowPersistence && config.chatSessionId) {
-        config.workflowPersistence
-          .saveWorkflow(
-            config.chatSessionId,
-            mergedWorkflow,
-            config.workflowSessionId,
-          )
-          .then((sessionId) => {
-            if (sessionId) {
-              logger.debug(`Workflow persisted to session: ${sessionId}`);
-              // Update workflowSessionId for future saves
-              if (!config.workflowSessionId) {
-                config.workflowSessionId = sessionId;
-              }
-            }
-          })
-          .catch((error) => {
-            logger.error(
-              'Failed to persist workflow (non-blocking)',
-              error instanceof Error ? error.stack : undefined,
-            );
-          });
-      }
-    }
-
-    // Handle no routing decision - provide specific feedback to LLM
+    // Handle no routing decision
     if (!routingDecision) {
       const errorType = routingResult.error?.type || 'unknown';
+
+      // If agent made tool calls, routing is optional - let it continue after tool execution
+      if (hasToolCalls) {
+        logger.debug(
+          'No routing decision but tool calls present - allowing agent to continue after tool execution',
+        );
+
+        return new Command({
+          update: {
+            messages: [response],
+            routing: {
+              next_node: undefined, // Will route back to agent after tool execution
+            },
+          },
+        });
+      }
+
+      // No tool calls and no routing - this is an error, provide feedback
       const errorDetails = routingResult.error?.details || 'Unknown error';
 
       logger.warn(
@@ -328,71 +204,8 @@ export async function executeAgentNode(
       `Routing decision: ${routingDecision.next} - ${routingDecision.reasoning}`,
     );
 
-    // Check loop prevention (coordinators only)
-    if (config.enableLoopPrevention) {
-      const nextAgent = routingDecision.next;
-
-      // Check if max tasks exceeded (hard limit: 50)
-      if (WorkflowManager.hasExceededMaxTasks(state)) {
-        logger.warn(
-          `Workflow has exceeded max tasks (${state.max_workflow_tasks}). Routing to wait_for_user.`,
-        );
-        return new Command({
-          goto: 'wait_for_user',
-          update: {
-            messages: [
-              new AIMessage(
-                "I've completed the available steps in this workflow. The task limit has been reached.",
-              ),
-            ],
-            // Do not reset workflow - just stop execution
-          },
-        });
-      }
-
-      // Log warning at 20 tasks but allow continuation
-      if (
-        state.current_task_index >= 20 &&
-        state.current_task_index < state.max_workflow_tasks
-      ) {
-        logger.warn(
-          `Workflow has reached ${state.current_task_index} tasks (warning threshold: 20). Continuing but monitoring closely.`,
-        );
-      }
-
-      // Check if agent has looped (hard limit: 5 calls)
-      if (
-        nextAgent !== 'supervisor' &&
-        nextAgent !== '__end__' &&
-        WorkflowManager.hasAgentLooped(state, nextAgent, 4) // 4 means 5th call will be blocked
-      ) {
-        logger.warn(
-          `Agent loop detected: ${nextAgent} has been called 5 or more times. Routing to wait_for_user.`,
-        );
-        return new Command({
-          goto: 'wait_for_user',
-          update: {
-            messages: [
-              new AIMessage(
-                "I've completed this task. Let me know if you need anything else!",
-              ),
-            ],
-            // Do not reset workflow - just stop execution
-          },
-        });
-      }
-
-      // Log warning at 3 agent calls but allow continuation
-      if (
-        nextAgent !== 'supervisor' &&
-        nextAgent !== '__end__' &&
-        WorkflowManager.hasAgentLooped(state, nextAgent, 2) // 2 means 3rd call triggers warning
-      ) {
-        logger.warn(
-          `Agent loop warning: ${nextAgent} has been called 3 or more times. Allowing continuation but monitoring closely.`,
-        );
-      }
-    }
+    // Loop prevention is now handled by todo system
+    // Agents track progress via todos instead of workflow state
 
     // Handle explicit handback to supervisor (coordinators only)
     if (
@@ -403,7 +216,7 @@ export async function executeAgentNode(
       return new Command({
         goto: END,
         update: {
-          ...stateUpdate,
+          messages: [response],
           routing: {
             active_agent: 'supervisor',
             active_specialist: undefined, // Clear specialist when handing back
@@ -423,7 +236,7 @@ export async function executeAgentNode(
         return new Command({
           goto: END,
           update: {
-            ...stateUpdate,
+            messages: [response],
             routing: {
               active_agent: 'supervisor', // Reset to supervisor when coordinator completes
               active_specialist: undefined, // Clear specialist
@@ -437,7 +250,7 @@ export async function executeAgentNode(
         return new Command({
           goto: END,
           update: {
-            ...stateUpdate,
+            messages: [response],
             routing: {
               active_agent: 'supervisor',
               active_specialist: undefined, // Clear specialist
@@ -458,7 +271,7 @@ export async function executeAgentNode(
       return new Command({
         goto: nextNode,
         update: {
-          ...stateUpdate,
+          messages: [response],
           routing: {
             active_agent:
               routingDecision.next !== '__end__'
@@ -474,12 +287,14 @@ export async function executeAgentNode(
       // Coordinator routing logic
       // If routing to wait_for_user, set active_agent to this coordinator
       // Clear active_specialist when coordinator agent runs (not direct specialist routing)
-      const coordinatorName = config.agentName.toLowerCase().replace(/\s+/g, '_');
-      
+      const coordinatorName = config.agentName
+        .toLowerCase()
+        .replace(/\s+/g, '_');
+
       return new Command({
         goto: nextNode,
         update: {
-          ...stateUpdate,
+          messages: [response],
           routing: {
             active_agent:
               routingDecision.next === 'wait_for_user'

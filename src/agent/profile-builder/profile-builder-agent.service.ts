@@ -288,7 +288,7 @@ export class ProfileBuilderAgentService {
           }
 
           // Build messages array with dynamic system message
-          const messages = buildAgentMessages(dynamicSystemPrompt, state);
+          const messages = await buildAgentMessages(dynamicSystemPrompt, state);
 
           if (state.context && Object.keys(state.context).length > 0) {
             this.logger.debug('Added context to system message');

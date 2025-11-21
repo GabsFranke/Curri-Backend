@@ -153,7 +153,7 @@ export class DocumentMetadataSpecialistService {
 
     // Build the StateGraph
     const workflow = new StateGraph(SpecialistStateAnnotation)
-      .addNode('wait_for_user', (state: AgentState) => {
+      .addNode('wait_for_user', (_state: AgentState) => {
         // This node calls interrupt() to pause and wait for user input
         this.logger.debug(
           'wait_for_user node (Document Metadata Specialist) - calling interrupt()',
@@ -185,7 +185,7 @@ export class DocumentMetadataSpecialistService {
           }
 
           // Build messages with specialist system prompt
-          const messages = buildAgentMessages(
+          const messages = await buildAgentMessages(
             DOCUMENT_METADATA_SPECIALIST_SYSTEM_PROMPT,
             state,
             'document_metadata_specialist',
@@ -427,7 +427,10 @@ export class DocumentMetadataSpecialistService {
           this.logger.debug('No routing decision - defaulting to END');
           return END;
         } catch (error) {
-          this.logger.error('Error in conditional edge:', getErrorMessage(error));
+          this.logger.error(
+            'Error in conditional edge:',
+            getErrorMessage(error),
+          );
           return END;
         }
       })
