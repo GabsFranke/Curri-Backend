@@ -9,50 +9,9 @@ import { TemplateDesignerToolkit } from '../../../tools/template-designer/templa
 import { buildSpecialistGraph } from '../shared/specialist-graph-builder';
 import { createToolNode } from '../shared/create-tool-node.util';
 
-import { buildSpecialistPrompt } from '../../prompts/specialists/specialist-prompt.builder';
-import { TEMPLATE_COMPOSITION_SPECIALIST_ROLE } from '../../prompts/shared/agent-roles.constant';
-import { TEMPLATE_COMPOSITION_SPECIALIST_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/template-composition.constant';
+import { buildPrompt } from '../../prompts';
 
-const TEMPLATE_COMPOSITION_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
-  role: TEMPLATE_COMPOSITION_SPECIALIST_ROLE,
-  mission:
-    'Design professional, visually appealing CV templates using HTML, CSS, and style variables that render beautifully in PDF format',
-  capabilities: TEMPLATE_COMPOSITION_SPECIALIST_CAPABILITIES,
-  toolGuidance: `**Available Tools:**
-You have access to ALL template designer tools for creating and updating templates (HTML structure, CSS styling, style variables, template metadata, style management).
-
-**Tool Usage Guidelines:**
-- **Think Aloud**: Explain your design decisions before using tools
-- **Use the Right Tool**: Check if a template exists before modifying it
-  - Use \`create_template\` to create new templates
-  - Use \`get_template_by_id\` to check existing templates
-  - Use \`set_html_template\`, \`set_base_css\`, \`set_style_variables\` to modify templates
-  - Use \`list_available_templates\` to browse existing templates
-- **Semantic HTML**: Use proper HTML5 semantic elements
-- **CSS Best Practices**: Write clean, maintainable CSS
-- **Style Variables**: Use CSS custom properties for theming
-- **ID Management**: Remember and use the \`templateId\` for all operations
-
-**Standard Workflow:**
-1. **Understand Requirements**: Analyze what kind of template is needed
-2. **Create Template**: Use \`create_template\` to initialize a new template
-3. **Build Structure**: Use \`set_html_template\` to create the HTML structure
-4. **Apply Styles**: Use \`set_base_css\` and \`set_style_variables\` for styling
-5. **Set Metadata**: Use \`set_template_styles\` to configure template metadata
-6. **Report**: Summarize what was created/updated`,
-  additionalGuidance: `**Design Principles:**
-- Clean, professional layouts with proper typography hierarchy
-- Consistent spacing and alignment throughout
-- Print-friendly designs optimized for PDF generation
-- Responsive to content length with proper page breaks
-- ATS-friendly structure using semantic HTML
-
-**Technical Requirements:**
-- Templates must render correctly in Puppeteer for PDF generation
-- Use Handlebars syntax for dynamic content ({{variable}})
-- Test with realistic content lengths
-- Ensure proper page breaks for multi-page CVs`,
-});
+const TEMPLATE_COMPOSITION_SPECIALIST_SYSTEM_PROMPT = buildPrompt('template_composition_specialist');
 
 @Injectable()
 export class TemplateCompositionSpecialistService {

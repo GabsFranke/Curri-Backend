@@ -19,9 +19,7 @@ import { TemplateCompositionSpecialistService } from '../../specialists/template
 import { CVReviewSpecialistService } from '../../specialists/cv-review/cv-review-specialist.service';
 import { DocumentMetadataSpecialistService } from '../../specialists/document-metadata/document-metadata-specialist.service';
 import { createSpecialistWrapper } from '../../utils/state-filter.util';
-import { buildCoordinatorPrompt } from '../../prompts/coordinators/coordinator-prompt.builder';
-import { DOCUMENT_COORDINATOR_ROLE } from '../../prompts/shared/agent-roles.constant';
-import { DOCUMENT_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/document-specialists.constant';
+import { buildPrompt } from '../../prompts';
 import { executeAgentNode } from '../../utils/agent-node.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { TodoService } from 'src/task-management/services';
@@ -31,19 +29,7 @@ import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { createToolNode } from '../../specialists/shared/create-tool-node.util';
 
-const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
-  role: DOCUMENT_COORDINATOR_ROLE,
-  focusArea: 'CV creation, template design, and document quality',
-  specialistCapabilities: DOCUMENT_SPECIALISTS_CAPABILITIES,
-  routingTargets: [
-    'cv_content_specialist',
-    'template_composition_specialist',
-    'cv_review_specialist',
-    'document_metadata_specialist',
-    'wait_for_user',
-    'END',
-  ],
-});
+const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = buildPrompt('document_coordinator');
 
 @Injectable()
 export class DocumentCoordinatorService {

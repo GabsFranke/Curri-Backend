@@ -9,7 +9,7 @@ import { DocumentCoordinatorService } from '../coordinators/document-coordinator
 import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinator/profiling-coordinator.service';
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 import { executeAgentNode } from '../utils/agent-node.util';
-import { buildSupervisorPrompt } from '../prompts/supervisor/supervisor-prompt.builder';
+import { buildPrompt } from '../prompts';
 import { TodoService } from 'src/task-management/services';
 import { TodoWriteTool } from 'src/task-management/tools';
 import { RoutingTool } from '../tools/routing.tool';
@@ -20,18 +20,21 @@ import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { createToolNode } from '../specialists/shared/create-tool-node.util';
 
 /**
- * Supervisor system prompt built using the unified persona framework.
+ * Supervisor system prompt built using the unified prompt system.
  *
- * This prompt is composed from shared instruction components:
- * - Unified persona (shared identity as "Curri")
- * - Conversation style (natural, user-friendly communication)
- * - Quality principles (proactive, comprehensive orchestration)
- * - Coordinator capabilities (what coordinators can do)
- * - Routing instructions (technical orchestration mechanics)
+ * This prompt is composed from modular components organized in XML structure:
+ * - Identity: Unified Curri persona with supervisor role
+ * - Capabilities: What the supervisor can do
+ * - Constraints: What the supervisor should not do
+ * - Context: System context and available data
+ * - Workflow: Step-by-step orchestration process
+ * - Tool Usage: How to use routing and todo management tools
+ * - Output Format: Response formatting guidelines
+ * - Examples: Concrete examples of supervisor behavior
  *
- * See: backend/src/agent/hierarchical/prompts/supervisor/supervisor-prompt.builder.ts
+ * See: backend/src/agent/hierarchical/prompts/supervisor/
  */
-const SUPERVISOR_SYSTEM_PROMPT = buildSupervisorPrompt();
+const SUPERVISOR_SYSTEM_PROMPT = buildPrompt('supervisor');
 
 /**
  * Factory function to create a Supervisor graph

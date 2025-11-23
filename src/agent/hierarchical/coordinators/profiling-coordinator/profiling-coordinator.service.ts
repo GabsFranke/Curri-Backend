@@ -19,9 +19,7 @@ import { ProfileImportSpecialistService } from '../../specialists/profile-import
 import { ProfileAnalysisSpecialistService } from '../../specialists/profile-analysis/profile-analysis-specialist.service';
 import { ProfileMetadataSpecialistService } from '../../specialists/profile-metadata/profile-metadata-specialist.service';
 import { createSpecialistWrapper } from '../../utils/state-filter.util';
-import { buildCoordinatorPrompt } from '../../prompts/coordinators/coordinator-prompt.builder';
-import { PROFILING_COORDINATOR_ROLE } from '../../prompts/shared/agent-roles.constant';
-import { PROFILING_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profiling-specialists.constant';
+import { buildPrompt } from '../../prompts';
 import { executeAgentNode } from '../../utils/agent-node.util';
 import { DocumentMetadataSpecialistService } from '../../specialists/document-metadata/document-metadata-specialist.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
@@ -32,19 +30,7 @@ import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { createToolNode } from '../../specialists/shared/create-tool-node.util';
 
-const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
-  role: PROFILING_COORDINATOR_ROLE,
-  focusArea:
-    'Profile building, resume import, metadata extraction, and quality analysis',
-  specialistCapabilities: PROFILING_SPECIALISTS_CAPABILITIES,
-  routingTargets: [
-    'profile_section_specialist',
-    'profile_analysis_specialist',
-    'document_metadata_specialist',
-    'wait_for_user',
-    'END',
-  ],
-});
+const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildPrompt('profiling_coordinator');
 
 @Injectable()
 export class ProfilingCoordinatorService {

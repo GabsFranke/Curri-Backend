@@ -24,8 +24,10 @@ describe('buildToolRoutingInstructions', () => {
     const instructions = buildToolRoutingInstructions(targets);
 
     expect(instructions).toContain('Examples');
-    expect(instructions).toContain('Example 1');
-    expect(instructions).toContain('Example 2');
+    expect(instructions).toContain('Example:');
+    // Should have at least 2 examples for these targets
+    const exampleCount = (instructions.match(/### Example:/g) || []).length;
+    expect(exampleCount).toBeGreaterThanOrEqual(2);
   });
 
   it('should clarify that route_to can be called alongside other tools', () => {

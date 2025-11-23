@@ -1,0 +1,231 @@
+/**
+ * Type Safety Property Tests
+ *
+ * These tests verify type safety properties for the prompt system:
+ * - Property 9: Type Safety for Agent Names
+ * - Property 10: Required Component Validation
+ *
+ * Feature: unified-agent-prompt-refactor
+ * Property 9: Type Safety for Agent Names
+ * Property 10: Required Component Validation
+ * Validates: Requirements 8.1, 8.4
+ */
+
+import { buildPrompt } from './build-prompt';
+import { AgentName, AgentPromptConfig } from './types';
+import {
+  SUPERVISOR_CONFIG,
+  DOCUMENT_COORDINATOR_CONFIG,
+  PROFILING_COORDINATOR_CONFIG,
+  CV_CONTENT_SPECIALIST_CONFIG,
+  CV_REVIEW_SPECIALIST_CONFIG,
+  DOCUMENT_METADATA_SPECIALIST_CONFIG,
+  PROFILE_ANALYSIS_SPECIALIST_CONFIG,
+  PROFILE_IMPORT_SPECIALIST_CONFIG,
+  PROFILE_METADATA_SPECIALIST_CONFIG,
+  PROFILE_SECTION_SPECIALIST_CONFIG,
+  TEMPLATE_COMPOSITION_SPECIALIST_CONFIG,
+} from './config-registry';
+
+describe('Type Safety Properties', () => {
+  describe('Property 9: Type Safety for Agent Names', () => {
+    /**
+     * Property 9: Type Safety for Agent Names
+     * For any valid agent name (in the AgentName type), calling buildPrompt should succeed.
+     * For any invalid agent name (not in the AgentName type), TypeScript should produce a compilation error.
+     *
+     * Note: TypeScript compilation errors cannot be tested at runtime, but we can verify
+     * that all valid agent names work correctly.
+     */
+    it('should accept all valid agent names', () => {
+      const validAgentNames: AgentName[] = [
+        'supervisor',
+        'document_coordinator',
+        'profiling_coordinator',
+        'cv_content_specialist',
+        'cv_review_specialist',
+        'document_metadata_specialist',
+        'profile_analysis_specialist',
+        'profile_import_specialist',
+        'profile_metadata_specialist',
+        'profile_section_specialist',
+        'template_composition_specialist',
+      ];
+
+      // All valid agent names should build prompts successfully
+      validAgentNames.forEach((agentName) => {
+        expect(() => buildPrompt(agentName)).not.toThrow();
+        const prompt = buildPrompt(agentName);
+        expect(prompt).toBeTruthy();
+        expect(typeof prompt).toBe('string');
+      });
+    });
+
+    it('should produce type-safe agent names', () => {
+      // This test verifies that the AgentName type is properly constrained
+      // TypeScript will catch any invalid agent names at compile time
+
+      // Valid usage (should compile)
+      const validName: AgentName = 'supervisor';
+      expect(buildPrompt(validName)).toBeTruthy();
+
+      // Invalid usage would cause TypeScript compilation error:
+      // const invalidName: AgentName = 'invalid_agent'; // TS Error
+      // buildPrompt('invalid_agent'); // TS Error
+    });
+  });
+
+  describe('Property 10: Required Component Validation', () => {
+    /**
+     * Property 10: Required Component Validation
+     * For any agent configuration, all required sections must be present.
+     * If a required section is missing, TypeScript should produce a compilation error.
+     */
+
+    const allConfigs: AgentPromptConfig[] = [
+      SUPERVISOR_CONFIG,
+      DOCUMENT_COORDINATOR_CONFIG,
+      PROFILING_COORDINATOR_CONFIG,
+      CV_CONTENT_SPECIALIST_CONFIG,
+      CV_REVIEW_SPECIALIST_CONFIG,
+      DOCUMENT_METADATA_SPECIALIST_CONFIG,
+      PROFILE_ANALYSIS_SPECIALIST_CONFIG,
+      PROFILE_IMPORT_SPECIALIST_CONFIG,
+      PROFILE_METADATA_SPECIALIST_CONFIG,
+      PROFILE_SECTION_SPECIALIST_CONFIG,
+      TEMPLATE_COMPOSITION_SPECIALIST_CONFIG,
+    ];
+
+    it('should have all required sections in every agent configuration', () => {
+      const requiredSections: Array<keyof AgentPromptConfig['sections']> = [
+        'identity',
+        'capabilities',
+        'constraints',
+        'context',
+        'workflow',
+        'tool_usage',
+        'output_format',
+        'examples',
+      ];
+
+      allConfigs.forEach((config) => {
+        requiredSections.forEach((section) => {
+          expect(config.sections).toHaveProperty(section);
+          expect(config.sections[section]).toBeDefined();
+          expect(typeof config.sections[section]).toBe('string');
+        });
+      });
+    });
+
+    it('should have required metadata fields in every agent configuration', () => {
+      allConfigs.forEach((config) => {
+        // Required metadata fields
+        expect(config.name).toBeDefined();
+        expect(typeof config.name).toBe('string');
+
+        expect(config.tier).toBeDefined();
+        expect(['supervisor', 'coordinator', 'specialist']).toContain(
+          config.tier,
+        );
+
+        expect(config.title).toBeDefined();
+        expect(typeof config.title).toBe('string');
+
+        expect(config.purpose).toBeDefined();
+        expect(typeof config.purpose).toBe('string');
+      });
+    });
+
+    it('should not allow empty sections', () => {
+      allConfigs.forEach((config) => {
+        Object.entries(config.sections).forEach(([_sectionName, content]) => {
+          expect(content.trim().length).toBeGreaterThan(0);
+        });
+      });
+    });
+
+    it('should enforce type safety for section content', () => {
+      // This test verifies that section content must be strings
+      // TypeScript will catch any non-string values at compile time
+
+      allConfigs.forEach((config) => {
+        Object.values(config.sections).forEach((section) => {
+          expect(typeof section).toBe('string');
+        });
+      });
+    });
+
+    it('should validate agent name matches configuration', () => {
+      // Verify that the agent name in the config matches the expected name
+      const nameToConfigMap: Record<AgentName, AgentPromptConfig> = {
+        supervisor: SUPERVISOR_CONFIG,
+        document_coordinator: DOCUMENT_COORDINATOR_CONFIG,
+        profiling_coordinator: PROFILING_COORDINATOR_CONFIG,
+        cv_content_specialist: CV_CONTENT_SPECIALIST_CONFIG,
+        cv_review_specialist: CV_REVIEW_SPECIALIST_CONFIG,
+        document_metadata_specialist: DOCUMENT_METADATA_SPECIALIST_CONFIG,
+        profile_analysis_specialist: PROFILE_ANALYSIS_SPECIALIST_CONFIG,
+        profile_import_specialist: PROFILE_IMPORT_SPECIALIST_CONFIG,
+        profile_metadata_specialist: PROFILE_METADATA_SPECIALIST_CONFIG,
+        profile_section_specialist: PROFILE_SECTION_SPECIALIST_CONFIG,
+        template_composition_specialist: TEMPLATE_COMPOSITION_SPECIALIST_CONFIG,
+      };
+
+      Object.entries(nameToConfigMap).forEach(([name, config]) => {
+        expect(config.name).toBe(name);
+      });
+    });
+
+    it('should enforce correct tier classification', () => {
+      // Verify that each agent is classified in the correct tier
+      expect(SUPERVISOR_CONFIG.tier).toBe('supervisor');
+
+      expect(DOCUMENT_COORDINATOR_CONFIG.tier).toBe('coordinator');
+      expect(PROFILING_COORDINATOR_CONFIG.tier).toBe('coordinator');
+
+      expect(CV_CONTENT_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(CV_REVIEW_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(DOCUMENT_METADATA_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(PROFILE_ANALYSIS_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(PROFILE_IMPORT_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(PROFILE_METADATA_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(PROFILE_SECTION_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(TEMPLATE_COMPOSITION_SPECIALIST_CONFIG.tier).toBe('specialist');
+    });
+  });
+
+  describe('Integration: Type Safety in Practice', () => {
+    it('should build valid prompts for all configured agents', () => {
+      const agentNames: AgentName[] = [
+        'supervisor',
+        'document_coordinator',
+        'profiling_coordinator',
+        'cv_content_specialist',
+        'cv_review_specialist',
+        'document_metadata_specialist',
+        'profile_analysis_specialist',
+        'profile_import_specialist',
+        'profile_metadata_specialist',
+        'profile_section_specialist',
+        'template_composition_specialist',
+      ];
+
+      agentNames.forEach((agentName) => {
+        const prompt = buildPrompt(agentName);
+
+        // Verify prompt is non-empty
+        expect(prompt.length).toBeGreaterThan(0);
+
+        // Verify prompt contains all required sections
+        expect(prompt).toContain('<identity>');
+        expect(prompt).toContain('<capabilities>');
+        expect(prompt).toContain('<constraints>');
+        expect(prompt).toContain('<context>');
+        expect(prompt).toContain('<workflow>');
+        expect(prompt).toContain('<tool_usage>');
+        expect(prompt).toContain('<output_format>');
+        expect(prompt).toContain('<examples>');
+      });
+    });
+  });
+});
