@@ -21,6 +21,7 @@ export function createToolNode(tools: StructuredToolInterface[]) {
     }
 
     let mergedArtifacts: Record<string, unknown> = {};
+    let routingUpdate: { next_agent?: string; reasoning?: string } | null = null;
 
     const toolMessages = await Promise.all(
       toolCalls.map(async (toolCall) => {
@@ -45,17 +46,33 @@ export function createToolNode(tools: StructuredToolInterface[]) {
             contentStr = result;
             try {
               const parsed: unknown = JSON.parse(result);
-              if (
-                parsed &&
-                typeof parsed === 'object' &&
-                'shared_artifacts' in parsed &&
-                parsed.shared_artifacts &&
-                typeof parsed.shared_artifacts === 'object'
-              ) {
-                mergedArtifacts = {
-                  ...mergedArtifacts,
-                  ...(parsed.shared_artifacts as Record<string, unknown>),
-                };
+              if (parsed && typeof parsed === 'object') {
+                // Check for shared_artifacts
+                if (
+                  'shared_artifacts' in parsed &&
+                  parsed.shared_artifacts &&
+                  typeof parsed.shared_artifacts === 'object'
+                ) {
+                  mergedArtifacts = {
+                    ...mergedArtifacts,
+                    ...(parsed.shared_artifacts as Record<string, unknown>),
+                  };
+                }
+
+                // Check for routing information from route_to tool
+                if (toolCall.name === 'route_to' && 'next_agent' in parsed) {
+                  routingUpdate = {
+                    next_agent:
+                      typeof parsed.next_agent === 'string'
+                        ? parsed.next_agent
+                        : undefined,
+                    reasoning:
+                      'reasoning' in parsed &&
+                      typeof parsed.reasoning === 'string'
+                        ? parsed.reasoning
+                        : undefined,
+                  };
+                }
               }
             } catch {
               // Not JSON or no artifacts, use as-is
@@ -97,10 +114,11 @@ export function createToolNode(tools: StructuredToolInterface[]) {
       }),
     );
 
-    // Return messages and any extracted artifacts
+    // Build result object
     const result: {
       messages: unknown[];
       shared_artifacts?: Record<string, unknown>;
+      routing?: { next_agent?: string; reasoning?: string };
     } = {
       messages: toolMessages,
     };
@@ -108,6 +126,12 @@ export function createToolNode(tools: StructuredToolInterface[]) {
     // Only include shared_artifacts if any were found
     if (Object.keys(mergedArtifacts).length > 0) {
       result.shared_artifacts = mergedArtifacts;
+    }
+
+    // Update routing state if route_to was called
+    // Preserve existing routing fields (active_agent, active_specialist)
+    if (routingUpdate) {
+      result.routing = routingUpdate;
     }
 
     return result;

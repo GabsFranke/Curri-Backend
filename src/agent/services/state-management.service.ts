@@ -135,7 +135,7 @@ export class StateManagementService {
         is_paused: false,
         routing: {
           active_agent: 'supervisor',
-          next_node: undefined,
+          next_agent: undefined,
           reasoning: undefined,
         },
         intermediate_steps: [],

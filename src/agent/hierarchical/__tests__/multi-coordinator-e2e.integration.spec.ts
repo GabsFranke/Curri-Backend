@@ -145,10 +145,10 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       // Simulate routing to profiling coordinator (Requirement 6.1)
       const routingState = {
         active_agent: 'supervisor',
-        next_node: 'profiling_coordinator',
+        next_agent: 'profiling_coordinator',
         reasoning: 'Starting with profile import',
       };
-      expect(routingState.next_node).toBe('profiling_coordinator');
+      expect(routingState.next_agent).toBe('profiling_coordinator');
 
       // ===== STEP 2: Profiling coordinator creates child todos =====
 
@@ -252,10 +252,10 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       // Simulate specialist completing work (Requirement 6.3)
       const specialistRoutingState = {
         active_agent: 'profile_metadata_specialist',
-        next_node: '__end__',
+        next_agent: '__end__',
         reasoning: 'Metadata extraction complete, returning to coordinator',
       };
-      expect(specialistRoutingState.next_node).toBe('__end__');
+      expect(specialistRoutingState.next_agent).toBe('__end__');
 
       // ===== STEP 3: Coordinator completes work and marks parent complete =====
 
@@ -301,10 +301,10 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       // Coordinator hands back to supervisor (Requirement 6.2)
       const coordinatorRoutingState = {
         active_agent: 'profiling_coordinator',
-        next_node: '__end__',
+        next_agent: '__end__',
         reasoning: 'Profile import complete, returning to supervisor',
       };
-      expect(coordinatorRoutingState.next_node).toBe('__end__');
+      expect(coordinatorRoutingState.next_agent).toBe('__end__');
 
       // ===== STEP 4: Supervisor sees completion and routes to second coordinator =====
 
@@ -327,10 +327,10 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       // Supervisor routes to document coordinator (Requirement 6.1)
       const routingState2 = {
         active_agent: 'supervisor',
-        next_node: 'document_coordinator',
+        next_agent: 'document_coordinator',
         reasoning: 'Profile data ready, now creating CV document',
       };
-      expect(routingState2.next_node).toBe('document_coordinator');
+      expect(routingState2.next_agent).toBe('document_coordinator');
 
       // ===== STEP 5: Document coordinator completes work =====
 
@@ -384,10 +384,10 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       // Document coordinator hands back to supervisor (Requirement 6.2)
       const docCoordinatorRoutingState = {
         active_agent: 'document_coordinator',
-        next_node: '__end__',
+        next_agent: '__end__',
         reasoning: 'CV creation complete, returning to supervisor',
       };
-      expect(docCoordinatorRoutingState.next_node).toBe('__end__');
+      expect(docCoordinatorRoutingState.next_agent).toBe('__end__');
 
       // ===== STEP 6: Verify entire flow worked without workflow system =====
 
@@ -564,17 +564,17 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       // Create a routing state object
       const routingState: AgentState['routing'] = {
         active_agent: 'supervisor',
-        next_node: 'profiling_coordinator',
+        next_agent: 'profiling_coordinator',
         reasoning: 'Starting profile import',
       };
 
       // Verify routing field has required properties
       expect(routingState).toHaveProperty('active_agent');
-      expect(routingState).toHaveProperty('next_node');
+      expect(routingState).toHaveProperty('next_agent');
       expect(routingState).toHaveProperty('reasoning');
 
       // Verify routing decision
-      expect(routingState.next_node).toBe('profiling_coordinator');
+      expect(routingState.next_agent).toBe('profiling_coordinator');
 
       // Create a state object and verify no workflow fields exist
       const state: Partial<AgentState> = {
@@ -599,7 +599,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
 
       // Verify routing field is used for coordination
       expect(state.routing).toBeDefined();
-      expect(state.routing?.next_node).toBe('profiling_coordinator');
+      expect(state.routing?.next_agent).toBe('profiling_coordinator');
     });
 
     it('should support coordinator to specialist routing', async () => {
@@ -607,11 +607,11 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       const coordinatorRouting: AgentState['routing'] = {
         active_agent: 'profiling_coordinator',
         active_specialist: 'profile_metadata_specialist',
-        next_node: 'profile_metadata_specialist',
+        next_agent: 'profile_metadata_specialist',
         reasoning: 'Routing to metadata specialist for resume parsing',
       };
 
-      expect(coordinatorRouting.next_node).toBe('profile_metadata_specialist');
+      expect(coordinatorRouting.next_agent).toBe('profile_metadata_specialist');
       expect(coordinatorRouting.active_specialist).toBe(
         'profile_metadata_specialist',
       );
@@ -621,11 +621,11 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       // Specialist returning to coordinator (Requirement 6.3)
       const specialistRouting: AgentState['routing'] = {
         active_agent: 'profile_metadata_specialist',
-        next_node: '__end__',
+        next_agent: '__end__',
         reasoning: 'Metadata extraction complete, returning to coordinator',
       };
 
-      expect(specialistRouting.next_node).toBe('__end__');
+      expect(specialistRouting.next_agent).toBe('__end__');
       expect(specialistRouting.reasoning).toContain('returning to coordinator');
     });
 
@@ -633,11 +633,11 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       // Coordinator returning to supervisor (Requirement 6.2)
       const coordinatorRouting: AgentState['routing'] = {
         active_agent: 'profiling_coordinator',
-        next_node: '__end__',
+        next_agent: '__end__',
         reasoning: 'Profile import complete, returning to supervisor',
       };
 
-      expect(coordinatorRouting.next_node).toBe('__end__');
+      expect(coordinatorRouting.next_agent).toBe('__end__');
       expect(coordinatorRouting.reasoning).toContain('returning to supervisor');
     });
   });

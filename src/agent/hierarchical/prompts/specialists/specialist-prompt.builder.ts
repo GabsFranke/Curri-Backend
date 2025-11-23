@@ -9,7 +9,7 @@ import { getUnifiedPersonaWithRole } from '../shared/unified-persona.constant';
 import { AgentRole } from '../shared/agent-roles.constant';
 import { CONVERSATION_STYLE } from '../shared/conversation-style.constant';
 import { SPECIALIST_WORKFLOW_INSTRUCTIONS } from '../shared/specialist-workflow.constant';
-import { buildRoutingInstructions } from '../shared/routing-instructions.constant';
+import { buildToolRoutingInstructions } from '../shared/tool-routing-instructions.constant';
 
 /**
  * Configuration for building a specialist prompt
@@ -25,7 +25,7 @@ export interface SpecialistPromptConfig {
   toolGuidance: string;
   /** Optional additional guidance specific to this specialist */
   additionalGuidance?: string;
-  /** Valid routing targets for this specialist (default: ['wait_for_user', 'END']) */
+  /** Valid routing targets for this specialist (default: ['wait_for_user', '__end__']) */
   routingTargets?: string[];
 }
 
@@ -36,8 +36,8 @@ export interface SpecialistPromptConfig {
  * @returns Complete specialist system prompt
  */
 export function buildSpecialistPrompt(config: SpecialistPromptConfig): string {
-  const routingTargets = config.routingTargets || ['wait_for_user', 'END'];
-  const routingInstructions = buildRoutingInstructions(routingTargets);
+  const routingTargets = config.routingTargets || ['wait_for_user', '__end__'];
+  const routingInstructions = buildToolRoutingInstructions(routingTargets);
 
   return `${getUnifiedPersonaWithRole(config.role)}
 

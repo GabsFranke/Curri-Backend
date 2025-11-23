@@ -1,0 +1,78 @@
+import { DynamicStructuredTool } from '@langchain/core/tools';
+import { z } from 'zod';
+import { LoggerService } from 'src/logger/logger.service';
+import { getErrorMessage } from 'src/common/utils/error.utils';
+
+/**
+ * RoutingTool - A tool for agents to indicate their routing decisions
+ * 
+ * This tool replaces XML-based routing with a type-safe, validated approach.
+ * Each agent tier receives a RoutingTool configured with its allowed targets.
+ * 
+ * @example
+ * // Supervisor routing
+ * const tool = new RoutingTool(['document_coordinator', 'profiling_coordinator', '__end__'], logger);
+ * 
+ * // Specialist routing
+ * const tool = new RoutingTool(['wait_for_user', '__end__'], logger);
+ */
+export class RoutingTool extends DynamicStructuredTool {
+  private readonly logger: LoggerService;
+
+  constructor(
+    private readonly allowedTargets: string[],
+    logger?: LoggerService,
+  ) {
+    // Create dynamic Zod enum from allowed targets
+    const targetEnum = z.enum(allowedTargets as [string, ...string[]]);
+
+    super({
+      name: 'route_to',
+      description: `Routes to the next agent or ends the conversation. Valid targets: ${allowedTargets.join(', ')}. Use this tool to indicate where the conversation should go next. You can call this tool alongside other tools in the same response.`,
+      schema: z.object({
+        next: targetEnum.describe(
+          `The target to route to. Must be one of: ${allowedTargets.join(', ')}`,
+        ),
+        reasoning: z
+          .string()
+          .optional()
+          .describe('Brief explanation of why you are routing to this target'),
+      }),
+      func: async ({ next, reasoning }) => {
+        try {
+          this.logger.debug(
+            `Routing decision: next=${next}${reasoning ? `, reasoning=${reasoning}` : ''}`,
+          );
+
+          // Return structured result as JSON string that will be parsed by tool node
+          const result = {
+            next_agent: next,
+            ...(reasoning && { reasoning }),
+          };
+
+          // Return JSON string so tool node can parse and extract routing info
+          return JSON.stringify(result);
+        } catch (error) {
+          const contextMessage = `Error in RoutingTool while routing to ${next}`;
+          const errorMessage = getErrorMessage(error, contextMessage);
+          this.logger.error(
+            errorMessage,
+            error instanceof Error ? error.stack : undefined,
+          );
+          return `Error: Could not complete routing. Details: ${getErrorMessage(error)}`;
+        }
+      },
+    });
+
+    this.logger = logger || new LoggerService();
+    this.logger.setContext(RoutingTool.name);
+    this.logger.setPath('agent/hierarchical/tools');
+  }
+
+  /**
+   * Get the allowed targets for this routing tool instance
+   */
+  getAllowedTargets(): string[] {
+    return [...this.allowedTargets];
+  }
+}

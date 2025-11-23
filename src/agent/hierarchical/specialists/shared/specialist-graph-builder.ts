@@ -15,11 +15,8 @@ import {
 import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
 import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
-import {
-  parseRoutingFromResponse,
-  stripRoutingTags,
-} from '../../../utils/routing-parser.util';
 import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
+import { RoutingTool } from '../../tools/routing.tool';
 
 export interface SpecialistGraphConfig {
   specialistName: string;
@@ -47,6 +44,10 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     parentCoordinator,
   } = config;
 
+  // Add route_to tool with specialist-specific allowed targets
+  const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
+  const allTools = [...tools, routingTool];
+
   const workflow = new StateGraph(SpecialistStateAnnotation)
     .addNode('wait_for_user', (_state: AgentState) => {
       // This node calls interrupt() to pause and wait for user input
@@ -62,7 +63,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
       return {
         messages: [new HumanMessage(userInput)],
         routing: {
-          next_node: undefined,
+          next_agent: undefined,
           reasoning: undefined,
         },
       };
@@ -101,7 +102,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
           `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
         );
 
-        const llmWithTools = (typedLlm as any).bindTools(tools);
+        const llmWithTools = (typedLlm as any).bindTools(allTools);
 
         const response = await invokeWithRetry(
           llmWithTools as unknown as Runnable<
@@ -112,45 +113,16 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
           logger,
         );
 
-        // Parse routing decision from response
-        const responseContent =
-          typeof response.content === 'string'
-            ? response.content
-            : JSON.stringify(response.content);
-
-        const routingDecision = parseRoutingFromResponse(responseContent);
-
-        // Strip routing tags from user-facing message
-        const cleanContent = stripRoutingTags(responseContent);
-
-        // Create clean message for user
-        const cleanMessage = new AIMessage({
-          content: cleanContent,
-          tool_calls: response.tool_calls,
-          id: response.id,
-        });
-
-        // Return specialist response with routing state
-        // If routing to wait_for_user, set active_agent to parent coordinator AND active_specialist to this specialist
-        // If routing to END, clear active_specialist (task complete)
-        const routingState = routingDecision
-          ? {
-              next_node: routingDecision.next,
-              reasoning: routingDecision.reasoning,
-              active_agent:
-                routingDecision.next === 'wait_for_user'
-                  ? parentCoordinator
-                  : undefined,
-              active_specialist:
-                routingDecision.next === 'wait_for_user'
-                  ? specialistName.toLowerCase().replace(/\s+/g, '_')
-                  : undefined, // Clear when not waiting (END or other routing)
-            }
-          : undefined;
-
+        // Return response with tool calls - no XML parsing needed
+        // Tool node will handle route_to tool and update routing state
+        // Clear routing decision fields to force fresh routing
         return {
-          messages: [cleanMessage],
-          routing: routingState,
+          messages: [response],
+          routing: {
+            ...state.routing,
+            next_agent: undefined,
+            reasoning: undefined,
+          },
         };
       } catch (error) {
         const errorMessage = getErrorMessage(error);
@@ -176,22 +148,50 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         }
 
         // Check for routing decision
-        const nextNode = state.routing?.next_node;
+        const nextNode = state.routing?.next_agent;
         if (nextNode) {
           const target = nextNode === '__end__' ? END : nextNode;
           logger.debug(`Routing to: ${String(target)}`);
+          // Note: routing state will be cleared by the node we're routing to
           return target as string;
         }
 
-        // Default to END if no routing decision
-        logger.debug('No routing decision - defaulting to END');
-        return END;
+        // No routing decision and no tool calls - stay in specialist loop
+        // Specialist must explicitly call route_to(__end__) to exit
+        logger.debug(
+          `No routing decision - staying in ${specialistName} loop (waiting for explicit route_to)`,
+        );
+        return 'agent';
       } catch (error) {
         logger.error('Error in conditional edge:', getErrorMessage(error));
-        return END;
+        return 'agent'; // Stay in loop on error rather than exiting
       }
     })
-    .addEdge('tools', 'agent')
+    // Tools route conditionally: if route_to was called, go directly to target
+    // Otherwise, return to agent for next decision
+    .addConditionalEdges('tools', (state: AgentState) => {
+      try {
+        const nextNode = state.routing?.next_agent;
+        if (nextNode) {
+          const target = nextNode === '__end__' ? END : nextNode;
+          logger.debug(
+            `Tools node (${specialistName}): route_to was called, routing directly to: ${String(target)}`,
+          );
+          // Note: routing state will be cleared by the node we're routing to
+          return target as string;
+        }
+
+        // No routing decision, return to agent
+        logger.debug(`Tools node (${specialistName}): returning to agent`);
+        return 'agent';
+      } catch (error) {
+        logger.error(
+          `Error in tools conditional edge (${specialistName}):`,
+          getErrorMessage(error),
+        );
+        return 'agent';
+      }
+    })
     .addEdge('wait_for_user', 'agent');
 
   // Compile without checkpointer (specialists don't need persistence)

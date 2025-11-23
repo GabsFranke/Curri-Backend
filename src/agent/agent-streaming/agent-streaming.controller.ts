@@ -334,7 +334,7 @@ export class AgentStreamingController {
         // Consolidated routing state
         routing: {
           active_agent: 'supervisor', // Default to supervisor having control
-          next_node: undefined,
+          next_agent: undefined,
           reasoning: undefined,
         },
         shared_artifacts: {},

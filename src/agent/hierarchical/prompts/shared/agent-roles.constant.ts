@@ -22,7 +22,7 @@ export interface AgentRole {
  */
 export const SUPERVISOR_ROLE: AgentRole = {
   title:
-    'Orchestrator - I coordinate complex workflows across different areas of expertise',
+    'Supervisor - I coordinate complex workflows across different areas of expertise',
   purpose:
     'I understand your needs and delegate work to the appropriate team of experts',
   capabilities: [

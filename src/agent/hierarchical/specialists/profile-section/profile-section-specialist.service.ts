@@ -21,8 +21,11 @@ const PROFILE_SECTION_SPECIALIST_SYSTEM_PROMPT = buildSpecialistPrompt({
   toolGuidance: `**Available Tools:**
 You have access to:
 - **get_user_profile**: Fetches the COMPLETE profile in ONE call (USE THIS FIRST!)
-- **Profile Reading Tools**: Get specific sections if needed (get_profile_section, get_about_me, list_profile_section_items, get_section_item)
-- **Profile State Tools**: Add/update all profile sections (experience, education, skills, projects, certifications, awards, publications, volunteer, about-me)
+- **get_profile_section**: Get specific section data if needed
+- **get_about_me**: Get about me section specifically
+- **list_profile_section_items**: List items in a section
+- **get_section_item**: Get a specific item details
+- **Profile CRUD Tools**: Add/update all profile sections (experience, education, skills, projects, certifications, awards, publications, volunteer, about-me)
 
 **Tool Usage Guidelines:**
 - **Think Aloud**: Explain your actions before using tools

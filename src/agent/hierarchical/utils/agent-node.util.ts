@@ -1,16 +1,10 @@
 import { Command, END } from '@langchain/langgraph';
 import { InternalServerErrorException } from '@nestjs/common';
-import { AIMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { AgentState } from '../../types/agent-state';
 import { buildAgentMessages } from '../../utils/build-agent-messages.util';
-import {
-  parseRoutingFromResponseWithError,
-  stripRoutingTags,
-  isValidRoutingDecision,
-} from '../../utils/routing-parser.util';
 import { hasAnyToolCalls } from './extract-tool-calls.util';
 
 /**
@@ -67,7 +61,8 @@ export interface AgentNodeConfig {
 
 /**
  * Shared agent node logic for supervisor and coordinators
- * Handles LLM invocation, response parsing, and routing
+ * Handles LLM invocation and returns response with tool calls
+ * Routing is now handled by the route_to tool, not XML parsing
  */
 export async function executeAgentNode(
   state: AgentState,
@@ -116,197 +111,28 @@ export async function executeAgentNode(
         ? (streamingLlm as any).bindTools(config.tools)
         : streamingLlm;
 
-    // Single LLM call for both conversation and routing
+    // Invoke LLM - response may include tool calls
     const response = await llmToUse.invoke(messages);
-    
+
     // Extract text content from structured response (handles Google Gemini format)
     const fullResponse = extractTextContent(response.content);
 
     logger.debug(`Full LLM response: ${fullResponse}`);
 
-    // Check if response includes tool calls using shared utility
+    // Check if response includes tool calls
     const hasToolCalls = hasAnyToolCalls(response);
 
-    // Parse routing decision from XML tags with error details
-    const routingResult = parseRoutingFromResponseWithError(fullResponse);
-    const routingDecision = routingResult.decision;
-
-    // Strip routing tags from user-facing message
-    const cleanContent = stripRoutingTags(fullResponse);
-    response.content = cleanContent; // Modify response in place
-
-    // Handle no routing decision
-    if (!routingDecision) {
-      const errorType = routingResult.error?.type || 'unknown';
-
-      // If agent made tool calls, routing is optional - let it continue after tool execution
-      if (hasToolCalls) {
-        logger.debug(
-          'No routing decision but tool calls present - allowing agent to continue after tool execution',
-        );
-
-        return new Command({
-          update: {
-            messages: [response],
-            routing: {
-              next_node: undefined, // Will route back to agent after tool execution
-            },
-          },
-        });
-      }
-
-      // No tool calls and no routing - this is an error, provide feedback
-      const errorDetails = routingResult.error?.details || 'Unknown error';
-
-      logger.warn(
-        `Routing parse failed (${errorType}): ${routingResult.error?.message}`,
-      );
-
-      // Add system feedback message with specific error details
-      const feedbackMessage = new AIMessage({
-        content: `[SYSTEM ERROR: ${routingResult.error?.message || 'No routing decision provided'}. ${errorDetails}]`,
-        additional_kwargs: { is_system_feedback: true },
-      });
-
-      return new Command({
-        update: {
-          messages: [response, feedbackMessage],
-          routing: {
-            next_node: undefined, // No routing - conditional edge will route back to agent
-          },
-        },
-      });
+    if (hasToolCalls) {
+      logger.debug('Tool calls detected in response - will route to tools node');
     }
 
-    // Validate routing decision
-    if (!isValidRoutingDecision(routingDecision, config.allowedNodes)) {
-      logger.warn(
-        `Invalid routing decision: ${routingDecision.next}. Agent must provide valid routing. Valid nodes: ${config.allowedNodes.join(', ')}`,
-      );
-
-      // Add system feedback message with valid targets
-      const feedbackMessage = new AIMessage({
-        content: `[SYSTEM ERROR: Invalid routing target "${routingDecision.next}". Valid targets are: ${config.allowedNodes.join(', ')}. Please provide a valid <routing> decision.]`,
-        additional_kwargs: { is_system_feedback: true },
-      });
-
-      return new Command({
-        update: {
-          messages: [response, feedbackMessage],
-          routing: {
-            next_node: undefined, // Invalid routing - conditional edge will route back to agent
-          },
-        },
-      });
-    }
-
-    logger.debug(
-      `Routing decision: ${routingDecision.next} - ${routingDecision.reasoning}`,
-    );
-
-    // Loop prevention is now handled by todo system
-    // Agents track progress via todos instead of workflow state
-
-    // Handle explicit handback to supervisor (coordinators only)
-    if (
-      config.agentType === 'coordinator' &&
-      routingDecision.next === 'supervisor'
-    ) {
-      logger.debug('Coordinator explicitly handing back to supervisor');
-      return new Command({
-        goto: END,
-        update: {
-          messages: [response],
-          routing: {
-            active_agent: 'supervisor',
-            active_specialist: undefined, // Clear specialist when handing back
-            next_node: undefined,
-            reasoning: routingDecision.reasoning,
-          },
-        },
-      });
-    }
-
-    // Handle routing to __end__
-    if (routingDecision.next === '__end__') {
-      if (config.agentType === 'coordinator') {
-        logger.debug(
-          'Coordinator routing to __end__ - task complete, bubbling up to supervisor',
-        );
-        return new Command({
-          goto: END,
-          update: {
-            messages: [response],
-            routing: {
-              active_agent: 'supervisor', // Reset to supervisor when coordinator completes
-              active_specialist: undefined, // Clear specialist
-              next_node: undefined,
-              reasoning: routingDecision.reasoning,
-            },
-          },
-        });
-      } else {
-        logger.debug('Supervisor routing to __end__ - conversation complete');
-        return new Command({
-          goto: END,
-          update: {
-            messages: [response],
-            routing: {
-              active_agent: 'supervisor',
-              active_specialist: undefined, // Clear specialist
-              next_node: undefined,
-              reasoning: routingDecision.reasoning,
-            },
-          },
-        });
-      }
-    }
-
-    // Determine next node
-    const nextNode =
-      routingDecision.next === '__end__' ? END : routingDecision.next;
-
-    // Build final state update based on agent type
-    if (config.agentType === 'supervisor') {
-      return new Command({
-        goto: nextNode,
-        update: {
-          messages: [response],
-          routing: {
-            active_agent:
-              routingDecision.next !== '__end__'
-                ? routingDecision.next
-                : 'supervisor',
-            active_specialist: undefined, // Clear specialist when supervisor routes
-            next_node: nextNode,
-            reasoning: routingDecision.reasoning,
-          },
-        },
-      });
-    } else {
-      // Coordinator routing logic
-      // If routing to wait_for_user, set active_agent to this coordinator
-      // Clear active_specialist when coordinator agent runs (not direct specialist routing)
-      const coordinatorName = config.agentName
-        .toLowerCase()
-        .replace(/\s+/g, '_');
-
-      return new Command({
-        goto: nextNode,
-        update: {
-          messages: [response],
-          routing: {
-            active_agent:
-              routingDecision.next === 'wait_for_user'
-                ? coordinatorName
-                : state.routing?.active_agent || 'supervisor',
-            active_specialist: undefined, // Clear when coordinator agent runs
-            next_node: nextNode,
-            reasoning: routingDecision.reasoning,
-          },
-        },
-      });
-    }
+    // Return response with messages
+    // Conditional edge will handle routing based on tool calls or routing state
+    return new Command({
+      update: {
+        messages: [response],
+      },
+    });
   } catch (error) {
     // Check if this is an interrupt exception (which is expected behavior)
     const isInterrupt =
@@ -323,5 +149,48 @@ export async function executeAgentNode(
     const errorMessage = getErrorMessage(error);
     logger.error(`Error in ${config.agentName} agent node:`, errorMessage);
     throw new InternalServerErrorException(errorMessage);
+  }
+}
+
+/**
+ * Conditional edge logic for routing after agent execution
+ * Checks tool calls first, then routing state, defaults to END
+ * 
+ * @param state - Current agent state
+ * @param logger - Logger service for debugging
+ * @returns Next node to route to: 'tools', routing target, or END symbol
+ */
+export function routeAfterAgent(
+  state: AgentState,
+  logger: LoggerService,
+): string | symbol {
+  try {
+    // Get last message from agent
+    const lastMessage = state.messages[state.messages.length - 1];
+
+    // Check for tool calls first
+    if (hasAnyToolCalls(lastMessage)) {
+      logger.debug('Routing to tools node - tool calls detected');
+      return 'tools';
+    }
+
+    // Check routing state
+    const nextNode = state.routing?.next_agent;
+    if (nextNode) {
+      if (nextNode === '__end__') {
+        logger.debug('Routing to END - routing state indicates completion');
+        return END;
+      }
+      logger.debug(`Routing to ${String(nextNode)} - from routing state`);
+      return nextNode;
+    }
+
+    // Default to END
+    logger.debug('Routing to END - no tool calls or routing decision');
+    return END;
+  } catch (error) {
+    // On error, default to END to prevent graph failure
+    logger.error('Error in conditional edge logic, defaulting to END:', error);
+    return END;
   }
 }

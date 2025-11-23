@@ -95,7 +95,7 @@ The supervisor uses LangGraph's subgraph composition with XML-based routing:
 ┌─────────────────────────────────────────────────────────┐
 │              CONDITIONAL EDGE                            │
 │                                                           │
-│  Routes based on next_node in state:                     │
+│  Routes based on next_agent in state:                     │
 │  • document_coordinator                                  │
 │  • profiling_coordinator                                 │
 │  • END (conversation continues)                          │
@@ -172,7 +172,7 @@ return new Command({
     active_coordinator: routingDecision.next !== '__end__' 
       ? routingDecision.next 
       : undefined,
-    next_node: nextNode, // Stored for conditional edge
+    next_agent: nextNode, // Stored for conditional edge
     agent_reasoning: routingDecision.reasoning, // Internal reasoning
   },
 });
@@ -229,7 +229,7 @@ When a coordinator completes:
   shared_artifacts: {},
   active_agent: 'document_coordinator', // Handoff to coordinator
   active_coordinator: 'document_coordinator',
-  next_node: 'document_coordinator',
+  next_agent: 'document_coordinator',
   agent_reasoning: 'Need to create CV using profile data',
 }
 ```
@@ -384,7 +384,7 @@ if (!isValidRoutingDecision(routingDecision, allowedNodes)) {
     goto: END,
     update: {
       messages: [new AIMessage(userMessage)],
-      next_node: END,
+      next_agent: END,
     },
   });
 }

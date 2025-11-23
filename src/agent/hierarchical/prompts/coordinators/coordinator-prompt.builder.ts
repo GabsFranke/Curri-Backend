@@ -9,7 +9,7 @@ import { getUnifiedPersonaWithRole } from '../shared/unified-persona.constant';
 import { AgentRole } from '../shared/agent-roles.constant';
 import { CONVERSATION_STYLE } from '../shared/conversation-style.constant';
 import { QUALITY_PRINCIPLES } from '../shared/quality-principles.constant';
-import { buildRoutingInstructions } from '../shared/routing-instructions.constant';
+import { buildToolRoutingInstructions } from '../shared/tool-routing-instructions.constant';
 import { TODO_MANAGEMENT_INSTRUCTIONS } from '../shared/todo-management.constant';
 
 /**
@@ -60,7 +60,7 @@ You DON'T:
 
 ${TODO_MANAGEMENT_INSTRUCTIONS}
 
-${buildRoutingInstructions(config.routingTargets)}
+${buildToolRoutingInstructions(config.routingTargets)}
 
 ${config.additionalGuidance || ''}
 `;

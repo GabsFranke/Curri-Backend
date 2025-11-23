@@ -40,11 +40,9 @@ describe('Document Coordinator Prompt - Todo Management', () => {
       expect(prompt).toContain('todo_write');
     });
 
-    it('should explain how to create child todos under parent', () => {
-      expect(prompt).toContain(
-        'Your parent todo is assigned by the supervisor',
-      );
-      expect(prompt).toContain('You create child todos under it');
+    it('should explain how to create child todos', () => {
+      expect(prompt).toContain('Creating Todos');
+      expect(prompt).toContain('create child todos');
     });
 
     it('should provide examples of creating child todos', () => {
@@ -55,7 +53,7 @@ describe('Document Coordinator Prompt - Todo Management', () => {
 
   describe('Requirement 5.2: Instructions on updating todo status', () => {
     it('should explain how to update todo status', () => {
-      expect(prompt).toContain('merge: true');
+      expect(prompt).toContain('"merge": true');
       expect(prompt).toContain('status');
     });
 
@@ -72,19 +70,16 @@ describe('Document Coordinator Prompt - Todo Management', () => {
   });
 
   describe('Requirement 5.3 & 5.5: Hierarchical ID structure explanation', () => {
-    it('should explain hierarchical ID structure', () => {
-      expect(prompt).toContain('Hierarchical Todo IDs');
-    });
-
-    it('should show parent-child relationship', () => {
-      expect(prompt).toContain('Parent: "1"');
-      expect(prompt).toContain('Your children: "1.1", "1.2", "1.3"');
-    });
-
-    it('should explain ID format with dots', () => {
-      // The prompt should show examples like "1.1", "1.2", "1.3"
+    it('should show hierarchical ID examples', () => {
+      // The prompt should show examples like "1.1", "1.2"
       const hierarchicalIdPattern = /"id":\s*"1\.\d+"/;
       expect(prompt).toMatch(hierarchicalIdPattern);
+    });
+
+    it('should demonstrate parent-child relationship through examples', () => {
+      // Parent todo would be "1", children are "1.1", "1.2"
+      expect(prompt).toContain('"id": "1"');
+      expect(prompt).toContain('"id": "1.1"');
     });
   });
 
@@ -125,15 +120,13 @@ describe('Document Coordinator Prompt - Todo Management', () => {
     });
 
     it('should explain when to mark parent todo complete', () => {
-      expect(prompt).toContain('When all your child todos are done');
-      expect(prompt).toContain('mark your parent todo complete');
+      expect(prompt).toContain('Completing Work');
+      expect(prompt).toContain('When all child todos done');
     });
 
     it('should explain evidence-based status updates', () => {
       expect(prompt).toContain('evidence');
-      expect(prompt).toContain(
-        'NEVER mark todos as "completed" that haven\'t been executed',
-      );
+      expect(prompt).toContain('Only mark todos "completed"');
     });
   });
 

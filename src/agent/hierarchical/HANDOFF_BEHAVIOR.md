@@ -151,7 +151,7 @@ if (!routingDecision) {
     update: {
       messages: [new AIMessage(userMessage)],
       // Don't change active_agent - coordinator stays active
-      next_node: END,
+      next_agent: END,
     },
   });
 }
@@ -163,7 +163,7 @@ if (routingDecision.next === 'supervisor') {
     update: {
       messages: [new AIMessage(userMessage)],
       active_agent: 'supervisor', // Explicit handback
-      next_node: END,
+      next_agent: END,
     },
   });
 }
@@ -174,7 +174,7 @@ return new Command({
   update: {
     messages: [new AIMessage(userMessage)],
     // Don't change active_agent - coordinator stays active
-    next_node: nextNode,
+    next_agent: nextNode,
   },
 });
 ```

@@ -23,7 +23,7 @@ export interface RoutingState {
   /** Currently active specialist (if a specialist is waiting for user input) */
   active_specialist?: string;
   /** Next node to route to (for conditional edge routing) */
-  next_node?: string | symbol;
+  next_agent?: string | symbol;
   /** Reasoning behind the routing decision */
   reasoning?: string;
 }
@@ -66,7 +66,7 @@ const createAgentStateAnnotation = () =>
       reducer: (x, y) => ({ ...x, ...y }), // Merge routing updates
       default: () => ({
         active_agent: 'supervisor',
-        next_node: undefined,
+        next_agent: undefined,
         reasoning: undefined,
       }),
     }),

@@ -9,7 +9,7 @@ import { getUnifiedPersonaWithRole } from '../shared/unified-persona.constant';
 import { SUPERVISOR_ROLE } from '../shared/agent-roles.constant';
 import { CONVERSATION_STYLE } from '../shared/conversation-style.constant';
 import { QUALITY_PRINCIPLES } from '../shared/quality-principles.constant';
-import { buildRoutingInstructions } from '../shared/routing-instructions.constant';
+import { buildToolRoutingInstructions } from '../shared/tool-routing-instructions.constant';
 import { COORDINATOR_CAPABILITIES } from './coordinator-capabilities.constant';
 
 /**
@@ -66,7 +66,7 @@ Update when coordinators complete work:
 
 Keep it high-level - coordinators handle the details.
 
-${buildRoutingInstructions(routingTargets)}
+${buildToolRoutingInstructions(routingTargets)}
 
 # ROUTING GUIDE
 

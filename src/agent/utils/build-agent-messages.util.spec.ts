@@ -14,7 +14,7 @@ describe('buildAgentMessages', () => {
     is_paused: false,
     routing: {
       active_agent: 'supervisor',
-      next_node: undefined,
+      next_agent: undefined,
       reasoning: undefined,
     },
     shared_artifacts: {},

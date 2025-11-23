@@ -1,5 +1,5 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { START, StateGraph } from '@langchain/langgraph';
+import { START, StateGraph, END, Command } from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
@@ -10,9 +10,14 @@ import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinat
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 import { executeAgentNode } from '../utils/agent-node.util';
 import { buildSupervisorPrompt } from '../prompts/supervisor/supervisor-prompt.builder';
-import { createRoutingEdge } from '../utils/routing-edge.util';
 import { TodoService } from 'src/task-management/services';
 import { TodoWriteTool } from 'src/task-management/tools';
+import { RoutingTool } from '../tools/routing.tool';
+import {
+  hasAnyToolCalls,
+} from '../utils/extract-tool-calls.util';
+import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
+import { createToolNode } from '../specialists/shared/create-tool-node.util';
 
 /**
  * Supervisor system prompt built using the unified persona framework.
@@ -112,7 +117,14 @@ export class SupervisorAgentService {
 
     // Create TodoWriteTool for supervisor
     const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
-    const tools = [todoWriteTool];
+    
+    // Create RoutingTool with allowed targets for supervisor
+    const routingTool = new RoutingTool(
+      ['document_coordinator', 'profiling_coordinator', '__end__'],
+      this.logger,
+    );
+    
+    const tools = [todoWriteTool, routingTool];
 
     this.logger.debug(
       `Supervisor Agent initialized with ${tools.length} tool(s)`,
@@ -127,8 +139,8 @@ export class SupervisorAgentService {
 
     // Build the StateGraph with subgraph-based routing
     const workflow = new StateGraph(AgentStateAnnotation)
-      .addNode('agent', (state: AgentState) =>
-        executeAgentNode(state, streamingLlm, this.logger, {
+      .addNode('agent', async (state: AgentState) => {
+        const command = await executeAgentNode(state, streamingLlm, this.logger, {
           agentType: 'supervisor',
           agentName: 'Supervisor',
           systemPrompt: SUPERVISOR_SYSTEM_PROMPT,
@@ -137,8 +149,23 @@ export class SupervisorAgentService {
           enableLoopPrevention: false,
           tools,
           todoService: this.todoService,
-        }),
-      )
+        });
+        
+        // Clear routing decision fields to force fresh routing
+        // Tools node will set these when route_to is called
+        return new Command({
+          update: {
+            ...command.update,
+            routing: {
+              ...state.routing,
+              next_agent: undefined,
+              reasoning: undefined,
+            },
+          },
+        });
+      })
+      // Add tools node to execute tool calls (including route_to)
+      .addNode('tools', createToolNode(tools))
       // Add coordinator subgraphs directly as nodes
       .addNode('document_coordinator', documentCoordinatorGraph)
       .addNode('profiling_coordinator', profilingCoordinatorGraph)
@@ -165,7 +192,67 @@ export class SupervisorAgentService {
           return 'agent'; // Default to supervisor on error
         }
       })
-      .addConditionalEdges('agent', createRoutingEdge(this.logger))
+      // Route based on tool calls first, then routing state
+      .addConditionalEdges('agent', (state: AgentState) => {
+        try {
+          const lastMessage = state.messages[state.messages.length - 1];
+
+          // Check for tool calls first
+          if (
+            lastMessage instanceof AIMessage ||
+            lastMessage instanceof AIMessageChunk
+          ) {
+            if (hasAnyToolCalls(lastMessage)) {
+              this.logger.debug('Routing to tools');
+              return 'tools';
+            }
+          }
+
+          // Check for routing decision in state
+          const nextNode = state.routing?.next_agent;
+          if (nextNode) {
+            const target = nextNode === '__end__' ? END : nextNode;
+            this.logger.debug(`Routing to: ${String(target)}`);
+            // Note: routing state will be cleared by the node we're routing to
+            return target as string;
+          }
+
+          // Default to END if no routing decision
+          this.logger.debug('No routing decision - defaulting to END');
+          return END;
+        } catch (error) {
+          this.logger.error(
+            'Error in conditional edge:',
+            getErrorMessage(error),
+          );
+          return END;
+        }
+      })
+      // Tools route conditionally: if route_to was called, go directly to target
+      // Otherwise, return to agent for next decision
+      .addConditionalEdges('tools', (state: AgentState) => {
+        try {
+          const nextNode = state.routing?.next_agent;
+          if (nextNode) {
+            const target = nextNode === '__end__' ? END : nextNode;
+            this.logger.debug(
+              `Tools node: route_to was called, routing directly to: ${String(target)}`,
+            );
+            // Note: routing state will be cleared by the node we're routing to
+            return target as string;
+          }
+
+          // No routing decision, return to agent
+          this.logger.debug('Tools node: returning to agent');
+          return 'agent';
+        } catch (error) {
+          this.logger.error(
+            'Error in tools conditional edge:',
+            getErrorMessage(error),
+          );
+          return 'agent';
+        }
+      })
       // Coordinators route back to entry point to check if they're still active
       .addConditionalEdges('document_coordinator', (state: AgentState) => {
         try {

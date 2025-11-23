@@ -1,5 +1,11 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { START, StateGraph, interrupt } from '@langchain/langgraph';
+import {
+  START,
+  StateGraph,
+  interrupt,
+  END,
+  Command,
+} from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
@@ -17,11 +23,14 @@ import { buildCoordinatorPrompt } from '../../prompts/coordinators/coordinator-p
 import { PROFILING_COORDINATOR_ROLE } from '../../prompts/shared/agent-roles.constant';
 import { PROFILING_SPECIALISTS_CAPABILITIES } from '../../prompts/coordinators/specialist-capabilities/profiling-specialists.constant';
 import { executeAgentNode } from '../../utils/agent-node.util';
-import { createRoutingEdge } from '../../utils/routing-edge.util';
 import { DocumentMetadataSpecialistService } from '../../specialists/document-metadata/document-metadata-specialist.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { TodoService } from 'src/task-management/services';
 import { TodoWriteTool } from 'src/task-management/tools';
+import { RoutingTool } from '../../tools/routing.tool';
+import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
+import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
+import { createToolNode } from '../../specialists/shared/create-tool-node.util';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
   role: PROFILING_COORDINATOR_ROLE,
@@ -29,9 +38,7 @@ const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
     'Profile building, resume import, metadata extraction, and quality analysis',
   specialistCapabilities: PROFILING_SPECIALISTS_CAPABILITIES,
   routingTargets: [
-    'profile_metadata_specialist',
     'profile_section_specialist',
-    // 'profile_import_specialist', // DISABLED
     'profile_analysis_specialist',
     'document_metadata_specialist',
     'wait_for_user',
@@ -43,9 +50,7 @@ const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildCoordinatorPrompt({
 export class ProfilingCoordinatorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
-    private readonly profileMetadataSpecialistService: ProfileMetadataSpecialistService,
     private readonly profileSectionSpecialistService: ProfileSectionSpecialistService,
-    private readonly profileImportSpecialistService: ProfileImportSpecialistService,
     private readonly profileAnalysisSpecialistService: ProfileAnalysisSpecialistService,
     private readonly documentMetadataSpecialistService: DocumentMetadataSpecialistService,
     private readonly todoService: TodoService,
@@ -81,15 +86,6 @@ export class ProfilingCoordinatorService {
       );
     }
 
-    // Create specialist subgraphs (compiled)
-    const profileMetadataSpecialistGraph =
-      this.profileMetadataSpecialistService.createGraph(
-        authUserId,
-        sessionId,
-        modelGroup,
-        provider,
-      );
-
     const profileSectionSpecialistGraph =
       this.profileSectionSpecialistService.createGraph(
         authUserId,
@@ -123,23 +119,11 @@ export class ProfilingCoordinatorService {
 
     // Wrapper functions to filter specialist state before returning to coordinator
     // This prevents bloating coordinator context with tool calls and tool messages
-    const callProfileMetadataSpecialist = createSpecialistWrapper(
-      profileMetadataSpecialistGraph,
-      this.logger,
-      'profile_metadata_specialist',
-    );
-
     const callProfileSectionSpecialist = createSpecialistWrapper(
       profileSectionSpecialistGraph,
       this.logger,
       'profile_section_specialist',
     );
-
-    // const callProfileImportSpecialist = createSpecialistWrapper(
-    //   profileImportSpecialistGraph,
-    //   this.logger,
-    //   'profile_import_specialist', // DISABLED
-    // );
 
     const callProfileAnalysisSpecialist = createSpecialistWrapper(
       profileAnalysisSpecialistGraph,
@@ -159,22 +143,24 @@ export class ProfilingCoordinatorService {
 
     // Create TodoWriteTool for coordinator
     const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
-    const tools = [todoWriteTool];
-
-    this.logger.debug(
-      `Profiling Coordinator initialized with ${tools.length} tool(s)`,
-    );
 
     // Define allowed routing targets for validation
     const allowedNodes = [
-      'profile_metadata_specialist',
       'profile_section_specialist',
-      // 'profile_import_specialist', // DISABLED
       'profile_analysis_specialist',
       'document_metadata_specialist',
       'wait_for_user',
       '__end__',
     ];
+
+    // Create RoutingTool with allowed targets for profiling coordinator
+    const routingTool = new RoutingTool(allowedNodes, this.logger);
+
+    const tools = [todoWriteTool, routingTool];
+
+    this.logger.debug(
+      `Profiling Coordinator initialized with ${tools.length} tool(s)`,
+    );
 
     // Build the StateGraph with subgraph-based routing
     // Using CoordinatorStateAnnotation ensures proper reducer invocation when merging with supervisor
@@ -191,28 +177,46 @@ export class ProfilingCoordinatorService {
         return {
           messages: [new HumanMessage(userInput)],
           routing: {
-            next_node: undefined,
+            next_agent: undefined,
             reasoning: undefined,
             active_specialist: state.routing?.active_specialist, // Preserve for direct routing
           },
         };
       })
-      .addNode('agent', (state: AgentState) =>
-        executeAgentNode(state, streamingLlm, this.logger, {
-          agentType: 'coordinator',
-          agentName: 'Profiling Coordinator',
-          systemPrompt: PROFILING_COORDINATOR_SYSTEM_PROMPT,
-          allowedNodes,
-          enableLoopPrevention: true,
-          tools,
-          todoService: this.todoService,
-        }),
-      )
+      .addNode('agent', async (state: AgentState) => {
+        const command = await executeAgentNode(
+          state,
+          streamingLlm,
+          this.logger,
+          {
+            agentType: 'coordinator',
+            agentName: 'Profiling Coordinator',
+            systemPrompt: PROFILING_COORDINATOR_SYSTEM_PROMPT,
+            allowedNodes,
+            enableLoopPrevention: true,
+            tools,
+            todoService: this.todoService,
+          },
+        );
+
+        // Clear routing decision fields to force fresh routing
+        // Tools node will set these when route_to is called
+        return new Command({
+          update: {
+            ...command.update,
+            routing: {
+              ...state.routing,
+              next_agent: undefined,
+              reasoning: undefined,
+            },
+          },
+        });
+      })
+      // Add tools node to execute tool calls (including route_to)
+      .addNode('tools', createToolNode(tools))
       // Add specialist wrapper functions as nodes (not the raw subgraphs)
       // This allows us to filter state before it merges back into coordinator
-      .addNode('profile_metadata_specialist', callProfileMetadataSpecialist)
       .addNode('profile_section_specialist', callProfileSectionSpecialist)
-      // .addNode('profile_import_specialist', callProfileImportSpecialist) // DISABLED
       .addNode('profile_analysis_specialist', callProfileAnalysisSpecialist)
       .addNode('document_metadata_specialist', callDocumentMetadataSpecialist)
       // Entry point routing: check if a specialist is active (direct handoff)
@@ -243,12 +247,69 @@ export class ProfilingCoordinatorService {
           return 'agent'; // Default to coordinator agent on error
         }
       })
-      // Route based on next_node stored in state (forces explicit routing)
-      .addConditionalEdges('agent', createRoutingEdge(this.logger))
+      // Route based on tool calls first, then routing state
+      .addConditionalEdges('agent', (state: AgentState) => {
+        try {
+          const lastMessage = state.messages[state.messages.length - 1];
+
+          // Check for tool calls first
+          if (
+            lastMessage instanceof AIMessage ||
+            lastMessage instanceof AIMessageChunk
+          ) {
+            if (hasAnyToolCalls(lastMessage)) {
+              this.logger.debug('Routing to tools');
+              return 'tools';
+            }
+          }
+
+          // Check for routing decision in state
+          const nextNode = state.routing?.next_agent;
+          if (nextNode) {
+            const target = nextNode === '__end__' ? END : nextNode;
+            this.logger.debug(`Routing to: ${String(target)}`);
+            // Note: routing state will be cleared by the node we're routing to
+            return target as string;
+          }
+
+          // Default to END if no routing decision
+          this.logger.debug('No routing decision - defaulting to END');
+          return END;
+        } catch (error) {
+          this.logger.error(
+            'Error in conditional edge:',
+            getErrorMessage(error),
+          );
+          return END;
+        }
+      })
+      // Tools route conditionally: if route_to was called, go directly to target
+      // Otherwise, return to agent for next decision
+      .addConditionalEdges('tools', (state: AgentState) => {
+        try {
+          const nextNode = state.routing?.next_agent;
+          if (nextNode) {
+            const target = nextNode === '__end__' ? END : nextNode;
+            this.logger.debug(
+              `Tools node: route_to was called, routing directly to: ${String(target)}`,
+            );
+            // Note: routing state will be cleared by the node we're routing to
+            return target as string;
+          }
+
+          // No routing decision, return to agent
+          this.logger.debug('Tools node: returning to agent');
+          return 'agent';
+        } catch (error) {
+          this.logger.error(
+            'Error in tools conditional edge:',
+            getErrorMessage(error),
+          );
+          return 'agent';
+        }
+      })
       // Specialists return to agent for next decision
-      .addEdge('profile_metadata_specialist', 'agent')
       .addEdge('profile_section_specialist', 'agent')
-      // .addEdge('profile_import_specialist', 'agent') // DISABLED
       .addEdge('profile_analysis_specialist', 'agent')
       .addEdge('document_metadata_specialist', 'agent')
       // wait_for_user returns to agent after user responds
@@ -287,9 +348,7 @@ export function createProfilingCoordinatorGraph(
 ): Runnable {
   const service = new ProfilingCoordinatorService(
     llmProxyService,
-    profileMetadataSpecialistService,
     profileSectionSpecialistService,
-    profileImportSpecialistService,
     profileAnalysisSpecialistService,
     documentMetadataSpecialistService,
     todoService,

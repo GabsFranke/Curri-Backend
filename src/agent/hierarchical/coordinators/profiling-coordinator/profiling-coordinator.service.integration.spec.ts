@@ -29,7 +29,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
         messages: [new AIMessage('Metadata specialist completed')],
         routing: {
           active_agent: 'profiling_coordinator',
-          next_node: '__end__',
+          next_agent: '__end__',
           reasoning: 'Metadata extraction complete',
         },
       }),
@@ -42,7 +42,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
         messages: [new AIMessage('Section specialist completed')],
         routing: {
           active_agent: 'profiling_coordinator',
-          next_node: '__end__',
+          next_agent: '__end__',
           reasoning: 'Section update complete',
         },
       }),
@@ -61,7 +61,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
         messages: [new AIMessage('Analysis specialist completed')],
         routing: {
           active_agent: 'profiling_coordinator',
-          next_node: '__end__',
+          next_agent: '__end__',
           reasoning: 'Profile analysis complete',
         },
       }),
@@ -74,7 +74,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
         messages: [new AIMessage('Document metadata specialist completed')],
         routing: {
           active_agent: 'profiling_coordinator',
-          next_node: '__end__',
+          next_agent: '__end__',
           reasoning: 'Document metadata extraction complete',
         },
       }),
@@ -89,6 +89,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
 
   const mockLogger = {
     setPath: jest.fn(),
+    setContext: jest.fn(),
     debug: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
@@ -235,15 +236,13 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
         is_paused: false,
         routing: {
           active_agent: 'profiling_coordinator',
-          next_node: undefined,
+          next_agent: undefined,
           reasoning: undefined,
         },
         shared_artifacts: {},
       };
 
-      const result = await graph.invoke(initialState, {
-        configurable: { thread_id: 'test-thread-1' },
-      });
+      const result = await graph.invoke(initialState);
 
       // Verify writeTodos was called with child todos
       expect(mockTodoService.writeTodos).toHaveBeenCalledWith(
@@ -266,7 +265,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
       );
 
       // Verify routing to specialist
-      expect(result.routing?.next_node).toBe('profile_metadata_specialist');
+      expect(result.routing?.next_agent).toBe('profile_metadata_specialist');
     });
   });
 
@@ -358,7 +357,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
         is_paused: false,
         routing: {
           active_agent: 'profiling_coordinator',
-          next_node: undefined,
+          next_agent: undefined,
           reasoning: undefined,
         },
         shared_artifacts: {},
@@ -381,7 +380,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
       );
 
       // Verify routing to end
-      expect(result.routing?.next_node).toBe('__end__');
+      expect(result.routing?.next_agent).toBe('__end__');
     });
   });
 
@@ -497,7 +496,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
         is_paused: false,
         routing: {
           active_agent: 'profiling_coordinator',
-          next_node: undefined,
+          next_agent: undefined,
           reasoning: undefined,
         },
         shared_artifacts: {},
@@ -520,7 +519,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
       );
 
       // Verify routing to end (returning to supervisor)
-      expect(result.routing?.next_node).toBe('__end__');
+      expect(result.routing?.next_agent).toBe('__end__');
     });
   });
 
@@ -598,7 +597,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
         is_paused: false,
         routing: {
           active_agent: 'profiling_coordinator',
-          next_node: undefined,
+          next_agent: undefined,
           reasoning: undefined,
         },
         shared_artifacts: {},
@@ -609,7 +608,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
       });
 
       // Verify routing works
-      expect(result.routing?.next_node).toBe('profile_analysis_specialist');
+      expect(result.routing?.next_agent).toBe('profile_analysis_specialist');
       expect(result.routing?.reasoning).toBe('Routing to analysis specialist');
 
       // Verify todos were created
@@ -644,7 +643,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
           messages: [new AIMessage('Profile analysis complete')],
           routing: {
             active_agent: 'profiling_coordinator',
-            next_node: '__end__',
+            next_agent: '__end__',
             reasoning: 'Analysis complete, returning to coordinator',
           },
         }),
@@ -722,7 +721,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
         routing: {
           active_agent: 'profiling_coordinator',
           active_specialist: 'profile_analysis_specialist',
-          next_node: undefined,
+          next_agent: undefined,
           reasoning: undefined,
         },
         shared_artifacts: {},
@@ -750,7 +749,7 @@ describe('ProfilingCoordinatorService - Todo Integration Tests', () => {
       );
 
       // Verify final routing
-      expect(result.routing?.next_node).toBe('__end__');
+      expect(result.routing?.next_agent).toBe('__end__');
     });
   });
 });

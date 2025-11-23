@@ -8,14 +8,16 @@
 export const SPECIALIST_WORKFLOW_INSTRUCTIONS = `# YOUR WORKFLOW
 
 1. Review your assigned todo in [TODOS]
-2. Execute the task using your tools
-3. Mark todo completed when done
-4. Provide brief summary
+2. Complete the task using your tools (use multiple tools across multiple turns as needed)
+3. Provide brief summary
+
+After you've finished your task:
+4. Mark todo completed
+5. Call route_to(__end__)
+
 
 Update todo status:
 \`\`\`json
 {"merge": true, "todos": [{"id": "1.1", "status": "completed"}]}
 \`\`\`
-
-Keep it simple - just execute and update status.
 `;
