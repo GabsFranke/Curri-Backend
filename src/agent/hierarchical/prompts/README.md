@@ -102,7 +102,7 @@ import { buildPrompt } from './prompts';
 const supervisorPrompt = buildPrompt('supervisor');
 
 // Build coordinator prompt
-const documentCoordinatorPrompt = buildPrompt('document_coordinator');
+const documentCoordinatorPrompt = buildPrompt('application_coordinator');
 
 // Build specialist prompt
 const cvContentPrompt = buildPrompt('cv_content_specialist');
@@ -159,7 +159,7 @@ prompts/
 │   │   ├── workflow.ts               # Todo management, delegation
 │   │   ├── capabilities.ts           # Common coordinator capabilities
 │   │   └── index.ts
-│   ├── document-coordinator/
+│   ├── application-coordinator/
 │   │   ├── config.ts
 │   │   └── sections/
 │   │       └── [section files]
@@ -300,7 +300,7 @@ Valid agent names in the hierarchical system:
 ```typescript
 type AgentName =
   | 'supervisor'
-  | 'document_coordinator'
+  | 'application_coordinator'
   | 'profiling_coordinator'
   | 'cv_content_specialist'
   | 'cv_review_specialist'
@@ -393,7 +393,7 @@ Add the agent name to the `AgentName` type in `types.ts`:
 ```typescript
 export type AgentName =
   | 'supervisor'
-  | 'document_coordinator'
+  | 'application_coordinator'
   // ... existing agents
   | 'my_new_specialist';  // Add your agent here
 ```
@@ -529,10 +529,10 @@ const supervisorPrompt = buildPrompt('supervisor');
 ### Example 2: Coordinator with Shared Components
 
 ```typescript
-// coordinators/document-coordinator/sections/workflow.ts
+// coordinators/application-coordinator/sections/workflow.ts
 import { COORDINATOR_WORKFLOW } from '../../shared/workflow';
 
-export const DOCUMENT_COORDINATOR_WORKFLOW = `
+export const APPLICATION_COORDINATOR_WORKFLOW = `
 ${COORDINATOR_WORKFLOW}
 
 ## Document-Specific Steps
@@ -645,7 +645,7 @@ Test universal properties across all agents:
 describe('All Agent Prompts', () => {
   const allAgents: AgentName[] = [
     'supervisor',
-    'document_coordinator',
+    'application_coordinator',
     // ... all agents
   ];
 

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { DocumentCoordinatorService } from './document-coordinator.service';
+import { ApplicationCoordinatorService } from './application-coordinator.service';
 import { CVContentSpecialistModule } from '../../specialists/cv-content/cv-content-specialist.module';
 import { TemplateCompositionSpecialistModule } from '../../specialists/template-composition/template-composition-specialist.module';
 import { CVReviewSpecialistModule } from '../../specialists/cv-review/cv-review-specialist.module';
@@ -18,7 +18,7 @@ import { TaskManagementModule } from 'src/task-management/task-management.module
     TaskManagementModule,
     LoggerModule,
   ],
-  providers: [DocumentCoordinatorService],
-  exports: [DocumentCoordinatorService],
+  providers: [ApplicationCoordinatorService],
+  exports: [ApplicationCoordinatorService],
 })
 export class DocumentCoordinatorModule {}

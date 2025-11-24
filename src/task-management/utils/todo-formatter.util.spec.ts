@@ -43,7 +43,7 @@ describe('TodoFormatter', () => {
           '2',
           'Create tailored CV',
           TodoStatus.PENDING,
-          'document_coordinator',
+          'application_coordinator',
         ),
         createMockTodo(
           '3',
@@ -60,7 +60,7 @@ describe('TodoFormatter', () => {
         '⋯ 1: Import profile data [profiling_coordinator]',
       );
       expect(result).toContain(
-        '○ 2: Create tailored CV [document_coordinator]',
+        '○ 2: Create tailored CV [application_coordinator]',
       );
       expect(result).toContain('✓ 3: Generate PDF [pdf_specialist]');
     });
@@ -172,7 +172,7 @@ describe('TodoFormatter', () => {
           '2',
           'Create CV',
           TodoStatus.PENDING,
-          'document_coordinator',
+          'application_coordinator',
         ),
         createMockTodo(
           '2.1',

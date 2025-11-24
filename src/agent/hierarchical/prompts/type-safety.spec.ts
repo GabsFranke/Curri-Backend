@@ -15,7 +15,7 @@ import { buildPrompt } from './build-prompt';
 import { AgentName, AgentPromptConfig } from './types';
 import {
   SUPERVISOR_CONFIG,
-  DOCUMENT_COORDINATOR_CONFIG,
+  APPLICATION_COORDINATOR_CONFIG,
   PROFILING_COORDINATOR_CONFIG,
   CV_CONTENT_SPECIALIST_CONFIG,
   CV_REVIEW_SPECIALIST_CONFIG,
@@ -40,7 +40,7 @@ describe('Type Safety Properties', () => {
     it('should accept all valid agent names', () => {
       const validAgentNames: AgentName[] = [
         'supervisor',
-        'document_coordinator',
+        'application_coordinator',
         'profiling_coordinator',
         'cv_content_specialist',
         'cv_review_specialist',
@@ -84,7 +84,7 @@ describe('Type Safety Properties', () => {
 
     const allConfigs: AgentPromptConfig[] = [
       SUPERVISOR_CONFIG,
-      DOCUMENT_COORDINATOR_CONFIG,
+      APPLICATION_COORDINATOR_CONFIG,
       PROFILING_COORDINATOR_CONFIG,
       CV_CONTENT_SPECIALIST_CONFIG,
       CV_REVIEW_SPECIALIST_CONFIG,
@@ -159,7 +159,7 @@ describe('Type Safety Properties', () => {
       // Verify that the agent name in the config matches the expected name
       const nameToConfigMap: Record<AgentName, AgentPromptConfig> = {
         supervisor: SUPERVISOR_CONFIG,
-        document_coordinator: DOCUMENT_COORDINATOR_CONFIG,
+        application_coordinator: APPLICATION_COORDINATOR_CONFIG,
         profiling_coordinator: PROFILING_COORDINATOR_CONFIG,
         cv_content_specialist: CV_CONTENT_SPECIALIST_CONFIG,
         cv_review_specialist: CV_REVIEW_SPECIALIST_CONFIG,
@@ -180,7 +180,7 @@ describe('Type Safety Properties', () => {
       // Verify that each agent is classified in the correct tier
       expect(SUPERVISOR_CONFIG.tier).toBe('supervisor');
 
-      expect(DOCUMENT_COORDINATOR_CONFIG.tier).toBe('coordinator');
+      expect(APPLICATION_COORDINATOR_CONFIG.tier).toBe('coordinator');
       expect(PROFILING_COORDINATOR_CONFIG.tier).toBe('coordinator');
 
       expect(CV_CONTENT_SPECIALIST_CONFIG.tier).toBe('specialist');
@@ -198,7 +198,7 @@ describe('Type Safety Properties', () => {
     it('should build valid prompts for all configured agents', () => {
       const agentNames: AgentName[] = [
         'supervisor',
-        'document_coordinator',
+        'application_coordinator',
         'profiling_coordinator',
         'cv_content_specialist',
         'cv_review_specialist',

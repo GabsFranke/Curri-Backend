@@ -8,7 +8,7 @@
 
 import { AgentName, AgentPromptConfig } from './types';
 import { SUPERVISOR_CONFIG } from './supervisor/config';
-import { DOCUMENT_COORDINATOR_CONFIG } from './coordinators/document-coordinator/config';
+import { APPLICATION_COORDINATOR_CONFIG } from './coordinators/application-coordinator/config';
 import { PROFILING_COORDINATOR_CONFIG } from './coordinators/profiling-coordinator/config';
 import { CV_CONTENT_SPECIALIST_CONFIG } from './specialists/cv-content/config';
 import { CV_REVIEW_SPECIALIST_CONFIG } from './specialists/cv-review/config';
@@ -22,7 +22,7 @@ import { PROFILE_SECTION_SPECIALIST_CONFIG } from './specialists/profile-section
 // Re-export all configs for testing and external use
 export {
   SUPERVISOR_CONFIG,
-  DOCUMENT_COORDINATOR_CONFIG,
+  APPLICATION_COORDINATOR_CONFIG,
   PROFILING_COORDINATOR_CONFIG,
   CV_CONTENT_SPECIALIST_CONFIG,
   CV_REVIEW_SPECIALIST_CONFIG,
@@ -43,7 +43,7 @@ export {
  */
 const configRegistry: Partial<Record<AgentName, AgentPromptConfig>> = {
   supervisor: SUPERVISOR_CONFIG,
-  document_coordinator: DOCUMENT_COORDINATOR_CONFIG,
+  application_coordinator: APPLICATION_COORDINATOR_CONFIG,
   profiling_coordinator: PROFILING_COORDINATOR_CONFIG,
   cv_content_specialist: CV_CONTENT_SPECIALIST_CONFIG,
   cv_review_specialist: CV_REVIEW_SPECIALIST_CONFIG,

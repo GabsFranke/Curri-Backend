@@ -29,10 +29,10 @@ import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { createToolNode } from '../../specialists/shared/create-tool-node.util';
 
-const DOCUMENT_COORDINATOR_SYSTEM_PROMPT = buildPrompt('document_coordinator');
+const APPLICATION_COORDINATOR_SYSTEM_PROMPT = buildPrompt('application_coordinator');
 
 @Injectable()
-export class DocumentCoordinatorService {
+export class ApplicationCoordinatorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly cvContentSpecialistService: CVContentSpecialistService,
@@ -42,7 +42,7 @@ export class DocumentCoordinatorService {
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('agent/hierarchical/coordinators/document-coordinator');
+    this.logger.setPath('agent/hierarchical/coordinators/application-coordinator');
   }
 
   /**
@@ -100,7 +100,6 @@ export class DocumentCoordinatorService {
         sessionId,
         modelGroup,
         provider,
-        'document_coordinator',
       );
 
     // Wrapper functions to filter specialist state before returning to coordinator
@@ -187,7 +186,7 @@ export class DocumentCoordinatorService {
           {
             agentType: 'coordinator',
             agentName: 'Document Coordinator',
-            systemPrompt: DOCUMENT_COORDINATOR_SYSTEM_PROMPT,
+            systemPrompt: APPLICATION_COORDINATOR_SYSTEM_PROMPT,
             allowedNodes,
             enableLoopPrevention: true,
             tools,
@@ -346,7 +345,7 @@ export function createDocumentCoordinatorGraph(
   modelGroup: 'quality' | 'fast' = 'fast',
   provider?: string,
 ): Runnable {
-  const service = new DocumentCoordinatorService(
+  const service = new ApplicationCoordinatorService(
     llmProxyService,
     cvContentSpecialistService,
     templateCompositionSpecialistService,

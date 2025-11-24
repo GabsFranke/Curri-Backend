@@ -75,7 +75,7 @@ describe('Stream Helpers', () => {
 
     it('should handle document coordinator', () => {
       const result = extractTierAndAgent([
-        'document_coordinator:abc123',
+        'application_coordinator:abc123',
         'cv_content_specialist:def456',
       ]);
       expect(result).toEqual({
@@ -149,7 +149,7 @@ describe('Stream Helpers', () => {
   describe('extractSharedArtifactsFromSubgraphChunk', () => {
     it('should extract shared artifacts from chunk', () => {
       const chunk: [string[], unknown] = [
-        ['document_coordinator:abc123'],
+        ['application_coordinator:abc123'],
         {
           cv_content_specialist: {
             shared_artifacts: { cvId: 'cv-123', templateId: 'template-456' },

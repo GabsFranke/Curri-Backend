@@ -22,7 +22,7 @@ import { COORDINATOR_CAPABILITIES } from './shared/capabilities';
 describe('Coordinator Prompt Structure Properties', () => {
   // Test both coordinator agents
   const coordinatorAgents: AgentName[] = [
-    'document_coordinator',
+    'application_coordinator',
     'profiling_coordinator',
   ];
 
@@ -310,23 +310,23 @@ describe('Coordinator Prompt Structure Properties', () => {
   });
 
   describe('Coordinator-Specific Content Validation', () => {
-    describe('document_coordinator', () => {
+    describe('application_coordinator', () => {
       it('should include document coordinator identity', () => {
-        const prompt = buildPrompt('document_coordinator');
+        const prompt = buildPrompt('application_coordinator');
 
         // Check for document coordinator role
         expect(prompt).toContain('Document Coordinator');
       });
 
       it('should include document-specific context', () => {
-        const prompt = buildPrompt('document_coordinator');
+        const prompt = buildPrompt('application_coordinator');
 
         // Check for CV/document context
         expect(prompt).toContain('CV');
       });
 
       it('should include document specialist references', () => {
-        const prompt = buildPrompt('document_coordinator');
+        const prompt = buildPrompt('application_coordinator');
 
         // Check for document specialists
         expect(prompt).toContain('CV Content Specialist');
@@ -334,7 +334,7 @@ describe('Coordinator Prompt Structure Properties', () => {
       });
 
       it('should include workflow steps', () => {
-        const prompt = buildPrompt('document_coordinator');
+        const prompt = buildPrompt('application_coordinator');
 
         // Check for workflow structure (numbered lists)
         expect(prompt).toContain('1. ');
@@ -343,7 +343,7 @@ describe('Coordinator Prompt Structure Properties', () => {
       });
 
       it('should include concrete examples', () => {
-        const prompt = buildPrompt('document_coordinator');
+        const prompt = buildPrompt('application_coordinator');
 
         // Check for example sections
         expect(prompt).toContain('Example 1');

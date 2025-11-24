@@ -73,7 +73,6 @@ export class ProfileImportSpecialistService {
       typedLlm,
       toolNode,
       logger: this.logger,
-      parentCoordinator: 'profiling_coordinator',
     });
   }
 }

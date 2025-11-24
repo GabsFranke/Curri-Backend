@@ -63,15 +63,15 @@ describe('RoutingTool', () => {
   describe('Tier-Specific Validation', () => {
     it('should validate supervisor targets', async () => {
       const supervisorTargets = [
-        'document_coordinator',
+        'application_coordinator',
         'profiling_coordinator',
         '__end__',
       ];
       const tool = new RoutingTool(supervisorTargets, mockLogger);
 
-      const result = await tool.invoke({ next: 'document_coordinator' });
+      const result = await tool.invoke({ next: 'application_coordinator' });
       const parsed = JSON.parse(result);
-      expect(parsed.next_agent).toBe('document_coordinator');
+      expect(parsed.next_agent).toBe('application_coordinator');
 
       await expect(
         tool.invoke({ next: 'specialist_a' as any }),
@@ -92,7 +92,7 @@ describe('RoutingTool', () => {
       expect(parsed.next_agent).toBe('cv_content_specialist');
 
       await expect(
-        tool.invoke({ next: 'document_coordinator' as any }),
+        tool.invoke({ next: 'application_coordinator' as any }),
       ).rejects.toThrow();
     });
 

@@ -17,7 +17,7 @@
 │  └───────────────────────────────────────────────────────┘  │
 │                                                               │
 │  Coordinator Subgraphs:                                       │
-│  • document_coordinator                                       │
+│  • application_coordinator                                       │
 │  • profiling_coordinator                                      │
 └─────────────────────────────────────────────────────────────┘
                               │
@@ -96,7 +96,7 @@ The supervisor uses LangGraph's subgraph composition with XML-based routing:
 │              CONDITIONAL EDGE                            │
 │                                                           │
 │  Routes based on next_agent in state:                     │
-│  • document_coordinator                                  │
+│  • application_coordinator                                  │
 │  • profiling_coordinator                                 │
 │  • END (conversation continues)                          │
 └─────────────────────────────────────────────────────────┘
@@ -139,7 +139,7 @@ The supervisor uses XML tags in LLM responses for routing decisions:
 ```
 
 ### Valid Routing Targets
-- `document_coordinator` - For CV/template operations
+- `application_coordinator` - For CV/template operations
 - `profiling_coordinator` - For profile operations
 - `__end__` - When task is complete or waiting for user input
 
@@ -147,7 +147,7 @@ The supervisor uses XML tags in LLM responses for routing decisions:
 The `parseRoutingFromResponse()` utility extracts routing decisions:
 ```typescript
 const routingDecision = parseRoutingFromResponse(fullResponse);
-// Returns: { next: 'document_coordinator', reasoning: '...' } or null
+// Returns: { next: 'application_coordinator', reasoning: '...' } or null
 ```
 
 ### User-Facing Message
@@ -163,7 +163,7 @@ The supervisor uses Command objects to update state and control routing:
 
 ```typescript
 return new Command({
-  goto: nextNode, // 'document_coordinator', 'profiling_coordinator', or END
+  goto: nextNode, // 'application_coordinator', 'profiling_coordinator', or END
   update: {
     messages: [new AIMessage(userMessage)], // Clean user-facing message
     active_agent: routingDecision.next !== '__end__' 
@@ -200,8 +200,8 @@ When a coordinator completes:
 ### State Tracking
 ```typescript
 {
-  active_agent: 'document_coordinator', // Currently active agent
-  active_coordinator: 'document_coordinator', // Currently active coordinator
+  active_agent: 'application_coordinator', // Currently active agent
+  active_coordinator: 'application_coordinator', // Currently active coordinator
   active_specialist: undefined, // Set by coordinator when specialist is active
 }
 ```
@@ -227,9 +227,9 @@ When a coordinator completes:
   ],
   context: { authUserId, sessionId },
   shared_artifacts: {},
-  active_agent: 'document_coordinator', // Handoff to coordinator
-  active_coordinator: 'document_coordinator',
-  next_agent: 'document_coordinator',
+  active_agent: 'application_coordinator', // Handoff to coordinator
+  active_coordinator: 'application_coordinator',
+  next_agent: 'application_coordinator',
   agent_reasoning: 'Need to create CV using profile data',
 }
 ```
@@ -276,12 +276,12 @@ Coordinators are added as subgraph nodes directly in the supervisor graph:
 const workflow = new StateGraph(AgentStateAnnotation)
   .addNode('router', routerNode)
   .addNode('agent', agentNode)
-  .addNode('document_coordinator', documentCoordinatorGraph) // Subgraph
+  .addNode('application_coordinator', applicationCoordinatorGraph) // Subgraph
   .addNode('profiling_coordinator', profilingCoordinatorGraph) // Subgraph
   .addEdge(START, 'router')
   .addConditionalEdges('router', routerLogic)
   .addConditionalEdges('agent', routingLogic)
-  .addEdge('document_coordinator', 'agent') // Return to agent
+  .addEdge('application_coordinator', 'agent') // Return to agent
   .addEdge('profiling_coordinator', 'agent'); // Return to agent
 ```
 
@@ -323,7 +323,7 @@ Returns to: Supervisor Agent
     ↓
 Supervisor Agent (analyzes import result)
     ↓
-Routes to: document_coordinator
+Routes to: application_coordinator
     ↓
 Document Coordinator (plans workflow)
     ↓
@@ -478,8 +478,8 @@ for await (const event of supervisorGraph.streamEvents(
 // Supervisor logs
 logger.debug('Entry point router - active_agent: supervisor');
 logger.debug('Supervisor Agent node - processing N messages');
-logger.debug('Supervisor routing decision - next: document_coordinator');
-logger.debug('Routing to: document_coordinator');
+logger.debug('Supervisor routing decision - next: application_coordinator');
+logger.debug('Routing to: application_coordinator');
 logger.debug('Coordinator returned to supervisor');
 logger.debug('Routing to END - workflow complete');
 ```

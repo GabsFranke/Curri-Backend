@@ -72,7 +72,6 @@ export class ProfileMetadataSpecialistService {
       typedLlm,
       toolNode,
       logger: this.logger,
-      parentCoordinator: 'profiling_coordinator',
     });
   }
 }

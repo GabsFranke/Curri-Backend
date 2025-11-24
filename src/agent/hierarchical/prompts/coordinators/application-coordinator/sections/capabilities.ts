@@ -25,7 +25,7 @@ import { COORDINATOR_CAPABILITIES } from '../../shared/capabilities';
  * - Template management
  * - Document metadata handling
  */
-export const DOCUMENT_COORDINATOR_CAPABILITIES = `
+export const APPLICATION_COORDINATOR_CAPABILITIES = `
 ${COORDINATOR_CAPABILITIES}
 
 ## Document Coordinator Specific Capabilities

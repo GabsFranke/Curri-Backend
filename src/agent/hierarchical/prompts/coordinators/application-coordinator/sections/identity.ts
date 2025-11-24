@@ -23,7 +23,7 @@ import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../../shared/identity';
  * - Responsibility for coordinating document specialists
  * - Delegation to CV content, CV review, document metadata, and template composition specialists
  */
-export const DOCUMENT_COORDINATOR_IDENTITY = `
+export const APPLICATION_COORDINATOR_IDENTITY = `
 ${CURRI_IDENTITY}
 
 ${UNIFIED_VOICE}

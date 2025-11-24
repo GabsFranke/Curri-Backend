@@ -88,7 +88,6 @@ export class ProfileAnalysisSpecialistService {
       typedLlm,
       toolNode,
       logger: this.logger,
-      parentCoordinator: 'profiling_coordinator',
     });
   }
 }

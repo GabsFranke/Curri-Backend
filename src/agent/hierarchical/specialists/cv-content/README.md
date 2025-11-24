@@ -252,7 +252,7 @@ The specialist handles errors gracefully:
 
 ## Related Documentation
 
-- [Document Coordinator](../../coordinators/document-coordinator/README.md)
+- [Document Coordinator](../../coordinators/application-coordinator/README.md)
 - [CV Review Specialist](../cv-review/README.md)
 - [Template Composition Specialist](../template-composition/README.md)
 - [Hierarchical System Overview](../../README.md)

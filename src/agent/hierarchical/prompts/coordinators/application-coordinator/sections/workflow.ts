@@ -25,7 +25,7 @@ import { COORDINATOR_WORKFLOW } from '../../shared/workflow';
  * - Template management workflow
  * - Todo management patterns
  */
-export const DOCUMENT_COORDINATOR_WORKFLOW = `
+export const APPLICATION_COORDINATOR_WORKFLOW = `
 ${COORDINATOR_WORKFLOW}
 
 ## Document Coordinator Specific Workflow

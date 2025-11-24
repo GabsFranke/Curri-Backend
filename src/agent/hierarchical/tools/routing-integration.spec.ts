@@ -25,23 +25,23 @@ describe('Tool-Based Routing Integration', () => {
   describe('Supervisor Routing', () => {
     it('should route from supervisor to document coordinator', async () => {
       const supervisorRoutingTool = new RoutingTool(
-        ['document_coordinator', 'profiling_coordinator', '__end__'],
+        ['application_coordinator', 'profiling_coordinator', '__end__'],
         logger,
       );
 
       const result = await supervisorRoutingTool.invoke({
-        next: 'document_coordinator',
+        next: 'application_coordinator',
         reasoning: 'User needs CV help',
       });
 
       const parsed = JSON.parse(result);
-      expect(parsed.next_agent).toBe('document_coordinator');
+      expect(parsed.next_agent).toBe('application_coordinator');
       expect(parsed.reasoning).toBe('User needs CV help');
     });
 
     it('should route from supervisor to profiling coordinator', async () => {
       const supervisorRoutingTool = new RoutingTool(
-        ['document_coordinator', 'profiling_coordinator', '__end__'],
+        ['application_coordinator', 'profiling_coordinator', '__end__'],
         logger,
       );
 
@@ -57,7 +57,7 @@ describe('Tool-Based Routing Integration', () => {
 
     it('should route from supervisor to END', async () => {
       const supervisorRoutingTool = new RoutingTool(
-        ['document_coordinator', 'profiling_coordinator', '__end__'],
+        ['application_coordinator', 'profiling_coordinator', '__end__'],
         logger,
       );
 
@@ -72,7 +72,7 @@ describe('Tool-Based Routing Integration', () => {
 
     it('should reject invalid supervisor routing targets', async () => {
       const supervisorRoutingTool = new RoutingTool(
-        ['document_coordinator', 'profiling_coordinator', '__end__'],
+        ['application_coordinator', 'profiling_coordinator', '__end__'],
         logger,
       );
 
@@ -209,7 +209,7 @@ describe('Tool-Based Routing Integration', () => {
 
       await expect(
         specialistRoutingTool.invoke({
-          next: 'document_coordinator' as any,
+          next: 'application_coordinator' as any,
         }),
       ).rejects.toThrow();
     });
@@ -450,11 +450,11 @@ describe('Tool-Based Routing Integration', () => {
   describe('Allowed Targets Validation', () => {
     it('should return correct allowed targets for each tier', () => {
       const supervisorTool = new RoutingTool(
-        ['document_coordinator', 'profiling_coordinator', '__end__'],
+        ['application_coordinator', 'profiling_coordinator', '__end__'],
         logger,
       );
       expect(supervisorTool.getAllowedTargets()).toEqual([
-        'document_coordinator',
+        'application_coordinator',
         'profiling_coordinator',
         '__end__',
       ]);

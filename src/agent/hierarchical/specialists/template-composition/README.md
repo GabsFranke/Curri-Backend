@@ -189,6 +189,6 @@ The specialist handles errors gracefully:
 
 ## Related Documentation
 
-- [Document Coordinator](../../coordinators/document-coordinator/README.md)
+- [Document Coordinator](../../coordinators/application-coordinator/README.md)
 - [CV Content Specialist](../cv-content/README.md)
 - [Hierarchical System Overview](../../README.md)

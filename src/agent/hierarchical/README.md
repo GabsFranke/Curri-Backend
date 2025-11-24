@@ -61,9 +61,9 @@ hierarchical/
 │   └── ARCHITECTURE.md
 │
 ├── coordinators/               # Tier 2: Mid-level coordinators
-│   ├── document-coordinator/   # CV and template operations
-│   │   ├── document-coordinator.service.ts
-│   │   ├── document-coordinator.module.ts
+│   ├── application-coordinator/   # CV and template operations
+│   │   ├── application-coordinator.service.ts
+│   │   ├── application-coordinator.module.ts
 │   │   └── README.md
 │   └── profiling-coordinator/  # Profile operations
 │       ├── profiling-coordinator.service.ts
@@ -113,7 +113,7 @@ All agents use XML-based routing tags in their responses:
 ```
 
 Valid routing targets:
-- Supervisor: `document_coordinator`, `profiling_coordinator`, `__end__`
+- Supervisor: `application_coordinator`, `profiling_coordinator`, `__end__`
 - Coordinators: specialist names or `__end__`
 - Specialists: No routing (return to parent automatically)
 
@@ -158,7 +158,7 @@ User: "Create a CV for this job"
   ↓
 Supervisor (analyzes intent)
   ↓
-Routes to: document_coordinator
+Routes to: application_coordinator
   ↓
 Document Coordinator (plans workflow)
   ↓
@@ -189,7 +189,7 @@ Returns to: Supervisor with import summary
   ↓
 Supervisor (analyzes result)
   ↓
-Routes to: document_coordinator
+Routes to: application_coordinator
   ↓
 Document Coordinator → cv_content_specialist
   ↓
@@ -276,7 +276,7 @@ npm test -- hierarchical/coordinators
 npm test -- hierarchical/specialists
 
 # Run specific component tests
-npm test -- hierarchical/coordinators/document-coordinator
+npm test -- hierarchical/coordinators/application-coordinator
 npm test -- hierarchical/specialists/cv-content
 ```
 

@@ -11,7 +11,7 @@ import { getErrorMessage } from 'src/common/utils/error.utils';
  * 
  * @example
  * // Supervisor routing
- * const tool = new RoutingTool(['document_coordinator', 'profiling_coordinator', '__end__'], logger);
+ * const tool = new RoutingTool(['application_coordinator', 'profiling_coordinator', '__end__'], logger);
  * 
  * // Specialist routing
  * const tool = new RoutingTool(['wait_for_user', '__end__'], logger);

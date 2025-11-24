@@ -12,7 +12,7 @@ When the supervisor routes to a coordinator:
 
 ```typescript
 <routing>
-  <next>document_coordinator</next>
+  <next>application_coordinator</next>
   <reasoning>User wants to create a CV</reasoning>
 </routing>
 ```
@@ -20,8 +20,8 @@ When the supervisor routes to a coordinator:
 The state is updated:
 ```typescript
 {
-  active_agent: 'document_coordinator',  // Coordinator takes control
-  active_coordinator: 'document_coordinator'
+  active_agent: 'application_coordinator',  // Coordinator takes control
+  active_coordinator: 'application_coordinator'
 }
 ```
 
@@ -39,7 +39,7 @@ The coordinator can:
   <reasoning>Waiting for user input</reasoning>
 </routing>
 
-// Result: active_agent stays as 'document_coordinator'
+// Result: active_agent stays as 'application_coordinator'
 ```
 
 #### b) Delegate to a specialist
@@ -50,7 +50,7 @@ The coordinator can:
 </routing>
 
 // Specialist does work, returns to coordinator
-// Result: active_agent stays as 'document_coordinator'
+// Result: active_agent stays as 'application_coordinator'
 ```
 
 #### c) Hand back to supervisor (end handoff)
@@ -70,7 +70,7 @@ The supervisor's router node checks `active_agent` on every user message:
 ```typescript
 .addConditionalEdges('router', (state: AgentState) => {
   const activeAgent = state.active_agent || 'supervisor';
-  if (activeAgent === 'document_coordinator' || activeAgent === 'profiling_coordinator') {
+  if (activeAgent === 'application_coordinator' || activeAgent === 'profiling_coordinator') {
     return activeAgent;  // Route directly to coordinator
   }
   return 'agent';  // Route to supervisor
@@ -93,28 +93,28 @@ The supervisor's router node checks `active_agent` on every user message:
 User: "Create a CV for this job"
     ↓
 Supervisor (active_agent: 'supervisor')
-    ↓ Routes to document_coordinator
-    ↓ Sets active_agent: 'document_coordinator'
+    ↓ Routes to application_coordinator
+    ↓ Sets active_agent: 'application_coordinator'
     ↓
 Document Coordinator: "I'll create a CV for you..."
     ↓ Routes to cv_content_specialist
-    ↓ active_agent stays 'document_coordinator'
+    ↓ active_agent stays 'application_coordinator'
     ↓
 CV Content Specialist: [generates content]
     ↓ Returns to coordinator
     ↓
 Document Coordinator: "Your CV is ready! Would you like me to review it?"
     ↓ Routes to __end__ (waiting for user)
-    ↓ active_agent stays 'document_coordinator'
+    ↓ active_agent stays 'application_coordinator'
     ↓
 User: "Yes, please review it"
     ↓
-Router: active_agent is 'document_coordinator'
-    ↓ Routes directly to document_coordinator (bypasses supervisor!)
+Router: active_agent is 'application_coordinator'
+    ↓ Routes directly to application_coordinator (bypasses supervisor!)
     ↓
 Document Coordinator: "I'll review it now..."
     ↓ Routes to cv_review_specialist
-    ↓ active_agent stays 'document_coordinator'
+    ↓ active_agent stays 'application_coordinator'
     ↓
 CV Review Specialist: [reviews content]
     ↓ Returns to coordinator
@@ -188,7 +188,7 @@ return new Command({
 })
 .addConditionalEdges('router', (state: AgentState) => {
   const activeAgent = state.active_agent || 'supervisor';
-  if (activeAgent === 'document_coordinator' || activeAgent === 'profiling_coordinator') {
+  if (activeAgent === 'application_coordinator' || activeAgent === 'profiling_coordinator') {
     return activeAgent; // Direct to coordinator
   }
   return 'agent'; // To supervisor

@@ -240,7 +240,7 @@ describe('TodoService', () => {
         mockTodo('1', TodoStatus.PENDING, 'profiling_coordinator'),
         mockTodo('1.1', TodoStatus.PENDING, 'specialist_1'),
         mockTodo('1.2', TodoStatus.PENDING, 'specialist_2'),
-        mockTodo('2', TodoStatus.PENDING, 'document_coordinator'),
+        mockTodo('2', TodoStatus.PENDING, 'application_coordinator'),
         mockTodo('2.1', TodoStatus.PENDING, 'specialist_3'),
       ];
 

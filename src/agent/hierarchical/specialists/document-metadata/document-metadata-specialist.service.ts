@@ -30,7 +30,6 @@ export class DocumentMetadataSpecialistService {
     _sessionId: string,
     modelGroup: 'quality' | 'fast' = 'quality',
     provider?: string,
-    parentCoordinator: string = 'profiling_coordinator',
   ): Runnable {
     const llm = this.llmProxyService.getChatModel(modelGroup, provider, {
       streaming: false,
@@ -163,7 +162,6 @@ export class DocumentMetadataSpecialistService {
       typedLlm,
       toolNode,
       logger: this.logger,
-      parentCoordinator,
     });
   }
 }

@@ -157,7 +157,7 @@ The coordinator uses independent checkpointing (checkpointer: true) to maintain 
 
 ### State Fields
 - `messages`: Conversation history
-- `active_agent`: Set to 'document_coordinator' when active
+- `active_agent`: Set to 'application_coordinator' when active
 - `active_specialist`: Currently active specialist (if any)
 - `shared_artifacts`: Data passed between specialists (cvId, templateId)
 
@@ -245,8 +245,8 @@ const result = await coordinatorGraph.invoke({
 
 ## Files
 
-- `document-coordinator.service.ts` - Main service implementation
-- `document-coordinator.module.ts` - NestJS module definition
+- `application-coordinator.service.ts` - Main service implementation
+- `application-coordinator.module.ts` - NestJS module definition
 - `README.md` - This file
 
 ## Related Documentation

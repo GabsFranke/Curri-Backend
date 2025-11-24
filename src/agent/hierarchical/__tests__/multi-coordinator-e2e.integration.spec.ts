@@ -80,7 +80,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
           todo_id: '2',
           content: 'Create tailored CV document',
           status: 'PENDING',
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),
@@ -104,7 +104,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             id: '2',
             content: 'Create tailored CV document',
             status: 'pending',
-            owner: 'document_coordinator',
+            owner: 'application_coordinator',
           },
         ],
         false, // replace mode
@@ -120,7 +120,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
           }),
           expect.objectContaining({
             id: '2',
-            owner: 'document_coordinator',
+            owner: 'application_coordinator',
           }),
         ]),
         false,
@@ -327,10 +327,10 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
       // Supervisor routes to document coordinator (Requirement 6.1)
       const routingState2 = {
         active_agent: 'supervisor',
-        next_agent: 'document_coordinator',
+        next_agent: 'application_coordinator',
         reasoning: 'Profile data ready, now creating CV document',
       };
-      expect(routingState2.next_agent).toBe('document_coordinator');
+      expect(routingState2.next_agent).toBe('application_coordinator');
 
       // ===== STEP 5: Document coordinator completes work =====
 
@@ -341,7 +341,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
 
       const docCoordinatorView = await todoService.getTodosForAgent(
         sessionId,
-        'document_coordinator',
+        'application_coordinator',
         'coordinator',
       );
 
@@ -383,7 +383,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
 
       // Document coordinator hands back to supervisor (Requirement 6.2)
       const docCoordinatorRoutingState = {
-        active_agent: 'document_coordinator',
+        active_agent: 'application_coordinator',
         next_agent: '__end__',
         reasoning: 'CV creation complete, returning to supervisor',
       };
@@ -472,7 +472,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
           todo_id: '2',
           content: 'Create CV',
           status: 'PENDING',
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),

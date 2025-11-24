@@ -27,8 +27,8 @@ export * from './specialists/cv-review';
 export * from './specialists/profile-section';
 
 // Coordinators
-export { DocumentCoordinatorService } from './coordinators/document-coordinator/document-coordinator.service';
-export { DocumentCoordinatorModule } from './coordinators/document-coordinator/document-coordinator.module';
+export { ApplicationCoordinatorService as DocumentCoordinatorService } from './coordinators/application-coordinator/application-coordinator.service';
+export { DocumentCoordinatorModule } from './coordinators/application-coordinator/application-coordinator.module';
 export { ProfilingCoordinatorService } from './coordinators/profiling-coordinator/profiling-coordinator.service';
 export { ProfilingCoordinatorModule } from './coordinators/profiling-coordinator/profiling-coordinator.module';
 

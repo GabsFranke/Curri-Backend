@@ -104,7 +104,6 @@ export class CVContentSpecialistService {
       typedLlm,
       toolNode,
       logger: this.logger,
-      parentCoordinator: 'document_coordinator',
     });
   }
 }

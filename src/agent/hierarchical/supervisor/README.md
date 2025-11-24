@@ -51,7 +51,7 @@ The supervisor can route to two coordinators:
 │        ▼                                                      │
 │  ┌────────────────────────────────────┐                     │
 │  │  CONDITIONAL EDGE                  │                     │
-│  │  • document_coordinator            │                     │
+│  │  • application_coordinator            │                     │
 │  │  • profiling_coordinator           │                     │
 │  │  • END (conversation continues)    │                     │
 │  └────────────────────────────────────┘                     │
@@ -76,7 +76,7 @@ The supervisor uses XML-based routing tags in its responses:
 ```
 
 Valid routing targets:
-- `document_coordinator` - For CV/template operations
+- `application_coordinator` - For CV/template operations
 - `profiling_coordinator` - For profile operations
 - `__end__` - When task is complete or waiting for user input
 
@@ -98,7 +98,7 @@ User: "Create a CV for this job"
   ↓
 Supervisor analyzes intent
   ↓
-Routes to: document_coordinator
+Routes to: application_coordinator
   ↓
 Document Coordinator handles workflow
   ↓
@@ -121,7 +121,7 @@ Returns to: Supervisor with import summary
   ↓
 Supervisor analyzes result
   ↓
-Routes to: document_coordinator
+Routes to: application_coordinator
   ↓
 Document Coordinator creates CV
   ↓
@@ -281,6 +281,6 @@ for await (const event of supervisorGraph.streamEvents(
 ## Related Documentation
 
 - [Supervisor Architecture](./ARCHITECTURE.md)
-- [Document Coordinator](../coordinators/document-coordinator/README.md)
+- [Document Coordinator](../coordinators/application-coordinator/README.md)
 - [Profiling Coordinator](../coordinators/profiling-coordinator/README.md)
 - [Hierarchical System Overview](../README.md)

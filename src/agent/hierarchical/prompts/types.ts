@@ -10,7 +10,7 @@
  */
 export type AgentName =
   | 'supervisor'
-  | 'document_coordinator'
+  | 'application_coordinator'
   | 'profiling_coordinator'
   | 'cv_content_specialist'
   | 'cv_review_specialist'

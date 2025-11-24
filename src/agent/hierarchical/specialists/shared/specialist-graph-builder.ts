@@ -25,8 +25,6 @@ export interface SpecialistGraphConfig {
   typedLlm: unknown;
   toolNode: ((state: AgentState) => Promise<{ messages: unknown[] }>) | unknown;
   logger: LoggerService;
-  /** Parent coordinator name (e.g., 'document_coordinator', 'profiling_coordinator') */
-  parentCoordinator: string;
 }
 
 /**
@@ -41,7 +39,6 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     typedLlm,
     toolNode,
     logger,
-    parentCoordinator,
   } = config;
 
   // Add route_to tool with specialist-specific allowed targets

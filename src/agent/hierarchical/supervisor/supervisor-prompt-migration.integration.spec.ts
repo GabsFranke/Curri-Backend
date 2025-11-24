@@ -15,7 +15,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { buildPrompt } from '../prompts';
 import { SupervisorAgentService } from './supervisor-agent.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import { DocumentCoordinatorService } from '../coordinators/document-coordinator/document-coordinator.service';
+import { ApplicationCoordinatorService } from '../coordinators/application-coordinator/application-coordinator.service';
 import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinator/profiling-coordinator.service';
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 import { TodoService } from 'src/task-management/services';
@@ -159,7 +159,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
       const prompt = buildPrompt('supervisor');
 
       // Assert: Prompt should mention the coordinators supervisor can delegate to
-      expect(prompt).toContain('document_coordinator');
+      expect(prompt).toContain('application_coordinator');
       expect(prompt).toContain('profiling_coordinator');
     });
 
@@ -176,7 +176,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
   describe('Supervisor Service Integration', () => {
     let supervisorService: SupervisorAgentService;
     let mockLlmProxyService: jest.Mocked<LlmProxyService>;
-    let mockDocumentCoordinatorService: jest.Mocked<DocumentCoordinatorService>;
+    let mockDocumentCoordinatorService: jest.Mocked<ApplicationCoordinatorService>;
     let mockProfilingCoordinatorService: jest.Mocked<ProfilingCoordinatorService>;
     let mockLangGraphCheckpointerService: jest.Mocked<LangGraphCheckpointerService>;
     let mockTodoService: jest.Mocked<TodoService>;
@@ -230,7 +230,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
           SupervisorAgentService,
           { provide: LlmProxyService, useValue: mockLlmProxyService },
           {
-            provide: DocumentCoordinatorService,
+            provide: ApplicationCoordinatorService,
             useValue: mockDocumentCoordinatorService,
           },
           {

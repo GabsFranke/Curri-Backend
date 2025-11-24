@@ -49,7 +49,7 @@ export class ContentFactory {
     // - All other agents (including supervisor/hierarchical): Convert to text (for content extraction)
     //
     // Note: The new hierarchical architecture uses template-composition-specialist which is
-    // invoked as a tool by the document-coordinator. At this point, we only know the top-level
+    // invoked as a tool by the application-coordinator. At this point, we only know the top-level
     // agent is "supervisor", so we default to text extraction. The specialist can access the
     // text content from the conversation context.
     if (file.mimetype === 'application/pdf') {

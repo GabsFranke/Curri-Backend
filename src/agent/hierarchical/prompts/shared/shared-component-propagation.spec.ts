@@ -37,7 +37,7 @@ describe('Shared Component Propagation (Property 8)', () => {
       },
     },
     {
-      name: 'document_coordinator',
+      name: 'application_coordinator',
       tier: 'coordinator',
       title: 'Test Document Coordinator',
       purpose: 'Test coordinator purpose',
@@ -79,7 +79,7 @@ describe('Shared Component Propagation (Property 8)', () => {
     it('should include CURRI_IDENTITY in all agent prompts', () => {
       const agentNames: AgentName[] = [
         'supervisor',
-        'document_coordinator',
+        'application_coordinator',
         'cv_content_specialist',
       ];
 
@@ -92,7 +92,7 @@ describe('Shared Component Propagation (Property 8)', () => {
     it('should include UNIFIED_VOICE in all agent prompts', () => {
       const agentNames: AgentName[] = [
         'supervisor',
-        'document_coordinator',
+        'application_coordinator',
         'cv_content_specialist',
       ];
 
@@ -107,7 +107,7 @@ describe('Shared Component Propagation (Property 8)', () => {
     it('should include SHARED_CONSTRAINTS in all agent prompts', () => {
       const agentNames: AgentName[] = [
         'supervisor',
-        'document_coordinator',
+        'application_coordinator',
         'cv_content_specialist',
       ];
 
@@ -126,7 +126,7 @@ describe('Shared Component Propagation (Property 8)', () => {
     it('should include CONVERSATIONAL_OUTPUT in all agent prompts', () => {
       const agentNames: AgentName[] = [
         'supervisor',
-        'document_coordinator',
+        'application_coordinator',
         'cv_content_specialist',
       ];
 
@@ -143,7 +143,7 @@ describe('Shared Component Propagation (Property 8)', () => {
     it('should include SYSTEM_CONTEXT in all agent prompts', () => {
       const agentNames: AgentName[] = [
         'supervisor',
-        'document_coordinator',
+        'application_coordinator',
         'cv_content_specialist',
       ];
 
@@ -187,7 +187,7 @@ describe('Shared Component Propagation (Property 8)', () => {
           },
         },
         {
-          name: 'document_coordinator',
+          name: 'application_coordinator',
           tier: 'coordinator',
           title: 'Updated Coordinator',
           purpose: 'Updated purpose',
@@ -209,7 +209,7 @@ describe('Shared Component Propagation (Property 8)', () => {
 
       // Verify both agents now use the updated identity
       const supervisorPrompt = buildPrompt('supervisor');
-      const coordinatorPrompt = buildPrompt('document_coordinator');
+      const coordinatorPrompt = buildPrompt('application_coordinator');
 
       expect(supervisorPrompt).toContain(updatedIdentity);
       expect(coordinatorPrompt).toContain(updatedIdentity);
@@ -224,7 +224,7 @@ describe('Shared Component Propagation (Property 8)', () => {
     it('should use identical shared component content across all agents', () => {
       const agentNames: AgentName[] = [
         'supervisor',
-        'document_coordinator',
+        'application_coordinator',
         'cv_content_specialist',
       ];
 
@@ -248,7 +248,7 @@ describe('Shared Component Propagation (Property 8)', () => {
       // coordinator, and specialist tiers
 
       const supervisorPrompt = buildPrompt('supervisor');
-      const coordinatorPrompt = buildPrompt('document_coordinator');
+      const coordinatorPrompt = buildPrompt('application_coordinator');
       const specialistPrompt = buildPrompt('cv_content_specialist');
 
       // All three tiers should have the same shared identity

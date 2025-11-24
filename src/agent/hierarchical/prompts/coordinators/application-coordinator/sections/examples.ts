@@ -22,7 +22,7 @@
  * - CV review and revision example
  * - Template selection and customization example
  */
-export const DOCUMENT_COORDINATOR_EXAMPLES = `# Examples
+export const APPLICATION_COORDINATOR_EXAMPLES = `# Examples
 
 [TODO: Add document coordinator-specific examples here]
 

@@ -24,7 +24,7 @@ import { CONVERSATIONAL_OUTPUT } from '../../../shared/output-format';
  * - Progress update format
  * - Result summary format
  */
-export const DOCUMENT_COORDINATOR_OUTPUT_FORMAT = `
+export const APPLICATION_COORDINATOR_OUTPUT_FORMAT = `
 ${CONVERSATIONAL_OUTPUT}
 
 ## Document Coordinator Output Format

@@ -34,7 +34,7 @@ const todoWriteSchema = z.object({
           .string()
           .optional()
           .describe(
-            'Agent responsible for this todo (e.g., "profiling_coordinator", "document_coordinator")',
+            'Agent responsible for this todo (e.g., "profiling_coordinator", "application_coordinator")',
           ),
       }),
     )

@@ -66,7 +66,7 @@ describe('SupervisorAgentService - Todo Visibility Integration Tests', () => {
           todo_id: '2',
           content: 'Create tailored CV',
           status: 'PENDING',
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),
@@ -108,7 +108,7 @@ describe('SupervisorAgentService - Todo Visibility Integration Tests', () => {
       expect(systemMessage.content).toContain('Import profile data');
       expect(systemMessage.content).toContain('Create tailored CV');
       expect(systemMessage.content).toContain('profiling_coordinator');
-      expect(systemMessage.content).toContain('document_coordinator');
+      expect(systemMessage.content).toContain('application_coordinator');
     });
 
     it('should only show top-level todos to supervisor, not child todos', async () => {
@@ -132,7 +132,7 @@ describe('SupervisorAgentService - Todo Visibility Integration Tests', () => {
           todo_id: '2',
           content: 'Create tailored CV',
           status: 'PENDING',
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),
@@ -203,7 +203,7 @@ describe('SupervisorAgentService - Todo Visibility Integration Tests', () => {
           todo_id: '2',
           content: 'Create tailored CV',
           status: 'PENDING',
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),
@@ -267,7 +267,7 @@ describe('SupervisorAgentService - Todo Visibility Integration Tests', () => {
           todo_id: '2',
           content: 'Create tailored CV',
           status: 'IN_PROGRESS', // Coordinator started this
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),
@@ -326,7 +326,7 @@ describe('SupervisorAgentService - Todo Visibility Integration Tests', () => {
           todo_id: '2',
           content: 'Create tailored CV',
           status: 'PENDING',
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),
@@ -390,7 +390,7 @@ describe('SupervisorAgentService - Todo Visibility Integration Tests', () => {
           todo_id: '2',
           content: 'Create tailored CV',
           status: 'COMPLETED',
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),
@@ -460,7 +460,7 @@ describe('SupervisorAgentService - Todo Visibility Integration Tests', () => {
           todo_id: '2',
           content: 'Create tailored CV',
           status: 'IN_PROGRESS',
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),
@@ -472,7 +472,7 @@ describe('SupervisorAgentService - Todo Visibility Integration Tests', () => {
           todo_id: '3',
           content: 'Review and finalize',
           status: 'PENDING',
-          owner: 'document_coordinator',
+          owner: 'application_coordinator',
           parent_id: null,
           depth: 0,
           created_at: new Date(),

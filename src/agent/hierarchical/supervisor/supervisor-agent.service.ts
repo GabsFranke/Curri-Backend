@@ -5,7 +5,7 @@ import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { AgentState, AgentStateAnnotation } from '../../types/agent-state';
-import { DocumentCoordinatorService } from '../coordinators/document-coordinator/document-coordinator.service';
+import { ApplicationCoordinatorService } from '../coordinators/application-coordinator/application-coordinator.service';
 import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinator/profiling-coordinator.service';
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 import { executeAgentNode } from '../utils/agent-node.util';
@@ -63,7 +63,7 @@ export async function createSupervisorGraph(
 export class SupervisorAgentService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
-    private readonly documentCoordinatorService: DocumentCoordinatorService,
+    private readonly applicationCoordinatorService: ApplicationCoordinatorService,
     private readonly profilingCoordinatorService: ProfilingCoordinatorService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly todoService: TodoService,
@@ -98,8 +98,8 @@ export class SupervisorAgentService {
     }
 
     // Create coordinator subgraphs using the service's createGraph method
-    const documentCoordinatorGraph =
-      this.documentCoordinatorService.createGraph(
+    const applicationCoordinatorGraph =
+      this.applicationCoordinatorService.createGraph(
         authUserId,
         sessionId,
         modelGroup,
@@ -123,7 +123,7 @@ export class SupervisorAgentService {
     
     // Create RoutingTool with allowed targets for supervisor
     const routingTool = new RoutingTool(
-      ['document_coordinator', 'profiling_coordinator', '__end__'],
+      ['application_coordinator', 'profiling_coordinator', '__end__'],
       this.logger,
     );
     
@@ -135,7 +135,7 @@ export class SupervisorAgentService {
 
     // Define allowed routing targets for validation
     const allowedNodes = [
-      'document_coordinator',
+      'application_coordinator',
       'profiling_coordinator',
       '__end__',
     ];
@@ -170,7 +170,7 @@ export class SupervisorAgentService {
       // Add tools node to execute tool calls (including route_to)
       .addNode('tools', createToolNode(tools))
       // Add coordinator subgraphs directly as nodes
-      .addNode('document_coordinator', documentCoordinatorGraph)
+      .addNode('application_coordinator', applicationCoordinatorGraph)
       .addNode('profiling_coordinator', profilingCoordinatorGraph)
       // Entry point routing: check if a coordinator is active (handoff)
       .addConditionalEdges(START, (state: AgentState) => {
@@ -181,7 +181,7 @@ export class SupervisorAgentService {
           );
 
           if (
-            activeAgent === 'document_coordinator' ||
+            activeAgent === 'application_coordinator' ||
             activeAgent === 'profiling_coordinator'
           ) {
             return activeAgent;
@@ -257,15 +257,15 @@ export class SupervisorAgentService {
         }
       })
       // Coordinators route back to entry point to check if they're still active
-      .addConditionalEdges('document_coordinator', (state: AgentState) => {
+      .addConditionalEdges('application_coordinator', (state: AgentState) => {
         try {
           const activeAgent = state.routing?.active_agent || 'supervisor';
           this.logger.debug(
             `Document coordinator exit - active_agent: ${activeAgent}`,
           );
 
-          if (activeAgent === 'document_coordinator') {
-            return 'document_coordinator'; // Stay in coordinator
+          if (activeAgent === 'application_coordinator') {
+            return 'application_coordinator'; // Stay in coordinator
           }
           if (activeAgent === 'profiling_coordinator') {
             return 'profiling_coordinator'; // Switch to profiling coordinator
@@ -289,8 +289,8 @@ export class SupervisorAgentService {
           if (activeAgent === 'profiling_coordinator') {
             return 'profiling_coordinator'; // Stay in coordinator
           }
-          if (activeAgent === 'document_coordinator') {
-            return 'document_coordinator'; // Switch to document coordinator
+          if (activeAgent === 'application_coordinator') {
+            return 'application_coordinator'; // Switch to document coordinator
           }
           return 'agent'; // Return to supervisor
         } catch (error) {

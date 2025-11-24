@@ -61,7 +61,7 @@ export class HierarchicalTrackingService {
       if (toolCalls && toolCalls.length > 0) {
         for (const toolCall of toolCalls) {
           if (
-            toolCall.name === 'document_coordinator' ||
+            toolCall.name === 'application_coordinator' ||
             toolCall.name === 'profiling_coordinator'
           ) {
             this.logger.log(

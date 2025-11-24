@@ -22,7 +22,7 @@
  * - Routing patterns to specialists
  * - Tool sequencing for complex workflows
  */
-export const DOCUMENT_COORDINATOR_TOOL_USAGE = `# Tool Usage
+export const APPLICATION_COORDINATOR_TOOL_USAGE = `# Tool Usage
 
 [TODO: Add document coordinator-specific tool usage here]
 

@@ -122,7 +122,7 @@ describe('buildPrompt Infrastructure', () => {
 
     it('should handle multiple agent registrations', () => {
       const coordinatorConfig: AgentPromptConfig = {
-        name: 'document_coordinator',
+        name: 'application_coordinator',
         tier: 'coordinator',
         title: 'Test Coordinator',
         purpose: 'Test purpose',
@@ -142,10 +142,10 @@ describe('buildPrompt Infrastructure', () => {
 
       const agents = getRegisteredAgents();
       expect(agents).toContain('supervisor');
-      expect(agents).toContain('document_coordinator');
+      expect(agents).toContain('application_coordinator');
 
       const supervisorPrompt = buildPrompt('supervisor');
-      const coordinatorPrompt = buildPrompt('document_coordinator');
+      const coordinatorPrompt = buildPrompt('application_coordinator');
 
       expect(supervisorPrompt).toContain('Test identity content');
       expect(coordinatorPrompt).toContain('Coordinator identity');

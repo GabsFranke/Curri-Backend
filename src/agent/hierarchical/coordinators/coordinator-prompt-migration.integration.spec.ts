@@ -2,7 +2,7 @@
  * Integration test for Task 11.4: Verify coordinator migration to new prompt system
  *
  * Requirements tested:
- * - 2.2: WHEN building a Coordinator prompt THEN the System SHALL call buildPrompt('document_coordinator') or buildPrompt('profiling_coordinator')
+ * - 2.2: WHEN building a Coordinator prompt THEN the System SHALL call buildPrompt('application_coordinator') or buildPrompt('profiling_coordinator')
  *
  * Test scenarios:
  * 1. Document coordinator service successfully builds prompt using new system
@@ -14,7 +14,7 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { buildPrompt } from '../prompts';
-import { DocumentCoordinatorService } from './document-coordinator/document-coordinator.service';
+import { ApplicationCoordinatorService } from './application-coordinator/application-coordinator.service';
 import { ProfilingCoordinatorService } from './profiling-coordinator/profiling-coordinator.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { CVContentSpecialistService } from '../specialists/cv-content/cv-content-specialist.service';
@@ -30,7 +30,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
   describe('Document Coordinator Uses New Prompt System', () => {
     it('should successfully build document coordinator prompt using buildPrompt', () => {
       // Act: Build the document coordinator prompt using the new system
-      const prompt = buildPrompt('document_coordinator');
+      const prompt = buildPrompt('application_coordinator');
 
       // Assert: Prompt should be generated successfully
       expect(prompt).toBeDefined();
@@ -40,7 +40,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
 
     it('should generate prompt with XML structure', () => {
       // Act: Build the document coordinator prompt
-      const prompt = buildPrompt('document_coordinator');
+      const prompt = buildPrompt('application_coordinator');
 
       // Assert: Prompt should contain XML tags for all required sections
       expect(prompt).toContain('<identity>');
@@ -63,7 +63,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
 
     it('should generate prompt with document coordinator-specific content', () => {
       // Act: Build the document coordinator prompt
-      const prompt = buildPrompt('document_coordinator');
+      const prompt = buildPrompt('application_coordinator');
 
       // Assert: Prompt should contain document coordinator-specific content
       // Check for Curri identity
@@ -81,7 +81,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
 
     it('should generate prompt with all required sections populated', () => {
       // Act: Build the document coordinator prompt
-      const prompt = buildPrompt('document_coordinator');
+      const prompt = buildPrompt('application_coordinator');
 
       // Assert: Each section should have content (not just empty tags)
       const sections = [
@@ -108,7 +108,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
 
     it('should generate prompt with consistent section ordering', () => {
       // Act: Build the document coordinator prompt
-      const prompt = buildPrompt('document_coordinator');
+      const prompt = buildPrompt('application_coordinator');
 
       // Assert: Sections should appear in the correct order
       const identityIndex = prompt.indexOf('<identity>');
@@ -131,7 +131,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
 
     it('should include todo management instructions', () => {
       // Act: Build the document coordinator prompt
-      const prompt = buildPrompt('document_coordinator');
+      const prompt = buildPrompt('application_coordinator');
 
       // Assert: Prompt should contain todo management guidance
       expect(prompt.toLowerCase()).toContain('todo');
@@ -139,7 +139,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
 
     it('should include routing instructions', () => {
       // Act: Build the document coordinator prompt
-      const prompt = buildPrompt('document_coordinator');
+      const prompt = buildPrompt('application_coordinator');
 
       // Assert: Prompt should contain routing guidance
       expect(prompt.toLowerCase()).toContain('route');
@@ -147,7 +147,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
 
     it('should reference available specialists', () => {
       // Act: Build the document coordinator prompt
-      const prompt = buildPrompt('document_coordinator');
+      const prompt = buildPrompt('application_coordinator');
 
       // Assert: Prompt should mention the specialists coordinator can delegate to
       expect(prompt).toContain('cv_content_specialist');
@@ -290,7 +290,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
   });
 
   describe('Document Coordinator Service Integration', () => {
-    let documentCoordinatorService: DocumentCoordinatorService;
+    let documentCoordinatorService: ApplicationCoordinatorService;
     let mockLlmProxyService: jest.Mocked<LlmProxyService>;
     let mockCvContentSpecialistService: jest.Mocked<CVContentSpecialistService>;
     let mockTemplateCompositionSpecialistService: jest.Mocked<TemplateCompositionSpecialistService>;
@@ -349,7 +349,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
 
       const module: TestingModule = await Test.createTestingModule({
         providers: [
-          DocumentCoordinatorService,
+          ApplicationCoordinatorService,
           { provide: LlmProxyService, useValue: mockLlmProxyService },
           {
             provide: CVContentSpecialistService,
@@ -372,8 +372,8 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
         ],
       }).compile();
 
-      documentCoordinatorService = module.get<DocumentCoordinatorService>(
-        DocumentCoordinatorService,
+      documentCoordinatorService = module.get<ApplicationCoordinatorService>(
+        ApplicationCoordinatorService,
       );
     });
 
@@ -381,7 +381,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
       // Assert: Service should be created successfully
       expect(documentCoordinatorService).toBeDefined();
       expect(documentCoordinatorService).toBeInstanceOf(
-        DocumentCoordinatorService,
+        ApplicationCoordinatorService,
       );
     });
 
@@ -429,7 +429,7 @@ describe('Coordinator Prompt Migration Integration Tests', () => {
         sessionId,
         'quality',
         undefined,
-        'document_coordinator',
+        'application_coordinator',
       );
     });
 

@@ -27,6 +27,6 @@ Examples of good communication:
 
 Examples to avoid:
 ❌ "I'll invoke the cv_content_specialist then route to cv_review_specialist"
-❌ "Routing to document_coordinator for processing"
+❌ "Routing to application_coordinator for processing"
 ❌ Technical jargon or internal implementation details
 `;

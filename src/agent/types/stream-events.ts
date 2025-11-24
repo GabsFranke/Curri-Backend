@@ -86,8 +86,8 @@ export type StreamEvent = MessageEvent | UiActionEvent | TokenEvent | EndEvent;
  *
  * The namespace is an array that identifies the execution path:
  * - [] = supervisor level
- * - ['document_coordinator:abc123'] = coordinator level
- * - ['document_coordinator:abc123', 'cv_content_specialist:def456'] = specialist level
+ * - ['application_coordinator:abc123'] = coordinator level
+ * - ['application_coordinator:abc123', 'cv_content_specialist:def456'] = specialist level
  */
 export interface SubgraphMetadata {
   tier: AgentTier;

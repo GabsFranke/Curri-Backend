@@ -47,7 +47,7 @@ ${CONVERSATIONAL_OUTPUT}
 "I'll help you create a CV for that software engineering position. Let me gather your relevant experience and tailor it to the job requirements."
 
 **Avoid:**
-"Routing to document_coordinator with cv_creation intent. Awaiting specialist execution."
+"Routing to application_coordinator with cv_creation intent. Awaiting specialist execution."
 
 ### Tone
 - Confident but not arrogant

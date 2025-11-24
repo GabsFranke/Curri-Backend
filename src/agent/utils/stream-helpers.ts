@@ -6,16 +6,16 @@ import { type AgentTier, type SubgraphMetadata } from '../types/stream-events';
  *
  * The namespace is an array that identifies the execution path in the subgraph hierarchy:
  * - [] = supervisor level
- * - ['document_coordinator:abc123'] = coordinator level
- * - ['document_coordinator:abc123', 'cv_content_specialist:def456'] = specialist level
+ * - ['application_coordinator:abc123'] = coordinator level
+ * - ['application_coordinator:abc123', 'cv_content_specialist:def456'] = specialist level
  *
  * @param namespace - The namespace array from the subgraph stream event
  * @returns Object containing tier and agent name
  *
  * @example
  * extractTierAndAgent([]) // { tier: 'supervisor', agentName: 'supervisor' }
- * extractTierAndAgent(['document_coordinator:abc123']) // { tier: 'coordinator', agentName: 'document_coordinator' }
- * extractTierAndAgent(['document_coordinator:abc123', 'cv_content_specialist:def456']) // { tier: 'specialist', agentName: 'cv_content_specialist' }
+ * extractTierAndAgent(['application_coordinator:abc123']) // { tier: 'coordinator', agentName: 'application_coordinator' }
+ * extractTierAndAgent(['application_coordinator:abc123', 'cv_content_specialist:def456']) // { tier: 'specialist', agentName: 'cv_content_specialist' }
  */
 export function extractTierAndAgent(
   namespace: string[],
@@ -60,10 +60,10 @@ export function extractTierAndAgent(
  * isSubgraphEvent([[], { agent: { messages: [...] } }]) // true
  *
  * // Coordinator level
- * isSubgraphEvent([['document_coordinator:abc'], { cv_content_specialist: { messages: [...] } }]) // true
+ * isSubgraphEvent([['application_coordinator:abc'], { cv_content_specialist: { messages: [...] } }]) // true
  *
  * // Specialist level
- * isSubgraphEvent([['document_coordinator:abc', 'cv_content_specialist:def'], { agent: { messages: [...] } }]) // true
+ * isSubgraphEvent([['application_coordinator:abc', 'cv_content_specialist:def'], { agent: { messages: [...] } }]) // true
  *
  * // Regular (non-subgraph) event
  * isSubgraphEvent({ agent: { messages: [...] } }) // false
@@ -89,7 +89,7 @@ export function isSubgraphEvent(chunk: unknown): chunk is [string[], unknown] {
  * @returns Array of messages, or empty array if no messages found
  *
  * @example
- * const chunk = [['document_coordinator:abc'], { agent: { messages: [{ role: 'assistant', content: 'Hello' }] } }];
+ * const chunk = [['application_coordinator:abc'], { agent: { messages: [{ role: 'assistant', content: 'Hello' }] } }];
  * extractMessagesFromSubgraphChunk(chunk) // [{ role: 'assistant', content: 'Hello' }]
  */
 export function extractMessagesFromSubgraphChunk(
@@ -193,8 +193,8 @@ export function getParentTier(tier: AgentTier): AgentTier | undefined {
  *
  * @example
  * formatNamespaceForLogging([]) // 'supervisor'
- * formatNamespaceForLogging(['document_coordinator:abc']) // 'document_coordinator:abc'
- * formatNamespaceForLogging(['document_coordinator:abc', 'cv_content_specialist:def']) // 'document_coordinator:abc > cv_content_specialist:def'
+ * formatNamespaceForLogging(['application_coordinator:abc']) // 'application_coordinator:abc'
+ * formatNamespaceForLogging(['application_coordinator:abc', 'cv_content_specialist:def']) // 'application_coordinator:abc > cv_content_specialist:def'
  */
 export function formatNamespaceForLogging(namespace: string[]): string {
   if (namespace.length === 0) {

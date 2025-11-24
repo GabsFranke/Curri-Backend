@@ -35,13 +35,13 @@ export const SUPERVISOR_EXAMPLES = `# Examples
 **Supervisor Reasoning:**
 - This is clearly a document-related request (CV creation)
 - User has specified the target role and company type
-- Should route to document_coordinator
+- Should route to application_coordinator
 - Context: job_type='senior_product_manager', company_type='tech_startup'
 
 **Supervisor Response:**
 "I'll help you create a CV tailored for that senior product manager role. Let me pull together your relevant experience and highlight the skills that tech startups value most."
 
-**Action:** Route to document_coordinator
+**Action:** Route to application_coordinator
 
 ---
 

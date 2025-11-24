@@ -23,7 +23,7 @@ import { SHARED_CONSTRAINTS } from '../../../shared/constraints';
  * - Don't perform reviews directly - delegate to CV review specialist
  * - Don't modify templates directly - delegate to template composition specialist
  */
-export const DOCUMENT_COORDINATOR_CONSTRAINTS = `
+export const APPLICATION_COORDINATOR_CONSTRAINTS = `
 ${SHARED_CONSTRAINTS}
 
 ## Document Coordinator-Specific Constraints

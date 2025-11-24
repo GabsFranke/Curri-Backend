@@ -25,7 +25,7 @@ import { SYSTEM_CONTEXT } from '../../../shared/context';
  * - Template system information
  * - Document metadata structure
  */
-export const DOCUMENT_COORDINATOR_CONTEXT = `
+export const APPLICATION_COORDINATOR_CONTEXT = `
 ${SYSTEM_CONTEXT}
 
 ## Document Coordinator Context

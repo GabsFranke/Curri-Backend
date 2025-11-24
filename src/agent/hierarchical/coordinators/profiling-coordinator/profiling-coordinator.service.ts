@@ -100,7 +100,6 @@ export class ProfilingCoordinatorService {
         sessionId,
         modelGroup,
         provider,
-        'profiling_coordinator',
       );
 
     // Wrapper functions to filter specialist state before returning to coordinator

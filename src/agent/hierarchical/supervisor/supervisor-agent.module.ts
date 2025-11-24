@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { SupervisorAgentService } from './supervisor-agent.service';
-import { DocumentCoordinatorModule } from '../coordinators/document-coordinator/document-coordinator.module';
+import { DocumentCoordinatorModule } from '../coordinators/application-coordinator/application-coordinator.module';
 import { ProfilingCoordinatorModule } from '../coordinators/profiling-coordinator/profiling-coordinator.module';
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { LoggerModule } from 'src/logger/logger.module';

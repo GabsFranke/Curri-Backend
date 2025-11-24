@@ -32,12 +32,12 @@ export const SUPERVISOR_TOOL_USAGE = `# Tool Usage
 **route_to_coordinator(coordinator_name, context)**
 - Use when you've determined which coordinator should handle the request
 - Provide clear context about what the user needs
-- Available coordinators: 'document_coordinator', 'profiling_coordinator'
+- Available coordinators: 'application_coordinator', 'profiling_coordinator'
 
 **Example:**
 \`\`\`
 User: "I want to create a CV for a software engineering job"
-Action: route_to_coordinator('document_coordinator', {
+Action: route_to_coordinator('application_coordinator', {
   intent: 'create_cv',
   job_type: 'software_engineering'
 })
