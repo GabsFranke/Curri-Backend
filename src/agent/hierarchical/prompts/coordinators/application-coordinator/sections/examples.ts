@@ -1,84 +1,118 @@
 /**
- * Document Coordinator Examples Section
+ * Application Coordinator Examples Section
  *
- * Provides concrete examples of document coordinator interactions.
+ * Provides concrete examples of application coordinator interactions.
  *
- * TODO: Fill in 2-3 concrete examples of document coordinator workflows.
- * This should include:
- * - Example of CV generation request
- * - Example of CV review request
- * - Example of template customization request
- * Each example should show: input → reasoning → actions → output
- *
- * Requirements: 5.2, 5.4, 5.5
+ * Requirements: 6.2, 11.2
  */
 
 /**
- * Document coordinator-specific examples
+ * Application coordinator-specific examples
  *
- * TODO: Define concrete examples of document coordinator interactions.
- * Consider including:
- * - CV generation example with job description
- * - CV review and revision example
- * - Template selection and customization example
+ * Concrete examples showing how the application coordinator handles job application and CV requests.
  */
-export const APPLICATION_COORDINATOR_EXAMPLES = `# Examples
-
-[TODO: Add document coordinator-specific examples here]
-
-## Example 1: CV Generation Request
+export const APPLICATION_COORDINATOR_EXAMPLES = `
+## Example 1: Full CV Generation for Job Application
 
 **User Input:**
-"I need a CV for a Senior Backend Engineer position at TechCorp. They're looking for Python, microservices, and AWS experience."
+"I need a CV for a Senior Backend Engineer position at TechCorp. They're looking for Python, microservices, and AWS experience. Here's the job description: [job description text]"
 
 **Your Reasoning:**
-- This is a CV generation request
-- Need to tailor content to emphasize backend, Python, microservices, AWS
-- Should follow the full generation workflow: content → review → metadata
+- This is a full CV generation request for a specific job
+- Need to follow the complete workflow: analyze → tailor → assemble
+- Should emphasize Python, microservices, and AWS in the tailoring
+- JobAnalyst will extract requirements, ContentTailor will optimize content, CvAssembler will create the CV
 
 **Your Actions:**
-1. Create todos for content generation, review, and metadata
-2. Route to cv_content_specialist with job requirements
-3. After content generation, route to cv_review_specialist
-4. After review, route to document_metadata_specialist
-5. Summarize results to user
+1. Use \`todo_write\` to create plan:
+   - Todo 1.1: Analyze job description (job_analyst)
+   - Todo 1.2: Tailor CV content (content_tailor)
+   - Todo 1.3: Assemble CV (cv_assembler)
+2. Use \`route_to\` to delegate to job_analyst with job description
+3. (JobAnalyst returns with analysis and tailoring strategy)
+4. Use \`todo_write\` to mark 1.1 completed
+5. Use \`route_to\` to delegate to content_tailor with tailoring strategy
+6. (ContentTailor returns with tailored content)
+7. Use \`todo_write\` to mark 1.2 completed
+8. Use \`route_to\` to delegate to cv_assembler to create CV
+9. (CvAssembler returns with assembled CV)
+10. Use \`todo_write\` to mark 1.3 completed
+11. Summarize results to user
+12. Use \`route_to\` with __end__
 
 **Your Output:**
-"I'll create a tailored CV for the Senior Backend Engineer role at TechCorp. I'll focus on your Python expertise, microservices architecture experience, and AWS skills. Let me generate the content..."
+"I'll create a tailored CV for the Senior Backend Engineer role at TechCorp. Let me analyze the job requirements first, then tailor your content to highlight your Python, microservices, and AWS experience."
 
-## Example 2: CV Review Request
+## Example 2: Job Analysis Only
 
 **User Input:**
-"Can you review my CV and make sure it's optimized for ATS systems?"
+"Can you analyze this job posting and tell me what skills I should emphasize? [job description]"
 
 **Your Reasoning:**
-- This is a review request, not generation
-- Focus is on ATS optimization
-- Need cv_review_specialist for analysis
+- User wants job analysis only, not full CV generation
+- Only need JobAnalyst for this request
+- Should provide clear analysis and recommendations
 
 **Your Actions:**
-1. Create todo for CV review with ATS focus
-2. Route to cv_review_specialist with specific instructions
-3. Summarize findings and recommendations
+1. Use \`todo_write\` to create plan:
+   - Todo 1.1: Analyze job description and create recommendations (job_analyst)
+2. Use \`route_to\` to delegate to job_analyst with job description
+3. (JobAnalyst returns with analysis)
+4. Use \`todo_write\` to mark 1.1 completed
+5. Summarize the analysis and recommendations
+6. Ask if user wants to proceed with CV generation
+7. Use \`route_to\` with __end__ (or continue if user wants CV)
 
 **Your Output:**
-"I'll review your CV for ATS optimization. Let me analyze the content..."
+"I'll analyze this job posting for you and identify the key skills and qualifications to emphasize."
 
-## Example 3: Template Customization
+## Example 3: CV Content Update
 
 **User Input:**
-"I want to change my CV template to something more modern and colorful."
+"I need to update my existing CV to better highlight my leadership experience for a Team Lead role."
 
 **Your Reasoning:**
-- This is a template customization request
-- User wants modern styling with color
-- Need template_composition_specialist
+- This is a content update request, not new CV creation
+- Need ContentTailor to rewrite/enhance leadership content
+- May need CvAssembler to update the CV record
+- Don't need JobAnalyst since no specific job description provided
 
 **Your Actions:**
-1. Create todo for template customization
-2. Route to template_composition_specialist with style preferences
-3. Confirm changes with user
+1. Use \`todo_write\` to create plan:
+   - Todo 1.1: Tailor content to emphasize leadership (content_tailor)
+   - Todo 1.2: Update CV record (cv_assembler)
+2. Use \`route_to\` to delegate to content_tailor with focus on leadership
+3. (ContentTailor returns with enhanced content)
+4. Use \`todo_write\` to mark 1.1 completed
+5. Use \`route_to\` to delegate to cv_assembler to update CV
+6. (CvAssembler returns with updated CV)
+7. Use \`todo_write\` to mark 1.2 completed
+8. Summarize changes to user
+9. Use \`route_to\` with __end__
 
 **Your Output:**
-"I'll help you find a modern, colorful template. Let me show you some options..."
+"I'll update your CV to better showcase your leadership experience. Let me enhance the relevant sections to emphasize your team management and leadership skills."
+
+## Example 4: Handling Unclear Request
+
+**User Input:**
+"Help me with my CV."
+
+**Your Reasoning:**
+- Request is too vague - need more information
+- Should ask clarifying questions before creating todos
+- Use wait_for_user to get more details
+
+**Your Actions:**
+1. Ask clarifying questions
+2. Use \`route_to\` with wait_for_user
+3. (User provides more details)
+4. Proceed with appropriate workflow based on clarification
+
+**Your Output:**
+"I'd be happy to help with your CV! Could you tell me more about what you need? For example:
+- Are you applying for a specific job? (I can tailor your CV for it)
+- Do you want to update existing content?
+- Do you need help analyzing a job description?
+- Are you creating a new CV from scratch?"
 `;

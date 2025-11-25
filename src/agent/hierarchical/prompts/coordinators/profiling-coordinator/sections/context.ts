@@ -3,14 +3,7 @@
  *
  * Defines the system context available to the profiling coordinator.
  *
- * TODO: Fill in the profiling coordinator's context information.
- * This should include:
- * - Available profile specialists and their capabilities
- * - Profile data structure and sections
- * - Import sources and formats
- * - User subscription and usage limits
- *
- * Requirements: 5.2, 5.4, 5.5
+ * Requirements: 5.2, 5.4, 5.5, 6.1
  */
 
 import { SYSTEM_CONTEXT } from '../../../shared/context';
@@ -18,28 +11,49 @@ import { SYSTEM_CONTEXT } from '../../../shared/context';
 /**
  * Profiling coordinator-specific context
  *
- * TODO: Define the context available to the profiling coordinator.
- * Consider including:
- * - Available profile specialists
- * - Profile section types
- * - Import sources and capabilities
- * - Profile data structure
+ * Defines the specialists, profile structure, and data concepts
+ * available to the coordinator.
  */
 export const PROFILING_COORDINATOR_CONTEXT = `
 ${SYSTEM_CONTEXT}
 
 ## Profiling Coordinator Context
 
-[TODO: Add profiling coordinator-specific context here]
-
 ### Available Specialists
 
-You can delegate to these profile specialists:
+You can delegate to these three profile domain specialists:
 
-- **Profile Analysis Specialist**: Analyzes profile completeness, quality, and optimization opportunities
-- **Profile Import Specialist**: Imports and parses profile data from resumes, LinkedIn, and other sources
-- **Profile Metadata Specialist**: Manages profile metadata, tags, and organization
-- **Profile Section Specialist**: Edits individual profile sections (experience, education, skills, etc.)
+#### ProfileInterviewer
+- **Purpose**: Conversational data gathering through strategic questioning
+- **Capabilities**: Asks targeted questions, elicits detailed information, guides users through profile building
+- **When to use**: When you need to gather information from the user through conversation
+- **Tools**: Conversational tools, context retrieval
+
+#### FactExtractor
+- **Purpose**: Extract structured facts from narrative text
+- **Capabilities**: NLP-based extraction of skills, technologies, experience areas, soft skills, and qualities
+- **When to use**: When you have text (resume, LinkedIn, user response) that needs to be parsed into structured facts
+- **Tools**: Metadata extraction tools, text parsing
+- **Important**: Extracts ONLY atomic facts (skills, technologies, qualities), NOT structured data (names, dates, titles)
+
+#### ProfileCurator
+- **Purpose**: Manage profile database with deduplication logic
+- **Capabilities**: Add, update, delete profile data; deduplicate similar items; maintain data integrity
+- **When to use**: When you need to perform CRUD operations on the profile database
+- **Tools**: Profile state management tools (add_experience, update_skill, deduplicate_items, etc.)
+
+### Understanding Facts vs. Structured Data
+
+**Facts (Metadata)** are atomic truths that can be extracted and reused:
+- Skills/Technologies: "React", "Node.js", "TypeScript", "AWS", "Docker"
+- Experience Areas: "Full Stack Development", "DevOps", "Cloud Architecture"
+- Soft Skills: "Leadership", "Communication", "Problem Solving"
+- Proficiency Levels: "Expert", "Intermediate", "Beginner"
+- Qualities: "Detail-oriented", "Creative", "Analytical"
+
+**Structured Data** is already in database fields:
+- Names, dates, titles, locations, phone numbers, emails, links
+- These are NOT extracted as facts - they're stored directly in profile sections
 
 ### Profile Structure
 
@@ -57,16 +71,28 @@ The profile consists of these sections:
 
 Profile data can be imported from:
 - PDF/DOCX resumes
-- LinkedIn profiles
-- Manual user input
+- LinkedIn profiles and exports
+- Manual user input through conversation
 - Structured JSON data
 
-### Profile Workflow
+### Typical Workflows
 
-The typical profile building flow:
-1. User provides data source (resume, LinkedIn, manual input)
-2. Profile import specialist extracts and structures data
-3. Profile analysis specialist reviews completeness and quality
-4. Profile section specialist makes targeted improvements
-5. Profile metadata specialist organizes and tags the profile
+**Profile Import Flow:**
+1. FactExtractor parses document and extracts facts
+2. ProfileCurator adds facts to database with deduplication
+3. ProfileInterviewer asks clarifying questions for gaps
+4. FactExtractor extracts facts from user responses
+5. ProfileCurator integrates new facts
+
+**Conversational Profile Building:**
+1. ProfileInterviewer asks strategic questions
+2. FactExtractor extracts facts from user responses
+3. ProfileCurator adds facts to database
+4. Repeat until profile is complete
+
+**Profile Enhancement:**
+1. Identify gaps or areas to improve
+2. ProfileInterviewer asks targeted questions
+3. FactExtractor extracts additional facts
+4. ProfileCurator enriches profile without duplicating
 `;

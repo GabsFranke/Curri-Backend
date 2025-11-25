@@ -1,63 +1,79 @@
 import { z } from 'zod';
-import { DynamicStructuredTool } from '@langchain/core/tools';
-import { UiActionDto } from '../../../dto/ui-action.dto';
 import { createUiAction } from '../../../dto/ui-action.factory';
+import { BaseMetadataTool } from './base-metadata-tool';
+import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
+import { CreatorType } from '@prisma/client';
 
 const bulkRemoveSkillsSummaryMetadataSchema = z.object({
-  fields: z
+  metadataKeys: z
     .array(z.string())
-    .optional()
-    .describe('Optional array of metadata field names to remove'),
-  highlightIndices: z
-    .array(z.number())
-    .optional()
-    .describe('Optional array of highlight indices to remove'),
+    .describe('Array of metadata field keys to remove from Skills Summary'),
 });
 
-export class BulkRemoveSkillsSummaryMetadataTool extends DynamicStructuredTool {
-  constructor() {
-    super({
+export class BulkRemoveSkillsSummaryMetadataTool extends BaseMetadataTool {
+  constructor(
+    profileVersionService: ProfileVersionService,
+    auth0UserId: string,
+  ) {
+    super(profileVersionService, auth0UserId, {
       name: 'bulk_remove_skills_summary_metadata_tool',
       description:
-        'Remove multiple metadata fields and/or highlights from the Skills Summary section in a single operation. More efficient than calling individual remove tools multiple times.',
+        'Remove metadata fields from the Skills Summary section. Metadata is a JSON object that can store additional structured information.',
       schema: bulkRemoveSkillsSummaryMetadataSchema,
-      func: ({
-        fields,
-        highlightIndices,
-      }: z.infer<
-        typeof bulkRemoveSkillsSummaryMetadataSchema
-      >): Promise<string> => {
-        const payload: Record<string, unknown> = {
-          skillsSummary: {
-            operation: 'BULK_REMOVE_METADATA',
-            ...(fields && fields.length > 0 && { fields }),
-            ...(highlightIndices &&
-              highlightIndices.length > 0 && { highlightIndices }),
-          },
-        };
-
-        const uiAction: UiActionDto = createUiAction(
-          'UPDATE_PROFILE_ITEM',
-          payload,
-        );
-
-        const parts: string[] = [];
-        if (fields && fields.length > 0) {
-          parts.push(`${fields.length} metadata fields (${fields.join(', ')})`);
-        }
-        if (highlightIndices && highlightIndices.length > 0) {
-          parts.push(`${highlightIndices.length} highlights`);
-        }
-
-        const summary = `Successfully removed ${parts.join(' and ')} from Skills Summary section`;
-
-        return Promise.resolve(
-          JSON.stringify({
-            summary,
-            uiAction,
-          }),
-        );
-      },
     });
+  }
+
+  protected async executeOperation(args: Record<string, unknown>): Promise<{
+    summary: string;
+    uiAction: ReturnType<typeof createUiAction>;
+  }> {
+    const { metadataKeys } = args as z.infer<
+      typeof bulkRemoveSkillsSummaryMetadataSchema
+    >;
+
+    const sectionType = this.getSectionType('skillsSummary');
+
+    // Get current SkillsSummary data
+    const currentData =
+      (await this.profileVersionService.getSingleItemSection(
+        this.auth0UserId,
+        'SKILLS_SUMMARY',
+      )) || {};
+
+    // Remove metadata keys
+    const newMetadata = { ...(currentData.metadata || {}) };
+    for (const key of metadataKeys) {
+      delete newMetadata[key];
+    }
+
+    const newData = {
+      ...currentData,
+      metadata: newMetadata,
+    };
+
+    // Create draft version
+    const draftVersion = await this.profileVersionService.createDraftVersion({
+      userId: this.auth0UserId,
+      sectionType,
+      data: newData,
+      createdBy: CreatorType.AGENT,
+      canonicalId: `skills_summary-${this.auth0UserId}`,
+    });
+
+    const uiAction = createUiAction('PROFILE_ITEMS_STAGED', {
+      section: 'skillsSummary',
+      updated: [
+        {
+          ...draftVersion.data,
+          canonical_id: draftVersion.canonical_id,
+          version: draftVersion.version,
+          id: draftVersion.id,
+        },
+      ],
+    });
+
+    const summary = `Removed ${metadataKeys.length} metadata field(s) (${metadataKeys.join(', ')}) from Skills Summary section as draft`;
+
+    return { summary, uiAction };
   }
 }

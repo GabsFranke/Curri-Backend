@@ -10,28 +10,30 @@ import { AgentName, AgentPromptConfig } from './types';
 import { SUPERVISOR_CONFIG } from './supervisor/config';
 import { APPLICATION_COORDINATOR_CONFIG } from './coordinators/application-coordinator/config';
 import { PROFILING_COORDINATOR_CONFIG } from './coordinators/profiling-coordinator/config';
-import { CV_CONTENT_SPECIALIST_CONFIG } from './specialists/cv-content/config';
-import { CV_REVIEW_SPECIALIST_CONFIG } from './specialists/cv-review/config';
-import { DOCUMENT_METADATA_SPECIALIST_CONFIG } from './specialists/document-metadata/config';
-import { TEMPLATE_COMPOSITION_SPECIALIST_CONFIG } from './specialists/template-composition/config';
-import { PROFILE_ANALYSIS_SPECIALIST_CONFIG } from './specialists/profile-analysis/config';
-import { PROFILE_IMPORT_SPECIALIST_CONFIG } from './specialists/profile-import/config';
-import { PROFILE_METADATA_SPECIALIST_CONFIG } from './specialists/profile-metadata/config';
-import { PROFILE_SECTION_SPECIALIST_CONFIG } from './specialists/profile-section/config';
+import { DESIGN_COORDINATOR_CONFIG } from './coordinators/design-coordinator/config';
+import { PROFILE_INTERVIEWER_SPECIALIST_CONFIG } from './specialists/profile-domain/profile-interviewer/config';
+import { FACT_EXTRACTOR_SPECIALIST_CONFIG } from './specialists/profile-domain/fact-extractor/config';
+import { PROFILE_CURATOR_SPECIALIST_CONFIG } from './specialists/profile-domain/profile-curator/config';
+import { JOB_ANALYST_SPECIALIST_CONFIG } from './specialists/application-domain/job-analyst/config';
+import { CONTENT_TAILOR_SPECIALIST_CONFIG } from './specialists/application-domain/content-tailor/config';
+import { CV_ASSEMBLER_SPECIALIST_CONFIG } from './specialists/application-domain/cv-assembler/config';
+import { LAYOUT_ENGINEER_SPECIALIST_CONFIG } from './specialists/design-domain/layout-engineer/config';
+import { STYLE_STYLIST_SPECIALIST_CONFIG } from './specialists/design-domain/style-stylist/config';
 
 // Re-export all configs for testing and external use
 export {
   SUPERVISOR_CONFIG,
   APPLICATION_COORDINATOR_CONFIG,
   PROFILING_COORDINATOR_CONFIG,
-  CV_CONTENT_SPECIALIST_CONFIG,
-  CV_REVIEW_SPECIALIST_CONFIG,
-  DOCUMENT_METADATA_SPECIALIST_CONFIG,
-  TEMPLATE_COMPOSITION_SPECIALIST_CONFIG,
-  PROFILE_ANALYSIS_SPECIALIST_CONFIG,
-  PROFILE_IMPORT_SPECIALIST_CONFIG,
-  PROFILE_METADATA_SPECIALIST_CONFIG,
-  PROFILE_SECTION_SPECIALIST_CONFIG,
+  DESIGN_COORDINATOR_CONFIG,
+  PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+  FACT_EXTRACTOR_SPECIALIST_CONFIG,
+  PROFILE_CURATOR_SPECIALIST_CONFIG,
+  JOB_ANALYST_SPECIALIST_CONFIG,
+  CONTENT_TAILOR_SPECIALIST_CONFIG,
+  CV_ASSEMBLER_SPECIALIST_CONFIG,
+  LAYOUT_ENGINEER_SPECIALIST_CONFIG,
+  STYLE_STYLIST_SPECIALIST_CONFIG,
 };
 
 /**
@@ -45,15 +47,15 @@ const configRegistry: Partial<Record<AgentName, AgentPromptConfig>> = {
   supervisor: SUPERVISOR_CONFIG,
   application_coordinator: APPLICATION_COORDINATOR_CONFIG,
   profiling_coordinator: PROFILING_COORDINATOR_CONFIG,
-  cv_content_specialist: CV_CONTENT_SPECIALIST_CONFIG,
-  cv_review_specialist: CV_REVIEW_SPECIALIST_CONFIG,
-  document_metadata_specialist: DOCUMENT_METADATA_SPECIALIST_CONFIG,
-  template_composition_specialist: TEMPLATE_COMPOSITION_SPECIALIST_CONFIG,
-  profile_analysis_specialist: PROFILE_ANALYSIS_SPECIALIST_CONFIG,
-  profile_import_specialist: PROFILE_IMPORT_SPECIALIST_CONFIG,
-  profile_metadata_specialist: PROFILE_METADATA_SPECIALIST_CONFIG,
-  profile_section_specialist: PROFILE_SECTION_SPECIALIST_CONFIG,
-  // Additional configurations will be added here as they are created
+  design_coordinator: DESIGN_COORDINATOR_CONFIG,
+  profile_interviewer_specialist: PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+  fact_extractor_specialist: FACT_EXTRACTOR_SPECIALIST_CONFIG,
+  profile_curator_specialist: PROFILE_CURATOR_SPECIALIST_CONFIG,
+  job_analyst_specialist: JOB_ANALYST_SPECIALIST_CONFIG,
+  content_tailor_specialist: CONTENT_TAILOR_SPECIALIST_CONFIG,
+  cv_assembler_specialist: CV_ASSEMBLER_SPECIALIST_CONFIG,
+  layout_engineer_specialist: LAYOUT_ENGINEER_SPECIALIST_CONFIG,
+  style_stylist_specialist: STYLE_STYLIST_SPECIALIST_CONFIG,
 };
 
 /**

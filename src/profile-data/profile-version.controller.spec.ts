@@ -98,7 +98,7 @@ describe('ProfileVersionController', () => {
       );
 
       // Controller transforms the response
-      const expectedResult = mockItems.map(item => {
+      const expectedResult = mockItems.map((item) => {
         const { data, ...versionMetadata } = item;
         return {
           version: versionMetadata,

@@ -36,6 +36,11 @@ export async function buildAgentMessages(
     systemContent += `\n\n[WORKING CONTEXT]\n${contextDesc}`;
   }
 
+  // Add shared context if present (for agent-to-agent data passing)
+  if (state.shared_context && Object.keys(state.shared_context).length > 0) {
+    systemContent += `\n\n[SHARED CONTEXT]\nThe following data has been prepared by previous agents:\n${JSON.stringify(state.shared_context, null, 2)}`;
+  }
+
   // Add tool summary if present (for coordinators to see specialist actions)
   if (state.trackedToolCalls && state.trackedToolCalls.length > 0) {
     const toolSummary = formatToolSummary(state.trackedToolCalls);

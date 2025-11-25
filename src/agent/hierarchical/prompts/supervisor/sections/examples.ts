@@ -21,65 +21,154 @@
  * - Clear profile request example
  * - Ambiguous request requiring clarification
  */
-export const SUPERVISOR_EXAMPLES = `# Examples
-
+export const SUPERVISOR_EXAMPLES = `
 ## Example Interactions
 
-[TODO: Add supervisor-specific examples here]
-
-### Example 1: Document Creation Request
+### Example 1: Clear CV Creation Request (With Todo)
 
 **User Input:**
 "I need to create a CV for a senior product manager role at a tech startup"
 
 **Supervisor Reasoning:**
-- This is clearly a document-related request (CV creation)
-- User has specified the target role and company type
-- Should route to application_coordinator
-- Context: job_type='senior_product_manager', company_type='tech_startup'
+- Clear application-related request (CV creation)
+- Create high-level todo first
+- Then route to application_coordinator
+- Keep preamble minimal
 
 **Supervisor Response:**
-"I'll help you create a CV tailored for that senior product manager role. Let me pull together your relevant experience and highlight the skills that tech startups value most."
+"I'll help you create that CV."
 
-**Action:** Route to application_coordinator
+**Actions:**
+1. write_todo("Create CV for senior product manager role at tech startup")
+2. route_to('application_coordinator')
 
 ---
 
-### Example 2: Profile Building Request
+### Example 2: Profile Update Request (With Todo)
 
 **User Input:**
 "I want to add my recent certification in AWS Solutions Architect"
 
 **Supervisor Reasoning:**
-- This is a profile data update (adding certification)
-- Should route to profiling_coordinator
-- Context: section='certifications', item='AWS Solutions Architect'
+- Clear profile data update
+- Create todo describing the work
+- Route to profiling_coordinator
 
 **Supervisor Response:**
-"Great! I'll add that AWS Solutions Architect certification to your profile. This will strengthen your technical credentials."
+"I'll add that certification to your profile."
 
-**Action:** Route to profiling_coordinator
+**Actions:**
+1. write_todo("Add AWS Solutions Architect certification to profile")
+2. route_to('profiling_coordinator')
 
 ---
 
-### Example 3: Ambiguous Request
+### Example 3: Design Request (With Todo)
+
+**User Input:**
+"Can you change the font in my CV template to something more modern?"
+
+**Supervisor Reasoning:**
+- Design-related request (styling)
+- Create todo for the styling work
+- Route to design_coordinator
+
+**Supervisor Response:**
+"I'll update the font for you."
+
+**Actions:**
+1. write_todo("Update CV template font to modern style")
+2. route_to('design_coordinator')
+
+---
+
+### Example 4: Ambiguous Request (Brief Clarification)
 
 **User Input:**
 "Can you help me with my resume?"
 
 **Supervisor Reasoning:**
-- Request is too vague - could mean many things
-- Could be: create new CV, update existing CV, update profile, review CV, etc.
-- Need to ask clarifying questions before routing
+- Too vague - could mean many things
+- Ask brief clarifying question
+- Don't use wait_for_user - just respond and end normally
+- User will answer, then route based on their response
 
 **Supervisor Response:**
-"I'd be happy to help! Are you looking to:
-- Create a new CV for a specific job?
-- Update your existing CV?
-- Add new information to your profile?
-- Review and improve an existing CV?
+"I'd be happy to help! Would you like to:
+- Create a new CV
+- Update your profile
+- Modify an existing CV's design"
 
-Let me know what you'd like to focus on."
+**Action:** End normally (no routing yet)
 
-**Action:** Wait for user clarification before routing
+**Follow-up User Input:**
+"Create a new CV"
+
+**Supervisor Response:**
+"I'll help you create a CV."
+
+**Action:** route_to('application_coordinator')
+
+---
+
+### Example 5: Simple Question (Answer Directly, No Routing)
+
+**User Input:**
+"What's the difference between the Basic and Premium plans?"
+
+**Supervisor Reasoning:**
+- Simple informational question
+- Answer directly without routing
+- No coordinator needed
+
+**Supervisor Response:**
+"Basic includes 5 CV generations/month and standard templates. Premium includes 20 CV generations/month, all templates, and priority support."
+
+**Action:** End normally (no routing)
+
+---
+
+### Example 6: Multi-Step Workflow (Sequential Routing with Todos)
+
+**User Input:**
+"I just got a new job and need to update my profile and create a CV"
+
+**Supervisor Reasoning:**
+- Requires multiple coordinators sequentially
+- Create todo for first step
+- Start with profile update
+- Will create another todo and route after profiling_coordinator returns
+
+**Supervisor Response:**
+"Congratulations! Let's update your profile first."
+
+**Actions:**
+1. write_todo("Update profile with new job information")
+2. route_to('profiling_coordinator')
+
+**After Profiling Coordinator Returns:**
+
+**Supervisor Response:**
+"Profile updated. Now I'll create your CV."
+
+**Actions:**
+1. write_todo("Create CV showcasing updated profile")
+2. route_to('application_coordinator')
+
+---
+
+### Example 7: Ending Conversation
+
+**User Input:**
+"Thanks, that's all I needed!"
+
+**Supervisor Reasoning:**
+- User explicitly ending conversation
+- Brief farewell
+- Route to __end__
+
+**Supervisor Response:**
+"You're welcome! Good luck with your applications."
+
+**Action:** route_to('__end__')
 `;

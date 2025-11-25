@@ -49,9 +49,7 @@ describe('XML Helper Functions', () => {
     it('should handle multi-line content', () => {
       const content = 'Line 1\nLine 2\nLine 3';
       const result = createSection('test', 'Test', content);
-      expect(result).toBe(
-        '<test>\n# Test\n\nLine 1\nLine 2\nLine 3\n</test>',
-      );
+      expect(result).toBe('<test>\n# Test\n\nLine 1\nLine 2\nLine 3\n</test>');
     });
 
     it('should preserve Markdown formatting in content', () => {
@@ -79,16 +77,13 @@ describe('XML Helper Functions', () => {
 
       // Check that all sections are present
       expect(result).toContain('<identity>');
-      expect(result).toContain('# Identity');
       expect(result).toContain('Identity content');
       expect(result).toContain('</identity>');
 
       expect(result).toContain('<capabilities>');
-      expect(result).toContain('# Capabilities');
       expect(result).toContain('</capabilities>');
 
       expect(result).toContain('<examples>');
-      expect(result).toContain('# Examples');
       expect(result).toContain('</examples>');
     });
 

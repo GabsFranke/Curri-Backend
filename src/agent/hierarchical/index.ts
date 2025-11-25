@@ -20,15 +20,9 @@ export * from './errors';
 // Utilities
 export * from './utils';
 
-// Specialists
-export * from './specialists/cv-content';
-export * from './specialists/template-composition';
-export * from './specialists/cv-review';
-export * from './specialists/profile-section';
-
 // Coordinators
-export { ApplicationCoordinatorService as DocumentCoordinatorService } from './coordinators/application-coordinator/application-coordinator.service';
-export { DocumentCoordinatorModule } from './coordinators/application-coordinator/application-coordinator.module';
+export { ApplicationCoordinatorService } from './coordinators/application-coordinator/application-coordinator.service';
+export { ApplicationCoordinatorModule } from './coordinators/application-coordinator/application-coordinator.module';
 export { ProfilingCoordinatorService } from './coordinators/profiling-coordinator/profiling-coordinator.service';
 export { ProfilingCoordinatorModule } from './coordinators/profiling-coordinator/profiling-coordinator.module';
 

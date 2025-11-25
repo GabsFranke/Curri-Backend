@@ -6,7 +6,7 @@ import { AIMessage } from '@langchain/core/messages';
 
 /**
  * End-to-End Integration Tests for Tool-Based Routing
- * 
+ *
  * These tests verify the complete routing flow across all agent tiers:
  * - Supervisor routing to coordinators
  * - Coordinator routing to specialists
@@ -217,10 +217,7 @@ describe('Tool-Based Routing Integration', () => {
 
   describe('Tool Node Integration', () => {
     it('should update routing state when route_to tool is executed', async () => {
-      const routingTool = new RoutingTool(
-        ['wait_for_user', '__end__'],
-        logger,
-      );
+      const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
 
       const toolNode = createToolNode([routingTool]);
 
@@ -251,10 +248,7 @@ describe('Tool-Based Routing Integration', () => {
     });
 
     it('should handle route_to without reasoning', async () => {
-      const routingTool = new RoutingTool(
-        ['wait_for_user', '__end__'],
-        logger,
-      );
+      const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
 
       const toolNode = createToolNode([routingTool]);
 
@@ -285,10 +279,7 @@ describe('Tool-Based Routing Integration', () => {
 
   describe('Multi-Tool Scenarios', () => {
     it('should handle route_to alongside other tools', async () => {
-      const routingTool = new RoutingTool(
-        ['wait_for_user', '__end__'],
-        logger,
-      );
+      const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
 
       // Mock another tool
       const mockTool = {
@@ -332,10 +323,7 @@ describe('Tool-Based Routing Integration', () => {
     });
 
     it('should execute route_to even when other tools fail', async () => {
-      const routingTool = new RoutingTool(
-        ['wait_for_user', '__end__'],
-        logger,
-      );
+      const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
 
       // Mock a failing tool
       const failingTool = {
@@ -373,7 +361,7 @@ describe('Tool-Based Routing Integration', () => {
       // route_to should still execute successfully
       expect(result.routing).toBeDefined();
       expect(result.routing?.next_agent).toBe('__end__');
-      
+
       // Failing tool should have error message
       const failingToolMessage = result.messages.find(
         (m: any) => m.name === 'failing_tool',
@@ -385,10 +373,7 @@ describe('Tool-Based Routing Integration', () => {
 
   describe('Error Handling', () => {
     it('should handle malformed tool call arguments gracefully', async () => {
-      const routingTool = new RoutingTool(
-        ['wait_for_user', '__end__'],
-        logger,
-      );
+      const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
 
       const toolNode = createToolNode([routingTool]);
 
@@ -418,10 +403,7 @@ describe('Tool-Based Routing Integration', () => {
     });
 
     it('should handle tool not found gracefully', async () => {
-      const routingTool = new RoutingTool(
-        ['wait_for_user', '__end__'],
-        logger,
-      );
+      const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
 
       const toolNode = createToolNode([routingTool]);
 
@@ -443,7 +425,9 @@ describe('Tool-Based Routing Integration', () => {
       const result = await toolNode(state);
 
       expect(result.messages).toHaveLength(1);
-      expect((result.messages[0] as any).content).toContain('Tool unknown_tool not found');
+      expect((result.messages[0] as any).content).toContain(
+        'Tool unknown_tool not found',
+      );
     });
   });
 
@@ -483,10 +467,7 @@ describe('Tool-Based Routing Integration', () => {
 
   describe('Routing State Management', () => {
     it('should handle routing without existing routing state', async () => {
-      const routingTool = new RoutingTool(
-        ['wait_for_user', '__end__'],
-        logger,
-      );
+      const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
 
       const toolNode = createToolNode([routingTool]);
 

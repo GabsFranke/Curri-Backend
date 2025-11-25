@@ -11,15 +11,16 @@
 export type AgentName =
   | 'supervisor'
   | 'application_coordinator'
+  | 'design_coordinator'
   | 'profiling_coordinator'
-  | 'cv_content_specialist'
-  | 'cv_review_specialist'
-  | 'document_metadata_specialist'
-  | 'profile_analysis_specialist'
-  | 'profile_import_specialist'
-  | 'profile_metadata_specialist'
-  | 'profile_section_specialist'
-  | 'template_composition_specialist';
+  | 'profile_interviewer_specialist'
+  | 'fact_extractor_specialist'
+  | 'profile_curator_specialist'
+  | 'job_analyst_specialist'
+  | 'content_tailor_specialist'
+  | 'cv_assembler_specialist'
+  | 'layout_engineer_specialist'
+  | 'style_stylist_specialist';
 
 /**
  * Agent tier classification

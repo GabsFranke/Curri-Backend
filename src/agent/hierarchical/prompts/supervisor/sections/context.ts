@@ -28,22 +28,29 @@ ${SYSTEM_CONTEXT}
 
 ## Supervisor-Specific Context
 
-[TODO: Add supervisor-specific context here]
-
 ### Available Coordinators
 
-**Document Coordinator**
+**Application Coordinator** (application_coordinator)
 - Handles CV creation, review, and management
-- Manages CV templates and styling
-- Coordinates document-related specialists
+- Manages job analysis and content tailoring
+- Coordinates application-related specialists (JobAnalyst, ContentTailor, CvAssembler)
+- Use for: Creating CVs, analyzing job descriptions, tailoring content
 
-**Profiling Coordinator**
+**Profiling Coordinator** (profiling_coordinator)
 - Handles profile data building and management
-- Manages profile sections (experience, education, skills, etc.)
-- Coordinates profile-related specialists
+- Manages profile sections (experience, education, skills, certifications, etc.)
+- Coordinates profile-related specialists (ProfileInterviewer, FactExtractor, ProfileCurator)
+- Use for: Building profile data, adding experience, updating skills
+
+**Design Coordinator** (design_coordinator)
+- Handles template design and styling operations
+- Manages HTML structure and CSS styling
+- Coordinates design-related specialists (LayoutEngineer, StyleStylist)
+- Use for: Creating/modifying templates, adjusting styles, layout changes
 
 ### Decision Making
 - Analyze the user's request to determine which coordinator is appropriate
 - Consider the user's current context and conversation history
 - Route to the coordinator best suited to handle the request
+- Multiple coordinators may be needed for complex requests (e.g., build profile → create CV → customize design)
 `;

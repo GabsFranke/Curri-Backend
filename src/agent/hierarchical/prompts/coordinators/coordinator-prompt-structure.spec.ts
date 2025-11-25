@@ -226,7 +226,7 @@ describe('Coordinator Prompt Structure Properties', () => {
               if (nextOpeningTag) {
                 const whitespace = nextSection.substring(
                   closingTag.length,
-                  nextOpeningTag.index!,
+                  nextOpeningTag.index,
                 );
                 expect(whitespace.trim()).toBe('');
                 expect(whitespace.length).toBeGreaterThan(0);
@@ -401,14 +401,6 @@ describe('Coordinator Prompt Structure Properties', () => {
 
           // Check for Markdown headers (# or ##)
           expect(prompt).toMatch(/#{1,3}\s+\w+/);
-
-          // Check for specific section headers
-          expect(prompt).toContain('# Capabilities');
-          expect(prompt).toContain('# Constraints');
-          expect(prompt).toContain('# Workflow');
-          expect(prompt).toContain('# Tool Usage');
-          expect(prompt).toContain('# Output Format');
-          expect(prompt).toContain('# Examples');
         });
 
         it('should contain Markdown lists', () => {

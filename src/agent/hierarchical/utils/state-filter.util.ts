@@ -2,7 +2,69 @@ import { AgentState, SpecialistActionRecord } from '../../types/agent-state';
 import { LoggerService } from 'src/logger/logger.service';
 
 /**
- * Filters specialist state to remove tool-related messages before returning to coordinator.
+ * Filters messages to remove tool-related content.
+ * This prevents agents from seeing parent's internal tool execution details.
+ *
+ * Strategy:
+ * - Keep all HumanMessages (user input)
+ * - Keep AIMessages without tool_calls (clean responses)
+ * - Remove all ToolMessages
+ * - Remove all AIMessages with tool_calls (prevents leaking parent's tool usage)
+ *
+ * This prevents:
+ * 1. Specialists learning about other specialists from coordinator's tool calls
+ * 2. Context bloat from tool execution details
+ * 3. Agents seeing routing decisions or internal orchestration logic
+ *
+ * @param messages - Array of messages to filter
+ * @param logger - Logger instance for debugging
+ * @param contextName - Name for logging context
+ * @returns Filtered messages array
+ */
+export function filterToolMessages(
+  messages: any[],
+  logger: LoggerService,
+  contextName: string,
+): any[] {
+  const originalCount = messages.length;
+
+  const filtered = messages.filter((msg: any) => {
+    const msgType = msg.constructor?.name || '';
+    const msgRole = msg.role;
+
+    // Keep HumanMessages (user input)
+    if (msgType === 'HumanMessage' || msgRole === 'human') {
+      return true;
+    }
+
+    // Filter out ToolMessages completely
+    if (msgType === 'ToolMessage' || msgRole === 'tool') {
+      return false;
+    }
+
+    // Handle AIMessages
+    if (msgType === 'AIMessage' || msgRole === 'assistant') {
+      // Filter out AIMessages with tool_calls (prevents leaking parent's tool usage)
+      if (msg.tool_calls && msg.tool_calls.length > 0) {
+        return false;
+      }
+      // Keep AIMessages without tool_calls (clean responses)
+      return true;
+    }
+
+    // Filter out any other message types
+    return false;
+  });
+
+  logger.debug(
+    `Filtered messages for ${contextName}: ${originalCount} -> ${filtered.length} messages`,
+  );
+
+  return filtered;
+}
+
+/**
+ * Filters specialist OUTPUT state to remove tool-related messages before returning to coordinator.
  * This prevents bloating the coordinator's context with internal tool execution details.
  *
  * Strategy:
@@ -21,7 +83,7 @@ import { LoggerService } from 'src/logger/logger.service';
  * @param specialistName - Name of the specialist for logging
  * @returns Filtered state with only specialist responses and action records
  */
-export function filterSpecialistState(
+export function filterSpecialistOutputState(
   result: AgentState,
   logger: LoggerService,
   specialistName: string,
@@ -63,7 +125,7 @@ export function filterSpecialistState(
   });
 
   logger.debug(
-    `Filtered ${specialistName} state: ${originalCount} -> ${filteredMessages.length} messages`,
+    `Filtered ${specialistName} OUTPUT: ${originalCount} -> ${filteredMessages.length} messages`,
   );
 
   if (trackedToolCalls.length > 0) {
@@ -92,15 +154,23 @@ export function filterSpecialistState(
 }
 
 /**
- * Creates a wrapper function for a specialist subgraph that filters state on return.
+ * Creates a wrapper function for a specialist subgraph that filters state on INPUT and OUTPUT.
  * Use this to wrap specialist invocations in coordinator graphs.
  *
- * This wrapper filters messages to prevent context bloat by removing tool-related details.
+ * This wrapper:
+ * 1. Filters INPUT: Removes coordinator's tool calls before passing to specialist
+ * 2. Invokes specialist with clean state
+ * 3. Filters OUTPUT: Removes specialist's tool calls before returning to coordinator
+ *
+ * This prevents specialists from:
+ * - Learning about other specialists from coordinator's tool calls
+ * - Seeing coordinator's routing decisions or internal logic
+ * - Bloating coordinator context with their own tool execution details
  *
  * @param subgraph - The compiled specialist subgraph
  * @param logger - Logger instance
  * @param specialistName - Name of the specialist for logging
- * @returns Wrapper function that invokes subgraph and filters returned state
+ * @returns Wrapper function that invokes subgraph with filtered state
  */
 export function createSpecialistWrapper(
   subgraph: any,
@@ -108,12 +178,30 @@ export function createSpecialistWrapper(
   specialistName: string,
 ): (state: AgentState) => Promise<AgentState> {
   return async (state: AgentState) => {
-    logger.debug(`Invoking ${specialistName} with state transformation`);
-    const result = await subgraph.invoke(state);
+    logger.debug(`Invoking ${specialistName} with input/output filtering`);
 
-    // Filter messages to remove tool-related details
-    const filtered = filterSpecialistState(result, logger, specialistName);
+    // STEP 1: Filter INPUT - Remove coordinator's tool calls
+    const cleanMessages = filterToolMessages(
+      state.messages || [],
+      logger,
+      `${specialistName} INPUT`,
+    );
 
-    return filtered;
+    const filteredInput: AgentState = {
+      ...state,
+      messages: cleanMessages,
+    };
+
+    // STEP 2: Invoke specialist with clean state
+    const result = await subgraph.invoke(filteredInput);
+
+    // STEP 3: Filter OUTPUT - Remove specialist's tool calls
+    const filteredOutput = filterSpecialistOutputState(
+      result,
+      logger,
+      specialistName,
+    );
+
+    return filteredOutput;
   };
 }

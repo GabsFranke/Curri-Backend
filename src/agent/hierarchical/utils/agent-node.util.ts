@@ -123,7 +123,9 @@ export async function executeAgentNode(
     const hasToolCalls = hasAnyToolCalls(response);
 
     if (hasToolCalls) {
-      logger.debug('Tool calls detected in response - will route to tools node');
+      logger.debug(
+        'Tool calls detected in response - will route to tools node',
+      );
     }
 
     // Return response with messages
@@ -155,7 +157,7 @@ export async function executeAgentNode(
 /**
  * Conditional edge logic for routing after agent execution
  * Checks tool calls first, then routing state, defaults to END
- * 
+ *
  * @param state - Current agent state
  * @param logger - Logger service for debugging
  * @returns Next node to route to: 'tools', routing target, or END symbol

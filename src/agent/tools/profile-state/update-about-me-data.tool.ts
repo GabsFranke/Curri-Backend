@@ -23,12 +23,38 @@ export class UpdateAboutMeDataTool extends BaseProfileStateTool {
   }> {
     const data = args as z.infer<typeof aboutMeSchema>;
 
+    // Get existing data (draft takes priority over active)
+    const existingData =
+      (await this.profileVersionService.getSingleItemSection(
+        this.auth0UserId,
+        'ABOUT_ME',
+      )) || {};
+
+    // Check for existing draft
+    const existingProfile =
+      await this.profileVersionService.getProfileWithDrafts(
+        this.auth0UserId,
+        this.getSectionType('aboutMe'),
+      );
+    const existingDraft = existingProfile.drafts.find(
+      (d) => d.canonical_id === `about_me-${this.auth0UserId}`,
+    );
+
+    // Use draft data if it exists, otherwise use active data
+    const baseData = existingDraft?.data || existingData;
+
+    // Merge updated data with existing data
+    const mergedData = {
+      ...baseData,
+      ...data,
+    };
+
     // Create draft version for single-item section
     const draftVersion =
       await this.profileVersionService.updateSingleItemSection({
         userId: this.auth0UserId,
         sectionType: 'ABOUT_ME',
-        data,
+        data: mergedData,
         createdBy: CreatorType.AGENT,
       });
 

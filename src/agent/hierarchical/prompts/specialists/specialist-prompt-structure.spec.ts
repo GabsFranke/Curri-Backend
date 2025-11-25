@@ -23,16 +23,16 @@ import { buildPrompt } from '../build-prompt';
 import { AgentName } from '../types';
 
 describe('Specialist Prompt Structure Properties', () => {
-  // Test all specialist agents
+  // Test all specialist agents (new domain-based specialists)
   const specialistAgents: AgentName[] = [
-    'cv_content_specialist',
-    'cv_review_specialist',
-    'document_metadata_specialist',
-    'template_composition_specialist',
-    'profile_analysis_specialist',
-    'profile_import_specialist',
-    'profile_metadata_specialist',
-    'profile_section_specialist',
+    'profile_interviewer_specialist',
+    'fact_extractor_specialist',
+    'profile_curator_specialist',
+    'job_analyst_specialist',
+    'content_tailor_specialist',
+    'cv_assembler_specialist',
+    'layout_engineer_specialist',
+    'style_stylist_specialist',
   ];
 
   describe('Property 1: XML Structure Consistency', () => {
@@ -300,14 +300,6 @@ describe('Specialist Prompt Structure Properties', () => {
 
           // Check for Markdown headers (# or ##)
           expect(prompt).toMatch(/#{1,3}\s+\w+/);
-
-          // Check for specific section headers
-          expect(prompt).toContain('# Capabilities');
-          expect(prompt).toContain('# Constraints');
-          expect(prompt).toContain('# Workflow');
-          expect(prompt).toContain('# Tool Usage');
-          expect(prompt).toContain('# Output Format');
-          expect(prompt).toContain('# Examples');
         });
 
         it('should contain Markdown lists', () => {
@@ -333,7 +325,9 @@ describe('Specialist Prompt Structure Properties', () => {
           const prompt = buildPrompt(agentName);
 
           // Check that main section headers use # (h1)
-          expect(prompt).toMatch(/^# (Capabilities|Constraints|Workflow|Tool Usage|Output Format|Examples)/m);
+          expect(prompt).toMatch(
+            /^# (Capabilities|Constraints|Workflow|Tool Usage|Output Format|Examples)/m,
+          );
 
           // Check for subsection headers (## or ###)
           expect(prompt).toMatch(/^##\s+/m);
@@ -480,85 +474,99 @@ describe('Specialist Prompt Structure Properties', () => {
   });
 
   describe('Specialist-Specific Content Validation', () => {
-    describe('cv_content_specialist', () => {
-      it('should include CV content specialist identity', () => {
-        const prompt = buildPrompt('cv_content_specialist');
-        expect(prompt).toContain('CV Content Specialist');
+    describe('profile_interviewer_specialist', () => {
+      it('should include ProfileInterviewer specialist identity', () => {
+        const prompt = buildPrompt('profile_interviewer_specialist');
+        expect(prompt).toContain('ProfileInterviewer');
       });
 
-      it('should reference CV content generation', () => {
-        const prompt = buildPrompt('cv_content_specialist');
-        expect(prompt).toContain('CV content');
-      });
-    });
-
-    describe('cv_review_specialist', () => {
-      it('should include CV review specialist identity', () => {
-        const prompt = buildPrompt('cv_review_specialist');
-        expect(prompt).toContain('CV Review Specialist');
+      it('should reference conversational questioning', () => {
+        const prompt = buildPrompt('profile_interviewer_specialist');
+        expect(prompt).toContain('question');
       });
     });
 
-    describe('document_metadata_specialist', () => {
-      it('should include document metadata specialist identity', () => {
-        const prompt = buildPrompt('document_metadata_specialist');
-        expect(prompt).toContain('Document Metadata Specialist');
-      });
-    });
-
-    describe('template_composition_specialist', () => {
-      it('should include template composition specialist identity', () => {
-        const prompt = buildPrompt('template_composition_specialist');
-        expect(prompt).toContain('Template Composition Specialist');
-      });
-    });
-
-    describe('profile_analysis_specialist', () => {
-      it('should include profile analysis specialist identity', () => {
-        const prompt = buildPrompt('profile_analysis_specialist');
-        expect(prompt).toContain('Profile Analysis Specialist');
+    describe('fact_extractor_specialist', () => {
+      it('should include FactExtractor specialist identity', () => {
+        const prompt = buildPrompt('fact_extractor_specialist');
+        expect(prompt).toContain('FactExtractor');
       });
 
-      it('should reference profile analysis', () => {
-        const prompt = buildPrompt('profile_analysis_specialist');
-        expect(prompt).toContain('profile');
-        expect(prompt).toContain('analysis');
-      });
-    });
-
-    describe('profile_import_specialist', () => {
-      it('should include profile import specialist identity', () => {
-        const prompt = buildPrompt('profile_import_specialist');
-        expect(prompt).toContain('Profile Import Specialist');
-      });
-
-      it('should reference data extraction', () => {
-        const prompt = buildPrompt('profile_import_specialist');
+      it('should reference metadata extraction', () => {
+        const prompt = buildPrompt('fact_extractor_specialist');
         expect(prompt).toContain('extract');
       });
     });
 
-    describe('profile_metadata_specialist', () => {
-      it('should include profile metadata specialist identity', () => {
-        const prompt = buildPrompt('profile_metadata_specialist');
-        expect(prompt).toContain('Profile Metadata Specialist');
+    describe('profile_curator_specialist', () => {
+      it('should include ProfileCurator specialist identity', () => {
+        const prompt = buildPrompt('profile_curator_specialist');
+        expect(prompt).toContain('ProfileCurator');
       });
 
-      it('should reference metadata management', () => {
-        const prompt = buildPrompt('profile_metadata_specialist');
-        expect(prompt).toContain('metadata');
+      it('should reference profile management', () => {
+        const prompt = buildPrompt('profile_curator_specialist');
+        expect(prompt).toContain('profile');
       });
     });
 
-    describe('profile_section_specialist', () => {
-      it('should include profile section specialist identity', () => {
-        const prompt = buildPrompt('profile_section_specialist');
-        expect(prompt).toContain('Profile Section Specialist');
+    describe('job_analyst_specialist', () => {
+      it('should include JobAnalyst specialist identity', () => {
+        const prompt = buildPrompt('job_analyst_specialist');
+        expect(prompt).toContain('JobAnalyst');
       });
 
-      it('should reference section management', () => {
-        const prompt = buildPrompt('profile_section_specialist');
-        expect(prompt).toContain('section');
+      it('should reference job analysis', () => {
+        const prompt = buildPrompt('job_analyst_specialist');
+        expect(prompt).toContain('job');
+      });
+    });
+
+    describe('content_tailor_specialist', () => {
+      it('should include ContentTailor specialist identity', () => {
+        const prompt = buildPrompt('content_tailor_specialist');
+        expect(prompt).toContain('ContentTailor');
+      });
+
+      it('should reference content tailoring', () => {
+        const prompt = buildPrompt('content_tailor_specialist');
+        expect(prompt).toContain('content');
+      });
+    });
+
+    describe('cv_assembler_specialist', () => {
+      it('should include CvAssembler specialist identity', () => {
+        const prompt = buildPrompt('cv_assembler_specialist');
+        expect(prompt).toContain('CvAssembler');
+      });
+
+      it('should reference CV assembly', () => {
+        const prompt = buildPrompt('cv_assembler_specialist');
+        expect(prompt).toContain('CV');
+      });
+    });
+
+    describe('layout_engineer_specialist', () => {
+      it('should include LayoutEngineer specialist identity', () => {
+        const prompt = buildPrompt('layout_engineer_specialist');
+        expect(prompt).toContain('LayoutEngineer');
+      });
+
+      it('should reference layout management', () => {
+        const prompt = buildPrompt('layout_engineer_specialist');
+        expect(prompt).toContain('layout');
+      });
+    });
+
+    describe('style_stylist_specialist', () => {
+      it('should include StyleStylist specialist identity', () => {
+        const prompt = buildPrompt('style_stylist_specialist');
+        expect(prompt).toContain('StyleStylist');
+      });
+
+      it('should reference styling', () => {
+        const prompt = buildPrompt('style_stylist_specialist');
+        expect(prompt).toContain('style');
       });
     });
   });

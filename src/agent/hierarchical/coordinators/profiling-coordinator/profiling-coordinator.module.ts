@@ -1,21 +1,17 @@
 import { Module } from '@nestjs/common';
 import { ProfilingCoordinatorService } from './profiling-coordinator.service';
-import { ProfileSectionSpecialistModule } from '../../specialists/profile-section/profile-section-specialist.module';
-import { ProfileImportSpecialistModule } from '../../specialists/profile-import/profile-import-specialist.module';
-import { ProfileAnalysisSpecialistModule } from '../../specialists/profile-analysis/profile-analysis-specialist.module';
-import { ProfileMetadataSpecialistModule } from '../../specialists/profile-metadata/profile-metadata-specialist.module';
-import { DocumentMetadataSpecialistModule } from '../../specialists/document-metadata/document-metadata-specialist.module';
+import { ProfileInterviewerModule } from '../../specialists/profile-domain/profile-interviewer/profile-interviewer.module';
+import { FactExtractorModule } from '../../specialists/profile-domain/fact-extractor/fact-extractor.module';
+import { ProfileCuratorModule } from '../../specialists/profile-domain/profile-curator/profile-curator.module';
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { LoggerModule } from 'src/logger/logger.module';
 import { TaskManagementModule } from 'src/task-management/task-management.module';
 
 @Module({
   imports: [
-    ProfileMetadataSpecialistModule,
-    ProfileSectionSpecialistModule,
-    ProfileImportSpecialistModule,
-    ProfileAnalysisSpecialistModule,
-    DocumentMetadataSpecialistModule,
+    ProfileInterviewerModule,
+    FactExtractorModule,
+    ProfileCuratorModule,
     LlmProxyModule,
     TaskManagementModule,
     LoggerModule,

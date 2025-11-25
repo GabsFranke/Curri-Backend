@@ -32,9 +32,9 @@ export function wrapInTag(tagName: string, content: string): string {
  * createSection('identity', 'Identity', 'You are Curri')
  * // Returns:
  * // <identity>
- * // # Identity
  * //
  * // You are Curri
+ * //
  * // </identity>
  */
 export function createSection(
@@ -42,7 +42,7 @@ export function createSection(
   title: string,
   content: string,
 ): string {
-  const sectionContent = `# ${title}\n\n${content}`;
+  const sectionContent = `${content}`;
   return wrapInTag(tagName, sectionContent);
 }
 

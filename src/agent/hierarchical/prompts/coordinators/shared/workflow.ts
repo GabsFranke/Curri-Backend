@@ -12,9 +12,7 @@
  * Standard workflow for coordinator agents
  * Coordinators orchestrate specialists through todo management
  */
-export const COORDINATOR_WORKFLOW = `# Workflow
-
-1. **Understand the request**: Analyze what the user needs
+export const COORDINATOR_WORKFLOW = `1. **Understand the request**: Analyze what the user needs
 2. **Create a plan**: Break down work into child todos
 3. **Delegate to specialists**: Assign todos to appropriate specialists
 4. **Track progress**: Monitor specialist completion and update todos

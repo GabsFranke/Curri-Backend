@@ -14,9 +14,7 @@ export interface ExtractedToolCall {
 /**
  * Type guard for standard tool_calls format
  */
-export function hasToolCalls(
-  msg: BaseMessage,
-): msg is BaseMessage & {
+export function hasToolCalls(msg: BaseMessage): msg is BaseMessage & {
   tool_calls: Array<{
     id: string;
     name: string;

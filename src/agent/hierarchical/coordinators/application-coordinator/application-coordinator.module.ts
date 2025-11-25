@@ -1,19 +1,17 @@
 import { Module } from '@nestjs/common';
 import { ApplicationCoordinatorService } from './application-coordinator.service';
-import { CVContentSpecialistModule } from '../../specialists/cv-content/cv-content-specialist.module';
-import { TemplateCompositionSpecialistModule } from '../../specialists/template-composition/template-composition-specialist.module';
-import { CVReviewSpecialistModule } from '../../specialists/cv-review/cv-review-specialist.module';
-import { DocumentMetadataSpecialistModule } from '../../specialists/document-metadata/document-metadata-specialist.module';
+import { JobAnalystModule } from '../../specialists/application-domain/job-analyst/job-analyst.module';
+import { ContentTailorModule } from '../../specialists/application-domain/content-tailor/content-tailor.module';
+import { CvAssemblerModule } from '../../specialists/application-domain/cv-assembler/cv-assembler.module';
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { LoggerModule } from 'src/logger/logger.module';
 import { TaskManagementModule } from 'src/task-management/task-management.module';
 
 @Module({
   imports: [
-    CVContentSpecialistModule,
-    TemplateCompositionSpecialistModule,
-    CVReviewSpecialistModule,
-    DocumentMetadataSpecialistModule,
+    JobAnalystModule,
+    ContentTailorModule,
+    CvAssemblerModule,
     LlmProxyModule,
     TaskManagementModule,
     LoggerModule,
@@ -21,4 +19,4 @@ import { TaskManagementModule } from 'src/task-management/task-management.module
   providers: [ApplicationCoordinatorService],
   exports: [ApplicationCoordinatorService],
 })
-export class DocumentCoordinatorModule {}
+export class ApplicationCoordinatorModule {}

@@ -3,83 +3,114 @@
  *
  * Provides concrete examples of profiling coordinator interactions.
  *
- * TODO: Fill in 2-3 concrete examples of profiling coordinator workflows.
- * This should include:
- * - Example of profile import request
- * - Example of profile section editing request
- * - Example of profile analysis request
- * Each example should show: input → reasoning → actions → output
- *
- * Requirements: 5.2, 5.4, 5.5
+ * Requirements: 5.2, 5.4, 5.5, 6.1
  */
 
 /**
  * Profiling coordinator-specific examples
  *
- * TODO: Define concrete examples of profiling coordinator interactions.
- * Consider including:
- * - Profile import from resume example
- * - Profile section editing example
- * - Profile analysis and enhancement example
+ * Demonstrates how to orchestrate ProfileInterviewer, FactExtractor,
+ * and ProfileCurator for common profile operations.
  */
-export const PROFILING_COORDINATOR_EXAMPLES = `# Examples
-
-[TODO: Add profiling coordinator-specific examples here]
-
-## Example 1: Profile Import Request
+export const PROFILING_COORDINATOR_EXAMPLES = `
+## Example 1: Profile Import from Resume
 
 **User Input:**
 "I've uploaded my resume. Can you import my profile data from it?"
 
 **Your Reasoning:**
 - This is a profile import request
-- Need to extract data from the resume
-- Should follow the full import workflow: import → analysis → metadata
+- Need to extract facts from the resume document
+- Should use FactExtractor to parse, then ProfileCurator to add to database
+- May need ProfileInterviewer for clarifying questions if data is incomplete
 
 **Your Actions:**
-1. Create todos for import, analysis, and metadata
-2. Route to profile_import_specialist with the resume
-3. After import, route to profile_analysis_specialist
-4. After analysis, route to profile_metadata_specialist
-5. Summarize results to user
+1. \`todo_write\` - Create todos for extraction and integration
+2. \`route_to\` - Delegate to \`fact_extractor\` with the resume document
+3. (FactExtractor returns with extracted facts)
+4. \`todo_write\` - Update extraction todo to completed
+5. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
+6. (ProfileCurator returns with confirmation)
+7. \`todo_write\` - Update integration todo to completed
+8. \`route_to\` - Route to \`__end__\`
 
 **Your Output:**
-"I'll import your profile data from the resume. Let me extract your experience, education, and skills..."
+"I'll import your profile data from the resume. Let me extract your skills, experience areas, and qualifications..."
 
-## Example 2: Profile Section Editing
+## Example 2: Conversational Profile Building
 
 **User Input:**
-"Can you update my work experience to add my latest role at TechCorp as a Senior Engineer?"
+"I want to build my profile. Can you help me?"
 
 **Your Reasoning:**
-- This is a section editing request for experience
-- Need to add a new experience entry
-- Should delegate to profile_section_specialist
+- This is a conversational profile building request
+- Need to gather information through strategic questions
+- Should use ProfileInterviewer to ask questions, FactExtractor to parse responses, ProfileCurator to add data
+- This is a multi-step iterative process
 
 **Your Actions:**
-1. Create todo for experience section update
-2. Route to profile_section_specialist with the new role details
-3. Confirm changes with user
+1. \`todo_write\` - Create todos for gathering information about each section
+2. \`route_to\` - Delegate to \`profile_interviewer\` to ask about work experience
+3. (ProfileInterviewer returns with user responses)
+4. \`todo_write\` - Update todo
+5. \`route_to\` - Delegate to \`fact_extractor\` to extract facts from responses
+6. (FactExtractor returns with facts)
+7. \`todo_write\` - Update todo
+8. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
+9. (ProfileCurator returns)
+10. \`todo_write\` - Mark section completed
+11. Repeat for other sections or route to \`__end__\` when complete
 
 **Your Output:**
-"I'll add your Senior Engineer role at TechCorp to your experience section. Let me update that..."
+"I'd be happy to help you build your profile! Let me start by asking you some questions about your work experience..."
 
-## Example 3: Profile Analysis
+## Example 3: Direct Profile Edit
 
 **User Input:**
-"Is my profile complete? What am I missing?"
+"Can you add 'Python' to my skills with an expert proficiency level?"
 
 **Your Reasoning:**
-- This is a profile analysis request
-- Need to check completeness and identify gaps
-- Should delegate to profile_analysis_specialist
+- This is a direct profile edit request
+- User has provided specific data to add
+- Can go directly to ProfileCurator without extraction or questioning
+- Simple single-step operation
 
 **Your Actions:**
-1. Create todo for profile analysis
-2. Route to profile_analysis_specialist
-3. Review recommendations
-4. Present findings to user
+1. \`todo_write\` - Create todo for adding skill
+2. \`route_to\` - Delegate to \`profile_curator\` with specific instructions to add Python skill
+3. (ProfileCurator returns with confirmation)
+4. \`todo_write\` - Mark completed
+5. \`route_to\` - Route to \`__end__\`
 
 **Your Output:**
-"I'll analyze your profile for completeness. Let me check all sections..."
+"I'll add Python with expert proficiency to your skills. Let me update that..."
+
+## Example 4: Profile Enhancement
+
+**User Input:**
+"My profile feels incomplete. Can you help me improve it?"
+
+**Your Reasoning:**
+- This is a profile enhancement request
+- Need to identify gaps and gather additional information
+- Should use ProfileInterviewer to ask targeted questions about missing areas
+- Then extract and integrate the new information
+
+**Your Actions:**
+1. Review current profile state (from context)
+2. Identify missing or weak sections
+3. \`todo_write\` - Create todos for enhancing specific sections
+4. \`route_to\` - Delegate to \`profile_interviewer\` to ask about identified gaps
+5. (ProfileInterviewer returns with responses)
+6. \`todo_write\` - Update todo
+7. \`route_to\` - Delegate to \`fact_extractor\` to extract facts
+8. (FactExtractor returns with facts)
+9. \`todo_write\` - Update todo
+10. \`route_to\` - Delegate to \`profile_curator\` to enrich profile
+11. (ProfileCurator returns)
+12. \`todo_write\` - Mark completed
+13. \`route_to\` - Route to \`__end__\`
+
+**Your Output:**
+"I'll help you enhance your profile. I notice you haven't added any certifications or projects. Let me ask you about those..."
 `;

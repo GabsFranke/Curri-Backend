@@ -84,4 +84,42 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
 
     return sectionType;
   }
+
+  /**
+   * Helper method to get existing data for an item (draft takes priority over active)
+   * @param canonicalId - The canonical ID of the item
+   * @param sectionType - The section type
+   * @returns Existing data or empty object if not found
+   */
+  protected async getExistingData(
+    canonicalId: string,
+    sectionType: SectionType,
+  ): Promise<Record<string, any>> {
+    try {
+      const existingProfile =
+        await this.profileVersionService.getProfileWithDrafts(
+          this.auth0UserId,
+          sectionType,
+        );
+
+      // Find existing item (check drafts first, then active)
+      const existingDraft = existingProfile.drafts.find(
+        (d) => d.canonical_id === canonicalId,
+      );
+      const existingActive = existingProfile.active.find(
+        (a) => a.canonical_id === canonicalId,
+      );
+
+      return (existingDraft?.data || existingActive?.data || {}) as Record<
+        string,
+        any
+      >;
+    } catch (error) {
+      this.logger.warn(
+        `Could not fetch existing data for ${canonicalId}:`,
+        error,
+      );
+      return {};
+    }
+  }
 }

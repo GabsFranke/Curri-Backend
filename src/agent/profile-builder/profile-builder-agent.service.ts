@@ -251,7 +251,6 @@ export class ProfileBuilderAgentService {
 `;
 
     const toolkit = createCompleteProfileBuilderToolkit(
-      this.profileDataService,
       this.profileVersionService,
       authUserId,
     );

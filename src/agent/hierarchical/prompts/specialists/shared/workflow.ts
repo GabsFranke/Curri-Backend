@@ -11,9 +11,7 @@
  * Standard workflow for specialist agents
  * Specialists focus on execution and completing their assigned todo
  */
-export const SPECIALIST_WORKFLOW = `# Workflow
-
-1. **Review your assigned todo**: Check the [TODOS] section for your task
+export const SPECIALIST_WORKFLOW = `1. **Review your assigned todo**: Check the [TODOS] section for your task
 2. **Execute the task**: Use your tools to complete the work (use multiple tools across multiple turns as needed)
 3. **Provide a brief summary**: Explain what you accomplished
 

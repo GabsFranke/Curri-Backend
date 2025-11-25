@@ -1,9 +1,9 @@
-import { filterSpecialistState } from './state-filter.util';
+import { filterSpecialistOutputState } from './state-filter.util';
 import { AgentState } from '../../types/agent-state';
 import { LoggerService } from 'src/logger/logger.service';
 import { HumanMessage, AIMessage, ToolMessage } from '@langchain/core/messages';
 
-describe('filterSpecialistState', () => {
+describe('filterSpecialistOutputState', () => {
   let mockLogger: jest.Mocked<LoggerService>;
 
   beforeEach(() => {
@@ -30,7 +30,7 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(
+    const result = filterSpecialistOutputState(
       state as AgentState,
       mockLogger,
       'test_specialist',
@@ -53,7 +53,7 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(
+    const result = filterSpecialistOutputState(
       state as AgentState,
       mockLogger,
       'test_specialist',
@@ -76,7 +76,7 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(
+    const result = filterSpecialistOutputState(
       state as AgentState,
       mockLogger,
       'test_specialist',
@@ -97,7 +97,7 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(
+    const result = filterSpecialistOutputState(
       state as AgentState,
       mockLogger,
       'test_specialist',
@@ -117,10 +117,14 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    filterSpecialistState(state as AgentState, mockLogger, 'test_specialist');
+    filterSpecialistOutputState(
+      state as AgentState,
+      mockLogger,
+      'test_specialist',
+    );
 
     expect(mockLogger.debug).toHaveBeenCalledWith(
-      'Filtered test_specialist state: 3 -> 1 messages',
+      'Filtered test_specialist OUTPUT: 3 -> 1 messages',
     );
   });
 
@@ -136,7 +140,7 @@ describe('filterSpecialistState', () => {
       ],
     };
 
-    const result = filterSpecialistState(
+    const result = filterSpecialistOutputState(
       state as AgentState,
       mockLogger,
       'test_specialist',

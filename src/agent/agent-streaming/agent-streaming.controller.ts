@@ -338,6 +338,7 @@ export class AgentStreamingController {
           reasoning: undefined,
         },
         shared_artifacts: {},
+        shared_context: {},
         goto: undefined,
         trackedToolCalls: undefined,
       };

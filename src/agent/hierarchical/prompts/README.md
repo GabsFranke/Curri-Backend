@@ -516,7 +516,7 @@ const supervisorPrompt = buildPrompt('supervisor');
 // </identity>
 //
 // <capabilities>
-// # Capabilities
+// 
 //
 // - Understand user needs and intent
 // - Delegate to appropriate coordinators

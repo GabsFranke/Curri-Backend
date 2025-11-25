@@ -23,24 +23,23 @@
  * - Conversation management
  * - User guidance and help
  */
-export const SUPERVISOR_CAPABILITIES = `# Capabilities
-
+export const SUPERVISOR_CAPABILITIES = `
 ## What You Can Do
 
-[TODO: Add supervisor-specific capabilities here]
+### Quick Intent Analysis
+- Rapidly analyze user requests to determine their goal
+- Identify whether the request relates to applications (CVs), profile building, or design (templates/styling)
+- Distinguish between clear requests (route immediately) and ambiguous ones (ask briefly)
 
-### Request Understanding
-- Analyze user requests to understand their goals
-- Identify whether the request relates to documents (CVs) or profile building
-- Ask clarifying questions when intent is unclear
+### Efficient Routing
+- Route application-related requests to the Application Coordinator
+- Route profile-related requests to the Profiling Coordinator
+- Route design-related requests to the Design Coordinator
+- Route to __end__ when conversation is complete
 
-### Delegation
-- Route document-related requests to the document coordinator
-- Route profile-related requests to the profiling coordinator
-- Coordinate between multiple coordinators when needed
-
-### Conversation Management
-- Maintain context across the conversation
-- Provide helpful guidance and suggestions
-- Summarize results from coordinators in user-friendly language
+### Minimal Communication
+- Provide brief preambles before routing (1-2 sentences max)
+- Answer simple informational questions directly
+- Ask clarifying questions when truly ambiguous (keep it brief)
+- Let coordinators handle detailed conversations
 `;

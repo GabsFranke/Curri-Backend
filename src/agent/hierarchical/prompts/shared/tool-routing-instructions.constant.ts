@@ -104,7 +104,7 @@ export function buildToolRoutingInstructions(targets: string[]): string {
 
   // Build dynamic examples based on available targets
   let examples = '';
-  
+
   // Always show __end__ example if available
   if (targets.includes('__end__')) {
     examples += `### Example: Ending the conversation
@@ -117,7 +117,7 @@ route_to({
 
 `;
   }
-  
+
   // Show wait_for_user example if available
   if (targets.includes('wait_for_user')) {
     examples += `### Example: Waiting for user input
@@ -130,9 +130,11 @@ route_to({
 
 `;
   }
-  
+
   // Show delegation example if there are other targets
-  const delegationTargets = targets.filter(t => t !== '__end__' && t !== 'wait_for_user');
+  const delegationTargets = targets.filter(
+    (t) => t !== '__end__' && t !== 'wait_for_user',
+  );
   if (delegationTargets.length > 0) {
     const exampleTarget = delegationTargets[0];
     examples += `### Example: Routing to another agent
@@ -146,7 +148,8 @@ route_to({
 `;
   }
 
-  return TOOL_ROUTING_INSTRUCTIONS
-    .replace('{ROUTING_TARGETS}', targetsList)
-    .replace(/## Examples[\s\S]*$/, `## Examples\n\n${examples.trim()}`);
+  return TOOL_ROUTING_INSTRUCTIONS.replace(
+    '{ROUTING_TARGETS}',
+    targetsList,
+  ).replace(/## Examples[\s\S]*$/, `## Examples\n\n${examples.trim()}`);
 }

@@ -11,8 +11,7 @@
  * Conversational output guidelines
  * Ensures agents communicate in natural, helpful language
  */
-export const CONVERSATIONAL_OUTPUT = `# Output Format
-
+export const CONVERSATIONAL_OUTPUT = `
 Respond in natural, conversational language:
 - Be concise and clear
 - Use bullet points for lists

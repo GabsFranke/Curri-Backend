@@ -53,12 +53,12 @@ describe('Shared Component Propagation (Property 8)', () => {
       },
     },
     {
-      name: 'cv_content_specialist',
+      name: 'profile_interviewer_specialist',
       tier: 'specialist',
-      title: 'Test CV Content Specialist',
+      title: 'Test Profile Interviewer Specialist',
       purpose: 'Test specialist purpose',
       sections: {
-        identity: `${CURRI_IDENTITY}\n\n${UNIFIED_VOICE}\n\nRole: CV Content Specialist`,
+        identity: `${CURRI_IDENTITY}\n\n${UNIFIED_VOICE}\n\nRole: Profile Interviewer Specialist`,
         capabilities: 'Specialist capabilities',
         constraints: SHARED_CONSTRAINTS,
         context: SYSTEM_CONTEXT,
@@ -80,7 +80,7 @@ describe('Shared Component Propagation (Property 8)', () => {
       const agentNames: AgentName[] = [
         'supervisor',
         'application_coordinator',
-        'cv_content_specialist',
+        'profile_interviewer_specialist',
       ];
 
       agentNames.forEach((agentName) => {
@@ -93,7 +93,7 @@ describe('Shared Component Propagation (Property 8)', () => {
       const agentNames: AgentName[] = [
         'supervisor',
         'application_coordinator',
-        'cv_content_specialist',
+        'profile_interviewer_specialist',
       ];
 
       agentNames.forEach((agentName) => {
@@ -108,7 +108,7 @@ describe('Shared Component Propagation (Property 8)', () => {
       const agentNames: AgentName[] = [
         'supervisor',
         'application_coordinator',
-        'cv_content_specialist',
+        'profile_interviewer_specialist',
       ];
 
       agentNames.forEach((agentName) => {
@@ -127,7 +127,7 @@ describe('Shared Component Propagation (Property 8)', () => {
       const agentNames: AgentName[] = [
         'supervisor',
         'application_coordinator',
-        'cv_content_specialist',
+        'profile_interviewer_specialist',
       ];
 
       agentNames.forEach((agentName) => {
@@ -144,7 +144,7 @@ describe('Shared Component Propagation (Property 8)', () => {
       const agentNames: AgentName[] = [
         'supervisor',
         'application_coordinator',
-        'cv_content_specialist',
+        'profile_interviewer_specialist',
       ];
 
       agentNames.forEach((agentName) => {
@@ -225,7 +225,7 @@ describe('Shared Component Propagation (Property 8)', () => {
       const agentNames: AgentName[] = [
         'supervisor',
         'application_coordinator',
-        'cv_content_specialist',
+        'profile_interviewer_specialist',
       ];
 
       // Extract the constraints section from each prompt
@@ -249,7 +249,7 @@ describe('Shared Component Propagation (Property 8)', () => {
 
       const supervisorPrompt = buildPrompt('supervisor');
       const coordinatorPrompt = buildPrompt('application_coordinator');
-      const specialistPrompt = buildPrompt('cv_content_specialist');
+      const specialistPrompt = buildPrompt('profile_interviewer_specialist');
 
       // All three tiers should have the same shared identity
       [supervisorPrompt, coordinatorPrompt, specialistPrompt].forEach(
@@ -270,7 +270,9 @@ describe('Shared Component Propagation (Property 8)', () => {
       // All three tiers should have the same output format guidelines
       [supervisorPrompt, coordinatorPrompt, specialistPrompt].forEach(
         (prompt) => {
-          expect(prompt).toContain('Respond in natural, conversational language');
+          expect(prompt).toContain(
+            'Respond in natural, conversational language',
+          );
         },
       );
     });
@@ -303,7 +305,9 @@ describe('Shared Component Propagation (Property 8)', () => {
 
       expect(identitySection).toContain(CURRI_IDENTITY);
       expect(identitySection).toContain(UNIFIED_VOICE);
-      expect(constraintsSection).toContain('Never expose internal architecture');
+      expect(constraintsSection).toContain(
+        'Never expose internal architecture',
+      );
       expect(outputFormatSection).toContain(
         'Respond in natural, conversational language',
       );

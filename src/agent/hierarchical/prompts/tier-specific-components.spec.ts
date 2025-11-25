@@ -120,9 +120,7 @@ describe('Tier-Specific Components', () => {
         expect(SPECIALIST_CAPABILITIES).toContain(
           'Execute specific, focused tasks',
         );
-        expect(SPECIALIST_CAPABILITIES).toContain(
-          'Use your specialized tools',
-        );
+        expect(SPECIALIST_CAPABILITIES).toContain('Use your specialized tools');
         expect(SPECIALIST_CAPABILITIES).toContain(
           'Update your assigned todo status',
         );

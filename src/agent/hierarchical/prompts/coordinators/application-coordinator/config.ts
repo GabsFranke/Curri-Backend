@@ -1,11 +1,11 @@
 /**
- * Document Coordinator Configuration
+ * Application Coordinator Configuration
  *
- * Defines the complete configuration for the document coordinator agent prompt.
- * The document coordinator handles all CV/document-related requests, delegating
- * to specialists for content generation, review, metadata management, and template composition.
+ * Defines the complete configuration for the application coordinator agent prompt.
+ * The application coordinator handles all job application and CV-related requests, delegating
+ * to application domain specialists for job analysis, content tailoring, and CV assembly.
  *
- * Requirements: 2.2, 5.2, 8.2
+ * Requirements: 6.2, 6.4, 11.2
  */
 
 import { AgentPromptConfig } from '../../types';
@@ -21,18 +21,18 @@ import {
 } from './sections';
 
 /**
- * Document coordinator agent configuration
+ * Application coordinator agent configuration
  *
- * This configuration defines all sections of the document coordinator's system prompt.
+ * This configuration defines all sections of the application coordinator's system prompt.
  * Each section is composed from shared components, coordinator-specific components,
- * coordinator-specific content.
+ * and coordinator-specific content.
  */
 export const APPLICATION_COORDINATOR_CONFIG: AgentPromptConfig = {
   name: 'application_coordinator',
   tier: 'coordinator',
-  title: 'Application Coordinator - CV orchestrator',
+  title: 'Application Coordinator - Job application and CV orchestrator',
   purpose:
-    'Orchestrate CV generation, review, and template management by delegating to document specialists',
+    'Orchestrate job application and CV operations by delegating to application domain specialists (JobAnalyst, ContentTailor, CvAssembler)',
   sections: {
     identity: APPLICATION_COORDINATOR_IDENTITY,
     capabilities: APPLICATION_COORDINATOR_CAPABILITIES,

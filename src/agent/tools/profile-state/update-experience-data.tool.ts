@@ -48,12 +48,24 @@ export class UpdateExperienceDataTool extends BaseProfileStateTool {
       }
 
       try {
-        // Create draft version for the update
+        // Get existing data (draft takes priority over active)
+        const existingData = await this.getExistingData(
+          canonicalId,
+          sectionType,
+        );
+
+        // Merge updated data with existing data (updated data takes precedence)
+        const mergedData = {
+          ...existingData,
+          ...updatedItem,
+        };
+
+        // Create draft version with merged data
         const draftVersion =
           await this.profileVersionService.createDraftVersion({
             userId: this.auth0UserId,
             sectionType,
-            data: updatedItem,
+            data: mergedData,
             createdBy: CreatorType.AGENT,
             canonicalId,
           });

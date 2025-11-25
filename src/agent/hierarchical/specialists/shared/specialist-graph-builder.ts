@@ -17,19 +17,29 @@ import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
 import { RoutingTool } from '../../tools/routing.tool';
+import { createToolNode } from './create-tool-node.util';
 
 export interface SpecialistGraphConfig {
   specialistName: string;
   systemPrompt: string;
   tools: unknown[];
   typedLlm: unknown;
-  toolNode: ((state: AgentState) => Promise<{ messages: unknown[] }>) | unknown;
   logger: LoggerService;
+  /**
+   * Whether this specialist is interactive (can wait for user input and route explicitly).
+   * - true: Gets route_to tool with wait_for_user and __end__ targets. Must explicitly route to end.
+   * - false: Auto-completes when no more tool calls. No route_to tool needed.
+   * @default false
+   */
+  interactive?: boolean;
 }
 
 /**
  * Creates a standardized StateGraph for specialist agents.
- * All specialists follow the same pattern: agent -> conditional edge -> tools/wait_for_user/END -> agent
+ *
+ * Two modes:
+ * 1. Interactive (interactive=true): Agent can pause for user input and must explicitly route to __end__
+ * 2. Non-interactive (interactive=false): Agent auto-completes when done with tools
  */
 export function buildSpecialistGraph(config: SpecialistGraphConfig) {
   const {
@@ -37,16 +47,25 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     systemPrompt,
     tools,
     typedLlm,
-    toolNode,
     logger,
+    interactive = true,
   } = config;
 
-  // Add route_to tool with specialist-specific allowed targets
-  const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
-  const allTools = [...tools, routingTool];
+  // Only add route_to tool for interactive specialists
+  let allTools = [...tools];
+  if (interactive) {
+    const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
+    allTools = [...tools, routingTool];
+  }
 
-  const workflow = new StateGraph(SpecialistStateAnnotation)
-    .addNode('wait_for_user', (_state: AgentState) => {
+  // Create tool node with all tools (including routing tool if interactive)
+  const toolNode = createToolNode(allTools as any);
+
+  const workflow = new StateGraph(SpecialistStateAnnotation);
+
+  // Only add wait_for_user node for interactive specialists
+  if (interactive) {
+    workflow.addNode('wait_for_user', (_state: AgentState) => {
       // This node calls interrupt() to pause and wait for user input
       logger.debug(
         `wait_for_user node (${specialistName}) - calling interrupt()`,
@@ -64,7 +83,10 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
           reasoning: undefined,
         },
       };
-    })
+    });
+  }
+
+  workflow
     .addNode('agent', async (state: AgentState) => {
       try {
         logger.debug(
@@ -144,41 +166,49 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
           }
         }
 
-        // Check for routing decision
-        const nextNode = state.routing?.next_agent;
-        if (nextNode) {
-          const target = nextNode === '__end__' ? END : nextNode;
-          logger.debug(`Routing to: ${String(target)}`);
-          // Note: routing state will be cleared by the node we're routing to
-          return target as string;
-        }
+        if (interactive) {
+          // INTERACTIVE MODE: Check for explicit routing decision
+          const nextNode = state.routing?.next_agent;
+          if (nextNode) {
+            const target = nextNode === '__end__' ? END : nextNode;
+            logger.debug(`Routing to: ${String(target)}`);
+            return target as string;
+          }
 
-        // No routing decision and no tool calls - stay in specialist loop
-        // Specialist must explicitly call route_to(__end__) to exit
-        logger.debug(
-          `No routing decision - staying in ${specialistName} loop (waiting for explicit route_to)`,
-        );
-        return 'agent';
+          // No routing decision and no tool calls - stay in specialist loop
+          // Interactive specialist must explicitly call route_to(__end__) to exit
+          logger.debug(
+            `No routing decision - staying in ${specialistName} loop (waiting for explicit route_to)`,
+          );
+          return 'agent';
+        } else {
+          // NON-INTERACTIVE MODE: Auto-complete when no tool calls
+          logger.debug(
+            `${specialistName} completed (no tool calls, non-interactive mode)`,
+          );
+          return END;
+        }
       } catch (error) {
         logger.error('Error in conditional edge:', getErrorMessage(error));
-        return 'agent'; // Stay in loop on error rather than exiting
+        return interactive ? 'agent' : END;
       }
     })
-    // Tools route conditionally: if route_to was called, go directly to target
-    // Otherwise, return to agent for next decision
+    // Tools route conditionally based on mode
     .addConditionalEdges('tools', (state: AgentState) => {
       try {
-        const nextNode = state.routing?.next_agent;
-        if (nextNode) {
-          const target = nextNode === '__end__' ? END : nextNode;
-          logger.debug(
-            `Tools node (${specialistName}): route_to was called, routing directly to: ${String(target)}`,
-          );
-          // Note: routing state will be cleared by the node we're routing to
-          return target as string;
+        if (interactive) {
+          // INTERACTIVE MODE: Check if route_to was called
+          const nextNode = state.routing?.next_agent;
+          if (nextNode) {
+            const target = nextNode === '__end__' ? END : nextNode;
+            logger.debug(
+              `Tools node (${specialistName}): route_to was called, routing to: ${String(target)}`,
+            );
+            return target as string;
+          }
         }
 
-        // No routing decision, return to agent
+        // Return to agent for next decision (both modes)
         logger.debug(`Tools node (${specialistName}): returning to agent`);
         return 'agent';
       } catch (error) {
@@ -188,8 +218,12 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         );
         return 'agent';
       }
-    })
-    .addEdge('wait_for_user', 'agent');
+    });
+
+  // Only add wait_for_user edge for interactive specialists
+  if (interactive) {
+    (workflow as any).addEdge('wait_for_user', 'agent');
+  }
 
   // Compile without checkpointer (specialists don't need persistence)
   const compiledGraph = workflow.compile();

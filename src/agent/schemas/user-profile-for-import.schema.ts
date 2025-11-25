@@ -42,6 +42,13 @@ export const aboutMeSchema = z.object({
     .optional()
     .nullable()
     .describe('Professional links and social profiles.'),
+  metadata: z
+    .record(z.unknown())
+    .optional()
+    .nullable()
+    .describe(
+      'Extracted facts (skills, technologies, qualities, metrics) as key-value pairs.',
+    ),
 });
 
 export const experienceSchema = z.object({
@@ -86,6 +93,13 @@ export const experienceSchema = z.object({
     .optional()
     .nullable()
     .describe('Key achievements and responsibilities as bullet points.'),
+  metadata: z
+    .record(z.unknown())
+    .optional()
+    .nullable()
+    .describe(
+      'Extracted facts (skills, technologies, qualities, metrics) as key-value pairs.',
+    ),
   display_order: z
     .number()
     .int()
@@ -137,6 +151,13 @@ export const educationSchema = z.object({
     .optional()
     .nullable()
     .describe('Key achievements during education as bullet points.'),
+  metadata: z
+    .record(z.unknown())
+    .optional()
+    .nullable()
+    .describe(
+      'Extracted facts (skills, technologies, qualities, metrics) as key-value pairs.',
+    ),
   display_order: z
     .number()
     .int()
@@ -192,6 +213,13 @@ export const skillsSummarySchema = z.object({
     .optional()
     .nullable()
     .describe('Key skills and competencies as bullet points.'),
+  metadata: z
+    .record(z.unknown())
+    .optional()
+    .nullable()
+    .describe(
+      'Extracted facts (skills, technologies, qualities, metrics) as key-value pairs.',
+    ),
 });
 
 export const certificationSchema = z.object({
@@ -272,6 +300,13 @@ export const projectSchema = z.object({
     .optional()
     .nullable()
     .describe('Key achievements and technologies used as bullet points.'),
+  metadata: z
+    .record(z.unknown())
+    .optional()
+    .nullable()
+    .describe(
+      'Extracted facts (technologies, skills, metrics, team size) as key-value pairs.',
+    ),
   display_order: z
     .number()
     .int()
@@ -311,6 +346,13 @@ export const publicationSchema = z.object({
     .optional()
     .nullable()
     .describe('Key points about the publication as bullet points.'),
+  metadata: z
+    .record(z.unknown())
+    .optional()
+    .nullable()
+    .describe(
+      'Extracted facts (topics, methodologies, citations, impact) as key-value pairs.',
+    ),
   display_order: z
     .number()
     .int()
@@ -349,6 +391,13 @@ export const awardSchema = z.object({
     .optional()
     .nullable()
     .describe('Key points about the award as bullet points.'),
+  metadata: z
+    .record(z.unknown())
+    .optional()
+    .nullable()
+    .describe(
+      'Extracted facts (achievement type, recognition level, impact) as key-value pairs.',
+    ),
   display_order: z
     .number()
     .int()
@@ -399,6 +448,13 @@ export const volunteerExperienceSchema = z.object({
     .optional()
     .nullable()
     .describe('Key achievements and contributions as bullet points.'),
+  metadata: z
+    .record(z.unknown())
+    .optional()
+    .nullable()
+    .describe(
+      'Extracted facts (skills, impact, beneficiaries, hours) as key-value pairs.',
+    ),
   display_order: z
     .number()
     .int()

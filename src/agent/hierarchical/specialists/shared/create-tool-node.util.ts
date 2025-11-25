@@ -21,7 +21,9 @@ export function createToolNode(tools: StructuredToolInterface[]) {
     }
 
     let mergedArtifacts: Record<string, unknown> = {};
-    let routingUpdate: { next_agent?: string; reasoning?: string } | null = null;
+    let mergedSharedContext: Record<string, unknown> = {};
+    let routingUpdate: { next_agent?: string; reasoning?: string } | null =
+      null;
 
     const toolMessages = await Promise.all(
       toolCalls.map(async (toolCall) => {
@@ -40,7 +42,7 @@ export function createToolNode(tools: StructuredToolInterface[]) {
             configurable: { state, context: state.context },
           });
 
-          // Extract artifacts from tool response if present
+          // Extract artifacts and shared context from tool response if present
           let contentStr: string;
           if (typeof result === 'string') {
             contentStr = result;
@@ -57,6 +59,43 @@ export function createToolNode(tools: StructuredToolInterface[]) {
                     ...mergedArtifacts,
                     ...(parsed.shared_artifacts as Record<string, unknown>),
                   };
+                }
+
+                // Check for shared_context (for agent-to-agent data passing)
+                if (
+                  'shared_context' in parsed &&
+                  parsed.shared_context &&
+                  typeof parsed.shared_context === 'object'
+                ) {
+                  const newContext = parsed.shared_context as Record<
+                    string,
+                    unknown
+                  >;
+
+                  // Deep merge extracted_facts arrays
+                  if (
+                    'extracted_facts' in newContext &&
+                    Array.isArray(newContext.extracted_facts)
+                  ) {
+                    const existingFacts = Array.isArray(
+                      mergedSharedContext.extracted_facts,
+                    )
+                      ? mergedSharedContext.extracted_facts
+                      : [];
+                    mergedSharedContext = {
+                      ...mergedSharedContext,
+                      ...newContext,
+                      extracted_facts: [
+                        ...existingFacts,
+                        ...newContext.extracted_facts,
+                      ],
+                    };
+                  } else {
+                    mergedSharedContext = {
+                      ...mergedSharedContext,
+                      ...newContext,
+                    };
+                  }
                 }
 
                 // Check for routing information from route_to tool
@@ -118,6 +157,7 @@ export function createToolNode(tools: StructuredToolInterface[]) {
     const result: {
       messages: unknown[];
       shared_artifacts?: Record<string, unknown>;
+      shared_context?: Record<string, unknown>;
       routing?: { next_agent?: string; reasoning?: string };
     } = {
       messages: toolMessages,
@@ -126,6 +166,11 @@ export function createToolNode(tools: StructuredToolInterface[]) {
     // Only include shared_artifacts if any were found
     if (Object.keys(mergedArtifacts).length > 0) {
       result.shared_artifacts = mergedArtifacts;
+    }
+
+    // Only include shared_context if any were found
+    if (Object.keys(mergedSharedContext).length > 0) {
+      result.shared_context = mergedSharedContext;
     }
 
     // Update routing state if route_to was called

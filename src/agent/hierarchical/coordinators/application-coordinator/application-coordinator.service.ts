@@ -14,10 +14,9 @@ import {
   CoordinatorStateAnnotation,
 } from '../../../types/agent-state';
 import { HumanMessage } from '@langchain/core/messages';
-import { CVContentSpecialistService } from '../../specialists/cv-content/cv-content-specialist.service';
-import { TemplateCompositionSpecialistService } from '../../specialists/template-composition/template-composition-specialist.service';
-import { CVReviewSpecialistService } from '../../specialists/cv-review/cv-review-specialist.service';
-import { DocumentMetadataSpecialistService } from '../../specialists/document-metadata/document-metadata-specialist.service';
+import { JobAnalystService } from '../../specialists/application-domain/job-analyst/job-analyst.service';
+import { ContentTailorService } from '../../specialists/application-domain/content-tailor/content-tailor.service';
+import { CvAssemblerService } from '../../specialists/application-domain/cv-assembler/cv-assembler.service';
 import { createSpecialistWrapper } from '../../utils/state-filter.util';
 import { buildPrompt } from '../../prompts';
 import { executeAgentNode } from '../../utils/agent-node.util';
@@ -29,25 +28,28 @@ import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { createToolNode } from '../../specialists/shared/create-tool-node.util';
 
-const APPLICATION_COORDINATOR_SYSTEM_PROMPT = buildPrompt('application_coordinator');
+const APPLICATION_COORDINATOR_SYSTEM_PROMPT = buildPrompt(
+  'application_coordinator',
+);
 
 @Injectable()
 export class ApplicationCoordinatorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
-    private readonly cvContentSpecialistService: CVContentSpecialistService,
-    private readonly templateCompositionSpecialistService: TemplateCompositionSpecialistService,
-    private readonly cvReviewSpecialistService: CVReviewSpecialistService,
-    private readonly documentMetadataSpecialistService: DocumentMetadataSpecialistService,
+    private readonly jobAnalystService: JobAnalystService,
+    private readonly contentTailorService: ContentTailorService,
+    private readonly cvAssemblerService: CvAssemblerService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('agent/hierarchical/coordinators/application-coordinator');
+    this.logger.setPath(
+      'agent/hierarchical/coordinators/application-coordinator',
+    );
   }
 
   /**
-   * Creates the Document Coordinator graph
-   * This coordinator orchestrates specialist agents for document operations
+   * Creates the Application Coordinator graph
+   * This coordinator orchestrates specialist agents for application operations
    */
   createGraph(
     authUserId: string,
@@ -71,90 +73,71 @@ export class ApplicationCoordinatorService {
     }
 
     // Create specialist subgraphs (compiled)
-    const cvContentSpecialistGraph =
-      this.cvContentSpecialistService.createGraph(
-        authUserId,
-        sessionId,
-        modelGroup,
-        provider,
-      );
-
-    const templateCompositionSpecialistGraph =
-      this.templateCompositionSpecialistService.createGraph(
-        authUserId,
-        sessionId,
-        modelGroup,
-        provider,
-      );
-
-    const cvReviewSpecialistGraph = this.cvReviewSpecialistService.createGraph(
+    const jobAnalystGraph = this.jobAnalystService.createGraph(
       authUserId,
       sessionId,
       modelGroup,
       provider,
     );
 
-    const documentMetadataSpecialistGraph =
-      this.documentMetadataSpecialistService.createGraph(
-        authUserId,
-        sessionId,
-        modelGroup,
-        provider,
-      );
-
-    // Wrapper functions to filter specialist state before returning to coordinator
-    // This prevents bloating coordinator context with tool calls and tool messages
-    const callCVContentSpecialist = createSpecialistWrapper(
-      cvContentSpecialistGraph,
-      this.logger,
-      'cv_content_specialist',
+    const contentTailorGraph = this.contentTailorService.createGraph(
+      authUserId,
+      sessionId,
+      modelGroup,
+      provider,
     );
 
-    const callTemplateCompositionSpecialist = createSpecialistWrapper(
-      templateCompositionSpecialistGraph,
-      this.logger,
-      'template_composition_specialist',
+    const cvAssemblerGraph = this.cvAssemblerService.createGraph(
+      authUserId,
+      sessionId,
+      modelGroup,
+      provider,
     );
 
-    const callCVReviewSpecialist = createSpecialistWrapper(
-      cvReviewSpecialistGraph,
+    // Wrapper functions to filter specialist INPUT and OUTPUT state
+    // INPUT: Removes coordinator's tool calls (prevents specialists learning about other specialists)
+    // OUTPUT: Removes specialist's tool calls (prevents bloating coordinator context)
+    const callJobAnalyst = createSpecialistWrapper(
+      jobAnalystGraph,
       this.logger,
-      'cv_review_specialist',
+      'job_analyst',
     );
 
-    const callDocumentMetadataSpecialist = createSpecialistWrapper(
-      documentMetadataSpecialistGraph,
+    const callContentTailor = createSpecialistWrapper(
+      contentTailorGraph,
       this.logger,
-      'document_metadata_specialist',
+      'content_tailor',
+    );
+
+    const callCvAssembler = createSpecialistWrapper(
+      cvAssemblerGraph,
+      this.logger,
+      'cv_assembler',
     );
 
     this.logger.debug(
-      'Document Coordinator initialized with 4 specialist subgraphs',
+      'Application Coordinator initialized with 3 specialist subgraphs',
     );
-    
+
     // Create TodoWriteTool for coordinator
     const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
 
     // Define allowed routing targets for validation
     const allowedNodes = [
-      'cv_content_specialist',
-      'template_composition_specialist',
-      'cv_review_specialist',
-      'document_metadata_specialist',
+      'job_analyst',
+      'content_tailor',
+      'cv_assembler',
       'wait_for_user',
       '__end__',
     ];
 
-    // Create RoutingTool with allowed targets for document coordinator
-    const routingTool = new RoutingTool(
-      allowedNodes,
-      this.logger,
-    );
+    // Create RoutingTool with allowed targets for application coordinator
+    const routingTool = new RoutingTool(allowedNodes, this.logger);
 
     const tools = [todoWriteTool, routingTool];
 
     this.logger.debug(
-      `Document Coordinator initialized with ${tools.length} tool(s)`,
+      `Application Coordinator initialized with ${tools.length} tool(s)`,
     );
 
     // Build the StateGraph with subgraph-based routing
@@ -185,7 +168,7 @@ export class ApplicationCoordinatorService {
           this.logger,
           {
             agentType: 'coordinator',
-            agentName: 'Document Coordinator',
+            agentName: 'Application Coordinator',
             systemPrompt: APPLICATION_COORDINATOR_SYSTEM_PROMPT,
             allowedNodes,
             enableLoopPrevention: true,
@@ -211,13 +194,9 @@ export class ApplicationCoordinatorService {
       .addNode('tools', createToolNode(tools))
       // Add specialist wrapper functions as nodes (not the raw subgraphs)
       // This allows us to filter state before it merges back into coordinator
-      .addNode('cv_content_specialist', callCVContentSpecialist)
-      .addNode(
-        'template_composition_specialist',
-        callTemplateCompositionSpecialist,
-      )
-      .addNode('cv_review_specialist', callCVReviewSpecialist)
-      .addNode('document_metadata_specialist', callDocumentMetadataSpecialist)
+      .addNode('job_analyst', callJobAnalyst)
+      .addNode('content_tailor', callContentTailor)
+      .addNode('cv_assembler', callCvAssembler)
       // Entry point routing: check if a specialist is active (direct handoff)
       .addConditionalEdges(START, (state: AgentState) => {
         try {
@@ -228,10 +207,9 @@ export class ApplicationCoordinatorService {
 
           // If a specialist is waiting, route directly to it (bypass coordinator agent)
           if (
-            activeSpecialist === 'cv_content_specialist' ||
-            activeSpecialist === 'template_composition_specialist' ||
-            activeSpecialist === 'cv_review_specialist' ||
-            activeSpecialist === 'document_metadata_specialist'
+            activeSpecialist === 'job_analyst' ||
+            activeSpecialist === 'content_tailor' ||
+            activeSpecialist === 'cv_assembler'
           ) {
             return activeSpecialist;
           }
@@ -308,10 +286,9 @@ export class ApplicationCoordinatorService {
         }
       })
       // Specialists return to agent for next decision
-      .addEdge('cv_content_specialist', 'agent')
-      .addEdge('template_composition_specialist', 'agent')
-      .addEdge('cv_review_specialist', 'agent')
-      .addEdge('document_metadata_specialist', 'agent')
+      .addEdge('job_analyst', 'agent')
+      .addEdge('content_tailor', 'agent')
+      .addEdge('cv_assembler', 'agent')
       // wait_for_user returns to agent after user responds
       .addEdge('wait_for_user', 'agent');
 
@@ -321,7 +298,7 @@ export class ApplicationCoordinatorService {
     const compiledGraph = workflow.compile({ checkpointer: true });
 
     this.logger.debug(
-      'Document Coordinator graph compiled successfully with independent checkpointer',
+      'Application Coordinator graph compiled successfully with independent checkpointer',
     );
 
     return compiledGraph;
@@ -329,17 +306,16 @@ export class ApplicationCoordinatorService {
 }
 
 /**
- * Factory function to create a Document Coordinator graph
+ * Factory function to create an Application Coordinator graph
  * This is the recommended way to create coordinator subgraphs for use in the supervisor
  */
-export function createDocumentCoordinatorGraph(
+export function createApplicationCoordinatorGraph(
   authUserId: string,
   sessionId: string,
   llmProxyService: LlmProxyService,
-  cvContentSpecialistService: CVContentSpecialistService,
-  templateCompositionSpecialistService: TemplateCompositionSpecialistService,
-  cvReviewSpecialistService: CVReviewSpecialistService,
-  documentMetadataSpecialistService: DocumentMetadataSpecialistService,
+  jobAnalystService: JobAnalystService,
+  contentTailorService: ContentTailorService,
+  cvAssemblerService: CvAssemblerService,
   todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'fast',
@@ -347,10 +323,9 @@ export function createDocumentCoordinatorGraph(
 ): Runnable {
   const service = new ApplicationCoordinatorService(
     llmProxyService,
-    cvContentSpecialistService,
-    templateCompositionSpecialistService,
-    cvReviewSpecialistService,
-    documentMetadataSpecialistService,
+    jobAnalystService,
+    contentTailorService,
+    cvAssemblerService,
     todoService,
     logger,
   );

@@ -1,82 +1,82 @@
 import { z } from 'zod';
-import { DynamicStructuredTool } from '@langchain/core/tools';
-import { UiActionDto } from '../../../dto/ui-action.dto';
 import { createUiAction } from '../../../dto/ui-action.factory';
+import { BaseMetadataTool } from './base-metadata-tool';
+import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
+import { CreatorType } from '@prisma/client';
 
 const bulkUpdateSkillsSummaryMetadataSchema = z.object({
-  fields: z
-    .array(
-      z.object({
-        field: z.string().describe('The metadata field name'),
-        value: z.unknown().describe('The new value for this field'),
-      }),
-    )
-    .optional()
-    .describe('Optional array of metadata fields to update'),
-  highlights: z
-    .array(
-      z.object({
-        index: z.number().describe('The index of the highlight to update'),
-        text: z.string().describe('The new text for the highlight'),
-      }),
-    )
-    .optional()
-    .describe('Optional array of highlights to update'),
+  metadata: z
+    .record(z.unknown())
+    .describe(
+      'Metadata object with key-value pairs to update in Skills Summary',
+    ),
 });
 
-export class BulkUpdateSkillsSummaryMetadataTool extends DynamicStructuredTool {
-  constructor() {
-    super({
+export class BulkUpdateSkillsSummaryMetadataTool extends BaseMetadataTool {
+  constructor(
+    profileVersionService: ProfileVersionService,
+    auth0UserId: string,
+  ) {
+    super(profileVersionService, auth0UserId, {
       name: 'bulk_update_skills_summary_metadata_tool',
       description:
-        'Update multiple metadata fields and/or highlights in the Skills Summary section in a single operation. More efficient than calling individual update tools multiple times.',
+        'Update metadata fields in the Skills Summary section. Metadata is a JSON object that can store additional structured information.',
       schema: bulkUpdateSkillsSummaryMetadataSchema,
-      func: ({
-        fields,
-        highlights,
-      }: z.infer<
-        typeof bulkUpdateSkillsSummaryMetadataSchema
-      >): Promise<string> => {
-        const payload: Record<string, unknown> = {
-          skillsSummary: {
-            operation: 'BULK_UPDATE_METADATA',
-            ...(fields &&
-              fields.length > 0 && {
-                fields: fields.reduce(
-                  (acc, { field, value }) => {
-                    acc[field] = value;
-                    return acc;
-                  },
-                  {} as Record<string, unknown>,
-                ),
-              }),
-            ...(highlights && highlights.length > 0 && { highlights }),
-          },
-        };
-
-        const uiAction: UiActionDto = createUiAction(
-          'UPDATE_PROFILE_ITEM',
-          payload,
-        );
-
-        const parts: string[] = [];
-        if (fields && fields.length > 0) {
-          const fieldsSummary = fields.map(({ field }) => field).join(', ');
-          parts.push(`${fields.length} metadata fields (${fieldsSummary})`);
-        }
-        if (highlights && highlights.length > 0) {
-          parts.push(`${highlights.length} highlights`);
-        }
-
-        const summary = `Successfully updated ${parts.join(' and ')} in Skills Summary section`;
-
-        return Promise.resolve(
-          JSON.stringify({
-            summary,
-            uiAction,
-          }),
-        );
-      },
     });
+  }
+
+  protected async executeOperation(args: Record<string, unknown>): Promise<{
+    summary: string;
+    uiAction: ReturnType<typeof createUiAction>;
+  }> {
+    const { metadata } = args as z.infer<
+      typeof bulkUpdateSkillsSummaryMetadataSchema
+    >;
+
+    const sectionType = this.getSectionType('skillsSummary');
+
+    // Get current SkillsSummary data
+    const currentData =
+      (await this.profileVersionService.getSingleItemSection(
+        this.auth0UserId,
+        'SKILLS_SUMMARY',
+      )) || {};
+
+    // Update metadata (merge with existing)
+    const newData = {
+      ...currentData,
+      metadata: {
+        ...(currentData.metadata || {}),
+        ...metadata,
+      },
+    };
+
+    // Create draft version
+    const draftVersion = await this.profileVersionService.createDraftVersion({
+      userId: this.auth0UserId,
+      sectionType,
+      data: newData,
+      createdBy: CreatorType.AGENT,
+      canonicalId: `skills_summary-${this.auth0UserId}`,
+    });
+
+    const uiAction = createUiAction('PROFILE_ITEMS_STAGED', {
+      section: 'skillsSummary',
+      updated: [
+        {
+          ...draftVersion.data,
+          canonical_id: draftVersion.canonical_id,
+          version: draftVersion.version,
+          id: draftVersion.id,
+        },
+      ],
+    });
+
+    const fieldCount = Object.keys(metadata).length;
+    const fieldsSummary = Object.keys(metadata).join(', ');
+
+    const summary = `Updated ${fieldCount} metadata field(s) (${fieldsSummary}) in Skills Summary section as draft`;
+
+    return { summary, uiAction };
   }
 }

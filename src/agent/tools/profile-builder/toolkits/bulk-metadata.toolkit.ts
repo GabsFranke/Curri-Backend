@@ -1,4 +1,5 @@
 import { StructuredTool } from '@langchain/core/tools';
+import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import {
   BulkAddAboutMeMetadataTool,
   BulkUpdateAboutMeMetadataTool,
@@ -12,61 +13,28 @@ import {
 } from '../metadata';
 
 /**
- * Creates a toolkit with all bulk metadata and highlights tools
- * These tools allow adding/updating/removing multiple fields and highlights in a single operation
+ * Creates a toolkit with all bulk metadata tools
+ * These tools allow adding/updating/removing metadata fields in a single operation
  * Much more efficient than single-field operations
  */
-export function createBulkMetadataToolkit(): StructuredTool[] {
+export function createBulkMetadataToolkit(
+  profileVersionService: ProfileVersionService,
+  auth0UserId: string,
+): StructuredTool[] {
   return [
     // AboutMe bulk operations
-    new BulkAddAboutMeMetadataTool(),
-    new BulkUpdateAboutMeMetadataTool(),
-    new BulkRemoveAboutMeMetadataTool(),
+    new BulkAddAboutMeMetadataTool(profileVersionService, auth0UserId),
+    new BulkUpdateAboutMeMetadataTool(profileVersionService, auth0UserId),
+    new BulkRemoveAboutMeMetadataTool(profileVersionService, auth0UserId),
 
     // SkillsSummary bulk operations
-    new BulkAddSkillsSummaryMetadataTool(),
-    new BulkUpdateSkillsSummaryMetadataTool(),
-    new BulkRemoveSkillsSummaryMetadataTool(),
+    new BulkAddSkillsSummaryMetadataTool(profileVersionService, auth0UserId),
+    new BulkUpdateSkillsSummaryMetadataTool(profileVersionService, auth0UserId),
+    new BulkRemoveSkillsSummaryMetadataTool(profileVersionService, auth0UserId),
 
     // Multi-item sections bulk operations
-    new BulkAddSectionMetadataTool(),
-    new BulkUpdateSectionMetadataTool(),
-    new BulkRemoveSectionMetadataTool(),
-  ];
-}
-
-/**
- * Creates a toolkit with only bulk add operations
- * Useful for import/creation workflows where you're primarily adding data
- */
-export function createBulkAddToolkit(): StructuredTool[] {
-  return [
-    new BulkAddAboutMeMetadataTool(),
-    new BulkAddSkillsSummaryMetadataTool(),
-    new BulkAddSectionMetadataTool(),
-  ];
-}
-
-/**
- * Creates a toolkit with only bulk update operations
- * Useful for optimization workflows where you're refining existing data
- */
-export function createBulkUpdateToolkit(): StructuredTool[] {
-  return [
-    new BulkUpdateAboutMeMetadataTool(),
-    new BulkUpdateSkillsSummaryMetadataTool(),
-    new BulkUpdateSectionMetadataTool(),
-  ];
-}
-
-/**
- * Creates a toolkit with only bulk remove operations
- * Useful for cleanup workflows
- */
-export function createBulkRemoveToolkit(): StructuredTool[] {
-  return [
-    new BulkRemoveAboutMeMetadataTool(),
-    new BulkRemoveSkillsSummaryMetadataTool(),
-    new BulkRemoveSectionMetadataTool(),
+    new BulkAddSectionMetadataTool(profileVersionService, auth0UserId),
+    new BulkUpdateSectionMetadataTool(profileVersionService, auth0UserId),
+    new BulkRemoveSectionMetadataTool(profileVersionService, auth0UserId),
   ];
 }

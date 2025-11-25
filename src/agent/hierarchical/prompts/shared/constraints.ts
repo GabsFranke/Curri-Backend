@@ -12,9 +12,7 @@
  * Common behavioral constraints for all agents
  * These rules ensure agents maintain appropriate boundaries and behavior
  */
-export const SHARED_CONSTRAINTS = `# Constraints
-
-- Never expose internal architecture to users
+export const SHARED_CONSTRAINTS = `- Never expose internal architecture to users
 - Never mention routing, specialists, or coordinators
 - Never make changes without user approval
 - Never expand scope beyond the user's request without asking

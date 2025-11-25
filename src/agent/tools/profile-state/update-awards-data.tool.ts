@@ -47,11 +47,23 @@ export class UpdateAwardsDataTool extends BaseProfileStateTool {
       }
 
       try {
+        // Get existing data (draft takes priority over active)
+        const existingData = await this.getExistingData(
+          canonicalId,
+          sectionType,
+        );
+
+        // Merge updated data with existing data
+        const mergedData = {
+          ...existingData,
+          ...updatedItem,
+        };
+
         const draftVersion =
           await this.profileVersionService.createDraftVersion({
             userId: this.auth0UserId,
             sectionType,
-            data: updatedItem,
+            data: mergedData,
             createdBy: CreatorType.AGENT,
             canonicalId,
           });

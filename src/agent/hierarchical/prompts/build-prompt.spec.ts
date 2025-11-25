@@ -93,20 +93,6 @@ describe('buildPrompt Infrastructure', () => {
       expect(prompt).toContain('<examples>');
       expect(prompt).toContain('</examples>');
     });
-
-    it('should include Markdown headers in sections', () => {
-      const prompt = buildPrompt('supervisor');
-
-      // Check for Markdown headers
-      expect(prompt).toContain('# Identity');
-      expect(prompt).toContain('# Capabilities');
-      expect(prompt).toContain('# Constraints');
-      expect(prompt).toContain('# Context');
-      expect(prompt).toContain('# Workflow');
-      expect(prompt).toContain('# Tool Usage');
-      expect(prompt).toContain('# Output Format');
-      expect(prompt).toContain('# Examples');
-    });
   });
 
   describe('Configuration Registry', () => {
@@ -194,7 +180,7 @@ describe('buildPrompt Infrastructure', () => {
 
     it('should handle empty sections gracefully', () => {
       const configWithEmptySections: AgentPromptConfig = {
-        name: 'profile_analysis_specialist',
+        name: 'profile_interviewer_specialist',
         tier: 'specialist',
         title: 'Test Specialist',
         purpose: 'Test purpose',
@@ -211,7 +197,7 @@ describe('buildPrompt Infrastructure', () => {
       };
 
       registerAgentConfig(configWithEmptySections);
-      const prompt = buildPrompt('profile_analysis_specialist');
+      const prompt = buildPrompt('profile_interviewer_specialist');
 
       // Should include non-empty sections
       expect(prompt).toContain('<identity>');

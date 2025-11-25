@@ -17,14 +17,15 @@ import {
   SUPERVISOR_CONFIG,
   APPLICATION_COORDINATOR_CONFIG,
   PROFILING_COORDINATOR_CONFIG,
-  CV_CONTENT_SPECIALIST_CONFIG,
-  CV_REVIEW_SPECIALIST_CONFIG,
-  DOCUMENT_METADATA_SPECIALIST_CONFIG,
-  PROFILE_ANALYSIS_SPECIALIST_CONFIG,
-  PROFILE_IMPORT_SPECIALIST_CONFIG,
-  PROFILE_METADATA_SPECIALIST_CONFIG,
-  PROFILE_SECTION_SPECIALIST_CONFIG,
-  TEMPLATE_COMPOSITION_SPECIALIST_CONFIG,
+  DESIGN_COORDINATOR_CONFIG,
+  PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+  FACT_EXTRACTOR_SPECIALIST_CONFIG,
+  PROFILE_CURATOR_SPECIALIST_CONFIG,
+  JOB_ANALYST_SPECIALIST_CONFIG,
+  CONTENT_TAILOR_SPECIALIST_CONFIG,
+  CV_ASSEMBLER_SPECIALIST_CONFIG,
+  LAYOUT_ENGINEER_SPECIALIST_CONFIG,
+  STYLE_STYLIST_SPECIALIST_CONFIG,
 } from './config-registry';
 
 describe('Type Safety Properties', () => {
@@ -42,14 +43,15 @@ describe('Type Safety Properties', () => {
         'supervisor',
         'application_coordinator',
         'profiling_coordinator',
-        'cv_content_specialist',
-        'cv_review_specialist',
-        'document_metadata_specialist',
-        'profile_analysis_specialist',
-        'profile_import_specialist',
-        'profile_metadata_specialist',
-        'profile_section_specialist',
-        'template_composition_specialist',
+        'design_coordinator',
+        'profile_interviewer_specialist',
+        'fact_extractor_specialist',
+        'profile_curator_specialist',
+        'job_analyst_specialist',
+        'content_tailor_specialist',
+        'cv_assembler_specialist',
+        'layout_engineer_specialist',
+        'style_stylist_specialist',
       ];
 
       // All valid agent names should build prompts successfully
@@ -86,14 +88,15 @@ describe('Type Safety Properties', () => {
       SUPERVISOR_CONFIG,
       APPLICATION_COORDINATOR_CONFIG,
       PROFILING_COORDINATOR_CONFIG,
-      CV_CONTENT_SPECIALIST_CONFIG,
-      CV_REVIEW_SPECIALIST_CONFIG,
-      DOCUMENT_METADATA_SPECIALIST_CONFIG,
-      PROFILE_ANALYSIS_SPECIALIST_CONFIG,
-      PROFILE_IMPORT_SPECIALIST_CONFIG,
-      PROFILE_METADATA_SPECIALIST_CONFIG,
-      PROFILE_SECTION_SPECIALIST_CONFIG,
-      TEMPLATE_COMPOSITION_SPECIALIST_CONFIG,
+      DESIGN_COORDINATOR_CONFIG,
+      PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+      FACT_EXTRACTOR_SPECIALIST_CONFIG,
+      PROFILE_CURATOR_SPECIALIST_CONFIG,
+      JOB_ANALYST_SPECIALIST_CONFIG,
+      CONTENT_TAILOR_SPECIALIST_CONFIG,
+      CV_ASSEMBLER_SPECIALIST_CONFIG,
+      LAYOUT_ENGINEER_SPECIALIST_CONFIG,
+      STYLE_STYLIST_SPECIALIST_CONFIG,
     ];
 
     it('should have all required sections in every agent configuration', () => {
@@ -160,15 +163,16 @@ describe('Type Safety Properties', () => {
       const nameToConfigMap: Record<AgentName, AgentPromptConfig> = {
         supervisor: SUPERVISOR_CONFIG,
         application_coordinator: APPLICATION_COORDINATOR_CONFIG,
+        design_coordinator: DESIGN_COORDINATOR_CONFIG,
         profiling_coordinator: PROFILING_COORDINATOR_CONFIG,
-        cv_content_specialist: CV_CONTENT_SPECIALIST_CONFIG,
-        cv_review_specialist: CV_REVIEW_SPECIALIST_CONFIG,
-        document_metadata_specialist: DOCUMENT_METADATA_SPECIALIST_CONFIG,
-        profile_analysis_specialist: PROFILE_ANALYSIS_SPECIALIST_CONFIG,
-        profile_import_specialist: PROFILE_IMPORT_SPECIALIST_CONFIG,
-        profile_metadata_specialist: PROFILE_METADATA_SPECIALIST_CONFIG,
-        profile_section_specialist: PROFILE_SECTION_SPECIALIST_CONFIG,
-        template_composition_specialist: TEMPLATE_COMPOSITION_SPECIALIST_CONFIG,
+        profile_interviewer_specialist: PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+        fact_extractor_specialist: FACT_EXTRACTOR_SPECIALIST_CONFIG,
+        profile_curator_specialist: PROFILE_CURATOR_SPECIALIST_CONFIG,
+        job_analyst_specialist: JOB_ANALYST_SPECIALIST_CONFIG,
+        content_tailor_specialist: CONTENT_TAILOR_SPECIALIST_CONFIG,
+        cv_assembler_specialist: CV_ASSEMBLER_SPECIALIST_CONFIG,
+        layout_engineer_specialist: LAYOUT_ENGINEER_SPECIALIST_CONFIG,
+        style_stylist_specialist: STYLE_STYLIST_SPECIALIST_CONFIG,
       };
 
       Object.entries(nameToConfigMap).forEach(([name, config]) => {
@@ -182,15 +186,16 @@ describe('Type Safety Properties', () => {
 
       expect(APPLICATION_COORDINATOR_CONFIG.tier).toBe('coordinator');
       expect(PROFILING_COORDINATOR_CONFIG.tier).toBe('coordinator');
+      expect(DESIGN_COORDINATOR_CONFIG.tier).toBe('coordinator');
 
-      expect(CV_CONTENT_SPECIALIST_CONFIG.tier).toBe('specialist');
-      expect(CV_REVIEW_SPECIALIST_CONFIG.tier).toBe('specialist');
-      expect(DOCUMENT_METADATA_SPECIALIST_CONFIG.tier).toBe('specialist');
-      expect(PROFILE_ANALYSIS_SPECIALIST_CONFIG.tier).toBe('specialist');
-      expect(PROFILE_IMPORT_SPECIALIST_CONFIG.tier).toBe('specialist');
-      expect(PROFILE_METADATA_SPECIALIST_CONFIG.tier).toBe('specialist');
-      expect(PROFILE_SECTION_SPECIALIST_CONFIG.tier).toBe('specialist');
-      expect(TEMPLATE_COMPOSITION_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(PROFILE_INTERVIEWER_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(FACT_EXTRACTOR_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(PROFILE_CURATOR_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(JOB_ANALYST_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(CONTENT_TAILOR_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(CV_ASSEMBLER_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(LAYOUT_ENGINEER_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(STYLE_STYLIST_SPECIALIST_CONFIG.tier).toBe('specialist');
     });
   });
 
@@ -200,14 +205,15 @@ describe('Type Safety Properties', () => {
         'supervisor',
         'application_coordinator',
         'profiling_coordinator',
-        'cv_content_specialist',
-        'cv_review_specialist',
-        'document_metadata_specialist',
-        'profile_analysis_specialist',
-        'profile_import_specialist',
-        'profile_metadata_specialist',
-        'profile_section_specialist',
-        'template_composition_specialist',
+        'design_coordinator',
+        'profile_interviewer_specialist',
+        'fact_extractor_specialist',
+        'profile_curator_specialist',
+        'job_analyst_specialist',
+        'content_tailor_specialist',
+        'cv_assembler_specialist',
+        'layout_engineer_specialist',
+        'style_stylist_specialist',
       ];
 
       agentNames.forEach((agentName) => {

@@ -7,15 +7,14 @@ import { getErrorMessage } from '../../../common/utils/error.utils';
 import { AgentState, AgentStateAnnotation } from '../../types/agent-state';
 import { ApplicationCoordinatorService } from '../coordinators/application-coordinator/application-coordinator.service';
 import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinator/profiling-coordinator.service';
+import { DesignCoordinatorService } from '../coordinators/design-coordinator/design-coordinator.service';
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 import { executeAgentNode } from '../utils/agent-node.util';
 import { buildPrompt } from '../prompts';
 import { TodoService } from 'src/task-management/services';
 import { TodoWriteTool } from 'src/task-management/tools';
 import { RoutingTool } from '../tools/routing.tool';
-import {
-  hasAnyToolCalls,
-} from '../utils/extract-tool-calls.util';
+import { hasAnyToolCalls } from '../utils/extract-tool-calls.util';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { createToolNode } from '../specialists/shared/create-tool-node.util';
 
@@ -65,6 +64,7 @@ export class SupervisorAgentService {
     private readonly llmProxyService: LlmProxyService,
     private readonly applicationCoordinatorService: ApplicationCoordinatorService,
     private readonly profilingCoordinatorService: ProfilingCoordinatorService,
+    private readonly designCoordinatorService: DesignCoordinatorService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
@@ -114,19 +114,31 @@ export class SupervisorAgentService {
         provider,
       );
 
+    const designCoordinatorGraph = this.designCoordinatorService.createGraph(
+      authUserId,
+      sessionId,
+      modelGroup,
+      provider,
+    );
+
     this.logger.debug(
       'Supervisor Agent initialized with coordinator subgraphs',
     );
 
     // Create TodoWriteTool for supervisor
     const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
-    
+
     // Create RoutingTool with allowed targets for supervisor
     const routingTool = new RoutingTool(
-      ['application_coordinator', 'profiling_coordinator', '__end__'],
+      [
+        'application_coordinator',
+        'profiling_coordinator',
+        'design_coordinator',
+        '__end__',
+      ],
       this.logger,
     );
-    
+
     const tools = [todoWriteTool, routingTool];
 
     this.logger.debug(
@@ -137,23 +149,29 @@ export class SupervisorAgentService {
     const allowedNodes = [
       'application_coordinator',
       'profiling_coordinator',
+      'design_coordinator',
       '__end__',
     ];
 
     // Build the StateGraph with subgraph-based routing
     const workflow = new StateGraph(AgentStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
-        const command = await executeAgentNode(state, streamingLlm, this.logger, {
-          agentType: 'supervisor',
-          agentName: 'Supervisor',
-          systemPrompt: SUPERVISOR_SYSTEM_PROMPT,
-          allowedNodes,
-          // No defaultRoute - force explicit routing via routing tags
-          enableLoopPrevention: false,
-          tools,
-          todoService: this.todoService,
-        });
-        
+        const command = await executeAgentNode(
+          state,
+          streamingLlm,
+          this.logger,
+          {
+            agentType: 'supervisor',
+            agentName: 'Supervisor',
+            systemPrompt: SUPERVISOR_SYSTEM_PROMPT,
+            allowedNodes,
+            // No defaultRoute - force explicit routing via routing tags
+            enableLoopPrevention: false,
+            tools,
+            todoService: this.todoService,
+          },
+        );
+
         // Clear routing decision fields to force fresh routing
         // Tools node will set these when route_to is called
         return new Command({
@@ -172,6 +190,7 @@ export class SupervisorAgentService {
       // Add coordinator subgraphs directly as nodes
       .addNode('application_coordinator', applicationCoordinatorGraph)
       .addNode('profiling_coordinator', profilingCoordinatorGraph)
+      .addNode('design_coordinator', designCoordinatorGraph)
       // Entry point routing: check if a coordinator is active (handoff)
       .addConditionalEdges(START, (state: AgentState) => {
         try {
@@ -182,7 +201,8 @@ export class SupervisorAgentService {
 
           if (
             activeAgent === 'application_coordinator' ||
-            activeAgent === 'profiling_coordinator'
+            activeAgent === 'profiling_coordinator' ||
+            activeAgent === 'design_coordinator'
           ) {
             return activeAgent;
           }
@@ -261,7 +281,7 @@ export class SupervisorAgentService {
         try {
           const activeAgent = state.routing?.active_agent || 'supervisor';
           this.logger.debug(
-            `Document coordinator exit - active_agent: ${activeAgent}`,
+            `Application coordinator exit - active_agent: ${activeAgent}`,
           );
 
           if (activeAgent === 'application_coordinator') {
@@ -270,10 +290,13 @@ export class SupervisorAgentService {
           if (activeAgent === 'profiling_coordinator') {
             return 'profiling_coordinator'; // Switch to profiling coordinator
           }
+          if (activeAgent === 'design_coordinator') {
+            return 'design_coordinator'; // Switch to design coordinator
+          }
           return 'agent'; // Return to supervisor
         } catch (error) {
           this.logger.error(
-            'Error in document coordinator routing:',
+            'Error in application coordinator routing:',
             getErrorMessage(error),
           );
           return 'agent';
@@ -290,12 +313,40 @@ export class SupervisorAgentService {
             return 'profiling_coordinator'; // Stay in coordinator
           }
           if (activeAgent === 'application_coordinator') {
-            return 'application_coordinator'; // Switch to document coordinator
+            return 'application_coordinator'; // Switch to application coordinator
+          }
+          if (activeAgent === 'design_coordinator') {
+            return 'design_coordinator'; // Switch to design coordinator
           }
           return 'agent'; // Return to supervisor
         } catch (error) {
           this.logger.error(
             'Error in profiling coordinator routing:',
+            getErrorMessage(error),
+          );
+          return 'agent';
+        }
+      })
+      .addConditionalEdges('design_coordinator', (state: AgentState) => {
+        try {
+          const activeAgent = state.routing?.active_agent || 'supervisor';
+          this.logger.debug(
+            `Design coordinator exit - active_agent: ${activeAgent}`,
+          );
+
+          if (activeAgent === 'design_coordinator') {
+            return 'design_coordinator'; // Stay in coordinator
+          }
+          if (activeAgent === 'application_coordinator') {
+            return 'application_coordinator'; // Switch to application coordinator
+          }
+          if (activeAgent === 'profiling_coordinator') {
+            return 'profiling_coordinator'; // Switch to profiling coordinator
+          }
+          return 'agent'; // Return to supervisor
+        } catch (error) {
+          this.logger.error(
+            'Error in design coordinator routing:',
             getErrorMessage(error),
           );
           return 'agent';

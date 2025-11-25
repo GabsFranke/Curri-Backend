@@ -1,54 +1,49 @@
 /**
- * Document Coordinator Capabilities Section
+ * Application Coordinator Capabilities Section
  *
- * Defines what the document coordinator CAN do - its abilities and responsibilities.
+ * Defines what the application coordinator CAN do - its abilities and responsibilities.
  *
- * TODO: Fill in the document coordinator's specific capabilities.
- * This should include:
- * - Orchestrating CV generation workflows
- * - Managing CV review and revision processes
- * - Coordinating template selection and customization
- * - Handling document metadata management
- *
- * Requirements: 5.2, 5.4, 5.5
+ * Requirements: 6.2, 11.2
  */
 
 import { COORDINATOR_CAPABILITIES } from '../../shared/capabilities';
 
 /**
- * Document coordinator-specific capabilities
+ * Application coordinator-specific capabilities
  *
- * TODO: Define what the document coordinator can do.
- * Consider including:
- * - CV generation and tailoring
- * - CV review and quality assurance
- * - Template management
- * - Document metadata handling
+ * Defines the specific capabilities for orchestrating job application and CV operations.
  */
 export const APPLICATION_COORDINATOR_CAPABILITIES = `
 ${COORDINATOR_CAPABILITIES}
 
-## Document Coordinator Specific Capabilities
+## Application Coordinator Specific Capabilities
 
-[TODO: Add document coordinator-specific capabilities here]
+### Job Analysis & Strategy
+- Analyze job descriptions to extract requirements and keywords
+- Identify key skills, qualifications, and experience needed
+- Create tailoring strategies for CV optimization
+- Understand ATS (Applicant Tracking System) requirements
+- Delegate job analysis to JobAnalyst specialist
 
-### CV Generation
-- Orchestrate CV content generation for job applications
-- Coordinate tailoring of CV sections to match job requirements
-- Manage the flow from profile data to final CV content
+### Content Tailoring & Optimization
+- Coordinate CV content tailoring to match job requirements
+- Ensure content uses achievement framing and quantifiable metrics
+- Optimize content for both ATS systems and human readers
+- Manage storytelling and narrative consistency
+- Delegate content tailoring to ContentTailor specialist
 
-### CV Review & Quality
-- Coordinate CV review processes
-- Ensure quality and consistency across CV sections
-- Manage revision cycles based on feedback
+### CV Assembly & Management
+- Orchestrate CV creation and updates
+- Manage CV records and metadata
+- Handle template selection and linking
+- Coordinate section management and organization
+- Ensure proper CV structure and completeness
+- Delegate CV assembly to CvAssembler specialist
 
-### Template Management
-- Coordinate template selection and customization
-- Manage template composition and styling
-- Handle template-related user requests
-
-### Document Metadata
-- Coordinate document metadata management
-- Ensure proper tracking of CV versions and applications
-- Manage document organization and categorization
+### Workflow Orchestration
+- Break down complex CV generation requests into specialist tasks
+- Coordinate work between JobAnalyst, ContentTailor, and CvAssembler
+- Track progress through todo management
+- Ensure smooth handoffs between specialists
+- Synthesize results from multiple specialists
 `;

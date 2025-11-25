@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { DynamicStructuredTool } from '@langchain/core/tools';
-import { UiActionDto } from '../../../dto/ui-action.dto';
 import { createUiAction } from '../../../dto/ui-action.factory';
+import { BaseMetadataTool } from './base-metadata-tool';
+import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
+import { CreatorType } from '@prisma/client';
 
 const bulkRemoveSectionMetadataSchema = z.object({
   sectionType: z
@@ -15,62 +16,103 @@ const bulkRemoveSectionMetadataSchema = z.object({
       'volunteer',
     ])
     .describe('The type of profile section'),
-  itemId: z.string().describe('The ID of the specific item in the section'),
-  fields: z
+  canonicalId: z
+    .string()
+    .describe('The canonical ID of the specific item in the section'),
+  metadataKeys: z
     .array(z.string())
-    .optional()
-    .describe('Optional array of metadata field names to remove'),
-  highlightIndices: z
-    .array(z.number())
-    .optional()
-    .describe('Optional array of highlight indices to remove'),
+    .describe('Array of metadata field keys to remove from the item'),
 });
 
-export class BulkRemoveSectionMetadataTool extends DynamicStructuredTool {
-  constructor() {
-    super({
+export class BulkRemoveSectionMetadataTool extends BaseMetadataTool {
+  constructor(
+    profileVersionService: ProfileVersionService,
+    auth0UserId: string,
+  ) {
+    super(profileVersionService, auth0UserId, {
       name: 'bulk_remove_section_metadata_tool',
       description:
-        'Remove multiple metadata fields and/or highlights from a specific item in any multi-item profile section (experience, education, projects, etc.) in a single operation. More efficient than calling individual remove tools multiple times.',
+        'Remove metadata fields from a specific item in any multi-item profile section (experience, education, projects, etc.). Metadata is a JSON object that can store additional structured information.',
       schema: bulkRemoveSectionMetadataSchema,
-      func: ({
-        sectionType,
-        itemId,
-        fields,
-        highlightIndices,
-      }: z.infer<typeof bulkRemoveSectionMetadataSchema>): Promise<string> => {
-        const payload: Record<string, unknown> = {
-          [sectionType]: {
-            operation: 'BULK_REMOVE_METADATA',
-            itemId,
-            ...(fields && fields.length > 0 && { fields }),
-            ...(highlightIndices &&
-              highlightIndices.length > 0 && { highlightIndices }),
-          },
-        };
-
-        const uiAction: UiActionDto = createUiAction(
-          'UPDATE_PROFILE_ITEM',
-          payload,
-        );
-
-        const parts: string[] = [];
-        if (fields && fields.length > 0) {
-          parts.push(`${fields.length} metadata fields (${fields.join(', ')})`);
-        }
-        if (highlightIndices && highlightIndices.length > 0) {
-          parts.push(`${highlightIndices.length} highlights`);
-        }
-
-        const summary = `Successfully removed ${parts.join(' and ')} from ${sectionType} item ${itemId}`;
-
-        return Promise.resolve(
-          JSON.stringify({
-            summary,
-            uiAction,
-          }),
-        );
-      },
     });
+  }
+
+  protected async executeOperation(args: Record<string, unknown>): Promise<{
+    summary: string;
+    uiAction: ReturnType<typeof createUiAction>;
+  }> {
+    const { sectionType, canonicalId, metadataKeys } = args as z.infer<
+      typeof bulkRemoveSectionMetadataSchema
+    >;
+
+    const prismaSection = this.getSectionType(sectionType);
+
+    // Get existing data (check drafts first, then active)
+    let currentData: Record<string, any> = {};
+    try {
+      const existingProfile =
+        await this.profileVersionService.getProfileWithDrafts(
+          this.auth0UserId,
+          prismaSection,
+        );
+
+      // Find existing item (check drafts first, then active)
+      const existingDraft = existingProfile.drafts.find(
+        (d) => d.canonical_id === canonicalId,
+      );
+      const existingActive = existingProfile.active.find(
+        (a) => a.canonical_id === canonicalId,
+      );
+
+      if (existingDraft) {
+        currentData = existingDraft.data as Record<string, any>;
+      } else if (existingActive) {
+        currentData = existingActive.data as Record<string, any>;
+      } else {
+        throw new Error(
+          `Cannot remove metadata from non-existent item: ${canonicalId}`,
+        );
+      }
+    } catch (error) {
+      throw new Error(
+        `Cannot remove metadata from non-existent item: ${canonicalId}`,
+      );
+    }
+
+    // Remove metadata keys
+    const newMetadata = { ...(currentData.metadata || {}) };
+    for (const key of metadataKeys) {
+      delete newMetadata[key];
+    }
+
+    const newData = {
+      ...currentData,
+      metadata: newMetadata,
+    };
+
+    // Create draft version
+    const draftVersion = await this.profileVersionService.createDraftVersion({
+      userId: this.auth0UserId,
+      sectionType: prismaSection,
+      data: newData,
+      createdBy: CreatorType.AGENT,
+      canonicalId,
+    });
+
+    const uiAction = createUiAction('PROFILE_ITEMS_STAGED', {
+      section: sectionType,
+      updated: [
+        {
+          ...draftVersion.data,
+          canonical_id: draftVersion.canonical_id,
+          version: draftVersion.version,
+          id: draftVersion.id,
+        },
+      ],
+    });
+
+    const summary = `Removed ${metadataKeys.length} metadata field(s) (${metadataKeys.join(', ')}) from ${sectionType} item as draft`;
+
+    return { summary, uiAction };
   }
 }

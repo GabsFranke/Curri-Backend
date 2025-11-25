@@ -17,6 +17,7 @@ import { SupervisorAgentService } from './supervisor-agent.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ApplicationCoordinatorService } from '../coordinators/application-coordinator/application-coordinator.service';
 import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinator/profiling-coordinator.service';
+import { DesignCoordinatorService } from '../coordinators/design-coordinator/design-coordinator.service';
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 import { TodoService } from 'src/task-management/services';
 import { LoggerService } from 'src/logger/logger.service';
@@ -178,6 +179,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
     let mockLlmProxyService: jest.Mocked<LlmProxyService>;
     let mockDocumentCoordinatorService: jest.Mocked<ApplicationCoordinatorService>;
     let mockProfilingCoordinatorService: jest.Mocked<ProfilingCoordinatorService>;
+    let mockDesignCoordinatorService: jest.Mocked<DesignCoordinatorService>;
     let mockLangGraphCheckpointerService: jest.Mocked<LangGraphCheckpointerService>;
     let mockTodoService: jest.Mocked<TodoService>;
     let mockLoggerService: jest.Mocked<LoggerService>;
@@ -198,6 +200,12 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
       } as any;
 
       mockProfilingCoordinatorService = {
+        createGraph: jest.fn().mockReturnValue({
+          invoke: jest.fn(),
+        }),
+      } as any;
+
+      mockDesignCoordinatorService = {
         createGraph: jest.fn().mockReturnValue({
           invoke: jest.fn(),
         }),
@@ -236,6 +244,10 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
           {
             provide: ProfilingCoordinatorService,
             useValue: mockProfilingCoordinatorService,
+          },
+          {
+            provide: DesignCoordinatorService,
+            useValue: mockDesignCoordinatorService,
           },
           {
             provide: LangGraphCheckpointerService,
@@ -291,7 +303,9 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
         'quality',
         undefined,
       );
-      expect(mockLangGraphCheckpointerService.getCheckpointer).toHaveBeenCalled();
+      expect(
+        mockLangGraphCheckpointerService.getCheckpointer,
+      ).toHaveBeenCalled();
     });
 
     it('should create supervisor graph with fast model group', async () => {

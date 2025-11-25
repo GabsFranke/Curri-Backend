@@ -68,7 +68,6 @@ export interface ProfileBuilderToolkit {
  * @returns Complete toolkit with reading, state, and metadata tools
  */
 export function createCompleteProfileBuilderToolkit(
-  profileDataService: ProfileDataService,
   profileVersionService: ProfileVersionService,
   authUserId: string,
   useBulkTools: boolean = true,
@@ -92,7 +91,7 @@ export function createCompleteProfileBuilderToolkit(
   // Metadata & Highlights Tools (Phase 3)
   // Use bulk tools by default for efficiency (9 tools vs 18 single-field tools)
   const metadataTools = useBulkTools
-    ? createBulkMetadataToolkit()
+    ? createBulkMetadataToolkit(profileVersionService, authUserId)
     : [
         ...createSingleRecordMetadataToolkit(),
         ...createMultiItemMetadataToolkit(),
@@ -135,7 +134,7 @@ export function createProfileAnalysisToolkit(
   ];
 
   const metadataTools = useBulkTools
-    ? createBulkMetadataToolkit()
+    ? createBulkMetadataToolkit(profileVersionService, authUserId)
     : [
         ...createSingleRecordMetadataToolkit(),
         ...createMultiItemMetadataToolkit(),
@@ -154,7 +153,6 @@ export function createProfileAnalysisToolkit(
  * @returns Toolkit optimized for content creation
  */
 export function createProfileCreationToolkit(
-  profileDataService: ProfileDataService,
   profileVersionService: ProfileVersionService,
   authUserId: string,
 ) {

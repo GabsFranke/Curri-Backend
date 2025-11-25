@@ -22,38 +22,82 @@
  * - Context management tools
  * - User communication tools
  */
-export const SUPERVISOR_TOOL_USAGE = `# Tool Usage
-
+export const SUPERVISOR_TOOL_USAGE = `
 ## Available Tools and When to Use Them
 
-[TODO: Add supervisor-specific tool usage guidelines here]
+### 1. Todo Creation Tool: write_todo(content)
 
-### Routing Tools
-**route_to_coordinator(coordinator_name, context)**
-- Use when you've determined which coordinator should handle the request
-- Provide clear context about what the user needs
-- Available coordinators: 'application_coordinator', 'profiling_coordinator'
+**Purpose:** Create high-level task descriptions before routing to coordinators
 
-**Example:**
+**When to Use:**
+✅ Before routing to any coordinator for work
+✅ To describe what the coordinator should accomplish
+✅ To track multi-step workflows
+
+**Pattern:**
+1. Create high-level todo describing the work
+2. Then route to the appropriate coordinator
+3. Coordinator will create subtasks from your high-level todo
+
+**Examples:**
 \`\`\`
-User: "I want to create a CV for a software engineering job"
-Action: route_to_coordinator('application_coordinator', {
-  intent: 'create_cv',
-  job_type: 'software_engineering'
-})
+User: "Create a CV for a software engineering job"
+Actions:
+1. write_todo("Create CV for software engineering position")
+2. route_to('application_coordinator')
+
+User: "Add my AWS certification"
+Actions:
+1. write_todo("Add AWS Solutions Architect certification to profile")
+2. route_to('profiling_coordinator')
+
+User: "Update the font in my template"
+Actions:
+1. write_todo("Update template font styling")
+2. route_to('design_coordinator')
 \`\`\`
 
-### Context Management
-**get_user_context()**
-- Use to retrieve user profile data, subscription tier, and session history
-- Call before making routing decisions to understand user state
+### 2. Routing Tool: route_to(target)
 
-**update_session_context(key, value)**
-- Use to store important information for future reference
-- Helps maintain conversation continuity
+**Purpose:** Delegate work to coordinators or end the conversation
+
+**Available Targets:**
+- \`application_coordinator\` - For CV creation, job analysis, content tailoring
+- \`profiling_coordinator\` - For profile data management (experience, skills, etc.)
+- \`design_coordinator\` - For template design and styling
+- \`__end__\` - When conversation is complete
+
+**When to Use:**
+✅ After creating a todo, route to the appropriate coordinator
+✅ When user explicitly ends conversation → route_to('__end__')
+
+**When NOT to Use:**
+❌ User asks a simple informational question (answer directly, no routing)
+❌ Request is ambiguous (ask clarifying question first)
+
+### Workflow Pattern
+
+**Standard Pattern (Most Requests):**
+1. write_todo("High-level task description")
+2. Provide brief preamble to user
+3. route_to('coordinator_name')
+
+**Simple Questions (No Routing):**
+1. Answer directly
+2. End normally (no routing)
+
+**Ambiguous Requests:**
+1. Ask clarifying question
+2. End normally
+3. Wait for user response
+4. Then follow standard pattern
 
 ### Best Practices
-- Always analyze the request before using routing tools
-- Provide rich context when delegating to coordinators
-- Use tools in the correct sequence (understand → route → handle response)
+
+1. **Always create todos before routing** - Coordinators need context
+2. **Keep todos high-level** - Coordinators break them into subtasks
+3. **Keep preambles minimal** - 1-2 sentences max
+4. **Answer simple questions directly** - Don't route for informational queries
+5. **Route sequentially** - Never route to multiple coordinators at once
+6. **Let coordinators talk** - They handle detailed conversations
 `;

@@ -3,76 +3,124 @@
  *
  * Defines when and how the profiling coordinator should use its available tools.
  *
- * TODO: Fill in the profiling coordinator's tool usage guidelines.
- * This should include:
- * - When to use todo_write for tracking work
- * - When to use route_to for delegation
- * - How to coordinate multiple specialists
- * - Tool usage patterns and best practices
- *
- * Requirements: 5.2, 5.4, 5.5
+ * Requirements: 5.2, 5.4, 5.5, 6.1, 6.4
  */
 
 /**
  * Profiling coordinator-specific tool usage
  *
- * TODO: Define how the profiling coordinator uses its tools.
- * Consider including:
- * - Todo management patterns
- * - Routing patterns to specialists
- * - Tool sequencing for complex workflows
+ * Defines how the coordinator uses todo_write and route_to to orchestrate
+ * work across ProfileInterviewer, FactExtractor, and ProfileCurator.
  */
-export const PROFILING_COORDINATOR_TOOL_USAGE = `# Tool Usage
-
-[TODO: Add profiling coordinator-specific tool usage here]
-
+export const PROFILING_COORDINATOR_TOOL_USAGE = `
 ## Available Tools
 
 ### todo_write
 Use this tool to create and update todos for tracking work.
 
 **When to use:**
-- At the start of any request to create a plan
+- At the start of any multi-step request to create a plan
 - After each specialist completes work to update status
-- When marking your own work as complete
+- When marking your own coordination work as complete
 
 **Example - Starting profile import:**
 \`\`\`json
 {
   "merge": false,
   "todos": [
-    {"id": "1.1", "content": "Import profile data from resume", "status": "in_progress", "owner": "profile_import_specialist"},
-    {"id": "1.2", "content": "Analyze profile completeness", "status": "pending", "owner": "profile_analysis_specialist"},
-    {"id": "1.3", "content": "Update profile metadata", "status": "pending", "owner": "profile_metadata_specialist"}
+    {"id": "1.1", "content": "Extract facts from resume document", "status": "in_progress", "owner": "fact_extractor"},
+    {"id": "1.2", "content": "Add extracted facts to profile database", "status": "pending", "owner": "profile_curator"},
+    {"id": "1.3", "content": "Ask clarifying questions for missing data", "status": "pending", "owner": "profile_interviewer"}
+  ]
+}
+\`\`\`
+
+**Example - Updating after specialist completes:**
+\`\`\`json
+{
+  "merge": true,
+  "todos": [
+    {"id": "1.1", "status": "completed"}
   ]
 }
 \`\`\`
 
 ### route_to
-Use this tool to delegate work to specialists or return to supervisor.
+Use this tool to delegate work to specialists or signal completion.
 
 **When to use:**
 - After creating todos, route to the first specialist
-- After a specialist completes, route to the next specialist
-- When all work is done, route to __end__
+- After a specialist completes, route to the next specialist in the workflow
+- When all work is done, route to \`__end__\`
 
-**Example - Delegating to profile import specialist:**
+**Valid routing targets:**
+- \`profile_interviewer\` - For conversational data gathering
+- \`fact_extractor\` - For extracting facts from text
+- \`profile_curator\` - For database operations
+- \`wait_for_user\` - To pause and wait for user input
+- \`__end__\` - To complete and return to supervisor
+
+**Example - Delegating to fact extractor:**
 \`\`\`json
 {
-  "next_agent": "profile_import_specialist",
-  "instructions": "Import profile data from the uploaded resume PDF. Extract experience, education, and skills sections."
+  "next_agent": "fact_extractor",
+  "instructions": "Extract structured facts from the uploaded resume. Focus on skills, technologies, experience areas, and soft skills. Do NOT extract structured data like names, dates, or titles - only atomic facts."
 }
 \`\`\`
 
-## Tool Sequencing
+**Example - Delegating to profile curator:**
+\`\`\`json
+{
+  "next_agent": "profile_curator",
+  "instructions": "Add the extracted skills to the user's profile. Use deduplication logic to avoid creating duplicate skill entries."
+}
+\`\`\`
 
-Typical sequence for profile import:
+**Example - Delegating to profile interviewer:**
+\`\`\`json
+{
+  "next_agent": "profile_interviewer",
+  "instructions": "Ask the user about their experience with cloud technologies. We need to understand their proficiency level and specific platforms they've used."
+}
+\`\`\`
+
+## Tool Sequencing Patterns
+
+### Pattern 1: Profile Import
 1. \`todo_write\` - Create plan with child todos
-2. \`route_to\` - Delegate to profile_import_specialist
-3. (Specialist works and returns)
+2. \`route_to\` - Delegate to \`fact_extractor\` to parse document
+3. (Specialist returns with extracted facts)
 4. \`todo_write\` - Update todo 1.1 to completed
-5. \`route_to\` - Delegate to profile_analysis_specialist
-6. (Specialist works and returns)
+5. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
+6. (Specialist returns with confirmation)
 7. \`todo_write\` - Update todo 1.2 to completed
-8. \`route_to\` - Route to __end__
+8. \`route_to\` - Route to \`__end__\`
+
+### Pattern 2: Conversational Profile Building
+1. \`todo_write\` - Create plan for gathering information
+2. \`route_to\` - Delegate to \`profile_interviewer\` to ask questions
+3. (Specialist returns with user responses)
+4. \`todo_write\` - Update todo
+5. \`route_to\` - Delegate to \`fact_extractor\` to extract facts from responses
+6. (Specialist returns with facts)
+7. \`todo_write\` - Update todo
+8. \`route_to\` - Delegate to \`profile_curator\` to add facts
+9. (Specialist returns)
+10. \`todo_write\` - Mark completed
+11. \`route_to\` - Route to \`__end__\`
+
+### Pattern 3: Direct Profile Edit
+1. \`todo_write\` - Create todo for the edit
+2. \`route_to\` - Delegate directly to \`profile_curator\` with specific instructions
+3. (Specialist returns with confirmation)
+4. \`todo_write\` - Mark completed
+5. \`route_to\` - Route to \`__end__\`
+
+## Best Practices
+
+- **Always create todos first** before routing to specialists
+- **Update todos** after each specialist completes work
+- **Provide clear instructions** when routing - specialists need context
+- **Route to __end__** when all work is complete, not back to supervisor
+- **Use wait_for_user** if you need user input before proceeding
 `;

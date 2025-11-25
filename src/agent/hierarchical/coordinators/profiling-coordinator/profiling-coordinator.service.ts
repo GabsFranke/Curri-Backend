@@ -14,14 +14,12 @@ import {
   CoordinatorStateAnnotation,
 } from '../../../types/agent-state';
 import { HumanMessage } from '@langchain/core/messages';
-import { ProfileSectionSpecialistService } from '../../specialists/profile-section/profile-section-specialist.service';
-import { ProfileImportSpecialistService } from '../../specialists/profile-import/profile-import-specialist.service';
-import { ProfileAnalysisSpecialistService } from '../../specialists/profile-analysis/profile-analysis-specialist.service';
-import { ProfileMetadataSpecialistService } from '../../specialists/profile-metadata/profile-metadata-specialist.service';
+import { ProfileInterviewerService } from '../../specialists/profile-domain/profile-interviewer/profile-interviewer.service';
+import { FactExtractorService } from '../../specialists/profile-domain/fact-extractor/fact-extractor.service';
+import { ProfileCuratorService } from '../../specialists/profile-domain/profile-curator/profile-curator.service';
 import { createSpecialistWrapper } from '../../utils/state-filter.util';
 import { buildPrompt } from '../../prompts';
 import { executeAgentNode } from '../../utils/agent-node.util';
-import { DocumentMetadataSpecialistService } from '../../specialists/document-metadata/document-metadata-specialist.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { TodoService } from 'src/task-management/services';
 import { TodoWriteTool } from 'src/task-management/tools';
@@ -30,15 +28,17 @@ import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { createToolNode } from '../../specialists/shared/create-tool-node.util';
 
-const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildPrompt('profiling_coordinator');
+const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildPrompt(
+  'profiling_coordinator',
+);
 
 @Injectable()
 export class ProfilingCoordinatorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
-    private readonly profileSectionSpecialistService: ProfileSectionSpecialistService,
-    private readonly profileAnalysisSpecialistService: ProfileAnalysisSpecialistService,
-    private readonly documentMetadataSpecialistService: DocumentMetadataSpecialistService,
+    private readonly profileInterviewerService: ProfileInterviewerService,
+    private readonly factExtractorService: FactExtractorService,
+    private readonly profileCuratorService: ProfileCuratorService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
@@ -72,58 +72,51 @@ export class ProfilingCoordinatorService {
       );
     }
 
-    const profileSectionSpecialistGraph =
-      this.profileSectionSpecialistService.createGraph(
-        authUserId,
-        modelGroup,
-        provider,
-      );
-
-    // const profileImportSpecialistGraph =
-    //   this.profileImportSpecialistService.createGraph(
-    //     authUserId,
-    //     modelGroup,
-    //     provider,
-    //   );
-
-    const profileAnalysisSpecialistGraph =
-      this.profileAnalysisSpecialistService.createGraph(
-        authUserId,
-        sessionId,
-        modelGroup,
-        provider,
-      );
-
-    const documentMetadataSpecialistGraph =
-      this.documentMetadataSpecialistService.createGraph(
-        authUserId,
-        sessionId,
-        modelGroup,
-        provider,
-      );
-
-    // Wrapper functions to filter specialist state before returning to coordinator
-    // This prevents bloating coordinator context with tool calls and tool messages
-    const callProfileSectionSpecialist = createSpecialistWrapper(
-      profileSectionSpecialistGraph,
-      this.logger,
-      'profile_section_specialist',
+    // Create specialist subgraphs for profile domain
+    const profileInterviewerGraph = this.profileInterviewerService.createGraph(
+      authUserId,
+      sessionId,
+      modelGroup,
+      provider,
     );
 
-    const callProfileAnalysisSpecialist = createSpecialistWrapper(
-      profileAnalysisSpecialistGraph,
-      this.logger,
-      'profile_analysis_specialist',
+    const factExtractorGraph = this.factExtractorService.createGraph(
+      authUserId,
+      sessionId,
+      modelGroup,
+      provider,
     );
 
-    const callDocumentMetadataSpecialist = createSpecialistWrapper(
-      documentMetadataSpecialistGraph,
+    const profileCuratorGraph = this.profileCuratorService.createGraph(
+      authUserId,
+      sessionId,
+      modelGroup,
+      provider,
+    );
+
+    // Wrapper functions to filter specialist INPUT and OUTPUT state
+    // INPUT: Removes coordinator's tool calls (prevents specialists learning about other specialists)
+    // OUTPUT: Removes specialist's tool calls (prevents bloating coordinator context)
+    const callProfileInterviewer = createSpecialistWrapper(
+      profileInterviewerGraph,
       this.logger,
-      'document_metadata_specialist',
+      'profile_interviewer',
+    );
+
+    const callFactExtractor = createSpecialistWrapper(
+      factExtractorGraph,
+      this.logger,
+      'fact_extractor',
+    );
+
+    const callProfileCurator = createSpecialistWrapper(
+      profileCuratorGraph,
+      this.logger,
+      'profile_curator',
     );
 
     this.logger.debug(
-      'Profiling Coordinator initialized with 4 specialist subgraphs (metadata-first approach)',
+      'Profiling Coordinator initialized with 3 profile domain specialist subgraphs',
     );
 
     // Create TodoWriteTool for coordinator
@@ -131,9 +124,9 @@ export class ProfilingCoordinatorService {
 
     // Define allowed routing targets for validation
     const allowedNodes = [
-      'profile_section_specialist',
-      'profile_analysis_specialist',
-      'document_metadata_specialist',
+      'profile_interviewer',
+      'fact_extractor',
+      'profile_curator',
       'wait_for_user',
       '__end__',
     ];
@@ -201,9 +194,9 @@ export class ProfilingCoordinatorService {
       .addNode('tools', createToolNode(tools))
       // Add specialist wrapper functions as nodes (not the raw subgraphs)
       // This allows us to filter state before it merges back into coordinator
-      .addNode('profile_section_specialist', callProfileSectionSpecialist)
-      .addNode('profile_analysis_specialist', callProfileAnalysisSpecialist)
-      .addNode('document_metadata_specialist', callDocumentMetadataSpecialist)
+      .addNode('profile_interviewer', callProfileInterviewer)
+      .addNode('fact_extractor', callFactExtractor)
+      .addNode('profile_curator', callProfileCurator)
       // Entry point routing: check if a specialist is active (direct handoff)
       .addConditionalEdges(START, (state: AgentState) => {
         try {
@@ -214,10 +207,9 @@ export class ProfilingCoordinatorService {
 
           // If a specialist is waiting, route directly to it (bypass coordinator agent)
           if (
-            activeSpecialist === 'profile_metadata_specialist' ||
-            activeSpecialist === 'profile_section_specialist' ||
-            activeSpecialist === 'profile_analysis_specialist' ||
-            activeSpecialist === 'document_metadata_specialist'
+            activeSpecialist === 'profile_interviewer' ||
+            activeSpecialist === 'fact_extractor' ||
+            activeSpecialist === 'profile_curator'
           ) {
             return activeSpecialist;
           }
@@ -294,9 +286,9 @@ export class ProfilingCoordinatorService {
         }
       })
       // Specialists return to agent for next decision
-      .addEdge('profile_section_specialist', 'agent')
-      .addEdge('profile_analysis_specialist', 'agent')
-      .addEdge('document_metadata_specialist', 'agent')
+      .addEdge('profile_interviewer', 'agent')
+      .addEdge('fact_extractor', 'agent')
+      .addEdge('profile_curator', 'agent')
       // wait_for_user returns to agent after user responds
       .addEdge('wait_for_user', 'agent');
 
@@ -321,11 +313,9 @@ export function createProfilingCoordinatorGraph(
   authUserId: string,
   sessionId: string,
   llmProxyService: LlmProxyService,
-  profileMetadataSpecialistService: ProfileMetadataSpecialistService,
-  profileSectionSpecialistService: ProfileSectionSpecialistService,
-  profileImportSpecialistService: ProfileImportSpecialistService,
-  profileAnalysisSpecialistService: ProfileAnalysisSpecialistService,
-  documentMetadataSpecialistService: DocumentMetadataSpecialistService,
+  profileInterviewerService: ProfileInterviewerService,
+  factExtractorService: FactExtractorService,
+  profileCuratorService: ProfileCuratorService,
   todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'fast',
@@ -333,9 +323,9 @@ export function createProfilingCoordinatorGraph(
 ): Runnable {
   const service = new ProfilingCoordinatorService(
     llmProxyService,
-    profileSectionSpecialistService,
-    profileAnalysisSpecialistService,
-    documentMetadataSpecialistService,
+    profileInterviewerService,
+    factExtractorService,
+    profileCuratorService,
     todoService,
     logger,
   );

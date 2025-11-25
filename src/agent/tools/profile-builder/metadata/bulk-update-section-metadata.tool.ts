@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { DynamicStructuredTool } from '@langchain/core/tools';
-import { UiActionDto } from '../../../dto/ui-action.dto';
 import { createUiAction } from '../../../dto/ui-action.factory';
+import { BaseMetadataTool } from './base-metadata-tool';
+import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
+import { CreatorType } from '@prisma/client';
 
 const bulkUpdateSectionMetadataSchema = z.object({
   sectionType: z
@@ -15,81 +16,98 @@ const bulkUpdateSectionMetadataSchema = z.object({
       'volunteer',
     ])
     .describe('The type of profile section'),
-  itemId: z.string().describe('The ID of the specific item in the section'),
-  fields: z
-    .array(
-      z.object({
-        field: z.string().describe('The metadata field name'),
-        value: z.unknown().describe('The new value for this field'),
-      }),
-    )
-    .optional()
-    .describe('Optional array of metadata fields to update'),
-  highlights: z
-    .array(
-      z.object({
-        index: z.number().describe('The index of the highlight to update'),
-        text: z.string().describe('The new text for the highlight'),
-      }),
-    )
-    .optional()
-    .describe('Optional array of highlights to update'),
+  canonicalId: z
+    .string()
+    .describe('The canonical ID of the specific item in the section'),
+  metadata: z
+    .record(z.unknown())
+    .describe('Metadata object with key-value pairs to update in the item'),
 });
 
-export class BulkUpdateSectionMetadataTool extends DynamicStructuredTool {
-  constructor() {
-    super({
+export class BulkUpdateSectionMetadataTool extends BaseMetadataTool {
+  constructor(
+    profileVersionService: ProfileVersionService,
+    auth0UserId: string,
+  ) {
+    super(profileVersionService, auth0UserId, {
       name: 'bulk_update_section_metadata_tool',
       description:
-        'Update multiple metadata fields and/or highlights in a specific item from any multi-item profile section (experience, education, projects, etc.) in a single operation. More efficient than calling individual update tools multiple times.',
+        'Update metadata fields in a specific item from any multi-item profile section (experience, education, projects, etc.). Metadata is a JSON object that can store additional structured information.',
       schema: bulkUpdateSectionMetadataSchema,
-      func: ({
-        sectionType,
-        itemId,
-        fields,
-        highlights,
-      }: z.infer<typeof bulkUpdateSectionMetadataSchema>): Promise<string> => {
-        const payload: Record<string, unknown> = {
-          [sectionType]: {
-            operation: 'BULK_UPDATE_METADATA',
-            itemId,
-            ...(fields &&
-              fields.length > 0 && {
-                fields: fields.reduce(
-                  (acc, { field, value }) => {
-                    acc[field] = value;
-                    return acc;
-                  },
-                  {} as Record<string, unknown>,
-                ),
-              }),
-            ...(highlights && highlights.length > 0 && { highlights }),
-          },
-        };
-
-        const uiAction: UiActionDto = createUiAction(
-          'UPDATE_PROFILE_ITEM',
-          payload,
-        );
-
-        const parts: string[] = [];
-        if (fields && fields.length > 0) {
-          const fieldsSummary = fields.map(({ field }) => field).join(', ');
-          parts.push(`${fields.length} metadata fields (${fieldsSummary})`);
-        }
-        if (highlights && highlights.length > 0) {
-          parts.push(`${highlights.length} highlights`);
-        }
-
-        const summary = `Successfully updated ${parts.join(' and ')} in ${sectionType} item ${itemId}`;
-
-        return Promise.resolve(
-          JSON.stringify({
-            summary,
-            uiAction,
-          }),
-        );
-      },
     });
+  }
+
+  protected async executeOperation(args: Record<string, unknown>): Promise<{
+    summary: string;
+    uiAction: ReturnType<typeof createUiAction>;
+  }> {
+    const { sectionType, canonicalId, metadata } = args as z.infer<
+      typeof bulkUpdateSectionMetadataSchema
+    >;
+
+    const prismaSection = this.getSectionType(sectionType);
+
+    // Get existing data (check drafts first, then active)
+    let currentData: Record<string, any> = {};
+    try {
+      const existingProfile =
+        await this.profileVersionService.getProfileWithDrafts(
+          this.auth0UserId,
+          prismaSection,
+        );
+
+      // Find existing item (check drafts first, then active)
+      const existingDraft = existingProfile.drafts.find(
+        (d) => d.canonical_id === canonicalId,
+      );
+      const existingActive = existingProfile.active.find(
+        (a) => a.canonical_id === canonicalId,
+      );
+
+      if (existingDraft) {
+        currentData = existingDraft.data as Record<string, any>;
+      } else if (existingActive) {
+        currentData = existingActive.data as Record<string, any>;
+      }
+    } catch (error) {
+      // Item doesn't exist yet, will create new one with metadata
+    }
+
+    // Update metadata (merge with existing)
+    const newData = {
+      ...currentData,
+      metadata: {
+        ...(currentData.metadata || {}),
+        ...metadata,
+      },
+    };
+
+    // Create draft version
+    const draftVersion = await this.profileVersionService.createDraftVersion({
+      userId: this.auth0UserId,
+      sectionType: prismaSection,
+      data: newData,
+      createdBy: CreatorType.AGENT,
+      canonicalId,
+    });
+
+    const uiAction = createUiAction('PROFILE_ITEMS_STAGED', {
+      section: sectionType,
+      updated: [
+        {
+          ...draftVersion.data,
+          canonical_id: draftVersion.canonical_id,
+          version: draftVersion.version,
+          id: draftVersion.id,
+        },
+      ],
+    });
+
+    const fieldCount = Object.keys(metadata).length;
+    const fieldsSummary = Object.keys(metadata).join(', ');
+
+    const summary = `Updated ${fieldCount} metadata field(s) (${fieldsSummary}) in ${sectionType} item as draft`;
+
+    return { summary, uiAction };
   }
 }

@@ -5,14 +5,14 @@ import { getErrorMessage } from 'src/common/utils/error.utils';
 
 /**
  * RoutingTool - A tool for agents to indicate their routing decisions
- * 
+ *
  * This tool replaces XML-based routing with a type-safe, validated approach.
  * Each agent tier receives a RoutingTool configured with its allowed targets.
- * 
+ *
  * @example
  * // Supervisor routing
  * const tool = new RoutingTool(['application_coordinator', 'profiling_coordinator', '__end__'], logger);
- * 
+ *
  * // Specialist routing
  * const tool = new RoutingTool(['wait_for_user', '__end__'], logger);
  */

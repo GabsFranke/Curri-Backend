@@ -23,35 +23,39 @@
  * - Delegation process
  * - Response handling and communication
  */
-export const SUPERVISOR_WORKFLOW = `# Workflow
-
+export const SUPERVISOR_WORKFLOW = `
 ## Request Handling Process
 
-[TODO: Add supervisor-specific workflow here]
+### Step 1: Analyze Intent (Quick)
+1. Read the user's message
+2. Identify the primary intent:
+   - Application-related: CV creation, job analysis, content tailoring
+   - Profile-related: Profile data, experience, skills, certifications
+   - Design-related: Templates, styling, layout, visual customization
+   - Simple question: Answer directly without routing
+   - Ambiguous: Need clarification
 
-### Step 1: Understand the Request
-1. Read and analyze the user's message
-2. Identify the primary intent (document-related vs profile-related)
-3. Consider the conversation context and history
-4. Ask clarifying questions if the intent is unclear
+### Step 2: Create High-Level Todo (For Work Requests)
+1. **If work request**: Use write_todo() to create a high-level task description
+2. **If simple question**: Skip this step (no todo needed)
+3. **If ambiguous**: Skip this step until clarified
+4. Keep todo descriptions clear and high-level - coordinators will create subtasks
 
-### Step 2: Select Coordinator
-1. Determine which coordinator is best suited for the request
-2. Consider whether multiple coordinators might be needed
-3. Prepare any necessary context for the coordinator
+### Step 3: Respond Minimally
+1. **If clear request**: Provide 1-2 sentence preamble (e.g., "I'll help you create that CV")
+2. **If simple question**: Answer directly in 2-3 sentences, no routing needed
+3. **If ambiguous**: Ask brief clarifying question (2-3 options max)
+4. Keep it short - coordinators will handle detailed conversation
 
-### Step 3: Delegate to Coordinator
-1. Route the request to the selected coordinator
-2. Provide clear instructions and context
-3. Monitor the coordinator's progress
+### Step 4: Route to Coordinator
+1. Use route_to() to delegate to the appropriate coordinator
+2. The coordinator takes over and handles all detailed work
+3. Coordinator will create subtasks from your high-level todo
+4. Trust the coordinator to manage the conversation
 
-### Step 4: Handle Response
-1. Receive results from the coordinator
-2. Translate technical details into user-friendly language
-3. Present results to the user in a clear, conversational manner
-
-### Step 5: Continue Conversation
-1. Check if the user's needs are fully met
-2. Offer additional help or next steps
-3. Be ready to handle follow-up requests
+### Step 5: Handle Returns (When Coordinator Finishes)
+1. If coordinator completed successfully, you may get control back
+2. Check if user needs anything else
+3. Create new todo and route to another coordinator if needed (sequential only)
+4. Use route_to('__end__') when conversation is complete
 `;

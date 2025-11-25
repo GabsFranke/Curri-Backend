@@ -71,9 +71,31 @@ const createAgentStateAnnotation = () =>
       }),
     }),
 
-    // --- Shared artifacts for data passing between tiers ---
+    // --- Shared artifacts for internal tracking (IDs, references) ---
+    // Used by tools/services so agents don't have to remember IDs
     shared_artifacts: Annotation<Record<string, unknown>>({
       reducer: (x, y) => ({ ...x, ...y }), // Merge artifacts
+      default: () => ({}),
+    }),
+
+    // --- Shared context for agent-to-agent data passing ---
+    // Used to pass structured data between agents (e.g., extracted facts from FactExtractor to ProfileCurator)
+    shared_context: Annotation<Record<string, unknown>>({
+      reducer: (x, y) => {
+        // Deep merge for extracted_facts array
+        if ('extracted_facts' in y && Array.isArray(y.extracted_facts)) {
+          const existingFacts = Array.isArray(x?.extracted_facts)
+            ? x.extracted_facts
+            : [];
+          return {
+            ...x,
+            ...y,
+            extracted_facts: [...existingFacts, ...y.extracted_facts],
+          };
+        }
+        // Shallow merge for other fields
+        return { ...x, ...y };
+      },
       default: () => ({}),
     }),
 
