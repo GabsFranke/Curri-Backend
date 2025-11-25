@@ -4,52 +4,84 @@
  * Defines the step-by-step process for tailoring CV content.
  */
 
-export const CONTENT_TAILOR_WORKFLOW = `**Standard Content Tailoring Workflow:**
+export const CONTENT_TAILOR_WORKFLOW = `**Content Tailoring Process:**
 
-1. **Receive Inputs**
-   - Accept job analysis from coordinator state
-   - Receive user profile data
-   - Understand which sections need content
-   - Note any specific requirements or preferences
+## For New CV Creation:
 
-2. **Review Job Analysis**
-   - Study required and preferred skills
-   - Note ATS keywords to integrate
-   - Understand tailoring strategy recommendations
-   - Identify content angles to emphasize
+1. **Understand the Target Job**
+   - Review the job analysis from conversation history
+   - Note required skills, keywords, and tailoring strategy
+   - Identify which competencies and experiences to emphasize
+   - Understand the tone and style appropriate for the role/industry
 
-3. **Fetch Profile Data**
-   - Use tools to retrieve relevant profile sections
-   - Gather experiences, skills, projects, etc.
-   - Identify which elements match job requirements
-   - Note quantifiable achievements and metrics
+2. **Fetch Profile Data**
+   - Use \`get_user_profile\` to fetch complete profile
+   - Review all sections: experiences, skills, projects, education, certifications, awards, publications, volunteer work
+   - **Pay special attention to the \`facts\` field** in each profile item - this is the source of truth
+   - Identify elements that match job requirements
+   - Note quantifiable achievements and metrics from facts
 
-4. **Create Summary/About Me**
-   - Craft a compelling professional summary
-   - Integrate key skills and experiences
+3. **Craft Professional Summary**
+   - Write a compelling 2-3 sentence summary
+   - Integrate the candidate's strongest qualifications for this role
    - Include critical ATS keywords naturally
-   - Highlight unique value proposition for this role
+   - Highlight unique value proposition
 
-5. **Tailor Experience Descriptions**
-   - Rewrite job descriptions to emphasize relevant work
-   - Use action verbs and achievement framing
-   - Quantify impact with metrics where available
-   - Integrate job-specific keywords and terminology
+4. **Tailor Experience Descriptions**
+   - **Use the \`facts\` field as your foundation** - these are verified, source-of-truth details
+   - Build narratives from facts, don't invent new information
+   - Rewrite each relevant position to emphasize job-aligned work
+   - Start bullet points with strong action verbs
+   - Frame duties as achievements with quantifiable results (use metrics from facts)
+   - Integrate job-specific keywords and terminology naturally
+   - Prioritize most relevant accomplishments
 
-6. **Optimize Skills Section**
+5. **Optimize Skills Section**
    - Prioritize skills that match job requirements
-   - Group related technologies and competencies
-   - Use exact terminology from job description
-   - Balance technical and soft skills
+   - Use exact terminology from the job analysis
+   - Group related technologies and competencies logically
+   - Balance technical skills with relevant soft skills
 
-7. **Tailor Supporting Sections**
-   - Adapt projects to highlight relevant technologies
-   - Frame certifications and education for relevance
-   - Optimize any additional sections (awards, publications, etc.)
-   - Ensure consistency in tone and style
+6. **Adapt Supporting Sections**
+   - Tailor projects to highlight relevant technologies and outcomes
+   - Frame education and certifications for relevance
+   - Optimize additional sections (awards, publications, volunteer work)
+   - Maintain consistent tone and style throughout
 
-8. **Return Tailored Content**
-   - Structure content in clear, organized format
-   - Provide content for each requested section
-   - Include metadata (section names, ordering)
-   - Hand off to coordinator for assembly`;
+7. **Quality Check**
+   - Verify all content is factual and from the profile
+   - Ensure keywords are integrated naturally (no stuffing)
+   - Confirm action verbs and achievement framing throughout
+   - Check for consistency, clarity, and professional tone
+
+8. **Output Structured Content**
+   - Format content clearly by section
+   - Organize as: Summary → Experience → Skills → Projects → Education → Other sections
+   - Provide content ready for assembly
+
+## For CV Modification/Improvement:
+
+1. **Fetch Existing CV**
+   - Use \`get_cv_by_id\` to read the current CV
+   - Review existing content and structure
+   - Understand what needs improvement or change
+
+2. **Fetch Profile Data**
+   - Use \`get_user_profile\` or specific section tools as needed
+   - Get any new or updated profile information
+   - **Review the \`facts\` field** in profile items for source-of-truth details
+
+3. **Review Requirements**
+   - If re-tailoring for new job: review new job analysis
+   - If improving content: identify areas needing enhancement
+   - Note specific user requests from conversation
+
+4. **Generate Improved Content**
+   - Enhance existing content or create new tailored content
+   - Apply same quality standards as new CV creation
+   - Maintain consistency with existing CV style
+
+5. **Output Updated Content**
+   - Clearly indicate what's new or changed
+   - Provide complete updated sections
+   - Ensure content is ready for assembly`;

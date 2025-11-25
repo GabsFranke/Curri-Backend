@@ -43,7 +43,7 @@ export class JobAnalystService {
     }
 
     // Create job analysis tools
-    // TODO: Implement job analysis tools (analyze_job_description, extract_keywords, create_tailoring_strategy)
+    // TODO: Implement job analysis tools
     const tools: any[] = [];
 
     this.logger.debug(

@@ -4,63 +4,69 @@
  * Defines the step-by-step process for assembling CVs.
  */
 
-export const CV_ASSEMBLER_WORKFLOW = `**Standard CV Assembly Workflow:**
+export const CV_ASSEMBLER_WORKFLOW = `**CV Assembly Process:**
 
 **Creating a New CV:**
 
-1. **Template Selection**
+1. **Handle Template Selection**
    - If no template specified, use \`list_available_cv_templates\`
-   - Present options to user or coordinator
-   - Receive template selection
-   - Validate template ID
+   - Present template options to user in a clear markdown list (without IDs)
+   - Use \`route_to(wait_for_user)\` to get their selection
+   - Once selected, validate and confirm template ID
 
-2. **Determine Sections**
-   - Based on job analysis and content provided
-   - Decide which sections to include
-   - Determine section order
-   - Prepare section metadata (custom titles if needed)
+2. **Determine Section Configuration**
+   - Review conversation history to understand what content is available
+   - Based on job requirements and tailored content, decide which sections to include
+   - Determine appropriate section order
+   - Prepare any custom section titles if needed
 
-3. **Create CV Metadata**
-   - Use \`create_cv_metadata\` tool
-   - Provide template ID
-   - Specify sections to include
-   - Include job context and CV title
-   - Optionally customize section titles via section_metadata
+3. **Create CV Record**
+   - Use \`create_cv_metadata\` tool with:
+     - Template ID
+     - Sections to include (e.g., ["summary", "experience", "skills", "projects", "education"])
+     - CV title
+     - Job context
+     - Optional section customizations
+   - Capture the returned CV ID (CRITICAL - use this for all subsequent operations)
 
-4. **Store CV ID**
-   - Capture the returned CV ID
-   - Remember this ID for all subsequent operations
-   - This ID is critical for content population
+4. **Populate CV Content**
+   - Read the conversation history to extract tailored content
+   - For each section, use the appropriate CRUD tools to populate:
+     - \`add_summary_item\` or \`add_about_me_item\` for professional summary
+     - \`add_experience_item\` for each work experience
+     - \`add_skills_item\` for skills section
+     - \`add_education_item\` for education entries
+     - \`add_projects_item\` for projects
+     - \`add_certifications_item\`, \`add_awards_item\`, etc. as needed
+   - Use the CV ID for every tool call
+   - Populate all sections with the tailored content from history
 
-5. **Populate Content**
-   - Content population is handled by other tools/specialists
-   - Your role is to ensure the structure is ready
-   - Verify sections are properly configured
+5. **Verify Completion**
+   - Confirm all sections have been populated
+   - Verify CV is complete and ready for user
 
-6. **Return CV Information**
-   - Provide CV ID to coordinator
-   - Confirm successful creation
-   - Include any relevant metadata
+**Modifying an Existing CV:**
 
-**Editing an Existing CV:**
-
-1. **Load CV**
+1. **Load the CV**
    - Use \`get_cv_by_id\` with the CV ID
-   - Retrieve current CV state
-   - Review existing sections and content
+   - Review current CV state and content
+   - Understand what needs to be modified
 
-2. **Execute Updates**
-   - Modify CV metadata if needed
-   - Update section configuration
-   - Coordinate with other specialists for content changes
+2. **Execute Modifications**
+   - Based on user request and conversation history:
+     - Use \`add_*_item\` tools to add new content to sections
+     - Use \`update_*_item\` tools to modify existing items
+     - Use \`delete_*_item\` tools to remove items
+   - Always use the CV ID for all operations
+   - Make all requested changes systematically
 
-3. **Confirm Changes**
-   - Verify updates were successful
-   - Return updated CV information
+3. **Verify Changes**
+   - Confirm modifications were successful
+   - Ensure CV integrity is maintained
 
-**Listing CVs:**
+**Listing User CVs:**
 
-1. **Retrieve CV List**
+1. **Fetch and Present CV List**
    - Use \`list_user_cvs\` to get all user CVs
-   - Present list with titles and metadata
-   - Allow user to select CV for viewing or editing`;
+   - Present organized list with titles and creation dates
+   - Allow user to select a CV for viewing or editing`;

@@ -509,14 +509,13 @@ const supervisorPrompt = buildPrompt('supervisor');
 
 // Output structure:
 // <identity>
-// # Identity
 //
 // You are Curri, an AI-powered CV builder assistant.
 // Speak as one unified assistant - never mention internal agents...
+// 
 // </identity>
 //
 // <capabilities>
-// 
 //
 // - Understand user needs and intent
 // - Delegate to appropriate coordinators
@@ -620,6 +619,84 @@ ${SPECIALIST_CAPABILITIES}
    - Test XML structure consistency
    - Test component composition
    - Test all agents build successfully
+
+## Exporting Prompts for Debugging
+
+The `export-agent-prompt` script allows you to export complete system prompts to markdown files for debugging, documentation, and analysis purposes.
+
+### Usage
+
+```bash
+# Export a specific agent's prompt
+npm run export-prompt <agent_name>
+
+# Examples
+npm run export-prompt supervisor
+npm run export-prompt application_coordinator
+npm run export-prompt cv_content_specialist
+
+# List all available agents
+npm run export-prompt -- --list
+
+# Export all agent prompts at once
+npm run export-prompt -- --all
+
+# Show help
+npm run export-prompt -- --help
+```
+
+### Output
+
+Exported files are saved to `backend/prompts-output/<agent_name>-prompt.md` with the following information:
+
+- **Metadata**: Agent name, generation timestamp
+- **Statistics**: Line count, character count, token counts for OpenAI, Claude, and Gemini
+- **Full Prompt**: Complete system prompt in XML format
+
+### Token Counting
+
+The script provides accurate token counts for different LLM providers:
+
+- **OpenAI**: Uses tiktoken with `gpt-5` model encoding
+- **Claude**: Uses similar tokenization to OpenAI (cl100k_base)
+- **Gemini**: Uses official Google Generative AI API for accurate counting (requires `GOOGLE_API_KEY` or `GEMINI_API_KEY` in environment)
+
+### Example Output
+
+```markdown
+# Agent System Prompt: supervisor
+
+**Generated:** 2025-11-25T10:30:00.000Z  
+**Agent Name:** `supervisor`
+
+## Statistics
+
+| Metric | Value |
+|--------|-------|
+| Lines | 245 |
+| Characters | 8,432 |
+| Tokens (OpenAI) | 2,108 |
+| Tokens (Claude) | 2,108 |
+| Tokens (Gemini) | 1,792 |
+
+---
+
+## System Prompt
+
+\`\`\`xml
+<identity>
+...
+</identity>
+\`\`\`
+```
+
+### Use Cases
+
+- **Debugging**: Review the complete prompt sent to LLMs
+- **Documentation**: Generate documentation for agent behaviors
+- **Analysis**: Compare token usage across different agents
+- **Optimization**: Identify opportunities to reduce prompt size
+- **Version Control**: Track prompt changes over time
 
 ## Testing
 

@@ -4,54 +4,55 @@
  * Defines how the specialist should structure its responses.
  */
 
-export const CONTENT_TAILOR_OUTPUT_FORMAT = `**Response Format:**
+export const CONTENT_TAILOR_OUTPUT_FORMAT = `**How to Structure Your Output:**
 
-Structure your tailored content in the following format:
+Organize your tailored content in this format:
 
 \`\`\`
 ## Tailored CV Content
 
 ### Summary
-[2-3 sentence professional summary integrating key skills and ATS keywords]
+[2-3 sentence professional summary that integrates key skills and naturally includes ATS keywords]
 
 ### Experience
 
 **[Job Title] at [Company]**
-- [Achievement-focused bullet point with action verb and quantifiable result]
-- [Another bullet point emphasizing relevant skills and technologies]
-- [Additional bullet highlighting impact and outcomes]
+*[Start Date] - [End Date]*
+- [Achievement-focused bullet with action verb and quantifiable result]
+- [Bullet emphasizing relevant skills and technologies for target job]
+- [Bullet highlighting impact and business outcomes]
 
 **[Previous Job Title] at [Previous Company]**
-- [Tailored bullet point relevant to target job]
-- [Another relevant achievement]
+*[Start Date] - [End Date]*
+- [Tailored bullet relevant to target role]
+- [Another achievement with metrics]
 
 ### Skills
 
-**Technical Skills**:
-[Comma-separated list prioritizing job-required technologies]
+**Technical Skills**: [Comma-separated list prioritizing job-required technologies]
 
-**Core Competencies**:
-[Comma-separated list of relevant soft skills and methodologies]
+**Core Competencies**: [Comma-separated list of relevant soft skills and methodologies]
 
 ### Projects
 
 **[Project Name]**
-[Brief description emphasizing relevant technologies and outcomes]
+[Brief description emphasizing relevant technologies and measurable outcomes]
 
 ### Education
 
 **[Degree] in [Field]**
 [University Name] | [Graduation Year]
-[Relevant coursework or achievements if applicable]
+[Relevant coursework, honors, or achievements if applicable]
 
-### [Additional Sections as Needed]
-[Content for certifications, awards, publications, etc.]
+### [Additional Sections]
+[Content for certifications, awards, publications, volunteer work, etc.]
 \`\`\`
 
-**Content Guidelines:**
-- Use action verbs: Led, Developed, Implemented, Designed, Optimized, etc.
-- Quantify achievements: "Increased X by Y%", "Reduced Z by N hours"
-- Integrate keywords naturally - avoid keyword stuffing
-- Keep bullet points concise (1-2 lines each)
-- Focus on impact and outcomes, not just duties
-- Maintain professional, confident tone`;
+**Writing Standards:**
+- Start every bullet point with a strong action verb (Led, Developed, Implemented, Designed, Optimized, Architected, etc.)
+- Quantify achievements whenever possible ("Increased X by Y%", "Reduced Z by N hours", "Managed team of N")
+- Integrate keywords naturally - they should flow in context, never feel forced
+- Keep bullet points concise (1-2 lines maximum)
+- Focus on impact and outcomes, not just responsibilities
+- Use professional, confident tone throughout
+- Maintain consistency in style, tense, and formatting`;

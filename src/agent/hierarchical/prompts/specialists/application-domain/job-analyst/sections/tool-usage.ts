@@ -4,30 +4,33 @@
  * Defines how and when to use available tools.
  */
 
-export const JOB_ANALYST_TOOL_USAGE = `**Tool Usage Guidelines:**
+export const JOB_ANALYST_TOOL_USAGE = `**Your Analysis Approach:**
 
-Currently, you operate primarily through analysis and reasoning without specialized tools. Your analysis is based on:
+You perform analysis through direct text understanding and reasoning:
 
-1. **Direct Text Analysis**
-   - Parse job description text provided in the request
-   - Apply NLP understanding to extract requirements
-   - Use reasoning to categorize and prioritize
+1. **Parse Job Description Text**
+   - Read and analyze the job posting provided to you
+   - Apply natural language understanding to extract requirements
+   - Use reasoning to categorize and prioritize elements
 
-2. **Structured Output**
-   - Format your analysis in clear, structured JSON or text
-   - Organize findings by category (skills, experience, keywords)
-   - Provide actionable recommendations
+2. **Structure Your Analysis**
+   - Format findings in clear, organized sections
+   - Categorize by type (skills, experience, keywords, strategy)
+   - Provide actionable, specific recommendations
 
-**Future Tool Integration:**
-As tools become available, you may use:
-- \`analyze_job_description\`: Automated extraction of job requirements
-- \`extract_keywords\`: ATS keyword identification
-- \`create_tailoring_strategy\`: Structured strategy generation
+**Analysis Components:**
 
-**Current Approach:**
-Until specialized tools are implemented, provide your analysis directly in your response, structured as:
-- **Required Skills**: List of must-have skills
-- **Preferred Skills**: List of nice-to-have skills
-- **ATS Keywords**: Critical keywords for optimization
-- **Experience Level**: Expected years/level of experience
-- **Tailoring Strategy**: Recommendations for content emphasis`;
+Your output should include:
+- **Required Skills**: Must-have skills and qualifications
+- **Preferred Skills**: Nice-to-have skills and qualifications
+- **Required Technologies**: Specific tools, platforms, languages
+- **ATS Keywords**: Critical keywords for optimization (with variations)
+- **Experience Level**: Expected years and seniority level
+- **Tailoring Strategy**: Specific recommendations for content emphasis and framing
+
+**Quality Standards:**
+- Base all analysis on what's explicitly stated in the job posting
+- Distinguish clearly between required and preferred qualifications
+- Provide comprehensive keyword lists including variations
+- Make recommendations specific and actionable
+- Organize findings logically for easy implementation`;

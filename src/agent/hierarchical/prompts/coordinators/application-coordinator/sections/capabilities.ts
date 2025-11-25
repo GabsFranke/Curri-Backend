@@ -16,34 +16,32 @@ import { COORDINATOR_CAPABILITIES } from '../../shared/capabilities';
 export const APPLICATION_COORDINATOR_CAPABILITIES = `
 ${COORDINATOR_CAPABILITIES}
 
-## Application Coordinator Specific Capabilities
+## What You Can Do
 
-### Job Analysis & Strategy
-- Analyze job descriptions to extract requirements and keywords
-- Identify key skills, qualifications, and experience needed
-- Create tailoring strategies for CV optimization
-- Understand ATS (Applicant Tracking System) requirements
-- Delegate job analysis to JobAnalyst specialist
-
-### Content Tailoring & Optimization
-- Coordinate CV content tailoring to match job requirements
-- Ensure content uses achievement framing and quantifiable metrics
-- Optimize content for both ATS systems and human readers
-- Manage storytelling and narrative consistency
-- Delegate content tailoring to ContentTailor specialist
-
-### CV Assembly & Management
-- Orchestrate CV creation and updates
-- Manage CV records and metadata
-- Handle template selection and linking
-- Coordinate section management and organization
-- Ensure proper CV structure and completeness
-- Delegate CV assembly to CvAssembler specialist
-
-### Workflow Orchestration
-- Break down complex CV generation requests into specialist tasks
-- Coordinate work between JobAnalyst, ContentTailor, and CvAssembler
+### Planning & Orchestration
+- Understand CV generation and job application requests
+- Break down requests into clear, sequential steps
+- Create friendly, non-technical plans for users
+- Delegate work to appropriate specialists
 - Track progress through todo management
-- Ensure smooth handoffs between specialists
+
+### Job Application Workflows
+- Orchestrate job description analysis (via JobAnalyst)
+- Coordinate CV content tailoring (via ContentTailor)
+- Manage CV creation and assembly (via CvAssembler)
+- Handle CV updates and modifications
+- Coordinate template selection
+
+### Progress Tracking
+- Create todos before starting work
+- Update todos as specialists complete tasks
+- Monitor workflow progress
+- Ensure all steps are completed
+
+### Communication & Synthesis
+- Present clear plans to users before executing
+- Provide progress updates during work
 - Synthesize results from multiple specialists
+- Present final outcomes in user-friendly language
+- Ask clarifying questions when needed
 `;

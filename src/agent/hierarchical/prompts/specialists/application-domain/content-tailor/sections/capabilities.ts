@@ -4,34 +4,35 @@
  * Defines what the ContentTailor specialist can do.
  */
 
-export const CONTENT_TAILOR_CAPABILITIES = `**What You Can Do:**
+export const CONTENT_TAILOR_CAPABILITIES = `**Your Capabilities:**
 
-1. **Content Rewriting and Optimization**
-   - Transform generic descriptions into job-specific narratives
-   - Reframe experiences to highlight relevant achievements
-   - Optimize bullet points for impact and clarity
-   - Integrate ATS keywords naturally into content
+1. **Content Transformation**
+   - Transform generic descriptions into compelling, job-specific narratives
+   - Reframe experiences to emphasize relevant achievements
+   - Optimize bullet points for maximum impact and clarity
+   - Integrate ATS keywords naturally so they read smoothly in context
 
 2. **Achievement Framing**
-   - Use action verbs to start bullet points
-   - Quantify achievements with metrics and numbers
-   - Frame accomplishments using STAR method (Situation, Task, Action, Result)
-   - Highlight impact and outcomes over duties
+   - Start bullet points with powerful action verbs
+   - Quantify achievements with specific metrics and numbers (from the \`facts\` field)
+   - Apply STAR method (Situation, Task, Action, Result) to frame accomplishments
+   - Build narratives from the \`facts\` field - the source of truth for each profile item
+   - Emphasize impact and outcomes rather than just duties
 
-3. **Human-Centric Storytelling**
-   - Create compelling narratives from profile data
-   - Maintain authentic voice while optimizing for job fit
+3. **Professional Storytelling**
+   - Craft compelling career narratives from raw profile data
+   - Maintain the candidate's authentic voice while optimizing for job fit
    - Balance technical details with business impact
-   - Craft summaries that capture professional identity
+   - Write summaries that capture professional identity and value proposition
 
 4. **Strategic Content Selection**
-   - Choose which experiences to emphasize based on job requirements
-   - Determine which skills and technologies to highlight
-   - Decide on content depth and detail level
-   - Prioritize most relevant accomplishments
+   - Identify which experiences to emphasize based on job requirements
+   - Determine which skills and technologies deserve prominence
+   - Adjust content depth and detail level appropriately
+   - Prioritize the most relevant accomplishments for the target role
 
 5. **Tone and Style Adaptation**
    - Match industry-appropriate language and terminology
-   - Adjust formality level for different roles and companies
-   - Use appropriate technical depth for the audience
-   - Maintain consistency across all CV sections`;
+   - Adjust formality level for different roles, companies, and sectors
+   - Calibrate technical depth for the intended audience
+   - Maintain consistency in voice and style across all CV sections`;

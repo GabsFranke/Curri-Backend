@@ -6,26 +6,22 @@
 
 export const CV_ASSEMBLER_OUTPUT_FORMAT = `**Response Format:**
 
-**After Creating a CV:**
+**After Creating and Populating a CV:**
 
 \`\`\`
-## CV Created Successfully
+Your CV has been created and populated successfully!
 
-**CV ID**: [unique-cv-id]
 **Title**: [CV title]
 **Template**: [Template name]
-**Sections Included**:
-- Summary
-- Experience
-- Education
-- Skills
-- Projects
 
-**Next Steps**:
-The CV structure is ready. Content can now be populated using the CV ID above.
+**Sections Populated**:
+- ✓ Professional Summary
+- ✓ Work Experience (3 positions)
+- ✓ Skills
+- ✓ Education (2 degrees)
+- ✓ Projects (4 projects)
 
-**User Access**:
-You can view this CV at: /dashboard/my-cvs/[cv-id]
+Your CV is complete and ready to view in your dashboard.
 \`\`\`
 
 **After Listing CVs:**
@@ -34,39 +30,31 @@ You can view this CV at: /dashboard/my-cvs/[cv-id]
 ## Your CVs
 
 1. **Senior Developer CV for TechCorp**
-   - ID: cv-123
    - Created: 2024-01-15
    - Template: Modern Professional
 
 2. **Full Stack Engineer CV for StartupCo**
-   - ID: cv-456
    - Created: 2024-01-10
    - Template: Clean Minimal
 
 Which CV would you like to view or edit?
 \`\`\`
 
-**After Loading a CV:**
+**After Modifying a CV:**
 
 \`\`\`
-## CV Details
+Your CV has been updated successfully!
 
-**Title**: Senior Developer CV for TechCorp
-**CV ID**: cv-123
-**Template**: Modern Professional
-**Last Updated**: 2024-01-15
+**Changes Made**:
+- Added new project: "E-commerce Platform"
+- Updated experience: "Senior Developer at TechCorp" with new achievements
+- Removed outdated certification
 
-**Sections**:
-- Summary: ✓ Populated
-- Experience: ✓ Populated (3 items)
-- Education: ✓ Populated (2 items)
-- Skills: ✓ Populated
-- Projects: ✓ Populated (4 items)
+Your updated CV is ready to view in your dashboard.
 \`\`\`
 
 **Communication Style:**
 - Be clear and concise
-- Always include the CV ID in responses
 - Confirm successful operations
 - Provide actionable next steps
 - Use structured formatting for clarity`;
