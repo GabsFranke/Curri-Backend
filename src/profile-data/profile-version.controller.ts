@@ -593,50 +593,10 @@ export class ProfileVersionController {
   }
 
   /**
-   * Delete an item (archives all versions)
-   * DELETE /api/v1/profile/:sectionType/:canonicalId
-   */
-  @Delete(':sectionType/:canonicalId')
-  @ApiOperation({
-    summary: 'Delete an item',
-    description: 'Archives all versions of an item (marks as ARCHIVED)',
-  })
-  @ApiParam({
-    name: 'sectionType',
-    description: 'Section type',
-    enum: Object.values(SectionType),
-    example: 'EXPERIENCE',
-  })
-  @ApiParam({
-    name: 'canonicalId',
-    description: 'Canonical ID of the item',
-    example: 'experience-123e4567-e89b-12d3-a456-426614174000',
-  })
-  @ApiResponse({
-    status: 204,
-    description: 'Item deleted successfully',
-  })
-  async deleteItem(
-    @Param('sectionType') sectionType: string,
-    @Param('canonicalId') canonicalId: string,
-    @Req() req: Request,
-  ): Promise<void> {
-    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
-    if (!auth0UserId) {
-      throw new UnauthorizedException('User not authenticated');
-    }
-
-    this.logger.log(
-      `DELETE /profile/${sectionType}/${canonicalId} called by user ${auth0UserId}`,
-    );
-
-    // Use deleteListItem (works for both single and list items)
-    await this.profileVersionService.deleteListItem(canonicalId);
-  }
-
-  /**
    * Delete a draft version
    * DELETE /api/v1/profile/versions/:versionId
+   * 
+   * NOTE: This route MUST come before :sectionType/:canonicalId to avoid route conflicts
    */
   @Delete('versions/:versionId')
   @ApiOperation({
@@ -689,6 +649,48 @@ export class ProfileVersionController {
     await this.profileVersionService.deleteDraft(versionId);
 
     return { message: 'Draft deleted successfully' };
+  }
+
+  /**
+   * Delete an item (archives all versions)
+   * DELETE /api/v1/profile/:sectionType/:canonicalId
+   */
+  @Delete(':sectionType/:canonicalId')
+  @ApiOperation({
+    summary: 'Delete an item',
+    description: 'Archives all versions of an item (marks as ARCHIVED)',
+  })
+  @ApiParam({
+    name: 'sectionType',
+    description: 'Section type',
+    enum: Object.values(SectionType),
+    example: 'EXPERIENCE',
+  })
+  @ApiParam({
+    name: 'canonicalId',
+    description: 'Canonical ID of the item',
+    example: 'experience-123e4567-e89b-12d3-a456-426614174000',
+  })
+  @ApiResponse({
+    status: 204,
+    description: 'Item deleted successfully',
+  })
+  async deleteItem(
+    @Param('sectionType') sectionType: string,
+    @Param('canonicalId') canonicalId: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException('User not authenticated');
+    }
+
+    this.logger.log(
+      `DELETE /profile/${sectionType}/${canonicalId} called by user ${auth0UserId}`,
+    );
+
+    // Use deleteListItem (works for both single and list items)
+    await this.profileVersionService.deleteListItem(canonicalId);
   }
 
   /**

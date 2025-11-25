@@ -16,10 +16,11 @@ export const aboutMeSchema = z.object({
     .nullable()
     .describe("The person's email address."),
   phone: z
-    .string()
+    .union([z.string(), z.number()])
+    .transform((val) => (val != null ? String(val) : val))
     .optional()
     .nullable()
-    .describe("The person's phone number."),
+    .describe("The person's phone number as a string."),
   description: z
     .string()
     .optional()

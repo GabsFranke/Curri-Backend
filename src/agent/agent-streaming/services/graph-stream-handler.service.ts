@@ -8,7 +8,7 @@ import { AgentBillingService } from '../../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import { AgentState } from '../../types/agent-state';
 import { UiActionDto } from '../../dto/ui-action.dto';
-import { AIMessage } from '@langchain/core/messages';
+import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import {
   extractTierAndAgent,
   isSubgraphEvent,
@@ -611,7 +611,8 @@ export class GraphStreamHandlerService {
 
       // Check if this message has tool calls (both explicit and embedded in content)
       const hasExplicitToolCalls =
-        message instanceof AIMessage && message.tool_calls?.length;
+        (message instanceof AIMessage || message instanceof AIMessageChunk) &&
+        message.tool_calls?.length;
 
       // Check for embedded function calls in content (JSON-encoded)
       const hasEmbeddedFunctionCalls =
