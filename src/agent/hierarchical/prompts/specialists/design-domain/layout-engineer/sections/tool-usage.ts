@@ -5,6 +5,7 @@
  *
  * Requirements: 4.1, 4.3, 10.1
  */
+import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
 
 /**
  * LayoutEngineer Specialist tool usage guidelines
@@ -42,4 +43,6 @@ export const LAYOUT_ENGINEER_TOOL_USAGE = `## How to Use Your Tools
 - Common issues: missing sections, incorrect data-path, missing deletable attributes
 - Fix issues systematically and retry
 - Report persistent issues to coordinator
+
+${SPECIALISTS_ROUTE_TOOL}
 `;

@@ -9,7 +9,7 @@ export const JOB_ANALYST_TOOL_USAGE = `**Your Analysis Approach:**
 You perform analysis through direct text understanding and reasoning:
 
 1. **Parse Job Description Text**
-   - Read and analyze the job posting provided to you
+   - Read and analyze the job posting provided in [WORKING CONTEXT]
    - Apply natural language understanding to extract requirements
    - Use reasoning to categorize and prioritize elements
 
@@ -17,6 +17,10 @@ You perform analysis through direct text understanding and reasoning:
    - Format findings in clear, organized sections
    - Categorize by type (skills, experience, keywords, strategy)
    - Provide actionable, specific recommendations
+
+3. **Complete the Task**
+   - After delivering your analysis, use route_to(__end__) to finish
+   - Only use route_to(wait_for_user) if you need clarification
 
 **Analysis Components:**
 
@@ -33,4 +37,8 @@ Your output should include:
 - Distinguish clearly between required and preferred qualifications
 - Provide comprehensive keyword lists including variations
 - Make recommendations specific and actionable
-- Organize findings logically for easy implementation`;
+- Organize findings logically for easy implementation
+
+**Routing:**
+- After completing your analysis: route_to(__end__)
+- If job description is missing or unclear: route_to(wait_for_user) with explanation`;

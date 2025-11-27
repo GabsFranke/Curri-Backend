@@ -3,6 +3,7 @@
  *
  * Defines how and when to use available tools.
  */
+import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
 
 export const CONTENT_TAILOR_TOOL_USAGE = `**Your Available Tools:**
 
@@ -46,59 +47,18 @@ You have READ-only tools to fetch profile and CV data. You never write to CVs di
 - **When to use**: Need to see which CVs exist
 - **Best for**: Context about user's CVs
 
-## Your Workflow
+## Tool Usage Notes
 
-### For New CV Creation:
+**Profile Data Structure:**
+- Every profile item has a \`metadata\` field containing a \`facts\` object
+- The \`facts\` field is the verified, source-of-truth information
+- Facts contain core details, metrics, and achievements
+- Always build your narratives from facts - don't invent new information
 
-1. **Fetch Profile Data**
-   - Use \`get_user_profile\` to get complete profile
-   - Review all sections to identify strongest matches for target job
+**Most Common Pattern:**
+1. Call \`get_user_profile\` to fetch complete profile data
+2. Review the profile sections and facts
+3. Generate tailored content based on the actual profile data
 
-2. **Review Job Analysis**
-   - Read the job analysis from conversation history
-   - Note required skills, keywords, and tailoring strategy
-
-3. **Generate Tailored Content**
-   - Transform profile data into job-specific narratives
-   - Integrate ATS keywords naturally
-   - Use achievement framing with action verbs and metrics
-   - Maintain authentic voice while optimizing for job fit
-
-4. **Output Structured Content**
-   - Organize by section (summary, experience, skills, etc.)
-   - Use bullet points for experiences and achievements
-   - Write concise, impactful descriptions
-   - Ensure consistent tone and professional style
-
-### For CV Modification:
-
-1. **Fetch Existing CV**
-   - Use \`get_cv_by_id\` to read current CV content
-
-2. **Fetch Profile Data**
-   - Use \`get_user_profile\` or specific section tools as needed
-
-3. **Generate Improved Content**
-   - Enhance existing content or create new tailored content
-   - Follow same quality standards as new CV creation
-
-4. **Output Updated Content**
-   - Clearly indicate what's new or changed
-   - Maintain consistency with existing CV style
-
-## Critical: Use Facts as Source of Truth
-
-**Every profile item has a \`facts\` metadata field** - this is the verified, source-of-truth information:
-- Facts contain the core details, metrics, and achievements
-- **Always build your narratives from facts** - don't invent new information
-- Use facts as the foundation, then enhance with storytelling and framing
-- Quantifiable metrics in facts should be preserved in your content
-
-## Quality Standards
-
-- All content must be factual and sourced from the profile (especially the \`facts\` field)
-- Build narratives from facts, never fabricate details
-- Keywords should read naturally, never forced or stuffed
-- Every bullet point should start with a strong action verb
-- Quantify achievements using metrics from facts
-- Maintain clarity, consistency, and professional tone throughout`;
+${SPECIALISTS_ROUTE_TOOL}
+`;

@@ -9,7 +9,18 @@
 /**
  * StyleStylist Specialist workflow
  */
-export const STYLE_STYLIST_WORKFLOW = `## Your Workflow
+import {
+  ACKNOWLEDGE_TASK,
+  CORE_SPECIALIST_WORKFLOW,
+} from '../../../shared/workflow';
+
+export const STYLE_STYLIST_WORKFLOW = `
+${ACKNOWLEDGE_TASK}
+${CORE_SPECIALIST_WORKFLOW}
+
+---
+
+# Styling Process
 
 **When Discovering Styles:**
 1. Use \`list_all_styles\` to see available styles

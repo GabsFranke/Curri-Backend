@@ -1,0 +1,538 @@
+/**
+ * Unified Tool Call Detection Utility
+ * 
+ * Handles all LLM provider formats for tool calls with optimized priority checking:
+ * 
+ * PRIMARY FORMAT (checked first, skips fallbacks if found):
+ * - Standard tool_calls array (normalized by LangChain for OpenAI, Anthropic, Gemini)
+ * 
+ * FALLBACK FORMATS (only checked if standard format is empty):
+ * - additional_kwargs.tool_calls (Anthropic edge cases)
+ * - functionCall in content array (Gemini mixed content, rare)
+ * - XML-style tags: <tool_call>{"name":"tool","args":{}}</tool_call> (legacy)
+ * - Double-encoded JSON (GLM/Qwen edge cases)
+ * 
+ * This utility provides a single source of truth for:
+ * 1. Detecting if a message has tool calls (any format)
+ * 2. Extracting tool calls for execution (normalized format)
+ * 3. Extracting text content while filtering out tool calls (for display)
+ * 4. Checking if content has tool calls (for filtering decisions)
+ * 
+ * Performance: Early return on standard format prevents unnecessary fallback checks (~95% of cases)
+ */
+
+import { BaseMessage } from '@langchain/core/messages';
+
+export interface ExtractedToolCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+
+export interface ToolCallDetectionResult {
+  /** Whether the message contains any tool calls in any format */
+  hasToolCalls: boolean;
+  /** Normalized tool calls extracted from all formats */
+  toolCalls: ExtractedToolCall[];
+  /** Formats where tool calls were found (for debugging) */
+  formats: string[];
+  /** Whether the message has text content (separate from tool calls) */
+  hasTextContent: boolean;
+  /** Clean text content with tool calls filtered out (for display) */
+  textContent: string;
+}
+
+/**
+ * Recursively extracts function calls from content array
+ * Handles nested and double-encoded JSON formats (e.g., from GLM models)
+ * 
+ * @param content - Array of content items (may contain nested JSON strings)
+ * @returns Array of function calls with name and args
+ */
+function extractFunctionCallsFromContent(
+  content: unknown[],
+): Array<{ name: string; args: Record<string, unknown> }> {
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+
+  for (const item of content) {
+    if (typeof item === 'string') {
+      // Handle double-encoded JSON strings (GLM/Qwen models)
+      const trimmed = item.trim();
+      if (
+        (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
+        (trimmed.startsWith('{') && trimmed.endsWith('}'))
+      ) {
+        try {
+          const parsed = JSON.parse(item);
+          if (Array.isArray(parsed)) {
+            // Recursive call for nested arrays
+            calls.push(...extractFunctionCallsFromContent(parsed));
+          } else if (parsed.functionCall && parsed.functionCall.name) {
+            calls.push({
+              name: parsed.functionCall.name,
+              args: parsed.functionCall.args || {},
+            });
+          }
+        } catch {
+          // Not valid JSON, skip
+        }
+      }
+    } else if (typeof item === 'object' && item !== null) {
+      const contentItem = item as {
+        type?: string;
+        functionCall?: { name: string; args: Record<string, unknown> };
+      };
+
+      if (contentItem.functionCall && contentItem.functionCall.name) {
+        calls.push({
+          name: contentItem.functionCall.name,
+          args: contentItem.functionCall.args || {},
+        });
+      }
+    }
+  }
+
+  return calls;
+}
+
+/**
+ * Recursively extracts text content from content array, filtering out function calls
+ * Handles nested and double-encoded JSON formats
+ * Preserves text that appears before, between, and after function calls
+ * 
+ * @param content - Array of content items (may contain nested JSON strings)
+ * @returns Array of text strings (to be joined)
+ */
+function extractTextFromContent(content: unknown[]): string[] {
+  const textParts: string[] = [];
+
+  for (const item of content) {
+    if (typeof item === 'string') {
+      // Handle double-encoded JSON strings
+      const trimmed = item.trim();
+      if (
+        (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
+        (trimmed.startsWith('{') && trimmed.endsWith('}'))
+      ) {
+        try {
+          const parsed = JSON.parse(item);
+          if (Array.isArray(parsed)) {
+            // Recursive call for nested arrays
+            textParts.push(...extractTextFromContent(parsed));
+          } else if (parsed.type === 'text' && parsed.text) {
+            // Single text object
+            textParts.push(parsed.text);
+          }
+          // Skip functionCall objects
+        } catch {
+          // Not valid JSON, treat as plain text
+          textParts.push(item);
+        }
+      } else {
+        // Plain text string
+        textParts.push(item);
+      }
+    } else if (typeof item === 'object' && item !== null) {
+      const contentItem = item as {
+        type?: string;
+        text?: string;
+        functionCall?: unknown;
+      };
+
+      // Extract text from text items, skip functionCall items
+      if (contentItem.type === 'text' && contentItem.text) {
+        const text = contentItem.text;
+        // Check if the text itself is double-encoded JSON
+        if (
+          typeof text === 'string' &&
+          ((text.trim().startsWith('[') && text.trim().endsWith(']')) ||
+            (text.trim().startsWith('{') && text.trim().endsWith('}')))
+        ) {
+          try {
+            const parsed = JSON.parse(text);
+            if (Array.isArray(parsed)) {
+              // Recursive call for nested JSON in text
+              textParts.push(...extractTextFromContent(parsed));
+            } else if (parsed.type === 'text' && parsed.text) {
+              textParts.push(parsed.text);
+            }
+          } catch {
+            // Not valid JSON, use text as-is
+            textParts.push(text);
+          }
+        } else {
+          textParts.push(text);
+        }
+      }
+      // Skip functionCall items completely
+    }
+  }
+
+  return textParts;
+}
+
+/**
+ * Comprehensive tool call detection and extraction
+ * Checks formats in priority order, skipping fallbacks if standard format is found
+ * 
+ * Priority order:
+ * 1. Standard tool_calls array (normalized by LangChain for most providers)
+ * 2. Fallback formats (only checked if standard format is empty)
+ * 
+ * @param message - The message to analyze
+ * @returns Complete detection result with tool calls and text content
+ */
+export function detectToolCalls(
+  message: BaseMessage,
+): ToolCallDetectionResult {
+  const toolCalls: ExtractedToolCall[] = [];
+  const formats: string[] = [];
+  let textContent = '';
+  let hasTextContent = false;
+
+  // WATERFALL PATTERN: Try each format in priority order, stop at first match
+  
+  // Check 1: Standard tool_calls array (OpenAI, Anthropic, Gemini - normalized by LangChain)
+  if (
+    'tool_calls' in message &&
+    Array.isArray((message as { tool_calls?: unknown }).tool_calls) &&
+    (message as { tool_calls?: unknown[] }).tool_calls!.length > 0
+  ) {
+    const standardToolCalls = (message as { tool_calls: ExtractedToolCall[] })
+      .tool_calls;
+    toolCalls.push(...standardToolCalls);
+    formats.push('tool_calls');
+
+    // Extract text content from message.content (standard format)
+    if (typeof message.content === 'string') {
+      textContent = message.content;
+      hasTextContent = textContent.trim().length > 0;
+    } else if (Array.isArray(message.content)) {
+      // Handle mixed content (text + tool calls)
+      const textParts = extractTextFromContent(message.content);
+      if (textParts.length > 0) {
+        textContent = textParts.join('');
+        hasTextContent = textContent.trim().length > 0;
+      }
+    }
+
+    // Found tool calls - return immediately
+    return {
+      hasToolCalls: true,
+      toolCalls,
+      formats,
+      hasTextContent,
+      textContent: textContent.trim(),
+    };
+  }
+
+  // Check 2: additional_kwargs.tool_calls (Anthropic fallback, rare)
+  if (
+    message.additional_kwargs?.tool_calls &&
+    Array.isArray(message.additional_kwargs.tool_calls) &&
+    message.additional_kwargs.tool_calls.length > 0
+  ) {
+    const additionalToolCalls = message.additional_kwargs.tool_calls as Array<{
+      id?: string;
+      name?: string;
+      args?: Record<string, unknown>;
+      [key: string]: unknown;
+    }>;
+    for (const call of additionalToolCalls) {
+      if (call.name) {
+        toolCalls.push({
+          id: call.id || `additional_${Date.now()}`,
+          name: call.name,
+          args: call.args || {},
+        });
+      }
+    }
+    formats.push('additional_kwargs.tool_calls');
+
+    // Extract text content
+    if (typeof message.content === 'string') {
+      textContent = message.content;
+      hasTextContent = textContent.trim().length > 0;
+    }
+
+    // Found tool calls - return immediately
+    return {
+      hasToolCalls: true,
+      toolCalls,
+      formats,
+      hasTextContent,
+      textContent: textContent.trim(),
+    };
+  }
+
+  // Check 3: functionCall in content array (Gemini mixed content, rare)
+  if (Array.isArray(message.content)) {
+    const functionCalls = extractFunctionCallsFromContent(message.content);
+
+    if (functionCalls.length > 0) {
+      // Convert to normalized format with generated IDs
+      for (let i = 0; i < functionCalls.length; i++) {
+        toolCalls.push({
+          id: `functionCall_${i}_${Date.now()}`,
+          name: functionCalls[i].name,
+          args: functionCalls[i].args,
+        });
+      }
+      formats.push('content.functionCall');
+
+      // Extract text content (filtering out function calls)
+      const textParts = extractTextFromContent(message.content);
+      if (textParts.length > 0) {
+        textContent = textParts.join('');
+        hasTextContent = textContent.trim().length > 0;
+      }
+
+      // Found tool calls - return immediately
+      return {
+        hasToolCalls: true,
+        toolCalls,
+        formats,
+        hasTextContent,
+        textContent: textContent.trim(),
+      };
+    }
+  }
+
+  // Check 4: XML-style <tool_call> tags (older models, custom implementations)
+  if (typeof message.content === 'string') {
+    const xmlToolCallRegex = /<tool_call>(.*?)<\/tool_call>/gs;
+    const matches = Array.from(message.content.matchAll(xmlToolCallRegex));
+
+    if (matches.length > 0) {
+      for (let i = 0; i < matches.length; i++) {
+        const jsonContent = matches[i][1].trim();
+        try {
+          const parsed = JSON.parse(jsonContent);
+          if (parsed.name) {
+            toolCalls.push({
+              id: `xml_tool_call_${i}_${Date.now()}`,
+              name: parsed.name,
+              args: parsed.args || {},
+            });
+          }
+        } catch {
+          // Invalid JSON in tool_call tag, skip
+        }
+      }
+
+      if (toolCalls.length > 0) {
+        formats.push('content.xml.tool_call');
+
+        // Extract text content by removing tool_call tags
+        const textWithoutToolCalls = message.content.replace(
+          xmlToolCallRegex,
+          '',
+        );
+        if (textWithoutToolCalls.trim().length > 0) {
+          textContent = textWithoutToolCalls.trim();
+          hasTextContent = true;
+        }
+
+        // Found tool calls - return immediately
+        return {
+          hasToolCalls: true,
+          toolCalls,
+          formats,
+          hasTextContent,
+          textContent: textContent.trim(),
+        };
+      }
+    }
+  }
+
+  // Check 5: Double-encoded JSON string (GLM/Qwen edge case)
+  if (typeof message.content === 'string') {
+    const trimmed = message.content.trim();
+    if (
+      (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
+      (trimmed.startsWith('{') && trimmed.endsWith('}'))
+    ) {
+      try {
+        const parsed = JSON.parse(message.content);
+        if (Array.isArray(parsed)) {
+          // Check for function calls in parsed array
+          const functionCalls = extractFunctionCallsFromContent(parsed);
+          if (functionCalls.length > 0) {
+            for (let i = 0; i < functionCalls.length; i++) {
+              toolCalls.push({
+                id: `functionCall_${i}_${Date.now()}`,
+                name: functionCalls[i].name,
+                args: functionCalls[i].args,
+              });
+            }
+            formats.push('content.string.functionCall');
+
+            // Extract text from parsed array
+            const textParts = extractTextFromContent(parsed);
+            if (textParts.length > 0) {
+              textContent = textParts.join('');
+              hasTextContent = textContent.trim().length > 0;
+            }
+
+            // Found tool calls - return immediately
+            return {
+              hasToolCalls: true,
+              toolCalls,
+              formats,
+              hasTextContent,
+              textContent: textContent.trim(),
+            };
+          }
+
+          // No tool calls, but extract text from parsed array
+          const textParts = extractTextFromContent(parsed);
+          if (textParts.length > 0) {
+            textContent = textParts.join('');
+            hasTextContent = textContent.trim().length > 0;
+          }
+        } else if (parsed.type === 'functionCall' || parsed.functionCall) {
+          // Single function call object
+          if (parsed.functionCall?.name) {
+            toolCalls.push({
+              id: `functionCall_0_${Date.now()}`,
+              name: parsed.functionCall.name,
+              args: parsed.functionCall.args || {},
+            });
+            formats.push('content.string.functionCall');
+
+            // Found tool calls - return immediately
+            return {
+              hasToolCalls: true,
+              toolCalls,
+              formats,
+              hasTextContent: false,
+              textContent: '',
+            };
+          }
+        } else if (parsed.type === 'text' && parsed.text) {
+          // Single text object
+          textContent = parsed.text;
+          hasTextContent = textContent.trim().length > 0;
+        }
+      } catch {
+        // Not valid JSON, treat as plain text
+        textContent = message.content;
+        hasTextContent = textContent.trim().length > 0;
+      }
+    } else {
+      // Plain text string
+      textContent = message.content;
+      hasTextContent = textContent.trim().length > 0;
+    }
+  }
+
+  // No tool calls found in any format - extract text content if not already done
+  if (!hasTextContent && typeof message.content === 'string') {
+    textContent = message.content;
+    hasTextContent = textContent.trim().length > 0;
+  }
+
+  return {
+    hasToolCalls: toolCalls.length > 0,
+    toolCalls,
+    formats,
+    hasTextContent,
+    textContent: textContent.trim(),
+  };
+}
+
+/**
+ * Simple check if a message has any tool calls (any format)
+ * Use this for quick boolean checks (e.g., routing decisions, filtering)
+ * 
+ * @param message - The message to check
+ * @returns true if message contains tool calls in any format
+ */
+export function hasAnyToolCalls(message: BaseMessage): boolean {
+  return detectToolCalls(message).hasToolCalls;
+}
+
+/**
+ * Extract all tool calls from a message in normalized format
+ * Use this when you need to execute the tool calls
+ * 
+ * @param message - The message to extract from
+ * @returns Array of normalized tool calls
+ */
+export function extractToolCalls(message: BaseMessage): ExtractedToolCall[] {
+  return detectToolCalls(message).toolCalls;
+}
+
+/**
+ * Unescape common escape sequences in content
+ * Converts escaped newlines, tabs, and carriage returns to actual characters
+ */
+function unescapeContent(content: string): string {
+  return content
+    .replace(/\\n/g, '\n') // Convert \n to actual newlines
+    .replace(/\\t/g, '\t') // Convert \t to actual tabs
+    .replace(/\\r/g, '\r'); // Convert \r to actual carriage returns
+}
+
+/**
+ * Remove LLM internal reasoning tags from content
+ * Some LLMs use XML-style tags like <think>, <reasoning>, etc. to show their
+ * internal thought process. These should be stripped before showing content to users.
+ */
+function removeReasoningTags(content: string): string {
+  // List of reasoning tags to remove (case-insensitive)
+  const reasoningTags = [
+    'think',
+    'thinking',
+    'reasoning',
+    'internal',
+    'scratch',
+    'scratchpad',
+  ];
+
+  let filtered = content;
+
+  // Remove each type of reasoning tag
+  for (const tag of reasoningTags) {
+    const regex = new RegExp(`<${tag}>[\\s\\S]*?<\\/${tag}>`, 'gi');
+    filtered = filtered.replace(regex, '');
+  }
+
+  return filtered.trim();
+}
+
+/**
+ * Extract clean text content from a message, filtering out tool calls
+ * Use this for displaying content to users or saving to chat history
+ * Preserves text that appears before, between, and after tool calls
+ * 
+ * Applies cleaning operations:
+ * 1. Filters out tool calls (all formats)
+ * 2. Unescapes escape sequences (\n, \t, \r)
+ * 3. Removes reasoning tags (<think>, <reasoning>, etc.)
+ * 4. Trims whitespace
+ * 
+ * @param message - The message to extract from
+ * @returns Clean text content (empty string if no text)
+ */
+export function extractTextContent(message: BaseMessage): string {
+  let text = detectToolCalls(message).textContent;
+  
+  // Apply additional cleaning for display
+  text = unescapeContent(text);
+  text = removeReasoningTags(text);
+  text = text.trim();
+  
+  return text;
+}
+
+/**
+ * Check if a message has text content (separate from tool calls)
+ * Use this to determine if a message should be displayed to users
+ * 
+ * @param message - The message to check
+ * @returns true if message has displayable text content
+ */
+export function hasTextContent(message: BaseMessage): boolean {
+  return detectToolCalls(message).hasTextContent;
+}

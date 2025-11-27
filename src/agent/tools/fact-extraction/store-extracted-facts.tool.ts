@@ -2,19 +2,46 @@ import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 
 /**
- * Schema for a single extracted fact item
+ * Schema for a single fact category
+ * Flexible structure that can represent any type of extracted fact
  */
-const extractedFactItemSchema = z.object({
+const factCategorySchema = z.object({
+  category: z
+    .string()
+    .describe(
+      'Fact category name (e.g., "skills", "technologies", "metrics", "qualities", "languages", "certifications", etc.)',
+    ),
+  items: z
+    .array(z.string())
+    .optional()
+    .describe('Simple array of strings for list-based facts (e.g., ["Python", "Docker", "AWS"])'),
+  structured_items: z
+    .array(
+      z.object({
+        key: z.string().describe('Item key/name'),
+        value: z.string().describe('Item value'),
+      }),
+    )
+    .optional()
+    .describe(
+      'Array of key-value pairs for structured facts (e.g., [{"key": "team_size", "value": "5"}])',
+    ),
+});
+
+/**
+ * Schema for a single item's extracted facts
+ */
+const itemFactsSchema = z.object({
   canonical_id: z
     .string()
     .optional()
     .describe(
-      'The canonical ID of the specific item (required for multi-item sections like experience, education)',
+      'The canonical ID of the specific item (required for multi-item sections like experience, education). Leave empty for single-item sections (about_me, skills_summary).',
     ),
-  metadata: z
-    .record(z.unknown())
+  facts: z
+    .array(factCategorySchema)
     .describe(
-      'Extracted facts as key-value pairs (skills, technologies, metrics, qualities)',
+      'Array of fact categories. Each category can contain either simple items (strings) or structured items (key-value pairs).',
     ),
 });
 
@@ -22,9 +49,6 @@ const extractedFactItemSchema = z.object({
  * Schema for extracted facts (metadata only)
  * FactExtractor ONLY extracts metadata/facts, NOT basic fields
  * Facts are: skills, technologies, metrics, qualities extracted FROM descriptions
- *
- * Supports both single-item sections (about_me, skills_summary) and batch processing
- * for multi-item sections (experience, education, etc.)
  */
 const extractedFactsSchema = z.object({
   section_type: z
@@ -42,10 +66,8 @@ const extractedFactsSchema = z.object({
     ])
     .describe('The profile section these facts belong to'),
   items: z
-    .array(extractedFactItemSchema)
-    .describe(
-      'Array of extracted facts. For single-item sections (about_me, skills_summary), pass one item. For multi-item sections (experience, education, etc.), you can pass multiple items in one call for efficiency.',
-    ),
+    .array(itemFactsSchema)
+    .describe('Array of items with their extracted facts. Can contain multiple items for batch processing.'),
 });
 
 type ExtractedFacts = z.infer<typeof extractedFactsSchema>;
@@ -56,9 +78,9 @@ type ExtractedFacts = z.infer<typeof extractedFactsSchema>;
  *
  * Flow:
  * 1. FactExtractor reads text/PDF and extracts ONLY metadata/facts
- * 2. FactExtractor calls this tool with extracted facts (supports batch processing)
- *    - Single-item sections (about_me, skills_summary): Pass 1 item
- *    - Multi-item sections (experience, education, etc.): Can pass multiple items in one call
+ * 2. FactExtractor calls this tool with extracted facts (one call per item)
+ *    - Single-item sections (about_me, skills_summary): canonical_id is null
+ *    - Multi-item sections (experience, education, etc.): canonical_id identifies the item
  * 3. Tool stores facts in shared_context.extracted_facts (accumulated as array)
  * 4. ProfileCurator reads text + shared_context.extracted_facts
  * 5. ProfileCurator creates items with basic fields (from text) + metadata (from FactExtractor)
@@ -68,28 +90,51 @@ export class StoreExtractedFactsTool extends DynamicStructuredTool {
     super({
       name: 'store_extracted_facts_tool',
       description:
-        'Store extracted facts (metadata) in shared context for ProfileCurator to use. Facts are: skills, technologies, metrics, qualities extracted from descriptions. For multi-item sections (experience, education, etc.), you can pass multiple items in one call for efficiency. You should present the extracted facts to the user BEFORE calling this tool.',
+        'Store extracted facts (metadata) in shared context for ProfileCurator to use. Extract skills, technologies, metrics, qualities, and languages from descriptions. Can store facts for multiple items in a single call. For multi-item sections (experience, education, etc.), provide canonical_id for each item. Present the extracted facts to the user BEFORE calling this tool.',
       schema: extractedFactsSchema,
       func: async (args: ExtractedFacts) => {
-        const totalFactCount = args.items.reduce(
-          (sum, item) => sum + Object.keys(item.metadata).length,
+        const factEntries = args.items.map((item) => {
+          // Build metadata object from fact categories
+          const metadata: Record<string, unknown> = {};
+          
+          item.facts.forEach((factCategory) => {
+            const categoryName = factCategory.category;
+            
+            // Use simple items if provided
+            if (factCategory.items && factCategory.items.length > 0) {
+              metadata[categoryName] = factCategory.items;
+            }
+            // Use structured items if provided
+            else if (factCategory.structured_items && factCategory.structured_items.length > 0) {
+              // For structured items, store as array of objects or convert to record based on context
+              // Store as array to preserve order and allow duplicate keys
+              metadata[categoryName] = factCategory.structured_items;
+            }
+          });
+
+          return {
+            section_type: args.section_type,
+            canonical_id: item.canonical_id,
+            metadata,
+          };
+        });
+
+        const totalItems = factEntries.length;
+        const totalCategories = factEntries.reduce(
+          (sum, entry) => sum + Object.keys(entry.metadata).length,
           0,
         );
-        const itemCount = args.items.length;
-
-        // Transform items to include section_type for each
-        const factsWithSection = args.items.map((item) => ({
-          section_type: args.section_type,
-          canonical_id: item.canonical_id,
-          metadata: item.metadata,
-        }));
+        
+        const itemSummary = totalItems === 1 
+          ? `1 item` 
+          : `${totalItems} items`;
 
         // Return simple confirmation and the facts to be stored in shared_context
         // The tool node will extract shared_context and merge it into state
         return JSON.stringify({
-          summary: `Successfully stored ${totalFactCount} facts across ${itemCount} item(s) for ${args.section_type}.`,
+          summary: `Successfully stored ${totalCategories} fact categories for ${itemSummary} in ${args.section_type} section.`,
           shared_context: {
-            extracted_facts: factsWithSection,
+            extracted_facts: factEntries,
           },
         });
       },

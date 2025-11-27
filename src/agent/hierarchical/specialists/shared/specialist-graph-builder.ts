@@ -2,28 +2,25 @@ import { StateGraph, START, END, interrupt } from '@langchain/langgraph';
 import {
   AIMessage,
   AIMessageChunk,
-  BaseMessage,
   HumanMessage,
 } from '@langchain/core/messages';
-import { Runnable } from '@langchain/core/runnables';
-import { InternalServerErrorException } from '@nestjs/common';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import {
   AgentState,
   SpecialistStateAnnotation,
 } from '../../../types/agent-state';
-import { buildAgentMessages } from '../../../utils/build-agent-messages.util';
-import { invokeWithRetry } from '../../../utils/invoke-with-retry.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
 import { RoutingTool } from '../../tools/routing.tool';
 import { createToolNode } from './create-tool-node.util';
+import { executeAgentNode } from '../../utils/agent-node.util';
 
 export interface SpecialistGraphConfig {
   specialistName: string;
   systemPrompt: string;
   tools: unknown[];
-  typedLlm: unknown;
+  typedLlm: BaseChatModel;
   logger: LoggerService;
   /**
    * Whether this specialist is interactive (can wait for user input and route explicitly).
@@ -88,66 +85,14 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
 
   workflow
     .addNode('agent', async (state: AgentState) => {
-      try {
-        logger.debug(
-          `${specialistName} agent node - processing ${state.messages?.length || 0} messages`,
-        );
-
-        if (!state.messages || !Array.isArray(state.messages)) {
-          throw new InternalServerErrorException(
-            'Invalid agent state: messages must be an array',
-          );
-        }
-
-        // Build messages with specialist system prompt
-        const messages = await buildAgentMessages(
-          systemPrompt,
-          state,
-          specialistName.toLowerCase().replace(/\s+/g, '_'),
-          'specialist',
-        );
-
-        // Log complete system prompt for debugging (includes workflow state)
-        const systemMessage = messages[0];
-        const systemPromptContent =
-          typeof systemMessage.content === 'string'
-            ? systemMessage.content
-            : JSON.stringify(systemMessage.content);
-        logger.debug(
-          `[SystemPrompt] ${specialistName}:\n${systemPromptContent}`,
-        );
-
-        logger.debug(
-          `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
-        );
-
-        const llmWithTools = (typedLlm as any).bindTools(allTools);
-
-        const response = await invokeWithRetry(
-          llmWithTools as unknown as Runnable<
-            BaseMessage[],
-            AIMessage | AIMessageChunk
-          >,
-          messages,
-          logger,
-        );
-
-        // Return response with tool calls - no XML parsing needed
-        // Tool node will handle route_to tool and update routing state
-        // Clear routing decision fields to force fresh routing
-        return {
-          messages: [response],
-          routing: {
-            ...state.routing,
-            next_agent: undefined,
-            reasoning: undefined,
-          },
-        };
-      } catch (error) {
-        const errorMessage = getErrorMessage(error);
-        logger.error(`Error in ${specialistName} agent node: ${errorMessage}`);
-        throw new InternalServerErrorException(errorMessage);
-      }
+      return await executeAgentNode(state, typedLlm, logger, {
+        agentType: 'coordinator', // Specialists use coordinator type for tier classification
+        agentName: specialistName,
+        systemPrompt,
+        allowedNodes: ['wait_for_user', '__end__'],
+        enableLoopPrevention: false,
+        tools: allTools,
+      });
     })
     .addNode('tools', toolNode as any)
     .addEdge(START, 'agent')

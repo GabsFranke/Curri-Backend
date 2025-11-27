@@ -162,7 +162,7 @@ export class ProfilingCoordinatorService {
         };
       })
       .addNode('agent', async (state: AgentState) => {
-        const command = await executeAgentNode(
+        const update = await executeAgentNode(
           state,
           streamingLlm,
           this.logger,
@@ -177,18 +177,7 @@ export class ProfilingCoordinatorService {
           },
         );
 
-        // Clear routing decision fields to force fresh routing
-        // Tools node will set these when route_to is called
-        return new Command({
-          update: {
-            ...command.update,
-            routing: {
-              ...state.routing,
-              next_agent: undefined,
-              reasoning: undefined,
-            },
-          },
-        });
+        return new Command({ update });
       })
       // Add tools node to execute tool calls (including route_to)
       .addNode('tools', createToolNode(tools))

@@ -33,19 +33,7 @@ export function buildPrompt(agentName: AgentName): string {
   // Load the agent's configuration
   const config = getAgentConfig(agentName);
 
-  // The sections are already composed in the config
-  // We just need to wrap them in XML structure
-  const sections = {
-    identity: config.sections.identity,
-    capabilities: config.sections.capabilities,
-    constraints: config.sections.constraints,
-    context: config.sections.context,
-    workflow: config.sections.workflow,
-    tool_usage: config.sections.tool_usage,
-    output_format: config.sections.output_format,
-    examples: config.sections.examples,
-  };
-
-  // Wrap in XML and return
-  return wrapInXML(sections);
+  // The sections are already composed in the config.
+  // We just need to wrap them in XML structure.
+  return wrapInXML(config.sections);
 }

@@ -81,12 +81,11 @@ export class AgentStateDebuggerService {
       }
 
       this.logger.debug(
-        `State snapshot captured for thread ${threadId}`,
-        JSON.stringify({
+        `State snapshot captured for thread ${threadId}: ${JSON.stringify({
           checkpointId: snapshot.checkpointId,
           messagesCount: state.messages?.length || 0,
           stateKeys: Object.keys(state),
-        }),
+        })}`,
       );
     } catch (error) {
       this.logger.error(
@@ -130,8 +129,7 @@ export class AgentStateDebuggerService {
       }
 
       this.logger.debug(
-        `Node execution recorded for thread ${threadId}`,
-        JSON.stringify({
+        `Node execution recorded for thread ${threadId}: ${JSON.stringify({
           nodeName,
           duration,
           hasError: !!error,
@@ -141,7 +139,7 @@ export class AgentStateDebuggerService {
             typeof output === 'object'
               ? Object.keys(output || {})
               : 'primitive',
-        }),
+        })}`        
       );
     } catch (error) {
       this.logger.error(

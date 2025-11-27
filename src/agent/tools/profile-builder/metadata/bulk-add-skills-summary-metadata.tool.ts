@@ -6,8 +6,13 @@ import { CreatorType } from '@prisma/client';
 
 const bulkAddSkillsSummaryMetadataSchema = z.object({
   metadata: z
-    .record(z.unknown())
-    .describe('Metadata object with key-value pairs to add to Skills Summary'),
+    .array(
+      z.object({
+        key: z.string().describe('Metadata key'),
+        value: z.string().describe('Metadata value'),
+      }),
+    )
+    .describe('Metadata as array of key-value pairs to add to Skills Summary'),
 });
 
 export class BulkAddSkillsSummaryMetadataTool extends BaseMetadataTool {
@@ -31,6 +36,12 @@ export class BulkAddSkillsSummaryMetadataTool extends BaseMetadataTool {
       typeof bulkAddSkillsSummaryMetadataSchema
     >;
 
+    // Convert array format to record format
+    const metadataRecord: Record<string, string> = {};
+    metadata.forEach((item) => {
+      metadataRecord[item.key] = item.value;
+    });
+
     const sectionType = this.getSectionType('skillsSummary');
 
     // Get current SkillsSummary data
@@ -45,7 +56,7 @@ export class BulkAddSkillsSummaryMetadataTool extends BaseMetadataTool {
       ...currentData,
       metadata: {
         ...(currentData.metadata || {}),
-        ...metadata,
+        ...metadataRecord,
       },
     };
 
@@ -70,8 +81,8 @@ export class BulkAddSkillsSummaryMetadataTool extends BaseMetadataTool {
       ],
     });
 
-    const fieldCount = Object.keys(metadata).length;
-    const fieldsSummary = Object.keys(metadata).join(', ');
+    const fieldCount = metadata.length;
+    const fieldsSummary = metadata.map((m) => m.key).join(', ');
 
     const summary = `Added ${fieldCount} metadata field(s) (${fieldsSummary}) to Skills Summary section as draft`;
 

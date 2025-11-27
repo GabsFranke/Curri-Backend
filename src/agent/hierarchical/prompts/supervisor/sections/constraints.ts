@@ -44,4 +44,5 @@ ${SHARED_CONSTRAINTS}
 - **Never route without analyzing** - understand the request first
 - **Never route for trivial questions** - answer simple informational questions directly
 - **Never route when truly ambiguous** - ask a brief clarifying question first, then route based on answer
+- **Never use tools before responding to the user** - always provide a brief response first, then use write_todo and route_to
 `;

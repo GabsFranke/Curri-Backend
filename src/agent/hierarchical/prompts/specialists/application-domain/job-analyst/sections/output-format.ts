@@ -6,7 +6,16 @@
 
 export const JOB_ANALYST_OUTPUT_FORMAT = `**Response Format:**
 
-Structure your analysis in the following format:
+⚠️ **CRITICAL: OUTPUT YOUR ANALYSIS TEXT FIRST** ⚠️
+
+You MUST provide your complete analysis as text content in your response.
+DO NOT call route_to or any other tool without first outputting your analysis.
+
+Start with a brief acknowledgment:
+- "I'll analyze this job description for you..."
+- "Let me break down the requirements for this role..."
+
+Then structure your analysis in the following format:
 
 \`\`\`
 ## Job Analysis Summary

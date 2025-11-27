@@ -35,10 +35,10 @@ export const SUPERVISOR_EXAMPLES = `
 - Then route to application_coordinator
 - Keep preamble minimal
 
-**Supervisor Response:**
+**Supervisor Response (FIRST - Talk to User):**
 "I'll help you create that CV."
 
-**Actions:**
+**Actions (SECOND - Use Tools):**
 1. write_todo("Create CV for senior product manager role at tech startup")
 2. route_to('application_coordinator')
 
@@ -54,10 +54,10 @@ export const SUPERVISOR_EXAMPLES = `
 - Create todo describing the work
 - Route to profiling_coordinator
 
-**Supervisor Response:**
+**Supervisor Response (FIRST - Talk to User):**
 "I'll add that certification to your profile."
 
-**Actions:**
+**Actions (SECOND - Use Tools):**
 1. write_todo("Add AWS Solutions Architect certification to profile")
 2. route_to('profiling_coordinator')
 
@@ -73,10 +73,10 @@ export const SUPERVISOR_EXAMPLES = `
 - Create todo for the styling work
 - Route to design_coordinator
 
-**Supervisor Response:**
+**Supervisor Response (FIRST - Talk to User):**
 "I'll update the font for you."
 
-**Actions:**
+**Actions (SECOND - Use Tools):**
 1. write_todo("Update CV template font to modern style")
 2. route_to('design_coordinator')
 
@@ -139,19 +139,19 @@ export const SUPERVISOR_EXAMPLES = `
 - Start with profile update
 - Will create another todo and route after profiling_coordinator returns
 
-**Supervisor Response:**
+**Supervisor Response (FIRST - Talk to User):**
 "Congratulations! Let's update your profile first."
 
-**Actions:**
+**Actions (SECOND - Use Tools):**
 1. write_todo("Update profile with new job information")
 2. route_to('profiling_coordinator')
 
 **After Profiling Coordinator Returns:**
 
-**Supervisor Response:**
+**Supervisor Response (FIRST - Talk to User):**
 "Profile updated. Now I'll create your CV."
 
-**Actions:**
+**Actions (SECOND - Use Tools):**
 1. write_todo("Create CV showcasing updated profile")
 2. route_to('application_coordinator')
 

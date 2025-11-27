@@ -3,7 +3,8 @@ import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { StyleGenerationService } from '../../../cv/style-generation.service';
 import {
   SetStyleVariablesDtoSchema,
-  SetStyleVariablesDto,
+  SetStyleVariablesDtoInput,
+  StyleVariables,
 } from './dto/set-style-variables.dto';
 import { createUiAction } from '../../../agent/dto/ui-action.factory';
 
@@ -22,10 +23,40 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
     this.styleGenerationService = new StyleGenerationService();
   }
 
+  /**
+   * Convert array format from Gemini-compatible schema back to record format
+   * Also converts numeric strings to numbers when appropriate
+   */
+  private convertArrayToRecord(
+    entries: Array<{
+      key: string;
+      value: string;
+    }>,
+  ): Record<string, string | number> {
+    const result: Record<string, string | number> = {};
+
+    for (const entry of entries) {
+      // Try to convert to number if it looks like a number
+      const numValue = Number(entry.value);
+      if (!isNaN(numValue) && entry.value.trim() !== '') {
+        result[entry.key] = numValue;
+      } else {
+        result[entry.key] = entry.value;
+      }
+    }
+
+    return result;
+  }
+
   protected async executeOperation(
-    args: SetStyleVariablesDto,
+    args: SetStyleVariablesDtoInput,
   ): Promise<string> {
-    // The validation is now handled by the Zod schema, so we can remove the explicit check.
+    // Convert array format to record format for internal use
+    const styleVariables: StyleVariables = {
+      typography: this.convertArrayToRecord(args.style_variables.typography),
+      colors: this.convertArrayToRecord(args.style_variables.colors),
+      layout: this.convertArrayToRecord(args.style_variables.layout),
+    };
 
     try {
       // Check if template exists first
@@ -50,14 +81,14 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
         args.template_id,
         this.auth0UserId,
         {
-          style_variables: args.style_variables,
+          style_variables: styleVariables,
         },
       );
       this.logger.debug(`Template update successful: ${result.id}`);
       // Generate the CSS variable names for the agent to use
       const flattenedVariables = this.styleGenerationService[
         'flattenStyleVariables'
-      ](args.style_variables);
+      ](styleVariables);
       const cssVariableNames = Object.keys(flattenedVariables).map(
         (key) => `--${key}`,
       );

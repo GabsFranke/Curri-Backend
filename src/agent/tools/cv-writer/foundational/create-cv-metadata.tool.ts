@@ -30,10 +30,15 @@ const CreateCvMetadataToolSchema = z.object({
       `A list of section keys to include in the CV. Valid keys are: ${VALID_SECTION_KEYS_TUPLE.join(', ')}. If not provided, all sections will be visible by default.`,
     ),
   section_metadata: z
-    .record(z.string(), z.any())
+    .array(
+      z.object({
+        section: z.string().describe('Section name (e.g., experience, education)'),
+        title: z.string().describe('Custom title for the section'),
+      }),
+    )
     .optional()
     .describe(
-      "Custom section metadata to override default section titles. Each key should match a section name (e.g., 'experience', 'education') with a 'title' property.",
+      "Custom section metadata to override default section titles. Each item should have a 'section' and 'title' property.",
     ),
 });
 
@@ -133,11 +138,17 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
 
             // Update section metadata if provided
             if (args.section_metadata) {
+              // Convert array format to record format
+              const sectionMetadataRecord: Record<string, any> = {};
+              args.section_metadata.forEach((item) => {
+                sectionMetadataRecord[item.section] = { title: item.title };
+              });
+
               const contentResult = await this.cvService.patchCvContent(
                 this.auth0UserId,
                 existingCvId,
                 {
-                  section_metadata: args.section_metadata,
+                  section_metadata: sectionMetadataRecord,
                 },
               );
 
@@ -152,6 +163,15 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
             // Create mode: create new CV
             this.logger.log('Creating new CV');
 
+            // Convert section_metadata array to record format if provided
+            let sectionMetadataRecord: Record<string, any> | undefined;
+            if (args.section_metadata) {
+              sectionMetadataRecord = {};
+              args.section_metadata.forEach((item) => {
+                sectionMetadataRecord![item.section] = { title: item.title };
+              });
+            }
+
             const result = await this.cvService.createCvDraft(
               this.auth0UserId,
               args.template_id,
@@ -162,8 +182,8 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
               jobPostUrl,
               undefined, // initial_content
               this.chat_session_id,
-              args.sections_to_include,
-              args.section_metadata,
+              args.sections_to_include ?? undefined,
+              sectionMetadataRecord,
             );
 
             if (!result.success) {

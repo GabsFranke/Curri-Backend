@@ -8,5 +8,5 @@
  * and Template Composition specialists).
  */
 
-export { SPECIALIST_WORKFLOW } from './workflow';
-export { SPECIALIST_CAPABILITIES } from './capabilities';
+export { CORE_SPECIALIST_CAPABILITIES } from './core-capabilities';
+export { CORE_SPECIALIST_WORKFLOW } from './workflow';

@@ -5,6 +5,7 @@
  *
  * Requirements: 4.2, 4.4, 10.1
  */
+import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
 
 /**
  * StyleStylist Specialist tool usage guidelines
@@ -67,4 +68,6 @@ export const STYLE_STYLIST_TOOL_USAGE = `## How to Use Your Tools
 - Common issues: hardcoded values, undefined variables, unused variables
 - Fix issues systematically and retry
 - Report persistent issues to coordinator
+
+${SPECIALISTS_ROUTE_TOOL}
 `;

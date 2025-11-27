@@ -6,8 +6,13 @@ import { CreatorType } from '@prisma/client';
 
 const bulkAddAboutMeMetadataSchema = z.object({
   metadata: z
-    .record(z.unknown())
-    .describe('Metadata object with key-value pairs to add to About Me'),
+    .array(
+      z.object({
+        key: z.string().describe('Metadata key'),
+        value: z.string().describe('Metadata value'),
+      }),
+    )
+    .describe('Metadata as array of key-value pairs to add to About Me'),
 });
 
 export class BulkAddAboutMeMetadataTool extends BaseMetadataTool {
@@ -29,6 +34,12 @@ export class BulkAddAboutMeMetadataTool extends BaseMetadataTool {
   }> {
     const { metadata } = args as z.infer<typeof bulkAddAboutMeMetadataSchema>;
 
+    // Convert array format to record format
+    const metadataRecord: Record<string, string> = {};
+    metadata.forEach((item) => {
+      metadataRecord[item.key] = item.value;
+    });
+
     const sectionType = this.getSectionType('aboutMe');
 
     // Get current AboutMe data
@@ -43,7 +54,7 @@ export class BulkAddAboutMeMetadataTool extends BaseMetadataTool {
       ...currentData,
       metadata: {
         ...(currentData.metadata || {}),
-        ...metadata,
+        ...metadataRecord,
       },
     };
 
@@ -68,8 +79,8 @@ export class BulkAddAboutMeMetadataTool extends BaseMetadataTool {
       ],
     });
 
-    const fieldCount = Object.keys(metadata).length;
-    const fieldsSummary = Object.keys(metadata).join(', ');
+    const fieldCount = metadata.length;
+    const fieldsSummary = metadata.map((m) => m.key).join(', ');
 
     const summary = `Added ${fieldCount} metadata field(s) (${fieldsSummary}) to About Me section as draft`;
 

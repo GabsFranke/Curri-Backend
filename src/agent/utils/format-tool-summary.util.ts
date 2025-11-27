@@ -21,6 +21,12 @@ export function formatToolSummary(
     const specialistLabel = formatSpecialistName(record.specialist);
     summary += `${index + 1}. ${specialistLabel}:\n`;
 
+    // Safety check: skip if toolsUsed is undefined or empty
+    if (!record.toolsUsed || !Array.isArray(record.toolsUsed) || record.toolsUsed.length === 0) {
+      summary += `   No tools used\n\n`;
+      return;
+    }
+
     // Group tools by category
     const readTools = record.toolsUsed.filter(
       (name) => name.startsWith('get_') || name.startsWith('list_'),
@@ -71,6 +77,11 @@ function formatSpecialistName(specialist: string): string {
  * @returns Comma-separated summary with counts
  */
 function summarizeTools(tools: string[]): string {
+  // Safety check: return empty string if tools is undefined or empty
+  if (!tools || tools.length === 0) {
+    return '';
+  }
+
   // Count occurrences
   const counts = tools.reduce(
     (acc, tool) => {

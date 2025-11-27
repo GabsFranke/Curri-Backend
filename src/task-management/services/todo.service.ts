@@ -39,13 +39,41 @@ export class TodoService {
     }
 
     if (!merge) {
-      // Replace mode: delete all existing todos and insert new ones
-      await this.repository.deleteBySession(sessionId);
-      this.logger.debug(`Deleted all existing todos for session ${sessionId}`);
+      // Replace mode: delete only the todos being replaced and their descendants
+      // This preserves parent todos and sibling branches
+      const todoIdsToReplace = todos.map((t) => t.id);
+      
+      // Get all existing todos once
+      const allTodos = await this.repository.findBySession(sessionId);
+      
+      // Find all todos to delete (the ones being replaced + their descendants)
+      const todoIdsToDelete: string[] = [];
+      for (const todoId of todoIdsToReplace) {
+        const descendants = allTodos.filter(
+          (t) => t.todo_id === todoId || t.todo_id.startsWith(`${todoId}.`),
+        );
+        todoIdsToDelete.push(...descendants.map((t) => t.todo_id));
+      }
+      
+      // Delete in one batch operation
+      if (todoIdsToDelete.length > 0) {
+        await this.repository.deleteMany(sessionId, todoIdsToDelete);
+        this.logger.debug(
+          `Deleted ${todoIdsToDelete.length} todos (including descendants) for session ${sessionId}`,
+        );
+      }
     }
 
+    // Sort todos by depth to ensure parents are created before children
+    // This is critical when merge=false, as we need to create parent todos first
+    const sortedTodos = [...todos].sort((a, b) => {
+      const aDepth = this.calculateDepth(a.id);
+      const bDepth = this.calculateDepth(b.id);
+      return aDepth - bDepth;
+    });
+
     // Process each todo
-    for (const todo of todos) {
+    for (const todo of sortedTodos) {
       const existingTodo = await this.repository.findBySessionAndTodoId(
         sessionId,
         todo.id,

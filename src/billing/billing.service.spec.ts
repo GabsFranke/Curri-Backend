@@ -33,7 +33,7 @@ describe('BillingService', () => {
         },
       },
       gemini: {
-        'gemini-2.5-pro': {
+        'gemini-3-pro-preview': {
           promptTokensPerDollar: 10485760,
           completionTokensPerDollar: 2621440,
         },
@@ -702,7 +702,7 @@ describe('BillingService', () => {
 
     it('should calculate cost for Gemini model', async () => {
       const usage: TokenUsage = {
-        model: 'gemini-2.5-pro',
+        model: 'gemini-3-pro-preview',
         promptTokens: 50000,
         completionTokens: 25000,
       };

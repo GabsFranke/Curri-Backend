@@ -81,7 +81,7 @@ export class TemplatesService {
       name: template.name,
       description: template.description,
       html_template: template.html_template,
-      style_variables: template.style_variables as StyleVariables,
+      style_variables: template.style_variables as unknown as StyleVariables,
       base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       created_at: template.created_at,
@@ -114,7 +114,7 @@ export class TemplatesService {
       name: template.name,
       description: template.description,
       html_template: template.html_template,
-      style_variables: template.style_variables as StyleVariables,
+      style_variables: template.style_variables as unknown as StyleVariables,
       base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       created_at: template.created_at,
@@ -666,7 +666,7 @@ export class TemplatesService {
       name: template.name,
       description: template.description,
       html_template: template.html_template,
-      style_variables: template.style_variables as StyleVariables,
+      style_variables: template.style_variables as unknown as StyleVariables,
       base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       created_at: template.created_at,
@@ -764,7 +764,7 @@ export class TemplatesService {
       const thumbnailBuffer =
         await this.thumbnailGenerationService.generateThumbnail(
           compiledHtml,
-          template.style_variables as StyleVariables,
+          template.style_variables as unknown as StyleVariables,
           template.base_css,
           {
             width: 182,

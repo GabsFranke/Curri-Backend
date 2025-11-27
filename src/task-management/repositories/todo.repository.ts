@@ -27,19 +27,32 @@ export class TodoRepository {
   ) {}
 
   /**
-   * Create a new todo
+   * Create a new todo (idempotent - will update if already exists)
    * @param data Todo creation data
-   * @returns Created todo
+   * @returns Created or updated todo
    */
   async create(data: CreateTodoDto): Promise<Todo> {
     this.logger.debug(
-      `Creating todo with todoId: ${data.todoId} for session: ${data.sessionId}`,
+      `Creating/updating todo with todoId: ${data.todoId} for session: ${data.sessionId}`,
     );
     try {
-      const todo = await this.prisma.todo.create({
-        data: {
+      const todo = await this.prisma.todo.upsert({
+        where: {
+          session_id_todo_id: {
+            session_id: data.sessionId,
+            todo_id: data.todoId,
+          },
+        },
+        create: {
           session_id: data.sessionId,
           todo_id: data.todoId,
+          content: data.content,
+          status: data.status,
+          owner: data.owner,
+          parent_id: data.parentId,
+          depth: data.depth,
+        },
+        update: {
           content: data.content,
           status: data.status,
           owner: data.owner,
@@ -49,12 +62,12 @@ export class TodoRepository {
       });
 
       this.logger.debug(
-        `Successfully created todo with id: ${todo.id}, todoId: ${todo.todo_id}`,
+        `Successfully created/updated todo with id: ${todo.id}, todoId: ${todo.todo_id}`,
       );
       return todo;
     } catch (error) {
       this.logger.error(
-        `Error creating todo with todoId ${data.todoId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error creating/updating todo with todoId ${data.todoId}: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;

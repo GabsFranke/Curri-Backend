@@ -8,6 +8,7 @@ import {
   UseGuards,
   HttpException,
   HttpStatus,
+  InternalServerErrorException,
   UseInterceptors,
   UploadedFile,
   ParseFilePipe,
@@ -677,9 +678,19 @@ export class AgentStreamingController {
     session_id: string,
     messages: Array<{ content: string }>,
   ): Promise<number> {
+    // Safety check: ensure messages is defined and is an array
+    if (!messages || !Array.isArray(messages)) {
+      this.logger.error(
+        `Invalid messages parameter in _estimateAndCheckBalance: ${typeof messages}`,
+      );
+      throw new InternalServerErrorException(
+        'Invalid messages parameter for balance estimation',
+      );
+    }
+
     // Calculate token count from message content (character-based estimation)
     const totalCharacters = messages.reduce(
-      (sum, msg) => sum + msg.content.length,
+      (sum, msg) => sum + (msg?.content?.length || 0),
       0,
     );
     const estimatedInputTokens = Math.ceil(totalCharacters / 4); // 1 token ≈ 4 characters

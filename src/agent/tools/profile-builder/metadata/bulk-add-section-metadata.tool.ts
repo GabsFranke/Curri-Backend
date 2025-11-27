@@ -20,8 +20,13 @@ const bulkAddSectionMetadataSchema = z.object({
     .string()
     .describe('The canonical ID of the specific item in the section'),
   metadata: z
-    .record(z.unknown())
-    .describe('Metadata object with key-value pairs to add to the item'),
+    .array(
+      z.object({
+        key: z.string().describe('Metadata key'),
+        value: z.string().describe('Metadata value'),
+      }),
+    )
+    .describe('Metadata as array of key-value pairs to add to the item'),
 });
 
 export class BulkAddSectionMetadataTool extends BaseMetadataTool {
@@ -44,6 +49,12 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
     const { sectionType, canonicalId, metadata } = args as z.infer<
       typeof bulkAddSectionMetadataSchema
     >;
+
+    // Convert array format to record format
+    const metadataRecord: Record<string, string> = {};
+    metadata.forEach((item) => {
+      metadataRecord[item.key] = item.value;
+    });
 
     const prismaSection = this.getSectionType(sectionType);
 
@@ -78,7 +89,7 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
       ...currentData,
       metadata: {
         ...(currentData.metadata || {}),
-        ...metadata,
+        ...metadataRecord,
       },
     };
 
@@ -103,8 +114,8 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
       ],
     });
 
-    const fieldCount = Object.keys(metadata).length;
-    const fieldsSummary = Object.keys(metadata).join(', ');
+    const fieldCount = metadata.length;
+    const fieldsSummary = metadata.map((m) => m.key).join(', ');
 
     const summary = `Added ${fieldCount} metadata field(s) (${fieldsSummary}) to ${sectionType} item as draft`;
 

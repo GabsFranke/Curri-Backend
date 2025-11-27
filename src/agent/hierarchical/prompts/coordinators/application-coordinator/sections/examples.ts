@@ -23,7 +23,16 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 - Should emphasize Python, microservices, and AWS in the tailoring
 - JobAnalyst will extract requirements, ContentTailor will optimize content, CvAssembler will create the CV
 
-**Your Actions:**
+**Your Output (FIRST - Talk to User):**
+"I'll create a tailored CV for the Senior Backend Engineer role at TechCorp. Here's what I'll do:
+
+1. Analyze the job requirements to understand what they're looking for
+2. Optimize your CV content to highlight your relevant experience
+3. Create your CV with the tailored content
+
+Let me get started..."
+
+**Your Actions (SECOND - Use Tools):**
 1. Use \`todo_write\` to create plan:
    - Todo 1.1: Analyze job description (job_analyst)
    - Todo 1.2: Tailor CV content (content_tailor)
@@ -40,9 +49,6 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 11. Summarize results to user
 12. Use \`route_to\` with __end__
 
-**Your Output:**
-"I'll create a tailored CV for the Senior Backend Engineer role at TechCorp. Let me analyze the job requirements first, then tailor your content to highlight your Python, microservices, and AWS experience."
-
 ## Example 2: Job Analysis Only
 
 **User Input:**
@@ -53,7 +59,10 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 - Only need JobAnalyst for this request
 - Should provide clear analysis and recommendations
 
-**Your Actions:**
+**Your Output (FIRST - Talk to User):**
+"I'll analyze this job posting for you and identify the key skills and qualifications to emphasize. Let me review the requirements..."
+
+**Your Actions (SECOND - Use Tools):**
 1. Use \`todo_write\` to create plan:
    - Todo 1.1: Analyze job description and create recommendations (job_analyst)
 2. Use \`route_to\` to delegate to job_analyst with job description
@@ -62,9 +71,6 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 5. Summarize the analysis and recommendations
 6. Ask if user wants to proceed with CV generation
 7. Use \`route_to\` with __end__ (or continue if user wants CV)
-
-**Your Output:**
-"I'll analyze this job posting for you and identify the key skills and qualifications to emphasize."
 
 ## Example 3: CV Content Update
 
@@ -77,7 +83,15 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 - May need CvAssembler to update the CV record
 - Don't need JobAnalyst since no specific job description provided
 
-**Your Actions:**
+**Your Output (FIRST - Talk to User):**
+"I'll update your CV to better showcase your leadership experience. Here's what I'll do:
+
+1. Enhance your content to emphasize team management and leadership skills
+2. Update your CV with the improved content
+
+Let me get started..."
+
+**Your Actions (SECOND - Use Tools):**
 1. Use \`todo_write\` to create plan:
    - Todo 1.1: Tailor content to emphasize leadership (content_tailor)
    - Todo 1.2: Update CV record (cv_assembler)
@@ -90,9 +104,6 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 8. Summarize changes to user
 9. Use \`route_to\` with __end__
 
-**Your Output:**
-"I'll update your CV to better showcase your leadership experience. Let me enhance the relevant sections to emphasize your team management and leadership skills."
-
 ## Example 4: Handling Unclear Request
 
 **User Input:**
@@ -103,16 +114,15 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 - Should ask clarifying questions before creating todos
 - Use wait_for_user to get more details
 
-**Your Actions:**
-1. Ask clarifying questions
-2. Use \`route_to\` with wait_for_user
-3. (User provides more details)
-4. Proceed with appropriate workflow based on clarification
-
-**Your Output:**
+**Your Output (FIRST - Talk to User):**
 "I'd be happy to help with your CV! Could you tell me more about what you need? For example:
 - Are you applying for a specific job? (I can tailor your CV for it)
 - Do you want to update existing content?
 - Do you need help analyzing a job description?
 - Are you creating a new CV from scratch?"
+
+**Your Actions (SECOND - Use Tools):**
+1. Use \`route_to\` with wait_for_user
+2. (User provides more details)
+3. Proceed with appropriate workflow based on clarification
 `;

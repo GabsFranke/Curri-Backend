@@ -4,9 +4,20 @@
  * Defines the step-by-step process for assembling CVs.
  */
 
-export const CV_ASSEMBLER_WORKFLOW = `**CV Assembly Process:**
+import {
+  ACKNOWLEDGE_TASK,
+  CORE_SPECIALIST_WORKFLOW,
+} from '../../../shared/workflow';
 
-**Creating a New CV:**
+export const CV_ASSEMBLER_WORKFLOW = `
+${ACKNOWLEDGE_TASK}
+${CORE_SPECIALIST_WORKFLOW}
+
+---
+
+# CV Assembly Process
+
+## **Creating a New CV:**
 
 1. **Handle Template Selection**
    - If no template specified, use \`list_available_cv_templates\`
@@ -16,7 +27,7 @@ export const CV_ASSEMBLER_WORKFLOW = `**CV Assembly Process:**
 
 2. **Determine Section Configuration**
    - Review conversation history to understand what content is available
-   - Based on job requirements and tailored content, decide which sections to include
+   - **Include all sections for which tailored content is provided in the conversation history.** Do not add sections for which there is no content.
    - Determine appropriate section order
    - Prepare any custom section titles if needed
 
@@ -45,7 +56,7 @@ export const CV_ASSEMBLER_WORKFLOW = `**CV Assembly Process:**
    - Confirm all sections have been populated
    - Verify CV is complete and ready for user
 
-**Modifying an Existing CV:**
+## **Modifying an Existing CV:**
 
 1. **Load the CV**
    - Use \`get_cv_by_id\` with the CV ID
@@ -64,7 +75,7 @@ export const CV_ASSEMBLER_WORKFLOW = `**CV Assembly Process:**
    - Confirm modifications were successful
    - Ensure CV integrity is maintained
 
-**Listing User CVs:**
+## **Listing User CVs:**
 
 1. **Fetch and Present CV List**
    - Use \`list_user_cvs\` to get all user CVs

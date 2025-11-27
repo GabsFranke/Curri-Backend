@@ -6,7 +6,17 @@
 
 export const CONTENT_TAILOR_OUTPUT_FORMAT = `**How to Structure Your Output:**
 
-Organize your tailored content in this format:
+⚠️ **CRITICAL: Your Output Process** ⚠️
+
+1. **First**: Acknowledge the task briefly:
+   - "I'll tailor your CV content for this role..."
+   - "Let me optimize your content to match the job requirements..."
+
+2. **Second**: **CALL \`get_user_profile\` TO FETCH THE USER'S ACTUAL PROFILE DATA**
+   - This is MANDATORY before generating any content
+   - You cannot tailor content without the user's real profile information
+
+3. **Third**: After fetching the profile, organize your tailored content in this format:
 
 \`\`\`
 ## Tailored CV Content

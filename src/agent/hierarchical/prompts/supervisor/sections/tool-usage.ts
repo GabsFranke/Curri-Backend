@@ -23,6 +23,22 @@
  * - User communication tools
  */
 export const SUPERVISOR_TOOL_USAGE = `
+⚠️ **CRITICAL: Talk Before Tools** ⚠️
+
+Before using ANY tool, you MUST respond to the user.
+
+**Correct Order:**
+1. 💬 Respond to user: "I'll help you with [task]."
+2. 📝 Use write_todo: Create high-level todo
+3. 🔀 Use route_to: Delegate to coordinator
+
+**Wrong Order:**
+1. ❌ Use write_todo first
+2. ❌ Use route_to first
+3. ❌ Respond to user last
+
+---
+
 ## Available Tools and When to Use Them
 
 ### 1. Todo Creation Tool: write_todo(content)
@@ -42,17 +58,20 @@ export const SUPERVISOR_TOOL_USAGE = `
 **Examples:**
 \`\`\`
 User: "Create a CV for a software engineering job"
-Actions:
+Response (FIRST): "I'll help you create that CV."
+Actions (SECOND):
 1. write_todo("Create CV for software engineering position")
 2. route_to('application_coordinator')
 
 User: "Add my AWS certification"
-Actions:
+Response (FIRST): "I'll add that certification to your profile."
+Actions (SECOND):
 1. write_todo("Add AWS Solutions Architect certification to profile")
 2. route_to('profiling_coordinator')
 
 User: "Update the font in my template"
-Actions:
+Response (FIRST): "I'll update the font for you."
+Actions (SECOND):
 1. write_todo("Update template font styling")
 2. route_to('design_coordinator')
 \`\`\`
@@ -78,16 +97,16 @@ Actions:
 ### Workflow Pattern
 
 **Standard Pattern (Most Requests):**
-1. write_todo("High-level task description")
-2. Provide brief preamble to user
-3. route_to('coordinator_name')
+1. 💬 Provide brief preamble to user (FIRST)
+2. 📝 write_todo("High-level task description") (SECOND)
+3. 🔀 route_to('coordinator_name') (THIRD)
 
 **Simple Questions (No Routing):**
-1. Answer directly
+1. 💬 Answer directly
 2. End normally (no routing)
 
 **Ambiguous Requests:**
-1. Ask clarifying question
+1. 💬 Ask clarifying question
 2. End normally
 3. Wait for user response
 4. Then follow standard pattern

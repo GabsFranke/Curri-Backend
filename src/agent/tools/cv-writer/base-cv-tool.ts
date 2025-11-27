@@ -160,7 +160,7 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
   ): Promise<string>;
 
   protected itemExists(
-    items: { id?: string }[] | undefined,
+    items: { id?: string }[] | null | undefined,
     id: string,
   ): boolean {
     if (!items) {

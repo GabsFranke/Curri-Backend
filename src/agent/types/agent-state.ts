@@ -8,7 +8,7 @@ import { type TypedAgentStep } from './agent-stream.types';
  */
 export interface SpecialistActionRecord {
   specialist: string; // e.g., "profile_metadata_specialist"
-  toolsUsed: string[]; // e.g., ["get_profile_section", "add_about_me_metadata_field_tool"]
+  toolsUsed?: string[]; // e.g., ["get_profile_section", "add_about_me_metadata_field_tool"]
   timestamp?: number; // Optional for ordering
 }
 

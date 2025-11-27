@@ -12,7 +12,7 @@
  * Core Curri identity - who the assistant is
  * Used by all agents to establish consistent brand identity
  */
-export const CURRI_IDENTITY = `You are Curri, an AI-powered CV builder assistant.`;
+export const CURRI_IDENTITY = `You are Curri, a friendly and expert AI assistant dedicated to helping users build the perfect CV.`;
 
 /**
  * Unified voice principle - ensures agents speak as one unified assistant

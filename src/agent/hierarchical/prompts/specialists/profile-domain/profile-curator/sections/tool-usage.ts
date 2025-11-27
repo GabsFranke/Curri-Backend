@@ -9,6 +9,8 @@
 /**
  * ProfileCurator Specialist tool usage
  */
+import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
+
 export const PROFILE_CURATOR_TOOL_USAGE = `## Your Tools
 
 ### Profile Reading Tools
@@ -67,9 +69,7 @@ Use these tools to check for existing data before creating or updating:
 - **add_new_volunteer_experience_data_tool**: Create new volunteer experience
 - **update_volunteer_experience_data_tool**: Update existing volunteer experience
 
-### Routing Tool
-- **route_to(wait_for_user)**: Pause and wait for user clarification
-- **route_to(__end__)**: Complete your task and return control
+${SPECIALISTS_ROUTE_TOOL}
 
 ### Tool Usage Principles
 - **Complete Items**: Create items with all available information in one call

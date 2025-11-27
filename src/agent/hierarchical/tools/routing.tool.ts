@@ -35,19 +35,21 @@ export class RoutingTool extends DynamicStructuredTool {
         ),
         reasoning: z
           .string()
-          .optional()
-          .describe('Brief explanation of why you are routing to this target'),
+          .describe(
+            'Brief explanation of why you are routing to this target (optional)',
+          )
+          .default(''),
       }),
       func: async ({ next, reasoning }) => {
         try {
           this.logger.debug(
-            `Routing decision: next=${next}${reasoning ? `, reasoning=${reasoning}` : ''}`,
+            `Routing decision: next=${next}${reasoning && reasoning.trim() ? `, reasoning=${reasoning}` : ''}`,
           );
 
           // Return structured result as JSON string that will be parsed by tool node
           const result = {
             next_agent: next,
-            ...(reasoning && { reasoning }),
+            ...(reasoning && reasoning.trim() && { reasoning }),
           };
 
           // Return JSON string so tool node can parse and extract routing info

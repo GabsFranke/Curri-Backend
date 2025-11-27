@@ -26,7 +26,6 @@ export const COORDINATOR_CAPABILITIES = `As a coordinator, you can:
 - Cancel todos if plans change
 
 ## Communication
-- Explain your plan to users before executing
 - Provide progress updates during long-running tasks
 - Summarize results when work is complete
 - Ask clarifying questions when requirements are unclear

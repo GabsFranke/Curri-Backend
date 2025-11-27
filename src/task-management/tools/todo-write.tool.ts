@@ -23,19 +23,19 @@ const todoWriteSchema = z.object({
           ),
         content: z
           .string()
-          .optional()
           .describe(
-            'Todo description. Required for new todos, optional for status-only updates.',
-          ),
+            'Todo description. Required for new todos, use empty string for status-only updates.',
+          )
+          .default(''),
         status: z
           .enum(['pending', 'in_progress', 'completed', 'cancelled'])
           .describe('Current status of the todo'),
         owner: z
           .string()
-          .optional()
           .describe(
-            'Agent responsible for this todo (e.g., "profiling_coordinator", "application_coordinator")',
-          ),
+            'Agent responsible for this todo (e.g., "profiling_coordinator", "application_coordinator"). Use empty string if not applicable.',
+          )
+          .default(''),
       }),
     )
     .min(1)
@@ -91,9 +91,9 @@ Status values:
           // Convert to TodoItem format
           const todoItems: TodoItem[] = validatedInput.todos.map((todo) => ({
             id: todo.id,
-            content: todo.content,
+            content: todo.content || undefined,
             status: todo.status,
-            owner: todo.owner,
+            owner: todo.owner || undefined,
           }));
 
           // Call TodoService to persist todos

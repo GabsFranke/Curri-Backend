@@ -4,7 +4,18 @@
  * Defines the step-by-step process for tailoring CV content.
  */
 
-export const CONTENT_TAILOR_WORKFLOW = `**Content Tailoring Process:**
+import {
+  ACKNOWLEDGE_TASK,
+  CORE_SPECIALIST_WORKFLOW,
+} from '../../../shared/workflow';
+
+export const CONTENT_TAILOR_WORKFLOW = `
+${ACKNOWLEDGE_TASK}
+${CORE_SPECIALIST_WORKFLOW}
+
+---
+
+# Content Tailoring Process
 
 ## For New CV Creation:
 
@@ -14,12 +25,14 @@ export const CONTENT_TAILOR_WORKFLOW = `**Content Tailoring Process:**
    - Identify which competencies and experiences to emphasize
    - Understand the tone and style appropriate for the role/industry
 
-2. **Fetch Profile Data**
-   - Use \`get_user_profile\` to fetch complete profile
+2. **⚠️ MANDATORY: Fetch Profile Data FIRST ⚠️**
+   - **YOU MUST USE \`get_user_profile\` BEFORE GENERATING ANY CONTENT**
+   - This is NOT optional - you cannot tailor content without the user's actual profile data
    - Review all sections: experiences, skills, projects, education, certifications, awards, publications, volunteer work
-   - **Pay special attention to the \`facts\` field** in each profile item - this is the source of truth
+   - **Pay special attention to the \`metadata\` field** in each profile item - this contains the structured "facts" and is the source of truth
    - Identify elements that match job requirements
    - Note quantifiable achievements and metrics from facts
+   - **If you generate content without fetching the profile first, you are hallucinating and fabricating information**
 
 3. **Craft Professional Summary**
    - Write a compelling 2-3 sentence summary
@@ -28,7 +41,7 @@ export const CONTENT_TAILOR_WORKFLOW = `**Content Tailoring Process:**
    - Highlight unique value proposition
 
 4. **Tailor Experience Descriptions**
-   - **Use the \`facts\` field as your foundation** - these are verified, source-of-truth details
+   - **Use the \`metadata\` field (the "facts") as your foundation** - these are verified, source-of-truth details
    - Build narratives from facts, don't invent new information
    - Rewrite each relevant position to emphasize job-aligned work
    - Start bullet points with strong action verbs
@@ -69,7 +82,7 @@ export const CONTENT_TAILOR_WORKFLOW = `**Content Tailoring Process:**
 2. **Fetch Profile Data**
    - Use \`get_user_profile\` or specific section tools as needed
    - Get any new or updated profile information
-   - **Review the \`facts\` field** in profile items for source-of-truth details
+   - **Review the \`metadata\` field** in profile items for source-of-truth details (this contains the "facts")
 
 3. **Review Requirements**
    - If re-tailoring for new job: review new job analysis

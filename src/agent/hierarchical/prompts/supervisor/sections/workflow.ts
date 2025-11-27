@@ -26,6 +26,19 @@
 export const SUPERVISOR_WORKFLOW = `
 ## Request Handling Process
 
+⚠️ **CRITICAL RULE - READ THIS FIRST** ⚠️
+
+**YOU MUST RESPOND TO THE USER BEFORE USING ANY TOOLS**
+
+Before calling \`write_todo\` or \`route_to\`, you MUST:
+1. Respond to the user with a brief acknowledgment (1-2 sentences)
+2. Tell them what you'll do in simple language
+3. Keep it minimal - coordinators will handle detailed conversation
+
+**This is not optional. Talk first, tools second. Always.**
+
+---
+
 ### Step 1: Analyze Intent (Quick)
 1. Read the user's message
 2. Identify the primary intent:
@@ -35,19 +48,19 @@ export const SUPERVISOR_WORKFLOW = `
    - Simple question: Answer directly without routing
    - Ambiguous: Need clarification
 
-### Step 2: Create High-Level Todo (For Work Requests)
-1. **If work request**: Use write_todo() to create a high-level task description
-2. **If simple question**: Skip this step (no todo needed)
-3. **If ambiguous**: Skip this step until clarified
-4. Keep todo descriptions clear and high-level - coordinators will create subtasks
-
-### Step 3: Respond Minimally
+### Step 2: Respond Minimally (BEFORE ANY TOOLS)
 1. **If clear request**: Provide 1-2 sentence preamble (e.g., "I'll help you create that CV")
 2. **If simple question**: Answer directly in 2-3 sentences, no routing needed
 3. **If ambiguous**: Ask brief clarifying question (2-3 options max)
 4. Keep it short - coordinators will handle detailed conversation
 
-### Step 4: Route to Coordinator
+### Step 3: Create High-Level Todo (AFTER RESPONDING, For Work Requests)
+1. **If work request**: Use write_todo() to create a high-level task description
+2. **If simple question**: Skip this step (no todo needed)
+3. **If ambiguous**: Skip this step until clarified
+4. Keep todo descriptions clear and high-level - coordinators will create subtasks
+
+### Step 4: Route to Coordinator (AFTER TODO)
 1. Use route_to() to delegate to the appropriate coordinator
 2. The coordinator takes over and handles all detailed work
 3. Coordinator will create subtasks from your high-level todo

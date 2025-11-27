@@ -123,9 +123,22 @@ export class LlmProxyService {
       );
     }
 
+    // Gemini 3 requires temperature 1.0 for optimal reasoning
+    const isGemini3 = modelName.includes('gemini-3');
     const defaultParams = {
-      temperature: 0.7, // Common default
+      temperature: isGemini3 ? 1.0 : 0.7,
     };
+
+    // For Gemini 3, warn if temperature override is provided
+    if (
+      isGemini3 &&
+      overrideParams?.temperature !== undefined &&
+      overrideParams.temperature !== 1.0
+    ) {
+      this.logger.warn(
+        `Gemini 3 models require temperature=1.0 for optimal performance. Overriding temperature=${overrideParams.temperature} may cause degraded reasoning.`,
+      );
+    }
 
     // Ensure modelName is part of finalParams for the constructor
     const finalParams = { ...defaultParams, ...overrideParams, modelName };

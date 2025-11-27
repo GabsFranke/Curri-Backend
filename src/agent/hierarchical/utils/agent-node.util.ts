@@ -1,10 +1,13 @@
-import { Command, END } from '@langchain/langgraph';
+import { END } from '@langchain/langgraph';
 import { InternalServerErrorException } from '@nestjs/common';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { BaseMessage } from '@langchain/core/messages';
+import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { AgentState } from '../../types/agent-state';
 import { buildAgentMessages } from '../../utils/build-agent-messages.util';
+import { invokeWithRetry } from '../../utils/invoke-with-retry.util';
 import { hasAnyToolCalls } from './extract-tool-calls.util';
 
 /**
@@ -60,16 +63,16 @@ export interface AgentNodeConfig {
 }
 
 /**
- * Shared agent node logic for supervisor and coordinators
- * Handles LLM invocation and returns response with tool calls
- * Routing is now handled by the route_to tool, not XML parsing
+ * Shared agent node logic for all agent tiers (supervisor, coordinators, specialists)
+ * Handles LLM invocation with retry logic and returns state update
+ * Routing is handled by the route_to tool, not XML parsing
  */
 export async function executeAgentNode(
   state: AgentState,
   streamingLlm: BaseChatModel,
   logger: LoggerService,
   config: AgentNodeConfig,
-): Promise<Command> {
+): Promise<{ messages: BaseMessage[]; routing?: Partial<AgentState['routing']> }> {
   try {
     logger.debug(
       `${config.agentName} agent node - processing ${state.messages?.length || 0} messages`,
@@ -91,15 +94,8 @@ export async function executeAgentNode(
       config.agentName,
       agentTier,
       config.todoService,
+      logger,
     );
-
-    // Log complete system prompt for debugging
-    const systemMessage = messages[0];
-    const systemPromptContent =
-      typeof systemMessage.content === 'string'
-        ? systemMessage.content
-        : JSON.stringify(systemMessage.content);
-    logger.debug(`[SystemPrompt] ${config.agentName}:\n${systemPromptContent}`);
 
     logger.debug(
       `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
@@ -111,8 +107,12 @@ export async function executeAgentNode(
         ? (streamingLlm as any).bindTools(config.tools)
         : streamingLlm;
 
-    // Invoke LLM - response may include tool calls
-    const response = await llmToUse.invoke(messages);
+    // Invoke LLM with retry logic - response may include tool calls
+    const response = await invokeWithRetry(
+      llmToUse as unknown as Runnable,
+      messages,
+      logger,
+    );
 
     // Extract text content from structured response (handles Google Gemini format)
     const fullResponse = extractTextContent(response.content);
@@ -128,13 +128,17 @@ export async function executeAgentNode(
       );
     }
 
-    // Return response with messages
+    // Return state update with messages
+    // Clear routing decision fields to force fresh routing (tools node will set these)
     // Conditional edge will handle routing based on tool calls or routing state
-    return new Command({
-      update: {
-        messages: [response],
+    return {
+      messages: [response],
+      routing: {
+        ...state.routing,
+        next_agent: undefined,
+        reasoning: undefined,
       },
-    });
+    };
   } catch (error) {
     // Check if this is an interrupt exception (which is expected behavior)
     const isInterrupt =

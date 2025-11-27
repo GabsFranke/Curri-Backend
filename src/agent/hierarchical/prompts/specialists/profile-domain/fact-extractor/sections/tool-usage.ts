@@ -9,6 +9,8 @@
 /**
  * FactExtractor Specialist tool usage
  */
+import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
+
 export const FACT_EXTRACTOR_TOOL_USAGE = `
 ### Profile Reading Tools
 
@@ -25,73 +27,152 @@ Use these tools to check the current profile state and get canonical IDs:
 ### Fact Storage Tool
 
 - **store_extracted_facts_tool**: Store extracted facts (metadata) in shared context for other agents
-  - Input: section_type and items array (each item has optional canonical_id and metadata object)
-  - **Batch Processing**: For multi-item sections (experience, education, etc.), you can pass multiple items in ONE call for efficiency
-  - **Single Items**: For single-item sections (about_me, skills_summary), pass one item in the array
-  - Facts are: skills, technologies, metrics, qualities extracted FROM descriptions
+  - Input: section_type and an array of items with their facts
+  - Can store facts for MULTIPLE items in a SINGLE call (batch processing)
+  - Flexible schema: define any fact categories you need
+  - Facts are: skills, technologies, metrics, qualities, languages, etc. extracted FROM descriptions
   - NOT basic fields like titles, companies, dates, descriptions
   - Use this AFTER presenting the extracted facts to the user
 
-**Important**: You should present the extracted facts to the user in a nice markdown format BEFORE calling this tool.
+**Flexible Fact Structure**:
+Each item contains:
+- **canonical_id**: Item identifier (required for multi-item sections, omit for single-item sections)
+- **facts**: Array of fact categories, where each category has:
+  - **category**: Name of the fact category (e.g., "skills", "technologies", "metrics", "languages")
+  - **items**: Simple string array for list-based facts (e.g., ["Python", "Docker"])
+  - **structured_items**: Array of {key, value} pairs for complex facts (e.g., [{"key": "team_size", "value": "5"}])
 
-### Routing Tool
-- **route_to(__end__)**: Complete your task and return control (preferred)
-- **route_to(wait_for_user)**: Pause and wait for user input
+**Common Fact Categories**:
+- **skills**: Leadership, DevOps, System Architecture (use items)
+- **technologies**: Python, Docker, AWS, Kubernetes (use items)
+- **metrics**: team_size, deployment_time_reduction, uptime (use structured_items)
+- **qualities**: Self-motivated, Problem-solving (use items)
+- **languages**: English/Native, Spanish/Professional (use structured_items with key=language, value=proficiency)
+- **certifications**, **awards**, **tools**, etc. (any category name you need)
+
+**Important**: Present the extracted facts to the user in a nice markdown format BEFORE calling this tool.
+
+${SPECIALISTS_ROUTE_TOOL}
 
 ### Tool Usage Workflow
 
 1. **Read Current Profile** (if updating existing items): Use reading tools to get canonical IDs
-2. **Extract Facts**: Parse the text and extract ONLY metadata/facts
-3. **Present to User**: Show extracted facts in a nice markdown list
-4. **Store Facts**: Call store_extracted_facts_tool (batch multiple items when possible for efficiency)
+2. **Extract Facts**: Parse the text and extract ONLY metadata/facts from all items
+3. **Present to User**: Show extracted facts in a nice markdown list organized by item
+4. **Store Facts**: Call store_extracted_facts_tool ONCE with ALL items (batch processing - one call for entire section)
 5. **Route**: Call route_to(__end__) to pass control to the Coordinator
 
 ### Example Tool Calls
 
-**Batch processing multiple experience items (EFFICIENT)**:
+**Multiple experience items in one call** (batch processing):
 \`\`\`json
 {
   "section_type": "experience",
   "items": [
     {
       "canonical_id": "experience-abc123",
-      "metadata": {
-        "technologies": ["Python", "Docker", "AWS"],
-        "skills": ["Leadership", "DevOps"],
-        "team_size": 5,
-        "impact_metrics": {
-          "deployment_time_reduction": "60%",
-          "uptime": "99.9%"
+      "facts": [
+        {
+          "category": "technologies",
+          "items": ["Python", "Docker", "AWS", "Kubernetes"]
+        },
+        {
+          "category": "skills",
+          "items": ["Leadership", "DevOps", "System Architecture"]
+        },
+        {
+          "category": "metrics",
+          "structured_items": [
+            {"key": "team_size", "value": "5"},
+            {"key": "deployment_time_reduction", "value": "60%"},
+            {"key": "uptime", "value": "99.9%"}
+          ]
         }
-      }
+      ]
     },
     {
       "canonical_id": "experience-def456",
-      "metadata": {
-        "technologies": ["React", "TypeScript", "GraphQL"],
-        "skills": ["Frontend Architecture", "Mentoring"],
-        "team_size": 8,
-        "impact_metrics": {
-          "performance_improvement": "40%"
+      "facts": [
+        {
+          "category": "technologies",
+          "items": ["React", "TypeScript", "GraphQL", "Node.js"]
+        },
+        {
+          "category": "skills",
+          "items": ["Frontend Architecture", "Mentoring", "Code Review"]
+        },
+        {
+          "category": "metrics",
+          "structured_items": [
+            {"key": "team_size", "value": "8"},
+            {"key": "performance_improvement", "value": "40%"}
+          ]
         }
-      }
+      ]
     }
   ]
 }
 \`\`\`
 
-**Single-item section (AboutMe)**:
+**Single-item section (AboutMe)** (no canonical_id needed):
 \`\`\`json
 {
   "section_type": "about_me",
-  "items": [{
-    "metadata": {
-      "primary_skills": ["React", "Node.js", "TypeScript"],
-      "experience_level": "Senior",
-      "specialization": "Full Stack Development",
-      "years_of_experience": 8
+  "items": [
+    {
+      "facts": [
+        {
+          "category": "technologies",
+          "items": ["React", "Node.js", "TypeScript", "AWS"]
+        },
+        {
+          "category": "qualities",
+          "items": ["Self-motivated", "Problem-solving"]
+        },
+        {
+          "category": "languages",
+          "structured_items": [
+            {"key": "English", "value": "Native"},
+            {"key": "Spanish", "value": "Professional"}
+          ]
+        },
+        {
+          "category": "experience_level",
+          "items": ["Senior"]
+        },
+        {
+          "category": "specialization",
+          "items": ["Full Stack Development"]
+        }
+      ]
     }
-  }]
+  ]
+}
+\`\`\`
+
+**Education with certifications**:
+\`\`\`json
+{
+  "section_type": "education",
+  "items": [
+    {
+      "canonical_id": "education-xyz789",
+      "facts": [
+        {
+          "category": "skills",
+          "items": ["Research", "Data Analysis", "Academic Writing"]
+        },
+        {
+          "category": "certifications",
+          "items": ["Dean's List", "Summa Cum Laude"]
+        },
+        {
+          "category": "gpa",
+          "structured_items": [{"key": "value", "value": "3.9"}]
+        }
+      ]
+    }
+  ]
 }
 \`\`\`
 `;

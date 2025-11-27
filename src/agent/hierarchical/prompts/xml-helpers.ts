@@ -5,6 +5,8 @@
  * well-structured, parseable system prompts.
  */
 
+import { AgentPromptSections } from './types';
+
 /**
  * Wraps content in an XML tag
  *
@@ -55,8 +57,11 @@ export function createSection(
  * @param sections - Object containing all section content
  * @returns Complete prompt with XML structure
  */
-export function wrapInXML(sections: Record<string, string>): string {
-  const sectionOrder = [
+export function wrapInXML(sections: AgentPromptSections): string {
+  const sectionOrder: {
+    key: keyof AgentPromptSections;
+    title: string;
+  }[] = [
     { key: 'identity', title: 'Identity' },
     { key: 'capabilities', title: 'Capabilities' },
     { key: 'constraints', title: 'Constraints' },

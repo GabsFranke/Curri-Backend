@@ -28,8 +28,7 @@ export function composeSection(
   components: (string | undefined | null)[],
 ): string {
   return components
-    .filter((component): component is string => {
-      return component !== undefined && component !== null && component !== '';
-    })
+    .filter((component): component is string => !!component)
+    .map((component) => component.trim())
     .join('\n\n');
 }

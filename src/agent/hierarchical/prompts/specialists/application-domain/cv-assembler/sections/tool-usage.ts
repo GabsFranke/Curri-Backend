@@ -3,6 +3,7 @@
  *
  * Defines how and when to use available tools.
  */
+import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
 
 export const CV_ASSEMBLER_TOOL_USAGE = `**Using Your Tools:**
 
@@ -101,4 +102,7 @@ When calling \`create_cv_metadata\`, the \`sections_to_include\` parameter deter
 - "volunteer" - Volunteer experience
 - "languages" - Language proficiencies
 
-Choose sections based on job requirements and the content available for the CV.`;
+Choose sections based on job requirements and the content available for the CV.
+
+${SPECIALISTS_ROUTE_TOOL}
+`;

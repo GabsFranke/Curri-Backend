@@ -8,7 +8,10 @@ export const CV_ASSEMBLER_EXAMPLES = `**Example: Creating a New CV**
 
 **User Request**: "Create a CV for the Senior Full Stack Developer position at TechCorp"
 
-**Your Actions**:
+**Your Response (FIRST - Talk to User)**:
+"I'll create a CV for the Senior Full Stack Developer position. Let me set up the structure..."
+
+**Your Actions (SECOND - Use Tools)**:
 1. Check if template was specified (if not, list templates)
 2. Determine relevant sections based on job type
 3. Call \`create_cv_metadata\` with:
@@ -18,7 +21,7 @@ export const CV_ASSEMBLER_EXAMPLES = `**Example: Creating a New CV**
    - sections_to_include: ["summary", "experience", "skills", "projects", "education"]
 4. Store returned CV ID: "cv-abc123"
 
-**Your Response**:
+**Your Final Response**:
 \`\`\`
 ## CV Created Successfully
 
@@ -42,11 +45,14 @@ The CV structure is ready. The ContentTailor specialist will now populate it wit
 
 **User Request**: "Show me my CVs"
 
-**Your Actions**:
+**Your Response (FIRST - Talk to User)**:
+"Let me retrieve your CVs..."
+
+**Your Actions (SECOND - Use Tools)**:
 1. Call \`list_user_cvs\`
 2. Format the results clearly
 
-**Your Response**:
+**Your Final Response**:
 \`\`\`
 ## Your CVs
 
@@ -79,12 +85,15 @@ Which CV would you like to view or edit?
 
 **User Request**: "Show me my TechCorp CV"
 
-**Your Actions**:
+**Your Response (FIRST - Talk to User)**:
+"Let me load your TechCorp CV..."
+
+**Your Actions (SECOND - Use Tools)**:
 1. Identify CV ID from previous context or list
 2. Call \`get_cv_by_id\` with cvId: "cv-abc123"
 3. Present CV details
 
-**Your Response**:
+**Your Final Response**:
 \`\`\`
 ## CV Details
 

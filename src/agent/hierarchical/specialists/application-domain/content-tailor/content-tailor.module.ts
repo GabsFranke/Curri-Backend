@@ -3,6 +3,7 @@ import { ContentTailorService } from './content-tailor.service';
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { LoggerModule } from 'src/logger/logger.module';
 import { ProfileDataModule } from 'src/profile-data/profile-data.module';
+import { CvModule } from 'src/cv/cv.module';
 
 /**
  * ContentTailor Specialist Module
@@ -13,7 +14,7 @@ import { ProfileDataModule } from 'src/profile-data/profile-data.module';
  * Requirements: 3.2, 11.2
  */
 @Module({
-  imports: [LlmProxyModule, LoggerModule, ProfileDataModule],
+  imports: [LlmProxyModule, LoggerModule, ProfileDataModule, CvModule],
   providers: [ContentTailorService],
   exports: [ContentTailorService],
 })

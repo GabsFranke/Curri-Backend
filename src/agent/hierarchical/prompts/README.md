@@ -365,15 +365,13 @@ wrapInTag('identity', 'You are Curri')
 
 #### `createSection(tagName: string, title: string, content: string): string`
 
-Creates a complete prompt section with XML tags and Markdown header.
+Creates a complete prompt section with XML tags. (The `title` parameter is used by `wrapInXML` but not included in the final output per recent optimization).
 
 **Example:**
 ```typescript
 createSection('identity', 'Identity', 'You are Curri')
 // Returns:
 // <identity>
-// # Identity
-//
 // You are Curri
 // </identity>
 ```

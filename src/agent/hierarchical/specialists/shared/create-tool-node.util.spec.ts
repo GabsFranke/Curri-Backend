@@ -1,167 +1,202 @@
 import { createToolNode } from './create-tool-node.util';
-import { RoutingTool } from '../../tools/routing.tool';
-import { LoggerService } from 'src/logger/logger.service';
 import { AgentState } from '../../../types/agent-state';
+import { AIMessage } from '@langchain/core/messages';
+import { StructuredToolInterface } from '@langchain/core/tools';
 
-describe('createToolNode', () => {
-  let mockLogger: jest.Mocked<LoggerService>;
+describe('createToolNode - Deferred Routing Pattern', () => {
+  let mockTools: StructuredToolInterface[];
+  let mockState: AgentState;
 
   beforeEach(() => {
-    mockLogger = {
-      debug: jest.fn(),
-      error: jest.fn(),
-      setContext: jest.fn(),
-      setPath: jest.fn(),
-    } as any;
+    // Mock tools
+    mockTools = [
+      {
+        name: 'store_data',
+        description: 'Store data',
+        schema: {} as any,
+        invoke: jest.fn().mockResolvedValue('Data stored successfully'),
+      } as any,
+      {
+        name: 'route_to',
+        description: 'Route to another agent',
+        schema: {} as any,
+        invoke: jest
+          .fn()
+          .mockResolvedValue(
+            JSON.stringify({ next_agent: 'design', reasoning: 'Moving to design' }),
+          ),
+      } as any,
+    ];
+
+    // Mock state with all required fields
+    mockState = {
+      messages: [],
+      context: {},
+      intermediate_steps: [],
+      parts: [],
+      steps: [],
+      is_paused: false,
+      shared_artifacts: {},
+      shared_context: {},
+      routing: {},
+      trackedToolCalls: [],
+    } as unknown as AgentState;
   });
 
-  describe('route_to tool handling', () => {
-    it('should extract routing information from route_to tool result', async () => {
-      const routingTool = new RoutingTool(
-        ['specialist_a', 'wait_for_user', '__end__'],
-        mockLogger,
+  describe('Parallel tool calls with routing', () => {
+    it('should execute regular tools first, then routing if all succeed', async () => {
+      // Create message with parallel tool calls
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [
+          { id: 'call_1', name: 'store_data', args: { data: 'test' } },
+          { id: 'call_2', name: 'route_to', args: { specialist: 'design' } },
+        ],
+      });
+
+      mockState.messages = [message];
+
+      const toolNode = createToolNode(mockTools);
+      const result = await toolNode(mockState);
+
+      // Verify regular tool was called
+      expect(mockTools[0].invoke).toHaveBeenCalledWith(
+        { data: 'test' },
+        expect.any(Object),
       );
-      const toolNode = createToolNode([routingTool]);
 
-      const state: AgentState = {
-        messages: [
-          {
-            role: 'assistant',
-            content: '',
-            tool_calls: [
-              {
-                id: 'call_123',
-                name: 'route_to',
-                args: {
-                  next: 'specialist_a',
-                  reasoning: 'Need specialist help',
-                },
-              },
-            ],
-          },
-        ],
-        context: undefined,
-        intermediate_steps: [],
-        parts: [],
-        steps: [],
-        is_paused: false,
-        routing: {
-          active_agent: 'coordinator',
-        },
-      } as any;
+      // Verify routing tool was called
+      expect(mockTools[1].invoke).toHaveBeenCalledWith(
+        { specialist: 'design' },
+        expect.any(Object),
+      );
 
-      const result = await toolNode(state);
+      // Verify both messages are in result
+      expect(result.messages).toHaveLength(2);
 
+      // Verify routing state was set
       expect(result.routing).toBeDefined();
-      expect(result.routing?.next_agent).toBe('specialist_a');
-      expect(result.routing?.reasoning).toBe('Need specialist help');
+      expect(result.routing?.next_agent).toBe('design');
     });
 
-    it('should handle route_to without reasoning', async () => {
-      const routingTool = new RoutingTool(['__end__'], mockLogger);
-      const toolNode = createToolNode([routingTool]);
+    it('should cancel routing if regular tool fails', async () => {
+      // Make the regular tool fail
+      (mockTools[0].invoke as jest.Mock).mockResolvedValue(
+        'Error: Validation failed at section_type',
+      );
 
-      const state: AgentState = {
-        messages: [
-          {
-            role: 'assistant',
-            content: '',
-            tool_calls: [
-              {
-                id: 'call_456',
-                name: 'route_to',
-                args: {
-                  next: '__end__',
-                },
-              },
-            ],
-          },
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [
+          { id: 'call_1', name: 'store_data', args: { data: 'test' } },
+          { id: 'call_2', name: 'route_to', args: { specialist: 'design' } },
         ],
-        context: undefined,
-        intermediate_steps: [],
-        parts: [],
-        steps: [],
-        is_paused: false,
-        routing: {},
-      } as any;
+      });
 
-      const result = await toolNode(state);
+      mockState.messages = [message];
 
-      expect(result.routing).toBeDefined();
-      expect(result.routing?.next_agent).toBe('__end__');
-      expect(result.routing?.reasoning).toBeUndefined();
-    });
+      const toolNode = createToolNode(mockTools);
+      const result = await toolNode(mockState);
 
-    it('should not update routing when route_to is not called', async () => {
-      const mockTool = {
-        name: 'other_tool',
-        invoke: jest.fn().mockResolvedValue('Tool result'),
-      };
-      const toolNode = createToolNode([mockTool as any]);
+      // Verify regular tool was called
+      expect(mockTools[0].invoke).toHaveBeenCalled();
 
-      const state: AgentState = {
-        messages: [
-          {
-            role: 'assistant',
-            content: '',
-            tool_calls: [
-              {
-                id: 'call_789',
-                name: 'other_tool',
-                args: {},
-              },
-            ],
-          },
-        ],
-        context: undefined,
-        intermediate_steps: [],
-        parts: [],
-        steps: [],
-        is_paused: false,
-        routing: {},
-      } as any;
+      // Verify routing tool was NOT called
+      expect(mockTools[1].invoke).not.toHaveBeenCalled();
 
-      const result = await toolNode(state);
+      // Verify we have 2 messages: error + cancellation
+      expect(result.messages).toHaveLength(2);
 
+      // Verify first message is the error
+      expect(result.messages[0].content).toContain('Error: Validation failed');
+
+      // Verify second message is the cancellation notice
+      expect(result.messages[1].content).toContain('Routing cancelled');
+      expect(result.messages[1].name).toBe('route_to');
+
+      // Verify routing state was NOT set
       expect(result.routing).toBeUndefined();
     });
+  });
 
-    it('should handle malformed route_to result gracefully', async () => {
-      const mockRoutingTool = {
-        name: 'route_to',
-        invoke: jest.fn().mockResolvedValue('not valid json'),
-      };
-      const toolNode = createToolNode([mockRoutingTool as any]);
-
-      const state: AgentState = {
-        messages: [
-          {
-            role: 'assistant',
-            content: '',
-            tool_calls: [
-              {
-                id: 'call_bad',
-                name: 'route_to',
-                args: {
-                  next: '__end__',
-                },
-              },
-            ],
-          },
+  describe('Single tool calls', () => {
+    it('should execute routing tool normally when called alone', async () => {
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [
+          { id: 'call_1', name: 'route_to', args: { specialist: 'design' } },
         ],
-        context: undefined,
-        intermediate_steps: [],
-        parts: [],
-        steps: [],
-        is_paused: false,
-        routing: {},
-      } as any;
+      });
 
-      const result = await toolNode(state);
+      mockState.messages = [message];
 
-      // Should not crash, routing should not be updated
+      const toolNode = createToolNode(mockTools);
+      const result = await toolNode(mockState);
+
+      // Verify routing tool was called
+      expect(mockTools[1].invoke).toHaveBeenCalled();
+
+      // Verify routing state was set
+      expect(result.routing).toBeDefined();
+      expect(result.routing?.next_agent).toBe('design');
+    });
+
+    it('should execute regular tool normally when called alone', async () => {
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [
+          { id: 'call_1', name: 'store_data', args: { data: 'test' } },
+        ],
+      });
+
+      mockState.messages = [message];
+
+      const toolNode = createToolNode(mockTools);
+      const result = await toolNode(mockState);
+
+      // Verify regular tool was called
+      expect(mockTools[0].invoke).toHaveBeenCalled();
+
+      // Verify routing state was NOT set
       expect(result.routing).toBeUndefined();
-      expect(result.messages).toHaveLength(1);
+    });
+  });
+
+  describe('Multiple regular tools', () => {
+    it('should execute all regular tools even if one fails', async () => {
+      mockTools.push({
+        name: 'another_tool',
+        description: 'Another tool',
+        schema: {} as any,
+        invoke: jest.fn().mockResolvedValue('Success'),
+      } as any);
+
+      // Make first tool fail
+      (mockTools[0].invoke as jest.Mock).mockResolvedValue('Error: Failed');
+
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [
+          { id: 'call_1', name: 'store_data', args: { data: 'test' } },
+          { id: 'call_2', name: 'another_tool', args: {} },
+          { id: 'call_3', name: 'route_to', args: { specialist: 'design' } },
+        ],
+      });
+
+      mockState.messages = [message];
+
+      const toolNode = createToolNode(mockTools);
+      const result = await toolNode(mockState);
+
+      // Verify both regular tools were called
+      expect(mockTools[0].invoke).toHaveBeenCalled();
+      expect(mockTools[2].invoke).toHaveBeenCalled();
+
+      // Verify routing was cancelled
+      expect(mockTools[1].invoke).not.toHaveBeenCalled();
+
+      // Verify we have 3 messages: 2 tool results + 1 cancellation
+      expect(result.messages).toHaveLength(3);
     });
   });
 });

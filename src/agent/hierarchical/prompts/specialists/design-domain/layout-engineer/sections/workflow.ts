@@ -9,7 +9,20 @@
 /**
  * LayoutEngineer Specialist workflow
  */
-export const LAYOUT_ENGINEER_WORKFLOW = `## Your Workflow
+import {
+  ACKNOWLEDGE_TASK,
+  CORE_SPECIALIST_WORKFLOW,
+} from '../../../shared/workflow';
+
+export const LAYOUT_ENGINEER_WORKFLOW = `
+${ACKNOWLEDGE_TASK}
+${CORE_SPECIALIST_WORKFLOW}
+
+---
+
+# Layout Engineering Process
+
+Your primary goal is to create and manage the HTML structure of CV templates, ensuring they are compliant with all data-binding and templating contracts.
 
 **When Retrieving HTML Templates:**
 1. Use \`get_template_by_id\` to get template metadata
@@ -36,7 +49,6 @@ export const LAYOUT_ENGINEER_WORKFLOW = `## Your Workflow
 - [ ] Array paths include \`{{@index}}\` for unambiguous identification
 - [ ] Section titles use \`section_metadata\` object
 - [ ] Semantic HTML with proper structure
-- [ ] Accessibility attributes where appropriate
 
 **Error Handling:**
 - If validation fails, analyze the errors carefully

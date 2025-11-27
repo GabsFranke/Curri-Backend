@@ -1,5 +1,6 @@
 import { AgentState, SpecialistActionRecord } from '../../types/agent-state';
 import { LoggerService } from 'src/logger/logger.service';
+import { hasAnyToolCalls, extractToolCalls } from '../../utils/tool-call-detection.util';
 
 /**
  * Filters messages to remove tool-related content.
@@ -10,6 +11,9 @@ import { LoggerService } from 'src/logger/logger.service';
  * - Keep AIMessages without tool_calls (clean responses)
  * - Remove all ToolMessages
  * - Remove all AIMessages with tool_calls (prevents leaking parent's tool usage)
+ *
+ * Note: Does NOT filter context messages on INPUT - those are regenerated fresh by buildAgentMessages.
+ * Context messages are only filtered on OUTPUT (see filterSpecialistOutputState).
  *
  * This prevents:
  * 1. Specialists learning about other specialists from coordinator's tool calls
@@ -44,15 +48,17 @@ export function filterToolMessages(
 
     // Handle AIMessages
     if (msgType === 'AIMessage' || msgRole === 'assistant') {
-      // Filter out AIMessages with tool_calls (prevents leaking parent's tool usage)
-      if (msg.tool_calls && msg.tool_calls.length > 0) {
+      // Filter out AIMessages with tool_calls in ANY format (prevents leaking parent's tool usage)
+      // This checks: tool_calls, additional_kwargs.tool_calls, functionCall in content, nested JSON
+      if (hasAnyToolCalls(msg)) {
         return false;
       }
       // Keep AIMessages without tool_calls (clean responses)
       return true;
     }
 
-    // Filter out any other message types
+    // Filter out any other message types (including SystemMessages)
+    // Context messages will be regenerated fresh by buildAgentMessages
     return false;
   });
 
@@ -71,12 +77,14 @@ export function filterToolMessages(
  * - Keep all AIMessages without tool_calls (specialist responses)
  * - Remove all HumanMessages (coordinator already has them in its context)
  * - Remove all ToolMessages and AIMessages with tool_calls
+ * - Remove context SystemMessages (dynamic context injection)
  * - Track tool calls in structured action records for coordinator visibility
  *
  * This prevents:
  * 1. Context bloat from tool execution details
  * 2. Coordinator re-processing user messages that were already handled
  * 3. Infinite loops where coordinator re-routes to the same specialist
+ * 4. Stale context messages from specialists
  *
  * @param result - The specialist's returned state
  * @param logger - Logger instance for debugging
@@ -95,6 +103,15 @@ export function filterSpecialistOutputState(
     const messageType = msg.constructor?.name || '';
     const messageRole = msg.role;
 
+    // Filter out merged SystemMessages (will be regenerated fresh)
+    if (
+      (messageType === 'SystemMessage' || messageRole === 'system') &&
+      (msg.additional_kwargs?.is_context_message ||
+        msg.additional_kwargs?.is_merged_system_message)
+    ) {
+      return false;
+    }
+
     // Filter out HumanMessages (coordinator already has them)
     if (messageType === 'HumanMessage' || messageRole === 'human') {
       return false;
@@ -107,13 +124,14 @@ export function filterSpecialistOutputState(
 
     // Handle AIMessages
     if (messageType === 'AIMessage' || messageRole === 'assistant') {
-      // Track tool calls by name before filtering
-      if (msg.tool_calls && msg.tool_calls.length > 0) {
-        msg.tool_calls.forEach((toolCall: any) => {
+      // Track tool calls by name before filtering (checks ALL formats)
+      if (hasAnyToolCalls(msg)) {
+        const toolCalls = extractToolCalls(msg);
+        toolCalls.forEach((toolCall) => {
           const toolName = toolCall.name || 'unknown_tool';
           trackedToolCalls.push(toolName);
         });
-        // Filter out AIMessages with tool_calls
+        // Filter out AIMessages with tool_calls in ANY format
         return false;
       }
       // Keep AIMessages without tool_calls (specialist responses)

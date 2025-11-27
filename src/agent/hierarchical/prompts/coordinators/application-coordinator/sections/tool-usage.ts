@@ -12,6 +12,22 @@
  * Defines how the application coordinator uses its tools for job application and CV operations.
  */
 export const APPLICATION_COORDINATOR_TOOL_USAGE = `
+⚠️ **CRITICAL: Talk Before Tools** ⚠️
+
+Before using ANY tool, you MUST explain your plan to the user.
+
+**Correct Order:**
+1. 💬 Talk to user: "I'll help you with [task]. Here's what I'll do..."
+2. 📝 Use todo_write: Create todos
+3. 🔀 Use route_to: Delegate to specialist
+
+**Wrong Order:**
+1. ❌ Use todo_write first
+2. ❌ Use route_to first
+3. ❌ Talk to user last
+
+---
+
 ## Available Tools
 
 ### todo_write

@@ -8,7 +8,6 @@ import { AgentBillingService } from '../../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import { AgentState } from '../../types/agent-state';
 import { UiActionDto } from '../../dto/ui-action.dto';
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import {
   extractTierAndAgent,
   isSubgraphEvent,
@@ -19,11 +18,7 @@ import { MessageFactoryService } from './message-factory.service';
 import { TokenUsageExtractorService } from './token-usage-extractor.service';
 import { HierarchicalTrackingService } from './hierarchical-tracking.service';
 import { CvService } from 'src/cv/cv.service';
-import {
-  cleanContent,
-  isEmptyContent,
-  hasFunctionCalls,
-} from '../utils/content-filter.util';
+import { detectToolCalls } from '../../utils/tool-call-detection.util';
 
 @Injectable()
 export class GraphStreamHandlerService {
@@ -609,66 +604,71 @@ export class GraphStreamHandlerService {
         streamedMessageIds?.add(message.id);
       }
 
-      // Check if this message has tool calls (both explicit and embedded in content)
-      const hasExplicitToolCalls =
-        (message instanceof AIMessage || message instanceof AIMessageChunk) &&
-        message.tool_calls?.length;
+      // Use unified detection to check for tool calls in ALL formats
+      // Cast to BaseMessage for type compatibility
+      const detection = detectToolCalls(message as any);
 
-      // Check for embedded function calls in content (JSON-encoded)
-      const hasEmbeddedFunctionCalls =
-        message.content && hasFunctionCalls(message.content);
-
-      if (hasEmbeddedFunctionCalls) {
+      if (detection.hasToolCalls) {
         this.logger.debug(
-          `Detected embedded function calls in message content (node: ${nodeName}, tier: ${tier})`,
+          `Detected tool calls in message (formats: ${detection.formats.join(', ')}, node: ${nodeName}, tier: ${tier})`,
         );
       }
 
-      // Handle content - the cleanContent function will filter out functionCall items
-      // from JSON-encoded content arrays while preserving text content
-      // Only process content if it exists and isn't purely function calls
-      if (message.content) {
-        // Clean the content first to see if there's any actual text
-        const cleanedContent = cleanContent(
-          typeof message.content === 'string'
-            ? message.content
-            : JSON.stringify(message.content),
+      // Handle text content if present
+      // detection.textContent has already been filtered and cleaned
+      if (detection.hasTextContent) {
+        await this.handleMessageContent(
+          message.content,
+          subscriber,
+          authUserId,
+          sessionId,
+          agentType,
+          tier,
+          agentName,
+          chunkTokenUsage,
+          modelName,
+          maxOutputTokens,
+          startTime,
+          cumulativeCreditsUsed,
+          chunkCredits,
+          firstAgentMessageSent,
+          contextChanged,
+          currentContext,
+          previousContext,
+          nodeName,
+          namespace,
+          detection.textContent, // Pass pre-cleaned text
+        );
+      } else if (detection.hasToolCalls) {
+        this.logger.debug(
+          `Skipping content that only contains tool calls (node: ${nodeName}, tier: ${tier})`,
+        );
+      }
+
+      // Handle tool calls - now includes ALL formats (tool_calls, additional_kwargs, functionCall, XML, etc.)
+      // Deduplicate tool calls: if both tool_calls and functionCall formats are present,
+      // prefer tool_calls (has proper IDs) and skip functionCall duplicates
+      if (detection.hasToolCalls && detection.toolCalls.length > 0) {
+        const hasStandardFormat = detection.formats.includes('tool_calls');
+        const hasFunctionCallFormat = detection.formats.includes(
+          'content.functionCall',
         );
 
-        // Only handle content if there's actual text after filtering
-        if (!isEmptyContent(cleanedContent)) {
-          await this.handleMessageContent(
-            message.content,
-            subscriber,
-            authUserId,
-            sessionId,
-            agentType,
-            tier,
-            agentName,
-            chunkTokenUsage,
-            modelName,
-            maxOutputTokens,
-            startTime,
-            cumulativeCreditsUsed,
-            chunkCredits,
-            firstAgentMessageSent,
-            contextChanged,
-            currentContext,
-            previousContext,
-            nodeName,
-            namespace,
+        let toolCallsToHandle = detection.toolCalls;
+
+        // If both formats present, filter out functionCall duplicates
+        if (hasStandardFormat && hasFunctionCallFormat) {
+          const standardToolCalls = detection.toolCalls.filter(
+            (tc) => !tc.id.startsWith('functionCall_'),
           );
-        } else if (hasEmbeddedFunctionCalls) {
           this.logger.debug(
-            `Skipping content that only contains function calls (node: ${nodeName}, tier: ${tier})`,
+            `Deduplicating tool calls: ${detection.toolCalls.length} total, ${standardToolCalls.length} after removing functionCall duplicates`,
           );
+          toolCallsToHandle = standardToolCalls;
         }
-      }
 
-      // Handle explicit tool calls
-      if (hasExplicitToolCalls && message.tool_calls) {
         await this.handleToolCalls(
-          message.tool_calls,
+          toolCallsToHandle,
           subscriber,
           authUserId,
           sessionId,
@@ -721,6 +721,7 @@ export class GraphStreamHandlerService {
     previousContext?: Record<string, unknown> | null,
     nodeName?: string,
     namespace?: string[],
+    cleanedText?: string, // Pre-cleaned text from detectToolCalls
   ): Promise<void> {
     const elapsedTime = startTime ? (Date.now() - startTime) / 1000 : undefined;
     const totalCredits =
@@ -735,97 +736,56 @@ export class GraphStreamHandlerService {
       previousContext,
     );
 
-    if (typeof content === 'string') {
-      // Clean content: parse JSON, remove reasoning tags, trim whitespace
-      const actualContent = cleanContent(content);
+    // Use pre-cleaned text from detectToolCalls
+    // This has already been filtered and cleaned:
+    // - Tool calls removed (all formats)
+    // - Escape sequences unescaped (\n, \t, \r)
+    // - Reasoning tags removed (<think>, etc.)
+    // - Whitespace trimmed
+    const actualContent = cleanedText || '';
 
-      // Skip empty or whitespace-only content
-      if (isEmptyContent(content)) {
-        this.logger.debug('Skipping empty content message after filtering');
-        return;
-      }
-
-      // Log if content was modified
-      if (actualContent !== content) {
-        this.logger.debug(
-          `Content filtered: original length ${content.length}, filtered length ${actualContent.length}`,
-        );
-      }
-
-      const agentMessage = this.messageFactory.createAgentMessage(
-        authUserId,
-        sessionId,
-        agentType,
-        actualContent,
-        chunkTokenUsage,
-        modelName,
-        maxOutputTokens,
-        elapsedTime,
-        totalCredits,
-        contextMetadata,
-        {
-          tier,
-          agentName,
-          node: nodeName,
-          namespace,
-        },
-      );
-      subscriber.next(
-        JSON.stringify({
-          event: 'message',
-          data: { ...agentMessage, tier, agentName },
-        }),
-      );
-      await this.persistMessage(agentMessage);
-    } else if (Array.isArray(content)) {
-      for (const contentItem of content) {
-        if (contentItem.type === 'text' && contentItem.text) {
-          // Clean content: remove reasoning tags, trim whitespace
-          const cleanText = cleanContent(contentItem.text);
-
-          // Skip empty content after filtering
-          if (isEmptyContent(contentItem.text)) {
-            this.logger.debug(
-              'Skipping empty array content item after filtering',
-            );
-            continue;
-          }
-
-          // Log if content was modified
-          if (cleanText !== contentItem.text) {
-            this.logger.debug(
-              `Array content filtered: original length ${contentItem.text.length}, filtered length ${cleanText.length}`,
-            );
-          }
-
-          const textMessage = this.messageFactory.createAgentMessage(
-            authUserId,
-            sessionId,
-            agentType,
-            cleanText,
-            chunkTokenUsage,
-            modelName,
-            maxOutputTokens,
-            elapsedTime,
-            totalCredits,
-            contextMetadata,
-            {
-              tier,
-              agentName,
-              node: nodeName,
-              namespace,
-            },
-          );
-          subscriber.next(
-            JSON.stringify({
-              event: 'message',
-              data: { ...textMessage, tier, agentName },
-            }),
-          );
-          await this.persistMessage(textMessage);
-        }
-      }
+    // Skip empty content
+    if (!actualContent || actualContent.trim().length === 0) {
+      this.logger.debug('Skipping empty content message after filtering');
+      return;
     }
+
+    // Log if content was modified
+    const originalLength =
+      typeof content === 'string'
+        ? content.length
+        : JSON.stringify(content).length;
+    if (actualContent.length !== originalLength) {
+      this.logger.debug(
+        `Content filtered: original length ${originalLength}, filtered length ${actualContent.length}`,
+      );
+    }
+
+    const agentMessage = this.messageFactory.createAgentMessage(
+      authUserId,
+      sessionId,
+      agentType,
+      actualContent,
+      chunkTokenUsage,
+      modelName,
+      maxOutputTokens,
+      elapsedTime,
+      totalCredits,
+      contextMetadata,
+      {
+        tier,
+        agentName,
+        node: nodeName,
+        namespace,
+      },
+    );
+    subscriber.next(
+      JSON.stringify({
+        event: 'message',
+        data: { ...agentMessage, tier, agentName },
+      }),
+    );
+    await this.persistMessage(agentMessage);
   }
 
   private async handleToolCalls(

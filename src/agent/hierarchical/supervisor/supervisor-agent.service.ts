@@ -156,7 +156,7 @@ export class SupervisorAgentService {
     // Build the StateGraph with subgraph-based routing
     const workflow = new StateGraph(AgentStateAnnotation)
       .addNode('agent', async (state: AgentState) => {
-        const command = await executeAgentNode(
+        const update = await executeAgentNode(
           state,
           streamingLlm,
           this.logger,
@@ -165,25 +165,13 @@ export class SupervisorAgentService {
             agentName: 'Supervisor',
             systemPrompt: SUPERVISOR_SYSTEM_PROMPT,
             allowedNodes,
-            // No defaultRoute - force explicit routing via routing tags
             enableLoopPrevention: false,
             tools,
             todoService: this.todoService,
           },
         );
 
-        // Clear routing decision fields to force fresh routing
-        // Tools node will set these when route_to is called
-        return new Command({
-          update: {
-            ...command.update,
-            routing: {
-              ...state.routing,
-              next_agent: undefined,
-              reasoning: undefined,
-            },
-          },
-        });
+        return new Command({ update });
       })
       // Add tools node to execute tool calls (including route_to)
       .addNode('tools', createToolNode(tools))

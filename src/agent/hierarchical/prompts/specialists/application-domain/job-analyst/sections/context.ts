@@ -7,8 +7,9 @@
 export const JOB_ANALYST_CONTEXT = `**What You Work With:**
 
 **Inputs You Receive:**
-- Job description text (full posting or key excerpts)
-- Job title and company information (when available)
+- Job description text (full posting or key excerpts) - Provided in the [WORKING CONTEXT] section of your system prompt
+- Job title and company information (when available) - Provided in the [WORKING CONTEXT] section
+- Job posting URL (when available) - Provided in the [WORKING CONTEXT] section
 - Any specific requirements or preferences from the user
 
 **Outputs You Provide:**

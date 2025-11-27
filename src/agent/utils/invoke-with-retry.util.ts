@@ -7,6 +7,7 @@ import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from '../../logger/logger.service';
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { AgentState } from '../types/agent-state';
+import { detectToolCalls } from './tool-call-detection.util';
 
 export async function invokeWithRetry(
   agentRunnable: Runnable<
@@ -33,13 +34,10 @@ export async function invokeWithRetry(
         })
         .invoke(stateOrMessages, { timeout: 120_000 });
 
-      const hasContent =
-        response.content &&
-        (Array.isArray(response.content) ? response.content.length > 0 : true);
-      const hasToolCalls =
-        (response.tool_calls && response.tool_calls.length > 0) ||
-        (response.additional_kwargs?.tool_calls &&
-          response.additional_kwargs.tool_calls.length > 0);
+      // Use unified detection to check all formats (OpenAI, Anthropic, Gemini, Chutes)
+      const detection = detectToolCalls(response);
+      const hasContent = detection.hasTextContent;
+      const hasToolCalls = detection.hasToolCalls;
 
       if (hasContent || hasToolCalls) {
         return response;
@@ -49,18 +47,30 @@ export async function invokeWithRetry(
         `LLM invocation attempt ${attempt} of ${maxAttempts} returned an empty response. Retrying...`,
       );
     } catch (error) {
+      // Check if this is an abort error - if so, stop retrying immediately
       const errorMessage = getErrorMessage(error);
+      const isAbortError =
+        errorMessage.includes('AbortError') ||
+        errorMessage.includes('aborted') ||
+        (error &&
+          typeof error === 'object' &&
+          'name' in error &&
+          error.name === 'AbortError');
+
+      if (isAbortError) {
+        logger.debug(
+          'LLM invocation aborted by user - stopping retry attempts',
+        );
+        throw error; // Propagate abort error immediately
+      }
+
       logger.warn(
         `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
       );
     }
   }
 
-  logger.error(
-    `LLM invocation failed after ${maxAttempts} attempts. Returning a fallback message.`,
-  );
-  return new AIMessage({
-    content:
-      "I'm having trouble connecting to the AI service right now. Please try again in a few moments.",
-  });
+  const errorMsg = `LLM invocation failed after ${maxAttempts} attempts`;
+  logger.error(errorMsg);
+  throw new Error(errorMsg);
 }
