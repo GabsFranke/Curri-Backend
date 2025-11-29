@@ -37,7 +37,7 @@ export const JOB_ANALYST_SPECIALIST_CONFIG: AgentPromptConfig = {
     identity: JOB_ANALYST_IDENTITY,
     capabilities: JOB_ANALYST_CAPABILITIES,
     constraints: JOB_ANALYST_CONSTRAINTS,
-    context: JOB_ANALYST_CONTEXT,
+    domain_knowledge: JOB_ANALYST_CONTEXT,
     workflow: JOB_ANALYST_WORKFLOW,
     tool_usage: JOB_ANALYST_TOOL_USAGE,
     output_format: JOB_ANALYST_OUTPUT_FORMAT,

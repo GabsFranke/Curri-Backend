@@ -104,7 +104,7 @@ describe('Type Safety Properties', () => {
         'identity',
         'capabilities',
         'constraints',
-        'context',
+        'domain_knowledge',
         'workflow',
         'tool_usage',
         'output_format',

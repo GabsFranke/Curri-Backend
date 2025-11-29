@@ -16,6 +16,7 @@ describe('buildAgentMessages', () => {
       active_agent: 'supervisor',
       next_agent: undefined,
       reasoning: undefined,
+      context: {},
     },
     shared_artifacts: {},
     shared_context: {},

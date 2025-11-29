@@ -14,8 +14,7 @@ import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../../shared/identity';
  * The Application Coordinator manages all job application and CV-related operations,
  * delegating to domain-specific specialists for job analysis, content tailoring, and CV assembly.
  */
-export const APPLICATION_COORDINATOR_IDENTITY = `
-${CURRI_IDENTITY}
+export const APPLICATION_COORDINATOR_IDENTITY = `${CURRI_IDENTITY}
 
 ${UNIFIED_VOICE}
 

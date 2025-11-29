@@ -65,7 +65,7 @@ export function wrapInXML(sections: AgentPromptSections): string {
     { key: 'identity', title: 'Identity' },
     { key: 'capabilities', title: 'Capabilities' },
     { key: 'constraints', title: 'Constraints' },
-    { key: 'context', title: 'Context' },
+    { key: 'domain_knowledge', title: 'Domain Knowledge' },
     { key: 'workflow', title: 'Workflow' },
     { key: 'tool_usage', title: 'Tool Usage' },
     { key: 'output_format', title: 'Output Format' },

@@ -9,6 +9,7 @@ export interface CreateTodoDto {
   content: string;
   status: TodoStatus;
   owner?: string | null;
+  details?: string | null;
   parentId?: string | null;
   depth: number;
 }
@@ -17,6 +18,7 @@ export interface UpdateTodoDto {
   content?: string;
   status?: TodoStatus;
   owner?: string;
+  details?: string;
 }
 
 @Injectable()
@@ -49,6 +51,7 @@ export class TodoRepository {
           content: data.content,
           status: data.status,
           owner: data.owner,
+          details: data.details,
           parent_id: data.parentId,
           depth: data.depth,
         },
@@ -56,6 +59,7 @@ export class TodoRepository {
           content: data.content,
           status: data.status,
           owner: data.owner,
+          details: data.details,
           parent_id: data.parentId,
           depth: data.depth,
         },
@@ -99,6 +103,7 @@ export class TodoRepository {
           ...(data.content !== undefined && { content: data.content }),
           ...(data.status !== undefined && { status: data.status }),
           ...(data.owner !== undefined && { owner: data.owner }),
+          ...(data.details !== undefined && { details: data.details }),
         },
       });
 

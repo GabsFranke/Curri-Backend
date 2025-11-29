@@ -14,8 +14,7 @@ import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../../shared/identity';
  * Defines the coordinator's role in handling profile-related requests and
  * delegating to domain-specific profile specialists.
  */
-export const PROFILING_COORDINATOR_IDENTITY = `
-${CURRI_IDENTITY}
+export const PROFILING_COORDINATOR_IDENTITY = `${CURRI_IDENTITY}
 
 ${UNIFIED_VOICE}
 

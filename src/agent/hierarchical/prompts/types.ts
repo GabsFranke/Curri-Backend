@@ -34,7 +34,7 @@ export interface AgentPromptSections {
   identity: string;
   capabilities: string;
   constraints: string;
-  context: string;
+  domain_knowledge: string;
   workflow: string;
   tool_usage: string;
   output_format: string;

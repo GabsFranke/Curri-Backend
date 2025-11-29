@@ -23,8 +23,7 @@ import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../shared/identity';
  * - Responsibility for understanding user intent
  * - Delegation to document and profiling coordinators
  */
-export const SUPERVISOR_IDENTITY = `
-${CURRI_IDENTITY}
+export const SUPERVISOR_IDENTITY = `${CURRI_IDENTITY}
 
 ${UNIFIED_VOICE}
 

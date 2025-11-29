@@ -37,7 +37,7 @@ export const STYLE_STYLIST_SPECIALIST_CONFIG: AgentPromptConfig = {
     identity: STYLE_STYLIST_IDENTITY,
     capabilities: STYLE_STYLIST_CAPABILITIES,
     constraints: STYLE_STYLIST_CONSTRAINTS,
-    context: STYLE_STYLIST_CONTEXT,
+    domain_knowledge: STYLE_STYLIST_CONTEXT,
     workflow: STYLE_STYLIST_WORKFLOW,
     tool_usage: STYLE_STYLIST_TOOL_USAGE,
     output_format: STYLE_STYLIST_OUTPUT_FORMAT,

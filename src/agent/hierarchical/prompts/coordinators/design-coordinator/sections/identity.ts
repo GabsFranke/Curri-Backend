@@ -13,8 +13,7 @@ import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../../shared/identity';
  *
  * Defines the design coordinator's role as orchestrator of template and styling operations.
  */
-export const DESIGN_COORDINATOR_IDENTITY = `
-${CURRI_IDENTITY}
+export const DESIGN_COORDINATOR_IDENTITY = `${CURRI_IDENTITY}
 
 ${UNIFIED_VOICE}
 

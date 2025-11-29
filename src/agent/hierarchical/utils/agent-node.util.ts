@@ -1,7 +1,7 @@
 import { END } from '@langchain/langgraph';
 import { InternalServerErrorException } from '@nestjs/common';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { BaseMessage } from '@langchain/core/messages';
+import { AIMessage, BaseMessage } from '@langchain/core/messages';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from 'src/logger/logger.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
@@ -128,11 +128,20 @@ export async function executeAgentNode(
       );
     }
 
+    // Wrap response with agent name for attribution in conversation history
+    // This helps coordinators/supervisors track which agent said what
+    const namedResponse = new AIMessage({
+      content: response.content,
+      name: config.agentName,
+      additional_kwargs: response.additional_kwargs,
+      tool_calls: response.tool_calls,
+    });
+
     // Return state update with messages
     // Clear routing decision fields to force fresh routing (tools node will set these)
     // Conditional edge will handle routing based on tool calls or routing state
     return {
-      messages: [response],
+      messages: [namedResponse],
       routing: {
         ...state.routing,
         next_agent: undefined,

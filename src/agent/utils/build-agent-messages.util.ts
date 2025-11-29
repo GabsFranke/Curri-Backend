@@ -1,10 +1,10 @@
-import { BaseMessage, SystemMessage } from '@langchain/core/messages';
+import { BaseMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { AgentState } from '../types/agent-state';
 import { buildContextDescription } from './context-description.util';
 import { formatToolSummary } from './format-tool-summary.util';
 import { TodoService } from '../../task-management/services/todo.service';
-import { TodoFormatter } from '../../task-management/utils/todo-formatter.util';
 import { LoggerService } from 'src/logger/logger.service';
+import { TodoFormatter } from '../hierarchical';
 
 /**
  * Builds the complete messages array for LLM invocation.
@@ -86,10 +86,22 @@ export async function buildAgentMessages(
 
   // Add context section if we have any context
   if (contextItems.length > 0) {
-    systemParts.push(`<context>\n${contextItems.join('\n\n')}\n</context>`);
+    systemParts.push(`<working_context>\n${contextItems.join('\n\n')}\n</working_context>`);
   }
 
-  // 3. Build todo section
+  // 3. Build routing context section (for all agents)
+  // Use routing.context from state (set by route_to tool)
+  if (state.routing?.context && (state.routing.context.reasoning || state.routing.context.prompt)) {
+    const routingContext = formatRoutingContext(state.routing.context);
+    if (routingContext) {
+      systemParts.push(`<routing_context>\n${routingContext}\n</routing_context>`);
+      if (logger) {
+        logger.debug(`[routing_context] Added routing context to system prompt`);
+      }
+    }
+  }
+
+  // 4. Build todo section
   if (todoService && state.context?.sessionId && agentName && agentTier) {
     try {
       const sessionId = state.context.sessionId as string;
@@ -124,7 +136,7 @@ export async function buildAgentMessages(
     }
   }
 
-  // 4. Add any other SystemMessages from state (excluding old context messages)
+  // 5. Add any other SystemMessages from state (excluding old context messages)
   const otherSystemMessages = systemMessages.filter(
     (msg) => !(msg as any).additional_kwargs?.is_context_message,
   );
@@ -137,14 +149,18 @@ export async function buildAgentMessages(
   }
 
   // Create single merged SystemMessage (required by Gemini)
+  const msg = systemParts.join('\n\n---\n\n');
   messages.push(
     new SystemMessage({
-      content: systemParts.join('\n\n---\n\n'),
+      content: msg,
       additional_kwargs: { is_merged_system_message: true },
     }),
   );
 
-  // 4. Add non-system conversation history (Human, AI, Tool messages)
+  if (logger) {
+    logger.debug(`[SystemPrompt]: ${msg}`);
+  }
+  // 6. Add non-system conversation history (Human, AI, Tool messages)
   messages.push(...nonSystemMessages);
 
   // Debug: Log final message structure
@@ -158,4 +174,25 @@ export async function buildAgentMessages(
     );
 
   return messages;
+}
+
+
+
+/**
+ * Format routing context for display
+ * @param result Parsed routing tool result
+ * @returns Formatted string
+ */
+function formatRoutingContext(result: any): string | null {
+  const parts: string[] = [];
+  
+  if (result.reasoning) {
+    parts.push(`Reasoning: ${result.reasoning}`);
+  }
+  
+  if (result.prompt) {
+    parts.push(`Prompt: ${result.prompt}`);
+  }
+  
+  return parts.length > 0 ? parts.join('\n\n') : null;
 }

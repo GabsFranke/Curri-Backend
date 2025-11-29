@@ -26,6 +26,11 @@ export interface RoutingState {
   next_agent?: string | symbol;
   /** Reasoning behind the routing decision */
   reasoning?: string;
+  /** Context for the next agent (instructions from the routing decision) */
+  context?: {
+    reasoning?: string;
+    prompt?: string;
+  };
 }
 
 /**
@@ -68,6 +73,7 @@ const createAgentStateAnnotation = () =>
         active_agent: 'supervisor',
         next_agent: undefined,
         reasoning: undefined,
+        context: undefined,
       }),
     }),
 

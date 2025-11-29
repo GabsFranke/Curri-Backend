@@ -66,7 +66,7 @@ describe('XML Helper Functions', () => {
         identity: 'Identity content',
         capabilities: 'Capabilities content',
         constraints: 'Constraints content',
-        context: 'Context content',
+        domain_knowledge: 'Domain content',
         workflow: 'Workflow content',
         tool_usage: 'Tool usage content',
         output_format: 'Output format content',
@@ -92,7 +92,7 @@ describe('XML Helper Functions', () => {
         identity: 'Identity',
         capabilities: 'Capabilities',
         constraints: 'Constraints',
-        context: 'Context',
+        domain_knowledge: 'Domain',
         workflow: 'Workflow',
         tool_usage: 'Tool usage',
         output_format: 'Output format',
@@ -105,7 +105,7 @@ describe('XML Helper Functions', () => {
       const identityIndex = result.indexOf('<identity>');
       const capabilitiesIndex = result.indexOf('<capabilities>');
       const constraintsIndex = result.indexOf('<constraints>');
-      const contextIndex = result.indexOf('<context>');
+      const contextIndex = result.indexOf('<domain_knowledge>');
       const workflowIndex = result.indexOf('<workflow>');
       const toolUsageIndex = result.indexOf('<tool_usage>');
       const outputFormatIndex = result.indexOf('<output_format>');
@@ -125,7 +125,7 @@ describe('XML Helper Functions', () => {
         identity: 'Identity content',
         capabilities: '',
         constraints: 'Constraints content',
-        context: '',
+        domain_knowledge: '',
         workflow: 'Workflow content',
         tool_usage: '',
         output_format: '',
@@ -137,7 +137,7 @@ describe('XML Helper Functions', () => {
       expect(result).toContain('<identity>');
       expect(result).not.toContain('<capabilities>');
       expect(result).toContain('<constraints>');
-      expect(result).not.toContain('<context>');
+      expect(result).not.toContain('<domain_knowledge>');
       expect(result).toContain('<workflow>');
       expect(result).not.toContain('<tool_usage>');
       expect(result).not.toContain('<output_format>');
@@ -149,7 +149,7 @@ describe('XML Helper Functions', () => {
         identity: 'Identity content',
         capabilities: '   ',
         constraints: '\n\n',
-        context: '\t',
+        domain_knowledge: '\t',
         workflow: 'Workflow content',
         tool_usage: '',
         output_format: '',
@@ -161,7 +161,7 @@ describe('XML Helper Functions', () => {
       expect(result).toContain('<identity>');
       expect(result).not.toContain('<capabilities>');
       expect(result).not.toContain('<constraints>');
-      expect(result).not.toContain('<context>');
+      expect(result).not.toContain('<domain_knowledge>');
       expect(result).toContain('<workflow>');
       expect(result).toContain('<examples>');
     });
@@ -171,7 +171,7 @@ describe('XML Helper Functions', () => {
         identity: 'Identity',
         capabilities: 'Capabilities',
         constraints: '',
-        context: '',
+        domain_knowledge: '',
         workflow: 'Workflow',
         tool_usage: '',
         output_format: '',

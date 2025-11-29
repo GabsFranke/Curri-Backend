@@ -8,6 +8,7 @@ export interface TodoItem {
   content?: string; // Optional for status-only updates
   status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
   owner?: string; // Optional: which agent owns this todo
+  details?: string; // Optional: additional context, constraints, or requirements
 }
 
 @Injectable()
@@ -85,6 +86,7 @@ export class TodoService {
           content?: string;
           status?: TodoStatus;
           owner?: string;
+          details?: string;
         } = {};
 
         if (todo.content !== undefined) {
@@ -95,6 +97,9 @@ export class TodoService {
         }
         if (todo.owner !== undefined) {
           updateData.owner = todo.owner;
+        }
+        if (todo.details !== undefined) {
+          updateData.details = todo.details;
         }
 
         await this.repository.update(sessionId, todo.id, updateData);
@@ -129,6 +134,7 @@ export class TodoService {
           content: todo.content,
           status: this.mapStatusToEnum(todo.status),
           owner: todo.owner || null,
+          details: todo.details || null,
           parentId,
           depth,
         });

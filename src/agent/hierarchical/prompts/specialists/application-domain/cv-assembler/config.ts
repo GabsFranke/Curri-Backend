@@ -37,7 +37,7 @@ export const CV_ASSEMBLER_SPECIALIST_CONFIG: AgentPromptConfig = {
     identity: CV_ASSEMBLER_IDENTITY,
     capabilities: CV_ASSEMBLER_CAPABILITIES,
     constraints: CV_ASSEMBLER_CONSTRAINTS,
-    context: CV_ASSEMBLER_CONTEXT,
+    domain_knowledge: CV_ASSEMBLER_CONTEXT,
     workflow: CV_ASSEMBLER_WORKFLOW,
     tool_usage: CV_ASSEMBLER_TOOL_USAGE,
     output_format: CV_ASSEMBLER_OUTPUT_FORMAT,

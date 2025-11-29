@@ -2,6 +2,7 @@
  * Centralized exports for hierarchical agent utilities
  */
 
+export { TodoFormatter } from './todo-formatter.util';
 export { executeAgentNode, type AgentNodeConfig } from './agent-node.util';
 export { createSpecialistWrapper } from './state-filter.util';
 export {

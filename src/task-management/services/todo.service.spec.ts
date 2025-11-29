@@ -13,6 +13,7 @@ describe('TodoService', () => {
     todoId: string,
     status: TodoStatus = TodoStatus.PENDING,
     owner: string | null = null,
+    details: string | null = null,
   ): Todo => ({
     id: `uuid-${todoId}`,
     session_id: 'session-123',
@@ -20,6 +21,7 @@ describe('TodoService', () => {
     content: `Todo ${todoId}`,
     status,
     owner,
+    details,
     parent_id: todoId.includes('.')
       ? todoId.split('.').slice(0, -1).join('.')
       : null,

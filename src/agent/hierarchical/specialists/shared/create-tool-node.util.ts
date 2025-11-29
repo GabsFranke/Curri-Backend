@@ -120,15 +120,22 @@ async function executeToolCalls(
   messages: any[];
   shared_artifacts?: Record<string, unknown>;
   shared_context?: Record<string, unknown>;
-  routing?: { next_agent?: string; reasoning?: string };
+  routing?: { next_agent?: string; reasoning?: string; context?: { reasoning?: string; prompt?: string } };
 }> {
   if (toolCalls.length === 0) {
     return { messages: [] };
   }
 
   let mergedArtifacts: Record<string, unknown> = {};
-  let mergedSharedContext: Record<string, unknown> = {};
-  let routingUpdate: { next_agent?: string; reasoning?: string } | null = null;
+  // Start with existing shared_context from state to accumulate across multiple tool calls
+  let mergedSharedContext: Record<string, unknown> = state.shared_context 
+    ? { ...state.shared_context } 
+    : {};
+  let routingUpdate: { 
+    next_agent?: string; 
+    reasoning?: string; 
+    context?: { reasoning?: string; prompt?: string } 
+  } | null = null;
 
   const toolMessages = await Promise.all(
     toolCalls.map(async (toolCall) => {
@@ -205,6 +212,15 @@ async function executeToolCalls(
 
               // Check for routing information from route_to tool
               if (toolCall.name === 'route_to' && 'next_agent' in parsed) {
+                // Extract routing context (reasoning + prompt) for the next agent
+                const routingContext: { reasoning?: string; prompt?: string } = {};
+                if ('reasoning' in parsed && typeof parsed.reasoning === 'string') {
+                  routingContext.reasoning = parsed.reasoning;
+                }
+                if ('prompt' in parsed && typeof parsed.prompt === 'string') {
+                  routingContext.prompt = parsed.prompt;
+                }
+                
                 routingUpdate = {
                   next_agent:
                     typeof parsed.next_agent === 'string'
@@ -215,6 +231,10 @@ async function executeToolCalls(
                     typeof parsed.reasoning === 'string'
                       ? parsed.reasoning
                       : undefined,
+                  // Include context in routing state
+                  context: (routingContext.reasoning || routingContext.prompt) 
+                    ? routingContext 
+                    : undefined,
                 };
               }
             }
@@ -263,7 +283,7 @@ async function executeToolCalls(
     messages: unknown[];
     shared_artifacts?: Record<string, unknown>;
     shared_context?: Record<string, unknown>;
-    routing?: { next_agent?: string; reasoning?: string };
+    routing?: { next_agent?: string; reasoning?: string; context?: { reasoning?: string; prompt?: string } };
   } = {
     messages: toolMessages,
   };

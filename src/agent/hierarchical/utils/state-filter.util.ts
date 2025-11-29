@@ -185,6 +185,8 @@ export function filterSpecialistOutputState(
  * - Seeing coordinator's routing decisions or internal logic
  * - Bloating coordinator context with their own tool execution details
  *
+ * Note: routing_context is automatically preserved in state by the route_to tool
+ *
  * @param subgraph - The compiled specialist subgraph
  * @param logger - Logger instance
  * @param specialistName - Name of the specialist for logging
@@ -208,6 +210,7 @@ export function createSpecialistWrapper(
     const filteredInput: AgentState = {
       ...state,
       messages: cleanMessages,
+      // routing_context is preserved automatically from state
     };
 
     // STEP 2: Invoke specialist with clean state

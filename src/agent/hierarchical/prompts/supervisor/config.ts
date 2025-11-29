@@ -35,7 +35,7 @@ export const SUPERVISOR_CONFIG: AgentPromptConfig = {
     identity: SUPERVISOR_IDENTITY,
     capabilities: SUPERVISOR_CAPABILITIES,
     constraints: SUPERVISOR_CONSTRAINTS,
-    context: SUPERVISOR_CONTEXT,
+    domain_knowledge: SUPERVISOR_CONTEXT,
     workflow: SUPERVISOR_WORKFLOW,
     tool_usage: SUPERVISOR_TOOL_USAGE,
     output_format: SUPERVISOR_OUTPUT_FORMAT,

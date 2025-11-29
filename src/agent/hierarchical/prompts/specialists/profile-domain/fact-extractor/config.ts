@@ -36,7 +36,7 @@ export const FACT_EXTRACTOR_SPECIALIST_CONFIG: AgentPromptConfig = {
     identity: FACT_EXTRACTOR_IDENTITY,
     capabilities: FACT_EXTRACTOR_CAPABILITIES,
     constraints: FACT_EXTRACTOR_CONSTRAINTS,
-    context: FACT_EXTRACTOR_CONTEXT,
+    domain_knowledge: FACT_EXTRACTOR_CONTEXT,
     workflow: FACT_EXTRACTOR_WORKFLOW,
     tool_usage: FACT_EXTRACTOR_TOOL_USAGE,
     output_format: FACT_EXTRACTOR_OUTPUT_FORMAT,

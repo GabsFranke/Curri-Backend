@@ -89,8 +89,9 @@ export class TodoFormatter {
     const icon = this.getStatusIcon(todo.status);
     const indent = '  '.repeat(todo.depth);
     const owner = todo.owner ? ` [${todo.owner}]` : '';
+    const details = todo.details ? `\n${indent}  Details: ${todo.details}` : '';
 
-    return `${indent}${icon} ${todo.todo_id}: ${todo.content}${owner}`;
+    return `${indent}${icon} ${todo.todo_id}: ${todo.content}${owner}${details}`;
   }
 
   /**

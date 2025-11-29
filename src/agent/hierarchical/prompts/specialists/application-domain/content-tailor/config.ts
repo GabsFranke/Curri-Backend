@@ -37,7 +37,7 @@ export const CONTENT_TAILOR_SPECIALIST_CONFIG: AgentPromptConfig = {
     identity: CONTENT_TAILOR_IDENTITY,
     capabilities: CONTENT_TAILOR_CAPABILITIES,
     constraints: CONTENT_TAILOR_CONSTRAINTS,
-    context: CONTENT_TAILOR_CONTEXT,
+    domain_knowledge: CONTENT_TAILOR_CONTEXT,
     workflow: CONTENT_TAILOR_WORKFLOW,
     tool_usage: CONTENT_TAILOR_TOOL_USAGE,
     output_format: CONTENT_TAILOR_OUTPUT_FORMAT,

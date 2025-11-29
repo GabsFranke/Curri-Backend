@@ -9,6 +9,7 @@ describe('TodoFormatter', () => {
     status: TodoStatus,
     owner: string | null = null,
     parentId: string | null = null,
+    details: string | null = null,
   ): Todo => {
     const depth = todoId.split('.').length - 1;
     return {
@@ -18,6 +19,7 @@ describe('TodoFormatter', () => {
       content,
       status,
       owner,
+      details,
       parent_id: parentId,
       depth,
       created_at: new Date(),

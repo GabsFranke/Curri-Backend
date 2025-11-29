@@ -24,7 +24,7 @@ describe('buildPrompt Infrastructure', () => {
       identity: 'Test identity content',
       capabilities: 'Test capabilities content',
       constraints: 'Test constraints content',
-      context: 'Test context content',
+      domain_knowledge: 'Test context content',
       workflow: 'Test workflow content',
       tool_usage: 'Test tool usage content',
       output_format: 'Test output format content',
@@ -116,7 +116,7 @@ describe('buildPrompt Infrastructure', () => {
           identity: 'Coordinator identity',
           capabilities: 'Coordinator capabilities',
           constraints: 'Coordinator constraints',
-          context: 'Coordinator context',
+          domain_knowledge: 'Coordinator context',
           workflow: 'Coordinator workflow',
           tool_usage: 'Coordinator tool usage',
           output_format: 'Coordinator output format',
@@ -163,7 +163,7 @@ describe('buildPrompt Infrastructure', () => {
       const identityIndex = prompt.indexOf('<identity>');
       const capabilitiesIndex = prompt.indexOf('<capabilities>');
       const constraintsIndex = prompt.indexOf('<constraints>');
-      const contextIndex = prompt.indexOf('<context>');
+      const contextIndex = prompt.indexOf('<domain_knowledge>');
       const workflowIndex = prompt.indexOf('<workflow>');
       const toolUsageIndex = prompt.indexOf('<tool_usage>');
       const outputFormatIndex = prompt.indexOf('<output_format>');
@@ -188,7 +188,7 @@ describe('buildPrompt Infrastructure', () => {
           identity: 'Identity content',
           capabilities: '',
           constraints: 'Constraints content',
-          context: '',
+          domain_knowledge: '',
           workflow: 'Workflow content',
           tool_usage: '',
           output_format: '',

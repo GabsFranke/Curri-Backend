@@ -566,6 +566,7 @@ model Todo {
   content    String     @db.Text
   status     TodoStatus @default(PENDING)
   owner      String?    @db.Text // Agent responsible (e.g., "profiling_coordinator")
+  details    String?    @db.Text // Additional context, constraints, or requirements
   parent_id  String?    @map("parent_id") // Derived from todo_id
   depth      Int        @default(0) // Calculated: 0 for "1", 1 for "1.1", 2 for "1.1.1"
   created_at DateTime   @default(now()) @map("created_at")

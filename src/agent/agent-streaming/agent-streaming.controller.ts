@@ -337,6 +337,7 @@ export class AgentStreamingController {
           active_agent: 'supervisor', // Default to supervisor having control
           next_agent: undefined,
           reasoning: undefined,
+          context: {},
         },
         shared_artifacts: {},
         shared_context: {},

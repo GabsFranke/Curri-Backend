@@ -8,7 +8,7 @@ import { TemplatesService } from 'src/cv/templates.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
 import { createCvWriterToolkits } from 'src/agent/tools/cv-writer';
-import { TodoWriteTool } from 'src/task-management/tools';
+import { TodoWriteTool } from 'src/agent/hierarchical/tools';
 import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { CvOperationQueueService } from 'src/agent/services/cv-operation-queue.service';
 import { TodoService } from 'src/task-management/services';
