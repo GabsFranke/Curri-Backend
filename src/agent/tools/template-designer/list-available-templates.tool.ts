@@ -7,8 +7,17 @@ export class ListAvailableTemplatesTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, {
       name: 'list_available_templates',
       description:
-        'Use this tool to list all available templates, including public templates and your own.',
-      schema: z.object({}),
+        'Use this tool to list all available templates, including public templates and your own.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
+      schema: z.object({
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. ' +
+              'Include specific context to help users understand the action. ' +
+              'Example: "Browsing available CV templates"',
+          ),
+      }),
     });
   }
 

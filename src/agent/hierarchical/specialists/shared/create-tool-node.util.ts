@@ -40,16 +40,14 @@ export function createToolNode(tools: StructuredToolInterface[]) {
       );
 
       // Execute regular tools first
-      const regularResults = await executeToolCalls(
-        regularCalls,
-        tools,
-        state,
-      );
+      const regularResults = await executeToolCalls(regularCalls, tools, state);
 
       // Check for errors in tool results
       const hasErrors = regularResults.messages.some((msg: any) => {
         const content =
-          typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content);
+          typeof msg.content === 'string'
+            ? msg.content
+            : JSON.stringify(msg.content);
         return (
           content.includes('Error:') ||
           content.includes('error') ||
@@ -120,7 +118,11 @@ async function executeToolCalls(
   messages: any[];
   shared_artifacts?: Record<string, unknown>;
   shared_context?: Record<string, unknown>;
-  routing?: { next_agent?: string; reasoning?: string; context?: { reasoning?: string; prompt?: string } };
+  routing?: {
+    next_agent?: string;
+    reasoning?: string;
+    context?: { reasoning?: string; prompt?: string };
+  };
 }> {
   if (toolCalls.length === 0) {
     return { messages: [] };
@@ -128,13 +130,13 @@ async function executeToolCalls(
 
   let mergedArtifacts: Record<string, unknown> = {};
   // Start with existing shared_context from state to accumulate across multiple tool calls
-  let mergedSharedContext: Record<string, unknown> = state.shared_context 
-    ? { ...state.shared_context } 
+  let mergedSharedContext: Record<string, unknown> = state.shared_context
+    ? { ...state.shared_context }
     : {};
-  let routingUpdate: { 
-    next_agent?: string; 
-    reasoning?: string; 
-    context?: { reasoning?: string; prompt?: string } 
+  let routingUpdate: {
+    next_agent?: string;
+    reasoning?: string;
+    context?: { reasoning?: string; prompt?: string };
   } | null = null;
 
   const toolMessages = await Promise.all(
@@ -213,14 +215,18 @@ async function executeToolCalls(
               // Check for routing information from route_to tool
               if (toolCall.name === 'route_to' && 'next_agent' in parsed) {
                 // Extract routing context (reasoning + prompt) for the next agent
-                const routingContext: { reasoning?: string; prompt?: string } = {};
-                if ('reasoning' in parsed && typeof parsed.reasoning === 'string') {
+                const routingContext: { reasoning?: string; prompt?: string } =
+                  {};
+                if (
+                  'reasoning' in parsed &&
+                  typeof parsed.reasoning === 'string'
+                ) {
                   routingContext.reasoning = parsed.reasoning;
                 }
                 if ('prompt' in parsed && typeof parsed.prompt === 'string') {
                   routingContext.prompt = parsed.prompt;
                 }
-                
+
                 routingUpdate = {
                   next_agent:
                     typeof parsed.next_agent === 'string'
@@ -232,9 +238,10 @@ async function executeToolCalls(
                       ? parsed.reasoning
                       : undefined,
                   // Include context in routing state
-                  context: (routingContext.reasoning || routingContext.prompt) 
-                    ? routingContext 
-                    : undefined,
+                  context:
+                    routingContext.reasoning || routingContext.prompt
+                      ? routingContext
+                      : undefined,
                 };
               }
             }
@@ -283,7 +290,11 @@ async function executeToolCalls(
     messages: unknown[];
     shared_artifacts?: Record<string, unknown>;
     shared_context?: Record<string, unknown>;
-    routing?: { next_agent?: string; reasoning?: string; context?: { reasoning?: string; prompt?: string } };
+    routing?: {
+      next_agent?: string;
+      reasoning?: string;
+      context?: { reasoning?: string; prompt?: string };
+    };
   } = {
     messages: toolMessages,
   };

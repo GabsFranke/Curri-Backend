@@ -367,7 +367,7 @@ describe('Tool-Based Routing Integration', () => {
         (m: any) => m.name === 'failing_tool',
       );
       expect(failingToolMessage).toBeDefined();
-      expect((failingToolMessage as any).content).toContain('Error');
+      expect(failingToolMessage.content).toContain('Error');
     });
   });
 
@@ -399,7 +399,7 @@ describe('Tool-Based Routing Integration', () => {
 
       // Should return error message
       expect(result.messages).toHaveLength(1);
-      expect((result.messages[0] as any).content).toContain('Error');
+      expect(result.messages[0].content).toContain('Error');
     });
 
     it('should handle tool not found gracefully', async () => {
@@ -425,7 +425,7 @@ describe('Tool-Based Routing Integration', () => {
       const result = await toolNode(state);
 
       expect(result.messages).toHaveLength(1);
-      expect((result.messages[0] as any).content).toContain(
+      expect(result.messages[0].content).toContain(
         'Tool unknown_tool not found',
       );
     });

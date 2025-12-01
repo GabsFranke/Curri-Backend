@@ -9,13 +9,15 @@ export class AddSectionMetadataFieldTool extends DynamicStructuredTool {
     super({
       name: 'add_section_metadata_field_tool',
       description:
-        'Add or set a metadata field in a specific item from any multi-item profile section (experience, education, projects, certifications, awards, publications, volunteer)',
+        'Add or set a metadata field in a specific item from any multi-item profile section (experience, education, projects, certifications, awards, publications, volunteer). ' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: addSectionMetadataFieldSchema,
       func: ({
         sectionType,
         itemId,
         field,
         value,
+        user_facing_msg,
       }: z.infer<typeof addSectionMetadataFieldSchema>): Promise<string> => {
         const payload: Record<string, unknown> = {
           [sectionType]: {
@@ -37,6 +39,7 @@ export class AddSectionMetadataFieldTool extends DynamicStructuredTool {
           JSON.stringify({
             summary,
             uiAction,
+            user_facing_msg,
           }),
         );
       },

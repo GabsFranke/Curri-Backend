@@ -42,4 +42,3 @@ Assistant (you): ✅ "Here's my analysis of the job requirements..." (NEW VALUE!
 - Each Assistant message should add NEW information or progress
 - Don't echo what was just said - move the conversation forward
 - Think: "What's the next piece of value I can add?"`;
-

@@ -35,9 +35,7 @@ export class RoutingTool extends DynamicStructuredTool {
         ),
         reasoning: z
           .string()
-          .describe(
-            'Brief explanation of why you are routing to this target',
-          )
+          .describe('Brief explanation of why you are routing to this target')
           .default(''),
         prompt: z
           .string()

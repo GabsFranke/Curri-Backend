@@ -12,7 +12,7 @@ export class GetTemplateByIdTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, {
       name: 'get_template_by_id',
       description:
-        'Use this tool to retrieve a specific template by its ID. The template must be public or owned by you.',
+        'Use this tool to retrieve a specific template by its ID. The template must be public or owned by you.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: GetTemplateByIdDtoSchema,
     });
   }

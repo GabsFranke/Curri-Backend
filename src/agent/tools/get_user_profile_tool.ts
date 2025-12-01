@@ -15,9 +15,20 @@ export class GetUserProfileTool extends DynamicStructuredTool {
     super({
       name: 'get_user_profile',
       description:
-        "Fetches the complete professional profile data for the current user, including both active items and pending drafts. This includes their 'About Me' section, all work experiences, education history, skills, projects, certifications, awards, publications, and volunteer experience. Returns both active and draft items to help avoid creating duplicates. Use this tool when you need comprehensive background information about the user to generate or significantly update a CV, especially for an initial draft. This tool takes no input parameters.",
-      schema: z.object({}), // No input parameters from the LLM
-      func: async () => {
+        "Fetches the complete professional profile data for the current user, including both active items and pending drafts. This includes their 'About Me' section, all work experiences, education history, skills, projects, certifications, awards, publications, and volunteer experience. Returns both active and draft items to help avoid creating duplicates. Use this tool when you need comprehensive background information about the user to generate or significantly update a CV, especially for an initial draft. This tool takes no input parameters.\n\nProvide a user_facing_msg parameter to display a clear message to the user.",
+      schema: z.object({
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. ' +
+              'Include specific context to help users understand the action. ' +
+              'Example: "Retrieving your complete profile data"',
+          ),
+      }),
+      func: async (args: { user_facing_msg?: string }) => {
+        const userFacingMsg = args.user_facing_msg;
+
         try {
           // Get profile with drafts to see all pending changes
           const profileWithDrafts =
@@ -76,10 +87,17 @@ export class GetUserProfileTool extends DynamicStructuredTool {
             this.logger.warn(
               `No profile data found for user ${this.auth0UserId} in GetUserProfileTool.`,
             );
-            return 'User profile not found. Please ensure your profile is complete.';
+            return JSON.stringify({
+              error:
+                'User profile not found. Please ensure your profile is complete.',
+              user_facing_msg: userFacingMsg,
+            });
           }
 
-          return JSON.stringify(userProfile);
+          return JSON.stringify({
+            ...userProfile,
+            user_facing_msg: userFacingMsg,
+          });
         } catch (error) {
           const contextMessage = `Error in GetUserProfileTool for user ${this.auth0UserId}`;
           const errorMessage = getErrorMessage(error, contextMessage);
@@ -88,7 +106,10 @@ export class GetUserProfileTool extends DynamicStructuredTool {
             error instanceof Error ? error.stack : undefined,
           );
           // Return a user-friendly error message for the agent
-          return `Error: Could not retrieve user profile. Details: ${getErrorMessage(error)}`; // Provide a simpler message to the agent
+          return JSON.stringify({
+            error: `Could not retrieve user profile. Details: ${getErrorMessage(error)}`,
+            user_facing_msg: userFacingMsg,
+          });
         }
       },
     });

@@ -5,6 +5,17 @@ import { BaseProfileStateTool } from './base-profile-state-tool';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
 
+const schema = aboutMeSchema.extend({
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your personal information"',
+    ),
+});
+
 export class UpdateAboutMeDataTool extends BaseProfileStateTool {
   constructor(
     profileVersionService: ProfileVersionService,
@@ -13,7 +24,7 @@ export class UpdateAboutMeDataTool extends BaseProfileStateTool {
     super(profileVersionService, auth0UserId, {
       name: 'update_about_me_data_tool',
       description: `Upserts the user's core profile information (About Me section).`,
-      schema: aboutMeSchema,
+      schema,
     });
   }
 

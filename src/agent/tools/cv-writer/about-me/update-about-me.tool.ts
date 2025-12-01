@@ -14,6 +14,14 @@ const UpdateAboutMeToolSchema = z.object({
   about_me: CvPreviewContentSchema.shape.about_me.describe(
     'The new about me object for the CV.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your personal details"',
+    ),
 });
 
 type UpdateAboutMeToolType = z.infer<typeof UpdateAboutMeToolSchema>;

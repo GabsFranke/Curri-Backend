@@ -15,6 +15,14 @@ const UpdateEducationItemToolSchema = z.object({
   education_item: EducationItemSchema.describe(
     'The updated education item. The `id` field is required.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your education at Stanford University"',
+    ),
 });
 
 type UpdateEducationItemToolType = z.infer<

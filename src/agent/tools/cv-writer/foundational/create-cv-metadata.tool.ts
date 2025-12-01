@@ -32,13 +32,23 @@ const CreateCvMetadataToolSchema = z.object({
   section_metadata: z
     .array(
       z.object({
-        section: z.string().describe('Section name (e.g., experience, education)'),
+        section: z
+          .string()
+          .describe('Section name (e.g., experience, education)'),
         title: z.string().describe('Custom title for the section'),
       }),
     )
     .optional()
     .describe(
       "Custom section metadata to override default section titles. Each item should have a 'section' and 'title' property.",
+    ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context (e.g., CV name, purpose) to help users ' +
+        'understand the action. Example: "Creating CV for Software Engineer position"',
     ),
 });
 

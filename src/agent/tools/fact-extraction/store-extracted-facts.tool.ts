@@ -14,7 +14,9 @@ const factCategorySchema = z.object({
   items: z
     .array(z.string())
     .optional()
-    .describe('Simple array of strings for list-based facts (e.g., ["Python", "Docker", "AWS"])'),
+    .describe(
+      'Simple array of strings for list-based facts (e.g., ["Python", "Docker", "AWS"])',
+    ),
   structured_items: z
     .array(
       z.object({
@@ -67,7 +69,17 @@ const extractedFactsSchema = z.object({
     .describe('The profile section these facts belong to'),
   items: z
     .array(itemFactsSchema)
-    .describe('Array of items with their extracted facts. Can contain multiple items for batch processing.'),
+    .describe(
+      'Array of items with their extracted facts. Can contain multiple items for batch processing.',
+    ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Storing extracted skills and technologies"',
+    ),
 });
 
 type ExtractedFacts = z.infer<typeof extractedFactsSchema>;
@@ -90,22 +102,26 @@ export class StoreExtractedFactsTool extends DynamicStructuredTool {
     super({
       name: 'store_extracted_facts_tool',
       description:
-        'Store extracted facts (metadata) in shared context for ProfileCurator to use. Extract skills, technologies, metrics, qualities, and languages from descriptions. Can store facts for multiple items in a single call. For multi-item sections (experience, education, etc.), provide canonical_id for each item. Present the extracted facts to the user BEFORE calling this tool.',
+        'Store extracted facts (metadata) in shared context for ProfileCurator to use. Extract skills, technologies, metrics, qualities, and languages from descriptions. Can store facts for multiple items in a single call. For multi-item sections (experience, education, etc.), provide canonical_id for each item. Present the extracted facts to the user BEFORE calling this tool.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: extractedFactsSchema,
-      func: async (args: ExtractedFacts) => {
+      func: async (args: ExtractedFacts & { user_facing_msg?: string }) => {
+        const userFacingMsg = args.user_facing_msg;
         const factEntries = args.items.map((item) => {
           // Build metadata object from fact categories
           const metadata: Record<string, unknown> = {};
-          
+
           item.facts.forEach((factCategory) => {
             const categoryName = factCategory.category;
-            
+
             // Use simple items if provided
             if (factCategory.items && factCategory.items.length > 0) {
               metadata[categoryName] = factCategory.items;
             }
             // Use structured items if provided
-            else if (factCategory.structured_items && factCategory.structured_items.length > 0) {
+            else if (
+              factCategory.structured_items &&
+              factCategory.structured_items.length > 0
+            ) {
               // For structured items, store as array of objects or convert to record based on context
               // Store as array to preserve order and allow duplicate keys
               metadata[categoryName] = factCategory.structured_items;
@@ -124,10 +140,8 @@ export class StoreExtractedFactsTool extends DynamicStructuredTool {
           (sum, entry) => sum + Object.keys(entry.metadata).length,
           0,
         );
-        
-        const itemSummary = totalItems === 1 
-          ? `1 item` 
-          : `${totalItems} items`;
+
+        const itemSummary = totalItems === 1 ? `1 item` : `${totalItems} items`;
 
         // Return simple confirmation and the facts to be stored in shared_context
         // The tool node will extract shared_context and merge it into state
@@ -136,6 +150,7 @@ export class StoreExtractedFactsTool extends DynamicStructuredTool {
           shared_context: {
             extracted_facts: factEntries,
           },
+          user_facing_msg: userFacingMsg,
         });
       },
     });

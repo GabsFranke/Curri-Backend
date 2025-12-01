@@ -212,6 +212,31 @@ describe('Experience Tools', () => {
         highlights: ['Built features', 'Led team'],
       };
 
+      // Mock getProfileWithDrafts for getExistingData call
+      mockProfileVersionService.getProfileWithDrafts.mockResolvedValue({
+        active: [
+          {
+            id: 'version-1',
+            canonical_id: 'experience-123',
+            version: 1,
+            status: ProfileItemStatus.ACTIVE,
+            created_by: CreatorType.USER,
+            auth0_user_id: mockUserId,
+            section_type: SectionType.EXPERIENCE,
+            parent_id: null,
+            created_at: new Date(),
+            user_approved: true,
+            user_edited: true,
+            data: {
+              company_name: 'Acme Corp',
+              job_title: 'Software Engineer',
+              start_date: '2020-01-01',
+            },
+          },
+        ],
+        drafts: [],
+      });
+
       mockProfileVersionService.createDraftVersion.mockResolvedValue({
         id: 'version-2',
         canonical_id: 'experience-123',
@@ -251,6 +276,12 @@ describe('Experience Tools', () => {
         company_name: 'Acme Corp',
         job_title: 'Senior Software Engineer',
       };
+
+      // Mock getProfileWithDrafts for getExistingData call
+      mockProfileVersionService.getProfileWithDrafts.mockResolvedValue({
+        active: [],
+        drafts: [],
+      });
 
       mockProfileVersionService.createDraftVersion.mockRejectedValue(
         new Error('Database error'),

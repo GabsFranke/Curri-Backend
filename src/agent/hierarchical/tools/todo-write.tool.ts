@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { LoggerService } from '../../../logger/logger.service';
-import { TodoService, TodoItem } from '../../../task-management/services/todo.service';
+import {
+  TodoService,
+  TodoItem,
+} from '../../../task-management/services/todo.service';
 import { Todo } from '@prisma/client';
 
 /**
@@ -146,7 +149,9 @@ Status values:
         const statusIcon = this.getStatusIcon(todo.status);
         const ownerInfo = todo.owner ? ` [${todo.owner}]` : '';
         const indent = '  '.repeat(todo.depth);
-        const detailsInfo = todo.details ? `\n${indent}  Details: ${todo.details}` : '';
+        const detailsInfo = todo.details
+          ? `\n${indent}  Details: ${todo.details}`
+          : '';
         return `${indent}${statusIcon} ${todo.todo_id}: ${todo.content}${ownerInfo}${detailsInfo}`;
       })
       .join('\n');

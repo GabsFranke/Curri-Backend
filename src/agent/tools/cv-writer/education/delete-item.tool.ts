@@ -12,6 +12,14 @@ import { CvOperationQueueService } from '../../../services/cv-operation-queue.se
 const DeleteEducationItemToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
   item_id: z.string().describe('The ID of the education item to delete.'),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Removing your education at Stanford University"',
+    ),
 });
 
 type DeleteEducationItemToolType = z.infer<

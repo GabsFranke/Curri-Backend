@@ -20,11 +20,12 @@ describe('createToolNode - Deferred Routing Pattern', () => {
         name: 'route_to',
         description: 'Route to another agent',
         schema: {} as any,
-        invoke: jest
-          .fn()
-          .mockResolvedValue(
-            JSON.stringify({ next_agent: 'design', reasoning: 'Moving to design' }),
-          ),
+        invoke: jest.fn().mockResolvedValue(
+          JSON.stringify({
+            next_agent: 'design',
+            reasoning: 'Moving to design',
+          }),
+        ),
       } as any,
     ];
 

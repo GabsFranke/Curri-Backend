@@ -595,7 +595,7 @@ export class ProfileVersionController {
   /**
    * Delete a draft version
    * DELETE /api/v1/profile/versions/:versionId
-   * 
+   *
    * NOTE: This route MUST come before :sectionType/:canonicalId to avoid route conflicts
    */
   @Delete('versions/:versionId')

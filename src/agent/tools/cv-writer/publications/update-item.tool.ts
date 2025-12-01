@@ -15,6 +15,14 @@ const UpdatePublicationItemToolSchema = z.object({
   publication_item: PublicationItemSchema.describe(
     'The updated publication item. The `id` field is required.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your research publication"',
+    ),
 });
 
 type UpdatePublicationItemToolType = z.infer<

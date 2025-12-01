@@ -12,6 +12,14 @@ import { CvOperationQueueService } from '../../../services/cv-operation-queue.se
 const DeleteProjectItemToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
   item_id: z.string().describe('The ID of the project item to delete.'),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Removing your project: E-commerce Platform"',
+    ),
 });
 
 type DeleteProjectItemToolType = z.infer<typeof DeleteProjectItemToolSchema>;

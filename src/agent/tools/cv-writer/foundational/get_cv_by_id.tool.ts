@@ -28,9 +28,17 @@ export class GetCvByIdTool extends DynamicStructuredTool {
           .describe(
             'The UUID of the CV to fetch. If not provided, will use cvId from context or artifacts.',
           ),
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. ' +
+              'Include specific context to help users understand the action. ' +
+              'Example: "Retrieving your CV details"',
+          ),
       }),
       func: async (
-        { cvId }: { cvId?: string },
+        { cvId, user_facing_msg }: { cvId?: string; user_facing_msg?: string },
         _runManager?: unknown,
         config?: {
           configurable?: {
@@ -104,6 +112,7 @@ export class GetCvByIdTool extends DynamicStructuredTool {
           return JSON.stringify({
             cv,
             shared_artifacts: updatedArtifacts,
+            user_facing_msg,
           });
         } catch (error) {
           const contextMessage = `Error in GetCvByIdTool for user ${this.auth0UserId}`;

@@ -14,6 +14,14 @@ const DeleteVolunteerExperienceItemToolSchema = z.object({
   item_id: z
     .string()
     .describe('The ID of the volunteer experience item to delete.'),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Removing your volunteer work at Red Cross"',
+    ),
 });
 
 type DeleteVolunteerExperienceItemToolType = z.infer<

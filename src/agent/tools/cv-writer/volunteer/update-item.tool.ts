@@ -15,6 +15,14 @@ const UpdateVolunteerExperienceItemToolSchema = z.object({
   volunteer_experience_item: VolunteerExperienceItemSchema.describe(
     'The updated volunteer experience item. The `id` field is required.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your volunteer work at Red Cross"',
+    ),
 });
 
 type UpdateVolunteerExperienceItemToolType = z.infer<

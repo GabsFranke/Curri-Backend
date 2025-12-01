@@ -10,7 +10,7 @@ export class GetStylesByNamesTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, {
       name: 'get_styles_by_names',
       description:
-        'Use this tool to get specific template styles by their names. Requires an array of style names. Returns an array of matching style objects.',
+        'Use this tool to get specific template styles by their names. Requires an array of style names. Returns an array of matching style objects.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: GetStylesByNamesDtoSchema,
     });
   }

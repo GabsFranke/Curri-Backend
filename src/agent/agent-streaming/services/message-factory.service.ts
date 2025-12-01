@@ -78,11 +78,19 @@ export class MessageFactoryService {
       namespace?: string[];
     },
   ): AddChatMessageDto {
+    // Extract user_facing_msg from args if present
+    const args = toolCall.args as Record<string, unknown> | undefined;
+    const userFacingMsg = args?.user_facing_msg as string | undefined;
+
+    // Use user_facing_msg if provided, otherwise humanize tool name
+    const displayMessage =
+      userFacingMsg || this.humanizeToolName(toolCall.name);
+
     return {
       auth0_user_id: authUserId,
       session_id: sessionId,
       role: ChatRole.TOOL_CALL,
-      content: `🔧 ${toolCall.name}`,
+      content: `🔧 ${displayMessage}`,
       // Use the specific agent name from hierarchy if available, otherwise fall back to agentType
       agent_type: hierarchicalMetadata?.agentName || agentType,
       metadata: {
@@ -91,6 +99,7 @@ export class MessageFactoryService {
         tool_input: toolCall.args,
         tool_call_id: toolCall.id,
         tool_call: toolCall,
+        user_facing_msg: userFacingMsg, // Include for frontend
         ...(hierarchicalMetadata && {
           tier: hierarchicalMetadata.tier,
           agentName: hierarchicalMetadata.agentName,
@@ -165,5 +174,16 @@ export class MessageFactoryService {
       };
     }
     return undefined;
+  }
+
+  /**
+   * Convert snake_case tool name to human-readable Title Case format
+   * Example: get_profile_section -> Get Profile Section
+   */
+  private humanizeToolName(toolName: string): string {
+    return toolName
+      .split('_')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
   }
 }

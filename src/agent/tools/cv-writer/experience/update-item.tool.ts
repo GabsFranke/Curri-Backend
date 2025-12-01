@@ -15,6 +15,14 @@ const UpdateExperienceItemToolSchema = z.object({
   experience_item: ExperienceItemSchema.describe(
     'The updated experience item. The `id` field is required.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your experience at Google"',
+    ),
 });
 
 type UpdateExperienceItemToolType = z.infer<

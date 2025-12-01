@@ -15,8 +15,15 @@ export class GetSkillsSummaryTool extends DynamicStructuredTool {
     super({
       name: 'get_skills_summary',
       description:
-        "Fetches the user's active Skills Summary profile section, including description, metadata, and highlights. Returns the current active version. Returns null if no Skills Summary data exists for the user.",
-      schema: z.object({}), // No input parameters
+        "Fetches the user's active Skills Summary profile section, including description, metadata, and highlights. Returns the current active version. Returns null if no Skills Summary data exists for the user.\n\nProvide a user_facing_msg parameter to display a clear message to the user.",
+      schema: z.object({
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. Include specific context to help users understand the action. Example: "Retrieving your skills summary"',
+          ),
+      }),
       func: async () => {
         try {
           const skillsSummaryData =

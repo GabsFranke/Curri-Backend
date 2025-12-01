@@ -13,6 +13,14 @@ const UpdateSectionTitleToolSchema = z.object({
       'The key of the section to update (e.g., "experience", "education").',
     ),
   newTitle: z.string().describe('The new title for the section.'),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating the experience section title"',
+    ),
 });
 
 type UpdateSectionTitleToolType = z.infer<typeof UpdateSectionTitleToolSchema>;

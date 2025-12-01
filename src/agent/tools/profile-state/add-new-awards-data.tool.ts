@@ -9,6 +9,14 @@ const schema = z.object({
   newItems: z
     .array(createAwardSchema)
     .describe('An array of new award objects to add.'),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your Employee of the Year award"',
+    ),
 });
 
 export class AddNewAwardsDataTool extends BaseProfileStateTool {

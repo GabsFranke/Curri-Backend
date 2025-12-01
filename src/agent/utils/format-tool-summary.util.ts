@@ -22,7 +22,11 @@ export function formatToolSummary(
     summary += `${index + 1}. ${specialistLabel}:\n`;
 
     // Safety check: skip if toolsUsed is undefined or empty
-    if (!record.toolsUsed || !Array.isArray(record.toolsUsed) || record.toolsUsed.length === 0) {
+    if (
+      !record.toolsUsed ||
+      !Array.isArray(record.toolsUsed) ||
+      record.toolsUsed.length === 0
+    ) {
       summary += `   No tools used\n\n`;
       return;
     }

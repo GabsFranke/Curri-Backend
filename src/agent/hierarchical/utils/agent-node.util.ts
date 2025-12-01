@@ -72,7 +72,10 @@ export async function executeAgentNode(
   streamingLlm: BaseChatModel,
   logger: LoggerService,
   config: AgentNodeConfig,
-): Promise<{ messages: BaseMessage[]; routing?: Partial<AgentState['routing']> }> {
+): Promise<{
+  messages: BaseMessage[];
+  routing?: Partial<AgentState['routing']>;
+}> {
   try {
     logger.debug(
       `${config.agentName} agent node - processing ${state.messages?.length || 0} messages`,
@@ -130,11 +133,10 @@ export async function executeAgentNode(
 
     // Wrap response with agent name for attribution in conversation history
     // This helps coordinators/supervisors track which agent said what
+    // IMPORTANT: Preserve all metadata (usage_metadata, response_metadata) for billing
     const namedResponse = new AIMessage({
-      content: response.content,
+      ...response,
       name: config.agentName,
-      additional_kwargs: response.additional_kwargs,
-      tool_calls: response.tool_calls,
     });
 
     // Return state update with messages

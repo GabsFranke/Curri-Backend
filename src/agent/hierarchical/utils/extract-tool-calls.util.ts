@@ -1,6 +1,6 @@
 /**
  * Utility for extracting tool calls from LLM responses
- * 
+ *
  * DEPRECATED: This file is kept for backward compatibility.
  * New code should use backend/src/agent/utils/tool-call-detection.util.ts
  * which provides comprehensive tool call detection across all provider formats.

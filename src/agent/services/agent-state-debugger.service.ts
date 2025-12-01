@@ -139,7 +139,7 @@ export class AgentStateDebuggerService {
             typeof output === 'object'
               ? Object.keys(output || {})
               : 'primitive',
-        })}`        
+        })}`,
       );
     } catch (error) {
       this.logger.error(

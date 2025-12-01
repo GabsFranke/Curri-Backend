@@ -8,12 +8,14 @@ export class RemoveSectionHighlightTool extends DynamicStructuredTool {
     super({
       name: 'remove_section_highlight_tool',
       description:
-        'Remove a specific highlight bullet point from an item in any multi-item profile section by index',
+        'Remove a specific highlight bullet point from an item in any multi-item profile section by index. ' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: removeSectionHighlightSchema,
       func: ({
         sectionType,
         itemId,
         highlightIndex,
+        user_facing_msg,
       }: z.infer<typeof removeSectionHighlightSchema>): Promise<string> => {
         const uiAction = createUiAction('UPDATE_PROFILE_ITEM', {
           [sectionType]: {
@@ -29,6 +31,7 @@ export class RemoveSectionHighlightTool extends DynamicStructuredTool {
           JSON.stringify({
             summary,
             uiAction,
+            user_facing_msg,
           }),
         );
       },

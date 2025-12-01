@@ -15,8 +15,17 @@ export class ListUserCvsTool extends DynamicStructuredTool {
       name: 'list_user_cvs',
       description:
         "Lists key details of the user's existing CVs, such as their names or titles, and last updated dates. Use this tool ONLY when the user wants to edit or refine an existing CV, but it's unclear WHICH specific CV they are referring to, and a clear `cvId` was not provided in the initial context. After listing the CVs, you should ask the user to specify which one they want to work on. This tool takes no input parameters from you.",
-      schema: z.object({}), // No input parameters from the LLM
-      func: async () => {
+      schema: z.object({
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. ' +
+              'Include specific context to help users understand the action. ' +
+              'Example: "Retrieving your CV list"',
+          ),
+      }),
+      func: async ({ user_facing_msg }: { user_facing_msg?: string } = {}) => {
         try {
           const result = await this.cvService.listUserCvIdentifiers(
             this.auth0UserId,

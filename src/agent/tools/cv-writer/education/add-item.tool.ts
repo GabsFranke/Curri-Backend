@@ -16,6 +16,14 @@ const AddEducationItemToolSchema = z.object({
   education_item: EducationItemSchema.omit({ id: true }).describe(
     'The new education item to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your education at Stanford University"',
+    ),
 });
 
 type AddEducationItemToolType = z.infer<typeof AddEducationItemToolSchema>;

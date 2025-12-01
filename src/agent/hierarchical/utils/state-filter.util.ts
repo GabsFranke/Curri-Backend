@@ -1,6 +1,9 @@
 import { AgentState, SpecialistActionRecord } from '../../types/agent-state';
 import { LoggerService } from 'src/logger/logger.service';
-import { hasAnyToolCalls, extractToolCalls } from '../../utils/tool-call-detection.util';
+import {
+  hasAnyToolCalls,
+  extractToolCalls,
+} from '../../utils/tool-call-detection.util';
 
 /**
  * Filters messages to remove tool-related content.

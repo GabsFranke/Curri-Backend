@@ -1,23 +1,23 @@
 /**
  * Unified Tool Call Detection Utility
- * 
+ *
  * Handles all LLM provider formats for tool calls with optimized priority checking:
- * 
+ *
  * PRIMARY FORMAT (checked first, skips fallbacks if found):
  * - Standard tool_calls array (normalized by LangChain for OpenAI, Anthropic, Gemini)
- * 
+ *
  * FALLBACK FORMATS (only checked if standard format is empty):
  * - additional_kwargs.tool_calls (Anthropic edge cases)
  * - functionCall in content array (Gemini mixed content, rare)
  * - XML-style tags: <tool_call>{"name":"tool","args":{}}</tool_call> (legacy)
  * - Double-encoded JSON (GLM/Qwen edge cases)
- * 
+ *
  * This utility provides a single source of truth for:
  * 1. Detecting if a message has tool calls (any format)
  * 2. Extracting tool calls for execution (normalized format)
  * 3. Extracting text content while filtering out tool calls (for display)
  * 4. Checking if content has tool calls (for filtering decisions)
- * 
+ *
  * Performance: Early return on standard format prevents unnecessary fallback checks (~95% of cases)
  */
 
@@ -45,7 +45,7 @@ export interface ToolCallDetectionResult {
 /**
  * Recursively extracts function calls from content array
  * Handles nested and double-encoded JSON formats (e.g., from GLM models)
- * 
+ *
  * @param content - Array of content items (may contain nested JSON strings)
  * @returns Array of function calls with name and args
  */
@@ -99,7 +99,7 @@ function extractFunctionCallsFromContent(
  * Recursively extracts text content from content array, filtering out function calls
  * Handles nested and double-encoded JSON formats
  * Preserves text that appears before, between, and after function calls
- * 
+ *
  * @param content - Array of content items (may contain nested JSON strings)
  * @returns Array of text strings (to be joined)
  */
@@ -174,24 +174,22 @@ function extractTextFromContent(content: unknown[]): string[] {
 /**
  * Comprehensive tool call detection and extraction
  * Checks formats in priority order, skipping fallbacks if standard format is found
- * 
+ *
  * Priority order:
  * 1. Standard tool_calls array (normalized by LangChain for most providers)
  * 2. Fallback formats (only checked if standard format is empty)
- * 
+ *
  * @param message - The message to analyze
  * @returns Complete detection result with tool calls and text content
  */
-export function detectToolCalls(
-  message: BaseMessage,
-): ToolCallDetectionResult {
+export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
   const toolCalls: ExtractedToolCall[] = [];
   const formats: string[] = [];
   let textContent = '';
   let hasTextContent = false;
 
   // WATERFALL PATTERN: Try each format in priority order, stop at first match
-  
+
   // Check 1: Standard tool_calls array (OpenAI, Anthropic, Gemini - normalized by LangChain)
   if (
     'tool_calls' in message &&
@@ -444,7 +442,7 @@ export function detectToolCalls(
 /**
  * Simple check if a message has any tool calls (any format)
  * Use this for quick boolean checks (e.g., routing decisions, filtering)
- * 
+ *
  * @param message - The message to check
  * @returns true if message contains tool calls in any format
  */
@@ -455,7 +453,7 @@ export function hasAnyToolCalls(message: BaseMessage): boolean {
 /**
  * Extract all tool calls from a message in normalized format
  * Use this when you need to execute the tool calls
- * 
+ *
  * @param message - The message to extract from
  * @returns Array of normalized tool calls
  */
@@ -505,31 +503,31 @@ function removeReasoningTags(content: string): string {
  * Extract clean text content from a message, filtering out tool calls
  * Use this for displaying content to users or saving to chat history
  * Preserves text that appears before, between, and after tool calls
- * 
+ *
  * Applies cleaning operations:
  * 1. Filters out tool calls (all formats)
  * 2. Unescapes escape sequences (\n, \t, \r)
  * 3. Removes reasoning tags (<think>, <reasoning>, etc.)
  * 4. Trims whitespace
- * 
+ *
  * @param message - The message to extract from
  * @returns Clean text content (empty string if no text)
  */
 export function extractTextContent(message: BaseMessage): string {
   let text = detectToolCalls(message).textContent;
-  
+
   // Apply additional cleaning for display
   text = unescapeContent(text);
   text = removeReasoningTags(text);
   text = text.trim();
-  
+
   return text;
 }
 
 /**
  * Check if a message has text content (separate from tool calls)
  * Use this to determine if a message should be displayed to users
- * 
+ *
  * @param message - The message to check
  * @returns true if message has displayable text content
  */

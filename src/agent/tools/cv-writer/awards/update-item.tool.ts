@@ -15,6 +15,14 @@ const UpdateAwardItemToolSchema = z.object({
   award_item: AwardItemSchema.describe(
     'The updated award item. The `id` field is required.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your Employee of the Year award"',
+    ),
 });
 
 type UpdateAwardItemToolType = z.infer<typeof UpdateAwardItemToolSchema>;

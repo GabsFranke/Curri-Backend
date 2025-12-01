@@ -15,7 +15,7 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, {
       name: 'set_style_variables',
       description:
-        "Use this tool to define the template's theme by providing a style variables object. Returns the generated CSS variable names for use in the CSS.",
+        "Use this tool to define the template's theme by providing a style variables object. Returns the generated CSS variable names for use in the CSS.\n\nProvide a user_facing_msg parameter to display a clear message to the user.",
       schema: SetStyleVariablesDtoSchema,
     });
 
@@ -86,9 +86,8 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
       );
       this.logger.debug(`Template update successful: ${result.id}`);
       // Generate the CSS variable names for the agent to use
-      const flattenedVariables = this.styleGenerationService[
-        'flattenStyleVariables'
-      ](styleVariables);
+      const flattenedVariables =
+        this.styleGenerationService['flattenStyleVariables'](styleVariables);
       const cssVariableNames = Object.keys(flattenedVariables).map(
         (key) => `--${key}`,
       );

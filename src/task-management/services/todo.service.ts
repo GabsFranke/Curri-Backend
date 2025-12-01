@@ -43,10 +43,10 @@ export class TodoService {
       // Replace mode: delete only the todos being replaced and their descendants
       // This preserves parent todos and sibling branches
       const todoIdsToReplace = todos.map((t) => t.id);
-      
+
       // Get all existing todos once
       const allTodos = await this.repository.findBySession(sessionId);
-      
+
       // Find all todos to delete (the ones being replaced + their descendants)
       const todoIdsToDelete: string[] = [];
       for (const todoId of todoIdsToReplace) {
@@ -55,7 +55,7 @@ export class TodoService {
         );
         todoIdsToDelete.push(...descendants.map((t) => t.todo_id));
       }
-      
+
       // Delete in one batch operation
       if (todoIdsToDelete.length > 0) {
         await this.repository.deleteMany(sessionId, todoIdsToDelete);

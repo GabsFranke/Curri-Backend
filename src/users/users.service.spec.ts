@@ -59,6 +59,8 @@ describe('UsersService', () => {
       email: email,
       paddle_customer_id: null,
       balance_usd_cents: new Prisma.Decimal(0),
+      purchased_balance_usd_cents: new Prisma.Decimal(0),
+      subscription_balance_usd_cents: new Prisma.Decimal(0),
       created_at: new Date(),
       updated_at: new Date(),
     };
@@ -122,6 +124,8 @@ describe('UsersService', () => {
       email: 'findme@example.com',
       paddle_customer_id: null,
       balance_usd_cents: new Prisma.Decimal(0),
+      purchased_balance_usd_cents: new Prisma.Decimal(0),
+      subscription_balance_usd_cents: new Prisma.Decimal(0),
       created_at: new Date(),
       updated_at: new Date(),
     };
@@ -154,6 +158,8 @@ describe('UsersService', () => {
       email: 'paddle@example.com',
       paddle_customer_id: null, // Initial state
       balance_usd_cents: new Prisma.Decimal(0),
+      purchased_balance_usd_cents: new Prisma.Decimal(0),
+      subscription_balance_usd_cents: new Prisma.Decimal(0),
       created_at: new Date(),
       updated_at: new Date(),
     };

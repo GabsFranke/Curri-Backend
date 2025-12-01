@@ -1,4 +1,8 @@
-import { BaseMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import {
+  BaseMessage,
+  SystemMessage,
+  ToolMessage,
+} from '@langchain/core/messages';
 import { AgentState } from '../types/agent-state';
 import { buildContextDescription } from './context-description.util';
 import { formatToolSummary } from './format-tool-summary.util';
@@ -86,17 +90,26 @@ export async function buildAgentMessages(
 
   // Add context section if we have any context
   if (contextItems.length > 0) {
-    systemParts.push(`<working_context>\n${contextItems.join('\n\n')}\n</working_context>`);
+    systemParts.push(
+      `<working_context>\n${contextItems.join('\n\n')}\n</working_context>`,
+    );
   }
 
   // 3. Build routing context section (for all agents)
   // Use routing.context from state (set by route_to tool)
-  if (state.routing?.context && (state.routing.context.reasoning || state.routing.context.prompt)) {
+  if (
+    state.routing?.context &&
+    (state.routing.context.reasoning || state.routing.context.prompt)
+  ) {
     const routingContext = formatRoutingContext(state.routing.context);
     if (routingContext) {
-      systemParts.push(`<routing_context>\n${routingContext}\n</routing_context>`);
+      systemParts.push(
+        `<routing_context>\n${routingContext}\n</routing_context>`,
+      );
       if (logger) {
-        logger.debug(`[routing_context] Added routing context to system prompt`);
+        logger.debug(
+          `[routing_context] Added routing context to system prompt`,
+        );
       }
     }
   }
@@ -176,8 +189,6 @@ export async function buildAgentMessages(
   return messages;
 }
 
-
-
 /**
  * Format routing context for display
  * @param result Parsed routing tool result
@@ -185,14 +196,14 @@ export async function buildAgentMessages(
  */
 function formatRoutingContext(result: any): string | null {
   const parts: string[] = [];
-  
+
   if (result.reasoning) {
     parts.push(`Reasoning: ${result.reasoning}`);
   }
-  
+
   if (result.prompt) {
     parts.push(`Prompt: ${result.prompt}`);
   }
-  
+
   return parts.length > 0 ? parts.join('\n\n') : null;
 }

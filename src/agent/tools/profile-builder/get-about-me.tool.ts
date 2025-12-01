@@ -15,8 +15,15 @@ export class GetAboutMeTool extends DynamicStructuredTool {
     super({
       name: 'get_about_me',
       description:
-        "Fetches the user's active About Me profile section, including personal information, description, metadata, highlights, and contact links. Returns the current active version. Returns null if no About Me data exists for the user.",
-      schema: z.object({}), // No input parameters
+        "Fetches the user's active About Me profile section, including personal information, description, metadata, highlights, and contact links. Returns the current active version. Returns null if no About Me data exists for the user.\n\nProvide a user_facing_msg parameter to display a clear message to the user.",
+      schema: z.object({
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. Include specific context to help users understand the action. Example: "Retrieving your personal information"',
+          ),
+      }),
       func: async () => {
         try {
           const aboutMeData = await this.profileVersionService.getActiveProfile(

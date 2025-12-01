@@ -399,8 +399,7 @@ describe('Tool Call Detection Utility', () => {
 
     it('should handle XML tool calls with invalid JSON gracefully', () => {
       const message = new AIMessage({
-        content:
-          'Text <tool_call>{invalid json}</tool_call> more text.',
+        content: 'Text <tool_call>{invalid json}</tool_call> more text.',
       });
 
       const result = detectToolCalls(message);

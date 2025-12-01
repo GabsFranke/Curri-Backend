@@ -16,6 +16,14 @@ const AddExperienceItemToolSchema = z.object({
   experience_item: ExperienceItemSchema.omit({ id: true }).describe(
     'The new experience item to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your experience at Google"',
+    ),
 });
 
 type AddExperienceItemToolType = z.infer<typeof AddExperienceItemToolSchema>;

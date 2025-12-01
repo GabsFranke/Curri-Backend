@@ -8,10 +8,12 @@ export class RemoveAboutMeHighlightTool extends DynamicStructuredTool {
     super({
       name: 'remove_about_me_highlight_tool',
       description:
-        'Remove a specific highlight bullet point from the AboutMe section by index',
+        'Remove a specific highlight bullet point from the AboutMe section by index. ' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: removeAboutMeHighlightSchema,
       func: ({
         highlightIndex,
+        user_facing_msg,
       }: z.infer<typeof removeAboutMeHighlightSchema>): Promise<string> => {
         const uiAction = createUiAction('UPDATE_PROFILE_ITEM', {
           aboutMe: {
@@ -26,6 +28,7 @@ export class RemoveAboutMeHighlightTool extends DynamicStructuredTool {
           JSON.stringify({
             summary,
             uiAction,
+            user_facing_msg,
           }),
         );
       },

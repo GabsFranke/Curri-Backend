@@ -19,6 +19,14 @@ const DeleteCvSectionToolSchema = z.object({
   section_name: OptionalCvSectionEnum.describe(
     'The name of the optional CV section to delete.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Removing the projects section from your CV"',
+    ),
 });
 
 type DeleteCvSectionToolType = z.infer<typeof DeleteCvSectionToolSchema>;

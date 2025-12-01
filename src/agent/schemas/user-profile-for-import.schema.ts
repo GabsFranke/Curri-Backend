@@ -107,7 +107,10 @@ export const educationSchema = z.object({
     .string()
     .optional()
     .describe('The degree name (e.g., Bachelor of Science, Master of Arts).'),
-  field_of_study: z.string().optional().describe('The field of study or major.'),
+  field_of_study: z
+    .string()
+    .optional()
+    .describe('The field of study or major.'),
   start_date: z
     .string()
     .optional()

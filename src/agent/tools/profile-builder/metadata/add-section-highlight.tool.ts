@@ -9,12 +9,14 @@ export class AddSectionHighlightTool extends DynamicStructuredTool {
     super({
       name: 'add_section_highlight_tool',
       description:
-        'Add a highlight bullet point to a specific item in any multi-item profile section (experience, education, projects, certifications, awards, publications, volunteer)',
+        'Add a highlight bullet point to a specific item in any multi-item profile section (experience, education, projects, certifications, awards, publications, volunteer). ' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: addSectionHighlightSchema,
       func: ({
         sectionType,
         itemId,
         highlight,
+        user_facing_msg,
       }: z.infer<typeof addSectionHighlightSchema>): Promise<string> => {
         const uiAction: UiActionDto = createUiAction('UPDATE_PROFILE_ITEM', {
           [sectionType]: {
@@ -30,6 +32,7 @@ export class AddSectionHighlightTool extends DynamicStructuredTool {
           JSON.stringify({
             summary,
             uiAction,
+            user_facing_msg,
           }),
         );
       },

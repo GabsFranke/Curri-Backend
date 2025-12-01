@@ -11,6 +11,14 @@ const schema = z.object({
     .describe(
       'An array of existing volunteer experience objects to update. Each item MUST have an ID.',
     ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your volunteer work at Red Cross"',
+    ),
 });
 
 export class UpdateVolunteerExperienceDataTool extends BaseProfileStateTool {

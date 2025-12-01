@@ -14,7 +14,7 @@ export class FinalizeImportTool extends DynamicStructuredTool {
     super({
       name: 'finalize_import_tool',
       description:
-        'Call this tool ONLY when all data has been successfully extracted and submitted using the other tools. This tool signals that the import process is complete and your job is done.',
+        'Call this tool ONLY when all data has been successfully extracted and submitted using the other tools. This tool signals that the import process is complete and your job is done.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: z.object({
         summary: z
           .string()
@@ -34,6 +34,14 @@ export class FinalizeImportTool extends DynamicStructuredTool {
           .describe(
             'Optional: Total number of items created across all sections',
           ),
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. ' +
+              'Include specific context to help users understand the action. ' +
+              'Example: "Finalizing your profile import"',
+          ),
       }),
       // eslint-disable-next-line @typescript-eslint/require-await
       func: async (
@@ -41,6 +49,7 @@ export class FinalizeImportTool extends DynamicStructuredTool {
           summary: string;
           sectionsImported?: string[];
           itemsCreated?: number;
+          user_facing_msg?: string;
         },
         _runManager?: unknown,
         runnableConfig?: {
@@ -49,7 +58,9 @@ export class FinalizeImportTool extends DynamicStructuredTool {
           };
         },
       ): Promise<string> => {
-        const { summary, sectionsImported, itemsCreated } = args;
+        const { summary, sectionsImported, itemsCreated, user_facing_msg } =
+          args;
+        const userFacingMsg = user_facing_msg;
 
         // Get state from config
         const state = runnableConfig?.configurable?.state;
@@ -112,6 +123,7 @@ export class FinalizeImportTool extends DynamicStructuredTool {
         return JSON.stringify({
           summary,
           shared_artifacts: updatedArtifacts,
+          user_facing_msg: userFacingMsg,
         });
       },
     });

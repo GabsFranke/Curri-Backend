@@ -15,7 +15,7 @@ export class SetBaseCssTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, {
       name: 'set_base_css',
       description:
-        'Use this tool to provide the CSS rules that apply the theme. The CSS must use CSS variables for all theme-related properties and not contain hardcoded values.',
+        'Use this tool to provide the CSS rules that apply the theme. The CSS must use CSS variables for all theme-related properties and not contain hardcoded values.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: SetBaseCssDtoSchema,
     });
   }

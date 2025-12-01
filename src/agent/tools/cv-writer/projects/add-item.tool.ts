@@ -15,6 +15,14 @@ const AddProjectItemToolSchema = z.object({
   project_item: ProjectItemSchema.omit({ id: true }).describe(
     'The new project item to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your project: E-commerce Platform"',
+    ),
 });
 
 type AddProjectItemToolType = z.infer<typeof AddProjectItemToolSchema>;

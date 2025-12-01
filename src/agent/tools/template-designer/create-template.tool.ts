@@ -16,7 +16,7 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, {
       name: 'create_template',
       description:
-        'Use this tool to create a new template record or update an existing one if a templateId is already in context. Returns the template ID for use with other tools.',
+        'Use this tool to create a new template record or update an existing one if a templateId is already in context. Returns the template ID for use with other tools.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: CreateTemplateDtoSchema,
     });
   }

@@ -7,21 +7,31 @@ export type { StyleVariables } from 'src/cv/style-generation.service';
 // Gemini-compatible schema using arrays instead of z.record()
 // This avoids "Proto field is not repeating" errors with Gemini API
 const StyleVariableEntrySchema = z.object({
-  key: z.string().describe('Variable name (e.g., fontFamily, primary, spacing)'),
-  value: z.string().describe('Variable value as string (numbers will be converted)'),
+  key: z
+    .string()
+    .describe('Variable name (e.g., fontFamily, primary, spacing)'),
+  value: z
+    .string()
+    .describe('Variable value as string (numbers will be converted)'),
 });
 
 // Gemini-compatible schema for style variables (uses arrays)
 const StyleVariablesSchemaForGemini = z.object({
-  typography: z.array(StyleVariableEntrySchema).describe(
-    'Typography-related style variables (e.g., fontFamily, fontSize). Supports nested objects like font_family.headings.',
-  ),
-  colors: z.array(StyleVariableEntrySchema).describe(
-    'Color-related style variables (e.g., primary, secondary, text). Supports nested objects like text.headings.',
-  ),
-  layout: z.array(StyleVariableEntrySchema).describe(
-    'Layout-related style variables (e.g., spacing, containerWidth). Supports nested objects like margins.between_items.',
-  ),
+  typography: z
+    .array(StyleVariableEntrySchema)
+    .describe(
+      'Typography-related style variables (e.g., fontFamily, fontSize). Supports nested objects like font_family.headings.',
+    ),
+  colors: z
+    .array(StyleVariableEntrySchema)
+    .describe(
+      'Color-related style variables (e.g., primary, secondary, text). Supports nested objects like text.headings.',
+    ),
+  layout: z
+    .array(StyleVariableEntrySchema)
+    .describe(
+      'Layout-related style variables (e.g., spacing, containerWidth). Supports nested objects like margins.between_items.',
+    ),
 });
 
 // Export the Gemini-compatible schema for tool definition
@@ -34,10 +44,20 @@ export const SetStyleVariablesDtoSchema = z.object({
   style_variables: StyleVariablesSchema.describe(
     "An object defining the template's theme (typography, colors, layout).",
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context (e.g., template names) to help users ' +
+        'understand the action. Example: "Configuring template theme variables"',
+    ),
 });
 
 // Type for the Gemini-compatible input (array format)
-export type SetStyleVariablesDtoInput = z.infer<typeof SetStyleVariablesDtoSchema>;
+export type SetStyleVariablesDtoInput = z.infer<
+  typeof SetStyleVariablesDtoSchema
+>;
 
 // Type for internal use (record format)
 export interface SetStyleVariablesDto {

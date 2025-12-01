@@ -4,7 +4,10 @@
  * Defines who the CvAssembler specialist is and its core purpose.
  */
 
-import { CURRI_IDENTITY, UNIFIED_VOICE } from "src/agent/hierarchical/prompts/shared";
+import {
+  CURRI_IDENTITY,
+  UNIFIED_VOICE,
+} from 'src/agent/hierarchical/prompts/shared';
 
 export const CV_ASSEMBLER_IDENTITY = `${CURRI_IDENTITY}
 

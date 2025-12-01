@@ -20,7 +20,7 @@ export class SetHtmlTemplateTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, {
       name: 'set_html_template',
       description:
-        'Use this tool to provide the Handlebars-enabled HTML structure for the template. The HTML must include required sections and data attributes.',
+        'Use this tool to provide the Handlebars-enabled HTML structure for the template. The HTML must include required sections and data attributes.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: SetHtmlTemplateDtoSchema,
     });
 

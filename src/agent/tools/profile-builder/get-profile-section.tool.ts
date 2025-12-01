@@ -28,7 +28,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
     super({
       name: 'get_profile_section',
       description:
-        'Fetches complete data for any profile section. For single-record sections (aboutMe, skillsSummary), returns the active single record or null. For multi-item sections, returns an array of all items with complete details. By default returns only active items, but can optionally include draft items to avoid creating duplicates. Use this when you need all data from a specific section.',
+        'Fetches complete data for any profile section. For single-record sections (aboutMe, skillsSummary), returns the active single record or null. For multi-item sections, returns an array of all items with complete details. By default returns only active items, but can optionally include draft items to avoid creating duplicates. Use this when you need all data from a specific section.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: z.object({
         sectionType: sectionTypeSchema.describe(
           "The type of profile section to fetch. Options: 'aboutMe', 'skillsSummary', 'experience', 'education', 'projects', 'skills', 'certifications', 'awards', 'publications', 'volunteerExperience'",
@@ -38,6 +38,12 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
           .optional()
           .describe(
             'Whether to include draft items in addition to active items. Set to true when checking for duplicates before creating new items. Defaults to false.',
+          ),
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. Include specific context (e.g., section names) to help users understand the action. Example: "Retrieving your work experience"',
           ),
       }),
       func: async ({ sectionType, includeDrafts = false }) => {

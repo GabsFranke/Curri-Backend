@@ -26,7 +26,7 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
     super({
       name: 'list_profile_section_items',
       description:
-        'Lists summary data for items in any multi-item profile section. Returns an array of summary information including canonical_id, title/name, dates, status, and version for each item in the specified section. By default returns only active items, but can optionally include draft items. Useful for getting an overview before fetching detailed item data.',
+        'Lists summary data for items in any multi-item profile section. Returns an array of summary information including canonical_id, title/name, dates, status, and version for each item in the specified section. By default returns only active items, but can optionally include draft items. Useful for getting an overview before fetching detailed item data.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: z.object({
         sectionType: sectionTypeSchema.describe(
           "The type of profile section to list. Options: 'experience', 'education', 'projects', 'skills', 'certifications', 'awards', 'publications', 'volunteerExperience'",
@@ -36,6 +36,12 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
           .optional()
           .describe(
             'Whether to include draft items in addition to active items. Set to true when checking for duplicates. Defaults to false.',
+          ),
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. Include specific context (e.g., section names) to help users understand the action. Example: "Listing your education history"',
           ),
       }),
       func: async ({ sectionType, includeDrafts = false }) => {

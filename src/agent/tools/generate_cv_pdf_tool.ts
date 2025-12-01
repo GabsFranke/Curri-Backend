@@ -14,15 +14,31 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
     super({
       name: 'generate_cv_pdf',
       description:
-        'After a CV draft has been successfully saved or updated, use this tool to generate the final PDF document for the CV. You MUST provide the `cvId` of the CV for which to generate the PDF. This tool will return a download URL for the generated PDF.',
+        'After a CV draft has been successfully saved or updated, use this tool to generate the final PDF document for the CV. You MUST provide the `cvId` of the CV for which to generate the PDF. This tool will return a download URL for the generated PDF.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: z.object({
         cvId: z
           .string()
           .describe(
             'The unique identifier (UUID) of the CV for which to generate the PDF. This must be a valid UUID string.',
           ),
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. ' +
+              'Include specific context to help users understand the action. ' +
+              'Example: "Generating PDF for your Software Engineer CV"',
+          ),
       }),
-      func: async ({ cvId }: { cvId: string }) => {
+      func: async ({
+        cvId,
+        user_facing_msg,
+      }: {
+        cvId: string;
+        user_facing_msg?: string;
+      }) => {
+        const userFacingMsg = user_facing_msg;
+
         this.logger.log(
           `Tool 'generate_cv_pdf' called for cvId: ${cvId} by user: ${this.auth0UserId}`,
         );
@@ -45,10 +61,18 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
               result.error,
               `Service error while generating PDF for CV ID ${cvId}`,
             );
-            return `Error: ${serviceErrorMessage}`;
+            return JSON.stringify({
+              error: serviceErrorMessage,
+              user_facing_msg: userFacingMsg,
+            });
           }
 
-          return `Successfully generated PDF. Download here: ${result.data.downloadUrl}`;
+          return JSON.stringify({
+            success: true,
+            downloadUrl: result.data.downloadUrl,
+            message: `Successfully generated PDF. Download here: ${result.data.downloadUrl}`,
+            user_facing_msg: userFacingMsg,
+          });
         } catch (error) {
           // Catch unexpected errors during the tool's own execution or re-thrown HttpExceptions if not handled by an agent's framework
           const contextMessage = `Unexpected error in PDF generation tool for cvId ${cvId}`;
@@ -60,7 +84,10 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
             }`,
           );
           // Return a user-friendly error message for the agent
-          return `Error: ${errorMessage}`;
+          return JSON.stringify({
+            error: errorMessage,
+            user_facing_msg: userFacingMsg,
+          });
         }
       },
     });

@@ -147,12 +147,14 @@ enum TransactionType {
 // Schema: identity_billing
 
 model AppUser {
-  auth0_user_id      String   @id @map("auth0_user_id")
-  email              String   @unique
-  paddle_customer_id String?  @unique @map("paddle_customer_id")
-  balance_usd_cents  Decimal  @default(0) @map("balance_usd_cents") @db.Decimal(10, 4)
-  created_at         DateTime @default(now()) @map("created_at")
-  updated_at         DateTime @updatedAt @map("updated_at")
+  auth0_user_id                 String   @id @map("auth0_user_id")
+  email                         String   @unique
+  paddle_customer_id            String?  @unique @map("paddle_customer_id")
+  balance_usd_cents             Decimal  @default(0) @map("balance_usd_cents") @db.Decimal(10, 4) // Total balance (purchased + subscription)
+  purchased_balance_usd_cents   Decimal  @default(0) @map("purchased_balance_usd_cents") @db.Decimal(10, 4) // One-time purchases only
+  subscription_balance_usd_cents Decimal @default(0) @map("subscription_balance_usd_cents") @db.Decimal(10, 4) // Current subscription credits
+  created_at                    DateTime @default(now()) @map("created_at")
+  updated_at                    DateTime @updatedAt @map("updated_at")
 
   subscriptions          Subscription[]
   usage_counters         UsageCounter[]
@@ -179,19 +181,20 @@ model AppUser {
 }
 
 model Subscription {
-  paddle_subscription_id String             @id @map("paddle_subscription_id")
-  auth0_user_id          String             @map("auth0_user_id")
-  app_user               AppUser            @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  paddle_plan_id         String             @map("paddle_plan_id")
-  status                 SubscriptionStatus
-  tier                   SubscriptionTier
-  current_period_start   DateTime           @map("current_period_start")
-  current_period_end     DateTime           @map("current_period_end")
-  cancel_at_period_end   Boolean            @default(false) @map("cancel_at_period_end")
-  canceled_at            DateTime?          @map("canceled_at") // When the cancellation was actioned
-  trial_ends_at          DateTime?          @map("trial_ends_at")
-  created_at             DateTime           @default(now()) @map("created_at")
-  updated_at             DateTime           @updatedAt @map("updated_at")
+  paddle_subscription_id        String             @id @map("paddle_subscription_id")
+  auth0_user_id                 String             @map("auth0_user_id")
+  app_user                      AppUser            @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  paddle_plan_id                String             @map("paddle_plan_id")
+  status                        SubscriptionStatus
+  tier                          SubscriptionTier
+  current_period_start          DateTime           @map("current_period_start")
+  current_period_end            DateTime           @map("current_period_end")
+  cancel_at_period_end          Boolean            @default(false) @map("cancel_at_period_end")
+  canceled_at                   DateTime?          @map("canceled_at") // When the cancellation was actioned
+  trial_ends_at                 DateTime?          @map("trial_ends_at")
+  current_period_credits_cents  Decimal            @default(0) @map("current_period_credits_cents") @db.Decimal(10, 4) // Credits allocated for current period
+  created_at                    DateTime           @default(now()) @map("created_at")
+  updated_at                    DateTime           @updatedAt @map("updated_at")
 
   @@index([auth0_user_id])
   @@map("subscriptions")

@@ -25,7 +25,7 @@ export class GetSectionItemTool extends DynamicStructuredTool {
     super({
       name: 'get_section_item',
       description:
-        'Fetches complete data for a specific item from any multi-item profile section using its canonical_id. Returns detailed information including metadata, highlights, version info, and all fields for the specified item. Use this after getting the canonical_id from list_profile_section_items.',
+        'Fetches complete data for a specific item from any multi-item profile section using its canonical_id. Returns detailed information including metadata, highlights, version info, and all fields for the specified item. Use this after getting the canonical_id from list_profile_section_items.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: z.object({
         sectionType: sectionTypeSchema.describe(
           "The type of profile section containing the item. Options: 'experience', 'education', 'projects', 'skills', 'certifications', 'awards', 'publications', 'volunteerExperience'",
@@ -34,6 +34,12 @@ export class GetSectionItemTool extends DynamicStructuredTool {
           .string()
           .describe(
             'The canonical_id of the specific item to fetch. Get this from list_profile_section_items results.',
+          ),
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. Include specific context (e.g., section names, item titles) to help users understand the action. Example: "Retrieving details for your Software Engineer position"',
           ),
       }),
       func: async ({ sectionType, canonicalId }) => {

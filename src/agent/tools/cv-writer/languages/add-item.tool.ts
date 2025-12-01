@@ -16,6 +16,14 @@ const AddLanguageItemToolSchema = z.object({
   language_item: LanguageItemSchema.omit({ id: true }).describe(
     'The new language item to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding Spanish to your languages"',
+    ),
 });
 
 type AddLanguageItemToolType = z.infer<typeof AddLanguageItemToolSchema>;

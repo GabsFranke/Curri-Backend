@@ -10,7 +10,7 @@ export class SetTemplateStylesTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, {
       name: 'set_template_styles',
       description:
-        'Use this tool to assign one or more styles to a template. Requires the template ID and an array of style names. Providing an empty array or omitting the style_names will clear all styles from the template.',
+        'Use this tool to assign one or more styles to a template. Requires the template ID and an array of style names. Providing an empty array or omitting the style_names will clear all styles from the template.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: SetTemplateStylesDtoSchema,
     });
   }
