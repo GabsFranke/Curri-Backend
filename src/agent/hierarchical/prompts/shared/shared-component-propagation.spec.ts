@@ -2,7 +2,6 @@
  * Property-Based Tests for Shared Component Propagation
  *
  * **Feature: unified-agent-prompt-refactor, Property 8: Shared Component Updates**
- * **Validates: Requirements 6.2**
  *
  * Tests that shared components properly propagate to all agents that use them.
  * When a shared component is modified, all agents using that component should

@@ -43,18 +43,30 @@ export class RoutingTool extends DynamicStructuredTool {
             'Specific instructions for the target agent on what to do and how to approach the task',
           )
           .default(''),
+        user_facing_msg: z
+          .string()
+          .describe(
+            'User-friendly message describing what work will be done next. ' +
+              'Focus on the task or goal, not technical details or agent names. ' +
+              'Example: "Building your work experience section" or "Tailoring your CV for the Software Engineer position"',
+          ),
       }),
-      func: async ({ next, reasoning, prompt }) => {
+      func: async ({ next, reasoning, prompt, user_facing_msg }) => {
         try {
           this.logger.debug(
             `Routing decision: next=${next}${reasoning && reasoning.trim() ? `, reasoning=${reasoning}` : ''}${prompt && prompt.trim() ? `, prompt=${prompt.substring(0, 50)}...` : ''}`,
           );
+
+          if (user_facing_msg) {
+            this.logger.debug(`User-facing message: ${user_facing_msg}`);
+          }
 
           // Return structured result as JSON string that will be parsed by tool node
           const result = {
             next_agent: next,
             ...(reasoning && reasoning.trim() && { reasoning }),
             ...(prompt && prompt.trim() && { prompt }),
+            user_facing_msg,
           };
 
           // Return JSON string so tool node can parse and extract routing info

@@ -295,7 +295,4 @@ npm test -- hierarchical/specialists/cv-content
 
 ## Related Documentation
 
-- [Design Document](../../../specs/hierarchical-multi-agent-architecture/design.md)
-- [Requirements Document](../../../specs/hierarchical-multi-agent-architecture/requirements.md)
 - [Supervisor Architecture](./supervisor/ARCHITECTURE.md)
-- [Development Plan](../../../specs/hierarchical-multi-agent-architecture/development-plan.md)

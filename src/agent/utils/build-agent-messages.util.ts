@@ -170,9 +170,9 @@ export async function buildAgentMessages(
     }),
   );
 
-  if (logger) {
-    logger.debug(`[SystemPrompt]: ${msg}`);
-  }
+  // if (logger) {
+  //   logger.debug(`[SystemPrompt]: ${msg}`);
+  // }
   // 6. Add non-system conversation history (Human, AI, Tool messages)
   messages.push(...nonSystemMessages);
 

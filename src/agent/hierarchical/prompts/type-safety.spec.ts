@@ -2,13 +2,12 @@
  * Type Safety Property Tests
  *
  * These tests verify type safety properties for the prompt system:
- * - Property 9: Type Safety for Agent Names
- * - Property 10: Required Component Validation
+ * - Type Safety for Agent Names
+ * - Required Component Validation
  *
  * Feature: unified-agent-prompt-refactor
- * Property 9: Type Safety for Agent Names
- * Property 10: Required Component Validation
- * Validates: Requirements 8.1, 8.4
+ * Type Safety for Agent Names
+ * Required Component Validation
  */
 
 import { buildPrompt } from './build-prompt';

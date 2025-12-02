@@ -6,8 +6,6 @@
  * - Property 2: Section Ordering Consistency
  * - Property 3: Component Composition
  *
- * Validates: Requirements 1.2, 1.4, 2.5, 4.1, 4.5, 6.3
- *
  * Feature: unified-agent-prompt-refactor, Property 1: XML Structure Consistency
  * Feature: unified-agent-prompt-refactor, Property 2: Section Ordering Consistency
  * Feature: unified-agent-prompt-refactor, Property 3: Component Composition
@@ -15,9 +13,6 @@
 
 import { buildPrompt } from '../build-prompt';
 import { AgentName } from '../types';
-import { CURRI_IDENTITY, UNIFIED_VOICE } from '../shared/identity';
-import { COORDINATOR_WORKFLOW } from './shared/workflow';
-import { COORDINATOR_CAPABILITIES } from './shared/capabilities';
 
 describe('Coordinator Prompt Structure Properties', () => {
   // Test both coordinator agents
@@ -33,7 +28,6 @@ describe('Coordinator Prompt Structure Properties', () => {
      * For any coordinator agent, calling buildPrompt should return a string
      * containing all required XML tags in the correct structure.
      *
-     * Validates: Requirements 1.2, 4.1
      */
     coordinatorAgents.forEach((agentName) => {
       describe(`${agentName}`, () => {
@@ -121,7 +115,6 @@ describe('Coordinator Prompt Structure Properties', () => {
      * in the order: identity → capabilities → constraints → context →
      * workflow → tool_usage → output_format → examples.
      *
-     * Validates: Requirements 1.4, 4.5
      */
     coordinatorAgents.forEach((agentName) => {
       describe(`${agentName}`, () => {
@@ -246,7 +239,6 @@ describe('Coordinator Prompt Structure Properties', () => {
      * from shared components (verifiable by checking for shared component
      * markers or content).
      *
-     * Validates: Requirements 2.5, 6.3
      */
     coordinatorAgents.forEach((agentName) => {
       describe(`${agentName}`, () => {

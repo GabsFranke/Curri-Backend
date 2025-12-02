@@ -49,6 +49,13 @@ const todoWriteSchema = z.object({
     )
     .min(1)
     .describe('Array of todo items to create or update'),
+  user_facing_msg: z
+    .string()
+    .describe(
+      'User-friendly message describing what this todo update is doing. ' +
+        'Include specific context to help users understand the plan or progress. ' +
+        'Example: "Creating a plan to help you build your profile" or "Updating task status as we complete your CV"',
+    ),
 });
 
 type TodoWriteInput = z.infer<typeof todoWriteSchema>;
@@ -93,6 +100,12 @@ Status values:
           `todo_write called for session ${this.sessionId} with ${args.todos.length} todos (merge: ${args.merge})`,
         );
 
+        const userFacingMsg = args.user_facing_msg;
+
+        if (userFacingMsg) {
+          this.logger.debug(`User-facing message: ${userFacingMsg}`);
+        }
+
         try {
           // Validate input
           const validatedInput = todoWriteSchema.parse(args);
@@ -117,6 +130,7 @@ Status values:
           const response = this.formatSuccessResponse(
             updatedTodos,
             validatedInput.merge,
+            userFacingMsg,
           );
 
           this.logger.debug(
@@ -125,7 +139,7 @@ Status values:
 
           return response;
         } catch (error) {
-          const errorMessage = this.formatErrorResponse(error);
+          const errorMessage = this.formatErrorResponse(error, userFacingMsg);
           this.logger.error(
             `Error in todo_write for session ${this.sessionId}:`,
             errorMessage,
@@ -142,7 +156,11 @@ Status values:
   /**
    * Format successful response with current todo list
    */
-  private formatSuccessResponse(todos: Todo[], merge: boolean): string {
+  private formatSuccessResponse(
+    todos: Todo[],
+    merge: boolean,
+    userFacingMsg?: string,
+  ): string {
     const operation = merge ? 'merged' : 'replaced';
     const todoList = todos
       .map((todo) => {
@@ -156,28 +174,40 @@ Status values:
       })
       .join('\n');
 
-    return `Successfully ${operation} todos. Current todo list:\n\n${todoList}\n\nTotal: ${todos.length} todo(s)`;
+    const result = {
+      summary: `Successfully ${operation} todos. Current todo list:\n\n${todoList}\n\nTotal: ${todos.length} todo(s)`,
+      user_facing_msg: userFacingMsg,
+    };
+
+    return JSON.stringify(result);
   }
 
   /**
    * Format error response with user-friendly message
    */
-  private formatErrorResponse(error: unknown): string {
+  private formatErrorResponse(error: unknown, userFacingMsg?: string): string {
+    let errorMessage: string;
+
     if (error instanceof z.ZodError) {
       // Validation error
       const issues = error.issues
         .map((issue) => `- ${issue.path.join('.')}: ${issue.message}`)
         .join('\n');
-      return `Validation error:\n${issues}\n\nPlease check your input and try again.`;
-    }
-
-    if (error instanceof Error) {
+      errorMessage = `Validation error:\n${issues}\n\nPlease check your input and try again.`;
+    } else if (error instanceof Error) {
       // Known error with message
-      return `Error: ${error.message}`;
+      errorMessage = `Error: ${error.message}`;
+    } else {
+      // Unknown error
+      errorMessage = `Error: An unexpected error occurred. Please try again.`;
     }
 
-    // Unknown error
-    return `Error: An unexpected error occurred. Please try again.`;
+    const result = {
+      error: errorMessage,
+      user_facing_msg: userFacingMsg,
+    };
+
+    return JSON.stringify(result);
   }
 
   /**

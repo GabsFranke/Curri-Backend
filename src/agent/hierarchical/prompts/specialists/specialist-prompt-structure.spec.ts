@@ -9,8 +9,6 @@
  * - Property 6: Skeleton Completeness
  * - Property 7: Documentation Comments
  *
- * Validates: Requirements 1.2, 1.3, 1.4, 2.5, 4.1, 4.5, 5.4, 5.5, 6.3
- *
  * Feature: unified-agent-prompt-refactor, Property 1: XML Structure Consistency
  * Feature: unified-agent-prompt-refactor, Property 2: Section Ordering Consistency
  * Feature: unified-agent-prompt-refactor, Property 3: Component Composition
@@ -42,7 +40,6 @@ describe('Specialist Prompt Structure Properties', () => {
      * For any specialist agent, calling buildPrompt should return a string
      * containing all required XML tags in the correct structure.
      *
-     * Validates: Requirements 1.2, 4.1
      */
     specialistAgents.forEach((agentName) => {
       describe(`${agentName}`, () => {
@@ -130,7 +127,6 @@ describe('Specialist Prompt Structure Properties', () => {
      * in the order: identity → capabilities → constraints → context →
      * workflow → tool_usage → output_format → examples.
      *
-     * Validates: Requirements 1.4, 4.5
      */
     specialistAgents.forEach((agentName) => {
       describe(`${agentName}`, () => {
@@ -222,7 +218,6 @@ describe('Specialist Prompt Structure Properties', () => {
      * from shared components (verifiable by checking for shared component
      * markers or content).
      *
-     * Validates: Requirements 2.5, 6.3
      */
     specialistAgents.forEach((agentName) => {
       describe(`${agentName}`, () => {
@@ -291,7 +286,6 @@ describe('Specialist Prompt Structure Properties', () => {
      * contain Markdown formatting elements (headers, lists, or other
      * Markdown syntax).
      *
-     * Validates: Requirements 1.3
      */
     specialistAgents.forEach((agentName) => {
       describe(`${agentName}`, () => {
@@ -343,7 +337,6 @@ describe('Specialist Prompt Structure Properties', () => {
      * For any specialist agent, the generated prompt should include all
      * required sections with at least placeholder content (no empty sections).
      *
-     * Validates: Requirements 5.4
      */
     specialistAgents.forEach((agentName) => {
       describe(`${agentName}`, () => {
@@ -440,7 +433,6 @@ describe('Specialist Prompt Structure Properties', () => {
      * For any specialist agent configuration file, the section definitions
      * should include comments explaining what content belongs in each section.
      *
-     * Validates: Requirements 5.5
      *
      * Note: This property tests the source files, not the generated prompts.
      */

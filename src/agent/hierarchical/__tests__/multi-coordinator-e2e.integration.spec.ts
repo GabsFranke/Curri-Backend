@@ -7,16 +7,6 @@ import { HumanMessage, AIMessage } from '@langchain/core/messages';
 /**
  * Integration tests for Task 14: Test end-to-end multi-coordinator flow
  *
- * Requirements tested:
- * - 6.1: WHEN a supervisor routes to a coordinator, THEN the system SHALL continue using the existing routing mechanism
- * - 6.2: WHEN a coordinator completes their work, THEN the system SHALL hand back to the supervisor via routing
- * - 6.3: WHEN a specialist completes their work, THEN the system SHALL hand back to the coordinator via routing
- * - 7.1: WHEN an agent receives context, THEN the system SHALL include current todos relevant to that agent
- * - 7.2: WHEN a supervisor views todos, THEN the system SHALL show all top-level todos with their current status
- * - 7.3: WHEN a coordinator views todos, THEN the system SHALL show their assigned parent todo and any child todos they created
- * - 7.4: WHEN a specialist views todos, THEN the system SHALL show the specific todo assigned to them
- * - 7.5: WHEN todos are displayed, THEN the system SHALL show todo_id, content, status, and owner for each todo
- *
  * Test scenario: "Import profile and create CV" flow
  * This test simulates the complete flow through the todo system and routing mechanism
  * without relying on the workflow system.
@@ -417,7 +407,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
     });
   });
 
-  describe('Todo Visibility Across Agents (Requirements 7.1-7.5)', () => {
+  describe('Todo Visibility Across Agents', () => {
     it('should show correct todos to each agent tier', async () => {
       const sessionId = 'test-session-visibility';
 

@@ -86,19 +86,37 @@ const createAgentStateAnnotation = () =>
 
     // --- Shared context for agent-to-agent data passing ---
     // Used to pass structured data between agents (e.g., extracted facts from FactExtractor to ProfileCurator)
+    // extracted_facts: Map<string, Fact> where key is "section_type:canonical_id"
     shared_context: Annotation<Record<string, unknown>>({
       reducer: (x, y) => {
-        // Deep merge for extracted_facts array
+        // Handle extracted_facts array with deduplication
         if ('extracted_facts' in y && Array.isArray(y.extracted_facts)) {
           const existingFacts = Array.isArray(x?.extracted_facts)
             ? x.extracted_facts
             : [];
+          
+          // Deduplicate using Map: key is "section_type:canonical_id"
+          const factMap = new Map<string, any>();
+          
+          // Add existing facts
+          existingFacts.forEach((fact: any) => {
+            const key = `${fact.section_type}:${fact.canonical_id || 'null'}`;
+            factMap.set(key, fact);
+          });
+          
+          // Add/replace with new facts
+          y.extracted_facts.forEach((fact: any) => {
+            const key = `${fact.section_type}:${fact.canonical_id || 'null'}`;
+            factMap.set(key, fact);
+          });
+          
           return {
             ...x,
             ...y,
-            extracted_facts: [...existingFacts, ...y.extracted_facts],
+            extracted_facts: Array.from(factMap.values()),
           };
         }
+        
         // Shallow merge for other fields
         return { ...x, ...y };
       },

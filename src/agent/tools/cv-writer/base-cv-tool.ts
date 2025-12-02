@@ -7,7 +7,6 @@ import { LoggerService } from '../../../logger/logger.service';
 import { v4 as uuidv4 } from 'uuid';
 import { AgentState } from '../../types/agent-state';
 import {
-  getResourceArtifact,
   setResourceArtifact,
   isValidResourceId,
 } from '../../hierarchical/utils/artifact-management.util';
@@ -27,7 +26,9 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
   ) {
     super({
       name: toolConfig.name,
-      description: toolConfig.description,
+      description:
+        toolConfig.description +
+        '\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: toolConfig.schema,
       func: async (
         args: Record<string, unknown>,
@@ -40,9 +41,16 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
       ) => {
         const operationId = `${toolConfig.name}_${uuidv4().substring(0, 8)}`;
 
+        // Extract user_facing_msg for logging/streaming
+        const userFacingMsg = args.user_facing_msg as string | undefined;
+
         this.logger.log(
           `${toolConfig.name} called with args: ${JSON.stringify(args)} by user ${this.auth0UserId}`,
         );
+
+        if (userFacingMsg) {
+          this.logger.debug(`User-facing message: ${userFacingMsg}`);
+        }
 
         try {
           // Get state from config
@@ -50,35 +58,68 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
 
           // Retrieve cvId using artifact precedence if not provided in args
           let cvId = args.cvId as string | undefined;
-          if (!cvId && state) {
-            cvId = getResourceArtifact(state, 'cvId', this.logger);
-            if (cvId) {
+          let cvIdSource: 'parameter' | 'artifacts' | 'context' | 'none' =
+            'none';
+
+          if (cvId) {
+            cvIdSource = 'parameter';
+            this.logger.debug(
+              `Using cvId from parameter: ${cvId} for ${toolConfig.name}`,
+            );
+          } else if (state) {
+            // Check artifacts first
+            const artifactCvId = state.shared_artifacts?.cvId as
+              | string
+              | undefined;
+            if (artifactCvId) {
+              cvId = artifactCvId;
+              cvIdSource = 'artifacts';
               this.logger.debug(
-                `Using cvId from artifacts/context: ${cvId} for ${toolConfig.name}`,
+                `Using cvId from shared_artifacts: ${cvId} for ${toolConfig.name}`,
               );
-              // Update args with the retrieved cvId
               args.cvId = cvId;
+            } else {
+              // Fall back to context
+              const contextCvId = state.context?.cvId as string | undefined;
+              if (contextCvId) {
+                cvId = contextCvId;
+                cvIdSource = 'context';
+                this.logger.debug(
+                  `Using cvId from context: ${cvId} for ${toolConfig.name}`,
+                );
+                args.cvId = cvId;
+              }
             }
           }
 
           if (!cvId) {
-            return `Error: No cvId provided and none found in context or artifacts.`;
+            return JSON.stringify({
+              error: 'MissingResourceId',
+              message:
+                'No cvId provided. Please provide cvId as a parameter or ensure it exists in shared context.',
+              required_id: 'cvId',
+              checked_locations: [
+                'args.cvId',
+                'shared_artifacts.cvId',
+                'context.cvId',
+              ],
+              user_facing_msg: userFacingMsg,
+            });
           }
 
           // Validate cvId format
           if (!isValidResourceId(cvId)) {
             this.logger.warn(
-              `Invalid cvId format: ${String(cvId)}, attempting to use context cvId`,
+              `Invalid cvId format: ${String(cvId)} from ${cvIdSource}`,
             );
-            // Try to fall back to context cvId
-            const contextCvId = state?.context?.cvId as string | undefined;
-            if (contextCvId && isValidResourceId(contextCvId)) {
-              this.logger.debug(`Falling back to context cvId: ${contextCvId}`);
-              cvId = contextCvId;
-              args.cvId = cvId;
-            } else {
-              return `Error: Invalid cvId format. Expected a valid UUID, got: ${String(cvId)}`;
-            }
+            return JSON.stringify({
+              error: 'InvalidResourceId',
+              message: `Invalid cvId format. Expected a valid UUID, got: ${String(cvId)}`,
+              required_id: 'cvId',
+              provided_value: String(cvId),
+              source: cvIdSource,
+              user_facing_msg: userFacingMsg,
+            });
           }
 
           // Verify CV exists in database
@@ -90,7 +131,14 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
             this.logger.error(
               `CV ${cvId} not found for user ${this.auth0UserId}`,
             );
-            return `Error: CV with ID ${cvId} not found. Please ensure the CV exists before performing operations on it.`;
+            return JSON.stringify({
+              error: 'ResourceNotFound',
+              message: `CV with ID ${cvId} not found. Please ensure the CV exists before performing operations on it.`,
+              required_id: 'cvId',
+              provided_value: cvId,
+              source: cvIdSource,
+              user_facing_msg: userFacingMsg,
+            });
           }
 
           // Queue the operation to ensure sequential execution per CV
@@ -110,8 +158,11 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
               };
             }
           } catch {
-            // Not JSON, return as-is
-            return result;
+            // Not JSON, wrap it in an object with user_facing_msg
+            return JSON.stringify({
+              result,
+              user_facing_msg: userFacingMsg,
+            });
           }
 
           // Preserve cvId in shared_artifacts
@@ -133,6 +184,7 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
           return JSON.stringify({
             ...resultObj,
             shared_artifacts: finalArtifacts,
+            user_facing_msg: userFacingMsg,
           });
         } catch (error) {
           const errorMessage = getErrorMessage(
@@ -143,7 +195,12 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
             errorMessage,
             error instanceof Error ? error.stack : undefined,
           );
-          return `Error: Failed to execute ${toolConfig.name}. Details: ${getErrorMessage(error)}`;
+          return JSON.stringify({
+            error: 'ToolExecutionFailed',
+            message: `Failed to execute ${toolConfig.name}. Details: ${getErrorMessage(error)}`,
+            tool_name: toolConfig.name,
+            user_facing_msg: userFacingMsg,
+          });
         }
       },
     });

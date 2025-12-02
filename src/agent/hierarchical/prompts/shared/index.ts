@@ -13,3 +13,4 @@ export { SYSTEM_CONTEXT } from './context';
 // Re-export existing shared components for convenience
 export { TODO_MANAGEMENT_INSTRUCTIONS } from './todo-management.constant';
 export { TOOL_ROUTING_INSTRUCTIONS } from './tool-routing-instructions.constant';
+export { USER_FACING_MESSAGE_INSTRUCTIONS } from './user-facing-messages.constant';

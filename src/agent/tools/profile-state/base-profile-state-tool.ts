@@ -4,6 +4,12 @@ import { LoggerService } from '../../../logger/logger.service';
 import { createUiAction } from '../../dto/ui-action.factory';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { SectionType } from '@prisma/client';
+import { AgentState } from '../../types/agent-state';
+import {
+  getResourceArtifact,
+  setResourceArtifact,
+  isValidResourceId,
+} from '../../hierarchical/utils/artifact-management.util';
 
 /**
  * Base class for profile state management tools
@@ -23,26 +29,103 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
   ) {
     super({
       name: toolConfig.name,
-      description: toolConfig.description,
+      description:
+        toolConfig.description +
+        '\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: toolConfig.schema,
-      func: async (args: Record<string, unknown>) => {
+      func: async (
+        args: Record<string, unknown>,
+        _runManager?: unknown,
+        runnableConfig?: {
+          configurable?: {
+            state?: AgentState;
+          };
+        },
+      ) => {
+        // Extract user_facing_msg for logging/streaming
+        const userFacingMsg = args.user_facing_msg as string | undefined;
+
         this.logger.debug(
           `${toolConfig.name} called with args: ${JSON.stringify(args)}`,
         );
 
+        if (userFacingMsg) {
+          this.logger.debug(`User-facing message: ${userFacingMsg}`);
+        }
+
         try {
+          // Get state from config
+          const state = runnableConfig?.configurable?.state;
+
+          // Check for canonical_id in shared_artifacts if not provided in args
+          if (!args.canonical_id && state) {
+            const canonicalId = getResourceArtifact(
+              state,
+              'canonical_id',
+              this.logger,
+            );
+            if (canonicalId) {
+              this.logger.debug(
+                `Using canonical_id from shared_artifacts: ${canonicalId} for ${toolConfig.name}`,
+              );
+              args.canonical_id = canonicalId;
+            }
+          }
+
+          // Log canonical_id source if present
+          if (args.canonical_id) {
+            const source = state?.shared_artifacts?.canonical_id
+              ? 'artifacts'
+              : 'parameter';
+            this.logger.debug(
+              `canonical_id source: ${source}, value: ${args.canonical_id}`,
+            );
+
+            // Validate canonical_id format if provided
+            if (!isValidResourceId(args.canonical_id)) {
+              this.logger.warn(
+                `Invalid canonical_id format: ${String(args.canonical_id)}`,
+              );
+              return JSON.stringify({
+                error: 'InvalidResourceId',
+                message: `Invalid canonical_id format. Expected a valid UUID, got: ${String(args.canonical_id)}`,
+                required_id: 'canonical_id',
+                provided_value: String(args.canonical_id),
+                user_facing_msg: userFacingMsg,
+              });
+            }
+          }
+
           // Execute the tool-specific operation
           const { summary, uiAction } = await this.executeOperation(args);
+
+          // Preserve canonical_id in shared_artifacts if it was used
+          let updatedArtifacts = state?.shared_artifacts || {};
+          if (args.canonical_id && state) {
+            updatedArtifacts = setResourceArtifact(
+              updatedArtifacts,
+              'canonical_id',
+              args.canonical_id,
+              this.logger,
+            );
+          }
 
           return JSON.stringify({
             summary,
             uiAction,
+            shared_artifacts: updatedArtifacts,
+            user_facing_msg: userFacingMsg,
           });
         } catch (error) {
           const errorMessage =
             error instanceof Error ? error.message : String(error);
           this.logger.error(`Error in ${toolConfig.name}:`, errorMessage);
-          return `Error: Failed to execute ${toolConfig.name}. Details: ${errorMessage}`;
+          return JSON.stringify({
+            error: 'ToolExecutionFailed',
+            message: `Failed to execute ${toolConfig.name}. Details: ${errorMessage}`,
+            tool_name: toolConfig.name,
+            user_facing_msg: userFacingMsg,
+          });
         }
       },
     });

@@ -12,6 +12,17 @@ export type ResourceKey =
   | 'analysisResults';
 
 /**
+ * Resource ID types that can be stored in shared_artifacts
+ * These are specifically for ID-based resources that tools need to access
+ */
+export type ResourceIdType =
+  | 'cvId'
+  | 'templateId'
+  | 'canonical_id'
+  | 'section_id'
+  | 'item_id';
+
+/**
  * Get a resource ID or data from state using precedence logic.
  *
  * Precedence order:
@@ -21,7 +32,7 @@ export type ResourceKey =
  *
  * @template T - The type of the resource value (defaults to string for IDs)
  * @param state - The agent state containing artifacts and context
- * @param key - The resource key to retrieve
+ * @param key - The resource key to retrieve (supports both ResourceKey and ResourceIdType)
  * @param logger - Optional logger service for debug logging
  * @returns The resource value if found, undefined otherwise
  *
@@ -30,33 +41,40 @@ export type ResourceKey =
  * // Get cvId with precedence logic
  * const cvId = getResourceArtifact(state, 'cvId', logger);
  *
+ * // Get canonical_id for profile operations
+ * const canonicalId = getResourceArtifact(state, 'canonical_id', logger);
+ *
  * // Get complex profile data
  * const profileData = getResourceArtifact<ProfileData>(state, 'profileData', logger);
  * ```
  */
 export function getResourceArtifact<T = string>(
   state: AgentState,
-  key: ResourceKey,
+  key: ResourceKey | ResourceIdType,
   logger?: LoggerService,
 ): T | undefined {
+  logger?.debug(`Attempting to retrieve ${key} from state`);
+
   // Priority 1: Check artifacts first (most authoritative)
   if (state.shared_artifacts?.[key] !== undefined) {
+    const value = state.shared_artifacts[key];
     logger?.debug(
-      `Using ${key} from shared_artifacts: ${JSON.stringify(state.shared_artifacts[key])}`,
+      `Found ${key} in shared_artifacts: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
     );
-    return state.shared_artifacts[key] as T;
+    return value as T;
   }
 
   // Priority 2: Fall back to context (user-provided or initial)
   if (state.context?.[key] !== undefined) {
+    const value = state.context[key];
     logger?.debug(
-      `Using ${key} from context: ${JSON.stringify(state.context[key])}`,
+      `Found ${key} in context: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
     );
-    return state.context[key] as T;
+    return value as T;
   }
 
   // Priority 3: No resource found
-  logger?.debug(`No ${key} found in artifacts or context`);
+  logger?.debug(`No ${key} found in shared_artifacts or context`);
   return undefined;
 }
 
@@ -68,7 +86,7 @@ export function getResourceArtifact<T = string>(
  * in the shared_artifacts state.
  *
  * @param currentArtifacts - The current artifacts object
- * @param key - The resource key to set
+ * @param key - The resource key to set (supports both ResourceKey and ResourceIdType)
  * @param value - The value to store
  * @param logger - Optional logger service for debug logging
  * @returns A new artifacts object with the updated value
@@ -83,6 +101,14 @@ export function getResourceArtifact<T = string>(
  *   logger
  * );
  *
+ * // Store a canonical_id for profile operations
+ * const updatedArtifacts = setResourceArtifact(
+ *   state.shared_artifacts || {},
+ *   'canonical_id',
+ *   canonicalId,
+ *   logger
+ * );
+ *
  * // Store profile data
  * const updatedArtifacts = setResourceArtifact(
  *   state.shared_artifacts || {},
@@ -94,11 +120,13 @@ export function getResourceArtifact<T = string>(
  */
 export function setResourceArtifact(
   currentArtifacts: Record<string, unknown>,
-  key: ResourceKey,
+  key: ResourceKey | ResourceIdType,
   value: unknown,
   logger?: LoggerService,
 ): Record<string, unknown> {
-  logger?.debug(`Setting artifact ${key}: ${JSON.stringify(value)}`);
+  logger?.debug(
+    `Setting artifact ${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
+  );
 
   return {
     ...currentArtifacts,
@@ -115,7 +143,7 @@ export function setResourceArtifact(
  * returned object.
  *
  * @param result - The agent state result from a subagent execution
- * @param keys - Array of resource keys to extract
+ * @param keys - Array of resource keys to extract (supports both ResourceKey and ResourceIdType)
  * @param logger - Optional logger service for debug logging
  * @returns An object containing only the artifacts that were found
  *
@@ -128,30 +156,35 @@ export function setResourceArtifact(
  *   logger
  * );
  *
- * // Extract profile-related artifacts
+ * // Extract profile-related artifacts including canonical_id
  * const artifacts = extractArtifacts(
  *   result,
- *   ['profileData', 'importSummary', 'analysisResults'],
+ *   ['canonical_id', 'profileData', 'importSummary', 'analysisResults'],
  *   logger
  * );
  * ```
  */
 export function extractArtifacts(
   result: AgentState,
-  keys: ResourceKey[],
+  keys: (ResourceKey | ResourceIdType)[],
   logger?: LoggerService,
 ): Record<string, unknown> {
+  logger?.debug(`Extracting artifacts: ${keys.join(', ')}`);
   const artifacts: Record<string, unknown> = {};
 
   for (const key of keys) {
     if (result.shared_artifacts?.[key] !== undefined) {
-      artifacts[key] = result.shared_artifacts[key];
+      const value = result.shared_artifacts[key];
+      artifacts[key] = value;
       logger?.debug(
-        `Extracted artifact ${key}: ${JSON.stringify(artifacts[key])}`,
+        `Extracted artifact ${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
       );
+    } else {
+      logger?.debug(`Artifact ${key} not found in result state`);
     }
   }
 
+  logger?.debug(`Total artifacts extracted: ${Object.keys(artifacts).length}`);
   return artifacts;
 }
 

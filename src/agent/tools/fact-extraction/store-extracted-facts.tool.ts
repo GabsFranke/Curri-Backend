@@ -106,7 +106,14 @@ export class StoreExtractedFactsTool extends DynamicStructuredTool {
       schema: extractedFactsSchema,
       func: async (args: ExtractedFacts & { user_facing_msg?: string }) => {
         const userFacingMsg = args.user_facing_msg;
-        const factEntries = args.items.map((item) => {
+        
+        interface FactEntry {
+          section_type: string;
+          canonical_id?: string;
+          metadata: Record<string, unknown>;
+        }
+        
+        const factEntries: FactEntry[] = args.items.map((item) => {
           // Build metadata object from fact categories
           const metadata: Record<string, unknown> = {};
 
@@ -128,11 +135,18 @@ export class StoreExtractedFactsTool extends DynamicStructuredTool {
             }
           });
 
-          return {
+          // Build the fact entry with proper structure for the reducer
+          const entry: FactEntry = {
             section_type: args.section_type,
-            canonical_id: item.canonical_id,
             metadata,
           };
+
+          // Only include canonical_id if it's provided (multi-item sections)
+          if (item.canonical_id) {
+            entry.canonical_id = item.canonical_id;
+          }
+
+          return entry;
         });
 
         const totalItems = factEntries.length;
@@ -144,7 +158,7 @@ export class StoreExtractedFactsTool extends DynamicStructuredTool {
         const itemSummary = totalItems === 1 ? `1 item` : `${totalItems} items`;
 
         // Return simple confirmation and the facts to be stored in shared_context
-        // The tool node will extract shared_context and merge it into state
+        // The state reducer will handle deduplication
         return JSON.stringify({
           summary: `Successfully stored ${totalCategories} fact categories for ${itemSummary} in ${args.section_type} section.`,
           shared_context: {

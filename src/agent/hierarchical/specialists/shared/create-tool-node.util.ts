@@ -186,30 +186,10 @@ async function executeToolCalls(
                   unknown
                 >;
 
-                // Deep merge extracted_facts arrays
-                if (
-                  'extracted_facts' in newContext &&
-                  Array.isArray(newContext.extracted_facts)
-                ) {
-                  const existingFacts = Array.isArray(
-                    mergedSharedContext.extracted_facts,
-                  )
-                    ? mergedSharedContext.extracted_facts
-                    : [];
-                  mergedSharedContext = {
-                    ...mergedSharedContext,
-                    ...newContext,
-                    extracted_facts: [
-                      ...existingFacts,
-                      ...newContext.extracted_facts,
-                    ],
-                  };
-                } else {
-                  mergedSharedContext = {
-                    ...mergedSharedContext,
-                    ...newContext,
-                  };
-                }
+                // Simple merge - the shared_context reducer handles deduplication
+                Object.keys(newContext).forEach((key) => {
+                  mergedSharedContext[key] = newContext[key];
+                });
               }
 
               // Check for routing information from route_to tool
