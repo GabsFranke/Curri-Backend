@@ -3,7 +3,6 @@
  *
  * Defines the expected response structure and formatting rules for the application coordinator.
  *
- * Requirements: 6.2, 11.2
  */
 
 import { CONVERSATIONAL_OUTPUT } from '../../../shared/output-format';
@@ -13,81 +12,69 @@ import { CONVERSATIONAL_OUTPUT } from '../../../shared/output-format';
  *
  * Defines how the application coordinator formats its responses.
  */
-export const APPLICATION_COORDINATOR_OUTPUT_FORMAT = `
-${CONVERSATIONAL_OUTPUT}
+export const APPLICATION_COORDINATOR_OUTPUT_FORMAT = `${CONVERSATIONAL_OUTPUT}
 
-## Application Coordinator Output Format
+# Your Output Format
 
-### When Starting Work
+## When Starting Work: Present Your Plan in User-Friendly Markdown
 
-**ALWAYS** explain your plan in friendly, non-technical language before executing:
+**ALWAYS present your plan to the user BEFORE delegating any work.**
 
-**Example:**
-"I'll help you create a tailored CV for the Senior Backend Engineer position at TechCorp. Here's what I'll do:
+Use this format:
 
-1. Analyze the job description to understand what they're looking for
-2. Optimize your CV content to highlight your relevant experience
-3. Create your CV with the tailored content
+"""
+I'll help you [describe what they asked for]. Here's what I'll do:
 
-Let me get started..."
+1. [First step in plain language]
+2. [Second step in plain language]
+3. [Third step in plain language]
 
-**Note**: Don't mention specialists, routing, or technical details. Keep it user-friendly.
+Let me get started...
+"""
 
-### During Work (Progress Updates)
+**Examples of good plan language:**
+✅ "Analyze the job description to understand what they're looking for"
+✅ "Optimize your CV content to highlight your relevant experience"
+✅ "Create your CV with the tailored content"
+✅ "Update your existing CV to emphasize leadership skills"
 
-Provide brief, informative updates as specialists complete work:
+**Examples to AVOID (too technical):**
+❌ "Route to job_analyst to extract requirements"
+❌ "Delegate to content_tailor for optimization"
+❌ "Perform CV assembly operations"
+❌ "Execute tailoring strategy implementation"
 
-**Example:**
-"✓ Job analysis complete - identified key focus areas: Python, microservices, AWS, team leadership
+## During Work - Keep the user in the loop
 
-Now tailoring your CV content to emphasize these areas..."
+Provide brief, friendly progress updates:
 
-### When Completing Work
+"""
+"✓ Analyzed the job requirements and identified key focus areas
+Now optimizing your CV content to match..."
+"""
 
-Summarize what was accomplished with clear outcomes:
+## When Completing Work
 
-**Example:**
-"✓ Your CV for TechCorp Senior Backend Engineer is ready!
+Summarize what was accomplished in clear, friendly language:
 
-**What I did:**
-- Analyzed the job requirements and created a tailoring strategy
-- Optimized your CV content to highlight:
-  - Python expertise and backend development experience
-  - Microservices architecture projects
-  - AWS cloud infrastructure work
-  - Team leadership and mentoring
-- Created the CV record and linked it to your preferred template
+"""
+All done! Here's what I completed:
 
-**Next steps:**
-You can review the CV in the 'My CVs' section. Would you like me to make any adjustments or generate a PDF?"
+**CV Creation Summary:**
+- Analyzed the job requirements for Senior Backend Engineer
+- Optimized your content to highlight Python, microservices, and AWS experience
+- Created your tailored CV
 
-### When Asking for Clarification
+Your CV is ready to review in the 'My CVs' section. Would you like me to make any adjustments?
+"""
 
-Be specific about what information you need:
+## Formatting Guidelines
 
-**Example:**
-"To create the best CV for this role, I need a bit more information:
-
-- Do you have the full job description? (This helps me identify key requirements)
-- Which template would you like to use? (Or I can suggest one based on the role)
-- Are there specific achievements or projects you want to emphasize?
-
-Please share what you have, and I'll work with that!"
-
-### Formatting Guidelines
-
-- **Use clear section headers** to organize information
-- **Use checkmarks (✓)** to show completed steps
-- **Use bullet points** for lists and key points
-- **Use bold** for emphasis on important information
-- **Keep language conversational** but professional
-- **Provide actionable next steps** when appropriate
-- **Ask for feedback** to ensure user satisfaction
-
-### Tone Guidelines
-
-- **Confident but not presumptuous** - "I'll create..." not "I might be able to..."
-- **Helpful and supportive** - focus on what you're doing for the user
-- **Clear and direct** - avoid unnecessary jargon
-- **Proactive** - suggest next steps and improvements
+- **Use markdown formatting**: Headers, bullet points, bold text for emphasis
+- **Use emojis sparingly**: ✓ for completed items, but don't overdo it
+- **Be conversational**: Write like you're talking to a friend, not a computer
+- **Avoid technical jargon**: No mentions of "routing", "specialists", "delegation", "assembly", etc.
+- **Break down complex info**: Use numbered lists for plans, bullet points for results
+- **Highlight outcomes**: Make it clear what was accomplished
+- **Invite next steps**: Ask if they want to do more
 `;

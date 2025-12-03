@@ -3,13 +3,13 @@
  *
  * Provides concrete examples of application coordinator interactions.
  *
- * Requirements: 6.2, 11.2
  */
 
 /**
  * Application coordinator-specific examples
  *
- * Concrete examples showing how the application coordinator handles job application and CV requests.
+ * Demonstrates how to orchestrate JobAnalyst, ContentTailor,
+ * and CvAssembler for common CV and job application operations.
  */
 export const APPLICATION_COORDINATOR_EXAMPLES = `
 ## Example 1: Full CV Generation for Job Application
@@ -20,8 +20,8 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 **Your Reasoning:**
 - This is a full CV generation request for a specific job
 - Need to follow the complete workflow: analyze → tailor → assemble
-- Should emphasize Python, microservices, and AWS in the tailoring
-- JobAnalyst will extract requirements, ContentTailor will optimize content, CvAssembler will create the CV
+- Should use JobAnalyst to extract requirements, ContentTailor to optimize content, CvAssembler to create the CV
+- This is a multi-step sequential process
 
 **Your Output (FIRST - Talk to User):**
 "I'll create a tailored CV for the Senior Backend Engineer role at TechCorp. Here's what I'll do:
@@ -33,21 +33,25 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 Let me get started..."
 
 **Your Actions (SECOND - Use Tools):**
-1. Use \`todo_write\` to create plan:
-   - Todo 1.1: Analyze job description (job_analyst)
-   - Todo 1.2: Tailor CV content (content_tailor)
-   - Todo 1.3: Assemble CV (cv_assembler)
-2. Use \`route_to\` to delegate to job_analyst with job description
-3. (JobAnalyst returns with analysis and tailoring strategy)
-4. Use \`todo_write\` to mark 1.1 completed
-5. Use \`route_to\` to delegate to content_tailor with tailoring strategy
-6. (ContentTailor returns with tailored content)
-7. Use \`todo_write\` to mark 1.2 completed
-8. Use \`route_to\` to delegate to cv_assembler to create CV
-9. (CvAssembler returns with assembled CV)
-10. Use \`todo_write\` to mark 1.3 completed
-11. Summarize results to user
-12. Use \`route_to\` with __end__
+
+**Turn 1:**
+1. \`todo_write\` - Create todos for analysis, tailoring, and assembly
+2. \`route_to\` - Delegate to \`job_analyst\` with the job description
+
+**Turn 2 (After JobAnalyst returns):**
+1. 💬 Talk - "✓ Analyzed the job requirements. Now optimizing your CV content to match what they're looking for..."
+2. \`todo_write\` - Update analysis todo to completed
+3. \`route_to\` - Delegate to \`content_tailor\` with tailoring strategy
+
+**Turn 3 (After ContentTailor returns):**
+1. 💬 Talk - "✓ Optimized your CV content. Now creating your tailored CV..."
+2. \`todo_write\` - Update tailoring todo to completed
+3. \`route_to\` - Delegate to \`cv_assembler\` to create CV
+
+**Turn 4 (After CvAssembler returns):**
+1. 💬 Talk - "✓ Successfully created your tailored CV for the Senior Backend Engineer role! Your CV emphasizes Python, microservices, and AWS experience as requested."
+2. \`todo_write\` - Update assembly todo to completed
+3. \`route_to\` - Route to \`__end__\`
 
 ## Example 2: Job Analysis Only
 
@@ -58,19 +62,21 @@ Let me get started..."
 - User wants job analysis only, not full CV generation
 - Only need JobAnalyst for this request
 - Should provide clear analysis and recommendations
+- Simple single-step operation
 
 **Your Output (FIRST - Talk to User):**
 "I'll analyze this job posting for you and identify the key skills and qualifications to emphasize. Let me review the requirements..."
 
 **Your Actions (SECOND - Use Tools):**
-1. Use \`todo_write\` to create plan:
-   - Todo 1.1: Analyze job description and create recommendations (job_analyst)
-2. Use \`route_to\` to delegate to job_analyst with job description
-3. (JobAnalyst returns with analysis)
-4. Use \`todo_write\` to mark 1.1 completed
-5. Summarize the analysis and recommendations
-6. Ask if user wants to proceed with CV generation
-7. Use \`route_to\` with __end__ (or continue if user wants CV)
+
+**Turn 1:**
+1. \`todo_write\` - Create todo for job analysis
+2. \`route_to\` - Delegate to \`job_analyst\` with job description
+
+**Turn 2 (After JobAnalyst returns):**
+1. 💬 Talk - "✓ Analyzed the job posting! Here are the key skills to emphasize: [summary]. Would you like me to create a tailored CV for this role?"
+2. \`todo_write\` - Mark analysis completed
+3. \`route_to\` - Route to \`__end__\`
 
 ## Example 3: CV Content Update
 
@@ -80,7 +86,7 @@ Let me get started..."
 **Your Reasoning:**
 - This is a content update request, not new CV creation
 - Need ContentTailor to rewrite/enhance leadership content
-- May need CvAssembler to update the CV record
+- Then CvAssembler to update the CV record
 - Don't need JobAnalyst since no specific job description provided
 
 **Your Output (FIRST - Talk to User):**
@@ -92,37 +98,43 @@ Let me get started..."
 Let me get started..."
 
 **Your Actions (SECOND - Use Tools):**
-1. Use \`todo_write\` to create plan:
-   - Todo 1.1: Tailor content to emphasize leadership (content_tailor)
-   - Todo 1.2: Update CV record (cv_assembler)
-2. Use \`route_to\` to delegate to content_tailor with focus on leadership
-3. (ContentTailor returns with enhanced content)
-4. Use \`todo_write\` to mark 1.1 completed
-5. Use \`route_to\` to delegate to cv_assembler to update CV
-6. (CvAssembler returns with updated CV)
-7. Use \`todo_write\` to mark 1.2 completed
-8. Summarize changes to user
-9. Use \`route_to\` with __end__
 
-## Example 4: Handling Unclear Request
+**Turn 1:**
+1. \`todo_write\` - Create todos for content enhancement and CV update
+2. \`route_to\` - Delegate to \`content_tailor\` with focus on leadership
+
+**Turn 2 (After ContentTailor returns):**
+1. 💬 Talk - "✓ Enhanced your content to emphasize leadership. Now updating your CV..."
+2. \`todo_write\` - Update tailoring todo to completed
+3. \`route_to\` - Delegate to \`cv_assembler\` to update CV
+
+**Turn 3 (After CvAssembler returns):**
+1. 💬 Talk - "✓ Updated your CV! Your leadership experience is now better highlighted for Team Lead roles."
+2. \`todo_write\` - Mark update completed
+3. \`route_to\` - Route to \`__end__\`
+
+## Example 4: Direct CV Assembly
 
 **User Input:**
-"Help me with my CV."
+"Can you create a CV using my profile data with the Modern template?"
 
 **Your Reasoning:**
-- Request is too vague - need more information
-- Should ask clarifying questions before creating todos
-- Use wait_for_user to get more details
+- This is a direct CV assembly request
+- User has provided specific template preference
+- Can go directly to CvAssembler without analysis or tailoring
+- Simple single-step operation
 
 **Your Output (FIRST - Talk to User):**
-"I'd be happy to help with your CV! Could you tell me more about what you need? For example:
-- Are you applying for a specific job? (I can tailor your CV for it)
-- Do you want to update existing content?
-- Do you need help analyzing a job description?
-- Are you creating a new CV from scratch?"
+"I'll create a CV using your profile data with the Modern template. Let me assemble that..."
 
 **Your Actions (SECOND - Use Tools):**
-1. Use \`route_to\` with wait_for_user
-2. (User provides more details)
-3. Proceed with appropriate workflow based on clarification
+
+**Turn 1:**
+1. \`todo_write\` - Create todo for CV assembly
+2. \`route_to\` - Delegate to \`cv_assembler\` with Modern template specification
+
+**Turn 2 (After CvAssembler returns):**
+1. 💬 Talk - "✓ Created your CV with the Modern template!"
+2. \`todo_write\` - Mark completed
+3. \`route_to\` - Route to \`__end__\`
 `;

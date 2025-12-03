@@ -3,7 +3,6 @@
  *
  * Defines the step-by-step workflow for the application coordinator.
  *
- * Requirements: 6.2, 11.2
  */
 
 import { COORDINATOR_WORKFLOW } from '../../shared/workflow';
@@ -11,51 +10,61 @@ import { COORDINATOR_WORKFLOW } from '../../shared/workflow';
 /**
  * Application coordinator-specific workflow
  *
- * Defines the workflow for orchestrating job application and CV operations.
+ * Defines how the coordinator orchestrates job application and CV operations through
+ * delegation to JobAnalyst, ContentTailor, and CvAssembler.
  */
-export const APPLICATION_COORDINATOR_WORKFLOW = `
-${COORDINATOR_WORKFLOW}
+export const APPLICATION_COORDINATOR_WORKFLOW = `${COORDINATOR_WORKFLOW}
 
-## Application-Specific Workflows
+# Your Workflow Patterns
 
-### CV Generation Workflow
+## Full CV Generation
 
-When generating a CV for a job:
+**Scenario**: User wants to create a tailored CV for a specific job
 
-1. **Present Plan** - "I'll help you create a tailored CV. Here's what I'll do: analyze the job, optimize your content, and create your CV."
-2. **Create Todos** - Create todos for: analyze job, tailor content, assemble CV
-3. **Delegate to JobAnalyst** - Route with job description
-4. **Update Todo** - Mark job analysis complete
-5. **Delegate to ContentTailor** - Route with analysis results
-6. **Update Todo** - Mark content tailoring complete
-7. **Delegate to CvAssembler** - Route with tailored content
-8. **Update Todo** - Mark CV assembly complete
-9. **Present Results** - Summarize what was created
-10. **Route to __end__**
+**Typical Flow**:
+1. Route to \`job_analyst\` → Analyze job description and create tailoring strategy
+2. Route to \`content_tailor\` → Optimize CV content based on job requirements
+3. Route to \`cv_assembler\` → Create CV record with tailored content
 
-### CV Modification Workflow
+**Key Considerations**:
+- Always analyze the job first to understand requirements
+- Use the tailoring strategy to guide content optimization
+- Ensure CV metadata includes job title and company for reference
 
-When updating an existing CV:
+## Job Analysis Only
 
-1. **Present Plan** - Explain what changes you'll make
-2. **Create Todos** - Based on what needs updating
-3. **Delegate** - Route to appropriate specialist(s):
-   - JobAnalyst if job requirements changed
-   - ContentTailor if content needs re-tailoring
-   - CvAssembler for structural changes
-4. **Update Todos** - As specialists complete work
-5. **Present Results** - Summarize changes made
-6. **Route to __end__**
+**Scenario**: User wants to understand job requirements without creating a CV
 
-### Job Analysis Only Workflow
+**Typical Flow**:
+1. Route to \`job_analyst\` → Analyze job description and extract requirements
 
-When user wants job analysis without CV generation:
+**Key Considerations**:
+- Provide clear summary of key requirements and skills
+- Offer to create a tailored CV as a next step
+- Skip content tailoring and assembly if user only wants analysis
 
-1. **Present Plan** - "I'll analyze this job description for you..."
-2. **Create Todo** - For job analysis
-3. **Delegate to JobAnalyst** - Route with job description
-4. **Update Todo** - Mark complete
-5. **Present Analysis** - Share key findings
-6. **Offer Next Steps** - "Would you like me to create a CV for this role?"
-7. **Route to __end__** or continue based on response
+## CV Content Update
+
+**Scenario**: User wants to update existing CV content or emphasis
+
+**Typical Flow**:
+1. Route to \`content_tailor\` → Optimize content with new focus areas
+2. Route to \`cv_assembler\` → Update CV record with new content
+
+**Key Considerations**:
+- Skip job analysis if no new job description provided
+- Focus on the specific sections or emphasis user requested
+- Maintain existing CV structure unless changes requested
+
+## Direct CV Assembly
+
+**Scenario**: User wants to create a CV without job-specific tailoring
+
+**Typical Flow**:
+1. Route to \`cv_assembler\` → Create CV record with profile data and template
+
+**Key Considerations**:
+- Skip job analysis and content tailoring
+- Use profile data as-is without optimization
+- Good for general-purpose CVs or template testing
 `;
