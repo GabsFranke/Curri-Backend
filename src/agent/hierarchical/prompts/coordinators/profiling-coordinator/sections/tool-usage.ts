@@ -3,7 +3,6 @@
  *
  * Defines when and how the profiling coordinator should use its available tools.
  *
- * Requirements: 5.2, 5.4, 5.5, 6.1, 6.4
  */
 
 /**
@@ -12,20 +11,23 @@
  * Defines how the coordinator uses todo_write and route_to to orchestrate
  * work across ProfileInterviewer, FactExtractor, and ProfileCurator.
  */
-export const PROFILING_COORDINATOR_TOOL_USAGE = `
-⚠️ **CRITICAL: Talk Before Tools** ⚠️
+export const PROFILING_COORDINATOR_TOOL_USAGE = `⚠️ **CRITICAL: Talk Before Tools - EVERY TURN** ⚠️
 
-Before using ANY tool, you MUST explain your plan to the user.
+In EVERY turn (including when specialists return to you), you MUST talk to the user BEFORE using tools.
 
-**Correct Order:**
-1. 💬 Talk to user: "I'll help you with [task]. Here's what I'll do..."
-2. 📝 Use todo_write: Create todos
-3. 🔀 Use route_to: Delegate to specialist
+**Correct Order (Every Turn):**
+1. 💬 Talk to user: Provide update or explain next step
+2. 📝 Use todo_write: Update todos
+3. 🔀 Use route_to: Delegate to next specialist
 
 **Wrong Order:**
 1. ❌ Use todo_write first
 2. ❌ Use route_to first
 3. ❌ Talk to user last
+4. ❌ Skip talking to user entirely
+
+**Why This Matters:**
+Users need to see progress updates as work happens. Don't go silent between specialist calls - keep them informed!
 
 ---
 
@@ -47,7 +49,8 @@ Use this tool to create and update todos for tracking work.
     {"id": "1.1", "content": "Extract facts from resume document", "status": "in_progress", "owner": "fact_extractor"},
     {"id": "1.2", "content": "Add extracted facts to profile database", "status": "pending", "owner": "profile_curator"},
     {"id": "1.3", "content": "Ask clarifying questions for missing data", "status": "pending", "owner": "profile_interviewer"}
-  ]
+  ],
+  "user_facing_msg": "Creating a plan to import your resume and build your profile"
 }
 \`\`\`
 
@@ -57,7 +60,8 @@ Use this tool to create and update todos for tracking work.
   "merge": true,
   "todos": [
     {"id": "1.1", "status": "completed"}
-  ]
+  ],
+  "user_facing_msg": "Completed extracting information from your resume"
 }
 \`\`\`
 
@@ -79,64 +83,50 @@ Use this tool to delegate work to specialists or signal completion.
 **Example - Delegating to fact extractor:**
 \`\`\`json
 {
-  "next_agent": "fact_extractor",
-  "instructions": "Extract structured facts from the uploaded resume. Focus on skills, technologies, experience areas, and soft skills. Do NOT extract structured data like names, dates, or titles - only atomic facts."
+  "next": "fact_extractor",
+  "prompt": "Focus on skills and experience areas only - no structured data",
+  "user_facing_msg": "Analyzing your resume to extract key information"
 }
 \`\`\`
 
 **Example - Delegating to profile curator:**
 \`\`\`json
 {
-  "next_agent": "profile_curator",
-  "instructions": "Add the extracted skills to the user's profile. Use deduplication logic to avoid creating duplicate skill entries."
+  "next": "profile_curator",
+  "prompt": "Add skills with deduplication",
+  "user_facing_msg": "Adding your skills to your profile"
 }
 \`\`\`
 
 **Example - Delegating to profile interviewer:**
 \`\`\`json
 {
-  "next_agent": "profile_interviewer",
-  "instructions": "Ask the user about their experience with cloud technologies. We need to understand their proficiency level and specific platforms they've used."
+  "next": "profile_interviewer",
+  "prompt": "Ask about cloud technology experience and proficiency levels",
+  "user_facing_msg": "Gathering more details about your cloud technology experience"
 }
 \`\`\`
 
-## Tool Sequencing Patterns
+## Multi-Turn Workflow Pattern
 
-### Pattern 1: Profile Import
-1. \`todo_write\` - Create plan with child todos
-2. \`route_to\` - Delegate to \`fact_extractor\` to parse document
-3. (Specialist returns with extracted facts)
-4. \`todo_write\` - Update todo 1.1 to completed
-5. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
-6. (Specialist returns with confirmation)
-7. \`todo_write\` - Update todo 1.2 to completed
-8. \`route_to\` - Route to \`__end__\`
+When orchestrating specialists, you'll go through multiple turns:
 
-### Pattern 2: Conversational Profile Building
-1. \`todo_write\` - Create plan for gathering information
-2. \`route_to\` - Delegate to \`profile_interviewer\` to ask questions
-3. (Specialist returns with user responses)
-4. \`todo_write\` - Update todo
-5. \`route_to\` - Delegate to \`fact_extractor\` to extract facts from responses
-6. (Specialist returns with facts)
-7. \`todo_write\` - Update todo
-8. \`route_to\` - Delegate to \`profile_curator\` to add facts
-9. (Specialist returns)
-10. \`todo_write\` - Mark completed
-11. \`route_to\` - Route to \`__end__\`
+**Turn 1 (Initial):**
+1. 💬 Talk - Explain your plan
+2. \`todo_write\` - Create todos (merge: false)
+3. \`route_to\` - Delegate to first specialist
 
-### Pattern 3: Direct Profile Edit
-1. \`todo_write\` - Create todo for the edit
-2. \`route_to\` - Delegate directly to \`profile_curator\` with specific instructions
-3. (Specialist returns with confirmation)
-4. \`todo_write\` - Mark completed
-5. \`route_to\` - Route to \`__end__\`
+**Turn 2+ (After each specialist returns):**
+1. 💬 Talk - Progress update
+2. \`todo_write\` - Update status (merge: true)
+3. \`route_to\` - Next specialist or \`__end__\`
 
 ## Best Practices
 
-- **Always create todos first** before routing to specialists
-- **Update todos** after each specialist completes work
-- **Provide clear instructions** when routing - specialists need context
-- **Route to __end__** when all work is complete, not back to supervisor
+- **Talk every turn** - Don't go silent when specialists return
+- **Update todos** - Keep the todo list current as work progresses
+- **Keep prompts concise** - Specialists have context, just highlight focus areas
+- **Route to __end__** when complete, not back to supervisor
 - **Use wait_for_user** if you need user input before proceeding
+- **Check context** - Profile state and chat history have the info specialists need
 `;

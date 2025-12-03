@@ -3,10 +3,9 @@
  *
  * Defines the system context available to the application coordinator.
  *
- * Requirements: 6.2, 11.2
  */
 
-import { SYSTEM_CONTEXT } from '../../../shared/context';
+import { DOMAIN_KNOWLEDGE } from '../../../shared/context';
 
 /**
  * Application coordinator-specific context
@@ -14,7 +13,7 @@ import { SYSTEM_CONTEXT } from '../../../shared/context';
  * Defines the context available to the application coordinator for job application and CV operations.
  */
 export const APPLICATION_COORDINATOR_CONTEXT = `
-${SYSTEM_CONTEXT}
+${DOMAIN_KNOWLEDGE}
 
 ## Your Specialists
 

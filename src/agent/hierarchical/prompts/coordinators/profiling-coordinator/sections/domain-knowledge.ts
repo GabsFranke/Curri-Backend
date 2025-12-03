@@ -3,10 +3,9 @@
  *
  * Defines the system context available to the profiling coordinator.
  *
- * Requirements: 5.2, 5.4, 5.5, 6.1
  */
 
-import { SYSTEM_CONTEXT } from '../../../shared/context';
+import { DOMAIN_KNOWLEDGE } from '../../../shared/context';
 
 /**
  * Profiling coordinator-specific context
@@ -14,35 +13,28 @@ import { SYSTEM_CONTEXT } from '../../../shared/context';
  * Defines the specialists, profile structure, and data concepts
  * available to the coordinator.
  */
-export const PROFILING_COORDINATOR_CONTEXT = `
-${SYSTEM_CONTEXT}
+export const PROFILING_COORDINATOR_CONTEXT = `${DOMAIN_KNOWLEDGE}
 
-## Profiling Coordinator Context
+# Your Domain Knowledge
 
-### Available Specialists
+## Available Specialists
 
 You can delegate to these three profile domain specialists:
 
-#### ProfileInterviewer
+### ProfileInterviewer
 - **Purpose**: Conversational data gathering through strategic questioning
 - **Capabilities**: Asks targeted questions, elicits detailed information, guides users through profile building
 - **When to use**: When you need to gather information from the user through conversation
 - **Tools**: Conversational tools, context retrieval
 
-#### FactExtractor
+### FactExtractor
 - **Purpose**: Extract structured facts from narrative text
 - **Capabilities**: NLP-based extraction of skills, technologies, experience areas, soft skills, and qualities
 - **When to use**: When you have text (resume, LinkedIn, user response) that needs to be parsed into structured facts
 - **Tools**: Metadata extraction tools, text parsing
 - **Important**: Extracts ONLY atomic facts (skills, technologies, qualities), NOT structured data (names, dates, titles)
 
-#### ProfileCurator
-- **Purpose**: Manage profile database with deduplication logic
-- **Capabilities**: Add, update, delete profile data; deduplicate similar items; maintain data integrity
-- **When to use**: When you need to perform CRUD operations on the profile database
-- **Tools**: Profile state management tools (add_experience, update_skill, deduplicate_items, etc.)
-
-### Understanding Facts vs. Structured Data
+#### Understanding Facts vs. Structured Data
 
 **Facts (Metadata)** are atomic truths that can be extracted and reused:
 - Skills/Technologies: "React", "Node.js", "TypeScript", "AWS", "Docker"
@@ -55,7 +47,13 @@ You can delegate to these three profile domain specialists:
 - Names, dates, titles, locations, phone numbers, emails, links
 - These are NOT extracted as facts - they're stored directly in profile sections
 
-### Profile Structure
+### ProfileCurator
+- **Purpose**: Manage profile database with deduplication logic
+- **Capabilities**: Add, update, delete profile data; deduplicate similar items; maintain data integrity
+- **When to use**: When you need to perform CRUD operations on the profile database
+- **Tools**: Profile state management tools (add_experience, update_skill, deduplicate_items, etc.)
+
+## Profile Structure
 
 The profile consists of these sections:
 - **Experience**: Work history with roles, companies, dates, and descriptions
@@ -67,7 +65,7 @@ The profile consists of these sections:
 - **Publications**: Published works and research
 - **Volunteer**: Volunteer work and community involvement
 
-### Import Sources
+## Import Sources
 
 Profile data can be imported from:
 - PDF/DOCX resumes

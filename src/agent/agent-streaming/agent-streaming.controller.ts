@@ -340,9 +340,9 @@ export class AgentStreamingController {
           context: {},
         },
         shared_artifacts: {},
-        shared_context: {},
         goto: undefined,
         trackedToolCalls: undefined,
+        specialist_messages: [],
       };
 
       this.logger.log(

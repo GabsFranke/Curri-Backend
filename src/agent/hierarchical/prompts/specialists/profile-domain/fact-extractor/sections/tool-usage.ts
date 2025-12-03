@@ -26,7 +26,7 @@ Use these tools to check the current profile state and get canonical IDs:
 
 ### Fact Storage Tool
 
-- **store_extracted_facts_tool**: Store extracted facts (metadata) in shared context for other agents
+- **store_extracted_facts**: Store extracted facts (metadata) for profile building
   - Input: section_type and an array of items with their facts
   - Can store facts for MULTIPLE items in a SINGLE call (batch processing)
   - Flexible schema: define any fact categories you need
@@ -59,7 +59,7 @@ ${SPECIALISTS_ROUTE_TOOL}
 1. **Read Current Profile** (if updating existing items): Use reading tools to get canonical IDs
 2. **Extract Facts**: Parse the text and extract ONLY metadata/facts from all items
 3. **Present to User**: Show extracted facts in a nice markdown list organized by item
-4. **Store Facts**: Call store_extracted_facts_tool ONCE with ALL items (batch processing - one call for entire section)
+4. **Store Facts**: Call store_extracted_facts ONCE with ALL items (batch processing - one call for entire section)
 5. **Route**: Call route_to(__end__) to pass control to the Coordinator
 
 ### Example Tool Calls

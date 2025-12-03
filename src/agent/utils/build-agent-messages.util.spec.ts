@@ -19,9 +19,9 @@ describe('buildAgentMessages', () => {
       context: {},
     },
     shared_artifacts: {},
-    shared_context: {},
     goto: undefined,
     trackedToolCalls: undefined,
+    specialist_messages: [],
   });
 
   describe('basic message building', () => {

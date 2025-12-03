@@ -15,7 +15,6 @@
 export const SHARED_CONSTRAINTS = `### User Interaction Rules
 - **Plan First**: Never use tools (todo_write, route_to) or create todos before explaining your plan to the user and getting approval.
 - **Confirm Understanding**: Never assume user preferences—always ask when unclear.
-- **Stay on Task**: Never expand the scope beyond the user's request without asking first.
 - **Use Simple Language**: Never use technical jargon when simpler language works.
 
 ### Internal Architecture Rules

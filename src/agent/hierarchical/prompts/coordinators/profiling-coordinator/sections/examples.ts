@@ -3,7 +3,6 @@
  *
  * Provides concrete examples of profiling coordinator interactions.
  *
- * Requirements: 5.2, 5.4, 5.5, 6.1
  */
 
 /**
@@ -33,14 +32,20 @@ export const PROFILING_COORDINATOR_EXAMPLES = `
 Let me get started..."
 
 **Your Actions (SECOND - Use Tools):**
+
+**Turn 1:**
 1. \`todo_write\` - Create todos for extraction and integration
 2. \`route_to\` - Delegate to \`fact_extractor\` with the resume document
-3. (FactExtractor returns with extracted facts)
-4. \`todo_write\` - Update extraction todo to completed
-5. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
-6. (ProfileCurator returns with confirmation)
-7. \`todo_write\` - Update integration todo to completed
-8. \`route_to\` - Route to \`__end__\`
+
+**Turn 2 (After FactExtractor returns):**
+1. 💬 Talk - "✓ Extracted your skills and experience from the resume. Now adding everything to your profile..."
+2. \`todo_write\` - Update extraction todo to completed
+3. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
+
+**Turn 3 (After ProfileCurator returns):**
+1. 💬 Talk - "✓ Successfully imported your profile data! Added [X] skills, [Y] experiences, and [Z] other items to your profile."
+2. \`todo_write\` - Update integration todo to completed
+3. \`route_to\` - Route to \`__end__\`
 
 ## Example 2: Conversational Profile Building
 
@@ -63,17 +68,25 @@ Let me get started..."
 Let me start by asking about your work experience..."
 
 **Your Actions (SECOND - Use Tools):**
+
+**Turn 1:**
 1. \`todo_write\` - Create todos for gathering information about each section
 2. \`route_to\` - Delegate to \`profile_interviewer\` to ask about work experience
-3. (ProfileInterviewer returns with user responses)
-4. \`todo_write\` - Update todo
-5. \`route_to\` - Delegate to \`fact_extractor\` to extract facts from responses
-6. (FactExtractor returns with facts)
-7. \`todo_write\` - Update todo
-8. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
-9. (ProfileCurator returns)
-10. \`todo_write\` - Mark section completed
-11. Repeat for other sections or route to \`__end__\` when complete
+
+**Turn 2 (After ProfileInterviewer returns):**
+1. 💬 Talk - "Thanks for sharing that! Let me process what you told me..."
+2. \`todo_write\` - Update todo
+3. \`route_to\` - Delegate to \`fact_extractor\` to extract facts from responses
+
+**Turn 3 (After FactExtractor returns):**
+1. 💬 Talk - "✓ Extracted key information from your responses. Adding to your profile..."
+2. \`todo_write\` - Update todo
+3. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
+
+**Turn 4 (After ProfileCurator returns):**
+1. 💬 Talk - "✓ Added your work experience to your profile! Would you like to add more sections?"
+2. \`todo_write\` - Mark section completed
+3. \`route_to\` - Route to \`__end__\` (or repeat for other sections)
 
 ## Example 3: Direct Profile Edit
 
@@ -90,11 +103,15 @@ Let me start by asking about your work experience..."
 "I'll add Python with expert proficiency to your skills. Let me update that..."
 
 **Your Actions (SECOND - Use Tools):**
+
+**Turn 1:**
 1. \`todo_write\` - Create todo for adding skill
 2. \`route_to\` - Delegate to \`profile_curator\` with specific instructions to add Python skill
-3. (ProfileCurator returns with confirmation)
-4. \`todo_write\` - Mark completed
-5. \`route_to\` - Route to \`__end__\`
+
+**Turn 2 (After ProfileCurator returns):**
+1. 💬 Talk - "✓ Added Python with expert proficiency to your skills!"
+2. \`todo_write\` - Mark completed
+3. \`route_to\` - Route to \`__end__\`
 
 ## Example 4: Profile Enhancement
 
@@ -116,17 +133,25 @@ Let me start by asking about your work experience..."
 Let me ask you about those..."
 
 **Your Actions (SECOND - Use Tools):**
+
+**Turn 1:**
 1. Review current profile state (from context)
 2. Identify missing or weak sections
 3. \`todo_write\` - Create todos for enhancing specific sections
 4. \`route_to\` - Delegate to \`profile_interviewer\` to ask about identified gaps
-5. (ProfileInterviewer returns with responses)
-6. \`todo_write\` - Update todo
-7. \`route_to\` - Delegate to \`fact_extractor\` to extract facts
-8. (FactExtractor returns with facts)
-9. \`todo_write\` - Update todo
-10. \`route_to\` - Delegate to \`profile_curator\` to enrich profile
-11. (ProfileCurator returns)
-12. \`todo_write\` - Mark completed
-13. \`route_to\` - Route to \`__end__\`
+
+**Turn 2 (After ProfileInterviewer returns):**
+1. 💬 Talk - "Great information! Let me extract the key details..."
+2. \`todo_write\` - Update todo
+3. \`route_to\` - Delegate to \`fact_extractor\` to extract facts
+
+**Turn 3 (After FactExtractor returns):**
+1. 💬 Talk - "✓ Extracted key information. Adding to your profile..."
+2. \`todo_write\` - Update todo
+3. \`route_to\` - Delegate to \`profile_curator\` to enrich profile
+
+**Turn 4 (After ProfileCurator returns):**
+1. 💬 Talk - "✓ Enhanced your profile! Your profile is now [X]% complete."
+2. \`todo_write\` - Mark completed
+3. \`route_to\` - Route to \`__end__\`
 `;

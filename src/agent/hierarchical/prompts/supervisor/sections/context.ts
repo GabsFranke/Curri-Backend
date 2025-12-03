@@ -12,7 +12,7 @@
  * Requirements: 5.1, 5.4, 5.5
  */
 
-import { SYSTEM_CONTEXT } from '../../shared/context';
+import { DOMAIN_KNOWLEDGE } from '../../shared/context';
 
 /**
  * Supervisor-specific context
@@ -24,7 +24,7 @@ import { SYSTEM_CONTEXT } from '../../shared/context';
  * - Session and conversation state
  */
 export const SUPERVISOR_CONTEXT = `
-${SYSTEM_CONTEXT}
+${DOMAIN_KNOWLEDGE}
 
 ## Supervisor-Specific Context
 

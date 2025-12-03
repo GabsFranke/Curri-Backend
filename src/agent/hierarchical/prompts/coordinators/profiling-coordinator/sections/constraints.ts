@@ -9,7 +9,6 @@
  * - Boundaries around specialist delegation
  * - Limitations on direct data manipulation
  *
- * Requirements: 5.2, 5.4, 5.5
  */
 
 import { SHARED_CONSTRAINTS } from '../../../shared/constraints';
@@ -26,9 +25,9 @@ import { SHARED_CONSTRAINTS } from '../../../shared/constraints';
 export const PROFILING_COORDINATOR_CONSTRAINTS = `
 ${SHARED_CONSTRAINTS}
 
-## Profiling Coordinator-Specific Constraints
+# Your Specific Constraints
 
-### You Are a Coordinator, Not an Executor
+## You Are a Coordinator, Not an Executor
 
 **CRITICAL: You cannot perform ANY tasks yourself. You can ONLY plan and delegate.**
 

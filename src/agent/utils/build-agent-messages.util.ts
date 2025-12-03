@@ -73,11 +73,44 @@ export async function buildAgentMessages(
     contextItems.push(`[WORKING CONTEXT]\n${contextDesc}`);
   }
 
-  // Add shared context if present (for agent-to-agent data passing)
-  if (state.shared_context && Object.keys(state.shared_context).length > 0) {
-    contextItems.push(
-      `[SHARED CONTEXT]\nThe following data has been prepared by previous agents:\n${JSON.stringify(state.shared_context, null, 2)}`,
+  // Add specialist messages if this is a specialist (moved from separate section)
+  if (agentTier === 'specialist' && agentName) {
+    const currentCoordinator = state.routing?.active_agent;
+
+    // Filter messages: addressed to this specialist AND in current coordinator scope
+    const relevantMessages = (state.specialist_messages || []).filter(
+      (msg) =>
+        msg.to === agentName && msg.coordinator_scope === currentCoordinator,
     );
+
+    if (relevantMessages.length > 0) {
+      const messageParts: string[] = [];
+      messageParts.push('[SHARED CONTEXT]');
+      messageParts.push(
+        'The following data has been prepared by other specialists:',
+      );
+      messageParts.push('');
+
+      relevantMessages.forEach((msg, idx) => {
+        messageParts.push(`Message ${idx + 1}: ${msg.type}`);
+        messageParts.push(`From: ${msg.from}`);
+        messageParts.push('');
+        messageParts.push('```json');
+        messageParts.push(JSON.stringify(msg.data, null, 2));
+        messageParts.push('```');
+        if (idx < relevantMessages.length - 1) {
+          messageParts.push('');
+        }
+      });
+
+      contextItems.push(messageParts.join('\n'));
+
+      if (logger) {
+        logger.debug(
+          `[specialist_messages] Injected ${relevantMessages.length} message(s) for ${agentName}`,
+        );
+      }
+    }
   }
 
   // Add tool summary if present (for coordinators to see specialist actions)

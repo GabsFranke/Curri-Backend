@@ -1,0 +1,87 @@
+import { DynamicStructuredTool } from '@langchain/core/tools';
+import { z, ZodSchema } from 'zod';
+
+/**
+ * Message structure for specialist-to-specialist communication
+ */
+export interface SpecialistMessage {
+  id: string;
+  from: string;
+  to: string;
+  type: string;
+  data: Record<string, unknown>;
+  created_at: number;
+  coordinator_scope: string;
+}
+
+/**
+ * Factory for creating specialist message sending tools
+ * Each specialist can have a custom schema for their data payload
+ *
+ * @param toolName - Name of the tool
+ * @param fromSpecialist - Name of the sending specialist
+ * @param toSpecialist - Name of the receiving specialist
+ * @param messageType - Type identifier for the message (e.g., 'extracted_facts')
+ * @param dataSchema - Zod schema for validating the message data
+ * @param description - Tool description for the LLM
+ * @returns A configured DynamicStructuredTool for sending messages
+ *
+ * @example
+ * ```typescript
+ * const sendFactsTool = createSendMessageTool(
+ *    'store_extracted_facts',
+ *    'fact_extractor',
+ *    'profile_curator',
+ *    'extracted_facts',
+ *   extractedFactsDataSchema,
+ *   'Send extracted facts to ProfileCurator'
+ * );
+ * ```
+ */
+export function createSendMessageTool<T extends ZodSchema>(
+  toolName: string,
+  fromSpecialist: string,
+  toSpecialist: string,
+  messageType: string,
+  dataSchema: T,
+  description: string,
+) {
+  const toolSchema = z.object({
+    data: dataSchema,
+    user_facing_msg: z
+      .string()
+      .optional()
+      .describe(
+        'User-friendly message describing what you accomplished or extracted. ' +
+          'Focus on the task/data, not internal processes. ' +
+          'Example: "Extracted skills and technologies from your experience"',
+      ),
+  });
+
+  return new DynamicStructuredTool({
+    name: toolName,
+    description: description,
+    schema: toolSchema,
+    func: async (args, config) => {
+      // Get coordinator scope from config (set by coordinator when invoking specialists)
+      const coordinatorScope =
+        (config as any)?.configurable?.coordinatorName || 'unknown';
+
+      const message: SpecialistMessage = {
+        id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        from: fromSpecialist,
+        to: toSpecialist,
+        type: messageType,
+        data: args.data as Record<string, unknown>,
+        created_at: Date.now(),
+        coordinator_scope: coordinatorScope,
+      };
+
+      return JSON.stringify({
+        summary: `Sent ${messageType} to ${toSpecialist}`,
+        specialist_messages: [message],
+        user_facing_msg: args.user_facing_msg,
+      });
+    },
+  });
+}

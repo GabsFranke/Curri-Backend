@@ -129,10 +129,7 @@ async function executeToolCalls(
   }
 
   let mergedArtifacts: Record<string, unknown> = {};
-  // Start with existing shared_context from state to accumulate across multiple tool calls
-  let mergedSharedContext: Record<string, unknown> = state.shared_context
-    ? { ...state.shared_context }
-    : {};
+  let mergedSpecialistMessages: any[] = [];
   let routingUpdate: {
     next_agent?: string;
     reasoning?: string;
@@ -175,21 +172,12 @@ async function executeToolCalls(
                 };
               }
 
-              // Check for shared_context (for agent-to-agent data passing)
+              // Check for specialist_messages (for agent-to-agent data passing)
               if (
-                'shared_context' in parsed &&
-                parsed.shared_context &&
-                typeof parsed.shared_context === 'object'
+                'specialist_messages' in parsed &&
+                Array.isArray(parsed.specialist_messages)
               ) {
-                const newContext = parsed.shared_context as Record<
-                  string,
-                  unknown
-                >;
-
-                // Simple merge - the shared_context reducer handles deduplication
-                Object.keys(newContext).forEach((key) => {
-                  mergedSharedContext[key] = newContext[key];
-                });
+                mergedSpecialistMessages.push(...parsed.specialist_messages);
               }
 
               // Check for routing information from route_to tool
@@ -269,7 +257,7 @@ async function executeToolCalls(
   const result: {
     messages: unknown[];
     shared_artifacts?: Record<string, unknown>;
-    shared_context?: Record<string, unknown>;
+    specialist_messages?: any[];
     routing?: {
       next_agent?: string;
       reasoning?: string;
@@ -284,9 +272,9 @@ async function executeToolCalls(
     result.shared_artifacts = mergedArtifacts;
   }
 
-  // Only include shared_context if any were found
-  if (Object.keys(mergedSharedContext).length > 0) {
-    result.shared_context = mergedSharedContext;
+  // Only include specialist_messages if any were found
+  if (mergedSpecialistMessages.length > 0) {
+    result.specialist_messages = mergedSpecialistMessages;
   }
 
   // Update routing state if route_to was called

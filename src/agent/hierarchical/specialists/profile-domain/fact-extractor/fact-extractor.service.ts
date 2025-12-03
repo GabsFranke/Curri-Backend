@@ -6,7 +6,7 @@ import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
-import { StoreExtractedFactsTool } from 'src/agent/tools/fact-extraction';
+import { sendExtractedFactsTool } from 'src/agent/hierarchical/tools/fact-extractor/send-extracted-facts.tool';
 import {
   GetAboutMeTool,
   GetSkillsSummaryTool,
@@ -52,10 +52,8 @@ export class FactExtractorService {
       new GetSectionItemTool(this.profileVersionService, authUserId),
     ];
 
-    // Store extracted facts tool - stores data in shared_context for ProfileCurator
-    const storeFactsTool = new StoreExtractedFactsTool();
-
-    const tools = [...readingTools, storeFactsTool];
+    // Send extracted facts tool - sends data to ProfileCurator via message passing
+    const tools = [...readingTools, sendExtractedFactsTool];
 
     this.logger.debug(
       `FactExtractor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, 1 storage)`,

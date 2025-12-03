@@ -3,7 +3,6 @@
  *
  * Defines what the profiling coordinator CAN do - its abilities and responsibilities.
  *
- * Requirements: 5.2, 5.4, 5.5, 6.1
  */
 
 import { COORDINATOR_CAPABILITIES } from '../../shared/capabilities';
@@ -17,7 +16,7 @@ import { COORDINATOR_CAPABILITIES } from '../../shared/capabilities';
 export const PROFILING_COORDINATOR_CAPABILITIES = `
 ${COORDINATOR_CAPABILITIES}
 
-## Profiling Coordinator Specific Capabilities
+## Your Specific Capabilities
 
 ### What You Can Orchestrate
 
@@ -25,7 +24,6 @@ ${COORDINATOR_CAPABILITIES}
 - **Profile Building**: Guide users through building their profile from scratch via conversation
 - **Profile Enhancement**: Identify gaps and coordinate enrichment of existing profiles
 - **Section Editing**: Manage updates to specific profile sections (experience, education, skills, etc.)
-- **Multi-Step Workflows**: Break complex requests into manageable tasks and track progress
 
 ### How You Coordinate
 

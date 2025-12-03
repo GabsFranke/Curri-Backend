@@ -13,6 +13,20 @@ export interface SpecialistActionRecord {
 }
 
 /**
+ * Message structure for specialist-to-specialist communication
+ * Allows specialists to pass structured data to each other without polluting global state
+ */
+export interface SpecialistMessage {
+  id: string; // Unique message identifier
+  from: string; // Sending specialist name
+  to: string; // Receiving specialist name
+  type: string; // Message type (e.g., 'extracted_facts')
+  data: Record<string, unknown>; // Message payload
+  created_at: number; // Timestamp
+  coordinator_scope: string; // Which coordinator owns this message
+}
+
+/**
  * Consolidated routing state for agent orchestration
  * Replaces multiple scattered routing fields with a single source of truth
  * All fields are optional to support partial updates via the merge reducer
@@ -84,45 +98,6 @@ const createAgentStateAnnotation = () =>
       default: () => ({}),
     }),
 
-    // --- Shared context for agent-to-agent data passing ---
-    // Used to pass structured data between agents (e.g., extracted facts from FactExtractor to ProfileCurator)
-    // extracted_facts: Map<string, Fact> where key is "section_type:canonical_id"
-    shared_context: Annotation<Record<string, unknown>>({
-      reducer: (x, y) => {
-        // Handle extracted_facts array with deduplication
-        if ('extracted_facts' in y && Array.isArray(y.extracted_facts)) {
-          const existingFacts = Array.isArray(x?.extracted_facts)
-            ? x.extracted_facts
-            : [];
-          
-          // Deduplicate using Map: key is "section_type:canonical_id"
-          const factMap = new Map<string, any>();
-          
-          // Add existing facts
-          existingFacts.forEach((fact: any) => {
-            const key = `${fact.section_type}:${fact.canonical_id || 'null'}`;
-            factMap.set(key, fact);
-          });
-          
-          // Add/replace with new facts
-          y.extracted_facts.forEach((fact: any) => {
-            const key = `${fact.section_type}:${fact.canonical_id || 'null'}`;
-            factMap.set(key, fact);
-          });
-          
-          return {
-            ...x,
-            ...y,
-            extracted_facts: Array.from(factMap.values()),
-          };
-        }
-        
-        // Shallow merge for other fields
-        return { ...x, ...y };
-      },
-      default: () => ({}),
-    }),
-
     // --- Routing support for subgraph-based architecture ---
     goto: Annotation<string | undefined>({
       reducer: (_x, y) => y, // Always take the new value (replace strategy)
@@ -139,6 +114,18 @@ const createAgentStateAnnotation = () =>
           : undefined;
       },
       default: () => undefined,
+    }),
+
+    // --- Specialist-to-specialist message passing ---
+    // Messages are scoped to coordinator and only visible to intended recipients
+    specialist_messages: Annotation<SpecialistMessage[]>({
+      reducer: (x, y) => {
+        const existing = x || [];
+        const incoming = y || [];
+        // Simple append - no automatic cleanup
+        return [...existing, ...incoming];
+      },
+      default: () => [],
     }),
   });
 

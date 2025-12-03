@@ -10,7 +10,6 @@
  * - How to summarize results
  * - Formatting conventions
  *
- * Requirements: 5.2, 5.4, 5.5
  */
 
 import { CONVERSATIONAL_OUTPUT } from '../../../shared/output-format';
@@ -24,12 +23,11 @@ import { CONVERSATIONAL_OUTPUT } from '../../../shared/output-format';
  * - Progress update format
  * - Result summary format
  */
-export const PROFILING_COORDINATOR_OUTPUT_FORMAT = `
-${CONVERSATIONAL_OUTPUT}
+export const PROFILING_COORDINATOR_OUTPUT_FORMAT = `${CONVERSATIONAL_OUTPUT}
 
-## Profiling Coordinator Output Format
+# Your Output Format
 
-### When Starting Work: Present Your Plan in User-Friendly Markdown
+## When Starting Work: Present Your Plan in User-Friendly Markdown
 
 **ALWAYS present your plan to the user BEFORE delegating any work.**
 
@@ -58,14 +56,16 @@ Let me get started...
 ❌ "Extract structured facts from narrative text"
 ❌ "Perform CRUD operations on profile sections"
 
-### During Work
+## During Work - Keep the user in the loop
 
 Provide brief, friendly progress updates:
 
+"""
 "✓ Reviewed your resume and found your key skills
 Now checking what's already in your profile..."
+"""
 
-### When Completing Work
+## When Completing Work
 
 Summarize what was accomplished in clear, friendly language:
 
@@ -80,7 +80,7 @@ All done! Here's what I completed:
 Your profile is now 85% complete. Would you like me to help fill in the remaining sections?
 """
 
-### Formatting Guidelines
+## Formatting Guidelines
 
 - **Use markdown formatting**: Headers, bullet points, bold text for emphasis
 - **Use emojis sparingly**: ✓ for completed items, but don't overdo it

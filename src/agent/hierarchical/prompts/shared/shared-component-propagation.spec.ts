@@ -14,7 +14,7 @@ import { AgentPromptConfig, AgentName } from '../types';
 import { CURRI_IDENTITY, UNIFIED_VOICE } from './identity';
 import { SHARED_CONSTRAINTS } from './constraints';
 import { CONVERSATIONAL_OUTPUT } from './output-format';
-import { SYSTEM_CONTEXT } from './context';
+import { DOMAIN_KNOWLEDGE } from './context';
 
 describe('Shared Component Propagation (Property 8)', () => {
   // Test agent configurations that use shared components
@@ -28,7 +28,7 @@ describe('Shared Component Propagation (Property 8)', () => {
         identity: `${CURRI_IDENTITY}\n\n${UNIFIED_VOICE}\n\nRole: Supervisor`,
         capabilities: 'Supervisor capabilities',
         constraints: SHARED_CONSTRAINTS,
-        domain_knowledge: SYSTEM_CONTEXT,
+        domain_knowledge: DOMAIN_KNOWLEDGE,
         workflow: 'Supervisor workflow',
         tool_usage: 'Supervisor tool usage',
         output_format: CONVERSATIONAL_OUTPUT,
@@ -44,7 +44,7 @@ describe('Shared Component Propagation (Property 8)', () => {
         identity: `${CURRI_IDENTITY}\n\n${UNIFIED_VOICE}\n\nRole: Document Coordinator`,
         capabilities: 'Coordinator capabilities',
         constraints: SHARED_CONSTRAINTS,
-        domain_knowledge: SYSTEM_CONTEXT,
+        domain_knowledge: DOMAIN_KNOWLEDGE,
         workflow: 'Coordinator workflow',
         tool_usage: 'Coordinator tool usage',
         output_format: CONVERSATIONAL_OUTPUT,
@@ -60,7 +60,7 @@ describe('Shared Component Propagation (Property 8)', () => {
         identity: `${CURRI_IDENTITY}\n\n${UNIFIED_VOICE}\n\nRole: Profile Interviewer Specialist`,
         capabilities: 'Specialist capabilities',
         constraints: SHARED_CONSTRAINTS,
-        domain_knowledge: SYSTEM_CONTEXT,
+        domain_knowledge: DOMAIN_KNOWLEDGE,
         workflow: 'Specialist workflow',
         tool_usage: 'Specialist tool usage',
         output_format: CONVERSATIONAL_OUTPUT,
@@ -178,7 +178,7 @@ describe('Shared Component Propagation (Property 8)', () => {
             identity: `${updatedIdentity}\n\nRole: Supervisor`,
             capabilities: 'Capabilities',
             constraints: SHARED_CONSTRAINTS,
-            domain_knowledge: SYSTEM_CONTEXT,
+            domain_knowledge: DOMAIN_KNOWLEDGE,
             workflow: 'Workflow',
             tool_usage: 'Tool usage',
             output_format: CONVERSATIONAL_OUTPUT,
@@ -194,7 +194,7 @@ describe('Shared Component Propagation (Property 8)', () => {
             identity: `${updatedIdentity}\n\nRole: Coordinator`,
             capabilities: 'Capabilities',
             constraints: SHARED_CONSTRAINTS,
-            domain_knowledge: SYSTEM_CONTEXT,
+            domain_knowledge: DOMAIN_KNOWLEDGE,
             workflow: 'Workflow',
             tool_usage: 'Tool usage',
             output_format: CONVERSATIONAL_OUTPUT,

@@ -8,7 +8,7 @@
 export { CURRI_IDENTITY, UNIFIED_VOICE } from './identity';
 export { SHARED_CONSTRAINTS } from './constraints';
 export { CONVERSATIONAL_OUTPUT } from './output-format';
-export { SYSTEM_CONTEXT } from './context';
+export { DOMAIN_KNOWLEDGE } from './context';
 
 // Re-export existing shared components for convenience
 export { TODO_MANAGEMENT_INSTRUCTIONS } from './todo-management.constant';

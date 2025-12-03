@@ -40,7 +40,7 @@ export class RoutingTool extends DynamicStructuredTool {
         prompt: z
           .string()
           .describe(
-            'Specific instructions for the target agent on what to do and how to approach the task',
+            'Brief, focused instruction for the target agent. Keep it concise - the agent already has context from history and state. Use this to highlight what to focus on or any specific constraints, not to repeat information.',
           )
           .default(''),
         user_facing_msg: z

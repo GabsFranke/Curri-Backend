@@ -3,10 +3,9 @@
  *
  * Provides context about the design domain and template system.
  *
- * Requirements: 6.3, 6.4, 6.5
  */
 
-import { SYSTEM_CONTEXT } from '../../../shared/context';
+import { DOMAIN_KNOWLEDGE } from '../../../shared/context';
 
 /**
  * Design coordinator-specific context
@@ -14,7 +13,7 @@ import { SYSTEM_CONTEXT } from '../../../shared/context';
  * Provides context about templates, theming, and the design system.
  */
 export const DESIGN_COORDINATOR_CONTEXT = `
-${SYSTEM_CONTEXT}
+${DOMAIN_KNOWLEDGE}
 
 ## Design Domain Context
 
