@@ -12,7 +12,7 @@
  * Requirements: 5.1, 5.4, 5.5
  */
 
-import { DOMAIN_KNOWLEDGE } from '../../shared/context';
+import { DOMAIN_KNOWLEDGE } from '../../shared/domain-knowledge';
 
 /**
  * Supervisor-specific context

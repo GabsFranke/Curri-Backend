@@ -14,7 +14,7 @@ import { AgentPromptConfig, AgentName } from '../types';
 import { CURRI_IDENTITY, UNIFIED_VOICE } from './identity';
 import { SHARED_CONSTRAINTS } from './constraints';
 import { CONVERSATIONAL_OUTPUT } from './output-format';
-import { DOMAIN_KNOWLEDGE } from './context';
+import { DOMAIN_KNOWLEDGE } from './domain-knowledge';
 
 describe('Shared Component Propagation (Property 8)', () => {
   // Test agent configurations that use shared components

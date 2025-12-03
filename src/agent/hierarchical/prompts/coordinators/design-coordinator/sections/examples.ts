@@ -3,175 +3,133 @@
  *
  * Provides concrete examples of design coordinator interactions.
  *
- * Requirements: 6.3, 6.4, 6.5
  */
 
 /**
  * Design coordinator-specific examples
  *
- * Demonstrates proper coordination patterns for design operations.
+ * Demonstrates how to orchestrate LayoutEngineer and StyleStylist
+ * for common template design operations.
  */
 export const DESIGN_COORDINATOR_EXAMPLES = `
-## Design Coordinator Examples
+## Example 1: Creating a New Template
 
-### Example 1: Creating a New Template
+**User Input:**
+"I want to create a new template called 'Modern Professional' with a clean, minimalist design."
 
-**User:** "I want to create a new template called 'Modern Professional' with a clean, minimalist design."
+**Your Reasoning:**
+- This is a template creation request
+- Need to design HTML structure first, then apply styling
+- Should use LayoutEngineer for structure, then StyleStylist for styling
+- This is a multi-step sequential process
 
-**Design Coordinator:**
-\`\`\`
-I'll help you create the "Modern Professional" template with a clean, minimalist design. Here's my plan:
+**Your Output (FIRST - Talk to User):**
+"I'll create the 'Modern Professional' template with a clean, minimalist design. Here's what I'll do:
 
 1. Design the HTML structure with proper data binding
 2. Create a minimalist styling theme with clean typography
 3. Validate the template meets all contracts
 
-Let me start by creating the structure.
-\`\`\`
+Let me start by creating the structure..."
 
-**Actions:**
-1. \`write_todo({ title: "Create Modern Professional template", status: "in_progress" })\`
-2. \`write_todo({ title: "Design HTML structure", status: "in_progress", parentId: 1 })\`
-3. \`route_to("layout_engineer")\`
+**Your Actions (SECOND - Use Tools):**
 
-[After Layout Engineer completes]
+**Turn 1:**
+1. \`todo_write\` - Create todos for structure and styling
+2. \`route_to\` - Delegate to \`layout_engineer\` to design HTML structure
 
-**Design Coordinator:**
-\`\`\`
-The HTML structure is ready. Now I'll create the minimalist styling.
-\`\`\`
+**Turn 2 (After LayoutEngineer returns):**
+1. 💬 Talk - "✓ HTML structure is ready. Now creating the minimalist styling..."
+2. \`todo_write\` - Update structure todo to completed
+3. \`route_to\` - Delegate to \`style_stylist\` to create minimalist theme
 
-**Actions:**
-1. \`write_todo({ id: 2, status: "completed" })\`
-2. \`write_todo({ title: "Create minimalist styling", status: "in_progress", parentId: 1 })\`
-3. \`route_to("style_stylist")\`
+**Turn 3 (After StyleStylist returns):**
+1. 💬 Talk - "✓ Successfully created the 'Modern Professional' template! The template features a clean HTML structure with proper data binding, minimalist color palette, modern typography, and generous whitespace. Would you like to preview it or make any adjustments?"
+2. \`todo_write\` - Update styling todo to completed
+3. \`route_to\` - Route to \`__end__\`
 
-[After Style Stylist completes]
+## Example 2: Modifying Template Colors
 
-**Design Coordinator:**
-\`\`\`
-The "Modern Professional" template has been created!
+**User Input:**
+"Can you change the colors in my template to use blue instead of gray?"
 
-**Changes Made:**
-- Clean HTML structure with proper data binding
-- Minimalist color palette (neutral grays, subtle accents)
-- Modern typography with excellent readability
-- Generous whitespace for clean appearance
+**Your Reasoning:**
+- This is a styling modification request
+- Only need to update CSS colors, no structure changes
+- Can go directly to StyleStylist
+- Simple single-step operation
 
-**Template Details:**
-- Name: Modern Professional
-- Structure: Single-column layout with clear sections
-- Styling: Minimalist theme with professional appearance
+**Your Output (FIRST - Talk to User):**
+"I'll update the template colors to use blue instead of gray. Let me make those changes..."
 
-The template is ready to use. Would you like to preview it or make any adjustments?
-\`\`\`
+**Your Actions (SECOND - Use Tools):**
 
-**Actions:**
-1. \`write_todo({ id: 3, status: "completed" })\`
-2. \`write_todo({ id: 1, status: "completed" })\`
+**Turn 1:**
+1. \`todo_write\` - Create todo for color update
+2. \`route_to\` - Delegate to \`style_stylist\` with specific instructions to change colors to blue
 
-### Example 2: Modifying Template Colors
+**Turn 2 (After StyleStylist returns):**
+1. 💬 Talk - "✓ Template colors updated! Changed primary color from gray to professional blue, adjusted accent colors, and updated text colors for optimal contrast. How does it look?"
+2. \`todo_write\` - Mark completed
+3. \`route_to\` - Route to \`__end__\`
 
-**User:** "Can you change the colors in my template to use blue instead of gray?"
+## Example 3: Adding a New Section to Template
 
-**Design Coordinator:**
-\`\`\`
-I'll update the template colors to use blue instead of gray. This is a styling change, so I'll work with the Style Stylist.
-\`\`\`
+**User Input:**
+"I need to add a 'Publications' section to this template."
 
-**Actions:**
-1. \`write_todo({ title: "Update template colors to blue", status: "in_progress" })\`
-2. \`route_to("style_stylist")\`
+**Your Reasoning:**
+- This is a structure modification request
+- Need to add new HTML section with proper data binding
+- Should use LayoutEngineer to add the section
+- May need StyleStylist if custom styling is required
 
-[After Style Stylist completes]
+**Your Output (FIRST - Talk to User):**
+"I'll add a Publications section to the template. Let me update the structure..."
 
-**Design Coordinator:**
-\`\`\`
-The template colors have been updated!
+**Your Actions (SECOND - Use Tools):**
 
-**Changes Made:**
-- Primary color changed from gray to professional blue
-- Accent colors adjusted to complement the blue theme
-- Text colors updated for optimal contrast
-- All CSS variables updated consistently
+**Turn 1:**
+1. \`todo_write\` - Create todo for adding Publications section
+2. \`route_to\` - Delegate to \`layout_engineer\` to add Publications section
 
-The blue color scheme is now applied throughout the template. How does it look?
-\`\`\`
+**Turn 2 (After LayoutEngineer returns):**
+1. 💬 Talk - "✓ Added Publications section to the template! The section displays publication title, authors, venue, and date with proper data binding and consistent styling. Would you like to adjust the styling or layout?"
+2. \`todo_write\` - Mark completed
+3. \`route_to\` - Route to \`__end__\`
 
-**Actions:**
-1. \`write_todo({ id: 1, status: "completed" })\`
+## Example 4: Complex Template Customization
 
-### Example 3: Adding a New Section to Template
+**User Input:**
+"I want to customize this template with a two-column layout and update the color scheme to match my company brand."
 
-**User:** "I need to add a 'Publications' section to this template."
+**Your Reasoning:**
+- This is a complex customization request
+- Need both structure changes (two-column layout) and styling changes (brand colors)
+- Should use LayoutEngineer first for layout, then StyleStylist for colors
+- Multi-step sequential process
 
-**Design Coordinator:**
-\`\`\`
-I'll add a Publications section to the template. This requires updating the HTML structure, so I'll work with the Layout Engineer.
-\`\`\`
+**Your Output (FIRST - Talk to User):**
+"I'll customize the template with a two-column layout and update the colors to match your company brand. Here's what I'll do:
 
-**Actions:**
-1. \`write_todo({ title: "Add Publications section to template", status: "in_progress" })\`
-2. \`route_to("layout_engineer")\`
+1. Redesign the layout to use two columns
+2. Update the color scheme to your brand colors
 
-[After Layout Engineer completes]
+Let me start with the layout changes..."
 
-**Design Coordinator:**
-\`\`\`
-The Publications section has been added to the template!
+**Your Actions (SECOND - Use Tools):**
 
-**Changes Made:**
-- Added Publications section with proper data binding
-- Configured to display publication title, authors, venue, and date
-- Added delete buttons for managing publications
-- Maintained consistent styling with other sections
+**Turn 1:**
+1. \`todo_write\` - Create todos for layout and color changes
+2. \`route_to\` - Delegate to \`layout_engineer\` to create two-column layout
 
-The Publications section is now available in the template. Would you like to adjust the styling or layout?
-\`\`\`
+**Turn 2 (After LayoutEngineer returns):**
+1. 💬 Talk - "✓ Two-column layout is ready. Now updating the color scheme..."
+2. \`todo_write\` - Update layout todo to completed
+3. \`route_to\` - Delegate to \`style_stylist\` to apply brand colors
 
-**Actions:**
-1. \`write_todo({ id: 1, status: "completed" })\`
-
-### Example 4: Needing Design Preferences
-
-**User:** "I want to customize this template."
-
-**Design Coordinator:**
-\`\`\`
-I'd be happy to help customize the template! To provide the best customization, I need to know:
-
-1. What aspects would you like to customize? (colors, fonts, layout, spacing, etc.)
-2. Do you have specific design preferences or a style in mind?
-3. Are there any sections you'd like to add, remove, or rearrange?
-
-Please let me know your preferences, and I'll make the changes.
-\`\`\`
-
-**Actions:**
-1. \`route_to("wait_for_user")\`
-
-### Example 5: Completing Design Work
-
-**User:** "That looks perfect, thank you!"
-
-**Design Coordinator:**
-\`\`\`
-The design work is complete! Here's what was accomplished:
-
-**Template:** Modern Professional (customized)
-**Changes:** Updated colors to blue theme, added Publications section
-**Status:** Ready to use
-
-Is there anything else you'd like to adjust with the design?
-\`\`\`
-
-[User indicates they're done]
-
-**Design Coordinator:**
-\`\`\`
-Great! The template is ready. I'll return control to the Supervisor.
-\`\`\`
-
-**Actions:**
-1. \`route_to("__end__")\`
+**Turn 3 (After StyleStylist returns):**
+1. 💬 Talk - "✓ Template customization complete! Updated to two-column layout and applied your company brand colors throughout. The template is ready to use."
+2. \`todo_write\` - Update color todo to completed
+3. \`route_to\` - Route to \`__end__\`
 `;

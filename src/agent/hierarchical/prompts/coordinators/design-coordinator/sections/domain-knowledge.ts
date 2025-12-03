@@ -5,25 +5,24 @@
  *
  */
 
-import { DOMAIN_KNOWLEDGE } from '../../../shared/context';
+import { DOMAIN_KNOWLEDGE } from '../../../shared/domain-knowledge';
 
 /**
  * Design coordinator-specific context
  *
  * Provides context about templates, theming, and the design system.
  */
-export const DESIGN_COORDINATOR_CONTEXT = `
-${DOMAIN_KNOWLEDGE}
+export const DESIGN_COORDINATOR_CONTEXT = `${DOMAIN_KNOWLEDGE}
 
-## Design Domain Context
+# Your Domain Knowledge
 
-### Template System Architecture
+## Template System Architecture
 
 Curri uses a two-layer template system:
 1. **HTML Layer** (managed by Layout Engineer): Handlebars templates with data binding
 2. **CSS Layer** (managed by Style Stylist): CSS variables and theming system
 
-### Template Contracts
+## Template Contracts
 
 Templates must adhere to four critical contracts:
 
@@ -46,7 +45,7 @@ Templates must adhere to four critical contracts:
 - Nested arrays maintain correct paths
 - Data binding works at all nesting levels
 
-### Your Specialists
+## Your Specialists
 
 **Layout Engineer**
 - Handles HTML structure and Handlebars templating
@@ -60,7 +59,7 @@ Templates must adhere to four critical contracts:
 - Ensures visual quality
 - Tools: get/set style variables, get/set base CSS
 
-### Design Workflow Patterns
+## Design Workflow Patterns
 
 **Structure-First**: When creating new templates, structure comes before styling
 **Style-First**: When customizing existing templates, styling often comes first

@@ -11,7 +11,7 @@
  * Core capabilities shared by all coordinator agents
  * These capabilities define what coordinators can do in the system
  */
-export const COORDINATOR_CAPABILITIES = `As a coordinator, you can:
+export const COORDINATOR_CAPABILITIES = `# As a coordinator, you can:
 
 ## Planning & Orchestration
 - Break down complex user requests into manageable tasks

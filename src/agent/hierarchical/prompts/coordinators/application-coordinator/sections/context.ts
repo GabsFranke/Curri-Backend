@@ -5,7 +5,7 @@
  *
  */
 
-import { DOMAIN_KNOWLEDGE } from '../../../shared/context';
+import { DOMAIN_KNOWLEDGE } from '../../../shared/domain-knowledge';
 
 /**
  * Application coordinator-specific context
