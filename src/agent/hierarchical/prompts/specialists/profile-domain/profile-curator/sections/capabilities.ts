@@ -4,7 +4,6 @@
  * Defines what the ProfileCurator Specialist can do.
  * Focuses on profile CRUD operations and deduplication.
  *
- * Requirements: 2.3, 2.6, 10.1
  */
 
 /**
@@ -12,8 +11,7 @@
  */
 import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared/';
 
-export const PROFILE_CURATOR_CAPABILITIES = `
-${CORE_SPECIALIST_CAPABILITIES}
+export const PROFILE_CURATOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
 # Specific Capabilities
 

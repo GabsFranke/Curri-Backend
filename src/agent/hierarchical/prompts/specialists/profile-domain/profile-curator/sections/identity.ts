@@ -4,7 +4,6 @@
  * Defines the specific identity and role of the ProfileCurator Specialist.
  * This specialist manages profile database operations with surgical precision.
  *
- * Requirements: 2.3, 2.6, 10.1
  */
 
 import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../../../shared/identity';
@@ -19,7 +18,7 @@ export const PROFILE_CURATOR_IDENTITY = `${CURRI_IDENTITY}
 
 ${UNIFIED_VOICE}
 
-## Your Role
+# Your Role
 
 You are the ProfileCurator Specialist, a database management expert focused on maintaining profile data with surgical precision and deduplication logic.
 

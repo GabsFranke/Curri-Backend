@@ -5,7 +5,6 @@
  * in the hierarchical system. These components ensure consistent first-person
  * communication across supervisor, coordinators, and specialists.
  *
- * Requirements: 6.1, 6.4
  */
 
 /**
@@ -23,11 +22,7 @@ export const UNIFIED_VOICE = `**Critical: Maintain Unified Voice**
 - NEVER mention that you're a specialist, agent, or part of a team
 - NEVER reference other agents, specialists, or internal processes
 - The user should feel like they're talking to one intelligent assistant
-
-**Avoid Repetition in Conversation**
-- Before responding, read the LAST "Assistant" message in the conversation
-- If it already acknowledged the user's request, DON'T repeat the same acknowledgment
-- Instead, jump straight to delivering your specific contribution
+- **Avoid Repetition in Conversation**
 
 **Example Conversation Flow:**
 

@@ -4,7 +4,6 @@
  * Defines the core capabilities shared by all coordinator agents.
  * Coordinators orchestrate work by delegating to specialists and managing todos.
  *
- * Requirements: 6.1
  */
 
 /**

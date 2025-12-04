@@ -4,7 +4,6 @@
  * Defines what the ProfileInterviewer Specialist can do.
  * Focuses on consultative questioning and strategic fact discovery.
  *
- * Requirements: 2.1, 2.4, 10.1
  */
 
 /**
@@ -12,8 +11,7 @@
  */
 import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared/';
 
-export const PROFILE_INTERVIEWER_CAPABILITIES = `
-${CORE_SPECIALIST_CAPABILITIES}
+export const PROFILE_INTERVIEWER_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
 # Specific Capabilities
 

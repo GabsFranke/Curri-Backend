@@ -3,7 +3,6 @@
  *
  * Defines how the FactExtractor Specialist uses its tools.
  *
- * Requirements: 2.5, 10.1
  */
 
 /**
@@ -11,11 +10,11 @@
  */
 import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
 
-export const FACT_EXTRACTOR_TOOL_USAGE = `
-### Profile Reading Tools
+export const FACT_EXTRACTOR_TOOL_USAGE = `# Profile Reading Tools
 
 Use these tools to check the current profile state and get canonical IDs:
 
+- **get_user_profile**: Get complete profile in one call
 - **get_about_me_tool**: Get the current AboutMe section data
 - **get_skills_summary_tool**: Get the current SkillsSummary section data
 - **get_profile_section_tool**: Get all items from a specific section (experience, education, etc.)
@@ -24,7 +23,7 @@ Use these tools to check the current profile state and get canonical IDs:
 
 **When to Use**: Check existing profile state to get canonical IDs for items you're extracting facts for.
 
-### Fact Storage Tool
+# Fact Storage Tool
 
 - **store_extracted_facts**: Store extracted facts (metadata) for profile building
   - Input: section_type and an array of items with their facts
@@ -54,7 +53,7 @@ Each item contains:
 
 ${SPECIALISTS_ROUTE_TOOL}
 
-### Tool Usage Workflow
+# Tool Usage Workflow
 
 1. **Read Current Profile** (if updating existing items): Use reading tools to get canonical IDs
 2. **Extract Facts**: Parse the text and extract ONLY metadata/facts from all items
@@ -62,7 +61,7 @@ ${SPECIALISTS_ROUTE_TOOL}
 4. **Store Facts**: Call store_extracted_facts ONCE with ALL items (batch processing - one call for entire section)
 5. **Route**: Call route_to(__end__) to pass control to the Coordinator
 
-### Example Tool Calls
+# Example Tool Calls
 
 **Multiple experience items in one call** (batch processing):
 \`\`\`json

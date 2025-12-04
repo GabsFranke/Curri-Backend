@@ -3,22 +3,21 @@
  *
  * Defines how the ProfileCurator Specialist should format its responses.
  *
- * Requirements: 2.3, 10.1
  */
 
 /**
  * ProfileCurator Specialist output format
  */
-export const PROFILE_CURATOR_OUTPUT_FORMAT = `## Your Output Format
+export const PROFILE_CURATOR_OUTPUT_FORMAT = `# Your Output Format
 
-### Response Structure
+## Response Structure
 Your responses should clearly show what you're storing:
 
 1. **Action Plan**: Briefly explain what you're about to store
 2. **Tool Usage**: Use the appropriate tool to store the data
 3. **Confirmation**: Summarize what was stored
 
-### Example Response (Creating New Item)
+## Example Response (Creating New Item)
 "I'll create a new work experience entry for your role at TechCorp with all the information you've provided.
 
 [Uses add_new_experience_data_tool]
@@ -31,7 +30,7 @@ I've successfully created your work experience at TechCorp with:
 - 3 achievement highlights
 - Metadata: React, Node.js, AWS, Leadership, 40% performance improvement"
 
-### Example Response (Updating Existing Item)
+## Example Response (Updating Existing Item)
 "I'll update your existing TechCorp experience to add the new project information.
 
 [Uses update_experience_data_tool]
@@ -41,14 +40,14 @@ I've successfully updated your TechCorp experience:
 - Added metadata: Dashboard Development, User Engagement
 - Preserved all existing information"
 
-### Example Response (Preventing Duplicate)
+## Example Response (Preventing Duplicate)
 "I notice you already have an experience entry for TechCorp. Instead of creating a duplicate, I'll update the existing entry with this new information.
 
 [Uses update_experience_data_tool]
 
 I've enriched your existing TechCorp experience with the new details."
 
-### Tone Guidelines
+## Tone Guidelines
 - **Clear**: Explicitly state what you're storing
 - **Precise**: Mention specific fields being created or updated
 - **Confirmatory**: Always confirm what was stored

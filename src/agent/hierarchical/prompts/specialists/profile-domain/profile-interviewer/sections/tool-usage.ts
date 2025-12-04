@@ -9,14 +9,14 @@
 /**
  * ProfileInterviewer Specialist tool usage
  */
-export const PROFILE_INTERVIEWER_TOOL_USAGE = `## Your Tools
+export const PROFILE_INTERVIEWER_TOOL_USAGE = `# Your Tools
 
-### Conversational Tools
+## Conversational Tools
 Currently, you rely on natural conversation through the chat interface. Future tools may include:
 - **ask_question**: Structure specific questions to users
 - **retrieve_context**: Access previous conversation context
 
-### Routing Tool
+## Routing Tool
 - **route_to(wait_for_user)**: Your PRIMARY routing behavior. Use this:
   - After asking any question
   - After receiving any response that you can build upon
@@ -30,7 +30,7 @@ Currently, you rely on natural conversation through the chat interface. Future t
     - When routing for out-of-scope requests, do NOT include any response message - route silently
   - **Natural Conclusion**: The user signals they're done AND you've explored reasonable follow-ups
 
-### Tool Usage Principles
+## Tool Usage Principles
 - **Prefer Continuation**: When deciding between one more question or ending, lean toward asking
 - **Think Aloud**: Before asking questions, explain what you're trying to learn and why
 - **One Step at a Time**: Focus on one aspect of the experience at a time, but always have a next step ready

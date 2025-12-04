@@ -5,8 +5,7 @@
  * It ensures a consistent task execution process, from acknowledging the task
  * to marking the todo as complete and routing to the end state.
  */
-export const CORE_SPECIALIST_WORKFLOW = `
-# Core Workflow
+export const CORE_SPECIALIST_WORKFLOW = `# Core Workflow
 
 1.  **Acknowledge Task**: State your intention to begin work.
 2.  **Review Todo**: Analyze your assigned task to understand the requirements.

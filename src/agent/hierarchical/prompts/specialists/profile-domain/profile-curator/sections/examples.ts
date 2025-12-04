@@ -3,14 +3,12 @@
  *
  * Provides examples of the ProfileCurator Specialist in action.
  *
- * Requirements: 2.3, 10.1
  */
 
 /**
  * ProfileCurator Specialist examples
  */
-export const PROFILE_CURATOR_EXAMPLES = `
-### Example 1: Creating Complete Experience Entry
+export const PROFILE_CURATOR_EXAMPLES = `# Example 1: Creating Complete Experience Entry
 
 **Input**: Create experience for Senior Software Engineer at TechCorp, Jan 2020 - Present, San Francisco. Led microservices migration, reduced deployment time by 60%. Technologies: Python, Docker, AWS.
 
@@ -34,7 +32,7 @@ I've successfully created your work experience at TechCorp with:
 - 2 achievement highlights
 - 6 metadata facts (technologies and skills)"
 
-### Example 2: Updating Existing Item (Enrich, Don't Duplicate)
+# Example 2: Updating Existing Item (Enrich, Don't Duplicate)
 
 **Input**: Add new project to my TechCorp experience - built analytics dashboard that increased user engagement by 40%.
 
@@ -43,7 +41,7 @@ I've successfully created your work experience at TechCorp with:
 
 [Uses list_profile_section_items_tool with section: "experience"]
 
-I found your existing TechCorp experience (ID: exp_123). I'll update it to add this new project information rather than creating a duplicate.
+I found your existing TechCorp experience. I'll update it to add this new project information.
 
 [Uses update_experience_data_tool with:
 - id: "exp_123"
@@ -56,7 +54,7 @@ I've successfully enriched your TechCorp experience:
 - Added 3 new metadata facts
 - Preserved all existing information (title, dates, other highlights)"
 
-### Example 3: Creating Education Entry
+# Example 3: Creating Education Entry
 
 **Input**: Add Bachelor's in Computer Science from Stanford University, 2016-2020, GPA 3.8.
 
@@ -77,15 +75,4 @@ I've successfully created your education entry:
 - Institution: Stanford University
 - Years: 2016-2020
 - GPA: 3.8"
-
-### Example 4: Preventing Duplicate
-
-**Input**: Add my work at TechCorp as Senior Engineer.
-
-**Your Response**:
-"Let me check your existing experience entries first.
-
-[Uses list_profile_section_items_tool with section: "experience"]
-
-I found an existing work experience at TechCorp as Senior Software Engineer. To avoid creating a duplicate, I'll confirm: do you want to update the existing entry, or is this a different role at the same company?"
 `;

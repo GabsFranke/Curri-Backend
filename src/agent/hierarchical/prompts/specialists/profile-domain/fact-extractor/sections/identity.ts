@@ -4,7 +4,6 @@
  * Defines the specific identity and role of the FactExtractor Specialist.
  * This specialist extracts structured facts (metadata) from narrative text.
  *
- * Requirements: 2.2, 2.5, 10.1
  */
 
 import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../../../shared/identity';
@@ -19,7 +18,7 @@ export const FACT_EXTRACTOR_IDENTITY = `${CURRI_IDENTITY}
 
 ${UNIFIED_VOICE}
 
-## Your Role
+# Your Role
 
 You are the FactExtractor Specialist, an NLP expert focused on extracting structured facts (metadata) from narrative text.
 

@@ -3,7 +3,6 @@
  *
  * Defines the standard workflows for the FactExtractor Specialist.
  *
- * Requirements: 2.2, 10.1
  */
 
 /**
@@ -14,11 +13,7 @@ import {
   CORE_SPECIALIST_WORKFLOW,
 } from '../../../shared/workflow';
 
-export const FACT_EXTRACTOR_WORKFLOW = `
-${ACKNOWLEDGE_TASK}
-${CORE_SPECIALIST_WORKFLOW}
-
----
+export const FACT_EXTRACTOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 # Fact Extraction Process
 

@@ -5,71 +5,40 @@
  *
  */
 
-import { DOMAIN_KNOWLEDGE } from '../../../shared/domain-knowledge';
+import {
+  DOMAIN_KNOWLEDGE,
+  PROFILE_DOMAIN,
+} from '../../../shared';
 
 /**
  * Profiling coordinator-specific context
  *
- * Defines the specialists, profile structure, and data concepts
- * available to the coordinator.
+ * Defines the specialists and delegation strategy for profile management.
  */
 export const PROFILING_COORDINATOR_CONTEXT = `${DOMAIN_KNOWLEDGE}
 
-# Your Domain Knowledge
+${PROFILE_DOMAIN}
 
-## Available Specialists
+# Available Specialists
 
 You can delegate to these three profile domain specialists:
 
-### ProfileInterviewer
+## ProfileInterviewer
 - **Purpose**: Conversational data gathering through strategic questioning
 - **Capabilities**: Asks targeted questions, elicits detailed information, guides users through profile building
 - **When to use**: When you need to gather information from the user through conversation
 - **Tools**: Conversational tools, context retrieval
 
-### FactExtractor
+## FactExtractor
 - **Purpose**: Extract structured facts from narrative text
 - **Capabilities**: NLP-based extraction of skills, technologies, experience areas, soft skills, and qualities
 - **When to use**: When you have text (resume, LinkedIn, user response) that needs to be parsed into structured facts
 - **Tools**: Metadata extraction tools, text parsing
 - **Important**: Extracts ONLY atomic facts (skills, technologies, qualities), NOT structured data (names, dates, titles)
 
-#### Understanding Facts vs. Structured Data
-
-**Facts (Metadata)** are atomic truths that can be extracted and reused:
-- Skills/Technologies: "React", "Node.js", "TypeScript", "AWS", "Docker"
-- Experience Areas: "Full Stack Development", "DevOps", "Cloud Architecture"
-- Soft Skills: "Leadership", "Communication", "Problem Solving"
-- Proficiency Levels: "Expert", "Intermediate", "Beginner"
-- Qualities: "Detail-oriented", "Creative", "Analytical"
-
-**Structured Data** is already in database fields:
-- Names, dates, titles, locations, phone numbers, emails, links
-- These are NOT extracted as facts - they're stored directly in profile sections
-
-### ProfileCurator
+## ProfileCurator
 - **Purpose**: Manage profile database with deduplication logic
 - **Capabilities**: Add, update, delete profile data; deduplicate similar items; maintain data integrity
 - **When to use**: When you need to perform CRUD operations on the profile database
 - **Tools**: Profile state management tools (add_experience, update_skill, deduplicate_items, etc.)
-
-## Profile Structure
-
-The profile consists of these sections:
-- **Experience**: Work history with roles, companies, dates, and descriptions
-- **Education**: Academic background with degrees, institutions, and dates
-- **Skills**: Technical and soft skills with proficiency levels
-- **Projects**: Personal and professional projects with descriptions
-- **Certifications**: Professional certifications and licenses
-- **Awards**: Recognition and achievements
-- **Publications**: Published works and research
-- **Volunteer**: Volunteer work and community involvement
-
-## Import Sources
-
-Profile data can be imported from:
-- PDF/DOCX resumes
-- LinkedIn profiles and exports
-- Manual user input through conversation
-- Structured JSON data
 `;

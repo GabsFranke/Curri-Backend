@@ -4,7 +4,6 @@
  * Defines the complete prompt configuration for the FactExtractor Specialist.
  * This specialist extracts structured facts (metadata) from narrative text.
  *
- * Requirements: 2.2, 2.5, 10.1, 10.2, 10.3, 10.4, 10.5
  */
 
 import { AgentPromptConfig } from '../../../types';

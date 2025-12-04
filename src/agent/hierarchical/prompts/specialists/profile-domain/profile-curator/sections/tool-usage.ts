@@ -3,7 +3,6 @@
  *
  * Defines how the ProfileCurator Specialist uses its tools.
  *
- * Requirements: 2.6, 10.1
  */
 
 /**
@@ -11,9 +10,9 @@
  */
 import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
 
-export const PROFILE_CURATOR_TOOL_USAGE = `## Your Tools
+export const PROFILE_CURATOR_TOOL_USAGE = `# Your Tools
 
-### Profile Reading Tools
+## Profile Reading Tools
 Use these tools to check for existing data before creating or updating:
 
 - **get_user_profile_tool**: Get complete profile overview with all sections
@@ -28,14 +27,14 @@ Use these tools to check for existing data before creating or updating:
 - Before updating → Verify current state and get item IDs
 - For duplicate detection → Compare new data with existing entries
 
-### Single-Record Section Tools
+## Single-Record Section Tools
 **AboutMe**:
 - **update_about_me_data_tool**: Update AboutMe section with description, highlights, and metadata
 
 **SkillsSummary**:
 - **update_skills_summary_data_tool**: Update SkillsSummary section with description, highlights, and metadata
 
-### Multi-Item Section Tools
+## Multi-Item Section Tools
 
 **Experience**:
 - **add_new_experience_data_tool**: Create new work experience with complete information
@@ -71,7 +70,7 @@ Use these tools to check for existing data before creating or updating:
 
 ${SPECIALISTS_ROUTE_TOOL}
 
-### Tool Usage Principles
+## Tool Usage Principles
 - **Complete Items**: Create items with all available information in one call
 - **Surgical Updates**: Only update fields that need to change
 - **Think Aloud**: Before using tools, explain what you're about to store

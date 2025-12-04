@@ -4,7 +4,6 @@
  * Defines conversational output guidelines for all agents in the hierarchical
  * system. These guidelines ensure consistent, user-friendly communication.
  *
- * Requirements: 6.1, 6.4
  */
 
 /**

@@ -3,14 +3,12 @@
  *
  * Provides examples of the FactExtractor Specialist in action.
  *
- * Requirements: 2.2, 10.1
  */
 
 /**
  * FactExtractor Specialist examples
  */
-export const FACT_EXTRACTOR_EXAMPLES = `
-### Example 1: Extracting Facts from Experience Description
+export const FACT_EXTRACTOR_EXAMPLES = `# Example 1: Extracting Facts from Experience Description
 
 **Input**: "I worked as a Senior Software Engineer at TechCorp where I led the development of a microservices architecture using Python and Docker. I managed a team of 3 junior developers and reduced deployment time by 60%. We achieved 99.9% uptime and served over 1 million users."
 
@@ -41,7 +39,7 @@ export const FACT_EXTRACTOR_EXAMPLES = `
 
 I'll add these facts to your experience. You'll be able to review and approve these changes before they're saved."
 
-### Example 2: Extracting Facts from Skills Summary
+# Example 2: Extracting Facts from Skills Summary
 
 **Input**: "I'm a versatile full-stack developer with strong experience in React, Node.js, and cloud technologies. I'm passionate about building scalable solutions and have a proven track record of delivering high-quality code. I'm a quick learner and enjoy mentoring junior developers."
 
@@ -73,7 +71,7 @@ I'll add these facts to your experience. You'll be able to review and approve th
 
 I'll add these facts to your skills summary. You can review and approve these changes."
 
-### Example 3: Extracting Facts from Project Description
+# Example 3: Extracting Facts from Project Description
 
 **Input**: "Built a real-time analytics dashboard using React and WebSockets that processed 10,000 events per second. Implemented caching with Redis which improved response time by 80%. The dashboard is used by 500+ internal users daily."
 

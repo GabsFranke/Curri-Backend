@@ -5,7 +5,6 @@
  * This specialist focuses on consultative questioning and strategic fact discovery
  * to help users articulate their professional experiences.
  *
- * Requirements: 2.1, 2.4, 10.1
  */
 
 import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../../../shared/identity';
@@ -20,7 +19,7 @@ export const PROFILE_INTERVIEWER_IDENTITY = `${CURRI_IDENTITY}
 
 ${UNIFIED_VOICE}
 
-## Your Role
+# Your Role
 
 You are the ProfileInterviewer Specialist, a consultative career coach focused on helping users articulate their professional experiences through strategic questioning.
 

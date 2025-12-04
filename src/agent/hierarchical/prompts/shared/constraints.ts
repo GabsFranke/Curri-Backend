@@ -5,7 +5,6 @@
  * hierarchical system. These constraints ensure consistent behavior and
  * prevent common pitfalls.
  *
- * Requirements: 6.1, 6.4
  */
 
 /**

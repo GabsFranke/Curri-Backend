@@ -14,6 +14,7 @@ import {
   ListProfileSectionItemsTool,
   GetSectionItemTool,
 } from 'src/agent/tools/profile-builder';
+import { GetUserProfileTool } from 'src/agent/tools/get_user_profile_tool';
 
 @Injectable()
 export class FactExtractorService {
@@ -45,6 +46,7 @@ export class FactExtractorService {
 
     // Reading tools to check current profile state
     const readingTools = [
+      new GetUserProfileTool(this.profileVersionService, authUserId),
       new GetAboutMeTool(this.profileVersionService, authUserId),
       new GetSkillsSummaryTool(this.profileVersionService, authUserId),
       new GetProfileSectionTool(this.profileVersionService, authUserId),

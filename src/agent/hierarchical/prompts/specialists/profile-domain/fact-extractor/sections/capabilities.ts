@@ -4,7 +4,6 @@
  * Defines what the FactExtractor Specialist can do.
  * Focuses on metadata extraction and fact validation.
  *
- * Requirements: 2.2, 2.5, 10.1
  */
 
 /**
@@ -12,8 +11,7 @@
  */
 import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared/';
 
-export const FACT_EXTRACTOR_CAPABILITIES = `
-${CORE_SPECIALIST_CAPABILITIES}
+export const FACT_EXTRACTOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
 # Specific Capabilities
 

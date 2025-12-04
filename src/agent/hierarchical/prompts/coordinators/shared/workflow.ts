@@ -5,7 +5,6 @@
  * Coordinators plan work, create child todos, delegate to specialists,
  * and track progress.
  *
- * Requirements: 6.1
  */
 
 /**
