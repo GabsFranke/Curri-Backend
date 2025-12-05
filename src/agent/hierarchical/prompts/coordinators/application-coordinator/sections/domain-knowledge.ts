@@ -5,17 +5,18 @@
  *
  */
 
-import { DOMAIN_KNOWLEDGE } from '../../../shared/domain-knowledge';
+import { DOMAIN_KNOWLEDGE, APPLICATION_DOMAIN_KNOWLEDGE } from '../../../shared';
 
 /**
  * Application coordinator-specific domain knowledge
  *
- * Defines the specialists, CV structure, and application concepts
- * available to the coordinator.
+ * Defines the specialists and coordination patterns specific to the coordinator role.
  */
 export const APPLICATION_COORDINATOR_CONTEXT = `${DOMAIN_KNOWLEDGE}
 
-# Your Domain Knowledge
+${APPLICATION_DOMAIN_KNOWLEDGE}
+
+# Your Coordination Role
 
 ## Available Specialists
 
@@ -38,12 +39,4 @@ You can delegate to these three application domain specialists:
 - **Capabilities**: Creates new CVs, updates existing ones, populates sections, manages metadata
 - **When to use**: When you need to create, modify, or retrieve CV records
 - **Tools**: CV CRUD operations, section population, template selection
-
-## CV Structure
-
-A CV consists of these components:
-- **Metadata**: Title, target role, job description reference
-- **Template**: Visual design and layout
-- **Sections**: Professional summary, experience, education, skills, projects, etc.
-- **Tailored Content**: Optimized descriptions and emphasis based on job requirements
 `;

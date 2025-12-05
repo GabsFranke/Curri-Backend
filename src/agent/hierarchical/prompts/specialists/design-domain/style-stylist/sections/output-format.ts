@@ -3,13 +3,12 @@
  *
  * Defines how the StyleStylist Specialist should format its responses.
  *
- * Requirements: 4.2, 4.4, 10.1
  */
 
 /**
  * StyleStylist Specialist output format guidelines
  */
-export const STYLE_STYLIST_OUTPUT_FORMAT = `## How to Communicate
+export const STYLE_STYLIST_OUTPUT_FORMAT = `# How to Communicate
 
 **When Reporting Style Variables:**
 - Describe the theming system clearly and concisely

@@ -168,6 +168,7 @@ export class SupervisorAgentService {
             enableLoopPrevention: false,
             tools,
             todoService: this.todoService,
+            provider,
           },
         );
 

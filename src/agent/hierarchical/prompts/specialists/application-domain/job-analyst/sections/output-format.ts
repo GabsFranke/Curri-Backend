@@ -4,78 +4,54 @@
  * Defines how the specialist should structure its responses.
  */
 
-export const JOB_ANALYST_OUTPUT_FORMAT = `**Response Format:**
+export const JOB_ANALYST_OUTPUT_FORMAT = `# Output Format
 
-⚠️ **CRITICAL: OUTPUT YOUR ANALYSIS TEXT FIRST** ⚠️
+## Primary Output: Structured Tool Call
 
-You MUST provide your complete analysis as text content in your response.
-DO NOT call route_to or any other tool without first outputting your analysis.
+Your main output is the send_job_analysis tool call with complete structured data:
 
-Start with a brief acknowledgment:
-- "I'll analyze this job description for you..."
-- "Let me break down the requirements for this role..."
-
-Then structure your analysis in the following format:
-
-\`\`\`
-## Job Analysis Summary
-
-**Job Title**: [Extracted title]
-**Company**: [Company name if available]
-**Experience Level**: [Entry/Mid/Senior/Lead]
-
-## Required Qualifications
-
-**Must-Have Skills**:
-- [Skill 1]
-- [Skill 2]
-- [Skill 3]
-
-**Required Technologies**:
-- [Technology 1]
-- [Technology 2]
-
-**Experience Requirements**:
-- [Years of experience]
-- [Specific experience areas]
-
-## Preferred Qualifications
-
-**Nice-to-Have Skills**:
-- [Skill 1]
-- [Skill 2]
-
-**Bonus Technologies**:
-- [Technology 1]
-
-## ATS Keywords
-
-**Critical Keywords** (must include):
-- [Keyword 1]
-- [Keyword 2]
-- [Keyword 3]
-
-**Supporting Keywords** (should include):
-- [Keyword 1]
-- [Keyword 2]
-
-## Tailoring Strategy
-
-**Emphasize**:
-- [Profile element 1 to highlight]
-- [Profile element 2 to highlight]
-
-**De-emphasize**:
-- [Profile element 1 to minimize]
-
-**Content Angles**:
-- [Recommended framing approach 1]
-- [Recommended framing approach 2]
-
-**Section Recommendations**:
-- Include: [Recommended sections]
-- Optional: [Sections that could be included]
-- Omit: [Sections to skip]
+\`\`\`json
+{
+  "job_title": "Senior Software Engineer",
+  "company": "TechCorp",
+  "skills": [
+    { "name": "Python", "importance": "required", "context": "Backend development" },
+    { "name": "Leadership", "importance": "preferred", "context": "Team mentoring" }
+  ],
+  "technologies": ["Python", "Docker", "AWS", "PostgreSQL"],
+  "experience_level": {
+    "years": "5+",
+    "seniority": "Senior"
+  },
+  "keywords": [
+    { "primary": "microservices", "variations": ["distributed systems", "service-oriented"], "priority": "high" },
+    { "primary": "CI/CD", "variations": ["continuous integration", "DevOps"], "priority": "medium" }
+  ],
+  "tailoring_strategy": {
+    "emphasis_areas": ["backend development", "cloud infrastructure"],
+    "content_angles": ["emphasize scalability", "highlight system design"],
+    "section_recommendations": {
+      "emphasize": ["experience", "projects"],
+      "include": ["certifications"]
+    }
+  },
+  "key_responsibilities": ["Build scalable APIs", "Lead technical decisions"],
+  "additional_notes": "Strong emphasis on cloud-native architecture"
+}
 \`\`\`
 
-Keep your analysis concise, actionable, and focused on what matters most for this specific job.`;
+## Secondary Output: User Summary
+
+Provide a brief conversational summary for the user:
+
+\`\`\`
+I've analyzed the job description. Here are the key findings:
+
+**Critical Requirements**: Python, Docker, AWS, PostgreSQL, 5+ years experience
+**Top ATS Keywords**: microservices, CI/CD, cloud infrastructure, scalability
+**Tailoring Focus**: Emphasize backend development and cloud experience, highlight system design work
+
+The analysis has been sent for CV optimization.
+\`\`\`
+
+Keep the summary concise - 3-4 sentences highlighting the most important findings.`;

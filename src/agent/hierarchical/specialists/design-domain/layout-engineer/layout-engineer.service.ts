@@ -61,6 +61,7 @@ export class LayoutEngineerService {
       tools,
       typedLlm,
       logger: this.logger,
+      provider,
     });
   }
 }

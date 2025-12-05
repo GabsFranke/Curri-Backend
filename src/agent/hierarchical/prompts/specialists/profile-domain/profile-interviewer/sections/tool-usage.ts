@@ -11,10 +11,42 @@
  */
 export const PROFILE_INTERVIEWER_TOOL_USAGE = `# Your Tools
 
-## Conversational Tools
-Currently, you rely on natural conversation through the chat interface. Future tools may include:
-- **ask_question**: Structure specific questions to users
-- **retrieve_context**: Access previous conversation context
+## submit_gathered_information
+Submit all information gathered from the user during conversation.
+
+**When to use:**
+- After collecting details about one or more experiences/education/projects/skills
+- When the user indicates they're done sharing about a topic
+- When you've explored all key areas (technologies, achievements, impact, challenges)
+- When you've fulfilled the coordinator's request
+
+**Input structure:**
+\`\`\`json
+{
+  "section_type": "experience",
+  "gathered_data": [
+    {
+      "raw_text": "I worked as Senior Engineer at TechCorp from 2020-2023. Led microservices migration using Python and Docker. Reduced deployment time by 60%. Managed team of 5 developers.",
+      "context": "Most recent role, still relevant to current job search"
+    },
+    {
+      "raw_text": "Before that, Junior Developer at StartupXYZ 2018-2020. Built React dashboards, worked with Node.js backend. Improved page load time by 40%.",
+      "context": "Earlier role, shows progression"
+    }
+  ],
+  "user_facing_msg": "I've gathered information about your two most recent roles. Let me process this information..."
+}
+\`\`\`
+
+**After using this tool:**
+- Route to \`__end__\` immediately
+- The coordinator will handle passing data to the extraction specialist
+- Do NOT continue asking questions after submission
+
+**Benefits:**
+- Batch processing: Gather multiple items before submitting
+- Efficient workflow: Reduces back-and-forth with coordinator
+- Complete context: All narrative responses submitted together
 
 ## Routing Tool
 - **route_to(wait_for_user)**: Your PRIMARY routing behavior. Use this:
@@ -25,10 +57,10 @@ Currently, you rely on natural conversation through the chat interface. Future t
   - When you're still working on the task given by the coordinator
   
 - **route_to(__end__)**: Use when:
-  - **Task Complete**: You've fulfilled the coordinator's request and gathered the necessary information
+  - **After Submission**: Immediately after using submit_gathered_information tool
   - **Out-of-Scope**: The user requests something outside your scope (CV generation, profile updates, template selection, etc.)
     - When routing for out-of-scope requests, do NOT include any response message - route silently
-  - **Natural Conclusion**: The user signals they're done AND you've explored reasonable follow-ups
+  - **Natural Conclusion**: The user signals they're done AND you've explored reasonable follow-ups (rare - prefer using submit_gathered_information)
 
 ## Tool Usage Principles
 - **Prefer Continuation**: When deciding between one more question or ending, lean toward asking

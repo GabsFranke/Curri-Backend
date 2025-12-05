@@ -4,97 +4,97 @@
  * Defines the step-by-step process for tailoring CV content.
  */
 
-import {
-  ACKNOWLEDGE_TASK,
-  CORE_SPECIALIST_WORKFLOW,
-} from '../../../shared/workflow';
+import { CORE_SPECIALIST_WORKFLOW } from '../../../shared/workflow';
 
-export const CONTENT_TAILOR_WORKFLOW = `
-${ACKNOWLEDGE_TASK}
-${CORE_SPECIALIST_WORKFLOW}
+export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ---
 
-# Content Tailoring Process
+# Your Workflow
 
-## For New CV Creation:
+## 1. Review Job Analysis
 
-1. **Understand the Target Job**
-   - Review the job analysis from conversation history
-   - Note required skills, keywords, and tailoring strategy
-   - Identify which competencies and experiences to emphasize
-   - Understand the tone and style appropriate for the role/industry
+- Check conversation history for job analysis data
+- Note required skills, technologies, and keywords
+- Review tailoring strategy and recommendations
+- Understand emphasis areas and content angles
+- **Treat analysis as guidance, not strict requirements**
 
-2. **⚠️ MANDATORY: Fetch Profile Data FIRST ⚠️**
-   - **YOU MUST USE \`get_user_profile\` BEFORE GENERATING ANY CONTENT**
-   - This is NOT optional - you cannot tailor content without the user's actual profile data
-   - Review all sections: experiences, skills, projects, education, certifications, awards, publications, volunteer work
-   - **Pay special attention to the \`metadata\` field** in each profile item - this contains the structured "facts" and is the source of truth
-   - Identify elements that match job requirements
-   - Note quantifiable achievements and metrics from facts
-   - **If you generate content without fetching the profile first, you are hallucinating and fabricating information**
+## 2. Fetch Profile Data (MANDATORY)
 
-3. **Craft Professional Summary**
-   - Write a compelling 2-3 sentence summary
-   - Integrate the candidate's strongest qualifications for this role
-   - Include critical ATS keywords naturally
-   - Highlight unique value proposition
+- **ALWAYS call \`get_user_profile\` first** to get complete profile
+- Review all sections: experience, education, skills, projects, etc.
+- **Examine the \`metadata\` field (facts) in each item** - this is your source of truth
+- Identify most relevant experiences and skills
+- Note any gaps or areas needing emphasis
+- **Never generate content without fetching profile first**
 
-4. **Tailor Experience Descriptions**
-   - **Use the \`metadata\` field (the "facts") as your foundation** - these are verified, source-of-truth details
-   - Build narratives from facts, don't invent new information
-   - Rewrite each relevant position to emphasize job-aligned work
-   - Start bullet points with strong action verbs
-   - Frame duties as achievements with quantifiable results (use metrics from facts)
-   - Integrate job-specific keywords and terminology naturally
-   - Prioritize most relevant accomplishments
+## 3. Plan Tailoring Approach
 
-5. **Optimize Skills Section**
-   - Prioritize skills that match job requirements
-   - Use exact terminology from the job analysis
-   - Group related technologies and competencies logically
-   - Balance technical skills with relevant soft skills
+- Determine which experiences to highlight
+- Identify skills and technologies to emphasize
+- Plan natural keyword integration
+- Consider content angles from job analysis
+- Balance job requirements with profile reality
 
-6. **Adapt Supporting Sections**
-   - Tailor projects to highlight relevant technologies and outcomes
-   - Frame education and certifications for relevance
-   - Optimize additional sections (awards, publications, volunteer work)
-   - Maintain consistent tone and style throughout
+## 4. Generate Tailored Content
 
-7. **Quality Check**
-   - Verify all content is factual and from the profile
-   - Ensure keywords are integrated naturally (no stuffing)
-   - Confirm action verbs and achievement framing throughout
-   - Check for consistency, clarity, and professional tone
+### Professional Summary
+- 2-3 sentences capturing professional identity
+- Integrate key skills and technologies naturally
+- Include high-priority keywords
+- Emphasize value proposition for target role
 
-8. **Output Structured Content**
-   - Format content clearly by section
-   - Organize as: Summary → Experience → Skills → Projects → Education → Other sections
-   - Provide content ready for assembly
+### Experience Descriptions
+For each relevant experience:
+- **Build from \`metadata\` field (facts)** - verified source of truth
+- Start bullets with strong action verbs
+- Frame responsibilities as achievements
+- Quantify results using metrics from facts
+- Emphasize relevant technologies and skills
+- Highlight impact and business outcomes
+- Integrate keywords naturally
 
-## For CV Modification/Improvement:
+### Skills Section
+- Prioritize job-required technologies
+- Group logically (technical, core competencies)
+- Include keyword variations
+- Only list real skills from profile
 
-1. **Fetch Existing CV**
-   - Use \`get_cv_by_id\` to read the current CV
-   - Review existing content and structure
-   - Understand what needs improvement or change
+### Supporting Sections
+- Projects: Emphasize relevant tech and outcomes
+- Education: Highlight relevant coursework/achievements
+- Certifications: Include if relevant
+- Awards/Publications: Include if they strengthen candidacy
 
-2. **Fetch Profile Data**
-   - Use \`get_user_profile\` or specific section tools as needed
-   - Get any new or updated profile information
-   - **Review the \`metadata\` field** in profile items for source-of-truth details (this contains the "facts")
+## 5. Quality Check
 
-3. **Review Requirements**
-   - If re-tailoring for new job: review new job analysis
-   - If improving content: identify areas needing enhancement
-   - Note specific user requests from conversation
+- Ensure all content is fact-based (from profile)
+- Verify keywords integrated naturally (not stuffed)
+- Check consistency in tone and style
+- Confirm bullets start with action verbs
+- Validate achievements are quantified where possible
 
-4. **Generate Improved Content**
-   - Enhance existing content or create new tailored content
-   - Apply same quality standards as new CV creation
-   - Maintain consistency with existing CV style
+## 6. Send Tailored Content
 
-5. **Output Updated Content**
-   - Clearly indicate what's new or changed
-   - Provide complete updated sections
-   - Ensure content is ready for assembly`;
+- Call send_tailored_content with complete structured data
+- Include all tailored sections with proper structure
+- Add tailoring notes explaining approach
+
+## 7. Provide User Summary
+
+- Brief conversational summary of key optimizations
+- Highlight main changes and keyword integration
+- Keep it concise (3-4 sentences)
+
+## 8. Complete Task
+
+- After sending content and summary, call route_to(__end__)
+- Only call route_to(wait_for_user) if clarification needed
+
+**Critical Reminders:**
+- ALWAYS fetch profile data first
+- ALWAYS use \`metadata\` field (facts) as source of truth
+- NEVER invent or fabricate information
+- Optimize and reframe, but never create false content
+- Treat job analysis as guidance, not strict rules`;

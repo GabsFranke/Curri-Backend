@@ -3,7 +3,6 @@
  *
  * Defines how the StyleStylist Specialist should use its tools.
  *
- * Requirements: 4.2, 4.4, 10.1
  */
 import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
 

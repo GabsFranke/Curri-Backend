@@ -5,6 +5,7 @@ import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
+import { sendJobAnalysisTool } from 'src/agent/hierarchical/tools/job-analyst/send-job-analysis.tool';
 
 /**
  * JobAnalyst Specialist Service
@@ -42,12 +43,11 @@ export class JobAnalystService {
       );
     }
 
-    // Create job analysis tools
-    // TODO: Implement job analysis tools
-    const tools: any[] = [];
+    // Send job analysis tool - sends structured analysis to ContentTailor via message passing
+    const tools = [sendJobAnalysisTool];
 
     this.logger.debug(
-      `JobAnalyst Specialist initialized with ${tools.length} tools`,
+      `JobAnalyst Specialist initialized with ${tools.length} tool (send_job_analysis)`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -61,6 +61,7 @@ export class JobAnalystService {
       tools,
       typedLlm,
       logger: this.logger,
+      provider,
     });
   }
 }

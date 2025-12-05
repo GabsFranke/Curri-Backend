@@ -12,7 +12,7 @@
  * and ProfileCurator for common profile operations.
  */
 export const PROFILING_COORDINATOR_EXAMPLES = `
-## Example 1: Profile Import from Resume
+## Example 1: Profile Import from Resume (Using delegate_sequence)
 
 **User Input:**
 "I've uploaded my resume. Can you import my profile data from it?"
@@ -21,7 +21,7 @@ export const PROFILING_COORDINATOR_EXAMPLES = `
 - This is a profile import request
 - Need to extract facts from the resume document
 - Should use FactExtractor to parse, then ProfileCurator to add to database
-- May need ProfileInterviewer for clarifying questions if data is incomplete
+- Can use delegate_sequence to reduce hops from 3 to 2
 
 **Your Output (FIRST - Talk to User):**
 "I'll import your profile data from the resume. Here's what I'll do:
@@ -34,58 +34,130 @@ Let me get started..."
 **Your Actions (SECOND - Use Tools):**
 
 **Turn 1:**
-1. \`todo_write\` - Create todos for extraction and integration
-2. \`route_to\` - Delegate to \`fact_extractor\` with the resume document
+1. \`todo_write\` - Create single todo for extraction and integration
+\`\`\`json
+{
+  "merge": false,
+  "todos": [
+    {"id": "1.1", "content": "Process resume and update profile", "status": "in_progress", "owner": "fact_extractor,profile_curator"}
+  ],
+  "user_facing_msg": "Creating a plan to import your resume"
+}
+\`\`\`
 
-**Turn 2 (After FactExtractor returns):**
-1. 💬 Talk - "✓ Extracted your skills and experience from the resume. Now adding everything to your profile..."
-2. \`todo_write\` - Update extraction todo to completed
-3. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
+2. \`route_to\` - Delegate to \`fact_extractor\` with delegate_sequence
+\`\`\`json
+{
+  "next": "fact_extractor",
+  "prompt": "Extract facts from resume document",
+  "user_facing_msg": "Processing your resume and updating your profile...",
+  "delegate_sequence": [
+    {
+      "agent": "profile_curator",
+      "prompt": "Store extracted facts with deduplication"
+    }
+  ]
+}
+\`\`\`
 
-**Turn 3 (After ProfileCurator returns):**
+**Turn 2 (After sequence completes - both specialists finished):**
 1. 💬 Talk - "✓ Successfully imported your profile data! Added [X] skills, [Y] experiences, and [Z] other items to your profile."
-2. \`todo_write\` - Update integration todo to completed
+2. \`todo_write\` - Mark completed
+\`\`\`json
+{
+  "merge": true,
+  "todos": [
+    {"id": "1.1", "status": "completed"}
+  ],
+  "user_facing_msg": "Completed importing your resume"
+}
+\`\`\`
 3. \`route_to\` - Route to \`__end__\`
 
-## Example 2: Conversational Profile Building
+## Example 2: Conversational Profile Building (Using submit_gathered_information + delegate_sequence)
 
 **User Input:**
 "I want to build my profile. Can you help me?"
 
 **Your Reasoning:**
 - This is a conversational profile building request
-- Need to gather information through strategic questions
-- Should use ProfileInterviewer to ask questions, FactExtractor to parse responses, ProfileCurator to add data
-- This is a multi-step iterative process
+- ProfileInterviewer will gather information and submit it in batch
+- Then use delegate_sequence to process and store everything
+- Reduces hops from 6+ to 3
 
 **Your Output (FIRST - Talk to User):**
 "I'd be happy to help you build your profile! Here's what I'll do:
 
 1. Ask you some questions about your work experience
-2. Gather information about your skills and background
-3. Add everything to your profile
+2. Process and add everything to your profile
 
 Let me start by asking about your work experience..."
 
 **Your Actions (SECOND - Use Tools):**
 
 **Turn 1:**
-1. \`todo_write\` - Create todos for gathering information about each section
-2. \`route_to\` - Delegate to \`profile_interviewer\` to ask about work experience
+1. \`todo_write\` - Create todos for gathering and processing
+\`\`\`json
+{
+  "merge": false,
+  "todos": [
+    {"id": "1.1", "content": "Gather work experience information", "status": "in_progress", "owner": "profile_interviewer"},
+    {"id": "1.2", "content": "Process and store information", "status": "pending", "owner": "fact_extractor,profile_curator"}
+  ],
+  "user_facing_msg": "Starting to build your work experience section"
+}
+\`\`\`
 
-**Turn 2 (After ProfileInterviewer returns):**
-1. 💬 Talk - "Thanks for sharing that! Let me process what you told me..."
-2. \`todo_write\` - Update todo
-3. \`route_to\` - Delegate to \`fact_extractor\` to extract facts from responses
+2. \`route_to\` - Delegate to \`profile_interviewer\`
+\`\`\`json
+{
+  "next": "profile_interviewer",
+  "prompt": "Gather information about work experiences. Collect multiple experiences before submitting.",
+  "user_facing_msg": "Let me ask you about your work experience..."
+}
+\`\`\`
 
-**Turn 3 (After FactExtractor returns):**
-1. 💬 Talk - "✓ Extracted key information from your responses. Adding to your profile..."
-2. \`todo_write\` - Update todo
-3. \`route_to\` - Delegate to \`profile_curator\` to add facts to database
+**Turn 2 (After ProfileInterviewer returns with submitted data):**
+1. 💬 Talk - "Thanks for sharing that! Let me process and add this to your profile..."
+2. \`todo_write\` - Update todos
+\`\`\`json
+{
+  "merge": true,
+  "todos": [
+    {"id": "1.1", "status": "completed"},
+    {"id": "1.2", "status": "in_progress"}
+  ],
+  "user_facing_msg": "Gathered your work experience information"
+}
+\`\`\`
 
-**Turn 4 (After ProfileCurator returns):**
+3. \`route_to\` - Delegate to \`fact_extractor\` with delegate_sequence
+\`\`\`json
+{
+  "next": "fact_extractor",
+  "prompt": "Extract facts from gathered information in shared context",
+  "user_facing_msg": "Processing your information and updating your profile...",
+  "delegate_sequence": [
+    {
+      "agent": "profile_curator",
+      "prompt": "Store extracted facts with deduplication"
+    }
+  ]
+}
+\`\`\`
+
+**Turn 3 (After sequence completes):**
 1. 💬 Talk - "✓ Added your work experience to your profile! Would you like to add more sections?"
-2. \`todo_write\` - Mark section completed
+2. \`todo_write\` - Mark completed
+\`\`\`json
+{
+  "merge": true,
+  "todos": [
+    {"id": "1.2", "status": "completed"}
+  ],
+  "user_facing_msg": "Completed building your work experience section"
+}
+\`\`\`
 3. \`route_to\` - Route to \`__end__\` (or repeat for other sections)
 
 ## Example 3: Direct Profile Edit

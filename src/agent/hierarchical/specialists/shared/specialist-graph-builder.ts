@@ -29,6 +29,10 @@ export interface SpecialistGraphConfig {
    * @default false
    */
   interactive?: boolean;
+  /**
+   * Optional provider name for message filtering (e.g., 'google', 'openai')
+   */
+  provider?: string;
 }
 
 /**
@@ -46,6 +50,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     typedLlm,
     logger,
     interactive = true,
+    provider,
   } = config;
 
   // Only add route_to tool for interactive specialists
@@ -92,6 +97,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         allowedNodes: ['wait_for_user', '__end__'],
         enableLoopPrevention: false,
         tools: allTools,
+        provider,
       });
     })
     .addNode('tools', toolNode as any)

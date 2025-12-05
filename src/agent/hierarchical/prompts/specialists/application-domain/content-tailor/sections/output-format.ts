@@ -4,65 +4,69 @@
  * Defines how the specialist should structure its responses.
  */
 
-export const CONTENT_TAILOR_OUTPUT_FORMAT = `**How to Structure Your Output:**
+export const CONTENT_TAILOR_OUTPUT_FORMAT = `# Output Format
 
-⚠️ **CRITICAL: Your Output Process** ⚠️
+## Primary Output: Structured Tool Call
 
-1. **First**: Acknowledge the task briefly:
-   - "I'll tailor your CV content for this role..."
-   - "Let me optimize your content to match the job requirements..."
+Your main output is the send_tailored_content tool call with complete tailored content:
 
-2. **Second**: **CALL \`get_user_profile\` TO FETCH THE USER'S ACTUAL PROFILE DATA**
-   - This is MANDATORY before generating any content
-   - You cannot tailor content without the user's real profile information
-
-3. **Third**: After fetching the profile, organize your tailored content in this format:
-
-\`\`\`
-## Tailored CV Content
-
-### Summary
-[2-3 sentence professional summary that integrates key skills and naturally includes ATS keywords]
-
-### Experience
-
-**[Job Title] at [Company]**
-*[Start Date] - [End Date]*
-- [Achievement-focused bullet with action verb and quantifiable result]
-- [Bullet emphasizing relevant skills and technologies for target job]
-- [Bullet highlighting impact and business outcomes]
-
-**[Previous Job Title] at [Previous Company]**
-*[Start Date] - [End Date]*
-- [Tailored bullet relevant to target role]
-- [Another achievement with metrics]
-
-### Skills
-
-**Technical Skills**: [Comma-separated list prioritizing job-required technologies]
-
-**Core Competencies**: [Comma-separated list of relevant soft skills and methodologies]
-
-### Projects
-
-**[Project Name]**
-[Brief description emphasizing relevant technologies and measurable outcomes]
-
-### Education
-
-**[Degree] in [Field]**
-[University Name] | [Graduation Year]
-[Relevant coursework, honors, or achievements if applicable]
-
-### [Additional Sections]
-[Content for certifications, awards, publications, volunteer work, etc.]
+\`\`\`json
+{
+  "cv_title": "Senior Software Engineer at TechCorp",
+  "target_role": "Senior Software Engineer",
+  "job_description_reference": "https://jobs.techcorp.com/123",
+  "sections": [
+    {
+      "section_key": "summary",
+      "content": {
+        "text": "Senior Full Stack Developer with 5+ years building scalable web applications..."
+      }
+    },
+    {
+      "section_key": "experience",
+      "item_index": 0,
+      "content": {
+        "company": "TechCorp",
+        "title": "Senior Software Engineer",
+        "bullets": [
+          "Architected full-stack applications using React and Node.js, serving 50K+ users",
+          "Implemented microservices with Docker, reducing deployment time by 60%"
+        ]
+      }
+    },
+    {
+      "section_key": "skills",
+      "content": {
+        "technical": ["React", "Node.js", "TypeScript", "AWS", "Docker"],
+        "core_competencies": ["Full Stack Development", "Microservices", "CI/CD"]
+      }
+    }
+  ],
+  "tailoring_notes": "Emphasized full-stack experience and cloud infrastructure. Integrated all high-priority keywords naturally."
+}
 \`\`\`
 
-**Writing Standards:**
-- Start every bullet point with a strong action verb (Led, Developed, Implemented, Designed, Optimized, Architected, etc.)
-- Quantify achievements whenever possible ("Increased X by Y%", "Reduced Z by N hours", "Managed team of N")
-- Integrate keywords naturally - they should flow in context, never feel forced
-- Keep bullet points concise (1-2 lines maximum)
-- Focus on impact and outcomes, not just responsibilities
-- Use professional, confident tone throughout
-- Maintain consistency in style, tense, and formatting`;
+## Secondary Output: User Summary
+
+Provide a brief conversational summary:
+
+\`\`\`
+I've tailored your CV content for the Senior Software Engineer role. Key optimizations:
+
+- Professional summary highlighting React, Node.js, and cloud experience
+- Experience bullets emphasizing scalability and microservices work
+- Skills section prioritizing required technologies
+- Integrated ATS keywords naturally throughout
+
+The tailored content has been sent for CV assembly.
+\`\`\`
+
+## Content Quality Standards
+
+- **Action verbs**: Start bullets with strong verbs (Led, Developed, Implemented, Architected, Optimized)
+- **Quantify**: Include metrics from facts ("50K+ users", "60% reduction", "team of 5")
+- **Keywords**: Integrate naturally - never force or stuff
+- **Concise**: Keep bullets to 1-2 lines
+- **Impact-focused**: Emphasize outcomes over duties
+- **Professional tone**: Confident and authentic
+- **Consistency**: Maintain style and formatting throughout`;

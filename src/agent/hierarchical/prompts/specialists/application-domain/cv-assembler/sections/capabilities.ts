@@ -6,10 +6,9 @@
 
 import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared/';
 
-export const CV_ASSEMBLER_CAPABILITIES = `
-${CORE_SPECIALIST_CAPABILITIES}
+export const CV_ASSEMBLER_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
-# Specific Capabilities
+# Your Capabilities
 
 ## **CV Record Creation and Management**
    - Create new CV metadata records with proper structure

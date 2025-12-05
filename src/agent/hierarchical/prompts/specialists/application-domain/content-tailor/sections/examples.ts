@@ -4,45 +4,85 @@
  * Provides concrete examples of content tailoring.
  */
 
-export const CONTENT_TAILOR_EXAMPLES = `**Example Content Tailoring:**
+export const CONTENT_TAILOR_EXAMPLES = `# Example Content Tailoring
 
-**Input Profile Data**:
-- Job: "Software Developer at TechCorp"
-- Duties: "Worked on web applications using various technologies. Fixed bugs and added features."
-- Skills: React, Node.js, Python, SQL
+## Input Data
 
-**Job Requirements** (from JobAnalyst):
-- Senior Full Stack Developer
+### Profile Data (from get_user_profile):
+\`\`\`json
+{
+  "experience": [{
+    "company": "TechCorp",
+    "title": "Software Developer",
+    "start_date": "2020-01",
+    "end_date": null,
+    "metadata": {
+      "facts": {
+        "user_count": "50,000+ daily active users",
+        "deployment_improvement": "60% reduction in deployment time",
+        "performance_improvement": "40% faster response time",
+        "team_size": "mentored 3 junior developers"
+      }
+    }
+  }]
+}
+\`\`\`
+
+### Job Analysis (from conversation history):
+- Target Role: Senior Full Stack Developer
 - Required: React, Node.js, TypeScript, AWS, Docker
 - Keywords: Full Stack, Microservices, CI/CD, Cloud
+- Emphasis: Scalability, cloud infrastructure
 
-**Tailored Output**:
+## Tool Call: send_tailored_content
 
-### Summary
-Senior Full Stack Developer with 5+ years of experience building scalable web applications using React, Node.js, and TypeScript. Proven expertise in cloud infrastructure (AWS), containerization (Docker), and CI/CD pipeline implementation. Passionate about delivering high-quality, maintainable code in fast-paced environments.
+\`\`\`json
+{
+  "cv_title": "Senior Full Stack Developer at TechCorp",
+  "target_role": "Senior Full Stack Developer",
+  "sections": [
+    {
+      "section_key": "summary",
+      "content": {
+        "text": "Senior Full Stack Developer with 5+ years building scalable web applications using React, Node.js, and TypeScript. Proven expertise in cloud infrastructure (AWS), containerization (Docker), and CI/CD pipeline implementation."
+      }
+    },
+    {
+      "section_key": "experience",
+      "item_index": 0,
+      "content": {
+        "company": "TechCorp",
+        "title": "Senior Software Developer",
+        "start_date": "2020-01",
+        "bullets": [
+          "Architected full-stack web applications using React, Node.js, and TypeScript, serving 50,000+ daily active users",
+          "Implemented microservices architecture with Docker containerization, reducing deployment time by 60%",
+          "Established CI/CD pipelines using GitHub Actions and AWS CodePipeline",
+          "Optimized PostgreSQL database queries, improving application response time by 40%",
+          "Mentored 3 junior developers on React best practices and TypeScript adoption"
+        ]
+      }
+    },
+    {
+      "section_key": "skills",
+      "content": {
+        "technical": ["React", "Node.js", "TypeScript", "AWS", "Docker", "PostgreSQL", "CI/CD"],
+        "core_competencies": ["Full Stack Development", "Microservices Architecture", "Cloud Infrastructure"]
+      }
+    }
+  ],
+  "tailoring_notes": "Emphasized full-stack and cloud experience. All metrics from profile facts. Integrated high-priority keywords naturally."
+}
+\`\`\`
 
-### Experience
+## User Summary
 
-**Senior Software Developer at TechCorp**
-*January 2020 - Present*
-- Architected and developed full-stack web applications using React, Node.js, and TypeScript, serving 50,000+ daily active users
-- Implemented microservices architecture with Docker containerization, reducing deployment time by 60%
-- Established CI/CD pipelines using GitHub Actions and AWS CodePipeline, enabling 20+ daily production deployments
-- Optimized PostgreSQL database queries, improving application response time by 40%
-- Mentored junior developers on React best practices and TypeScript adoption
+"I've tailored your CV content for the Senior Full Stack Developer role. Key optimizations: professional summary highlighting React, Node.js, and cloud experience; experience bullets emphasizing scalability and microservices work with quantified achievements; skills section prioritizing required technologies. All content built from your profile facts. The tailored content has been sent for CV assembly."
 
-### Skills
+## Key Points
 
-**Technical Skills**: React, Node.js, TypeScript, JavaScript, AWS (EC2, S3, Lambda), Docker, PostgreSQL, Git, CI/CD
-
-**Core Competencies**: Full Stack Development, Microservices Architecture, Cloud Infrastructure, Agile/Scrum, Code Review, Technical Mentorship
-
----
-
-**Key Improvements:**
-1. Generic "worked on web applications" → Specific "architected and developed full-stack web applications"
-2. Added quantifiable metrics (50,000+ users, 60% reduction, 40% improvement)
-3. Integrated all required keywords naturally (Full Stack, Microservices, CI/CD, Docker, AWS)
-4. Used strong action verbs (Architected, Implemented, Established, Optimized, Mentored)
-5. Framed duties as achievements with measurable impact
-6. Prioritized required technologies in skills section`;
+1. **Facts-based**: All metrics from profile \`metadata\` field (50K users, 60% reduction, 40% improvement)
+2. **Keyword integration**: Natural inclusion of Full Stack, Microservices, CI/CD, Docker, AWS
+3. **Action verbs**: Architected, Implemented, Established, Optimized, Mentored
+4. **Achievement framing**: Duties transformed into measurable accomplishments
+5. **Prioritization**: Required technologies emphasized in skills section`;

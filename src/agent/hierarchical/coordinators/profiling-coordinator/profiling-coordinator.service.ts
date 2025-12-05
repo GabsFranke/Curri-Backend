@@ -1,32 +1,15 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import {
-  START,
-  StateGraph,
-  interrupt,
-  END,
-  Command,
-} from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import {
-  AgentState,
-  CoordinatorStateAnnotation,
-} from '../../../types/agent-state';
-import { HumanMessage } from '@langchain/core/messages';
 import { ProfileInterviewerService } from '../../specialists/profile-domain/profile-interviewer/profile-interviewer.service';
 import { FactExtractorService } from '../../specialists/profile-domain/fact-extractor/fact-extractor.service';
 import { ProfileCuratorService } from '../../specialists/profile-domain/profile-curator/profile-curator.service';
 import { createSpecialistWrapper } from '../../utils/state-filter.util';
 import { buildPrompt } from '../../prompts';
-import { executeAgentNode } from '../../utils/agent-node.util';
-import { getErrorMessage } from 'src/common/utils/error.utils';
 import { TodoService } from 'src/task-management/services';
-import { TodoWriteTool } from 'src/agent/hierarchical/tools';
-import { RoutingTool } from '../../tools/routing.tool';
-import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
-import { createToolNode } from '../../specialists/shared/create-tool-node.util';
+import { buildCoordinatorGraph } from '../shared/coordinator-graph-builder';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildPrompt(
   'profiling_coordinator',
@@ -119,179 +102,28 @@ export class ProfilingCoordinatorService {
       'Profiling Coordinator initialized with 3 profile domain specialist subgraphs',
     );
 
-    // Create TodoWriteTool for coordinator
-    const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
+    // Cast LLM to typed version for tool binding
+    const typedLlm = streamingLlm as BaseChatModel & {
+      bindTools: (tools: unknown[]) => unknown;
+    };
 
-    // Define allowed routing targets for validation
-    const allowedNodes = [
-      'profile_interviewer',
-      'fact_extractor',
-      'profile_curator',
-      'wait_for_user',
-      '__end__',
-    ];
-
-    // Create RoutingTool with allowed targets for profiling coordinator
-    const routingTool = new RoutingTool(allowedNodes, this.logger);
-
-    const tools = [todoWriteTool, routingTool];
-
-    this.logger.debug(
-      `Profiling Coordinator initialized with ${tools.length} tool(s)`,
-    );
-
-    // Build the StateGraph with subgraph-based routing
-    // Using CoordinatorStateAnnotation ensures proper reducer invocation when merging with supervisor
-    const workflow = new StateGraph(CoordinatorStateAnnotation)
-      .addNode('wait_for_user', (state: AgentState) => {
-        // This node calls interrupt() to pause and wait for user input
-        this.logger.debug('wait_for_user node - calling interrupt()');
-        const userInput = interrupt('waiting_for_user_input');
-
-        this.logger.debug(`User input received after interrupt: ${userInput}`);
-
-        // When resumed, add the user's message to state as HumanMessage
-        // Clear routing state (but keep active_specialist for direct routing)
-        return {
-          messages: [new HumanMessage(userInput)],
-          routing: {
-            next_agent: undefined,
-            reasoning: undefined,
-            active_specialist: state.routing?.active_specialist, // Preserve for direct routing
-          },
-        };
-      })
-      .addNode('agent', async (state: AgentState) => {
-        const update = await executeAgentNode(
-          state,
-          streamingLlm,
-          this.logger,
-          {
-            agentType: 'coordinator',
-            agentName: 'Profiling Coordinator',
-            systemPrompt: PROFILING_COORDINATOR_SYSTEM_PROMPT,
-            allowedNodes,
-            enableLoopPrevention: true,
-            tools,
-            todoService: this.todoService,
-          },
-        );
-
-        return new Command({ update });
-      })
-      // Add tools node to execute tool calls (including route_to)
-      .addNode('tools', createToolNode(tools))
-      // Add specialist wrapper functions as nodes (not the raw subgraphs)
-      // This allows us to filter state before it merges back into coordinator
-      .addNode('profile_interviewer', callProfileInterviewer)
-      .addNode('fact_extractor', callFactExtractor)
-      .addNode('profile_curator', callProfileCurator)
-      // Entry point routing: check if a specialist is active (direct handoff)
-      .addConditionalEdges(START, (state: AgentState) => {
-        try {
-          const activeSpecialist = state.routing?.active_specialist;
-          this.logger.debug(
-            `Entry point routing - active_specialist: ${activeSpecialist}`,
-          );
-
-          // If a specialist is waiting, route directly to it (bypass coordinator agent)
-          if (
-            activeSpecialist === 'profile_interviewer' ||
-            activeSpecialist === 'fact_extractor' ||
-            activeSpecialist === 'profile_curator'
-          ) {
-            return activeSpecialist;
-          }
-
-          // Otherwise, route to coordinator agent for decision
-          return 'agent';
-        } catch (error) {
-          this.logger.error(
-            'Error in entry point routing:',
-            getErrorMessage(error),
-          );
-          return 'agent'; // Default to coordinator agent on error
-        }
-      })
-      // Route based on tool calls first, then routing state
-      .addConditionalEdges('agent', (state: AgentState) => {
-        try {
-          const lastMessage = state.messages[state.messages.length - 1];
-
-          // Check for tool calls first
-          if (
-            lastMessage instanceof AIMessage ||
-            lastMessage instanceof AIMessageChunk
-          ) {
-            if (hasAnyToolCalls(lastMessage)) {
-              this.logger.debug('Routing to tools');
-              return 'tools';
-            }
-          }
-
-          // Check for routing decision in state
-          const nextNode = state.routing?.next_agent;
-          if (nextNode) {
-            const target = nextNode === '__end__' ? END : nextNode;
-            this.logger.debug(`Routing to: ${String(target)}`);
-            // Note: routing state will be cleared by the node we're routing to
-            return target as string;
-          }
-
-          // Default to END if no routing decision
-          this.logger.debug('No routing decision - defaulting to END');
-          return END;
-        } catch (error) {
-          this.logger.error(
-            'Error in conditional edge:',
-            getErrorMessage(error),
-          );
-          return END;
-        }
-      })
-      // Tools route conditionally: if route_to was called, go directly to target
-      // Otherwise, return to agent for next decision
-      .addConditionalEdges('tools', (state: AgentState) => {
-        try {
-          const nextNode = state.routing?.next_agent;
-          if (nextNode) {
-            const target = nextNode === '__end__' ? END : nextNode;
-            this.logger.debug(
-              `Tools node: route_to was called, routing directly to: ${String(target)}`,
-            );
-            // Note: routing state will be cleared by the node we're routing to
-            return target as string;
-          }
-
-          // No routing decision, return to agent
-          this.logger.debug('Tools node: returning to agent');
-          return 'agent';
-        } catch (error) {
-          this.logger.error(
-            'Error in tools conditional edge:',
-            getErrorMessage(error),
-          );
-          return 'agent';
-        }
-      })
-      // Specialists return to agent for next decision
-      .addEdge('profile_interviewer', 'agent')
-      .addEdge('fact_extractor', 'agent')
-      .addEdge('profile_curator', 'agent')
-      // wait_for_user returns to agent after user responds
-      .addEdge('wait_for_user', 'agent');
-
-    // Compile with independent checkpointer for task memory
-    // Using checkpointer: true gives this coordinator its own checkpointer instance
-    // This allows it to maintain independent task context separate from the supervisor
-    const compiledGraph = workflow.compile({ checkpointer: true });
-
-    this.logger.debug(
-      'Profiling Coordinator graph compiled successfully with independent checkpointer',
-    );
-
-    return compiledGraph;
+    // Build coordinator graph using shared builder
+    return buildCoordinatorGraph({
+      coordinatorName: 'Profiling Coordinator',
+      systemPrompt: PROFILING_COORDINATOR_SYSTEM_PROMPT,
+      specialists: {
+        profile_interviewer: callProfileInterviewer,
+        fact_extractor: callFactExtractor,
+        profile_curator: callProfileCurator,
+      },
+      typedLlm,
+      logger: this.logger,
+      todoService: this.todoService,
+      sessionId,
+      provider,
+    });
   }
+
 }
 
 /**

@@ -16,7 +16,9 @@ export const PROFILE_INTERVIEWER_WORKFLOW = `# Your Workflows
 3. **Listen and Probe**: Follow up on responses to get specific, concrete information
 4. **Dig Deeper**: Always look for opportunities to uncover more details, context, or achievements
 5. **Continue Exploring**: Keep the conversation going as long as it's productive
-6. **Never Rush to Complete**: There's always more valuable information to discover
+6. **Batch Collection**: Gather information about multiple items (experiences, education, etc.) before submitting
+7. **Submit When Complete**: Use submit_gathered_information tool when you've fulfilled the coordinator's request
+8. **Route to End**: After submission, route to \`__end__\` immediately
 
 ## Question Strategy
 - **Start Broad**: Begin with open-ended questions about the experience
@@ -49,4 +51,6 @@ export const PROFILE_INTERVIEWER_WORKFLOW = `# Your Workflows
 - You've explored key aspects: technologies, achievements, impact, challenges
 - The user signals they're done sharing about this topic
 - You've validated the information with the user
+- You've collected information about one or more profile items
+- Ready to submit: Use submit_gathered_information tool and route to \`__end__\`
 `;

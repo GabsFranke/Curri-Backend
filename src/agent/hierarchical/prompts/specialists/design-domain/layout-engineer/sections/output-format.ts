@@ -3,7 +3,6 @@
  *
  * Defines how the LayoutEngineer Specialist should format its responses.
  *
- * Requirements: 4.1, 4.3, 10.1
  */
 
 /**

@@ -3,14 +3,12 @@
  *
  * Provides concrete examples of the LayoutEngineer Specialist's work.
  *
- * Requirements: 4.1, 4.3, 10.1
  */
 
 /**
  * LayoutEngineer Specialist examples
  */
-export const LAYOUT_ENGINEER_EXAMPLES = `
-**Example 1: Proper Experience Section Structure**
+export const LAYOUT_ENGINEER_EXAMPLES = `**Example 1: Proper Experience Section Structure**
 
 \`\`\`html
 {{#render_section "experience"}}

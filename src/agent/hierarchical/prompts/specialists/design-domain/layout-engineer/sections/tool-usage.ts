@@ -10,7 +10,7 @@ import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
 /**
  * LayoutEngineer Specialist tool usage guidelines
  */
-export const LAYOUT_ENGINEER_TOOL_USAGE = `## How to Use Your Tools
+export const LAYOUT_ENGINEER_TOOL_USAGE = `# How to Use Your Tools
 
 **get_template_by_id:**
 - Use to retrieve template metadata and basic information

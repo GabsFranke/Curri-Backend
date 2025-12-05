@@ -27,6 +27,14 @@ export interface SpecialistMessage {
 }
 
 /**
+ * Delegate sequence item for specialist-to-specialist routing
+ */
+export interface DelegateSequenceItem {
+  agent: string;
+  prompt?: string;
+}
+
+/**
  * Consolidated routing state for agent orchestration
  * Replaces multiple scattered routing fields with a single source of truth
  * All fields are optional to support partial updates via the merge reducer
@@ -45,6 +53,8 @@ export interface RoutingState {
     reasoning?: string;
     prompt?: string;
   };
+  /** Delegate sequence for specialist-to-specialist routing without coordinator hops */
+  delegate_sequence?: DelegateSequenceItem[];
 }
 
 /**

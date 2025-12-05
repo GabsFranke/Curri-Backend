@@ -8,10 +8,7 @@
 /**
  * FactExtractor Specialist workflow
  */
-import {
-  ACKNOWLEDGE_TASK,
-  CORE_SPECIALIST_WORKFLOW,
-} from '../../../shared/workflow';
+import { CORE_SPECIALIST_WORKFLOW } from '../../../shared/workflow';
 
 export const FACT_EXTRACTOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 

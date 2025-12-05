@@ -5,7 +5,6 @@
  * This specialist focuses on HTML structure, Handlebars templating, and data binding
  * contracts for CV templates.
  *
- * Requirements: 4.1, 4.3, 10.1
  */
 
 import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../../../shared/identity';

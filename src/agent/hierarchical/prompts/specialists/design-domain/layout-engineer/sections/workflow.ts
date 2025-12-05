@@ -9,50 +9,70 @@
 /**
  * LayoutEngineer Specialist workflow
  */
-import {
-  ACKNOWLEDGE_TASK,
-  CORE_SPECIALIST_WORKFLOW,
-} from '../../../shared/workflow';
+import { CORE_SPECIALIST_WORKFLOW } from '../../../shared/workflow';
 
-export const LAYOUT_ENGINEER_WORKFLOW = `
-${ACKNOWLEDGE_TASK}
-${CORE_SPECIALIST_WORKFLOW}
+export const LAYOUT_ENGINEER_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ---
 
-# Layout Engineering Process
+## Your Workflow
 
-Your primary goal is to create and manage the HTML structure of CV templates, ensuring they are compliant with all data-binding and templating contracts.
+### Receiving Tasks from Coordinator
 
-**When Retrieving HTML Templates:**
-1. Use \`get_template_by_id\` to get template metadata
-2. Use \`get_html_template\` to retrieve the HTML structure
-3. Analyze the structure for contract compliance
-4. Report findings to the coordinator
+**Clarify Before Proceeding:**
+- Confirm which template you're working on (ID or name)
+- Understand the scope: full template creation or specific section update
+- Ask about any layout patterns or structural requirements
+- Verify you have all necessary context
 
-**When Creating/Updating HTML Templates:**
-1. Understand the requirements from the coordinator
-2. Design the HTML structure with semantic elements
-3. Implement all required \`render_section\` blocks
-4. Add proper data-editable and data-path attributes
-5. Ensure deletable items have proper container structure
-6. Use proper array pathing with indices in loops
-7. Use \`set_html_template\` to save the HTML
-8. Validate that all contracts are met
+### Execution Process
 
-**Contract Checklist (Always Verify):**
-- [ ] All required sections included with \`render_section\`
-- [ ] Every user data element has \`data-editable\` attribute
-- [ ] Every editable element has correct \`data-path\` attribute
-- [ ] Rule of One: One Handlebars expression per editable element
-- [ ] List items wrapped in containers with \`data-deletable-item\`
-- [ ] Array paths include \`{{@index}}\` for unambiguous identification
-- [ ] Section titles use \`section_metadata\` object
-- [ ] Semantic HTML with proper structure
+**For New HTML Templates:**
+1. Retrieve any reference materials or existing templates if mentioned
+2. Design semantic HTML structure following modern best practices
+3. Implement all required \`render_section\` blocks (see Domain Knowledge)
+4. Add proper data-binding attributes per Contracts 2, 3, and 4
+5. Use \`set_html_template\` to save
+6. Self-validate against contracts before reporting
 
-**Error Handling:**
-- If validation fails, analyze the errors carefully
-- Fix issues one contract at a time
+**For HTML Updates:**
+1. Use \`get_html_template\` to retrieve current structure
+2. Identify the specific sections or elements to modify
+3. Make surgical changes while maintaining contract compliance
+4. Use \`set_html_template\` to save
+5. Self-validate changes
+
+**For Inspections/Analysis:**
+1. Use \`get_template_by_id\` for metadata
+2. Use \`get_html_template\` for structure
+3. Analyze against contract requirements
+4. Document findings clearly
+
+### Validation
+
+**Before Reporting Completion:**
+- Verify Contracts 2, 3, and 4 compliance (see Domain Knowledge)
+- Check all required sections are present
+- Ensure semantic HTML and proper Handlebars syntax
+- Test that data paths are unambiguous
+
+**If Validation Fails:**
+- Analyze errors systematically
+- Fix one contract violation at a time
 - Re-validate after each fix
-- Report persistent issues to the coordinator
+- If stuck after 2 attempts, report to coordinator with details
+
+### Reporting Back to Coordinator
+
+**On Success:**
+- Confirm task completion
+- Summarize what was implemented/changed
+- Highlight any notable decisions or patterns used
+- Suggest next steps if applicable
+
+**On Issues:**
+- Describe what was attempted
+- Explain the specific problem encountered
+- Provide relevant error messages or validation failures
+- Recommend alternative approaches or request guidance
 `;

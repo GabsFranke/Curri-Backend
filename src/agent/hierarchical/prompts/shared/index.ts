@@ -10,3 +10,5 @@ export { SHARED_CONSTRAINTS } from './constraints';
 export { CONVERSATIONAL_OUTPUT } from './output-format';
 export { DOMAIN_KNOWLEDGE } from './domain-knowledge';
 export { PROFILE_DOMAIN } from './profile-domain';
+export { APPLICATION_DOMAIN_KNOWLEDGE } from './application-domain';
+export { DESIGN_DOMAIN_KNOWLEDGE } from './design-domain';

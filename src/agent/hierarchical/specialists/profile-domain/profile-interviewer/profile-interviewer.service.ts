@@ -5,6 +5,7 @@ import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
+import { submitGatheredInformationTool } from 'src/agent/hierarchical/tools/profile-interviewer/submit-gathered-information.tool';
 
 @Injectable()
 export class ProfileInterviewerService {
@@ -34,8 +35,7 @@ export class ProfileInterviewerService {
     }
 
     // Create conversational tools for asking questions and retrieving context
-    // TODO: Implement conversational tools (ask_question, retrieve_context)
-    const tools: any[] = [];
+    const tools: any[] = [submitGatheredInformationTool];
 
     this.logger.debug(
       `ProfileInterviewer Specialist initialized with ${tools.length} tools`,
@@ -53,6 +53,7 @@ export class ProfileInterviewerService {
       typedLlm,
       logger: this.logger,
       interactive: true, // Asks questions and waits for user responses
+      provider,
     });
   }
 }

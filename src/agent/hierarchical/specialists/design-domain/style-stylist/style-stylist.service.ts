@@ -75,6 +75,7 @@ export class StyleStylistService {
       tools,
       typedLlm,
       logger: this.logger,
+      provider,
     });
   }
 }

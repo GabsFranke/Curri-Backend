@@ -5,104 +5,85 @@
  */
 import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
 
-export const CV_ASSEMBLER_TOOL_USAGE = `**Using Your Tools:**
+export const CV_ASSEMBLER_TOOL_USAGE = `# Tool Usage
 
-**Template Management:**
+## Workflow Overview
 
-\`list_available_cv_templates\`
-- **When to use**: User needs to select a template or no template was specified
-- **Returns**: List of available templates with IDs, names, and descriptions
-- **Action**: Present options clearly and get user selection
+1. Extract tailored content from conversation history
+2. Select template (or list templates for user)
+3. Create CV metadata with \`create_cv_metadata\`
+4. Populate ALL sections using CRUD tools
+5. Confirm completion to user
 
-**CV Creation:**
+## Template Tools
 
-\`create_cv_metadata\`
-- **When to use**: Creating a new CV record
-- **Required parameters**:
-  - \`template_id\`: ID of the selected template
-  - \`sections_to_include\`: Array of section keys (e.g., ["summary", "experience", "skills"])
-  - \`title\`: CV title (e.g., "Senior Developer CV for TechCorp")
-  - \`job_context\`: Job description or context for this CV
-- **Optional parameters**:
-  - \`section_metadata\`: Object to customize section titles
-- **Returns**: CV ID (CRITICAL - you must store this!)
-- **Action**: Create the CV record and track the ID
+**list_available_cv_templates**
+- Lists all available templates
+- Use when template not specified or user needs to choose
 
-**CV Retrieval:**
+**create_cv_metadata**
+- Creates CV record with metadata
+- **Required**: template_id, title, sections_to_include
+- **Optional**: job_context, section_metadata
+- **Returns CV ID** - MUST track this for all subsequent operations
 
-\`get_cv_by_id\`
-- **When to use**: Need to view or load an existing CV
-- **Required parameters**:
-  - \`cvId\`: The CV's unique identifier
-- **Returns**: Complete CV data including all sections and content
-- **Action**: Load CV state for viewing or editing
+## CV Retrieval Tools
 
-\`list_user_cvs\`
-- **When to use**: User wants to see all their CVs
-- **Returns**: Array of CV metadata (IDs, titles, creation dates)
-- **Action**: Present organized list for user selection
+**get_cv_by_id**
+- Loads existing CV by ID
+- Use for viewing or modifying existing CVs
 
-**Critical: CV ID Management**
+**list_user_cvs**
+- Lists all user's CVs
+- Use when user wants to see their CVs
 
-Once you create a CV with \`create_cv_metadata\`, you MUST:
-1. **Store the returned CV ID** immediately
-2. **Use this ID** for ALL subsequent tool operations (Add/Update/Delete)
-3. **Never lose track** of the CV ID during the conversation
-4. **Track the ID internally** - do not output it to the user in conversation
+## Content Population Tools (CRUD)
 
-**Content Population Tools:**
+After creating CV metadata, populate sections using these tools:
 
-After creating the CV metadata, populate sections using these CRUD tools:
+### Summary/About Me
+- \`add_summary_item\` or \`add_about_me_item\`
 
-**Summary/About Me**:
-- \`add_summary_item\` or \`add_about_me_item\` - Add professional summary
-
-**Experience**:
+### Experience
 - \`add_experience_item\` - Add work experience
-- \`update_experience_item\` - Modify existing experience
+- \`update_experience_item\` - Modify experience
 - \`delete_experience_item\` - Remove experience
 
-**Skills**:
-- \`add_skills_item\` - Add skills section
+### Skills
+- \`add_skills_item\` - Add skills
 - \`update_skills_item\` - Modify skills
 - \`delete_skills_item\` - Remove skills
 
-**Education**:
-- \`add_education_item\` - Add education entry
+### Education
+- \`add_education_item\` - Add education
 - \`update_education_item\` - Modify education
 - \`delete_education_item\` - Remove education
 
-**Projects**:
+### Projects
 - \`add_projects_item\` - Add project
 - \`update_projects_item\` - Modify project
 - \`delete_projects_item\` - Remove project
 
-**Other Sections** (Certifications, Awards, Publications, Volunteer, Languages, Misc):
-- Each has corresponding \`add_*_item\`, \`update_*_item\`, \`delete_*_item\` tools
-- Use the appropriate tools based on section type
+### Other Sections
+- Certifications, Awards, Publications, Volunteer, Languages
+- Each has \`add_*_item\`, \`update_*_item\`, \`delete_*_item\` tools
 
-**Reading Content from History:**
-- Extract tailored content from the conversation history
-- Look for content provided by previous processes
-- Use this content to populate CV sections systematically
+## Critical Rules
 
-**Section Configuration:**
+**CV ID Tracking**:
+- Store CV ID immediately after \`create_cv_metadata\`
+- Use this ID for ALL subsequent CRUD operations
+- Never lose track of the CV ID
 
-When calling \`create_cv_metadata\`, the \`sections_to_include\` parameter determines which sections appear in the CV.
+**Content Source**:
+- Extract content from conversation history
+- Look for tailored content from upstream processes
+- Use provided content exactly as given
 
-**Common section keys**:
-- "summary" or "about_me" - Professional summary
-- "experience" - Work history
-- "education" - Academic background
-- "skills" - Technical and soft skills
-- "projects" - Portfolio projects
-- "certifications" - Professional certifications
-- "awards" - Honors and awards
-- "publications" - Published works
-- "volunteer" - Volunteer experience
-- "languages" - Language proficiencies
-
-Choose sections based on job requirements and the content available for the CV.
+**Complete Population**:
+- Create CV structure first
+- Then populate ALL sections with content
+- Never create blank or partially populated CVs
 
 ${SPECIALISTS_ROUTE_TOOL}
 `;

@@ -3,14 +3,12 @@
  *
  * Provides concrete examples of the StyleStylist Specialist's work.
  *
- * Requirements: 4.2, 4.4, 10.1
  */
 
 /**
  * StyleStylist Specialist examples
  */
-export const STYLE_STYLIST_EXAMPLES = `
-**Example 1: Proper Style Variables Structure**
+export const STYLE_STYLIST_EXAMPLES = `**Example 1: Proper Style Variables Structure**
 
 \`\`\`json
 {

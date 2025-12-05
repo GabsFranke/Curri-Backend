@@ -4,7 +4,13 @@
  * Provides context about inputs and outputs.
  */
 
-export const CV_ASSEMBLER_CONTEXT = `**What You Work With:**
+import { DOMAIN_KNOWLEDGE, APPLICATION_DOMAIN_KNOWLEDGE } from "src/agent/hierarchical/prompts/shared";
+
+export const CV_ASSEMBLER_CONTEXT = `${DOMAIN_KNOWLEDGE}
+
+${APPLICATION_DOMAIN_KNOWLEDGE}
+
+# Your Specialist Role
 
 **Inputs You Receive:**
 - Template selection (or request to list available templates)

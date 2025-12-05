@@ -9,6 +9,7 @@ import { AgentState } from '../../types/agent-state';
 import { buildAgentMessages } from '../../utils/build-agent-messages.util';
 import { invokeWithRetry } from '../../utils/invoke-with-retry.util';
 import { hasAnyToolCalls } from './extract-tool-calls.util';
+import { filterMessagesForProvider } from './filter-messages-for-provider.util';
 
 /**
  * Extracts text content from LLM response
@@ -60,6 +61,8 @@ export interface AgentNodeConfig {
   tools?: unknown[];
   /** Optional TodoService for fetching and displaying todos */
   todoService?: any; // Using any to avoid circular dependency
+  /** Optional provider name for message filtering (e.g., 'google', 'openai') */
+  provider?: string;
 }
 
 /**
@@ -104,6 +107,13 @@ export async function executeAgentNode(
       `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
     );
 
+    // Filter messages for provider compatibility (removes unsupported properties)
+    // Google Gemini doesn't support the 'name' parameter on messages
+    const filteredMessages = filterMessagesForProvider(
+      messages,
+      config.provider,
+    );
+
     // Bind tools to LLM if provided
     const llmToUse =
       config.tools && config.tools.length > 0
@@ -113,7 +123,7 @@ export async function executeAgentNode(
     // Invoke LLM with retry logic - response may include tool calls
     const response = await invokeWithRetry(
       llmToUse as unknown as Runnable,
-      messages,
+      filteredMessages,
       logger,
     );
 

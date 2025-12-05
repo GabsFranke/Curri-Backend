@@ -5,7 +5,6 @@
  * This specialist focuses on CSS theming, design systems, and style variables
  * (Contract 1) from the template designer system.
  *
- * Requirements: 4.2, 4.4, 10.1
  */
 
 import { CURRI_IDENTITY, UNIFIED_VOICE } from '../../../../shared/identity';

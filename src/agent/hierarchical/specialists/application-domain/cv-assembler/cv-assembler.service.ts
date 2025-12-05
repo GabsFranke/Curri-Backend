@@ -99,6 +99,7 @@ export class CvAssemblerService {
       tools,
       typedLlm,
       logger: this.logger,
+      provider,
     });
   }
 }

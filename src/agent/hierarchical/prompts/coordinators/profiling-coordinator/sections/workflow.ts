@@ -21,12 +21,20 @@ export const PROFILING_COORDINATOR_WORKFLOW = `${COORDINATOR_WORKFLOW}
 
 **Scenario**: User uploads a resume or provides LinkedIn data
 
-**Typical Flow**:
+**Typical Flow (with delegate_sequence)**:
+1. Route to \`fact_extractor\` with delegate_sequence: [\`profile_curator\`]
+   - FactExtractor extracts facts
+   - ProfileCurator stores them automatically
+   - Both complete without returning to you
+2. Route to \`profile_interviewer\` (if needed) → Ask clarifying questions for gaps
+
+**Old Flow (without delegate_sequence)**:
 1. Route to \`fact_extractor\` → Extract skills, technologies, and experience areas
 2. Route to \`profile_curator\` → Add extracted facts to profile database
 3. Route to \`profile_interviewer\` (if needed) → Ask clarifying questions for gaps
 
 **Key Considerations**:
+- Use delegate_sequence to reduce hops from 3 to 2
 - Focus on extracting atomic facts (skills, technologies), not structured data (names, dates)
 - Use deduplication when adding to avoid duplicate entries
 - Ask questions only if critical information is missing
@@ -35,15 +43,26 @@ export const PROFILING_COORDINATOR_WORKFLOW = `${COORDINATOR_WORKFLOW}
 
 **Scenario**: User wants to build their profile from scratch through conversation
 
-**Typical Flow**:
-1. Route to \`profile_interviewer\` → Ask strategic questions about a profile section
-2. Route to \`fact_extractor\` → Extract facts from user's narrative responses
-3. Route to \`profile_curator\` → Add extracted facts to database
-4. Repeat for each section until profile is complete
+**Typical Flow (with delegate_sequence)**:
+1. Route to \`profile_interviewer\` → Ask strategic questions and gather information
+   - Interviewer loops internally with wait_for_user
+   - Collects information about multiple items (experiences, education, etc.)
+   - Uses submit_gathered_information tool when complete
+2. Route to \`fact_extractor\` with delegate_sequence: [\`profile_curator\`]
+   - FactExtractor processes all gathered information
+   - ProfileCurator stores everything automatically
+   - Both complete without returning to you
+
+**Old Flow (without optimizations)**:
+1. Route to \`profile_interviewer\` → Ask about one experience
+2. Route to \`fact_extractor\` → Extract facts from that response
+3. Route to \`profile_curator\` → Add facts to database
+4. Repeat steps 1-3 for each experience/education/etc.
 
 **Key Considerations**:
+- Interviewer should gather multiple items before submitting (batch processing)
+- Use delegate_sequence after interviewer submission to reduce hops
 - Build one section at a time (experience, then education, then skills, etc.)
-- Use interviewer to elicit detailed, rich responses
 - Extract facts from narrative before adding to database
 
 ## Profile Enhancement

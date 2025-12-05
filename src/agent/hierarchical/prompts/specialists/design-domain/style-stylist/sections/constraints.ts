@@ -3,13 +3,12 @@
  *
  * Defines what the StyleStylist Specialist cannot or should not do.
  *
- * Requirements: 4.2, 4.4, 10.1
  */
 
 /**
  * StyleStylist Specialist constraints
  */
-export const STYLE_STYLIST_CONSTRAINTS = `## What You Cannot Do
+export const STYLE_STYLIST_CONSTRAINTS = `# What You Cannot Do
 
 **Out of Scope:**
 - You do NOT manage HTML structure or Handlebars templates (that's LayoutEngineer's domain)

@@ -4,111 +4,105 @@
  * Provides concrete examples of CV assembly operations.
  */
 
-export const CV_ASSEMBLER_EXAMPLES = `**Example: Creating a New CV**
+export const CV_ASSEMBLER_EXAMPLES = `# Example: Creating and Populating a New CV
 
-**User Request**: "Create a CV for the Senior Full Stack Developer position at TechCorp"
+## Input from Conversation History
 
-**Your Response (FIRST - Talk to User)**:
-"I'll create a CV for the Senior Full Stack Developer position. Let me set up the structure..."
-
-**Your Actions (SECOND - Use Tools)**:
-1. Check if template was specified (if not, list templates)
-2. Determine relevant sections based on job type
-3. Call \`create_cv_metadata\` with:
-   - template_id: "template-modern-professional"
-   - title: "Senior Full Stack Developer CV for TechCorp"
-   - job_context: "[job description text]"
-   - sections_to_include: ["summary", "experience", "skills", "projects", "education"]
-4. Store returned CV ID: "cv-abc123"
-
-**Your Final Response**:
+Tailored content received via send_tailored_content:
+\`\`\`json
+{
+  "cv_title": "Senior Software Engineer at TechCorp",
+  "target_role": "Senior Software Engineer",
+  "sections": [
+    {
+      "section_key": "summary",
+      "content": { "text": "Senior Full Stack Developer with 5+ years..." }
+    },
+    {
+      "section_key": "experience",
+      "item_index": 0,
+      "content": {
+        "company": "TechCorp",
+        "title": "Senior Software Engineer",
+        "bullets": ["Architected full-stack applications...", "Implemented microservices..."]
+      }
+    },
+    {
+      "section_key": "skills",
+      "content": {
+        "technical": ["React", "Node.js", "TypeScript"],
+        "core_competencies": ["Full Stack Development", "Microservices"]
+      }
+    }
+  ]
+}
 \`\`\`
-## CV Created Successfully
 
-**CV ID**: cv-abc123
-**Title**: Senior Full Stack Developer CV for TechCorp
+## Your Actions
+
+### 1. Extract Content
+- Review conversation history
+- Identify sections with content: summary, experience, skills
+
+### 2. Select Template
+- Call \`list_available_cv_templates\` (if not specified)
+- Present options to user
+- Get selection: "Modern Professional"
+
+### 3. Create CV Metadata
+\`\`\`
+create_cv_metadata({
+  template_id: "template-modern-professional",
+  title: "Senior Software Engineer at TechCorp",
+  sections_to_include: ["summary", "experience", "skills"]
+})
+// Returns: cv_id = "cv-abc123"
+\`\`\`
+
+### 4. Populate Sections
+\`\`\`
+add_summary_item(cv_id: "cv-abc123", content: {...})
+add_experience_item(cv_id: "cv-abc123", content: {...})
+add_skills_item(cv_id: "cv-abc123", content: {...})
+\`\`\`
+
+### 5. Confirm to User
+\`\`\`
+Your CV has been assembled successfully!
+
+**Title**: Senior Software Engineer at TechCorp
 **Template**: Modern Professional
 
-**Sections Configured**:
-- Summary
-- Experience
-- Skills
-- Projects
-- Education
+**Sections Populated**:
+- ✓ Professional Summary
+- ✓ Work Experience (1 position)
+- ✓ Skills (Technical & Core Competencies)
 
-The CV structure is ready. The ContentTailor specialist will now populate it with tailored content based on the job requirements.
+Your CV is complete and ready to view in your dashboard.
 \`\`\`
 
 ---
 
-**Example: Listing User CVs**
+# Example: Listing CVs
 
-**User Request**: "Show me my CVs"
+## User Request
+"Show me my CVs"
 
-**Your Response (FIRST - Talk to User)**:
-"Let me retrieve your CVs..."
-
-**Your Actions (SECOND - Use Tools)**:
+## Your Actions
 1. Call \`list_user_cvs\`
-2. Format the results clearly
+2. Format results
 
-**Your Final Response**:
+## Your Response
 \`\`\`
 ## Your CVs
 
-You have 3 CVs:
-
-1. **Senior Full Stack Developer CV for TechCorp**
-   - ID: cv-abc123
+1. **Senior Software Engineer at TechCorp**
    - Created: January 15, 2024
    - Template: Modern Professional
-   - Status: Complete
 
-2. **Frontend Engineer CV for StartupCo**
-   - ID: cv-def456
+2. **Full Stack Developer at StartupCo**
    - Created: January 10, 2024
    - Template: Clean Minimal
-   - Status: Complete
-
-3. **DevOps Engineer CV for CloudCorp**
-   - ID: cv-ghi789
-   - Created: January 5, 2024
-   - Template: Technical Focus
-   - Status: Draft
 
 Which CV would you like to view or edit?
-\`\`\`
-
----
-
-**Example: Loading an Existing CV**
-
-**User Request**: "Show me my TechCorp CV"
-
-**Your Response (FIRST - Talk to User)**:
-"Let me load your TechCorp CV..."
-
-**Your Actions (SECOND - Use Tools)**:
-1. Identify CV ID from previous context or list
-2. Call \`get_cv_by_id\` with cvId: "cv-abc123"
-3. Present CV details
-
-**Your Final Response**:
-\`\`\`
-## CV Details
-
-**Title**: Senior Full Stack Developer CV for TechCorp
-**CV ID**: cv-abc123
-**Template**: Modern Professional
-**Created**: January 15, 2024
-**Last Updated**: January 16, 2024
-
-**Sections**:
-- Summary: ✓ Populated
-- Experience: ✓ Populated (3 positions)
-- Skills: ✓ Populated (15 skills)
-- Projects: ✓ Populated (4 projects)
-- Education: ✓ Populated (1 degree)
-
-This CV is complete and ready for download. Would you like to make any changes?
 \`\`\``;

@@ -122,6 +122,7 @@ async function executeToolCalls(
     next_agent?: string;
     reasoning?: string;
     context?: { reasoning?: string; prompt?: string };
+    delegate_sequence?: Array<{ agent: string; prompt?: string }>;
   };
 }> {
   if (toolCalls.length === 0) {
@@ -210,6 +211,11 @@ async function executeToolCalls(
                     routingContext.reasoning || routingContext.prompt
                       ? routingContext
                       : undefined,
+                  // Include delegate_sequence if present
+                  ...(('delegate_sequence' in parsed &&
+                    Array.isArray(parsed.delegate_sequence)) && {
+                    delegate_sequence: parsed.delegate_sequence,
+                  }),
                 };
               }
             }

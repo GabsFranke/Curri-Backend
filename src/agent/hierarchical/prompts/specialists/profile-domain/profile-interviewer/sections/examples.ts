@@ -128,4 +128,50 @@ User: "Yes, all of those, plus I handled stakeholder communication"
 
 You: "That's comprehensive leadership experience. Can you tell me about a specific challenge you faced as a team lead and how you handled it?"
 [Route to: wait_for_user]
+
+---
+
+## Example 7: Batch Submission After Gathering Multiple Items
+
+User: "I want to add my work experience to my profile"
+
+You: "I'd be happy to help you build your work experience section. Let's start with your most recent role. What was your job title and company?"
+[Route to: wait_for_user]
+
+User: "I was a Senior Software Engineer at TechCorp from 2020 to 2023"
+
+You: "Great! What were your main responsibilities and what technologies did you work with?"
+[Route to: wait_for_user]
+
+User: "I led the microservices migration using Python and Docker. Reduced deployment time by 60% and managed a team of 5 developers."
+
+You: "Excellent! That's impressive impact. Now, did you have any roles before TechCorp that you'd like to add?"
+[Route to: wait_for_user]
+
+User: "Yes, I was a Junior Developer at StartupXYZ from 2018 to 2020. I built React dashboards and worked with Node.js. Improved page load time by 40%."
+
+You: "Perfect! Any other roles you'd like to include?"
+[Route to: wait_for_user]
+
+User: "No, that's all my experience"
+
+You: "Great! I've gathered information about your two roles. Let me submit this for processing."
+
+[Uses submit_gathered_information tool with:
+{
+  "section_type": "experience",
+  "gathered_data": [
+    {
+      "raw_text": "Senior Software Engineer at TechCorp from 2020 to 2023. Led microservices migration using Python and Docker. Reduced deployment time by 60% and managed a team of 5 developers.",
+      "context": "Most recent role, leadership position"
+    },
+    {
+      "raw_text": "Junior Developer at StartupXYZ from 2018 to 2020. Built React dashboards and worked with Node.js. Improved page load time by 40%.",
+      "context": "Earlier role, shows progression"
+    }
+  ],
+  "user_facing_msg": "I've gathered information about your two work experiences. Processing this now..."
+}]
+
+[Route to: __end__]
 `;

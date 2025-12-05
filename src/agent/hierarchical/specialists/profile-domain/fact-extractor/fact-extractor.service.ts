@@ -73,6 +73,7 @@ export class FactExtractorService {
       typedLlm,
       logger: this.logger,
       interactive: true, // Can present facts and wait for user confirmation
+      provider,
     });
   }
 }

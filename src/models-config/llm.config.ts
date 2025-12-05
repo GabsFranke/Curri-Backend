@@ -29,6 +29,7 @@ export interface AllLlmProviderCosts {
   chutes?: LlmProviderCosts;
   'chutes-glm'?: LlmProviderCosts;
   'chutes-qwen'?: LlmProviderCosts;
+  'chutes-deepseek'?: LlmProviderCosts;
   // Add other providers as needed
 }
 
@@ -58,6 +59,7 @@ export interface LlmConfiguration {
     chutes?: ProviderConfig & { baseURL: string }; // Chutes requires baseURL
     'chutes-glm'?: ProviderConfig & { baseURL: string };
     'chutes-qwen'?: ProviderConfig & { baseURL: string };
+    'chutes-deepseek'?: ProviderConfig & { baseURL: string };
   };
   costs: AllLlmProviderCosts;
   fallbackPricing: FallbackPricing; // Configurable fallback pricing
@@ -97,6 +99,7 @@ export const DEFAULT_LLM_SETTINGS: {
   anthropic: DefaultProviderSettings;
   'chutes-glm': DefaultProviderSettings;
   'chutes-qwen': DefaultProviderSettings;
+  'chutes-deepseek': DefaultProviderSettings;
 } = {
   openai: {
     providerName: 'OpenAI',
@@ -307,6 +310,45 @@ export const DEFAULT_LLM_SETTINGS: {
         isRecommended: false,
         useFor: 'Affordable quality for complex tasks',
         maxContextLength: 262144,
+        maxOutputTokens: 16384,
+        supportsMedia: false,
+      },
+    },
+  },
+  'chutes-deepseek': {
+    providerName: 'Chutes (Qwen)',
+    models: {
+      fast: 'deepseek-ai/DeepSeek-V3.2',
+      quality: 'deepseek-ai/DeepSeek-V3.2-Speciale',
+    },
+    costs: {
+      'deepseek-ai/DeepSeek-V3.2': {
+        promptTokensPerDollar: 3703704, // $0.27/1M
+        completionTokensPerDollar: 2439024, // $0.41/1M
+      },
+      'deepseek-ai/DeepSeek-V3.2-Speciale': {
+        promptTokensPerDollar: 3703704, // $0.27/1M
+        completionTokensPerDollar: 2439024, // $0.41/1M
+      },
+    },
+    metadata: {
+      'deepseek-ai/DeepSeek-V3.2': {
+        name: 'DeepSeek',
+        description: 'Advanced reasoning and economical',
+        costLabel: 'Very Cheap',
+        isRecommended: false,
+        useFor: 'Cost-effective quality for complex tasks',
+        maxContextLength: 163840,
+        maxOutputTokens: 16384,
+        supportsMedia: false,
+      },
+      'deepseek-ai/DeepSeek-V3.2-Speciale': {
+        name: 'DeepSeek Speciale',
+        description: 'Sophisticated analysis and economical',
+        costLabel: 'Very Cheap',
+        isRecommended: false,
+        useFor: 'Affordable quality for complex tasks',
+        maxContextLength: 163840,
         maxOutputTokens: 16384,
         supportsMedia: false,
       },

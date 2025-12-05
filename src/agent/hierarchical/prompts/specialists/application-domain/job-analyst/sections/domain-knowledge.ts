@@ -4,7 +4,13 @@
  * Provides context about inputs and outputs.
  */
 
-export const JOB_ANALYST_CONTEXT = `**What You Work With:**
+import { DOMAIN_KNOWLEDGE, APPLICATION_DOMAIN_KNOWLEDGE } from "src/agent/hierarchical/prompts/shared";
+
+export const JOB_ANALYST_CONTEXT = `${DOMAIN_KNOWLEDGE}
+
+${APPLICATION_DOMAIN_KNOWLEDGE}
+
+# Your Specialist Role
 
 **Inputs You Receive:**
 - Job description text (full posting or key excerpts) - Provided in the [WORKING CONTEXT] section of your system prompt

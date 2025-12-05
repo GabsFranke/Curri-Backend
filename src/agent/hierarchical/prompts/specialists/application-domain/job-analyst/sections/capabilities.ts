@@ -6,10 +6,9 @@
 
 import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared/';
 
-export const JOB_ANALYST_CAPABILITIES = `
-${CORE_SPECIALIST_CAPABILITIES}
+export const JOB_ANALYST_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
-# Specific Capabilities
+# Your Capabilities
 
 ## **Job Description Parsing**
    - Extract key skills, technologies, and qualifications from job postings

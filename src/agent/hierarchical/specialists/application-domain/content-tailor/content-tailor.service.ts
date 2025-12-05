@@ -15,15 +15,16 @@ import { ListProfileSectionItemsTool } from 'src/agent/tools/profile-builder';
 import { GetProfileSectionTool } from 'src/agent/tools/profile-builder';
 import { GetSkillsSummaryTool } from 'src/agent/tools/profile-builder';
 import { GetAboutMeTool } from 'src/agent/tools/profile-builder';
+import { sendTailoredContentTool } from 'src/agent/hierarchical/tools/content-tailor/send-tailored-content.tool';
 
 /**
  * ContentTailor Specialist Service
  *
- * Tailors CV content to match job requirements using human-centric storytelling
- * and achievement framing. This specialist rewrites and optimizes content based
- * on job analysis and user profile data.
+ * Writes complete CV content tailored to job requirements using human-centric
+ * storytelling and achievement framing. This specialist generates all CV sections
+ * (summary, experience bullets, skills, etc.) based on job analysis and user
+ * profile data, then sends the content to CvAssembler for database population.
  *
- * Requirements: 3.2, 3.5, 9.1, 9.2, 9.3, 9.4, 13.5, 14.1, 14.2, 14.3
  */
 @Injectable()
 export class ContentTailorService {
@@ -54,24 +55,24 @@ export class ContentTailorService {
       );
     }
 
-    // ContentTailor has READ-only tools for profile and CV data
-    // It reads data, generates tailored content, and outputs to conversation
-    // CvAssembler then uses that content to populate/update CVs
-    const tools = [
-      // Profile READ tools
+    // Profile READ tools - fetch user profile data
+    const readingTools = [
       new GetUserProfileTool(this.profileVersionService, authUserId),
       new GetAboutMeTool(this.profileVersionService, authUserId),
       new GetSkillsSummaryTool(this.profileVersionService, authUserId),
       new GetProfileSectionTool(this.profileVersionService, authUserId),
       new ListProfileSectionItemsTool(this.profileVersionService, authUserId),
       new GetSectionItemTool(this.profileVersionService, authUserId),
-      // CV READ tools
+      // CV READ tools - for modifying existing CVs
       new GetCvByIdTool(this.cvService, authUserId),
       new ListUserCvsTool(this.cvService, authUserId),
     ];
 
+    // Send tailored content tool - sends complete CV content to CvAssembler via message passing
+    const tools = [...readingTools, sendTailoredContentTool];
+
     this.logger.debug(
-      `ContentTailor Specialist initialized with ${tools.length} tools`,
+      `ContentTailor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, 1 send)`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -85,6 +86,7 @@ export class ContentTailorService {
       tools,
       typedLlm,
       logger: this.logger,
+      provider,
     });
   }
 }

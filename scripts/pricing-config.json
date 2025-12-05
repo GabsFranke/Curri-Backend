@@ -64,5 +64,15 @@
       "prompt": 0.22,
       "completion": 0.95
     }
+  },
+  "chutes-deepseek": {
+    "deepseek-ai/DeepSeek-V3.2": {
+      "prompt": 0.27,
+      "completion": 0.41
+    },
+    "deepseek-ai/DeepSeek-V3.2-Speciale": {
+      "prompt": 0.27,
+      "completion": 0.41
+    }
   }
 }

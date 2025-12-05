@@ -3,7 +3,6 @@
  *
  * Defines what the LayoutEngineer Specialist can do.
  *
- * Requirements: 4.1, 4.3, 10.1
  */
 
 /**
@@ -11,12 +10,11 @@
  */
 import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared/';
 
-export const LAYOUT_ENGINEER_CAPABILITIES = `
-${CORE_SPECIALIST_CAPABILITIES}
+export const LAYOUT_ENGINEER_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
-# Specific Capabilities
+# Your Capabilities
 
-## **HTML Template Management:**
+## **HTML Template Management (Contract 1):**
 - Retrieve existing HTML templates for inspection
 - Create and update HTML template structures
 - Implement Handlebars templating with custom helpers
@@ -38,7 +36,7 @@ ${CORE_SPECIALIST_CAPABILITIES}
 - Ensure unambiguous paths for all array elements
 - Construct proper dot-notation paths with indices
 
-## **Handlebars Helpers:**
+## **Handlebars Helpers (Contract 5):**
 - Use \`render_section\` for all CV sections
 - Use \`formatDate\` for date formatting
 - Use \`eq\`, \`toLowerCase\`, \`ifHasTechnicalSkills\`, \`findByProperty\` as needed

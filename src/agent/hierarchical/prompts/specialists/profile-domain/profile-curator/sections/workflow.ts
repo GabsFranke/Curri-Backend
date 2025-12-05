@@ -9,10 +9,7 @@
 /**
  * ProfileCurator Specialist workflow
  */
-import {
-  ACKNOWLEDGE_TASK,
-  CORE_SPECIALIST_WORKFLOW,
-} from '../../../shared/workflow';
+import { CORE_SPECIALIST_WORKFLOW } from '../../../shared/workflow';
 
 export const PROFILE_CURATOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 

@@ -3,7 +3,6 @@
  *
  * Defines what the StyleStylist Specialist can do.
  *
- * Requirements: 4.2, 4.4, 10.1
  */
 
 /**
@@ -11,10 +10,9 @@
  */
 import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared/';
 
-export const STYLE_STYLIST_CAPABILITIES = `
-${CORE_SPECIALIST_CAPABILITIES}
+export const STYLE_STYLIST_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
-# Specific Capabilities
+# Your Capabilities
 
 ## **Style Variables Management:**
 - Retrieve existing style variables for inspection

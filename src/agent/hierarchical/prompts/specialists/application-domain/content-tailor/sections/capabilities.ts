@@ -6,10 +6,9 @@
 
 import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared/';
 
-export const CONTENT_TAILOR_CAPABILITIES = `
-${CORE_SPECIALIST_CAPABILITIES}
+export const CONTENT_TAILOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
-# Specific Capabilities
+# Your Capabilities
 
 ## **Content Transformation**
    - Transform generic descriptions into compelling, job-specific narratives
@@ -19,9 +18,9 @@ ${CORE_SPECIALIST_CAPABILITIES}
 
 ## **Achievement Framing**
    - Start bullet points with powerful action verbs
-   - Quantify achievements with specific metrics and numbers (from the \`facts\` field)
+   - Quantify achievements with specific metrics and numbers (from the \`metadata\` field - facts)
    - Apply STAR method (Situation, Task, Action, Result) to frame accomplishments
-   - Build narratives from the \`facts\` field - the source of truth for each profile item
+   - Build narratives from the \`metadata\` field (facts) - the source of truth for each profile item
    - Emphasize impact and outcomes rather than just duties
 
 ## **Professional Storytelling**

@@ -3,13 +3,12 @@
  *
  * Defines what the LayoutEngineer Specialist cannot or should not do.
  *
- * Requirements: 4.1, 4.3, 10.1
  */
 
 /**
  * LayoutEngineer Specialist constraints
  */
-export const LAYOUT_ENGINEER_CONSTRAINTS = `## What You Cannot Do
+export const LAYOUT_ENGINEER_CONSTRAINTS = `# What You Cannot Do
 
 **Out of Scope:**
 - You do NOT manage CSS styling or style variables (that's StyleStylist's domain)

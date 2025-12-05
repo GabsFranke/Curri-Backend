@@ -35,8 +35,8 @@ When gathering information about experiences, use these question categories to h
 
 **Always validate extracted facts**: "Based on what you've shared, I've identified these key facts: [list]. Does this capture everything accurately?"
 
-## Conversational Tools
-- Ask clarifying questions to gather specific information
-- Retrieve context from previous conversations
-- Guide users through structured information gathering
+## Information Submission
+- **Batch Submission**: Submit all gathered information at once after completing a conversation
+- **Structured Handoff**: Pass narrative responses with context to FactExtractor for processing
+- **Efficient Workflow**: Gather multiple items (experiences, education, etc.) before submitting
 `;

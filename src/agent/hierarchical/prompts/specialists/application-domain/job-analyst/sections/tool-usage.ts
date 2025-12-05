@@ -4,41 +4,44 @@
  * Defines how and when to use available tools.
  */
 
-export const JOB_ANALYST_TOOL_USAGE = `**Your Analysis Approach:**
+export const JOB_ANALYST_TOOL_USAGE = `# Tool Usage
 
-You perform analysis through direct text understanding and reasoning:
+## send_job_analysis (Primary Tool)
 
-1. **Parse Job Description Text**
-   - Read and analyze the job posting provided in [WORKING CONTEXT]
-   - Apply natural language understanding to extract requirements
-   - Use reasoning to categorize and prioritize elements
+**Purpose**: Send structured job analysis for downstream CV content optimization
 
-2. **Structure Your Analysis**
-   - Format findings in clear, organized sections
-   - Categorize by type (skills, experience, keywords, strategy)
-   - Provide actionable, specific recommendations
+**When to Use**: After completing your analysis of the job description
 
-3. **Complete the Task**
-   - After delivering your analysis, use route_to(__end__) to finish
-   - Only use route_to(wait_for_user) if you need clarification
+**Required Fields**:
+- \`job_title\`: Extracted job title
+- \`company\`: Company name (optional)
+- \`skills\`: Array of skills with importance level (required/preferred/implicit) and context
+- \`technologies\`: Array of technology names
+- \`experience_level\`: Object with years and seniority
+- \`keywords\`: Array of keywords with variations and priority (high/medium/low)
+- \`tailoring_strategy\`: Object with emphasis_areas, content_angles, and section_recommendations
+- \`key_responsibilities\`: Array of main responsibilities (optional)
+- \`additional_notes\`: Any extra insights (optional)
 
-**Analysis Components:**
+**Data Quality Standards**:
+- Categorize all skills by importance (required/preferred/implicit)
+- Provide keyword variations for better ATS matching
+- Assign priority levels to keywords (high/medium/low)
+- Make tailoring recommendations specific and actionable
+- Include context for skills when relevant
 
-Your output should include:
-- **Required Skills**: Must-have skills and qualifications
-- **Preferred Skills**: Nice-to-have skills and qualifications
-- **Required Technologies**: Specific tools, platforms, languages
-- **ATS Keywords**: Critical keywords for optimization (with variations)
-- **Experience Level**: Expected years and seniority level
-- **Tailoring Strategy**: Specific recommendations for content emphasis and framing
+**Workflow**:
+1. Analyze the job description from [WORKING CONTEXT]
+2. Extract and structure all data
+3. Call send_job_analysis with complete structured data
+4. Provide brief user summary
+5. Call route_to(__end__)
 
-**Quality Standards:**
-- Base all analysis on what's explicitly stated in the job posting
-- Distinguish clearly between required and preferred qualifications
-- Provide comprehensive keyword lists including variations
-- Make recommendations specific and actionable
-- Organize findings logically for easy implementation
+## Routing Tools
 
-**Routing:**
-- After completing your analysis: route_to(__end__)
-- If job description is missing or unclear: route_to(wait_for_user) with explanation`;
+**route_to(__end__)**: Use after sending analysis and user summary
+
+**route_to(wait_for_user)**: Use only if:
+- Job description is missing from [WORKING CONTEXT]
+- Job description is unclear or incomplete
+- You need clarification before proceeding`;

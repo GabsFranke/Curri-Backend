@@ -63,6 +63,7 @@ export class ProfileCuratorService {
       typedLlm,
       logger: this.logger,
       interactive: true, // Can present changes and wait for user confirmation
+      provider,
     });
   }
 }

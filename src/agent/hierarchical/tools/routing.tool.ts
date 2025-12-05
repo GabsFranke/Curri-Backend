@@ -50,11 +50,37 @@ export class RoutingTool extends DynamicStructuredTool {
               'Focus on the task or goal, not technical details or agent names. ' +
               'Example: "Building your work experience section" or "Tailoring your CV for the Software Engineer position"',
           ),
+        delegate_sequence: z
+          .array(
+            z.object({
+              agent: z
+                .string()
+                .describe('Name of the specialist agent to execute'),
+              prompt: z
+                .string()
+                .optional()
+                .describe(
+                  'Optional instruction for this specialist in the sequence',
+                ),
+            }),
+          )
+          .optional()
+          .describe(
+            'Optional: Define a sequence of specialists to execute without returning to coordinator. ' +
+              'Use this for known patterns like "extract facts then store in database". ' +
+              'The coordinator maintains control but reduces round-trip overhead.',
+          ),
       }),
-      func: async ({ next, reasoning, prompt, user_facing_msg }) => {
+      func: async ({
+        next,
+        reasoning,
+        prompt,
+        user_facing_msg,
+        delegate_sequence,
+      }) => {
         try {
           this.logger.debug(
-            `Routing decision: next=${next}${reasoning && reasoning.trim() ? `, reasoning=${reasoning}` : ''}${prompt && prompt.trim() ? `, prompt=${prompt.substring(0, 50)}...` : ''}`,
+            `Routing decision: next=${next}${reasoning && reasoning.trim() ? `, reasoning=${reasoning}` : ''}${prompt && prompt.trim() ? `, prompt=${prompt.substring(0, 50)}...` : ''}${delegate_sequence ? `, sequence=[${delegate_sequence.map((s: { agent: string; prompt?: string }) => s.agent).join(' -> ')}]` : ''}`,
           );
 
           if (user_facing_msg) {
@@ -67,6 +93,8 @@ export class RoutingTool extends DynamicStructuredTool {
             ...(reasoning && reasoning.trim() && { reasoning }),
             ...(prompt && prompt.trim() && { prompt }),
             user_facing_msg,
+            ...(delegate_sequence &&
+              delegate_sequence.length > 0 && { delegate_sequence }),
           };
 
           // Return JSON string so tool node can parse and extract routing info
