@@ -67,7 +67,7 @@ export class FactExtractorService {
 
     // Build using shared graph builder (interactive mode for user confirmation)
     return buildSpecialistGraph({
-      specialistName: 'FactExtractor Specialist',
+      specialistName: 'fact_extractor',
       systemPrompt: buildPrompt('fact_extractor_specialist'),
       tools,
       typedLlm,

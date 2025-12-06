@@ -56,7 +56,7 @@ export class JobAnalystService {
 
     // Build using shared graph builder (toolNode created internally with routing tool)
     return buildSpecialistGraph({
-      specialistName: 'JobAnalyst Specialist',
+      specialistName: 'job_analyst',
       systemPrompt: buildPrompt('job_analyst_specialist'),
       tools,
       typedLlm,

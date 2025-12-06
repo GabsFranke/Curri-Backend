@@ -47,7 +47,7 @@ export class ProfileInterviewerService {
 
     // Build using shared graph builder (interactive mode for asking questions)
     return buildSpecialistGraph({
-      specialistName: 'ProfileInterviewer Specialist',
+      specialistName: 'profile_interviewer',
       systemPrompt: buildPrompt('profile_interviewer_specialist'),
       tools,
       typedLlm,

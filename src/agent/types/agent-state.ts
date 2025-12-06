@@ -23,7 +23,6 @@ export interface SpecialistMessage {
   type: string; // Message type (e.g., 'extracted_facts')
   data: Record<string, unknown>; // Message payload
   created_at: number; // Timestamp
-  coordinator_scope: string; // Which coordinator owns this message
 }
 
 /**
@@ -132,8 +131,10 @@ const createAgentStateAnnotation = () =>
       reducer: (x, y) => {
         const existing = x || [];
         const incoming = y || [];
-        // Simple append - no automatic cleanup
-        return [...existing, ...incoming];
+        // Deduplicate by message ID to prevent accumulation
+        const existingIds = new Set(existing.map((m) => m.id));
+        const newMessages = incoming.filter((m) => !existingIds.has(m.id));
+        return [...existing, ...newMessages];
       },
       default: () => [],
     }),

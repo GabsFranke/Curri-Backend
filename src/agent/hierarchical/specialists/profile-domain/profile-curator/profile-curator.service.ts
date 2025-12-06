@@ -57,7 +57,7 @@ export class ProfileCuratorService {
 
     // Build using shared graph builder (interactive mode for user confirmation of changes)
     return buildSpecialistGraph({
-      specialistName: 'ProfileCurator Specialist',
+      specialistName: 'profile_curator',
       systemPrompt: buildPrompt('profile_curator_specialist'),
       tools,
       typedLlm,

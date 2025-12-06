@@ -47,8 +47,8 @@ function extractTextContent(content: unknown): string {
  * Configuration for agent node behavior
  */
 export interface AgentNodeConfig {
-  /** Agent type: 'supervisor' or 'coordinator' */
-  agentType: 'supervisor' | 'coordinator';
+  /** Agent type: 'supervisor', 'coordinator', or 'specialist' */
+  agentType: 'supervisor' | 'coordinator' | 'specialist';
   /** Agent name for logging (e.g., 'Supervisor', 'Profiling Coordinator') */
   agentName: string;
   /** System prompt for the agent */
@@ -92,13 +92,11 @@ export async function executeAgentNode(
 
     // Build messages with agent system prompt
     // Pass agentName and agentTier for todo filtering
-    const agentTier: 'supervisor' | 'coordinator' | 'specialist' =
-      config.agentType === 'supervisor' ? 'supervisor' : 'coordinator';
     const messages = await buildAgentMessages(
       config.systemPrompt,
       state,
       config.agentName,
-      agentTier,
+      config.agentType, // agentType is already 'supervisor' | 'coordinator' | 'specialist'
       config.todoService,
       logger,
     );

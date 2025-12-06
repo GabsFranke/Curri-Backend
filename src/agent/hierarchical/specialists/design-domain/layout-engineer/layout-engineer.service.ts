@@ -56,7 +56,7 @@ export class LayoutEngineerService {
 
     // Build using shared graph builder (toolNode created internally with routing tool)
     return buildSpecialistGraph({
-      specialistName: 'LayoutEngineer Specialist',
+      specialistName: 'layout_engineer',
       systemPrompt: buildPrompt('layout_engineer_specialist'),
       tools,
       typedLlm,

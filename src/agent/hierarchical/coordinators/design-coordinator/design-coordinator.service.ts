@@ -88,7 +88,7 @@ export class DesignCoordinatorService {
 
     // Build coordinator graph using shared builder
     return buildCoordinatorGraph({
-      coordinatorName: 'Design Coordinator',
+      coordinatorName: 'design_coordinator',
       systemPrompt: DESIGN_COORDINATOR_SYSTEM_PROMPT,
       specialists: {
         layout_engineer: callLayoutEngineer,

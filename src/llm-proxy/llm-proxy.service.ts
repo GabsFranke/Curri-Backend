@@ -168,6 +168,7 @@ export class LlmProxyService {
         });
       case 'chutes-glm':
       case 'chutes-qwen':
+      case 'chutes-deepseek':
         // For Chutes (OpenAI-compatible endpoint)
         // Increase timeout to 60 seconds to prevent "Request was aborted" errors
         return new ChatOpenAI({

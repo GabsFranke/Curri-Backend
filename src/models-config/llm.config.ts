@@ -316,7 +316,7 @@ export const DEFAULT_LLM_SETTINGS: {
     },
   },
   'chutes-deepseek': {
-    providerName: 'Chutes (Qwen)',
+    providerName: 'Chutes (DeepSeek)',
     models: {
       fast: 'deepseek-ai/DeepSeek-V3.2',
       quality: 'deepseek-ai/DeepSeek-V3.2-Speciale',
@@ -371,6 +371,7 @@ export default registerAs('llm', (): LlmConfiguration => {
   if (chutesApiKey && chutesBaseUrl) {
     availableProviders.push('chutes-glm');
     availableProviders.push('chutes-qwen');
+    availableProviders.push('chutes-deepseek');
   }
 
   // --- Model Names from Env or Defaults ---
@@ -406,6 +407,12 @@ export default registerAs('llm', (): LlmConfiguration => {
   const chutesQwenQualityModel =
     process.env.CHUTES_QWEN_QUALITY_MODEL_NAME ||
     DEFAULT_LLM_SETTINGS['chutes-qwen'].models.quality;
+  const chutesDeepseekFastModel =
+    process.env.CHUTES_DEEPSEEK_FAST_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.fast;
+  const chutesDeepseekQualityModel =
+    process.env.CHUTES_DEEPSEEK_QUALITY_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.quality;
 
   // --- Costs from Env or Defaults ---
   const costs: AllLlmProviderCosts = {};
@@ -463,6 +470,18 @@ export default registerAs('llm', (): LlmConfiguration => {
         DEFAULT_LLM_SETTINGS['chutes-qwen'].costs[chutesQwenQualityModel] ||
         DEFAULT_LLM_SETTINGS['chutes-qwen'].costs[
           DEFAULT_LLM_SETTINGS['chutes-qwen'].models.quality
+        ],
+    };
+    costs['chutes-deepseek'] = {
+      [chutesDeepseekFastModel]:
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[chutesDeepseekFastModel] ||
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
+          DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.fast
+        ],
+      [chutesDeepseekQualityModel]:
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[chutesDeepseekQualityModel] ||
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
+          DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.quality
         ],
     };
   }
@@ -558,6 +577,17 @@ export default registerAs('llm', (): LlmConfiguration => {
               models: {
                 fast: chutesQwenFastModel,
                 quality: chutesQwenQualityModel,
+              },
+            }
+          : undefined,
+      'chutes-deepseek':
+        chutesApiKey && chutesBaseUrl
+          ? {
+              apiKey: chutesApiKey,
+              baseURL: chutesBaseUrl,
+              models: {
+                fast: chutesDeepseekFastModel,
+                quality: chutesDeepseekQualityModel,
               },
             }
           : undefined,

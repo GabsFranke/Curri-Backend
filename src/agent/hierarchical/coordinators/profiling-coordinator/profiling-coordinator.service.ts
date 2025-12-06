@@ -109,7 +109,7 @@ export class ProfilingCoordinatorService {
 
     // Build coordinator graph using shared builder
     return buildCoordinatorGraph({
-      coordinatorName: 'Profiling Coordinator',
+      coordinatorName: 'profiling_coordinator',
       systemPrompt: PROFILING_COORDINATOR_SYSTEM_PROMPT,
       specialists: {
         profile_interviewer: callProfileInterviewer,

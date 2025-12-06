@@ -11,7 +11,6 @@ export interface SpecialistMessage {
   type: string;
   data: Record<string, unknown>;
   created_at: number;
-  coordinator_scope: string;
 }
 
 /**
@@ -63,10 +62,6 @@ export function createSendMessageTool<T extends ZodSchema>(
     description: description,
     schema: toolSchema,
     func: async (args, config) => {
-      // Get coordinator scope from config (set by coordinator when invoking specialists)
-      const coordinatorScope =
-        (config as any)?.configurable?.coordinatorName || 'unknown';
-
       const message: SpecialistMessage = {
         id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         from: fromSpecialist,
@@ -74,7 +69,6 @@ export function createSendMessageTool<T extends ZodSchema>(
         type: messageType,
         data: args.data as Record<string, unknown>,
         created_at: Date.now(),
-        coordinator_scope: coordinatorScope,
       };
 
       return JSON.stringify({

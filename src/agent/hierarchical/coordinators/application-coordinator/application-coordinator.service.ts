@@ -107,7 +107,7 @@ export class ApplicationCoordinatorService {
 
     // Build coordinator graph using shared builder
     return buildCoordinatorGraph({
-      coordinatorName: 'Application Coordinator',
+      coordinatorName: 'application_coordinator',
       systemPrompt: APPLICATION_COORDINATOR_SYSTEM_PROMPT,
       specialists: {
         job_analyst: callJobAnalyst,

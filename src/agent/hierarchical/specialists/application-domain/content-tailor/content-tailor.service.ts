@@ -81,7 +81,7 @@ export class ContentTailorService {
 
     // Build using shared graph builder (toolNode created internally with routing tool)
     return buildSpecialistGraph({
-      specialistName: 'ContentTailor Specialist',
+      specialistName: 'content_tailor',
       systemPrompt: buildPrompt('content_tailor_specialist'),
       tools,
       typedLlm,

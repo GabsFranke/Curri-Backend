@@ -162,7 +162,7 @@ export class SupervisorAgentService {
           this.logger,
           {
             agentType: 'supervisor',
-            agentName: 'Supervisor',
+            agentName: 'supervisor',
             systemPrompt: SUPERVISOR_SYSTEM_PROMPT,
             allowedNodes,
             enableLoopPrevention: false,

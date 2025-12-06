@@ -1,6 +1,7 @@
 import { StructuredToolInterface } from '@langchain/core/tools';
 import { AgentState } from '../../../types/agent-state';
 import { extractToolCalls } from '../../utils/extract-tool-calls.util';
+import { LoggerService } from 'src/logger/logger.service';
 
 /**
  * Creates a standardized tool node for specialist agents.
@@ -12,9 +13,13 @@ import { extractToolCalls } from '../../utils/extract-tool-calls.util';
  * - On error, cancels routing and returns errors to agent for retry
  *
  * @param tools - Array of tools available to the specialist
+ * @param logger - Optional logger for debugging
  * @returns Tool node function that executes tools and returns tool messages
  */
-export function createToolNode(tools: StructuredToolInterface[]) {
+export function createToolNode(
+  tools: StructuredToolInterface[],
+  logger?: LoggerService,
+) {
   return async (state: AgentState) => {
     const lastMessage = state.messages[state.messages.length - 1];
 
@@ -32,15 +37,22 @@ export function createToolNode(tools: StructuredToolInterface[]) {
     // Case 1: Mixed parallel calls (regular + routing)
     // Execute regular tools first, defer routing until success
     if (routingCalls.length > 0 && regularCalls.length > 0) {
-      console.log(
-        `[Tool Node] Parallel routing detected: ${regularCalls.length} regular tool(s) + ${routingCalls.length} routing call(s)`,
-      );
-      console.log(
-        `[Tool Node] Deferring routing until after tool execution: ${regularCalls.map((tc) => tc.name).join(', ')}`,
-      );
+      if (logger) {
+        logger.debug(
+          `[Tool Node] Parallel routing detected: ${regularCalls.length} regular tool(s) + ${routingCalls.length} routing call(s)`,
+        );
+        logger.debug(
+          `[Tool Node] Deferring routing until after tool execution: ${regularCalls.map((tc) => tc.name).join(', ')}`,
+        );
+      }
 
       // Execute regular tools first
-      const regularResults = await executeToolCalls(regularCalls, tools, state);
+      const regularResults = await executeToolCalls(
+        regularCalls,
+        tools,
+        state,
+        logger,
+      );
 
       // Check for errors in tool results
       const hasErrors = regularResults.messages.some((msg: any) => {
@@ -57,9 +69,11 @@ export function createToolNode(tools: StructuredToolInterface[]) {
       });
 
       if (hasErrors) {
-        console.log(
-          '[Tool Node] Tool execution failed - cancelling routing and returning errors to agent',
-        );
+        if (logger) {
+          logger.debug(
+            '[Tool Node] Tool execution failed - cancelling routing and returning errors to agent',
+          );
+        }
 
         // Create explicit cancellation messages for routing calls
         const cancelledRoutingMessages = routingCalls.map((tc) => ({
@@ -81,10 +95,17 @@ export function createToolNode(tools: StructuredToolInterface[]) {
       }
 
       // All tools succeeded - now execute routing
-      console.log(
-        '[Tool Node] Regular tools succeeded - executing deferred routing call',
+      if (logger) {
+        logger.debug(
+          '[Tool Node] Regular tools succeeded - executing deferred routing call',
+        );
+      }
+      const routingResults = await executeToolCalls(
+        routingCalls,
+        tools,
+        state,
+        logger,
       );
-      const routingResults = await executeToolCalls(routingCalls, tools, state);
 
       // Merge results
       return {
@@ -103,7 +124,7 @@ export function createToolNode(tools: StructuredToolInterface[]) {
 
     // Case 2: Only routing calls or only regular calls
     // Execute normally
-    return await executeToolCalls(toolCalls, tools, state);
+    return await executeToolCalls(toolCalls, tools, state, logger);
   };
 }
 
@@ -114,6 +135,7 @@ async function executeToolCalls(
   toolCalls: Array<{ id: string; name: string; args: unknown }>,
   tools: StructuredToolInterface[],
   state: AgentState,
+  logger?: LoggerService,
 ): Promise<{
   messages: any[];
   shared_artifacts?: Record<string, unknown>;
@@ -179,6 +201,17 @@ async function executeToolCalls(
                 Array.isArray(parsed.specialist_messages)
               ) {
                 mergedSpecialistMessages.push(...parsed.specialist_messages);
+                // Debug: Log specialist messages being added
+                if (logger) {
+                  logger.debug(
+                    `[create-tool-node] Tool ${toolCall.name} added ${parsed.specialist_messages.length} specialist message(s)`,
+                  );
+                  parsed.specialist_messages.forEach((msg: any) => {
+                    logger.debug(
+                      `  - Message: ${msg.type} from ${msg.from} to ${msg.to}`,
+                    );
+                  });
+                }
               }
 
               // Check for routing information from route_to tool

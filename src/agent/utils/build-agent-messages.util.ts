@@ -30,6 +30,9 @@ export async function buildAgentMessages(
   todoService?: TodoService,
   logger?: LoggerService,
 ): Promise<BaseMessage[]> {
+
+  logger?.log(`[buildAgentMessages] Building msg for agentName: ${agentName}, agentTier: ${agentTier}`);
+
   // Separate system messages from other messages in state
   const systemMessages: SystemMessage[] = [];
   const nonSystemMessages: BaseMessage[] = [];
@@ -75,13 +78,34 @@ export async function buildAgentMessages(
 
   // Add specialist messages if this is a specialist (moved from separate section)
   if (agentTier === 'specialist' && agentName) {
-    const currentCoordinator = state.routing?.active_agent;
+    // Debug: Log all available messages
+    if (logger) {
+      if (state.specialist_messages && state.specialist_messages.length > 0) {
+        logger.debug(
+          `[build-agent-messages] Total specialist_messages in state: ${state.specialist_messages.length}`,
+        );
+        state.specialist_messages.forEach((msg) => {
+          logger.debug(
+            `[specialist_messages] ${msg.type}: ${msg.from} → ${msg.to}`,
+          );
+        });
+      } else {
+        logger.debug(
+          `[build-agent-messages] No specialist_messages in state for ${agentName}`,
+        );
+      }
+    }
 
-    // Filter messages: addressed to this specialist AND in current coordinator scope
+    // Filter messages: addressed to this specialist
     const relevantMessages = (state.specialist_messages || []).filter(
-      (msg) =>
-        msg.to === agentName && msg.coordinator_scope === currentCoordinator,
+      (msg) => msg.to === agentName,
     );
+
+    if (logger) {
+      logger.debug(
+        `[build-agent-messages] Filtered ${relevantMessages.length} message(s) for ${agentName}`,
+      );
+    }
 
     if (relevantMessages.length > 0) {
       const messageParts: string[] = [];
@@ -96,18 +120,27 @@ export async function buildAgentMessages(
         messageParts.push(`From: ${msg.from}`);
         messageParts.push('');
         messageParts.push('```json');
-        messageParts.push(JSON.stringify(msg.data, null, 2));
+        const jsonData = JSON.stringify(msg.data, null, 2);
+        messageParts.push(jsonData);
         messageParts.push('```');
         if (idx < relevantMessages.length - 1) {
           messageParts.push('');
         }
+
+        // Debug: Log message size
+        if (logger) {
+          logger.debug(
+            `[specialist_messages] Message ${idx + 1} (${msg.type}) size: ${jsonData.length} chars`,
+          );
+        }
       });
 
-      contextItems.push(messageParts.join('\n'));
+      const fullContext = messageParts.join('\n');
+      contextItems.push(fullContext);
 
       if (logger) {
         logger.debug(
-          `[specialist_messages] Injected ${relevantMessages.length} message(s) for ${agentName}`,
+          `[specialist_messages] Injected ${relevantMessages.length} message(s) for ${agentName} (total: ${fullContext.length} chars)`,
         );
       }
     }

@@ -94,7 +94,7 @@ export class CvAssemblerService {
 
     // Build using shared graph builder (toolNode created internally with routing tool)
     return buildSpecialistGraph({
-      specialistName: 'CvAssembler Specialist',
+      specialistName: 'cv_assembler',
       systemPrompt: buildPrompt('cv_assembler_specialist'),
       tools,
       typedLlm,

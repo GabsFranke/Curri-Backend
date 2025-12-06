@@ -70,7 +70,7 @@ export class StyleStylistService {
 
     // Build using shared graph builder (toolNode created internally with routing tool)
     return buildSpecialistGraph({
-      specialistName: 'StyleStylist Specialist',
+      specialistName: 'style_stylist',
       systemPrompt: buildPrompt('style_stylist_specialist'),
       tools,
       typedLlm,

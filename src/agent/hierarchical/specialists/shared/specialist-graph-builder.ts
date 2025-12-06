@@ -61,7 +61,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
   }
 
   // Create tool node with all tools (including routing tool if interactive)
-  const toolNode = createToolNode(allTools as any);
+  const toolNode = createToolNode(allTools as any, logger);
 
   const workflow = new StateGraph(SpecialistStateAnnotation);
 
@@ -91,7 +91,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
   workflow
     .addNode('agent', async (state: AgentState) => {
       return await executeAgentNode(state, typedLlm, logger, {
-        agentType: 'coordinator', // Specialists use coordinator type for tier classification
+        agentType: 'specialist',
         agentName: specialistName,
         systemPrompt,
         allowedNodes: ['wait_for_user', '__end__'],
