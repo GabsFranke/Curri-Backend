@@ -83,6 +83,7 @@ describe('TodoWriteTool', () => {
             owner: 'application_coordinator',
           },
         ],
+        user_facing_msg: 'Creating a plan to help you',
       });
 
       expect(mockTodoService.writeTodos).toHaveBeenCalledWith(
@@ -152,6 +153,7 @@ describe('TodoWriteTool', () => {
             owner: 'profile_import_specialist',
           },
         ],
+        user_facing_msg: 'Creating subtask',
       });
 
       expect(mockTodoService.writeTodos).toHaveBeenCalledWith(
@@ -200,6 +202,7 @@ describe('TodoWriteTool', () => {
             status: 'completed',
           },
         ],
+        user_facing_msg: 'Updating status',
       });
 
       expect(mockTodoService.writeTodos).toHaveBeenCalledWith(
@@ -210,6 +213,7 @@ describe('TodoWriteTool', () => {
             content: undefined,
             status: 'completed',
             owner: undefined,
+            details: undefined,
           },
         ],
         true,
@@ -245,9 +249,11 @@ describe('TodoWriteTool', () => {
             status: 'pending',
           },
         ],
+        user_facing_msg: 'Creating task',
       });
 
-      expect(result).toContain('Error: Parent todo not found');
+      const parsed = JSON.parse(result);
+      expect(parsed.error).toContain('Error: Parent todo not found');
     });
 
     it('should handle invalid hierarchical ID format', async () => {
@@ -266,9 +272,11 @@ describe('TodoWriteTool', () => {
             status: 'pending',
           },
         ],
+        user_facing_msg: 'Creating task',
       });
 
-      expect(result).toContain('Invalid todo ID format');
+      const parsed = JSON.parse(result);
+      expect(parsed.error).toContain('Invalid todo ID format');
     });
   });
 
@@ -339,12 +347,14 @@ describe('TodoWriteTool', () => {
           { id: '3', content: 'Completed todo', status: 'completed' },
           { id: '4', content: 'Cancelled todo', status: 'cancelled' },
         ],
+        user_facing_msg: 'Creating todos',
       });
 
-      expect(result).toContain('○'); // Pending
-      expect(result).toContain('⋯'); // In progress
-      expect(result).toContain('✓'); // Completed
-      expect(result).toContain('✗'); // Cancelled
+      const parsed = JSON.parse(result);
+      expect(parsed.summary).toContain('○'); // Pending
+      expect(parsed.summary).toContain('⋯'); // In progress
+      expect(parsed.summary).toContain('✓'); // Completed
+      expect(parsed.summary).toContain('✗'); // Cancelled
     });
   });
 
@@ -416,12 +426,14 @@ describe('TodoWriteTool', () => {
             owner: 'specialist',
           },
         ],
+        user_facing_msg: 'Creating hierarchical todos',
       });
 
       // Check that indentation is present (2 spaces per depth level)
-      expect(result).toContain('⋯ 1: Parent todo');
-      expect(result).toContain('  ○ 1.1: Child todo');
-      expect(result).toContain('    ○ 1.1.1: Grandchild todo');
+      const parsed = JSON.parse(result);
+      expect(parsed.summary).toContain('⋯ 1: Parent todo');
+      expect(parsed.summary).toContain('  ○ 1.1: Child todo');
+      expect(parsed.summary).toContain('    ○ 1.1.1: Grandchild todo');
     });
   });
 });

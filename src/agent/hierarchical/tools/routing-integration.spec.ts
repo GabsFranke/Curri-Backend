@@ -322,7 +322,7 @@ describe('Tool-Based Routing Integration', () => {
       expect(result.routing?.next_agent).toBe('wait_for_user');
     });
 
-    it('should execute route_to even when other tools fail', async () => {
+    it('should cancel routing when other tools fail', async () => {
       const routingTool = new RoutingTool(['wait_for_user', '__end__'], logger);
 
       // Mock a failing tool
@@ -358,9 +358,8 @@ describe('Tool-Based Routing Integration', () => {
 
       const result = await toolNode(state);
 
-      // route_to should still execute successfully
-      expect(result.routing).toBeDefined();
-      expect(result.routing?.next_agent).toBe('__end__');
+      // Routing should be cancelled when other tools fail (deferred routing pattern)
+      expect(result.routing).toBeUndefined();
 
       // Failing tool should have error message
       const failingToolMessage = result.messages?.find(
@@ -368,6 +367,13 @@ describe('Tool-Based Routing Integration', () => {
       );
       expect(failingToolMessage).toBeDefined();
       expect(failingToolMessage?.content).toContain('Error');
+
+      // Routing cancellation message should be present
+      const routingCancelMessage = result.messages?.find(
+        (m: any) => m.name === 'route_to',
+      );
+      expect(routingCancelMessage).toBeDefined();
+      expect(routingCancelMessage?.content).toContain('cancelled');
     });
   });
 

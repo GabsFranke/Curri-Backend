@@ -18,6 +18,8 @@ describe('BillingService', () => {
   const mockUser = {
     auth0_user_id: 'auth0|123456',
     balance_usd_cents: new Decimal(1000),
+    subscription_balance_usd_cents: new Decimal(600),
+    purchased_balance_usd_cents: new Decimal(400),
   };
 
   const mockLlmConfig = {
@@ -61,6 +63,9 @@ describe('BillingService', () => {
     const mockPrismaService = {
       appUser: {
         findUnique: jest.fn(),
+        update: jest.fn(),
+      },
+      subscription: {
         update: jest.fn(),
       },
       transaction: {
@@ -266,6 +271,9 @@ describe('BillingService', () => {
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
+          subscription: {
+            update: jest.fn().mockResolvedValue({}),
+          },
           transaction: {
             create: jest.fn().mockImplementation((data) => {
               capturedTransactionData = data.data;
@@ -318,6 +326,9 @@ describe('BillingService', () => {
         const tx = {
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
+          },
+          subscription: {
+            update: jest.fn().mockResolvedValue({}),
           },
           transaction: {
             create: jest.fn(),

@@ -66,15 +66,21 @@ describe('TodoService', () => {
         { id: '2', content: 'Second todo', status: 'in_progress' },
       ];
 
+      // First call returns empty (for deleteMany check), second call returns null (for findBySessionAndTodoId)
+      repository.findBySession.mockResolvedValueOnce([]);
       repository.findBySessionAndTodoId.mockResolvedValue(null);
-      repository.findBySession.mockResolvedValue([
+      repository.create.mockImplementation(async (data) =>
+        mockTodo(data.todoId, data.status),
+      );
+      repository.deleteMany.mockResolvedValue(undefined);
+      // Final call returns the created todos
+      repository.findBySession.mockResolvedValueOnce([
         mockTodo('1'),
         mockTodo('2', TodoStatus.IN_PROGRESS),
       ]);
 
       const result = await service.writeTodos('session-123', todos, false);
 
-      expect(repository.deleteBySession).toHaveBeenCalledWith('session-123');
       expect(repository.create).toHaveBeenCalledTimes(2);
       expect(result).toHaveLength(2);
     });
@@ -84,13 +90,17 @@ describe('TodoService', () => {
 
       const existingTodo = mockTodo('1');
       repository.findBySessionAndTodoId.mockResolvedValue(existingTodo);
+      repository.update.mockResolvedValue({
+        ...existingTodo,
+        status: TodoStatus.COMPLETED,
+      });
       repository.findBySession.mockResolvedValue([
         { ...existingTodo, status: TodoStatus.COMPLETED },
       ]);
 
       const result = await service.writeTodos('session-123', todos, true);
 
-      expect(repository.deleteBySession).not.toHaveBeenCalled();
+      expect(repository.deleteMany).not.toHaveBeenCalled();
       expect(repository.update).toHaveBeenCalledWith('session-123', '1', {
         status: TodoStatus.COMPLETED,
       });
@@ -157,6 +167,7 @@ describe('TodoService', () => {
         { id: '1.1', content: 'Orphan child', status: 'pending' },
       ];
 
+      repository.findBySession.mockResolvedValue([]);
       repository.findBySessionAndTodoId.mockResolvedValue(null);
 
       await expect(
@@ -167,6 +178,7 @@ describe('TodoService', () => {
     it('should throw error when creating new todo without content', async () => {
       const todos: TodoItem[] = [{ id: '1', status: 'pending' }];
 
+      repository.findBySession.mockResolvedValue([]);
       repository.findBySessionAndTodoId.mockResolvedValue(null);
 
       await expect(

@@ -12,6 +12,7 @@ describe('TodoRepository', () => {
   const mockPrismaService = {
     todo: {
       create: jest.fn(),
+      upsert: jest.fn(),
       update: jest.fn(),
       findMany: jest.fn(),
       findUnique: jest.fn(),
@@ -74,15 +75,28 @@ describe('TodoRepository', () => {
         updated_at: new Date(),
       };
 
-      mockPrismaService.todo.create.mockResolvedValue(expectedTodo);
+      mockPrismaService.todo.upsert.mockResolvedValue(expectedTodo);
 
       const result = await repository.create(createData);
 
       expect(result).toEqual(expectedTodo);
-      expect(mockPrismaService.todo.create).toHaveBeenCalledWith({
-        data: {
+      expect(mockPrismaService.todo.upsert).toHaveBeenCalledWith({
+        where: {
+          session_id_todo_id: {
+            session_id: createData.sessionId,
+            todo_id: createData.todoId,
+          },
+        },
+        create: {
           session_id: createData.sessionId,
           todo_id: createData.todoId,
+          content: createData.content,
+          status: createData.status,
+          owner: createData.owner,
+          parent_id: createData.parentId,
+          depth: createData.depth,
+        },
+        update: {
           content: createData.content,
           status: createData.status,
           owner: createData.owner,
@@ -102,7 +116,7 @@ describe('TodoRepository', () => {
       };
 
       const error = new Error('Database error');
-      mockPrismaService.todo.create.mockRejectedValue(error);
+      mockPrismaService.todo.upsert.mockRejectedValue(error);
 
       await expect(repository.create(createData)).rejects.toThrow(error);
       expect(mockLoggerService.error).toHaveBeenCalled();

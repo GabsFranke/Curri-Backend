@@ -183,7 +183,9 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockVersions);
+      expect(result).toHaveProperty('canonical_id', 'experience-abc');
+      expect(result).toHaveProperty('versions', mockVersions);
+      expect(result).toHaveProperty('current');
       expect(mockProfileVersionService.getVersionHistory).toHaveBeenCalledWith(
         'experience-abc',
       );
@@ -223,7 +225,9 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockConflicts);
+      expect(result).toHaveLength(1);
+      expect(result[0]).toHaveProperty('canonical_id', 'experience-abc');
+      expect(result[0]).toHaveProperty('section_type', SectionType.EXPERIENCE);
       expect(mockProfileVersionService.getConflicts).toHaveBeenCalledWith(
         'auth0|123456',
         undefined,
@@ -263,7 +267,8 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockProfileItemVersion);
+      expect(result).toHaveProperty('version');
+      expect(result).toHaveProperty('data');
       expect(mockProfileVersionService.createListItem).toHaveBeenCalledWith({
         userId: 'auth0|123456',
         sectionType: 'EXPERIENCE',
@@ -287,7 +292,8 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockProfileItemVersion);
+      expect(result).toHaveProperty('version');
+      expect(result).toHaveProperty('data');
       expect(
         mockProfileVersionService.updateSingleItemSection,
       ).toHaveBeenCalledWith({
@@ -332,7 +338,8 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockProfileItemVersion);
+      expect(result).toHaveProperty('version');
+      expect(result).toHaveProperty('data');
       expect(mockProfileVersionService.createDraftVersion).toHaveBeenCalledWith(
         {
           userId: 'auth0|123456',
@@ -347,9 +354,8 @@ describe('ProfileVersionController', () => {
 
   describe('deleteDraft', () => {
     it('should delete a draft version', async () => {
-      const mockVersions = [mockProfileItemVersion];
-      mockProfileVersionService.getVersionHistory.mockResolvedValue(
-        mockVersions,
+      mockProfileVersionService.getVersionById.mockResolvedValue(
+        mockProfileItemVersion,
       );
       mockProfileVersionService.deleteDraft.mockResolvedValue(undefined);
 
@@ -365,12 +371,10 @@ describe('ProfileVersionController', () => {
     });
 
     it('should throw UnauthorizedException when user does not own the version', async () => {
-      const mockVersions = [
-        { ...mockProfileItemVersion, auth0_user_id: 'auth0|different-user' },
-      ];
-      mockProfileVersionService.getVersionHistory.mockResolvedValue(
-        mockVersions,
-      );
+      mockProfileVersionService.getVersionById.mockResolvedValue({
+        ...mockProfileItemVersion,
+        auth0_user_id: 'auth0|different-user',
+      });
 
       await expect(
         controller.deleteDraft('version-123', mockAuthenticatedRequest),
@@ -380,9 +384,8 @@ describe('ProfileVersionController', () => {
 
   describe('promoteDraft', () => {
     it('should promote a draft to active', async () => {
-      const mockVersions = [mockProfileItemVersion];
-      mockProfileVersionService.getVersionHistory.mockResolvedValue(
-        mockVersions,
+      mockProfileVersionService.getVersionById.mockResolvedValue(
+        mockProfileItemVersion,
       );
       mockProfileVersionService.promoteDraftToActive.mockResolvedValue(
         mockProfileItemVersion,
@@ -394,7 +397,8 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockProfileItemVersion);
+      expect(result).toHaveProperty('version');
+      expect(result).toHaveProperty('data');
       expect(
         mockProfileVersionService.promoteDraftToActive,
       ).toHaveBeenCalledWith({
@@ -406,9 +410,8 @@ describe('ProfileVersionController', () => {
 
   describe('revertToVersion', () => {
     it('should revert to a previous version', async () => {
-      const mockVersions = [mockProfileItemVersion];
-      mockProfileVersionService.getVersionHistory.mockResolvedValue(
-        mockVersions,
+      mockProfileVersionService.getVersionById.mockResolvedValue(
+        mockProfileItemVersion,
       );
       mockProfileVersionService.revertToVersion.mockResolvedValue(
         mockProfileItemVersion,
@@ -419,7 +422,8 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockProfileItemVersion);
+      expect(result).toHaveProperty('version');
+      expect(result).toHaveProperty('data');
       expect(mockProfileVersionService.revertToVersion).toHaveBeenCalledWith({
         canonicalId: 'experience-abc',
         versionId: 'version-123',
@@ -429,10 +433,9 @@ describe('ProfileVersionController', () => {
 
   describe('resolveConflict', () => {
     it('should resolve a conflict by choosing a version', async () => {
-      const mockVersions = [mockProfileItemVersion];
-      mockProfileVersionService.getVersionHistory.mockResolvedValue(
-        mockVersions,
-      );
+      mockProfileVersionService.getVersionHistory.mockResolvedValue([
+        mockProfileItemVersion,
+      ]);
       mockProfileVersionService.resolveConflict.mockResolvedValue(
         mockProfileItemVersion,
       );
@@ -443,7 +446,8 @@ describe('ProfileVersionController', () => {
         mockAuthenticatedRequest,
       );
 
-      expect(result).toEqual(mockProfileItemVersion);
+      expect(result).toHaveProperty('version');
+      expect(result).toHaveProperty('data');
       expect(mockProfileVersionService.resolveConflict).toHaveBeenCalledWith({
         canonicalId: 'experience-abc',
         chosenVersionId: 'version-123',

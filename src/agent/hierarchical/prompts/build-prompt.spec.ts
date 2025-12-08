@@ -82,8 +82,8 @@ describe('buildPrompt Infrastructure', () => {
       expect(prompt).toContain('</capabilities>');
       expect(prompt).toContain('<constraints>');
       expect(prompt).toContain('</constraints>');
-      expect(prompt).toContain('<context>');
-      expect(prompt).toContain('</context>');
+      expect(prompt).toContain('<domain_knowledge>');
+      expect(prompt).toContain('</domain_knowledge>');
       expect(prompt).toContain('<workflow>');
       expect(prompt).toContain('</workflow>');
       expect(prompt).toContain('<tool_usage>');

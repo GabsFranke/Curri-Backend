@@ -45,8 +45,8 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
       expect(prompt).toContain('</capabilities>');
       expect(prompt).toContain('<constraints>');
       expect(prompt).toContain('</constraints>');
-      expect(prompt).toContain('<context>');
-      expect(prompt).toContain('</context>');
+      expect(prompt).toContain('<domain_knowledge>');
+      expect(prompt).toContain('</domain_knowledge>');
       expect(prompt).toContain('<workflow>');
       expect(prompt).toContain('</workflow>');
       expect(prompt).toContain('<tool_usage>');
@@ -84,7 +84,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
         'identity',
         'capabilities',
         'constraints',
-        'context',
+        'domain_knowledge',
         'workflow',
         'tool_usage',
         'output_format',
@@ -110,7 +110,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
       const identityIndex = prompt.indexOf('<identity>');
       const capabilitiesIndex = prompt.indexOf('<capabilities>');
       const constraintsIndex = prompt.indexOf('<constraints>');
-      const contextIndex = prompt.indexOf('<context>');
+      const domainKnowledgeIndex = prompt.indexOf('<domain_knowledge>');
       const workflowIndex = prompt.indexOf('<workflow>');
       const toolUsageIndex = prompt.indexOf('<tool_usage>');
       const outputFormatIndex = prompt.indexOf('<output_format>');
@@ -118,8 +118,8 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
 
       expect(identityIndex).toBeLessThan(capabilitiesIndex);
       expect(capabilitiesIndex).toBeLessThan(constraintsIndex);
-      expect(constraintsIndex).toBeLessThan(contextIndex);
-      expect(contextIndex).toBeLessThan(workflowIndex);
+      expect(constraintsIndex).toBeLessThan(domainKnowledgeIndex);
+      expect(domainKnowledgeIndex).toBeLessThan(workflowIndex);
       expect(workflowIndex).toBeLessThan(toolUsageIndex);
       expect(toolUsageIndex).toBeLessThan(outputFormatIndex);
       expect(outputFormatIndex).toBeLessThan(examplesIndex);
@@ -387,7 +387,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
       expect(prompt).toContain('<identity>');
       expect(prompt).toContain('<capabilities>');
       expect(prompt).toContain('<constraints>');
-      expect(prompt).toContain('<context>');
+      expect(prompt).toContain('<domain_knowledge>');
       expect(prompt).toContain('<workflow>');
       expect(prompt).toContain('<tool_usage>');
       expect(prompt).toContain('<output_format>');

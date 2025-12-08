@@ -36,12 +36,14 @@ export class RoutingTool extends DynamicStructuredTool {
         reasoning: z
           .string()
           .describe('Brief explanation of why you are routing to this target')
+          .optional()
           .default(''),
         prompt: z
           .string()
           .describe(
             'Brief, focused instruction for the target agent. Keep it concise - the agent already has context from history and state. Use this to highlight what to focus on or any specific constraints, not to repeat information.',
           )
+          .optional()
           .default(''),
         user_facing_msg: z
           .string()
@@ -49,7 +51,9 @@ export class RoutingTool extends DynamicStructuredTool {
             'User-friendly message describing what work will be done next. ' +
               'Focus on the task or goal, not technical details or agent names. ' +
               'Example: "Building your work experience section" or "Tailoring your CV for the Software Engineer position"',
-          ),
+          )
+          .optional()
+          .default(''),
         delegate_sequence: z
           .array(
             z.object({
@@ -98,7 +102,8 @@ export class RoutingTool extends DynamicStructuredTool {
             next_agent: next,
             ...(reasoning && reasoning.trim() && { reasoning }),
             ...(prompt && prompt.trim() && { prompt }),
-            user_facing_msg,
+            ...(user_facing_msg &&
+              user_facing_msg.trim() && { user_facing_msg }),
             ...(delegate_sequence &&
               delegate_sequence.length > 0 && { delegate_sequence }),
           };

@@ -91,9 +91,9 @@ describe('filterSpecialistOutputState', () => {
   it('should handle messages with role property', () => {
     const state: Partial<AgentState> = {
       messages: [
-        { role: 'human', content: 'User input' } as any,
-        { role: 'tool', content: '{}', tool_call_id: '123' } as any,
-        { role: 'assistant', content: 'Response' } as any,
+        new HumanMessage('User input'),
+        new ToolMessage({ content: '{}', tool_call_id: '123' }),
+        new AIMessage('Response'),
       ],
     };
 
@@ -105,7 +105,7 @@ describe('filterSpecialistOutputState', () => {
 
     // Should only keep assistant messages
     expect(result.messages).toHaveLength(1);
-    expect(result.messages[0]).toHaveProperty('role', 'assistant');
+    expect(result.messages[0]).toBeInstanceOf(AIMessage);
   });
 
   it('should log the filtering operation', () => {

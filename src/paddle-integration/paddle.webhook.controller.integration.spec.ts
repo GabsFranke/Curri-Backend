@@ -108,6 +108,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       addBalance: jest.fn(),
       deductBalance: jest.fn(),
       refundBalance: jest.fn(),
+      clearSubscriptionCredits: jest.fn(),
     };
 
     const mockSubscriptionService = {
@@ -1236,7 +1237,11 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
+      prismaService.subscription.findUnique.mockResolvedValue({
+        auth0_user_id: 'auth0|user123',
+      });
       prismaService.subscription.update.mockResolvedValue({});
+      billingService.clearSubscriptionCredits.mockResolvedValue(600);
 
       const req = { rawBody: '{}', body: {} } as any;
 
@@ -1252,7 +1257,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       });
 
       expect(loggerService.log).toHaveBeenCalledWith(
-        expect.stringContaining('canceled, user keeps remaining balance'),
+        expect.stringContaining('fully canceled'),
       );
     });
   });
@@ -1389,7 +1394,11 @@ describe('PaddleWebhookController Integration Tests', () => {
       prismaService.processedPaddleEvent.findUnique.mockResolvedValue(null);
       prismaService.processedPaddleEvent.upsert.mockResolvedValue({});
       prismaService.processedPaddleEvent.update.mockResolvedValue({});
+      prismaService.subscription.findUnique.mockResolvedValue({
+        auth0_user_id: 'auth0|user123',
+      });
       prismaService.subscription.update.mockResolvedValue({});
+      billingService.clearSubscriptionCredits.mockResolvedValue(600);
 
       const req = { rawBody: '{}', body: {} } as any;
 
@@ -1403,7 +1412,7 @@ describe('PaddleWebhookController Integration Tests', () => {
       });
 
       expect(loggerService.log).toHaveBeenCalledWith(
-        expect.stringContaining('past due, no new credits added'),
+        expect.stringContaining('past_due'),
       );
     });
   });
