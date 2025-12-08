@@ -45,10 +45,10 @@ export const JOB_ANALYST_EXAMPLES = `# Example Analysis
       "Emphasize scalability and production systems",
       "Showcase technical leadership if available"
     ],
-    "section_recommendations": {
-      "emphasize": ["experience", "skills", "projects"],
-      "include": ["certifications"],
-      "de_emphasize": ["volunteer"]
+    "section_guidance": {
+      "should_emphasize": ["experience", "skills", "projects"],
+      "should_include_if_available": ["certifications"],
+      "can_minimize": ["volunteer_experience"]
     }
   },
   "key_responsibilities": [

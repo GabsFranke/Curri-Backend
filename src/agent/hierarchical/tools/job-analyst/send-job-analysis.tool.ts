@@ -43,22 +43,30 @@ const tailoringStrategySchema = z.object({
     .describe(
       'How to frame experience and achievements (e.g., "emphasize scalability", "highlight team collaboration")',
     ),
-  section_recommendations: z
+  section_guidance: z
     .object({
-      include: z
+      should_include_if_available: z
         .array(z.string())
         .optional()
-        .describe('Sections that should definitely be included'),
-      emphasize: z
+        .describe(
+          'Sections to include if user has this data (e.g., "certifications", "publications")',
+        ),
+      should_emphasize: z
         .array(z.string())
         .optional()
-        .describe('Sections to give more prominence'),
-      de_emphasize: z
+        .describe(
+          'Sections to give prominence if available (e.g., "leadership experience", "technical projects")',
+        ),
+      can_minimize: z
         .array(z.string())
         .optional()
-        .describe('Sections to minimize or omit'),
+        .describe(
+          'Sections that are less relevant for this role (e.g., "volunteer work" for highly technical role)',
+        ),
     })
-    .describe('Recommendations for which sections to include/emphasize'),
+    .describe(
+      'Guidance for section selection - ContentTailor makes final decision based on available profile data',
+    ),
 });
 
 /**

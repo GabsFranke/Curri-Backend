@@ -15,23 +15,55 @@ Tailored content received via send_tailored_content:
   "target_role": "Senior Software Engineer",
   "sections": [
     {
+      "section_key": "about_me",
+      "content": {
+        "full_name": "John Doe",
+        "target_job_title": "Senior Software Engineer",
+        "email": "john.doe@example.com",
+        "phone": "+1-555-0100",
+        "address": "San Francisco, CA",
+        "links": [
+          { "key": "LinkedIn", "value": "linkedin.com/in/johndoe" },
+          { "key": "GitHub", "value": "github.com/johndoe" }
+        ]
+      }
+    },
+    {
       "section_key": "summary",
-      "content": { "text": "Senior Full Stack Developer with 5+ years..." }
+      "content": {
+        "text": "Senior Full Stack Developer with 5+ years building scalable web applications..."
+      }
     },
     {
       "section_key": "experience",
       "item_index": 0,
       "content": {
-        "company": "TechCorp",
-        "title": "Senior Software Engineer",
-        "bullets": ["Architected full-stack applications...", "Implemented microservices..."]
+        "job_title": "Senior Software Engineer",
+        "company_name": "TechCorp",
+        "location": "San Francisco, CA",
+        "start_date": "2020-01",
+        "end_date": "Present",
+        "description": "Led full-stack development of enterprise applications",
+        "highlights": [
+          "Architected full-stack applications serving 50,000+ users",
+          "Implemented microservices architecture with Docker"
+        ]
       }
     },
     {
       "section_key": "skills",
       "content": {
-        "technical": ["React", "Node.js", "TypeScript"],
-        "core_competencies": ["Full Stack Development", "Microservices"]
+        "summary_text": "Full-stack developer with cloud expertise",
+        "categorized": [
+          {
+            "category_name": "Frontend",
+            "skill_list": ["React", "TypeScript", "Next.js"]
+          },
+          {
+            "category_name": "Backend",
+            "skill_list": ["Node.js", "NestJS", "PostgreSQL"]
+          }
+        ]
       }
     }
   ]
@@ -53,14 +85,16 @@ Tailored content received via send_tailored_content:
 \`\`\`
 create_cv_metadata({
   template_id: "template-modern-professional",
-  title: "Senior Software Engineer at TechCorp",
-  sections_to_include: ["summary", "experience", "skills"]
+  cv_name: "Senior Software Engineer at TechCorp",
+  sections_to_include: ["about_me", "summary", "experience", "skills"],
+  user_facing_msg: "Creating CV for Senior Software Engineer position at TechCorp"
 })
-// Returns: cv_id = "cv-abc123"
+// Returns: { cvId: "cv-abc123", summary: "Successfully created...", uiAction: {...} }
 \`\`\`
 
 ### 4. Populate Sections
 \`\`\`
+add_about_me_item(cv_id: "cv-abc123", content: {...})
 add_summary_item(cv_id: "cv-abc123", content: {...})
 add_experience_item(cv_id: "cv-abc123", content: {...})
 add_skills_item(cv_id: "cv-abc123", content: {...})
@@ -74,6 +108,7 @@ Your CV has been assembled successfully!
 **Template**: Modern Professional
 
 **Sections Populated**:
+- ✓ Contact Information (About Me)
 - ✓ Professional Summary
 - ✓ Work Experience (1 position)
 - ✓ Skills (Technical & Core Competencies)

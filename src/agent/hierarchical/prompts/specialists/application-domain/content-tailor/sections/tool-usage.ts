@@ -20,16 +20,111 @@ export const CONTENT_TAILOR_TOOL_USAGE = `# Tool Usage
 - \`sections\`: Array of tailored section items with optimized content
 - \`tailoring_notes\`: Notes about tailoring approach (optional)
 
-**Section Item Structure**:
+**Section Item Structure Examples**:
+
+**Summary Section** (no item_index):
+\`\`\`json
+{
+  "section_key": "summary",
+  "content": {
+    "text": "Professional summary text..."
+  }
+}
+\`\`\`
+
+**About Me Section** (no item_index):
+\`\`\`json
+{
+  "section_key": "about_me",
+  "content": {
+    "full_name": "John Doe",
+    "target_job_title": "Senior Software Engineer",
+    "email": "john@example.com",
+    "phone": "+1-555-0100",
+    "address": "San Francisco, CA",
+    "links": [
+      { "key": "LinkedIn", "value": "linkedin.com/in/johndoe" },
+      { "key": "GitHub", "value": "github.com/johndoe" }
+    ]
+  }
+}
+\`\`\`
+
+**Experience Item** (with item_index):
 \`\`\`json
 {
   "section_key": "experience",
   "item_index": 0,
   "content": {
-    "company": "TechCorp",
-    "title": "Senior Software Engineer",
-    "description": "Tailored description with achievements...",
-    "bullets": ["Achievement 1", "Achievement 2"]
+    "job_title": "Senior Software Engineer",
+    "company_name": "TechCorp",
+    "location": "San Francisco, CA",
+    "start_date": "2020-01",
+    "end_date": "Present",
+    "description": "Brief role description",
+    "highlights": [
+      "Achievement with metrics from profile facts",
+      "Another achievement with quantified impact"
+    ]
+  }
+}
+\`\`\`
+
+**Skills Section** (no item_index):
+\`\`\`json
+{
+  "section_key": "skills",
+  "content": {
+    "summary_text": "Optional skills summary",
+    "categorized": [
+      {
+        "category_name": "Frontend",
+        "skill_list": ["React", "TypeScript", "Next.js"]
+      },
+      {
+        "category_name": "Backend",
+        "skill_list": ["Node.js", "NestJS", "PostgreSQL"]
+      }
+    ]
+  }
+}
+\`\`\`
+
+**Education Item** (with item_index):
+\`\`\`json
+{
+  "section_key": "education",
+  "item_index": 0,
+  "content": {
+    "institution_name": "University of California",
+    "degree_name": "Bachelor of Science",
+    "field_of_study": "Computer Science",
+    "start_date": "2016-09",
+    "end_date": "2020-05",
+    "gpa": "3.8",
+    "description": "Relevant coursework or achievements"
+  }
+}
+\`\`\`
+
+**Project Item** (with item_index):
+\`\`\`json
+{
+  "section_key": "projects",
+  "item_index": 0,
+  "content": {
+    "project_name": "E-commerce Platform",
+    "role": "Lead Developer",
+    "project_url": "https://example.com",
+    "repository_url": "https://github.com/user/project",
+    "start_date": "2023-01",
+    "end_date": "2023-06",
+    "description": "Built a full-stack e-commerce platform",
+    "technologies_used": ["React", "Node.js", "PostgreSQL"],
+    "highlights": [
+      "Implemented payment processing with Stripe",
+      "Achieved 99.9% uptime"
+    ]
   }
 }
 \`\`\`

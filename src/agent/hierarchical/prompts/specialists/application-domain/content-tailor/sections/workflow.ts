@@ -31,6 +31,10 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ## 3. Plan Tailoring Approach
 
+- **Decide which sections to include** based on:
+  - Job analysis section guidance (recommendations only)
+  - Available profile data (what actually exists)
+  - Relevance to target role
 - Determine which experiences to highlight
 - Identify skills and technologies to emphasize
 - Plan natural keyword integration

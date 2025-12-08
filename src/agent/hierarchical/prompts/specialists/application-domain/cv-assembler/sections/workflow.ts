@@ -28,18 +28,22 @@ export const CV_ASSEMBLER_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 - Validate and confirm template ID
 
 ### 3. Create CV Metadata
+- Extract section keys from tailored content (e.g., ["about_me", "summary", "experience", "skills"])
 - Call \`create_cv_metadata\` with:
   - \`template_id\`: Selected template ID
-  - \`title\`: CV title from content
-  - \`job_context\`: Job description or context
-  - \`sections_to_include\`: Array of section keys (only sections with content)
-- **CRITICAL**: Store the returned CV ID immediately
+  - \`cv_name\`: CV name from tailored content (e.g., "Senior Software Engineer at TechCorp")
+  - \`sections_to_include\`: Array of section keys extracted from tailored content
+  - \`section_metadata\`: Custom section titles from tailored content (if provided)
+  - \`user_facing_msg\`: Brief message about what you're creating
+- **Note**: Job context (description, title, company, URL) is automatically included from initial context
+- **CRITICAL**: Store the returned CV ID from the response immediately
 - Track this ID for ALL subsequent operations
 
 ### 4. Populate ALL Sections Systematically
 Use the CV ID for all tool calls. Populate in order:
 
-- **Summary**: \`add_summary_item\` or \`add_about_me_item\`
+- **About Me**: \`add_about_me_item\` (contact info, name, target title) - **ALWAYS INCLUDE**
+- **Summary**: \`add_summary_item\` (professional summary)
 - **Experience**: \`add_experience_item\` for each position
 - **Skills**: \`add_skills_item\` with skills data
 - **Projects**: \`add_projects_item\` for each project

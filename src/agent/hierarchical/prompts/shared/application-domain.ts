@@ -28,7 +28,8 @@ A CV record consists of:
 ### Standard Sections
 All CVs contain these section keys:
 
-- \`summary\` - Professional summary or objective statement
+- \`about_me\` - Contact information, name, target job title, links (REQUIRED)
+- \`summary\` - Professional summary or objective statement (REQUIRED)
 - \`experience\` - Work experience entries with achievements
 - \`education\` - Educational background and degrees
 - \`skills\` - Technical and soft skills organized by category
@@ -42,61 +43,94 @@ All CVs contain these section keys:
 ### Section Configuration
 Each section has:
 - **key**: Unique identifier (e.g., "experience")
-- **title**: Display name (customizable)
+- **title**: Display name (customizable via section_metadata)
 - **visible**: Boolean visibility flag
 - **order**: Position in CV layout
 - **items**: Array of section content
+
+### Section Metadata
+Custom section titles can be provided:
+\`\`\`
+section_metadata: [
+  { section: "experience", title: "Professional Experience" },
+  { section: "skills", title: "Technical Expertise" }
+]
+\`\`\`
 
 ## Profile Data Schema
 
 Profile data is the source material for CV content:
 
+### About Me
+\`\`\`
+{
+  full_name: string
+  target_job_title: string (optional)
+  email: string (optional)
+  phone: string (optional)
+  address: string (optional)
+  links: Array<{ key: string, value: string }> (optional)
+}
+\`\`\`
+
 ### Experience Items
 \`\`\`
 {
-  company: string
-  title: string
-  start_date: date
-  end_date: date | null
-  location: string
-  facts: string[]  // Verified accomplishments
-  technologies: string[]
+  job_title: string
+  company_name: string
+  location: string (optional)
+  start_date: string  // "YYYY-MM" or "Month YYYY"
+  end_date: string    // "YYYY-MM", "Month YYYY", or "Present"
+  description: string
+  highlights: string[]  // Achievement bullets
+  metadata: {
+    facts: Record<string, any>  // SOURCE OF TRUTH - verified metrics
+  }
 }
 \`\`\`
 
 ### Education Items
 \`\`\`
 {
-  institution: string
-  degree: string
-  field_of_study: string
-  start_date: date
-  end_date: date
-  gpa: number | null
-  facts: string[]  // Academic achievements
+  institution_name: string
+  degree_name: string
+  field_of_study: string (optional)
+  start_date: string (optional)
+  end_date: string (optional)
+  gpa: string (optional)
+  description: string (optional)
+  metadata: {
+    facts: Record<string, any>  // Academic achievements
+  }
 }
 \`\`\`
 
 ### Skills
 \`\`\`
 {
-  name: string
-  category: 'technical' | 'soft' | 'domain'
-  proficiency: 'beginner' | 'intermediate' | 'advanced' | 'expert'
-  years_experience: number | null
+  summary_text: string (optional)
+  categorized: Array<{
+    category_name: string
+    skill_list: string[]
+  }> (optional)
 }
 \`\`\`
 
 ### Projects
 \`\`\`
 {
-  name: string
+  project_name: string
+  role: string (optional)
+  project_url: string (optional)
+  repository_url: string (optional)
+  start_date: string (optional)
+  end_date: string (optional)
   description: string
-  start_date: date
-  end_date: date | null
-  technologies: string[]
-  role: string
-  facts: string[]  // Specific achievements
+  technologies_used: string[] (optional)
+  highlights: string[] (optional)
+  metadata: {
+    facts: Record<string, any>  // Specific achievements
+  }
 }
 \`\`\`
 
@@ -137,14 +171,27 @@ Structure: Challenge → Action → Result
 ## Data Integrity Principles
 
 ### Fact-Based Content Rule
-- The \`metadata\` field (facts) in profile items are the source of truth
+- The \`metadata\` field (facts) in profile items is the SOURCE OF TRUTH
+- All quantifiable metrics MUST come from metadata (facts)
 - Content must be built from facts only
 - No invention or embellishment of details
 - Missing facts require user input
+
+### Metadata Structure
+Profile items contain a \`metadata\` field with verified facts:
+\`\`\`
+metadata: {
+  user_count: "50,000+ daily active users",
+  deployment_improvement: "60% reduction in deployment time",
+  performance_improvement: "40% faster response time",
+  team_size: "mentored 3 junior developers"
+}
+\`\`\`
 
 ### Content vs. Data Separation
 - Profile data = raw, factual information
 - CV content = tailored, optimized presentation
 - Transformation maintains factual accuracy
 - Optimization focuses on phrasing and emphasis
+- Metrics from metadata (facts) can be integrated into natural language
 `;
