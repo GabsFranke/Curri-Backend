@@ -174,7 +174,7 @@ describe('Experience Tools', () => {
       mockProfileVersionService.createDraftVersion.mockImplementation(
         async (options) => {
           // Verify merged data has deduplicated highlights
-          const mergedHighlights = options.data.highlights;
+          const mergedHighlights = (options.data as any)?.highlights;
           expect(mergedHighlights).toEqual([
             'Built features',
             'Led team',

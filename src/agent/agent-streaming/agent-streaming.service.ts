@@ -69,7 +69,7 @@ export class AgentStreamingService {
 
       // Check if we're resuming from an interrupt
       // This happens when a coordinator called interrupt() and is waiting for user input
-      let streamInput: Record<string, unknown> | unknown = initialState;
+      let streamInput: unknown = initialState;
       if (isGraph && 'getState' in agentExecutor) {
         try {
           const currentState = await (

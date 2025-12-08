@@ -3,6 +3,7 @@ import { createExperienceSchema } from '../../schemas/user-profile-for-import.sc
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseProfileStateTool } from './base-profile-state-tool';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { ProfileItemVersion } from '../../../profile-data/types/profile-version.types';
 import { CreatorType } from '@prisma/client';
 
 const schema = z.object({
@@ -18,6 +19,20 @@ const schema = z.object({
         'Example: "Adding your work experience at TechCorp"',
     ),
 });
+
+type ExperienceItem = z.infer<typeof createExperienceSchema>;
+
+// Typed version of ProfileItemVersion with specific data type
+type TypedProfileItemVersion = Omit<ProfileItemVersion, 'data'> & {
+  data: ExperienceItem;
+};
+
+// Profile Item as sent to UI (flattened)
+interface UiProfileItem extends ExperienceItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+}
 
 export class AddNewExperienceDataTool extends BaseProfileStateTool {
   constructor(
@@ -35,7 +50,7 @@ export class AddNewExperienceDataTool extends BaseProfileStateTool {
     summary: string;
     uiAction: ReturnType<typeof createUiAction>;
   }> {
-    const { newItems } = args as z.infer<typeof schema>;
+    const { newItems } = schema.parse(args);
 
     // Get existing profile (active + drafts) for deduplication
     const sectionType = this.getSectionType('experience');
@@ -45,15 +60,24 @@ export class AddNewExperienceDataTool extends BaseProfileStateTool {
         sectionType,
       );
 
+    // Cast to typed version for internal usage, assuming data matches schema
+    // We trust the service returns valid structure, but essentially 'data' is unknown until cast
+    const activeItems = existingProfile.active.map(
+      (item) => item as unknown as TypedProfileItemVersion,
+    );
+    const draftItems = existingProfile.drafts.map(
+      (item) => item as unknown as TypedProfileItemVersion,
+    );
+
     const results = {
-      created: [] as any[],
-      enhanced: [] as any[],
-      skipped: [] as any[],
+      created: [] as UiProfileItem[],
+      enhanced: [] as UiProfileItem[],
+      skipped: [] as UiProfileItem[],
     };
 
     for (const newItem of newItems) {
       // Check for duplicates
-      const duplicate = this.findDuplicate(newItem, existingProfile);
+      const duplicate = this.findDuplicate(newItem, activeItems, draftItems);
 
       if (duplicate) {
         // Enhance existing item by creating a draft version
@@ -66,12 +90,14 @@ export class AddNewExperienceDataTool extends BaseProfileStateTool {
             createdBy: CreatorType.AGENT,
             canonicalId: duplicate.canonical_id,
           });
-        results.enhanced.push({
-          ...draftVersion.data,
+
+        const enhancedItem: UiProfileItem = {
+          ...(draftVersion.data as unknown as ExperienceItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
-        });
+        };
+        results.enhanced.push(enhancedItem);
       } else {
         // Create new draft
         const draftVersion =
@@ -81,12 +107,13 @@ export class AddNewExperienceDataTool extends BaseProfileStateTool {
             data: newItem,
             createdBy: CreatorType.AGENT,
           });
-        results.created.push({
-          ...draftVersion.data,
+        const createdItem: UiProfileItem = {
+          ...(draftVersion.data as unknown as ExperienceItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
-        });
+        };
+        results.created.push(createdItem);
       }
     }
 
@@ -108,22 +135,31 @@ export class AddNewExperienceDataTool extends BaseProfileStateTool {
   /**
    * Find duplicate experience item based on company and job title
    */
-  private findDuplicate(newItem: any, existingProfile: any): any | null {
-    const allItems = [...existingProfile.active, ...existingProfile.drafts];
+  private findDuplicate(
+    newItem: ExperienceItem,
+    activeItems: TypedProfileItemVersion[],
+    draftItems: TypedProfileItemVersion[],
+  ): TypedProfileItemVersion | undefined {
+    const allItems = [...activeItems, ...draftItems];
 
-    return allItems.find(
-      (item) =>
-        item.data.company_name?.toLowerCase() ===
-          newItem.company_name?.toLowerCase() &&
-        item.data.job_title?.toLowerCase() === newItem.job_title?.toLowerCase(),
-    );
+    return allItems.find((item) => {
+      const existingCompany = item.data.company_name?.toLowerCase();
+      const newCompany = newItem.company_name?.toLowerCase();
+      const existingTitle = item.data.job_title?.toLowerCase();
+      const newTitle = newItem.job_title?.toLowerCase();
+
+      return existingCompany === newCompany && existingTitle === newTitle;
+    });
   }
 
   /**
    * Merge new data with existing data
    * Combines highlights and updates fields
    */
-  private mergeData(existing: any, newData: any): any {
+  private mergeData(
+    existing: ExperienceItem,
+    newData: ExperienceItem,
+  ): ExperienceItem {
     return {
       ...existing,
       ...newData,

@@ -9,6 +9,7 @@ import {
   setResourceArtifact,
   isValidResourceId,
 } from '../../../hierarchical/utils/artifact-management.util';
+import { createUiAction } from '../../../dto/ui-action.factory';
 
 /**
  * Base class for metadata tools that use the versioning system
@@ -74,20 +75,25 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
             const source = state?.shared_artifacts?.item_id
               ? 'artifacts'
               : 'parameter';
-            this.logger.debug(
-              `item_id source: ${source}, value: ${args.itemId}`,
-            );
+            const itemIdValue = args.itemId as unknown;
+            const itemIdStr =
+              typeof itemIdValue === 'string'
+                ? itemIdValue
+                : String(itemIdValue);
+            this.logger.debug(`item_id source: ${source}, value: ${itemIdStr}`);
 
             // Validate itemId format if provided
-            if (!isValidResourceId(args.itemId)) {
-              this.logger.warn(
-                `Invalid item_id format: ${String(args.itemId)}`,
-              );
+            if (!isValidResourceId(itemIdValue)) {
+              const invalidIdStr =
+                typeof itemIdValue === 'string'
+                  ? itemIdValue
+                  : String(itemIdValue);
+              this.logger.warn(`Invalid item_id format: ${invalidIdStr}`);
               return JSON.stringify({
                 error: 'InvalidResourceId',
-                message: `Invalid item_id format. Expected a valid UUID, got: ${String(args.itemId)}`,
+                message: `Invalid item_id format. Expected a valid UUID, got: ${invalidIdStr}`,
                 required_id: 'item_id',
-                provided_value: String(args.itemId),
+                provided_value: invalidIdStr,
                 user_facing_msg: userFacingMsg,
               });
             }
@@ -138,7 +144,7 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
    */
   protected abstract executeOperation(args: Record<string, unknown>): Promise<{
     summary: string;
-    uiAction: any;
+    uiAction: ReturnType<typeof createUiAction>;
   }>;
 
   /**

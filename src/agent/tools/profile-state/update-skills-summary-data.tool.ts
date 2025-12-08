@@ -52,7 +52,11 @@ export class UpdateSkillsSummaryDataTool extends BaseProfileStateTool {
     );
 
     // Use draft data if it exists, otherwise use active data
-    const baseData = existingDraft?.data || existingData;
+    const baseDataRaw = existingDraft?.data || existingData;
+    const baseData =
+      typeof baseDataRaw === 'object' && baseDataRaw !== null
+        ? (baseDataRaw as Record<string, unknown>)
+        : {};
 
     // Merge updated data with existing data
     const mergedData = {
@@ -73,7 +77,10 @@ export class UpdateSkillsSummaryDataTool extends BaseProfileStateTool {
       section: 'skillsSummary',
       updated: [
         {
-          ...draftVersion.data,
+          ...(typeof draftVersion.data === 'object' &&
+          draftVersion.data !== null
+            ? (draftVersion.data as Record<string, unknown>)
+            : {}),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,

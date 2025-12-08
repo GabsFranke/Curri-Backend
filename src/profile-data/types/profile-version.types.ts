@@ -1,4 +1,5 @@
 import { ProfileItemStatus, CreatorType, SectionType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 
 /**
  * Represents a profile item version with all metadata
@@ -15,7 +16,7 @@ export interface ProfileItemVersion {
   created_at: Date;
   user_approved: boolean;
   user_edited: boolean;
-  data: any; // JSON data containing the actual profile item
+  data: JsonValue; // JSON data containing the actual profile item
 }
 
 /**
@@ -42,7 +43,7 @@ export interface ProfileWithDrafts {
 export interface CreateDraftVersionOptions {
   userId: string;
   sectionType: SectionType;
-  data: any;
+  data: JsonValue;
   createdBy: CreatorType;
   canonicalId?: string; // Optional: for updating existing items
 }
@@ -82,7 +83,7 @@ export type SingleItemSectionType = 'ABOUT_ME' | 'SKILLS_SUMMARY';
 export interface UpdateSingleItemSectionOptions {
   userId: string;
   sectionType: SingleItemSectionType;
-  data: any;
+  data: JsonValue;
   createdBy: CreatorType;
 }
 
@@ -105,7 +106,7 @@ export type ListSectionType =
 export interface CreateListItemOptions {
   userId: string;
   sectionType: ListSectionType;
-  data: any;
+  data: JsonValue;
   createdBy: CreatorType;
 }
 
@@ -114,6 +115,6 @@ export interface CreateListItemOptions {
  */
 export interface UpdateListItemOptions {
   canonicalId: string;
-  data: any;
+  data: JsonValue;
   createdBy: CreatorType;
 }

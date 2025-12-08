@@ -109,11 +109,11 @@ describe('createToolNode - Deferred Routing Pattern', () => {
       expect(result.messages).toHaveLength(2);
 
       // Verify first message is the error
-      expect(result.messages[0].content).toContain('Error: Validation failed');
+      expect(result.messages![0].content).toContain('Error: Validation failed');
 
       // Verify second message is the cancellation notice
-      expect(result.messages[1].content).toContain('Routing cancelled');
-      expect(result.messages[1].name).toBe('route_to');
+      expect(result.messages![1].content).toContain('Routing cancelled');
+      expect(result.messages![1].name).toBe('route_to');
 
       // Verify routing state was NOT set
       expect(result.routing).toBeUndefined();

@@ -8,7 +8,7 @@ const gatheredDataEntrySchema = z.object({
   raw_text: z
     .string()
     .describe(
-      'The user\'s narrative response containing information about this profile item',
+      "The user's narrative response containing information about this profile item",
     ),
   context: z
     .string()
@@ -61,6 +61,6 @@ export const submitGatheredInformationTool = createSendMessageTool(
   'gathered_information',
   gatheredInformationDataSchema,
   'Submit all information gathered from the user during conversation. ' +
-    'Use this when you\'ve finished gathering information about one or more profile sections. ' +
+    "Use this when you've finished gathering information about one or more profile sections. " +
     'The information will be passed to FactExtractor for processing.',
 );

@@ -3,6 +3,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkRemoveAboutMeMetadataSchema = z.object({
   metadataKeys: z
@@ -35,13 +36,15 @@ export class BulkRemoveAboutMeMetadataTool extends BaseMetadataTool {
 
     // Get current AboutMe data
     const currentData =
-      (await this.profileVersionService.getSingleItemSection(
+      ((await this.profileVersionService.getSingleItemSection(
         this.auth0UserId,
         'ABOUT_ME',
-      )) || {};
+      )) as Record<string, unknown>) || {};
 
     // Remove metadata keys
-    const newMetadata = { ...(currentData.metadata || {}) };
+    const newMetadata = {
+      ...((currentData.metadata as Record<string, unknown>) || {}),
+    };
     for (const key of metadataKeys) {
       delete newMetadata[key];
     }
@@ -55,7 +58,7 @@ export class BulkRemoveAboutMeMetadataTool extends BaseMetadataTool {
     const draftVersion = await this.profileVersionService.createDraftVersion({
       userId: this.auth0UserId,
       sectionType,
-      data: newData,
+      data: newData as JsonValue,
       createdBy: CreatorType.AGENT,
       canonicalId: `about_me-${this.auth0UserId}`,
     });
@@ -64,7 +67,10 @@ export class BulkRemoveAboutMeMetadataTool extends BaseMetadataTool {
       section: 'aboutMe',
       updated: [
         {
-          ...draftVersion.data,
+          ...(typeof draftVersion.data === 'object' &&
+          draftVersion.data !== null
+            ? (draftVersion.data as Record<string, unknown>)
+            : {}),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,

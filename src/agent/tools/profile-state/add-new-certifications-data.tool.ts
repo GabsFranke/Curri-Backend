@@ -19,6 +19,25 @@ const schema = z.object({
     ),
 });
 
+type CertificationItem = z.infer<typeof createCertificationSchema>;
+
+// Profile Item as stored in DB (nested data)
+interface DbProfileItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+  data: CertificationItem & Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+// Profile Item as sent to UI (flattened)
+interface UiProfileItem extends CertificationItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+  [key: string]: unknown;
+}
+
 export class AddNewCertificationsDataTool extends BaseProfileStateTool {
   constructor(
     profileVersionService: ProfileVersionService,
@@ -39,15 +58,15 @@ export class AddNewCertificationsDataTool extends BaseProfileStateTool {
 
     const sectionType = this.getSectionType('certifications');
     const existingProfile =
-      await this.profileVersionService.getProfileWithDrafts(
+      (await this.profileVersionService.getProfileWithDrafts(
         this.auth0UserId,
         sectionType,
-      );
+      )) as unknown as { active: DbProfileItem[]; drafts: DbProfileItem[] };
 
     const results = {
-      created: [] as any[],
-      enhanced: [] as any[],
-      skipped: [] as any[],
+      created: [] as UiProfileItem[],
+      enhanced: [] as UiProfileItem[],
+      skipped: [] as UiProfileItem[],
     };
 
     for (const newItem of newItems) {
@@ -64,7 +83,7 @@ export class AddNewCertificationsDataTool extends BaseProfileStateTool {
             canonicalId: duplicate.canonical_id,
           });
         results.enhanced.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as CertificationItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -78,7 +97,7 @@ export class AddNewCertificationsDataTool extends BaseProfileStateTool {
             createdBy: CreatorType.AGENT,
           });
         results.created.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as CertificationItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -101,7 +120,10 @@ export class AddNewCertificationsDataTool extends BaseProfileStateTool {
     };
   }
 
-  private findDuplicate(newItem: any, existingProfile: any): any | null {
+  private findDuplicate(
+    newItem: CertificationItem,
+    existingProfile: { active: DbProfileItem[]; drafts: DbProfileItem[] },
+  ): DbProfileItem | undefined {
     const allItems = [...existingProfile.active, ...existingProfile.drafts];
 
     return allItems.find(
@@ -112,7 +134,10 @@ export class AddNewCertificationsDataTool extends BaseProfileStateTool {
     );
   }
 
-  private mergeData(existing: any, newData: any): any {
+  private mergeData(
+    existing: CertificationItem,
+    newData: CertificationItem,
+  ): CertificationItem {
     return {
       ...existing,
       ...newData,

@@ -60,12 +60,17 @@ export class LoggerService implements NestLoggerService {
 
   setPath(logPath: string) {
     // Sanitize path to prevent invalid directory names
+    // Control characters are intentionally matched for sanitization
+    // eslint-disable-next-line no-control-regex
     this.logPath = logPath?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || '';
   }
 
   private createLogger(context: string): winston.Logger {
     // Sanitize context to prevent invalid filenames
+    // Control characters are intentionally matched for sanitization
+
     const sanitizedContext =
+      // eslint-disable-next-line no-control-regex
       context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
 
     const logDirectory = path.join(
@@ -130,7 +135,10 @@ export class LoggerService implements NestLoggerService {
 
   private getLogger(context: string): winston.Logger {
     // Sanitize context before using it
+    // Control characters are intentionally matched for sanitization
+
     const sanitizedContext =
+      // eslint-disable-next-line no-control-regex
       context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
     const loggerKey = this.logPath
       ? `${this.logPath}/${sanitizedContext}`

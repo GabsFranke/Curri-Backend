@@ -50,7 +50,15 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
             sectionType as string,
           );
 
-          let items: any[];
+          let items: Array<{
+            canonical_id: string;
+            version: number;
+            status: string;
+            created_by: string;
+            created_at: Date;
+            data: unknown;
+            section_type: string;
+          }>;
 
           if (includeDrafts) {
             // Get both active and draft items

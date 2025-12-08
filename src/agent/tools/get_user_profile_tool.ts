@@ -37,7 +37,7 @@ export class GetUserProfileTool extends DynamicStructuredTool {
             );
 
           // Build a complete profile structure with both active and draft items
-          const userProfile: Record<string, any> = {
+          const userProfile: Record<string, unknown> = {
             aboutMe: null,
             skillsSummary: null,
             experience: [],
@@ -59,8 +59,11 @@ export class GetUserProfileTool extends DynamicStructuredTool {
           // Group items by section type
           for (const item of allItems) {
             const sectionKey = this.getSectionKey(item.section_type);
+            const data = item.data;
             const itemData = {
-              ...item.data,
+              ...(typeof data === 'object' && data !== null
+                ? (data as Record<string, unknown>)
+                : {}),
               canonical_id: item.canonical_id,
               version: item.version,
               status: item.status,
@@ -79,7 +82,10 @@ export class GetUserProfileTool extends DynamicStructuredTool {
               }
             } else {
               // For list sections, include all items (both active and drafts)
-              userProfile[sectionKey].push(itemData);
+              const sectionArray = userProfile[sectionKey];
+              if (Array.isArray(sectionArray)) {
+                sectionArray.push(itemData);
+              }
             }
           }
 

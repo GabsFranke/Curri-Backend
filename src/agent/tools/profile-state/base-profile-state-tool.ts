@@ -77,20 +77,27 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
             const source = state?.shared_artifacts?.canonical_id
               ? 'artifacts'
               : 'parameter';
+            const canonicalIdValue = args.canonical_id as unknown;
+            const canonicalIdStr =
+              typeof canonicalIdValue === 'string'
+                ? canonicalIdValue
+                : String(canonicalIdValue);
             this.logger.debug(
-              `canonical_id source: ${source}, value: ${args.canonical_id}`,
+              `canonical_id source: ${source}, value: ${canonicalIdStr}`,
             );
 
             // Validate canonical_id format if provided
-            if (!isValidResourceId(args.canonical_id)) {
-              this.logger.warn(
-                `Invalid canonical_id format: ${String(args.canonical_id)}`,
-              );
+            if (!isValidResourceId(canonicalIdValue)) {
+              const invalidIdStr =
+                typeof canonicalIdValue === 'string'
+                  ? canonicalIdValue
+                  : String(canonicalIdValue);
+              this.logger.warn(`Invalid canonical_id format: ${invalidIdStr}`);
               return JSON.stringify({
                 error: 'InvalidResourceId',
-                message: `Invalid canonical_id format. Expected a valid UUID, got: ${String(args.canonical_id)}`,
+                message: `Invalid canonical_id format. Expected a valid UUID, got: ${invalidIdStr}`,
                 required_id: 'canonical_id',
-                provided_value: String(args.canonical_id),
+                provided_value: invalidIdStr,
                 user_facing_msg: userFacingMsg,
               });
             }
@@ -177,7 +184,7 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
   protected async getExistingData(
     canonicalId: string,
     sectionType: SectionType,
-  ): Promise<Record<string, any>> {
+  ): Promise<Record<string, unknown>> {
     try {
       const existingProfile =
         await this.profileVersionService.getProfileWithDrafts(
@@ -193,14 +200,15 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
         (a) => a.canonical_id === canonicalId,
       );
 
-      return (existingDraft?.data || existingActive?.data || {}) as Record<
-        string,
-        any
-      >;
+      return (
+        (existingDraft?.data as Record<string, unknown>) ||
+        (existingActive?.data as Record<string, unknown>) ||
+        {}
+      );
     } catch (error) {
       this.logger.warn(
         `Could not fetch existing data for ${canonicalId}:`,
-        error,
+        String(error),
       );
       return {};
     }

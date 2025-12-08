@@ -3,6 +3,7 @@ import { createSkillSchema } from '../../schemas/user-profile-for-import.schema'
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseProfileStateTool } from './base-profile-state-tool';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { ProfileItemVersion } from '../../../profile-data/types/profile-version.types';
 import { CreatorType } from '@prisma/client';
 
 const schema = z.object({
@@ -18,6 +19,20 @@ const schema = z.object({
         'Example: "Adding your technical skills"',
     ),
 });
+
+type SkillItem = z.infer<typeof createSkillSchema>;
+
+// Typed version of ProfileItemVersion with specific data type
+type TypedProfileItemVersion = Omit<ProfileItemVersion, 'data'> & {
+  data: SkillItem;
+};
+
+// Profile Item as sent to UI (flattened)
+interface UiProfileItem extends SkillItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+}
 
 export class AddNewSkillsDataTool extends BaseProfileStateTool {
   constructor(
@@ -44,14 +59,18 @@ export class AddNewSkillsDataTool extends BaseProfileStateTool {
         sectionType,
       );
 
+    // Cast to typed version for internal usage
+    const activeItems = existingProfile.active as TypedProfileItemVersion[];
+    const draftItems = existingProfile.drafts as TypedProfileItemVersion[];
+
     const results = {
-      created: [] as any[],
-      enhanced: [] as any[],
-      skipped: [] as any[],
+      created: [] as UiProfileItem[],
+      enhanced: [] as UiProfileItem[],
+      skipped: [] as UiProfileItem[],
     };
 
     for (const newItem of newItems) {
-      const duplicate = this.findDuplicate(newItem, existingProfile);
+      const duplicate = this.findDuplicate(newItem, activeItems, draftItems);
 
       if (duplicate) {
         const enhancedData = this.mergeData(duplicate.data, newItem);
@@ -64,7 +83,7 @@ export class AddNewSkillsDataTool extends BaseProfileStateTool {
             canonicalId: duplicate.canonical_id,
           });
         results.enhanced.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as SkillItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -78,7 +97,7 @@ export class AddNewSkillsDataTool extends BaseProfileStateTool {
             createdBy: CreatorType.AGENT,
           });
         results.created.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as SkillItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -101,8 +120,12 @@ export class AddNewSkillsDataTool extends BaseProfileStateTool {
     };
   }
 
-  private findDuplicate(newItem: any, existingProfile: any): any | null {
-    const allItems = [...existingProfile.active, ...existingProfile.drafts];
+  private findDuplicate(
+    newItem: SkillItem,
+    activeItems: TypedProfileItemVersion[],
+    draftItems: TypedProfileItemVersion[],
+  ): TypedProfileItemVersion | undefined {
+    const allItems = [...activeItems, ...draftItems];
 
     return allItems.find(
       (item) =>
@@ -111,7 +134,7 @@ export class AddNewSkillsDataTool extends BaseProfileStateTool {
     );
   }
 
-  private mergeData(existing: any, newData: any): any {
+  private mergeData(existing: SkillItem, newData: SkillItem): SkillItem {
     return {
       ...existing,
       ...newData,

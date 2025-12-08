@@ -35,7 +35,7 @@ export class ProfileInterviewerService {
     }
 
     // Create conversational tools for asking questions and retrieving context
-    const tools: any[] = [submitGatheredInformationTool];
+    const tools: unknown[] = [submitGatheredInformationTool];
 
     this.logger.debug(
       `ProfileInterviewer Specialist initialized with ${tools.length} tools`,

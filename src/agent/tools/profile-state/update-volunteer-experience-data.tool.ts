@@ -41,8 +41,8 @@ export class UpdateVolunteerExperienceDataTool extends BaseProfileStateTool {
 
     const sectionType = this.getSectionType('volunteerExperience');
     const results = {
-      updated: [] as any[],
-      skipped: [] as any[],
+      updated: [] as Record<string, unknown>[],
+      skipped: [] as Record<string, unknown>[],
     };
 
     for (const updatedItem of updatedItems) {
@@ -77,7 +77,10 @@ export class UpdateVolunteerExperienceDataTool extends BaseProfileStateTool {
           });
 
         results.updated.push({
-          ...draftVersion.data,
+          ...(typeof draftVersion.data === 'object' &&
+          draftVersion.data !== null
+            ? (draftVersion.data as Record<string, unknown>)
+            : {}),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -85,7 +88,7 @@ export class UpdateVolunteerExperienceDataTool extends BaseProfileStateTool {
       } catch (error) {
         this.logger.error(
           `Failed to create draft for canonical_id ${canonicalId}:`,
-          error,
+          String(error),
         );
         results.skipped.push(updatedItem);
       }

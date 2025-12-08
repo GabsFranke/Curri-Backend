@@ -32,7 +32,7 @@ export class CreateDraftVersionDto {
   })
   @IsObject()
   @IsNotEmpty()
-  data: any;
+  data: Record<string, unknown>;
 
   @ApiProperty({
     description: 'Creator type',
@@ -76,7 +76,7 @@ export class CreateItemDto {
   })
   @IsObject()
   @IsNotEmpty()
-  data: any;
+  data: Record<string, unknown>;
 }
 
 /**
@@ -93,7 +93,7 @@ export class UpdateDraftVersionDto {
   })
   @IsObject()
   @IsNotEmpty()
-  data: any;
+  data: Record<string, unknown>;
 
   @ApiPropertyOptional({
     description: 'Whether this edit was made by the user',
@@ -211,7 +211,7 @@ export class ProfileItemVersionResponseDto {
       start_date: '2020-01-01',
     },
   })
-  data: any;
+  data: Record<string, unknown>;
 }
 
 /**

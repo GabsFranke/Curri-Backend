@@ -39,8 +39,11 @@ export class GetAboutMeTool extends DynamicStructuredTool {
           }
 
           // About Me is a single-item section, so return the first (and only) item's data
+          const data = aboutMeData[0].data;
           const aboutMe = {
-            ...aboutMeData[0].data,
+            ...(typeof data === 'object' && data !== null
+              ? (data as Record<string, unknown>)
+              : {}),
             canonical_id: aboutMeData[0].canonical_id,
             version: aboutMeData[0].version,
             created_at: aboutMeData[0].created_at,

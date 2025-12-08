@@ -1,4 +1,8 @@
-import { AIMessage, HumanMessage, SystemMessage } from '@langchain/core/messages';
+import {
+  AIMessage,
+  HumanMessage,
+  SystemMessage,
+} from '@langchain/core/messages';
 import { filterMessagesForProvider } from '../filter-messages-for-provider.util';
 
 describe('filterMessagesForProvider', () => {
@@ -52,7 +56,11 @@ describe('filterMessagesForProvider', () => {
         additional_kwargs: { test: 'value' },
         response_metadata: { usage: 100 },
         tool_calls: [{ name: 'test_tool', args: {}, id: '123' }],
-        usage_metadata: { input_tokens: 10, output_tokens: 20, total_tokens: 30 },
+        usage_metadata: {
+          input_tokens: 10,
+          output_tokens: 20,
+          total_tokens: 30,
+        },
         id: 'msg-123',
       });
 
@@ -61,7 +69,9 @@ describe('filterMessagesForProvider', () => {
       expect(filtered).toHaveLength(1);
       expect((filtered[0] as any).name).toBeUndefined();
       expect(filtered[0].additional_kwargs).toEqual({ test: 'value' });
-      expect((filtered[0] as AIMessage).response_metadata).toEqual({ usage: 100 });
+      expect((filtered[0] as AIMessage).response_metadata).toEqual({
+        usage: 100,
+      });
       expect((filtered[0] as AIMessage).tool_calls).toHaveLength(1);
       expect((filtered[0] as AIMessage).usage_metadata).toEqual({
         input_tokens: 10,

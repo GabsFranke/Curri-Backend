@@ -3,6 +3,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkUpdateSkillsSummaryMetadataSchema = z.object({
   metadata: z
@@ -47,17 +48,21 @@ export class BulkUpdateSkillsSummaryMetadataTool extends BaseMetadataTool {
     const sectionType = this.getSectionType('skillsSummary');
 
     // Get current SkillsSummary data
-    const currentData =
+    const currentDataRaw =
       (await this.profileVersionService.getSingleItemSection(
         this.auth0UserId,
         'SKILLS_SUMMARY',
       )) || {};
+    const currentData =
+      typeof currentDataRaw === 'object' && currentDataRaw !== null
+        ? (currentDataRaw as Record<string, unknown>)
+        : {};
 
     // Update metadata (merge with existing)
     const newData = {
       ...currentData,
       metadata: {
-        ...(currentData.metadata || {}),
+        ...((currentData.metadata as Record<string, unknown>) || {}),
         ...metadataRecord,
       },
     };
@@ -66,7 +71,7 @@ export class BulkUpdateSkillsSummaryMetadataTool extends BaseMetadataTool {
     const draftVersion = await this.profileVersionService.createDraftVersion({
       userId: this.auth0UserId,
       sectionType,
-      data: newData,
+      data: newData as JsonValue,
       createdBy: CreatorType.AGENT,
       canonicalId: `skills_summary-${this.auth0UserId}`,
     });
@@ -75,7 +80,10 @@ export class BulkUpdateSkillsSummaryMetadataTool extends BaseMetadataTool {
       section: 'skillsSummary',
       updated: [
         {
-          ...draftVersion.data,
+          ...(typeof draftVersion.data === 'object' &&
+          draftVersion.data !== null
+            ? (draftVersion.data as Record<string, unknown>)
+            : {}),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,

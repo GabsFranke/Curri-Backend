@@ -3,6 +3,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkAddSectionMetadataSchema = z.object({
   sectionType: z
@@ -59,7 +60,7 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
     const prismaSection = this.getSectionType(sectionType);
 
     // Get existing data (check drafts first, then active)
-    let currentData: Record<string, any> = {};
+    let currentData: Record<string, unknown> = {};
     try {
       const existingProfile =
         await this.profileVersionService.getProfileWithDrafts(
@@ -76,11 +77,19 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
       );
 
       if (existingDraft) {
-        currentData = existingDraft.data as Record<string, any>;
+        const data = existingDraft.data;
+        currentData =
+          typeof data === 'object' && data !== null
+            ? (data as Record<string, unknown>)
+            : {};
       } else if (existingActive) {
-        currentData = existingActive.data as Record<string, any>;
+        const data = existingActive.data;
+        currentData =
+          typeof data === 'object' && data !== null
+            ? (data as Record<string, unknown>)
+            : {};
       }
-    } catch (error) {
+    } catch {
       // Item doesn't exist yet, will create new one with just metadata
     }
 
@@ -88,7 +97,7 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
     const newData = {
       ...currentData,
       metadata: {
-        ...(currentData.metadata || {}),
+        ...((currentData.metadata as Record<string, unknown>) || {}),
         ...metadataRecord,
       },
     };
@@ -97,7 +106,7 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
     const draftVersion = await this.profileVersionService.createDraftVersion({
       userId: this.auth0UserId,
       sectionType: prismaSection,
-      data: newData,
+      data: newData as JsonValue,
       createdBy: CreatorType.AGENT,
       canonicalId,
     });
@@ -106,7 +115,10 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
       section: sectionType,
       updated: [
         {
-          ...draftVersion.data,
+          ...(typeof draftVersion.data === 'object' &&
+          draftVersion.data !== null
+            ? (draftVersion.data as Record<string, unknown>)
+            : {}),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,

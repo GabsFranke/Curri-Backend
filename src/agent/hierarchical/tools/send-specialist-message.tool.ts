@@ -61,7 +61,7 @@ export function createSendMessageTool<T extends ZodSchema>(
     name: toolName,
     description: description,
     schema: toolSchema,
-    func: async (args, config) => {
+    func: (args) => {
       const message: SpecialistMessage = {
         id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         from: fromSpecialist,
@@ -71,11 +71,13 @@ export function createSendMessageTool<T extends ZodSchema>(
         created_at: Date.now(),
       };
 
-      return JSON.stringify({
-        summary: `Sent ${messageType} to ${toSpecialist}`,
-        specialist_messages: [message],
-        user_facing_msg: args.user_facing_msg,
-      });
+      return Promise.resolve(
+        JSON.stringify({
+          summary: `Sent ${messageType} to ${toSpecialist}`,
+          specialist_messages: [message],
+          user_facing_msg: args.user_facing_msg,
+        }),
+      );
     },
   });
 }

@@ -80,7 +80,9 @@ const jobAnalysisDataSchema = z.object({
     .describe('Extracted skills and qualifications'),
   technologies: z
     .array(z.string())
-    .describe('Specific technologies, tools, platforms, or languages mentioned'),
+    .describe(
+      'Specific technologies, tools, platforms, or languages mentioned',
+    ),
   experience_level: z
     .object({
       years: z.string().optional().describe('Required years of experience'),

@@ -76,7 +76,7 @@ const extractedFactsDataSchema = z.object({
 
 /**
  * Tool for FactExtractor to send extracted facts to ProfileCurator
- * 
+ *
  * Flow:
  * 1. FactExtractor reads text/PDF and extracts ONLY metadata/facts
  * 2. FactExtractor calls this tool with extracted facts

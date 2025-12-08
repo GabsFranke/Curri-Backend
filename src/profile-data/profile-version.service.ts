@@ -10,7 +10,9 @@ import {
   CreatorType,
   SectionType,
   ProfileItemVersion as PrismaProfileItemVersion,
+  Prisma,
 } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 import {
   ProfileItemVersion,
   ConflictGroup,
@@ -25,6 +27,7 @@ import {
   CreateListItemOptions,
   UpdateListItemOptions,
 } from './types/profile-version.types';
+import { randomUUID } from 'crypto';
 import { deepEqual } from 'fast-equals';
 
 /**
@@ -57,7 +60,7 @@ export class ProfileVersionService {
       `Getting active profile for user ${userId}, section: ${sectionType || 'all'}`,
     );
 
-    const where: any = {
+    const where: Prisma.ProfileItemVersionWhereInput = {
       auth0_user_id: userId,
       status: ProfileItemStatus.ACTIVE,
     };
@@ -71,7 +74,7 @@ export class ProfileVersionService {
       orderBy: { created_at: 'desc' },
     });
 
-    return versions.map(this.mapPrismaToVersion);
+    return versions.map((v) => this.mapPrismaToVersion(v));
   }
 
   /**
@@ -89,7 +92,7 @@ export class ProfileVersionService {
       `Getting profile with drafts for user ${userId}, section: ${sectionType || 'all'}`,
     );
 
-    const where: any = {
+    const where: Prisma.ProfileItemVersionWhereInput = {
       auth0_user_id: userId,
       status: {
         in: [ProfileItemStatus.ACTIVE, ProfileItemStatus.DRAFT],
@@ -107,11 +110,11 @@ export class ProfileVersionService {
 
     const active = versions
       .filter((v) => v.status === ProfileItemStatus.ACTIVE)
-      .map(this.mapPrismaToVersion);
+      .map((v) => this.mapPrismaToVersion(v));
 
     const allDrafts = versions
       .filter((v) => v.status === ProfileItemStatus.DRAFT)
-      .map(this.mapPrismaToVersion);
+      .map((v) => this.mapPrismaToVersion(v));
 
     // Filter out drafts that are identical to their active parent
     // This prevents users from seeing drafts with no actual changes
@@ -211,7 +214,7 @@ export class ProfileVersionService {
       );
     }
 
-    return versions.map(this.mapPrismaToVersion);
+    return versions.map((v) => this.mapPrismaToVersion(v));
   }
 
   /**
@@ -228,7 +231,7 @@ export class ProfileVersionService {
       `Getting conflicts for user ${userId}, section: ${sectionType || 'all'}`,
     );
 
-    const where: any = {
+    const where: Prisma.ProfileItemVersionWhereInput = {
       auth0_user_id: userId,
     };
 
@@ -272,7 +275,7 @@ export class ProfileVersionService {
           canonical_id: canonicalId,
           section_type: itemVersions[0].section_type,
           active_version: active ? this.mapPrismaToVersion(active) : null,
-          draft_versions: drafts.map(this.mapPrismaToVersion),
+          draft_versions: drafts.map((v) => this.mapPrismaToVersion(v)),
         });
       }
     }
@@ -359,7 +362,7 @@ export class ProfileVersionService {
         created_by: createdBy,
         user_approved: false,
         user_edited: false,
-        data: data,
+        data: data as Prisma.InputJsonValue,
       },
     });
 
@@ -512,7 +515,7 @@ export class ProfileVersionService {
           created_by: CreatorType.USER, // User initiated the revert
           user_approved: true,
           user_edited: false,
-          data: targetVersion.data as any, // Copy data from target version
+          data: targetVersion.data as Prisma.InputJsonValue, // Copy data from target version
         },
       });
 
@@ -541,7 +544,7 @@ export class ProfileVersionService {
    */
   async updateDraftData(
     versionId: string,
-    data: any,
+    data: JsonValue,
     userEdited = true,
   ): Promise<ProfileItemVersion> {
     this.logger.log(`Updating draft data for version ${versionId}`);
@@ -563,7 +566,7 @@ export class ProfileVersionService {
     const updated = await this.prisma.profileItemVersion.update({
       where: { id: versionId },
       data: {
-        data: data,
+        data: data as Prisma.InputJsonValue,
         user_edited: userEdited,
       },
     });
@@ -645,7 +648,7 @@ export class ProfileVersionService {
   async getSingleItemSection(
     userId: string,
     sectionType: SingleItemSectionType,
-  ): Promise<any | null> {
+  ): Promise<JsonValue | null> {
     this.logger.log(
       `Getting single item section ${sectionType} for user ${userId}`,
     );
@@ -694,7 +697,7 @@ export class ProfileVersionService {
     // Validate section type
     if (sectionType !== 'ABOUT_ME' && sectionType !== 'SKILLS_SUMMARY') {
       throw new BadRequestException(
-        `Section type ${sectionType} is not a single-item section`,
+        `Section type ${String(sectionType)} is not a single-item section`,
       );
     }
 
@@ -732,7 +735,7 @@ export class ProfileVersionService {
           created_by: createdBy,
           user_approved: isUserCreated,
           user_edited: isUserCreated,
-          data: data,
+          data: data as Prisma.InputJsonValue,
         },
       });
 
@@ -770,7 +773,7 @@ export class ProfileVersionService {
   async getListItemSection(
     userId: string,
     sectionType: ListSectionType,
-  ): Promise<any[]> {
+  ): Promise<JsonValue[]> {
     this.logger.log(
       `Getting list item section ${sectionType} for user ${userId}`,
     );
@@ -801,14 +804,17 @@ export class ProfileVersionService {
     );
 
     return activeVersions.map((v) => {
-      const data = v.data as Record<string, any>;
-      return {
-        ...data,
+      const data = v.data;
+      const result = {
+        ...(typeof data === 'object' && data !== null
+          ? (data as Record<string, unknown>)
+          : {}),
         canonical_id: v.canonical_id,
         version: v.version,
         created_at: v.created_at,
         created_by: v.created_by,
       };
+      return result as unknown as JsonValue;
     });
   }
 
@@ -859,7 +865,7 @@ export class ProfileVersionService {
         created_by: createdBy,
         user_approved: isUserCreated,
         user_edited: isUserCreated,
-        data: data,
+        data: data as Prisma.InputJsonValue,
       },
     });
 
@@ -929,7 +935,7 @@ export class ProfileVersionService {
           created_by: createdBy,
           user_approved: isUserCreated,
           user_edited: isUserCreated,
-          data: data,
+          data: data as Prisma.InputJsonValue,
         },
       });
 
@@ -1027,7 +1033,7 @@ export class ProfileVersionService {
               canonical_id: version.canonical_id,
               section_type: version.section_type,
               version: version.version,
-              data: version.data as any,
+              data: version.data as Prisma.InputJsonValue,
               created_by: version.created_by,
               created_at: version.created_at,
             },
@@ -1066,7 +1072,6 @@ export class ProfileVersionService {
       return `${sectionType.toLowerCase()}-${userId}`;
     } else {
       // UUID for list sections
-      const { randomUUID } = require('crypto');
       return `${sectionType.toLowerCase()}-${randomUUID()}`;
     }
   }
@@ -1148,14 +1153,14 @@ export class ProfileVersionService {
    * @param obj2 - Second object
    * @returns True if objects are deeply equal
    */
-  private areDataObjectsEqual(obj1: any, obj2: any): boolean {
+  private areDataObjectsEqual(obj1: JsonValue, obj2: JsonValue): boolean {
     try {
       // Use fast-equals for deep comparison
       // This handles nested objects, arrays, dates, RegExp, Maps, Sets, etc.
       // and is much faster and more reliable than custom implementations
       return deepEqual(obj1, obj2);
     } catch (error) {
-      this.logger.error('Error comparing data objects:', error);
+      this.logger.error('Error comparing data objects:', String(error));
       // If comparison fails, assume they're different (keep the draft)
       return false;
     }

@@ -9,6 +9,7 @@ import { createSpecialistWrapper } from '../../utils/state-filter.util';
 import { buildPrompt } from '../../prompts';
 import { TodoService } from 'src/task-management/services';
 import { buildCoordinatorGraph } from '../shared/coordinator-graph-builder';
+import { AgentState } from '../../../types/agent-state';
 
 const DESIGN_COORDINATOR_SYSTEM_PROMPT = buildPrompt('design_coordinator');
 
@@ -66,13 +67,13 @@ export class DesignCoordinatorService {
 
     // Wrapper functions to filter specialist INPUT and OUTPUT state
     const callLayoutEngineer = createSpecialistWrapper(
-      layoutEngineerGraph,
+      layoutEngineerGraph as Runnable<AgentState, AgentState>,
       this.logger,
       'layout_engineer',
     );
 
     const callStyleStylist = createSpecialistWrapper(
-      styleStylistGraph,
+      styleStylistGraph as Runnable<AgentState, AgentState>,
       this.logger,
       'style_stylist',
     );

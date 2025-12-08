@@ -49,13 +49,14 @@ export async function invokeWithRetry(
     } catch (error) {
       // Check if this is an abort error - if so, stop retrying immediately
       const errorMessage = getErrorMessage(error);
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const isAbortError =
         errorMessage.includes('AbortError') ||
         errorMessage.includes('aborted') ||
         (error &&
           typeof error === 'object' &&
           'name' in error &&
-          error.name === 'AbortError');
+          (error as { name: string }).name === 'AbortError');
 
       if (isAbortError) {
         logger.debug(

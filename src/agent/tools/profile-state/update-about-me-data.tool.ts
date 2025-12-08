@@ -16,6 +16,8 @@ const schema = aboutMeSchema.extend({
     ),
 });
 
+type AboutMeItem = z.infer<typeof aboutMeSchema>;
+
 export class UpdateAboutMeDataTool extends BaseProfileStateTool {
   constructor(
     profileVersionService: ProfileVersionService,
@@ -32,7 +34,7 @@ export class UpdateAboutMeDataTool extends BaseProfileStateTool {
     summary: string;
     uiAction: ReturnType<typeof createUiAction>;
   }> {
-    const data = args as z.infer<typeof aboutMeSchema>;
+    const data = schema.parse(args);
 
     // Get existing data (draft takes priority over active)
     const existingData =
@@ -52,7 +54,9 @@ export class UpdateAboutMeDataTool extends BaseProfileStateTool {
     );
 
     // Use draft data if it exists, otherwise use active data
-    const baseData = existingDraft?.data || existingData;
+    // Cast to AboutMeItem to avoid 'any'
+    const baseData = (existingDraft?.data ||
+      existingData) as unknown as AboutMeItem;
 
     // Merge updated data with existing data
     const mergedData = {
@@ -73,7 +77,7 @@ export class UpdateAboutMeDataTool extends BaseProfileStateTool {
       section: 'aboutMe',
       updated: [
         {
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as AboutMeItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,

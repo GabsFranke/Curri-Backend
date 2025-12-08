@@ -639,9 +639,7 @@ export class PaddleWebhookController {
     });
 
     if (!subscription) {
-      this.logger.warn(
-        `Subscription ${data.id} not found during cancellation`,
-      );
+      this.logger.warn(`Subscription ${data.id} not found during cancellation`);
       return;
     }
 

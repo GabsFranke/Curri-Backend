@@ -71,12 +71,18 @@ export class RoutingTool extends DynamicStructuredTool {
               'The coordinator maintains control but reduces round-trip overhead.',
           ),
       }),
-      func: async ({
+      func: ({
         next,
         reasoning,
         prompt,
         user_facing_msg,
         delegate_sequence,
+      }: {
+        next: string;
+        reasoning?: string;
+        prompt?: string;
+        user_facing_msg?: string;
+        delegate_sequence?: { agent: string; prompt?: string }[];
       }) => {
         try {
           this.logger.debug(
@@ -98,7 +104,7 @@ export class RoutingTool extends DynamicStructuredTool {
           };
 
           // Return JSON string so tool node can parse and extract routing info
-          return JSON.stringify(result);
+          return Promise.resolve(JSON.stringify(result));
         } catch (error) {
           const contextMessage = `Error in RoutingTool while routing to ${next}`;
           const errorMessage = getErrorMessage(error, contextMessage);
@@ -106,7 +112,9 @@ export class RoutingTool extends DynamicStructuredTool {
             errorMessage,
             error instanceof Error ? error.stack : undefined,
           );
-          return `Error: Could not complete routing. Details: ${getErrorMessage(error)}`;
+          return Promise.resolve(
+            `Error: Could not complete routing. Details: ${getErrorMessage(error)}`,
+          );
         }
       },
     });

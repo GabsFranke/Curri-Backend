@@ -2,6 +2,13 @@
  * Utility functions for filtering and cleaning LLM-generated content
  */
 
+export interface LLMContentItem {
+  type: string;
+  text?: string;
+  functionCall?: unknown;
+  [key: string]: unknown;
+}
+
 /**
  * Remove LLM internal reasoning tags from content
  *
@@ -63,7 +70,7 @@ export function removeSystemFeedback(content: string): string {
  * "[{\"type\":\"text\",\"text\":\"Hello\"}]"
  *
  * This function detects and parses such content, extracting only text items
- * and filtering out functionCall items which are internal LLM structures.
+ * and filtering out functionCalls which are internal LLM structures.
  *
  * Handles both single and double-encoded JSON strings.
  *
@@ -94,7 +101,7 @@ export function parseJsonContent(content: string): string {
   }
 
   try {
-    const parsed = JSON.parse(content);
+    const parsed = JSON.parse(content) as LLMContentItem | LLMContentItem[];
 
     // Handle array format
     if (Array.isArray(parsed)) {
@@ -298,7 +305,7 @@ export function hasFunctionCalls(
       (trimmed.startsWith('{') && trimmed.endsWith('}'))
     ) {
       try {
-        const parsed = JSON.parse(content);
+        const parsed = JSON.parse(content) as LLMContentItem | LLMContentItem[];
 
         // Handle array format
         if (Array.isArray(parsed)) {

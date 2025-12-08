@@ -10,6 +10,7 @@ import { createSpecialistWrapper } from '../../utils/state-filter.util';
 import { buildPrompt } from '../../prompts';
 import { TodoService } from 'src/task-management/services';
 import { buildCoordinatorGraph } from '../shared/coordinator-graph-builder';
+import { AgentState } from '../../../types/agent-state';
 
 const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildPrompt(
   'profiling_coordinator',
@@ -81,19 +82,19 @@ export class ProfilingCoordinatorService {
     // INPUT: Removes coordinator's tool calls (prevents specialists learning about other specialists)
     // OUTPUT: Removes specialist's tool calls (prevents bloating coordinator context)
     const callProfileInterviewer = createSpecialistWrapper(
-      profileInterviewerGraph,
+      profileInterviewerGraph as Runnable<AgentState, AgentState>,
       this.logger,
       'profile_interviewer',
     );
 
     const callFactExtractor = createSpecialistWrapper(
-      factExtractorGraph,
+      factExtractorGraph as Runnable<AgentState, AgentState>,
       this.logger,
       'fact_extractor',
     );
 
     const callProfileCurator = createSpecialistWrapper(
-      profileCuratorGraph,
+      profileCuratorGraph as Runnable<AgentState, AgentState>,
       this.logger,
       'profile_curator',
     );
@@ -123,7 +124,6 @@ export class ProfilingCoordinatorService {
       provider,
     });
   }
-
 }
 
 /**

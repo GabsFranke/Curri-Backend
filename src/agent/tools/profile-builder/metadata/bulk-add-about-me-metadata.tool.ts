@@ -3,6 +3,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkAddAboutMeMetadataSchema = z.object({
   metadata: z
@@ -43,17 +44,21 @@ export class BulkAddAboutMeMetadataTool extends BaseMetadataTool {
     const sectionType = this.getSectionType('aboutMe');
 
     // Get current AboutMe data
-    const currentData =
+    const currentDataRaw =
       (await this.profileVersionService.getSingleItemSection(
         this.auth0UserId,
         'ABOUT_ME',
       )) || {};
+    const currentData =
+      typeof currentDataRaw === 'object' && currentDataRaw !== null
+        ? (currentDataRaw as Record<string, unknown>)
+        : {};
 
     // Merge new metadata into existing metadata
     const newData = {
       ...currentData,
       metadata: {
-        ...(currentData.metadata || {}),
+        ...((currentData.metadata as Record<string, unknown>) || {}),
         ...metadataRecord,
       },
     };
@@ -62,7 +67,7 @@ export class BulkAddAboutMeMetadataTool extends BaseMetadataTool {
     const draftVersion = await this.profileVersionService.createDraftVersion({
       userId: this.auth0UserId,
       sectionType,
-      data: newData,
+      data: newData as JsonValue,
       createdBy: CreatorType.AGENT,
       canonicalId: `about_me-${this.auth0UserId}`,
     });
@@ -71,7 +76,10 @@ export class BulkAddAboutMeMetadataTool extends BaseMetadataTool {
       section: 'aboutMe',
       updated: [
         {
-          ...draftVersion.data,
+          ...(typeof draftVersion.data === 'object' &&
+          draftVersion.data !== null
+            ? (draftVersion.data as Record<string, unknown>)
+            : {}),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,

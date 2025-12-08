@@ -12,19 +12,26 @@ import {
   AgentState,
   CoordinatorStateAnnotation,
 } from '../../../types/agent-state';
-import { HumanMessage, AIMessage, AIMessageChunk } from '@langchain/core/messages';
+import {
+  HumanMessage,
+  AIMessage,
+  AIMessageChunk,
+} from '@langchain/core/messages';
 import { executeAgentNode } from '../../utils/agent-node.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { TodoService } from 'src/task-management/services';
 import { TodoWriteTool } from '../../tools';
 import { RoutingTool } from '../../tools/routing.tool';
-import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
+import { hasAnyToolCalls } from '../../../utils/tool-call-detection.util';
 import { createToolNode } from '../../specialists/shared/create-tool-node.util';
 
 export interface CoordinatorGraphConfig {
   coordinatorName: string;
   systemPrompt: string;
-  specialists: Record<string, Runnable | ((state: AgentState) => Promise<Partial<AgentState>>)>;
+  specialists: Record<
+    string,
+    Runnable | ((state: AgentState) => Promise<Partial<AgentState>>)
+  >;
   typedLlm: BaseChatModel;
   logger: LoggerService;
   todoService: TodoService;
@@ -34,13 +41,13 @@ export interface CoordinatorGraphConfig {
 
 /**
  * Creates a standardized StateGraph for coordinator agents.
- * 
+ *
  * Coordinators orchestrate specialist agents and handle:
  * - Direct routing to specialists
  * - Delegate sequences (specialist-to-specialist without coordinator hops)
  * - User interaction via wait_for_user node
  * - Tool execution and routing decisions
- * 
+ *
  * @param config Configuration for the coordinator graph
  * @returns Compiled coordinator graph with independent checkpointer
  */
@@ -81,14 +88,17 @@ export function buildCoordinatorGraph(
     .addNode('wait_for_user', (state: AgentState) => {
       // This node calls interrupt() to pause and wait for user input
       logger.debug('wait_for_user node - calling interrupt()');
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const userInput = interrupt('waiting_for_user_input');
+      const userInputStr =
+        typeof userInput === 'string' ? userInput : String(userInput);
 
-      logger.debug(`User input received after interrupt: ${userInput}`);
+      logger.debug(`User input received after interrupt: ${userInputStr}`);
 
       // When resumed, add the user's message to state as HumanMessage
       // Clear routing state (but keep active_specialist for direct routing)
       return {
-        messages: [new HumanMessage(userInput)],
+        messages: [new HumanMessage(userInputStr)],
         routing: {
           next_agent: undefined,
           reasoning: undefined,
@@ -235,13 +245,14 @@ export function buildCoordinatorGraph(
 
   // Specialists return to sequence_router which handles delegate_sequence
   for (const specialistName of specialistNames) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
     workflow.addEdge(specialistName as any, 'sequence_router');
   }
 
   // sequence_router routes conditionally based on delegate_sequence
   workflow.addConditionalEdges(
     'sequence_router',
-    (state: AgentState): string | typeof END => {
+    (state: AgentState): string => {
       const nextAgent = state.routing?.next_agent;
       if (nextAgent) {
         if (nextAgent === '__end__') {

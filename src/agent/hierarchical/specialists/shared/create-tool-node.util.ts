@@ -1,7 +1,42 @@
 import { StructuredToolInterface } from '@langchain/core/tools';
-import { AgentState } from '../../../types/agent-state';
+import { AgentState, SpecialistMessage } from '../../../types/agent-state';
 import { extractToolCalls } from '../../utils/extract-tool-calls.util';
 import { LoggerService } from 'src/logger/logger.service';
+import { ToolMessage, BaseMessage } from '@langchain/core/messages';
+
+interface RoutingContext {
+  reasoning?: string;
+  prompt?: string;
+}
+
+interface DelegateSequenceStep {
+  agent: string;
+  prompt?: string;
+}
+
+interface RoutingUpdate {
+  next_agent?: string;
+  reasoning?: string;
+  context?: RoutingContext;
+  delegate_sequence?: DelegateSequenceStep[];
+}
+
+interface ParsedToolOutput {
+  shared_artifacts?: Record<string, unknown>;
+  specialist_messages?: SpecialistMessage[];
+  next_agent?: string;
+  reasoning?: string;
+  prompt?: string;
+  delegate_sequence?: DelegateSequenceStep[];
+  [key: string]: unknown;
+}
+
+interface ToolExecutionResult {
+  messages: BaseMessage[];
+  shared_artifacts?: Record<string, unknown>;
+  specialist_messages?: SpecialistMessage[];
+  routing?: RoutingUpdate;
+}
 
 /**
  * Creates a standardized tool node for specialist agents.
@@ -20,7 +55,7 @@ export function createToolNode(
   tools: StructuredToolInterface[],
   logger?: LoggerService,
 ) {
-  return async (state: AgentState) => {
+  return async (state: AgentState): Promise<Partial<AgentState>> => {
     const lastMessage = state.messages[state.messages.length - 1];
 
     // Extract tool calls using shared utility
@@ -55,7 +90,7 @@ export function createToolNode(
       );
 
       // Check for errors in tool results
-      const hasErrors = regularResults.messages.some((msg: any) => {
+      const hasErrors = regularResults.messages.some((msg) => {
         const content =
           typeof msg.content === 'string'
             ? msg.content
@@ -76,20 +111,21 @@ export function createToolNode(
         }
 
         // Create explicit cancellation messages for routing calls
-        const cancelledRoutingMessages = routingCalls.map((tc) => ({
-          role: 'tool',
-          content:
-            '⚠️ Routing cancelled due to errors in other tool calls. ' +
-            'Please fix the errors before attempting to route.',
-          name: tc.name,
-          tool_call_id: tc.id,
-        }));
+        const cancelledRoutingMessages = routingCalls.map(
+          (tc) =>
+            new ToolMessage({
+              content:
+                '⚠️ Routing cancelled due to errors in other tool calls. ' +
+                'Please fix the errors before attempting to route.',
+              name: tc.name,
+              tool_call_id: tc.id,
+            }),
+        );
 
         // Return errors + cancellation notices (no routing state update)
         return {
           messages: [...regularResults.messages, ...cancelledRoutingMessages],
           shared_artifacts: regularResults.shared_artifacts,
-          shared_context: regularResults.shared_context,
           // Explicitly do NOT include routing update
         };
       }
@@ -114,17 +150,38 @@ export function createToolNode(
           ...regularResults.shared_artifacts,
           ...routingResults.shared_artifacts,
         },
-        shared_context: {
-          ...regularResults.shared_context,
-          ...routingResults.shared_context,
-        },
-        routing: routingResults.routing, // Only set routing if all tools succeeded
+        // Only set routing if all tools succeeded
+        ...(routingResults.routing ? { routing: routingResults.routing } : {}),
       };
     }
 
     // Case 2: Only routing calls or only regular calls
     // Execute normally
-    return await executeToolCalls(toolCalls, tools, state, logger);
+    const simpleResults = await executeToolCalls(
+      toolCalls,
+      tools,
+      state,
+      logger,
+    );
+
+    // Construct return object respecting type safety
+    const result: Partial<AgentState> = {
+      messages: simpleResults.messages,
+    };
+
+    if (simpleResults.shared_artifacts) {
+      result.shared_artifacts = simpleResults.shared_artifacts;
+    }
+
+    if (simpleResults.routing) {
+      result.routing = simpleResults.routing;
+    }
+
+    if (simpleResults.specialist_messages) {
+      result.specialist_messages = simpleResults.specialist_messages;
+    }
+
+    return result;
   };
 }
 
@@ -136,39 +193,24 @@ async function executeToolCalls(
   tools: StructuredToolInterface[],
   state: AgentState,
   logger?: LoggerService,
-): Promise<{
-  messages: any[];
-  shared_artifacts?: Record<string, unknown>;
-  shared_context?: Record<string, unknown>;
-  routing?: {
-    next_agent?: string;
-    reasoning?: string;
-    context?: { reasoning?: string; prompt?: string };
-    delegate_sequence?: Array<{ agent: string; prompt?: string }>;
-  };
-}> {
+): Promise<ToolExecutionResult> {
   if (toolCalls.length === 0) {
     return { messages: [] };
   }
 
   let mergedArtifacts: Record<string, unknown> = {};
-  let mergedSpecialistMessages: any[] = [];
-  let routingUpdate: {
-    next_agent?: string;
-    reasoning?: string;
-    context?: { reasoning?: string; prompt?: string };
-  } | null = null;
+  const mergedSpecialistMessages: SpecialistMessage[] = [];
+  let routingUpdate: RoutingUpdate | null = null;
 
   const toolMessages = await Promise.all(
     toolCalls.map(async (toolCall) => {
       const tool = tools.find((t) => t.name === toolCall.name);
       if (!tool) {
-        return {
-          role: 'tool',
+        return new ToolMessage({
           content: `Error: Tool ${toolCall.name} not found`,
           name: toolCall.name,
           tool_call_id: toolCall.id,
-        };
+        });
       }
 
       try {
@@ -181,7 +223,7 @@ async function executeToolCalls(
         if (typeof result === 'string') {
           contentStr = result;
           try {
-            const parsed: unknown = JSON.parse(result);
+            const parsed = JSON.parse(result) as ParsedToolOutput;
             if (parsed && typeof parsed === 'object') {
               // Check for shared_artifacts
               if (
@@ -191,7 +233,7 @@ async function executeToolCalls(
               ) {
                 mergedArtifacts = {
                   ...mergedArtifacts,
-                  ...(parsed.shared_artifacts as Record<string, unknown>),
+                  ...parsed.shared_artifacts,
                 };
               }
 
@@ -200,13 +242,15 @@ async function executeToolCalls(
                 'specialist_messages' in parsed &&
                 Array.isArray(parsed.specialist_messages)
               ) {
-                mergedSpecialistMessages.push(...parsed.specialist_messages);
+                const messages = parsed.specialist_messages;
+                mergedSpecialistMessages.push(...messages);
+
                 // Debug: Log specialist messages being added
                 if (logger) {
                   logger.debug(
-                    `[create-tool-node] Tool ${toolCall.name} added ${parsed.specialist_messages.length} specialist message(s)`,
+                    `[create-tool-node] Tool ${toolCall.name} added ${messages.length} specialist message(s)`,
                   );
-                  parsed.specialist_messages.forEach((msg: any) => {
+                  messages.forEach((msg) => {
                     logger.debug(
                       `  - Message: ${msg.type} from ${msg.from} to ${msg.to}`,
                     );
@@ -215,27 +259,19 @@ async function executeToolCalls(
               }
 
               // Check for routing information from route_to tool
-              if (toolCall.name === 'route_to' && 'next_agent' in parsed) {
+              if (toolCall.name === 'route_to' && parsed.next_agent) {
                 // Extract routing context (reasoning + prompt) for the next agent
-                const routingContext: { reasoning?: string; prompt?: string } =
-                  {};
-                if (
-                  'reasoning' in parsed &&
-                  typeof parsed.reasoning === 'string'
-                ) {
+                const routingContext: RoutingContext = {};
+                if (typeof parsed.reasoning === 'string') {
                   routingContext.reasoning = parsed.reasoning;
                 }
-                if ('prompt' in parsed && typeof parsed.prompt === 'string') {
+                if (typeof parsed.prompt === 'string') {
                   routingContext.prompt = parsed.prompt;
                 }
 
                 routingUpdate = {
-                  next_agent:
-                    typeof parsed.next_agent === 'string'
-                      ? parsed.next_agent
-                      : undefined,
+                  next_agent: parsed.next_agent,
                   reasoning:
-                    'reasoning' in parsed &&
                     typeof parsed.reasoning === 'string'
                       ? parsed.reasoning
                       : undefined,
@@ -245,10 +281,10 @@ async function executeToolCalls(
                       ? routingContext
                       : undefined,
                   // Include delegate_sequence if present
-                  ...(('delegate_sequence' in parsed &&
-                    Array.isArray(parsed.delegate_sequence)) && {
-                    delegate_sequence: parsed.delegate_sequence,
-                  }),
+                  ...(parsed.delegate_sequence &&
+                    Array.isArray(parsed.delegate_sequence) && {
+                      delegate_sequence: parsed.delegate_sequence,
+                    }),
                 };
               }
             }
@@ -259,12 +295,11 @@ async function executeToolCalls(
           contentStr = JSON.stringify(result);
         }
 
-        return {
-          role: 'tool',
+        return new ToolMessage({
           content: contentStr,
           name: toolCall.name,
           tool_call_id: toolCall.id,
-        };
+        });
       } catch (error) {
         // Enhanced error handling with actionable guidance
         let errorMessage =
@@ -282,27 +317,17 @@ async function executeToolCalls(
           errorMessage = `Validation Error: ${errorMessage}. Please check the data types of your input parameters and ensure they match the expected schema.`;
         }
 
-        return {
-          role: 'tool',
+        return new ToolMessage({
           content: `Error: ${errorMessage}`,
           name: toolCall.name,
           tool_call_id: toolCall.id,
-        };
+        });
       }
     }),
   );
 
   // Build result object
-  const result: {
-    messages: unknown[];
-    shared_artifacts?: Record<string, unknown>;
-    specialist_messages?: any[];
-    routing?: {
-      next_agent?: string;
-      reasoning?: string;
-      context?: { reasoning?: string; prompt?: string };
-    };
-  } = {
+  const result: ToolExecutionResult = {
     messages: toolMessages,
   };
 
@@ -317,7 +342,6 @@ async function executeToolCalls(
   }
 
   // Update routing state if route_to was called
-  // Preserve existing routing fields (active_agent, active_specialist)
   if (routingUpdate) {
     result.routing = routingUpdate;
   }

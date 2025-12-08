@@ -1,5 +1,6 @@
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { ReplaySubject } from 'rxjs';
+import { BaseMessage } from '@langchain/core/messages';
 import { LoggerService } from 'src/logger/logger.service';
 import { ChatService } from 'src/chat/chat.service';
 import { TaskManagementService } from 'src/task-management/task-management.service';
@@ -136,10 +137,11 @@ export class GraphStreamHandlerService {
 
       // Create a unique identifier for this LLM call to prevent double-billing
       // Use the message ID from the AIMessage if available, otherwise create a composite key
-      const messages = (nodeOutput as any).messages;
-      const lastMessage = Array.isArray(messages)
-        ? messages[messages.length - 1]
-        : null;
+      const messages = nodeOutput.messages as unknown[];
+      const lastMessage =
+        Array.isArray(messages) && messages.length > 0
+          ? (messages[messages.length - 1] as { id?: string })
+          : null;
       const messageId = lastMessage?.id;
 
       // Create billing key: use message ID if available, otherwise use token counts + model as fingerprint
@@ -201,6 +203,14 @@ export class GraphStreamHandlerService {
             );
 
             // Send error message to client before aborting
+            const response = error.getResponse() as {
+              details?: {
+                requiredCents: number;
+                availableCents: number;
+                shortfallCents: number;
+              };
+            };
+
             subscriber.next(
               JSON.stringify({
                 event: 'error',
@@ -209,12 +219,9 @@ export class GraphStreamHandlerService {
                     'Insufficient funds to continue processing. Please add funds to your account to resume.',
                   error: 'InsufficientFunds',
                   details: {
-                    requiredCents: (error as any).getResponse?.()?.details
-                      ?.requiredCents,
-                    availableCents: (error as any).getResponse?.()?.details
-                      ?.availableCents,
-                    shortfallCents: (error as any).getResponse?.()?.details
-                      ?.shortfallCents,
+                    requiredCents: response.details?.requiredCents,
+                    availableCents: response.details?.availableCents,
+                    shortfallCents: response.details?.shortfallCents,
                   },
                   context: {
                     sessionId,
@@ -555,6 +562,8 @@ export class GraphStreamHandlerService {
         constructor: { name: string };
         tool_calls?: Array<{ id: string; name: string; args: unknown }>;
         _getType?: () => string;
+        additional_kwargs?: Record<string, unknown>;
+        role?: string;
       }>;
       is_paused?: boolean;
     };
@@ -571,7 +580,7 @@ export class GraphStreamHandlerService {
       }
 
       // Skip system feedback messages (internal error messages for agent eyes only)
-      const additionalKwargs = (message as any).additional_kwargs;
+      const additionalKwargs = message.additional_kwargs;
       if (additionalKwargs?.is_system_feedback === true) {
         this.logger.debug(
           `Skipping system feedback message (internal agent feedback)`,
@@ -583,7 +592,7 @@ export class GraphStreamHandlerService {
       // ToolMessages are handled by handleToolsNode
       // HumanMessages are user input, not agent output
       const messageType = message.constructor?.name || '';
-      const messageRole = (message as any).role;
+      const messageRole = message.role;
 
       if (messageType === 'ToolMessage' || messageRole === 'tool') {
         this.logger.debug(
@@ -606,7 +615,7 @@ export class GraphStreamHandlerService {
 
       // Use unified detection to check for tool calls in ALL formats
       // Cast to BaseMessage for type compatibility
-      const detection = detectToolCalls(message as any);
+      const detection = detectToolCalls(message as unknown as BaseMessage);
 
       if (detection.hasToolCalls) {
         this.logger.debug(

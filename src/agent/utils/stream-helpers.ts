@@ -100,16 +100,18 @@ export function extractMessagesFromSubgraphChunk(
   if (typeof data === 'object' && data !== null) {
     // Data is structured as { nodeName: nodeOutput }
     // Get the first (and typically only) node output
-    const nodeOutputs = Object.values(data);
+    const nodeOutputs = Object.values(data as Record<string, unknown>);
     if (nodeOutputs.length > 0) {
       const nodeOutput = nodeOutputs[0];
       if (
         typeof nodeOutput === 'object' &&
         nodeOutput !== null &&
-        'messages' in nodeOutput &&
-        Array.isArray(nodeOutput.messages)
+        'messages' in nodeOutput
       ) {
-        return nodeOutput.messages as BaseMessage[];
+        const outputWithMessages = nodeOutput as { messages: unknown };
+        if (Array.isArray(outputWithMessages.messages)) {
+          return outputWithMessages.messages as BaseMessage[];
+        }
       }
     }
   }
@@ -139,17 +141,24 @@ export function extractSharedArtifactsFromSubgraphChunk(
   if (typeof data === 'object' && data !== null) {
     // Data is structured as { nodeName: nodeOutput }
     // Get the first (and typically only) node output
-    const nodeOutputs = Object.values(data);
+    const nodeOutputs = Object.values(data as Record<string, unknown>);
     if (nodeOutputs.length > 0) {
       const nodeOutput = nodeOutputs[0];
       if (
         typeof nodeOutput === 'object' &&
         nodeOutput !== null &&
-        'shared_artifacts' in nodeOutput &&
-        typeof nodeOutput.shared_artifacts === 'object' &&
-        nodeOutput.shared_artifacts !== null
+        'shared_artifacts' in nodeOutput
       ) {
-        return nodeOutput.shared_artifacts as Record<string, unknown>;
+        const outputWithArtifacts = nodeOutput as { shared_artifacts: unknown };
+        if (
+          typeof outputWithArtifacts.shared_artifacts === 'object' &&
+          outputWithArtifacts.shared_artifacts !== null
+        ) {
+          return outputWithArtifacts.shared_artifacts as Record<
+            string,
+            unknown
+          >;
+        }
       }
     }
   }

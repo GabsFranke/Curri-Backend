@@ -3,7 +3,22 @@ import { createEducationSchema } from '../../schemas/user-profile-for-import.sch
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseProfileStateTool } from './base-profile-state-tool';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { ProfileItemVersion } from '../../../profile-data/types/profile-version.types';
 import { CreatorType } from '@prisma/client';
+
+type EducationItem = z.infer<typeof createEducationSchema>;
+
+// Typed version of ProfileItemVersion for internal use
+type TypedProfileItemVersion = Omit<ProfileItemVersion, 'data'> & {
+  data: EducationItem;
+};
+
+// Profile Item as sent to UI
+interface UiProfileItem extends EducationItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+}
 
 const schema = z.object({
   newItems: z
@@ -35,7 +50,7 @@ export class AddNewEducationDataTool extends BaseProfileStateTool {
     summary: string;
     uiAction: ReturnType<typeof createUiAction>;
   }> {
-    const { newItems } = args as z.infer<typeof schema>;
+    const { newItems } = schema.parse(args);
 
     const sectionType = this.getSectionType('education');
     const existingProfile =
@@ -44,14 +59,22 @@ export class AddNewEducationDataTool extends BaseProfileStateTool {
         sectionType,
       );
 
+    // Map to typed versions
+    const activeItems = existingProfile.active.map(
+      (item) => item as unknown as TypedProfileItemVersion,
+    );
+    const draftItems = existingProfile.drafts.map(
+      (item) => item as unknown as TypedProfileItemVersion,
+    );
+
     const results = {
-      created: [] as any[],
-      enhanced: [] as any[],
-      skipped: [] as any[],
+      created: [] as UiProfileItem[],
+      enhanced: [] as UiProfileItem[],
+      skipped: [] as UiProfileItem[],
     };
 
     for (const newItem of newItems) {
-      const duplicate = this.findDuplicate(newItem, existingProfile);
+      const duplicate = this.findDuplicate(newItem, activeItems, draftItems);
 
       if (duplicate) {
         const enhancedData = this.mergeData(duplicate.data, newItem);
@@ -64,7 +87,7 @@ export class AddNewEducationDataTool extends BaseProfileStateTool {
             canonicalId: duplicate.canonical_id,
           });
         results.enhanced.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as EducationItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -78,7 +101,7 @@ export class AddNewEducationDataTool extends BaseProfileStateTool {
             createdBy: CreatorType.AGENT,
           });
         results.created.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as EducationItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -101,21 +124,30 @@ export class AddNewEducationDataTool extends BaseProfileStateTool {
     };
   }
 
-  private findDuplicate(newItem: any, existingProfile: any): any | null {
-    const allItems = [...existingProfile.active, ...existingProfile.drafts];
+  private findDuplicate(
+    newItem: EducationItem,
+    activeItems: TypedProfileItemVersion[],
+    draftItems: TypedProfileItemVersion[],
+  ): TypedProfileItemVersion | undefined {
+    const allItems = [...activeItems, ...draftItems];
 
-    return allItems.find(
-      (item) =>
-        item.data.institution_name?.toLowerCase() ===
+    return allItems.find((item) => {
+      const data = item.data;
+      return (
+        data.institution_name?.toLowerCase() ===
           newItem.institution_name?.toLowerCase() &&
-        item.data.degree_name?.toLowerCase() ===
+        data.degree_name?.toLowerCase() ===
           newItem.degree_name?.toLowerCase() &&
-        item.data.field_of_study?.toLowerCase() ===
-          newItem.field_of_study?.toLowerCase(),
-    );
+        data.field_of_study?.toLowerCase() ===
+          newItem.field_of_study?.toLowerCase()
+      );
+    });
   }
 
-  private mergeData(existing: any, newData: any): any {
+  private mergeData(
+    existing: EducationItem,
+    newData: EducationItem,
+  ): EducationItem {
     return {
       ...existing,
       ...newData,

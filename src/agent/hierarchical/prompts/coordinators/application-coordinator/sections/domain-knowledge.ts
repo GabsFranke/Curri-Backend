@@ -5,7 +5,10 @@
  *
  */
 
-import { DOMAIN_KNOWLEDGE, APPLICATION_DOMAIN_KNOWLEDGE } from '../../../shared';
+import {
+  DOMAIN_KNOWLEDGE,
+  APPLICATION_DOMAIN_KNOWLEDGE,
+} from '../../../shared';
 
 /**
  * Application coordinator-specific domain knowledge

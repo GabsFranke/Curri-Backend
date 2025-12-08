@@ -21,6 +21,15 @@ const schema = z.object({
     ),
 });
 
+type UpdateEducationItem = z.infer<typeof updateEducationSchema>;
+
+// Profile Item as sent to UI
+interface UiProfileItem extends UpdateEducationItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+}
+
 export class UpdateEducationDataTool extends BaseProfileStateTool {
   constructor(
     profileVersionService: ProfileVersionService,
@@ -37,12 +46,12 @@ export class UpdateEducationDataTool extends BaseProfileStateTool {
     summary: string;
     uiAction: ReturnType<typeof createUiAction>;
   }> {
-    const { updatedItems } = args as z.infer<typeof schema>;
+    const { updatedItems } = schema.parse(args);
 
     const sectionType = this.getSectionType('education');
     const results = {
-      updated: [] as any[],
-      skipped: [] as any[],
+      updated: [] as UiProfileItem[],
+      skipped: [] as UiProfileItem[],
     };
 
     for (const updatedItem of updatedItems) {
@@ -50,7 +59,7 @@ export class UpdateEducationDataTool extends BaseProfileStateTool {
 
       if (!canonicalId) {
         this.logger.warn('Update item missing ID, skipping');
-        results.skipped.push(updatedItem);
+        results.skipped.push(updatedItem as unknown as UiProfileItem);
         continue;
       }
 
@@ -77,7 +86,7 @@ export class UpdateEducationDataTool extends BaseProfileStateTool {
           });
 
         results.updated.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as UpdateEducationItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -85,9 +94,9 @@ export class UpdateEducationDataTool extends BaseProfileStateTool {
       } catch (error) {
         this.logger.error(
           `Failed to create draft for canonical_id ${canonicalId}:`,
-          error,
+          String(error),
         );
-        results.skipped.push(updatedItem);
+        results.skipped.push(updatedItem as unknown as UiProfileItem);
       }
     }
 

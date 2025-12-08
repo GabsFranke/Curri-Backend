@@ -25,7 +25,7 @@ export class ListUserCvsTool extends DynamicStructuredTool {
               'Example: "Retrieving your CV list"',
           ),
       }),
-      func: async ({ user_facing_msg }: { user_facing_msg?: string } = {}) => {
+      func: async () => {
         try {
           const result = await this.cvService.listUserCvIdentifiers(
             this.auth0UserId,

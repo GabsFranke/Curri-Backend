@@ -19,6 +19,25 @@ const schema = z.object({
     ),
 });
 
+type ProjectItem = z.infer<typeof createProjectSchema>;
+
+// Profile Item as stored in DB (nested data)
+interface DbProfileItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+  data: ProjectItem & Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+// Profile Item as sent to UI (flattened)
+interface UiProfileItem extends ProjectItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+  [key: string]: unknown;
+}
+
 export class AddNewProjectsDataTool extends BaseProfileStateTool {
   constructor(
     profileVersionService: ProfileVersionService,
@@ -39,15 +58,15 @@ export class AddNewProjectsDataTool extends BaseProfileStateTool {
 
     const sectionType = this.getSectionType('projects');
     const existingProfile =
-      await this.profileVersionService.getProfileWithDrafts(
+      (await this.profileVersionService.getProfileWithDrafts(
         this.auth0UserId,
         sectionType,
-      );
+      )) as unknown as { active: DbProfileItem[]; drafts: DbProfileItem[] };
 
     const results = {
-      created: [] as any[],
-      enhanced: [] as any[],
-      skipped: [] as any[],
+      created: [] as UiProfileItem[],
+      enhanced: [] as UiProfileItem[],
+      skipped: [] as UiProfileItem[],
     };
 
     for (const newItem of newItems) {
@@ -64,7 +83,7 @@ export class AddNewProjectsDataTool extends BaseProfileStateTool {
             canonicalId: duplicate.canonical_id,
           });
         results.enhanced.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as ProjectItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -78,7 +97,7 @@ export class AddNewProjectsDataTool extends BaseProfileStateTool {
             createdBy: CreatorType.AGENT,
           });
         results.created.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as ProjectItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -101,7 +120,10 @@ export class AddNewProjectsDataTool extends BaseProfileStateTool {
     };
   }
 
-  private findDuplicate(newItem: any, existingProfile: any): any | null {
+  private findDuplicate(
+    newItem: ProjectItem,
+    existingProfile: { active: DbProfileItem[]; drafts: DbProfileItem[] },
+  ): DbProfileItem | undefined {
     const allItems = [...existingProfile.active, ...existingProfile.drafts];
 
     return allItems.find(
@@ -111,7 +133,7 @@ export class AddNewProjectsDataTool extends BaseProfileStateTool {
     );
   }
 
-  private mergeData(existing: any, newData: any): any {
+  private mergeData(existing: ProjectItem, newData: ProjectItem): ProjectItem {
     return {
       ...existing,
       ...newData,

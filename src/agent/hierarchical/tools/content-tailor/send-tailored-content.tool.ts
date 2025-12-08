@@ -97,7 +97,9 @@ const tailoredContentDataSchema = z
   .refine(
     (data) => {
       const sectionKeys = data.sections.map((s) => s.section_key);
-      return sectionKeys.includes('about_me') && sectionKeys.includes('summary');
+      return (
+        sectionKeys.includes('about_me') && sectionKeys.includes('summary')
+      );
     },
     {
       message:

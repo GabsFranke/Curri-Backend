@@ -1,8 +1,4 @@
-import {
-  BaseMessage,
-  SystemMessage,
-  ToolMessage,
-} from '@langchain/core/messages';
+import { BaseMessage, SystemMessage } from '@langchain/core/messages';
 import { AgentState } from '../types/agent-state';
 import { buildContextDescription } from './context-description.util';
 import { formatToolSummary } from './format-tool-summary.util';
@@ -30,8 +26,9 @@ export async function buildAgentMessages(
   todoService?: TodoService,
   logger?: LoggerService,
 ): Promise<BaseMessage[]> {
-
-  logger?.log(`[buildAgentMessages] Building msg for agentName: ${agentName}, agentTier: ${agentTier}`);
+  logger?.log(
+    `[buildAgentMessages] Building msg for agentName: ${agentName}, agentTier: ${agentTier}`,
+  );
 
   // Separate system messages from other messages in state
   const systemMessages: SystemMessage[] = [];
@@ -39,7 +36,7 @@ export async function buildAgentMessages(
 
   for (const msg of state.messages) {
     const msgType = msg.constructor?.name || '';
-    const msgRole = (msg as any).role;
+    const msgRole = (msg as { role?: string }).role;
 
     if (msgType === 'SystemMessage' || msgRole === 'system') {
       systemMessages.push(msg as SystemMessage);
@@ -165,9 +162,13 @@ export async function buildAgentMessages(
   // Use routing.context from state (set by route_to tool)
   if (
     state.routing?.context &&
-    (state.routing.context.reasoning || state.routing.context.prompt)
+    (('reasoning' in state.routing.context &&
+      state.routing.context.reasoning) ||
+      ('prompt' in state.routing.context && state.routing.context.prompt))
   ) {
-    const routingContext = formatRoutingContext(state.routing.context);
+    const routingContext = formatRoutingContext(
+      state.routing.context as { reasoning?: string; prompt?: string },
+    );
     if (routingContext) {
       systemParts.push(
         `<routing_context>\n${routingContext}\n</routing_context>`,
@@ -211,13 +212,16 @@ export async function buildAgentMessages(
       }
     } catch (error) {
       // Log error but don't fail the entire message building process
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       if (logger) logger.error('Error fetching todos for agent:', error);
     }
   }
 
   // 5. Add any other SystemMessages from state (excluding old context messages)
   const otherSystemMessages = systemMessages.filter(
-    (msg) => !(msg as any).additional_kwargs?.is_context_message,
+    (msg) =>
+      !(msg.additional_kwargs as { is_context_message?: boolean })
+        ?.is_context_message,
   );
   for (const sysMsg of otherSystemMessages) {
     const content =
@@ -244,7 +248,8 @@ export async function buildAgentMessages(
 
   // Debug: Log final message structure
   const messageTypes = messages.map((m) => {
-    const type = m.constructor?.name || (m as any).role || 'unknown';
+    const type =
+      m.constructor?.name || (m as { role?: string }).role || 'unknown';
     return type;
   });
   if (logger)
@@ -260,7 +265,10 @@ export async function buildAgentMessages(
  * @param result Parsed routing tool result
  * @returns Formatted string
  */
-function formatRoutingContext(result: any): string | null {
+function formatRoutingContext(result: {
+  reasoning?: string;
+  prompt?: string;
+}): string | null {
   const parts: string[] = [];
 
   if (result.reasoning) {

@@ -3,6 +3,7 @@ import { createVolunteerExperienceSchema } from '../../schemas/user-profile-for-
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseProfileStateTool } from './base-profile-state-tool';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { ProfileItemVersion } from '../../../profile-data/types/profile-version.types';
 import { CreatorType } from '@prisma/client';
 
 const schema = z.object({
@@ -18,6 +19,20 @@ const schema = z.object({
         'Example: "Adding your volunteer work at Red Cross"',
     ),
 });
+
+type VolunteerExperienceItem = z.infer<typeof createVolunteerExperienceSchema>;
+
+// Typed version of ProfileItemVersion with specific data type
+type TypedProfileItemVersion = Omit<ProfileItemVersion, 'data'> & {
+  data: VolunteerExperienceItem;
+};
+
+// Profile Item as sent to UI (flattened)
+interface UiProfileItem extends VolunteerExperienceItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+}
 
 export class AddNewVolunteerExperienceDataTool extends BaseProfileStateTool {
   constructor(
@@ -35,7 +50,7 @@ export class AddNewVolunteerExperienceDataTool extends BaseProfileStateTool {
     summary: string;
     uiAction: ReturnType<typeof createUiAction>;
   }> {
-    const { newItems } = args as z.infer<typeof schema>;
+    const { newItems } = schema.parse(args);
 
     const sectionType = this.getSectionType('volunteerExperience');
     const existingProfile =
@@ -44,14 +59,22 @@ export class AddNewVolunteerExperienceDataTool extends BaseProfileStateTool {
         sectionType,
       );
 
+    // Cast to typed version for internal usage
+    const activeItems = existingProfile.active.map(
+      (item) => item as unknown as TypedProfileItemVersion,
+    );
+    const draftItems = existingProfile.drafts.map(
+      (item) => item as unknown as TypedProfileItemVersion,
+    );
+
     const results = {
-      created: [] as any[],
-      enhanced: [] as any[],
-      skipped: [] as any[],
+      created: [] as UiProfileItem[],
+      enhanced: [] as UiProfileItem[],
+      skipped: [] as UiProfileItem[],
     };
 
     for (const newItem of newItems) {
-      const duplicate = this.findDuplicate(newItem, existingProfile);
+      const duplicate = this.findDuplicate(newItem, activeItems, draftItems);
 
       if (duplicate) {
         const enhancedData = this.mergeData(duplicate.data, newItem);
@@ -64,7 +87,7 @@ export class AddNewVolunteerExperienceDataTool extends BaseProfileStateTool {
             canonicalId: duplicate.canonical_id,
           });
         results.enhanced.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as VolunteerExperienceItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -78,7 +101,7 @@ export class AddNewVolunteerExperienceDataTool extends BaseProfileStateTool {
             createdBy: CreatorType.AGENT,
           });
         results.created.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as VolunteerExperienceItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -101,18 +124,27 @@ export class AddNewVolunteerExperienceDataTool extends BaseProfileStateTool {
     };
   }
 
-  private findDuplicate(newItem: any, existingProfile: any): any | null {
-    const allItems = [...existingProfile.active, ...existingProfile.drafts];
+  private findDuplicate(
+    newItem: VolunteerExperienceItem,
+    activeItems: TypedProfileItemVersion[],
+    draftItems: TypedProfileItemVersion[],
+  ): TypedProfileItemVersion | undefined {
+    const allItems = [...activeItems, ...draftItems];
 
-    return allItems.find(
-      (item) =>
-        item.data.organization?.toLowerCase() ===
-          newItem.organization?.toLowerCase() &&
-        item.data.role?.toLowerCase() === newItem.role?.toLowerCase(),
-    );
+    return allItems.find((item) => {
+      const existingOrg = item.data.organization?.toLowerCase();
+      const newOrg = newItem.organization?.toLowerCase();
+      const existingRole = item.data.role?.toLowerCase();
+      const newRole = newItem.role?.toLowerCase();
+
+      return existingOrg === newOrg && existingRole === newRole;
+    });
   }
 
-  private mergeData(existing: any, newData: any): any {
+  private mergeData(
+    existing: VolunteerExperienceItem,
+    newData: VolunteerExperienceItem,
+  ): VolunteerExperienceItem {
     return {
       ...existing,
       ...newData,

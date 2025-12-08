@@ -8,7 +8,7 @@ import { getErrorMessage } from '../../../common/utils/error.utils';
 import { AgentState } from '../../types/agent-state';
 import { buildAgentMessages } from '../../utils/build-agent-messages.util';
 import { invokeWithRetry } from '../../utils/invoke-with-retry.util';
-import { hasAnyToolCalls } from './extract-tool-calls.util';
+import { hasAnyToolCalls } from '../../utils/tool-call-detection.util';
 import { filterMessagesForProvider } from './filter-messages-for-provider.util';
 
 /**
@@ -29,8 +29,9 @@ function extractTextContent(content: unknown): string {
         }
         if (block && typeof block === 'object') {
           // Extract text from {type: "text", text: "..."} format
-          if ('text' in block && typeof block.text === 'string') {
-            return block.text;
+          const blockObj = block as { text?: unknown };
+          if ('text' in block && typeof blockObj.text === 'string') {
+            return blockObj.text;
           }
           // Skip function calls and other non-text blocks
         }
@@ -60,6 +61,7 @@ export interface AgentNodeConfig {
   /** Optional tools to bind to the LLM */
   tools?: unknown[];
   /** Optional TodoService for fetching and displaying todos */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   todoService?: any; // Using any to avoid circular dependency
   /** Optional provider name for message filtering (e.g., 'google', 'openai') */
   provider?: string;
@@ -92,11 +94,13 @@ export async function executeAgentNode(
 
     // Build messages with agent system prompt
     // Pass agentName and agentTier for todo filtering
+
     const messages = await buildAgentMessages(
       config.systemPrompt,
       state,
       config.agentName,
       config.agentType, // agentType is already 'supervisor' | 'coordinator' | 'specialist'
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       config.todoService,
       logger,
     );
@@ -115,11 +119,17 @@ export async function executeAgentNode(
     // Bind tools to LLM if provided
     const llmToUse =
       config.tools && config.tools.length > 0
-        ? (streamingLlm as any).bindTools(config.tools)
+        ? (
+            streamingLlm as BaseChatModel & {
+              bindTools: (tools: unknown[]) => BaseChatModel;
+            }
+          ).bindTools(config.tools)
         : streamingLlm;
 
     // Invoke LLM with retry logic - response may include tool calls
+
     const response = await invokeWithRetry(
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       llmToUse as unknown as Runnable,
       filteredMessages,
       logger,
@@ -142,8 +152,14 @@ export async function executeAgentNode(
     // Wrap response with agent name for attribution in conversation history
     // This helps coordinators/supervisors track which agent said what
     // IMPORTANT: Preserve all metadata (usage_metadata, response_metadata) for billing
+
     const namedResponse = new AIMessage({
-      ...response,
+      content: response.content,
+      additional_kwargs: response.additional_kwargs,
+      response_metadata: response.response_metadata,
+      tool_calls: response.tool_calls,
+      usage_metadata: response.usage_metadata,
+      id: response.id,
       name: config.agentName,
     });
 
@@ -160,11 +176,13 @@ export async function executeAgentNode(
     };
   } catch (error) {
     // Check if this is an interrupt exception (which is expected behavior)
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const isInterrupt =
       error &&
       typeof error === 'object' &&
       ('interrupts' in error ||
-        ('name' in error && error.name === 'NodeInterrupt'));
+        ('name' in error &&
+          (error as { name: string }).name === 'NodeInterrupt'));
 
     if (isInterrupt) {
       logger.debug('Interrupt detected - propagating to LangGraph');
@@ -215,6 +233,7 @@ export function routeAfterAgent(
     return END;
   } catch (error) {
     // On error, default to END to prevent graph failure
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
     logger.error('Error in conditional edge logic, defaulting to END:', error);
     return END;
   }

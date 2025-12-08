@@ -5,10 +5,7 @@
  *
  */
 
-import {
-  DOMAIN_KNOWLEDGE,
-  PROFILE_DOMAIN,
-} from '../../../shared';
+import { DOMAIN_KNOWLEDGE, PROFILE_DOMAIN } from '../../../shared';
 
 /**
  * Profiling coordinator-specific context

@@ -10,6 +10,7 @@ import { createSpecialistWrapper } from '../../utils/state-filter.util';
 import { buildPrompt } from '../../prompts';
 import { TodoService } from 'src/task-management/services';
 import { buildCoordinatorGraph } from '../shared/coordinator-graph-builder';
+import { AgentState } from '../../../types/agent-state';
 
 const APPLICATION_COORDINATOR_SYSTEM_PROMPT = buildPrompt(
   'application_coordinator',
@@ -79,19 +80,19 @@ export class ApplicationCoordinatorService {
 
     // Wrapper functions to filter specialist INPUT and OUTPUT state
     const callJobAnalyst = createSpecialistWrapper(
-      jobAnalystGraph,
+      jobAnalystGraph as Runnable<AgentState, AgentState>,
       this.logger,
       'job_analyst',
     );
 
     const callContentTailor = createSpecialistWrapper(
-      contentTailorGraph,
+      contentTailorGraph as Runnable<AgentState, AgentState>,
       this.logger,
       'content_tailor',
     );
 
     const callCvAssembler = createSpecialistWrapper(
-      cvAssemblerGraph,
+      cvAssemblerGraph as Runnable<AgentState, AgentState>,
       this.logger,
       'cv_assembler',
     );

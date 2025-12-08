@@ -3,6 +3,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkRemoveSectionMetadataSchema = z.object({
   sectionType: z
@@ -48,7 +49,7 @@ export class BulkRemoveSectionMetadataTool extends BaseMetadataTool {
     const prismaSection = this.getSectionType(sectionType);
 
     // Get existing data (check drafts first, then active)
-    let currentData: Record<string, any> = {};
+    let currentData: Record<string, unknown> = {};
     try {
       const existingProfile =
         await this.profileVersionService.getProfileWithDrafts(
@@ -65,22 +66,32 @@ export class BulkRemoveSectionMetadataTool extends BaseMetadataTool {
       );
 
       if (existingDraft) {
-        currentData = existingDraft.data as Record<string, any>;
+        const data = existingDraft.data;
+        currentData =
+          typeof data === 'object' && data !== null
+            ? (data as Record<string, unknown>)
+            : {};
       } else if (existingActive) {
-        currentData = existingActive.data as Record<string, any>;
+        const data = existingActive.data;
+        currentData =
+          typeof data === 'object' && data !== null
+            ? (data as Record<string, unknown>)
+            : {};
       } else {
         throw new Error(
           `Cannot remove metadata from non-existent item: ${canonicalId}`,
         );
       }
-    } catch (error) {
+    } catch {
       throw new Error(
         `Cannot remove metadata from non-existent item: ${canonicalId}`,
       );
     }
 
     // Remove metadata keys
-    const newMetadata = { ...(currentData.metadata || {}) };
+    const newMetadata = {
+      ...((currentData.metadata as Record<string, unknown>) || {}),
+    };
     for (const key of metadataKeys) {
       delete newMetadata[key];
     }
@@ -94,7 +105,7 @@ export class BulkRemoveSectionMetadataTool extends BaseMetadataTool {
     const draftVersion = await this.profileVersionService.createDraftVersion({
       userId: this.auth0UserId,
       sectionType: prismaSection,
-      data: newData,
+      data: newData as JsonValue,
       createdBy: CreatorType.AGENT,
       canonicalId,
     });
@@ -103,7 +114,10 @@ export class BulkRemoveSectionMetadataTool extends BaseMetadataTool {
       section: sectionType,
       updated: [
         {
-          ...draftVersion.data,
+          ...(typeof draftVersion.data === 'object' &&
+          draftVersion.data !== null
+            ? (draftVersion.data as Record<string, unknown>)
+            : {}),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,

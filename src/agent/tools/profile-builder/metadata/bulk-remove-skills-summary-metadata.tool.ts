@@ -3,6 +3,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkRemoveSkillsSummaryMetadataSchema = z.object({
   metadataKeys: z
@@ -35,13 +36,15 @@ export class BulkRemoveSkillsSummaryMetadataTool extends BaseMetadataTool {
 
     // Get current SkillsSummary data
     const currentData =
-      (await this.profileVersionService.getSingleItemSection(
+      ((await this.profileVersionService.getSingleItemSection(
         this.auth0UserId,
         'SKILLS_SUMMARY',
-      )) || {};
+      )) as Record<string, unknown>) || {};
 
     // Remove metadata keys
-    const newMetadata = { ...(currentData.metadata || {}) };
+    const newMetadata = {
+      ...((currentData.metadata as Record<string, unknown>) || {}),
+    };
     for (const key of metadataKeys) {
       delete newMetadata[key];
     }
@@ -55,7 +58,7 @@ export class BulkRemoveSkillsSummaryMetadataTool extends BaseMetadataTool {
     const draftVersion = await this.profileVersionService.createDraftVersion({
       userId: this.auth0UserId,
       sectionType,
-      data: newData,
+      data: newData as JsonValue,
       createdBy: CreatorType.AGENT,
       canonicalId: `skills_summary-${this.auth0UserId}`,
     });
@@ -64,7 +67,10 @@ export class BulkRemoveSkillsSummaryMetadataTool extends BaseMetadataTool {
       section: 'skillsSummary',
       updated: [
         {
-          ...draftVersion.data,
+          ...(typeof draftVersion.data === 'object' &&
+          draftVersion.data !== null
+            ? (draftVersion.data as Record<string, unknown>)
+            : {}),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,

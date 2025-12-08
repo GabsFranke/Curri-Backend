@@ -60,8 +60,11 @@ export class GetSectionItemTool extends DynamicStructuredTool {
           const activeVersion =
             versions.find((v) => v.status === 'ACTIVE') || versions[0];
 
+          const data = activeVersion.data;
           const itemData = {
-            ...activeVersion.data,
+            ...(typeof data === 'object' && data !== null
+              ? (data as Record<string, unknown>)
+              : {}),
             canonical_id: activeVersion.canonical_id,
             version: activeVersion.version,
             status: activeVersion.status,

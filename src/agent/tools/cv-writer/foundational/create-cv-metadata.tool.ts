@@ -70,7 +70,7 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
       func: async (
         args: CreateCvMetadataToolType,
         _runManager?: unknown,
-        config?: {
+        config?: Record<string, unknown> & {
           configurable?: {
             context?: InvokeAgentContextDto;
             state?: AgentState;
@@ -149,7 +149,8 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
             // Update section metadata if provided
             if (args.section_metadata) {
               // Convert array format to record format
-              const sectionMetadataRecord: Record<string, any> = {};
+              const sectionMetadataRecord: Record<string, { title: string }> =
+                {};
               args.section_metadata.forEach((item) => {
                 sectionMetadataRecord[item.section] = { title: item.title };
               });
@@ -174,7 +175,9 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
             this.logger.log('Creating new CV');
 
             // Convert section_metadata array to record format if provided
-            let sectionMetadataRecord: Record<string, any> | undefined;
+            let sectionMetadataRecord:
+              | Record<string, { title: string }>
+              | undefined;
             if (args.section_metadata) {
               sectionMetadataRecord = {};
               args.section_metadata.forEach((item) => {

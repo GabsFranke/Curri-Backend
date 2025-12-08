@@ -1,5 +1,12 @@
 import { Request } from 'express';
-import { AppUser, SectionType, CreatorType } from '@prisma/client';
+import {
+  AppUser,
+  SectionType,
+  CreatorType,
+  ProfileItemVersion,
+} from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
+import { ConflictGroup } from './types/profile-version.types';
 import {
   Controller,
   Get,
@@ -38,6 +45,20 @@ import {
   ConflictGroupResponseDto,
 } from './dto/version-operations.dto';
 
+type ProfileItemView = {
+  version: Omit<ProfileItemVersion, 'data'>;
+  data: Record<string, unknown>;
+  hasDrafts: boolean;
+  hasConflicts: boolean;
+};
+
+type ConflictGroupView = {
+  canonical_id: string;
+  section_type: SectionType;
+  active_version: ProfileItemView | null;
+  draft_versions: ProfileItemView[];
+};
+
 /**
  * Controller for profile version operations
  * Handles version-aware CRUD operations for profile items
@@ -57,11 +78,14 @@ export class ProfileVersionController {
   /**
    * Transform backend version to frontend ProfileItem structure
    */
-  private transformToProfileItem(version: any): any {
+  /**
+   * Transform backend version to frontend ProfileItem structure
+   */
+  private transformToProfileItem(version: ProfileItemVersion): ProfileItemView {
     const { data, ...versionMetadata } = version;
     return {
       version: versionMetadata,
-      data: data,
+      data: data as Record<string, unknown>,
       hasDrafts: false,
       hasConflicts: false,
     };
@@ -70,14 +94,19 @@ export class ProfileVersionController {
   /**
    * Transform array of versions to ProfileItem array
    */
-  private transformToProfileItems(versions: any[]): any[] {
+  /**
+   * Transform array of versions to ProfileItem array
+   */
+  private transformToProfileItems(
+    versions: ProfileItemVersion[],
+  ): ProfileItemView[] {
     return versions.map((v) => this.transformToProfileItem(v));
   }
 
   /**
    * Transform conflict group to frontend structure
    */
-  private transformConflictGroup(conflict: any): any {
+  private transformConflictGroup(conflict: ConflictGroup): ConflictGroupView {
     return {
       canonical_id: conflict.canonical_id,
       section_type: conflict.section_type,
@@ -127,7 +156,9 @@ export class ProfileVersionController {
     @Query('includeDrafts', new ParseBoolPipe({ optional: true }))
     includeDrafts?: boolean,
     @Req() req?: Request,
-  ): Promise<ProfileItemVersionResponseDto[] | ProfileWithDraftsResponseDto> {
+  ): Promise<
+    ProfileItemView[] | { active: ProfileItemView[]; drafts: ProfileItemView[] }
+  > {
     const auth0UserId = (req?.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -189,7 +220,7 @@ export class ProfileVersionController {
   async getBulkVersionHistory(
     @Body() body: { canonicalIds: string[] },
     @Req() req: Request,
-  ): Promise<Record<string, any>> {
+  ): Promise<Record<string, unknown>> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -205,7 +236,7 @@ export class ProfileVersionController {
     );
 
     // Transform each version history - return ItemVersion[] not ProfileItem[]
-    const transformed: Record<string, any> = {};
+    const transformed: Record<string, unknown> = {};
     for (const [canonicalId, history] of Object.entries(result)) {
       const current =
         history.versions.find((v) => v.status === 'ACTIVE') || null;
@@ -247,7 +278,11 @@ export class ProfileVersionController {
   async getVersionHistory(
     @Param('canonicalId') canonicalId: string,
     @Req() req: Request,
-  ): Promise<any> {
+  ): Promise<{
+    canonical_id: string;
+    versions: ProfileItemVersion[];
+    current: ProfileItemView | null;
+  }> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -301,7 +336,7 @@ export class ProfileVersionController {
   async getConflicts(
     @Query('sectionType') sectionType?: string,
     @Req() req?: Request,
-  ): Promise<ConflictGroupResponseDto[]> {
+  ): Promise<ConflictGroupView[]> {
     const auth0UserId = (req?.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -351,7 +386,7 @@ export class ProfileVersionController {
     @Param('sectionType') sectionType: string,
     @Body() createItemDto: CreateItemDto,
     @Req() req: Request,
-  ): Promise<ProfileItemVersionResponseDto> {
+  ): Promise<ProfileItemView> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -383,7 +418,7 @@ export class ProfileVersionController {
       result = await this.profileVersionService.updateSingleItemSection({
         userId: auth0UserId,
         sectionType: sectionType,
-        data: createItemDto.data,
+        data: createItemDto.data as JsonValue,
         createdBy: 'USER',
       });
     } else {
@@ -391,7 +426,7 @@ export class ProfileVersionController {
       result = await this.profileVersionService.createListItem({
         userId: auth0UserId,
         sectionType: sectionType,
-        data: createItemDto.data,
+        data: createItemDto.data as JsonValue,
         createdBy: 'USER',
       });
     }
@@ -424,7 +459,7 @@ export class ProfileVersionController {
     @Param('sectionType') sectionType: string,
     @Body() createDraftDto: CreateDraftVersionDto,
     @Req() req: Request,
-  ): Promise<ProfileItemVersionResponseDto> {
+  ): Promise<ProfileItemView> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -449,7 +484,7 @@ export class ProfileVersionController {
     const result = await this.profileVersionService.createDraftVersion({
       userId: auth0UserId,
       sectionType: createDraftDto.sectionType,
-      data: createDraftDto.data,
+      data: createDraftDto.data as JsonValue,
       createdBy: createDraftDto.createdBy,
       canonicalId: createDraftDto.canonicalId,
     });
@@ -488,7 +523,7 @@ export class ProfileVersionController {
     @Param('versionId') versionId: string,
     @Body() updateDraftDto: UpdateDraftVersionDto,
     @Req() req: Request,
-  ): Promise<ProfileItemVersionResponseDto> {
+  ): Promise<ProfileItemView> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -518,7 +553,7 @@ export class ProfileVersionController {
     // Update the draft data in-place
     const result = await this.profileVersionService.updateDraftData(
       versionId,
-      updateDraftDto.data,
+      updateDraftDto.data as JsonValue,
       updateDraftDto.user_edited,
     );
 
@@ -557,7 +592,7 @@ export class ProfileVersionController {
     @Param('canonicalId') canonicalId: string,
     @Body() updateDto: UpdateDraftVersionDto,
     @Req() req: Request,
-  ): Promise<ProfileItemVersionResponseDto> {
+  ): Promise<ProfileItemView> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -577,14 +612,14 @@ export class ProfileVersionController {
       result = await this.profileVersionService.updateSingleItemSection({
         userId: auth0UserId,
         sectionType: sectionType,
-        data: updateDto.data,
+        data: updateDto.data as JsonValue,
         createdBy: CreatorType.USER,
       });
     } else {
       // Use updateListItem for list sections
       result = await this.profileVersionService.updateListItem({
         canonicalId,
-        data: updateDto.data,
+        data: updateDto.data as JsonValue,
         createdBy: CreatorType.USER,
       });
     }
@@ -723,7 +758,7 @@ export class ProfileVersionController {
     @Body() body: { versionIds: string[] },
     @Req() req: Request,
   ): Promise<{
-    results: ProfileItemVersionResponseDto[];
+    results: ProfileItemView[];
     errors: Array<{ versionId: string; error: string }>;
   }> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
@@ -735,7 +770,7 @@ export class ProfileVersionController {
       `POST /profile/versions/bulk-promote called by user ${auth0UserId} for ${body.versionIds.length} versions`,
     );
 
-    const results: ProfileItemVersionResponseDto[] = [];
+    const results: ProfileItemView[] = [];
     const errors: Array<{ versionId: string; error: string }> = [];
 
     // Process each version
@@ -881,7 +916,7 @@ export class ProfileVersionController {
     @Param('versionId') versionId: string,
     @Body() promoteDraftDto: PromoteDraftDto,
     @Req() req: Request,
-  ): Promise<ProfileItemVersionResponseDto> {
+  ): Promise<ProfileItemView> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -938,7 +973,7 @@ export class ProfileVersionController {
   async revertToVersion(
     @Param('versionId') versionId: string,
     @Req() req: Request,
-  ): Promise<ProfileItemVersionResponseDto> {
+  ): Promise<ProfileItemView> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');
@@ -1001,7 +1036,7 @@ export class ProfileVersionController {
     @Param('canonicalId') canonicalId: string,
     @Body() resolveConflictDto: ResolveConflictDto,
     @Req() req: Request,
-  ): Promise<ProfileItemVersionResponseDto> {
+  ): Promise<ProfileItemView> {
     const auth0UserId = (req.user as AppUser)?.auth0_user_id;
     if (!auth0UserId) {
       throw new UnauthorizedException('User not authenticated');

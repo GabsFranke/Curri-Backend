@@ -52,7 +52,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
             sectionType as string,
           );
 
-          let sectionData: any;
+          let sectionData: unknown;
 
           if (includeDrafts) {
             // Get both active and draft items
@@ -84,8 +84,11 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
                 (item) => item.status === 'ACTIVE',
               );
               const item = activeItem || allItems[0];
+              const data = item.data;
               sectionData = {
-                ...item.data,
+                ...(typeof data === 'object' && data !== null
+                  ? (data as Record<string, unknown>)
+                  : {}),
                 canonical_id: item.canonical_id,
                 version: item.version,
                 status: item.status,
@@ -94,14 +97,19 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
               };
             } else {
               // For list sections, return all items
-              sectionData = allItems.map((item) => ({
-                ...item.data,
-                canonical_id: item.canonical_id,
-                version: item.version,
-                status: item.status,
-                created_by: item.created_by,
-                created_at: item.created_at,
-              }));
+              sectionData = allItems.map((item) => {
+                const data = item.data;
+                return {
+                  ...(typeof data === 'object' && data !== null
+                    ? (data as Record<string, unknown>)
+                    : {}),
+                  canonical_id: item.canonical_id,
+                  version: item.version,
+                  status: item.status,
+                  created_by: item.created_by,
+                  created_at: item.created_at,
+                };
+              });
             }
           } else {
             // Get only active items
@@ -123,8 +131,11 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
               prismaSection === SectionType.ABOUT_ME ||
               prismaSection === SectionType.SKILLS_SUMMARY
             ) {
+              const data = activeItems[0].data;
               sectionData = {
-                ...activeItems[0].data,
+                ...(typeof data === 'object' && data !== null
+                  ? (data as Record<string, unknown>)
+                  : {}),
                 canonical_id: activeItems[0].canonical_id,
                 version: activeItems[0].version,
                 created_at: activeItems[0].created_at,
@@ -132,13 +143,18 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
               };
             } else {
               // For list sections, return all items
-              sectionData = activeItems.map((item) => ({
-                ...item.data,
-                canonical_id: item.canonical_id,
-                version: item.version,
-                created_at: item.created_at,
-                created_by: item.created_by,
-              }));
+              sectionData = activeItems.map((item) => {
+                const data = item.data;
+                return {
+                  ...(typeof data === 'object' && data !== null
+                    ? (data as Record<string, unknown>)
+                    : {}),
+                  canonical_id: item.canonical_id,
+                  version: item.version,
+                  created_at: item.created_at,
+                  created_by: item.created_by,
+                };
+              });
             }
           }
 

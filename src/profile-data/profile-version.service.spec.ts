@@ -533,9 +533,9 @@ describe('ProfileVersionService', () => {
       );
 
       expect(result).toHaveLength(2);
-      expect(result[0].job_title).toBe('Senior Developer');
-      expect(result[0].canonical_id).toBe('experience-uuid-2');
-      expect(result[1].job_title).toBe('Developer');
+      expect((result[0] as any).job_title).toBe('Senior Developer');
+      expect((result[0] as any).canonical_id).toBe('experience-uuid-2');
+      expect((result[1] as any).job_title).toBe('Developer');
       expect(
         mockPrismaService.profileItemVersion.findMany,
       ).toHaveBeenCalledWith({

@@ -21,6 +21,15 @@ const schema = z.object({
     ),
 });
 
+type UpdateAwardItem = z.infer<typeof updateAwardSchema>;
+
+// Profile Item as sent to UI
+interface UiProfileItem extends UpdateAwardItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+}
+
 export class UpdateAwardsDataTool extends BaseProfileStateTool {
   constructor(
     profileVersionService: ProfileVersionService,
@@ -37,12 +46,12 @@ export class UpdateAwardsDataTool extends BaseProfileStateTool {
     summary: string;
     uiAction: ReturnType<typeof createUiAction>;
   }> {
-    const { updatedItems } = args as z.infer<typeof schema>;
+    const { updatedItems } = schema.parse(args);
 
     const sectionType = this.getSectionType('awards');
     const results = {
-      updated: [] as any[],
-      skipped: [] as any[],
+      updated: [] as UiProfileItem[],
+      skipped: [] as UiProfileItem[],
     };
 
     for (const updatedItem of updatedItems) {
@@ -50,7 +59,7 @@ export class UpdateAwardsDataTool extends BaseProfileStateTool {
 
       if (!canonicalId) {
         this.logger.warn('Update item missing ID, skipping');
-        results.skipped.push(updatedItem);
+        results.skipped.push(updatedItem as unknown as UiProfileItem);
         continue;
       }
 
@@ -77,7 +86,7 @@ export class UpdateAwardsDataTool extends BaseProfileStateTool {
           });
 
         results.updated.push({
-          ...draftVersion.data,
+          ...(draftVersion.data as unknown as UpdateAwardItem),
           canonical_id: draftVersion.canonical_id,
           version: draftVersion.version,
           id: draftVersion.id,
@@ -85,9 +94,9 @@ export class UpdateAwardsDataTool extends BaseProfileStateTool {
       } catch (error) {
         this.logger.error(
           `Failed to create draft for canonical_id ${canonicalId}:`,
-          error,
+          String(error),
         );
-        results.skipped.push(updatedItem);
+        results.skipped.push(updatedItem as unknown as UiProfileItem);
       }
     }
 

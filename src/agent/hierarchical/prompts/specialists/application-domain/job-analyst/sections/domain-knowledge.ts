@@ -4,7 +4,10 @@
  * Provides context about inputs and outputs.
  */
 
-import { DOMAIN_KNOWLEDGE, APPLICATION_DOMAIN_KNOWLEDGE } from "src/agent/hierarchical/prompts/shared";
+import {
+  DOMAIN_KNOWLEDGE,
+  APPLICATION_DOMAIN_KNOWLEDGE,
+} from 'src/agent/hierarchical/prompts/shared';
 
 export const JOB_ANALYST_CONTEXT = `${DOMAIN_KNOWLEDGE}
 

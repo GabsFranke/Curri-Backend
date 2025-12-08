@@ -4,6 +4,14 @@ import {
   hasAnyToolCalls,
   extractToolCalls,
 } from '../../utils/tool-call-detection.util';
+import {
+  BaseMessage,
+  HumanMessage,
+  ToolMessage,
+  AIMessage,
+  SystemMessage,
+} from '@langchain/core/messages';
+import { Runnable } from '@langchain/core/runnables';
 
 /**
  * Filters messages to remove tool-related content.
@@ -29,28 +37,29 @@ import {
  * @returns Filtered messages array
  */
 export function filterToolMessages(
-  messages: any[],
+  messages: BaseMessage[],
   logger: LoggerService,
   contextName: string,
-): any[] {
+): BaseMessage[] {
   const originalCount = messages.length;
 
-  const filtered = messages.filter((msg: any) => {
-    const msgType = msg.constructor?.name || '';
-    const msgRole = msg.role;
-
+  const filtered = messages.filter((msg) => {
     // Keep HumanMessages (user input)
-    if (msgType === 'HumanMessage' || msgRole === 'human') {
+    if (msg instanceof HumanMessage) {
+      return true;
+    }
+    // Check by type string as fallback or for custom implementations
+    if (msg.getType() === 'human') {
       return true;
     }
 
     // Filter out ToolMessages completely
-    if (msgType === 'ToolMessage' || msgRole === 'tool') {
+    if (msg instanceof ToolMessage || msg.getType() === 'tool') {
       return false;
     }
 
     // Handle AIMessages
-    if (msgType === 'AIMessage' || msgRole === 'assistant') {
+    if (msg instanceof AIMessage || msg.getType() === 'ai') {
       // Filter out AIMessages with tool_calls in ANY format (prevents leaking parent's tool usage)
       // This checks: tool_calls, additional_kwargs.tool_calls, functionCall in content, nested JSON
       if (hasAnyToolCalls(msg)) {
@@ -102,31 +111,27 @@ export function filterSpecialistOutputState(
   const originalCount = result.messages?.length || 0;
   const trackedToolCalls: string[] = [];
 
-  const filteredMessages = (result.messages || []).filter((msg: any) => {
-    const messageType = msg.constructor?.name || '';
-    const messageRole = msg.role;
-
+  const filteredMessages = (result.messages || []).filter((msg) => {
     // Filter out merged SystemMessages (will be regenerated fresh)
-    if (
-      (messageType === 'SystemMessage' || messageRole === 'system') &&
-      (msg.additional_kwargs?.is_context_message ||
-        msg.additional_kwargs?.is_merged_system_message)
-    ) {
-      return false;
+    if (msg instanceof SystemMessage || msg.getType() === 'system') {
+      const kwargs = msg.additional_kwargs;
+      if (kwargs?.is_context_message || kwargs?.is_merged_system_message) {
+        return false;
+      }
     }
 
     // Filter out HumanMessages (coordinator already has them)
-    if (messageType === 'HumanMessage' || messageRole === 'human') {
+    if (msg instanceof HumanMessage || msg.getType() === 'human') {
       return false;
     }
 
     // Filter out ToolMessages completely
-    if (messageType === 'ToolMessage' || messageRole === 'tool') {
+    if (msg instanceof ToolMessage || msg.getType() === 'tool') {
       return false;
     }
 
     // Handle AIMessages
-    if (messageType === 'AIMessage' || messageRole === 'assistant') {
+    if (msg instanceof AIMessage || msg.getType() === 'ai') {
       // Track tool calls by name before filtering (checks ALL formats)
       if (hasAnyToolCalls(msg)) {
         const toolCalls = extractToolCalls(msg);
@@ -196,11 +201,11 @@ export function filterSpecialistOutputState(
  * @returns Wrapper function that invokes subgraph with filtered state
  */
 export function createSpecialistWrapper(
-  subgraph: any,
+  subgraph: Runnable<AgentState, AgentState>,
   logger: LoggerService,
   specialistName: string,
 ): (state: AgentState) => Promise<AgentState> {
-  return async (state: AgentState) => {
+  return async (state: AgentState): Promise<AgentState> => {
     logger.debug(`Invoking ${specialistName} with input/output filtering`);
 
     // STEP 1: Filter INPUT - Remove coordinator's tool calls
@@ -217,6 +222,7 @@ export function createSpecialistWrapper(
     };
 
     // STEP 2: Invoke specialist with clean state
+    // Subgraph.invoke returns partial state, we generally cast or trust it matches AgentState structure
     const result = await subgraph.invoke(filteredInput);
 
     // STEP 3: Filter OUTPUT - Remove specialist's tool calls

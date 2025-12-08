@@ -40,8 +40,11 @@ export class GetSkillsSummaryTool extends DynamicStructuredTool {
           }
 
           // Skills Summary is a single-item section, so return the first (and only) item's data
+          const data = skillsSummaryData[0].data;
           const skillsSummary = {
-            ...skillsSummaryData[0].data,
+            ...(typeof data === 'object' && data !== null
+              ? (data as Record<string, unknown>)
+              : {}),
             canonical_id: skillsSummaryData[0].canonical_id,
             version: skillsSummaryData[0].version,
             created_at: skillsSummaryData[0].created_at,

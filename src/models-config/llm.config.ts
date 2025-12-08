@@ -474,12 +474,16 @@ export default registerAs('llm', (): LlmConfiguration => {
     };
     costs['chutes-deepseek'] = {
       [chutesDeepseekFastModel]:
-        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[chutesDeepseekFastModel] ||
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
+          chutesDeepseekFastModel
+        ] ||
         DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
           DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.fast
         ],
       [chutesDeepseekQualityModel]:
-        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[chutesDeepseekQualityModel] ||
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
+          chutesDeepseekQualityModel
+        ] ||
         DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
           DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.quality
         ],

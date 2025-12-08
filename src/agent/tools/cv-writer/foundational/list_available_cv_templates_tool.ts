@@ -22,7 +22,7 @@ export class ListAvailableCvTemplatesTool extends DynamicStructuredTool {
               'Example: "Fetching available CV templates"',
           ),
       }),
-      func: async ({ user_facing_msg }: { user_facing_msg?: string } = {}) => {
+      func: async () => {
         this.logger.log('ListAvailableCvTemplatesTool called');
         try {
           const templates = await this.templatesService.getAvailableTemplates();

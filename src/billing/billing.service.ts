@@ -180,13 +180,21 @@ export class BillingService {
     }
 
     // Determine if this is subscription or purchased credit
-    const isSubscriptionCredit = metadata?.paddleSubscriptionId && 
-      this.determineTransactionType(metadata) === TransactionType.SUBSCRIPTION_CREDIT;
+    const isSubscriptionCredit =
+      metadata?.paddleSubscriptionId &&
+      this.determineTransactionType(metadata) ===
+        TransactionType.SUBSCRIPTION_CREDIT;
 
     try {
       await this.prisma.$transaction(async (tx) => {
         // Update user balance - increment both total and the appropriate sub-balance
-        const updateData: any = {
+        const updateData: {
+          balance_usd_cents: { increment: number | Prisma.Decimal };
+          subscription_balance_usd_cents?: {
+            increment: number | Prisma.Decimal;
+          };
+          purchased_balance_usd_cents?: { increment: number | Prisma.Decimal };
+        } = {
           balance_usd_cents: {
             increment: amount,
           },

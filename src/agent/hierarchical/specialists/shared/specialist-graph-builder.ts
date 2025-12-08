@@ -11,7 +11,7 @@ import {
   SpecialistStateAnnotation,
 } from '../../../types/agent-state';
 import { getErrorMessage } from 'src/common/utils/error.utils';
-import { hasAnyToolCalls } from '../../utils/extract-tool-calls.util';
+import { hasAnyToolCalls } from '../../../utils/tool-call-detection.util';
 import { RoutingTool } from '../../tools/routing.tool';
 import { createToolNode } from './create-tool-node.util';
 import { executeAgentNode } from '../../utils/agent-node.util';
@@ -61,25 +61,29 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
   }
 
   // Create tool node with all tools (including routing tool if interactive)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
   const toolNode = createToolNode(allTools as any, logger);
 
   const workflow = new StateGraph(SpecialistStateAnnotation);
 
   // Only add wait_for_user node for interactive specialists
   if (interactive) {
-    workflow.addNode('wait_for_user', (_state: AgentState) => {
+    workflow.addNode('wait_for_user', () => {
       // This node calls interrupt() to pause and wait for user input
       logger.debug(
         `wait_for_user node (${specialistName}) - calling interrupt()`,
       );
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const userInput = interrupt('waiting_for_user_input');
+      const userInputStr =
+        typeof userInput === 'string' ? userInput : String(userInput);
 
-      logger.debug(`User input received after interrupt: ${userInput}`);
+      logger.debug(`User input received after interrupt: ${userInputStr}`);
 
       // When resumed, add the user's message to state as HumanMessage
       // Clear routing state to force fresh routing decision
       return {
-        messages: [new HumanMessage(userInput)],
+        messages: [new HumanMessage(userInputStr)],
         routing: {
           next_agent: undefined,
           reasoning: undefined,
@@ -100,7 +104,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         provider,
       });
     })
-    .addNode('tools', toolNode as any)
+    .addNode('tools', toolNode)
     .addEdge(START, 'agent')
     .addConditionalEdges('agent', (state: AgentState) => {
       try {
@@ -173,6 +177,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
 
   // Only add wait_for_user edge for interactive specialists
   if (interactive) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
     (workflow as any).addEdge('wait_for_user', 'agent');
   }
 

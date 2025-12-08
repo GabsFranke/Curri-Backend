@@ -42,6 +42,53 @@ export interface ToolCallDetectionResult {
   textContent: string;
 }
 
+interface FunctionCallStructure {
+  name: string;
+  args: Record<string, unknown>;
+}
+
+interface GlmContentItem {
+  type?: string;
+  text?: string;
+  functionCall?: FunctionCallStructure;
+}
+
+/**
+ * Type guard to check if a value is a valid GLM content object
+ */
+function isGlmContentItem(value: unknown): value is GlmContentItem {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    ('type' in value || 'functionCall' in value)
+  );
+}
+
+/**
+ * Type guard to check if a value is a valid function call structure
+ */
+function isFunctionCallStructure(
+  value: unknown,
+): value is FunctionCallStructure {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'name' in value &&
+    typeof (value as FunctionCallStructure).name === 'string'
+  );
+}
+
+/**
+ * Safely parses JSON and returns unknown
+ */
+function safeJsonParse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Recursively extracts function calls from content array
  * Handles nested and double-encoded JSON formats (e.g., from GLM models)
@@ -62,31 +109,26 @@ function extractFunctionCallsFromContent(
         (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
         (trimmed.startsWith('{') && trimmed.endsWith('}'))
       ) {
-        try {
-          const parsed = JSON.parse(item);
-          if (Array.isArray(parsed)) {
-            // Recursive call for nested arrays
-            calls.push(...extractFunctionCallsFromContent(parsed));
-          } else if (parsed.functionCall && parsed.functionCall.name) {
-            calls.push({
-              name: parsed.functionCall.name,
-              args: parsed.functionCall.args || {},
-            });
-          }
-        } catch {
-          // Not valid JSON, skip
+        const parsed = safeJsonParse(item);
+        if (Array.isArray(parsed)) {
+          // Recursive call for nested arrays
+          calls.push(...extractFunctionCallsFromContent(parsed));
+        } else if (
+          isGlmContentItem(parsed) &&
+          parsed.functionCall &&
+          parsed.functionCall.name
+        ) {
+          calls.push({
+            name: parsed.functionCall.name,
+            args: parsed.functionCall.args || {},
+          });
         }
       }
-    } else if (typeof item === 'object' && item !== null) {
-      const contentItem = item as {
-        type?: string;
-        functionCall?: { name: string; args: Record<string, unknown> };
-      };
-
-      if (contentItem.functionCall && contentItem.functionCall.name) {
+    } else if (isGlmContentItem(item)) {
+      if (item.functionCall && item.functionCall.name) {
         calls.push({
-          name: contentItem.functionCall.name,
-          args: contentItem.functionCall.args || {},
+          name: item.functionCall.name,
+          args: item.functionCall.args || {},
         });
       }
     }
@@ -114,50 +156,45 @@ function extractTextFromContent(content: unknown[]): string[] {
         (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
         (trimmed.startsWith('{') && trimmed.endsWith('}'))
       ) {
-        try {
-          const parsed = JSON.parse(item);
-          if (Array.isArray(parsed)) {
-            // Recursive call for nested arrays
-            textParts.push(...extractTextFromContent(parsed));
-          } else if (parsed.type === 'text' && parsed.text) {
-            // Single text object
-            textParts.push(parsed.text);
-          }
-          // Skip functionCall objects
-        } catch {
-          // Not valid JSON, treat as plain text
-          textParts.push(item);
+        const parsed = safeJsonParse(item);
+        if (Array.isArray(parsed)) {
+          // Recursive call for nested arrays
+          textParts.push(...extractTextFromContent(parsed));
+        } else if (
+          isGlmContentItem(parsed) &&
+          parsed.type === 'text' &&
+          parsed.text
+        ) {
+          // Single text object
+          textParts.push(parsed.text);
         }
+        // Skip functionCall objects
       } else {
         // Plain text string
         textParts.push(item);
       }
-    } else if (typeof item === 'object' && item !== null) {
-      const contentItem = item as {
-        type?: string;
-        text?: string;
-        functionCall?: unknown;
-      };
-
+    } else if (isGlmContentItem(item)) {
       // Extract text from text items, skip functionCall items
-      if (contentItem.type === 'text' && contentItem.text) {
-        const text = contentItem.text;
+      if (item.type === 'text' && item.text) {
+        const text = item.text;
         // Check if the text itself is double-encoded JSON
         if (
           typeof text === 'string' &&
           ((text.trim().startsWith('[') && text.trim().endsWith(']')) ||
             (text.trim().startsWith('{') && text.trim().endsWith('}')))
         ) {
-          try {
-            const parsed = JSON.parse(text);
-            if (Array.isArray(parsed)) {
-              // Recursive call for nested JSON in text
-              textParts.push(...extractTextFromContent(parsed));
-            } else if (parsed.type === 'text' && parsed.text) {
-              textParts.push(parsed.text);
-            }
-          } catch {
-            // Not valid JSON, use text as-is
+          const parsed = safeJsonParse(text);
+          if (Array.isArray(parsed)) {
+            // Recursive call for nested JSON in text
+            textParts.push(...extractTextFromContent(parsed));
+          } else if (
+            isGlmContentItem(parsed) &&
+            parsed.type === 'text' &&
+            parsed.text
+          ) {
+            textParts.push(parsed.text);
+          } else if (parsed === null) {
+            // Parse failed, use original text
             textParts.push(text);
           }
         } else {
@@ -193,11 +230,11 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
   // Check 1: Standard tool_calls array (OpenAI, Anthropic, Gemini - normalized by LangChain)
   if (
     'tool_calls' in message &&
-    Array.isArray((message as { tool_calls?: unknown }).tool_calls) &&
-    (message as { tool_calls?: unknown[] }).tool_calls!.length > 0
+    Array.isArray((message as Record<string, unknown>).tool_calls) &&
+    ((message as Record<string, unknown>).tool_calls as unknown[]).length > 0
   ) {
-    const standardToolCalls = (message as { tool_calls: ExtractedToolCall[] })
-      .tool_calls;
+    const standardToolCalls = (message as Record<string, unknown>)
+      .tool_calls as ExtractedToolCall[];
     toolCalls.push(...standardToolCalls);
     formats.push('tool_calls');
 
@@ -304,17 +341,25 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
     if (matches.length > 0) {
       for (let i = 0; i < matches.length; i++) {
         const jsonContent = matches[i][1].trim();
-        try {
-          const parsed = JSON.parse(jsonContent);
-          if (parsed.name) {
-            toolCalls.push({
-              id: `xml_tool_call_${i}_${Date.now()}`,
-              name: parsed.name,
-              args: parsed.args || {},
-            });
-          }
-        } catch {
-          // Invalid JSON in tool_call tag, skip
+        const parsed = safeJsonParse(jsonContent);
+        if (
+          isFunctionCallStructure(parsed) ||
+          (isGlmContentItem(parsed) &&
+            parsed.functionCall &&
+            parsed.functionCall.name)
+        ) {
+          const name = isFunctionCallStructure(parsed)
+            ? parsed.name
+            : parsed.functionCall!.name;
+          const args = isFunctionCallStructure(parsed)
+            ? parsed.args
+            : parsed.functionCall!.args || {};
+
+          toolCalls.push({
+            id: `xml_tool_call_${i}_${Date.now()}`,
+            name,
+            args,
+          });
         }
       }
 
@@ -350,8 +395,9 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
       (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
       (trimmed.startsWith('{') && trimmed.endsWith('}'))
     ) {
-      try {
-        const parsed = JSON.parse(message.content);
+      const parsed = safeJsonParse(message.content);
+      // If parse failed (null) and not strict "null", or if not array/object, treat as text
+      if (parsed !== null) {
         if (Array.isArray(parsed)) {
           // Check for function calls in parsed array
           const functionCalls = extractFunctionCallsFromContent(parsed);
@@ -385,35 +431,45 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
           // No tool calls, but extract text from parsed array
           const textParts = extractTextFromContent(parsed);
           if (textParts.length > 0) {
+            // Join array parts as text content
             textContent = textParts.join('');
             hasTextContent = textContent.trim().length > 0;
           }
-        } else if (parsed.type === 'functionCall' || parsed.functionCall) {
-          // Single function call object
-          if (parsed.functionCall?.name) {
-            toolCalls.push({
-              id: `functionCall_0_${Date.now()}`,
-              name: parsed.functionCall.name,
-              args: parsed.functionCall.args || {},
-            });
-            formats.push('content.string.functionCall');
+        } else if (isGlmContentItem(parsed)) {
+          if (
+            parsed.type === 'functionCall' ||
+            (parsed.functionCall && parsed.functionCall.name)
+          ) {
+            const funcName =
+              parsed.functionCall?.name ||
+              (parsed as unknown as { functionCall: { name: string } })
+                .functionCall?.name;
 
-            // Found tool calls - return immediately
-            return {
-              hasToolCalls: true,
-              toolCalls,
-              formats,
-              hasTextContent: false,
-              textContent: '',
-            };
+            if (funcName) {
+              toolCalls.push({
+                id: `functionCall_0_${Date.now()}`,
+                name: funcName,
+                args: parsed.functionCall?.args || {},
+              });
+              formats.push('content.string.functionCall');
+
+              // Found tool calls - return immediately
+              return {
+                hasToolCalls: true,
+                toolCalls,
+                formats,
+                hasTextContent: false,
+                textContent: '',
+              };
+            }
+          } else if (parsed.type === 'text' && parsed.text) {
+            // Single text object
+            textContent = parsed.text;
+            hasTextContent = textContent.trim().length > 0;
           }
-        } else if (parsed.type === 'text' && parsed.text) {
-          // Single text object
-          textContent = parsed.text;
-          hasTextContent = textContent.trim().length > 0;
         }
-      } catch {
-        // Not valid JSON, treat as plain text
+      } else {
+        // Parse failed, treat as plain text
         textContent = message.content;
         hasTextContent = textContent.trim().length > 0;
       }
