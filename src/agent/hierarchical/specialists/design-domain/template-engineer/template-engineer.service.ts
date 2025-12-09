@@ -1,0 +1,97 @@
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { Runnable } from '@langchain/core/runnables';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { LoggerService } from 'src/logger/logger.service';
+import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
+import { TemplatesService } from 'src/cv/templates.service';
+import { TemplateValidationService } from 'src/cv/template-validation.service';
+import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
+import { buildPrompt } from '../../../prompts';
+import { TemplateDesignerToolkit } from '../../../../tools/template-designer/template-designer.toolkit';
+
+@Injectable()
+export class TemplateEngineerService {
+  constructor(
+    private readonly llmProxyService: LlmProxyService,
+    private readonly templatesService: TemplatesService,
+    private readonly templateValidationService: TemplateValidationService,
+    private readonly logger: LoggerService,
+  ) {
+    this.logger.setPath(
+      'agent/hierarchical/specialists/design-domain/template-engineer',
+    );
+  }
+
+  /**
+   * Creates the TemplateEngineer specialist graph.
+   *
+   * TemplateEngineer is the EXECUTOR in the design domain:
+   * - Receives design specifications from DesignDirector
+   * - Has ALL template manipulation tools (HTML + CSS + Creation)
+   * - Implements the design changes according to specs
+   * - Can create new templates if needed
+   */
+  createGraph(
+    authUserId: string,
+    sessionId: string,
+    modelGroup: 'quality' | 'fast' = 'quality',
+    provider?: string,
+  ): Runnable {
+    const llm = this.llmProxyService.getChatModel(modelGroup, provider, {
+      streaming: false,
+    });
+
+    if (!llm) {
+      throw new InternalServerErrorException(
+        `Could not find model for group: ${modelGroup}`,
+      );
+    }
+
+    // Use toolkit to get ALL template manipulation tools
+    // Includes: HTML editing, CSS editing, template creation, style fetching, etc.
+    const tools = TemplateDesignerToolkit.createTools(
+      this.templatesService,
+      authUserId,
+      this.templateValidationService,
+    );
+
+    this.logger.debug(
+      `TemplateEngineer Specialist (Executor) initialized with ${tools.length} tools`,
+    );
+
+    const typedLlm = llm as BaseChatModel & {
+      bindTools: (tools: unknown[]) => unknown;
+    };
+
+    return buildSpecialistGraph({
+      specialistName: 'template_engineer',
+      systemPrompt: buildPrompt('template_engineer_specialist'),
+      tools,
+      typedLlm,
+      logger: this.logger,
+      provider,
+    });
+  }
+}
+
+/**
+ * Factory function for coordinator use
+ */
+export function createTemplateEngineerGraph(
+  authUserId: string,
+  sessionId: string,
+  llmProxyService: LlmProxyService,
+  templatesService: TemplatesService,
+  templateValidationService: TemplateValidationService,
+  logger: LoggerService,
+  modelGroup: 'quality' | 'fast' = 'quality',
+  provider?: string,
+): Runnable {
+  const service = new TemplateEngineerService(
+    llmProxyService,
+    templatesService,
+    templateValidationService,
+    logger,
+  );
+  return service.createGraph(authUserId, sessionId, modelGroup, provider);
+}

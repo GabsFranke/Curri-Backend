@@ -3,8 +3,8 @@ import { Runnable } from '@langchain/core/runnables';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import { LayoutEngineerService } from '../../specialists/design-domain/layout-engineer/layout-engineer.service';
-import { StyleStylistService } from '../../specialists/design-domain/style-stylist/style-stylist.service';
+import { DesignDirectorService } from '../../specialists/design-domain/design-director/design-director.service';
+import { TemplateEngineerService } from '../../specialists/design-domain/template-engineer/template-engineer.service';
 import { createSpecialistWrapper } from '../../utils/state-filter.util';
 import { buildPrompt } from '../../prompts';
 import { TodoService } from 'src/task-management/services';
@@ -17,8 +17,8 @@ const DESIGN_COORDINATOR_SYSTEM_PROMPT = buildPrompt('design_coordinator');
 export class DesignCoordinatorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
-    private readonly layoutEngineerService: LayoutEngineerService,
-    private readonly styleStylistService: StyleStylistService,
+    private readonly designDirectorService: DesignDirectorService,
+    private readonly templateEngineerService: TemplateEngineerService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
@@ -27,7 +27,10 @@ export class DesignCoordinatorService {
 
   /**
    * Creates the Design Coordinator graph
-   * This coordinator orchestrates specialist agents for design operations
+   *
+   * This coordinator orchestrates the Planner + Executor architecture:
+   * - DesignDirector (Planner): Analyzes requirements, creates specs
+   * - TemplateEngineer (Executor): Implements changes with all tools
    */
   createGraph(
     authUserId: string,
@@ -51,14 +54,14 @@ export class DesignCoordinatorService {
     }
 
     // Create specialist subgraphs (compiled)
-    const layoutEngineerGraph = this.layoutEngineerService.createGraph(
+    const designDirectorGraph = this.designDirectorService.createGraph(
       authUserId,
       sessionId,
       modelGroup,
       provider,
     );
 
-    const styleStylistGraph = this.styleStylistService.createGraph(
+    const templateEngineerGraph = this.templateEngineerService.createGraph(
       authUserId,
       sessionId,
       modelGroup,
@@ -66,20 +69,20 @@ export class DesignCoordinatorService {
     );
 
     // Wrapper functions to filter specialist INPUT and OUTPUT state
-    const callLayoutEngineer = createSpecialistWrapper(
-      layoutEngineerGraph as Runnable<AgentState, AgentState>,
+    const callDesignDirector = createSpecialistWrapper(
+      designDirectorGraph as Runnable<AgentState, AgentState>,
       this.logger,
-      'layout_engineer',
+      'design_director',
     );
 
-    const callStyleStylist = createSpecialistWrapper(
-      styleStylistGraph as Runnable<AgentState, AgentState>,
+    const callTemplateEngineer = createSpecialistWrapper(
+      templateEngineerGraph as Runnable<AgentState, AgentState>,
       this.logger,
-      'style_stylist',
+      'template_engineer',
     );
 
     this.logger.debug(
-      'Design Coordinator initialized with 2 specialist subgraphs',
+      'Design Coordinator initialized with 2 specialist subgraphs (Planner + Executor)',
     );
 
     // Cast LLM to typed version for tool binding
@@ -92,8 +95,8 @@ export class DesignCoordinatorService {
       coordinatorName: 'design_coordinator',
       systemPrompt: DESIGN_COORDINATOR_SYSTEM_PROMPT,
       specialists: {
-        layout_engineer: callLayoutEngineer,
-        style_stylist: callStyleStylist,
+        design_director: callDesignDirector,
+        template_engineer: callTemplateEngineer,
       },
       typedLlm,
       logger: this.logger,
@@ -111,8 +114,8 @@ export function createDesignCoordinatorGraph(
   authUserId: string,
   sessionId: string,
   llmProxyService: LlmProxyService,
-  layoutEngineerService: LayoutEngineerService,
-  styleStylistService: StyleStylistService,
+  designDirectorService: DesignDirectorService,
+  templateEngineerService: TemplateEngineerService,
   todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'fast',
@@ -120,8 +123,8 @@ export function createDesignCoordinatorGraph(
 ): Runnable {
   const service = new DesignCoordinatorService(
     llmProxyService,
-    layoutEngineerService,
-    styleStylistService,
+    designDirectorService,
+    templateEngineerService,
     todoService,
     logger,
   );

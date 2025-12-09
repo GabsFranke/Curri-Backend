@@ -23,8 +23,8 @@ import {
   JOB_ANALYST_SPECIALIST_CONFIG,
   CONTENT_TAILOR_SPECIALIST_CONFIG,
   CV_ASSEMBLER_SPECIALIST_CONFIG,
-  LAYOUT_ENGINEER_SPECIALIST_CONFIG,
-  STYLE_STYLIST_SPECIALIST_CONFIG,
+  DESIGN_DIRECTOR_SPECIALIST_CONFIG,
+  TEMPLATE_ENGINEER_SPECIALIST_CONFIG,
 } from './config-registry';
 
 describe('Type Safety Properties', () => {
@@ -49,8 +49,8 @@ describe('Type Safety Properties', () => {
         'job_analyst_specialist',
         'content_tailor_specialist',
         'cv_assembler_specialist',
-        'layout_engineer_specialist',
-        'style_stylist_specialist',
+        'design_director_specialist',
+        'template_engineer_specialist',
       ];
 
       // All valid agent names should build prompts successfully
@@ -94,8 +94,8 @@ describe('Type Safety Properties', () => {
       JOB_ANALYST_SPECIALIST_CONFIG,
       CONTENT_TAILOR_SPECIALIST_CONFIG,
       CV_ASSEMBLER_SPECIALIST_CONFIG,
-      LAYOUT_ENGINEER_SPECIALIST_CONFIG,
-      STYLE_STYLIST_SPECIALIST_CONFIG,
+      DESIGN_DIRECTOR_SPECIALIST_CONFIG,
+      TEMPLATE_ENGINEER_SPECIALIST_CONFIG,
     ];
 
     it('should have all required sections in every agent configuration', () => {
@@ -170,8 +170,8 @@ describe('Type Safety Properties', () => {
         job_analyst_specialist: JOB_ANALYST_SPECIALIST_CONFIG,
         content_tailor_specialist: CONTENT_TAILOR_SPECIALIST_CONFIG,
         cv_assembler_specialist: CV_ASSEMBLER_SPECIALIST_CONFIG,
-        layout_engineer_specialist: LAYOUT_ENGINEER_SPECIALIST_CONFIG,
-        style_stylist_specialist: STYLE_STYLIST_SPECIALIST_CONFIG,
+        design_director_specialist: DESIGN_DIRECTOR_SPECIALIST_CONFIG,
+        template_engineer_specialist: TEMPLATE_ENGINEER_SPECIALIST_CONFIG,
       };
 
       Object.entries(nameToConfigMap).forEach(([name, config]) => {
@@ -193,8 +193,8 @@ describe('Type Safety Properties', () => {
       expect(JOB_ANALYST_SPECIALIST_CONFIG.tier).toBe('specialist');
       expect(CONTENT_TAILOR_SPECIALIST_CONFIG.tier).toBe('specialist');
       expect(CV_ASSEMBLER_SPECIALIST_CONFIG.tier).toBe('specialist');
-      expect(LAYOUT_ENGINEER_SPECIALIST_CONFIG.tier).toBe('specialist');
-      expect(STYLE_STYLIST_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(DESIGN_DIRECTOR_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(TEMPLATE_ENGINEER_SPECIALIST_CONFIG.tier).toBe('specialist');
     });
   });
 
@@ -211,8 +211,8 @@ describe('Type Safety Properties', () => {
         'job_analyst_specialist',
         'content_tailor_specialist',
         'cv_assembler_specialist',
-        'layout_engineer_specialist',
-        'style_stylist_specialist',
+        'design_director_specialist',
+        'template_engineer_specialist',
       ];
 
       agentNames.forEach((agentName) => {

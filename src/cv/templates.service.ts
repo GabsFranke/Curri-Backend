@@ -501,6 +501,19 @@ export class TemplatesService {
     }
   }
 
+  async getTopStyles(limit: number): Promise<TemplateStyleDto[]> {
+    this.logger.log(`Fetching top ${limit} template styles`);
+
+    try {
+      const styles = await this.templateRepository.findTopTemplateStyles(limit);
+      return styles.map((style) => this.mapStyleToDto(style));
+    } catch (error) {
+      this.logger.error(`Error fetching top styles: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to fetch top template styles');
+    }
+  }
+
+
   async setTemplateStyles(
     templateId: string,
     auth0_user_id: string,

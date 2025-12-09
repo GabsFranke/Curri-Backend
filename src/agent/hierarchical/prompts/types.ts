@@ -19,8 +19,8 @@ export type AgentName =
   | 'job_analyst_specialist'
   | 'content_tailor_specialist'
   | 'cv_assembler_specialist'
-  | 'layout_engineer_specialist'
-  | 'style_stylist_specialist';
+  | 'design_director_specialist'
+  | 'template_engineer_specialist';
 
 /**
  * Agent tier classification

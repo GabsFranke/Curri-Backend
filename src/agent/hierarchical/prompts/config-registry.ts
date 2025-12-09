@@ -17,8 +17,8 @@ import { PROFILE_CURATOR_SPECIALIST_CONFIG } from './specialists/profile-domain/
 import { JOB_ANALYST_SPECIALIST_CONFIG } from './specialists/application-domain/job-analyst/config';
 import { CONTENT_TAILOR_SPECIALIST_CONFIG } from './specialists/application-domain/content-tailor/config';
 import { CV_ASSEMBLER_SPECIALIST_CONFIG } from './specialists/application-domain/cv-assembler/config';
-import { LAYOUT_ENGINEER_SPECIALIST_CONFIG } from './specialists/design-domain/layout-engineer/config';
-import { STYLE_STYLIST_SPECIALIST_CONFIG } from './specialists/design-domain/style-stylist/config';
+import { DESIGN_DIRECTOR_SPECIALIST_CONFIG } from './specialists/design-domain/design-director/config';
+import { TEMPLATE_ENGINEER_SPECIALIST_CONFIG } from './specialists/design-domain/template-engineer/config';
 
 // Re-export all configs for testing and external use
 export {
@@ -32,8 +32,8 @@ export {
   JOB_ANALYST_SPECIALIST_CONFIG,
   CONTENT_TAILOR_SPECIALIST_CONFIG,
   CV_ASSEMBLER_SPECIALIST_CONFIG,
-  LAYOUT_ENGINEER_SPECIALIST_CONFIG,
-  STYLE_STYLIST_SPECIALIST_CONFIG,
+  DESIGN_DIRECTOR_SPECIALIST_CONFIG,
+  TEMPLATE_ENGINEER_SPECIALIST_CONFIG,
 };
 
 /**
@@ -54,8 +54,8 @@ const configRegistry: Partial<Record<AgentName, AgentPromptConfig>> = {
   job_analyst_specialist: JOB_ANALYST_SPECIALIST_CONFIG,
   content_tailor_specialist: CONTENT_TAILOR_SPECIALIST_CONFIG,
   cv_assembler_specialist: CV_ASSEMBLER_SPECIALIST_CONFIG,
-  layout_engineer_specialist: LAYOUT_ENGINEER_SPECIALIST_CONFIG,
-  style_stylist_specialist: STYLE_STYLIST_SPECIALIST_CONFIG,
+  design_director_specialist: DESIGN_DIRECTOR_SPECIALIST_CONFIG,
+  template_engineer_specialist: TEMPLATE_ENGINEER_SPECIALIST_CONFIG,
 };
 
 /**

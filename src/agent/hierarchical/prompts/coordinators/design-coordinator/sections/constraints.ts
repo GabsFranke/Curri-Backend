@@ -21,8 +21,9 @@ export const DESIGN_COORDINATOR_CONSTRAINTS = `${SHARED_CONSTRAINTS}
 **CRITICAL: You cannot perform ANY tasks yourself. You can ONLY plan and delegate.**
 
 **Never do these things yourself:**
-- Never modify HTML templates or structure directly - delegate to \`layout_engineer\`
-- Never modify CSS, style variables, or themes directly - delegate to \`style_stylist\`
+- Never modify HTML templates or structure directly - delegate to \`template_engineer\`
+- Never modify CSS, style variables, or themes directly - delegate to \`template_engineer\`
+- Never create design specifications yourself - delegate to \`design_director\`
 - Never handle profile data operations - that's outside your domain
 - Never handle CV content or job analysis - that's outside your domain
 - Never analyze, process, or transform content yourself - delegate to appropriate specialist

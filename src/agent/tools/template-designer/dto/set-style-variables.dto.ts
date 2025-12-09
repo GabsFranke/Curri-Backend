@@ -6,29 +6,49 @@ export type { StyleVariables } from 'src/cv/style-generation.service';
 
 // Gemini-compatible schema using arrays instead of z.record()
 // This avoids "Proto field is not repeating" errors with Gemini API
-const StyleVariableEntrySchema = z.object({
-  key: z
-    .string()
-    .describe('Variable name (e.g., fontFamily, primary, spacing)'),
-  value: z
-    .string()
-    .describe('Variable value as string (numbers will be converted)'),
-});
+// Note: Schemas are inlined to avoid $ref which Gemini doesn't support
 
-// Gemini-compatible schema for style variables (uses arrays)
+// Gemini-compatible schema for style variables (uses arrays with inlined schemas)
 const StyleVariablesSchemaForGemini = z.object({
   typography: z
-    .array(StyleVariableEntrySchema)
+    .array(
+      z.object({
+        key: z
+          .string()
+          .describe('Variable name (e.g., fontFamily, primary, spacing)'),
+        value: z
+          .string()
+          .describe('Variable value as string (numbers will be converted)'),
+      }),
+    )
     .describe(
       'Typography-related style variables (e.g., fontFamily, fontSize). Supports nested objects like font_family.headings.',
     ),
   colors: z
-    .array(StyleVariableEntrySchema)
+    .array(
+      z.object({
+        key: z
+          .string()
+          .describe('Variable name (e.g., fontFamily, primary, spacing)'),
+        value: z
+          .string()
+          .describe('Variable value as string (numbers will be converted)'),
+      }),
+    )
     .describe(
       'Color-related style variables (e.g., primary, secondary, text). Supports nested objects like text.headings.',
     ),
   layout: z
-    .array(StyleVariableEntrySchema)
+    .array(
+      z.object({
+        key: z
+          .string()
+          .describe('Variable name (e.g., fontFamily, primary, spacing)'),
+        value: z
+          .string()
+          .describe('Variable value as string (numbers will be converted)'),
+      }),
+    )
     .describe(
       'Layout-related style variables (e.g., spacing, containerWidth). Supports nested objects like margins.between_items.',
     ),

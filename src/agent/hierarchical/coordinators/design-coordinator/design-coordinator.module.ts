@@ -1,15 +1,15 @@
 import { Module } from '@nestjs/common';
 import { DesignCoordinatorService } from './design-coordinator.service';
-import { LayoutEngineerModule } from '../../specialists/design-domain/layout-engineer/layout-engineer.module';
-import { StyleStylistModule } from '../../specialists/design-domain/style-stylist/style-stylist.module';
+import { DesignDirectorModule } from '../../specialists/design-domain/design-director/design-director.module';
+import { TemplateEngineerModule } from '../../specialists/design-domain/template-engineer/template-engineer.module';
 import { LlmProxyModule } from 'src/llm-proxy/llm-proxy.module';
 import { LoggerModule } from 'src/logger/logger.module';
 import { TaskManagementModule } from 'src/task-management/task-management.module';
 
 @Module({
   imports: [
-    LayoutEngineerModule,
-    StyleStylistModule,
+    DesignDirectorModule,
+    TemplateEngineerModule,
     LlmProxyModule,
     TaskManagementModule,
     LoggerModule,

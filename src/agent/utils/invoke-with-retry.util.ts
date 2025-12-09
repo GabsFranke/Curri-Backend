@@ -17,7 +17,10 @@ export async function invokeWithRetry(
   stateOrMessages: AgentState | BaseMessage[],
   logger: LoggerService,
   maxAttempts = 5,
+  maxGeminiReduceRetries = 25, // Separate limit for Gemini bug retries
 ): Promise<AIMessage | AIMessageChunk> {
+  let geminiReduceErrorCount = 0;
+
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const response = await agentRunnable
@@ -40,6 +43,12 @@ export async function invokeWithRetry(
       const hasToolCalls = detection.hasToolCalls;
 
       if (hasContent || hasToolCalls) {
+        // Log if we had to retry due to Gemini bug
+        if (geminiReduceErrorCount > 0) {
+          logger.warn(
+            `✓ LLM invocation succeeded after ${geminiReduceErrorCount} Gemini reduce error(s)`,
+          );
+        }
         return response;
       }
 
@@ -47,8 +56,9 @@ export async function invokeWithRetry(
         `LLM invocation attempt ${attempt} of ${maxAttempts} returned an empty response. Retrying...`,
       );
     } catch (error) {
-      // Check if this is an abort error - if so, stop retrying immediately
       const errorMessage = getErrorMessage(error);
+
+      // Check if this is an abort error - if so, stop retrying immediately
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const isAbortError =
         errorMessage.includes('AbortError') ||
@@ -65,6 +75,37 @@ export async function invokeWithRetry(
         throw error; // Propagate abort error immediately
       }
 
+      // Check if this is the Gemini "reading 'reduce'" bug
+      const isGeminiReduceBug =
+        errorMessage.includes("reading 'reduce'") ||
+        errorMessage.includes('Cannot read properties of undefined');
+
+      if (isGeminiReduceBug) {
+        geminiReduceErrorCount++;
+
+        if (geminiReduceErrorCount > maxGeminiReduceRetries) {
+          logger.error(
+            `❌ Gemini reduce bug persisted after ${maxGeminiReduceRetries} retries. Giving up.`,
+          );
+          throw new Error(
+            `Gemini reduce bug persisted after ${maxGeminiReduceRetries} retries: ${errorMessage}`,
+          );
+        }
+
+        logger.warn(
+          `⚠️ Gemini reduce bug detected (occurrence #${geminiReduceErrorCount}/${maxGeminiReduceRetries}). Retrying with backoff...`,
+        );
+
+        // Exponential backoff: 50ms, 100ms, 150ms, 200ms, etc.
+        const backoffMs = Math.min(50 * geminiReduceErrorCount, 500);
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+
+        // Don't count this against maxAttempts - keep retrying
+        attempt--;
+        continue;
+      }
+
+      // For other errors, log and retry normally
       logger.warn(
         `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
       );

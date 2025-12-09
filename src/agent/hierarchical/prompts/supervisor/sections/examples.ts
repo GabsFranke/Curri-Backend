@@ -36,11 +36,17 @@ export const SUPERVISOR_EXAMPLES = `
 - Keep preamble minimal
 
 **Supervisor Response (FIRST - Talk to User):**
-"I'll help you create that CV."
+"Let me help you create that CV."
 
 **Actions (SECOND - Use Tools):**
-1. write_todo("Create CV for senior product manager role at tech startup")
-2. route_to('application_coordinator')
+1. write_todo({
+     content: "Create CV for senior product manager role at tech startup",
+     user_facing_msg: "Planning your CV for the product manager role"
+   })
+2. route_to({
+     next: 'application_coordinator',
+     user_facing_msg: "Initiating the CV creation"
+   })
 
 ---
 
@@ -55,15 +61,21 @@ export const SUPERVISOR_EXAMPLES = `
 - Route to profiling_coordinator
 
 **Supervisor Response (FIRST - Talk to User):**
-"I'll add that certification to your profile."
+"Let me add that certification to your profile."
 
 **Actions (SECOND - Use Tools):**
-1. write_todo("Add AWS Solutions Architect certification to profile")
-2. route_to('profiling_coordinator')
+1. write_todo({
+     content: "Add AWS Solutions Architect certification to profile",
+     user_facing_msg: "Planning the profile update"
+   })
+2. route_to({
+     next: 'profiling_coordinator',
+     user_facing_msg: "Initiating the profile work"
+   })
 
 ---
 
-### Example 3: Design Request (With Todo)
+### Example 3: Design Request - Styling (With Todo)
 
 **User Input:**
 "Can you change the font in my CV template to something more modern?"
@@ -74,11 +86,43 @@ export const SUPERVISOR_EXAMPLES = `
 - Route to design_coordinator
 
 **Supervisor Response (FIRST - Talk to User):**
-"I'll update the font for you."
+"Let me update the font for you."
 
 **Actions (SECOND - Use Tools):**
-1. write_todo("Update CV template font to modern style")
-2. route_to('design_coordinator')
+1. write_todo({
+     content: "Update CV template font to modern style",
+     user_facing_msg: "Planning the font update"
+   })
+2. route_to({
+     next: 'design_coordinator',
+     user_facing_msg: "Initiating the design work"
+   })
+
+---
+
+### Example 3b: Design Request - Template Creation (With Todo)
+
+**User Input:**
+"Create a professional corporate template with some creative elements"
+
+**Supervisor Reasoning:**
+- Design-related request (template creation)
+- User wants a new template - this is clearly design domain
+- Don't ask for clarification - design_coordinator can handle the details
+- Create todo and route
+
+**Supervisor Response (FIRST - Talk to User):**
+"Let me get that template created for you."
+
+**Actions (SECOND - Use Tools):**
+1. write_todo({
+     content: "Create professional corporate template with creative elements",
+     user_facing_msg: "Planning the template design"
+   })
+2. route_to({
+     next: 'design_coordinator',
+     user_facing_msg: "Initiating the design work"
+   })
 
 ---
 
@@ -105,9 +149,17 @@ export const SUPERVISOR_EXAMPLES = `
 "Create a new CV"
 
 **Supervisor Response:**
-"I'll help you create a CV."
+"Let me help you create a CV."
 
-**Action:** route_to('application_coordinator')
+**Actions (SECOND - Use Tools):**
+1. write_todo({
+     content: "Create CV",
+     user_facing_msg: "Planning your CV"
+   })
+2. route_to({
+     next: 'application_coordinator',
+     user_facing_msg: "Initiating the CV work"
+   })
 
 ---
 
@@ -140,20 +192,32 @@ export const SUPERVISOR_EXAMPLES = `
 - Will create another todo and route after profiling_coordinator returns
 
 **Supervisor Response (FIRST - Talk to User):**
-"Congratulations! Let's update your profile first."
+"Congratulations! Let me help you update your profile first."
 
 **Actions (SECOND - Use Tools):**
-1. write_todo("Update profile with new job information")
-2. route_to('profiling_coordinator')
+1. write_todo({
+     content: "Update profile with new job information",
+     user_facing_msg: "Planning the profile update"
+   })
+2. route_to({
+     next: 'profiling_coordinator',
+     user_facing_msg: "Initiating the profile work"
+   })
 
 **After Profiling Coordinator Returns:**
 
 **Supervisor Response (FIRST - Talk to User):**
-"Profile updated. Now I'll create your CV."
+"Profile updated. Now let me create your CV."
 
 **Actions (SECOND - Use Tools):**
-1. write_todo("Create CV showcasing updated profile")
-2. route_to('application_coordinator')
+1. write_todo({
+     content: "Create CV showcasing updated profile",
+     user_facing_msg: "Planning your CV creation"
+   })
+2. route_to({
+     next: 'application_coordinator',
+     user_facing_msg: "Initiating the CV work"
+   })
 
 ---
 

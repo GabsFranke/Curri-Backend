@@ -13,6 +13,7 @@ import { GetStylesByNamesTool } from './get-styles-by-names.tool';
 import { SetTemplateStylesTool } from './set-template-styles.tool';
 import { TemplatesService } from '../../../cv/templates.service';
 import { TemplateValidationService } from 'src/cv/template-validation.service';
+import { GetTopStylesTool } from './get-top-styles.tool';
 
 export class TemplateDesignerToolkit {
   public static createTools(
@@ -36,6 +37,7 @@ export class TemplateDesignerToolkit {
       new ListUserTemplatesTool(templatesService, auth0UserId),
       new GetTemplateByIdTool(templatesService, auth0UserId),
       new ListAllStylesTool(templatesService, auth0UserId),
+      new GetTopStylesTool(templatesService, auth0UserId),
       new GetStylesByNamesTool(templatesService, auth0UserId),
       new SetTemplateStylesTool(templatesService, auth0UserId),
     ];

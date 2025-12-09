@@ -319,6 +319,13 @@ export class TemplateRepository {
     });
   }
 
+  async findTopTemplateStyles(limit: number): Promise<TemplateStyle[]> {
+    return this.prisma.templateStyle.findMany({
+      take: limit,
+      orderBy: [{ sort_order: 'asc' }, { name: 'asc' }],
+    });
+  }
+
   async findTemplateStyleById(id: string): Promise<TemplateStyle | null> {
     return this.prisma.templateStyle.findUnique({
       where: { id },

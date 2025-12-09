@@ -146,23 +146,23 @@ export const DEFAULT_LLM_SETTINGS: {
     providerName: 'Google Gemini',
     models: {
       fast: 'gemini-flash-latest',
-      quality: 'gemini-3-pro-preview',
+      quality: 'gemini-2.5-pro',
     },
     costs: {
       'gemini-flash-latest': {
         promptTokensPerDollar: 3333333, // $0.30 / 1M
         completionTokensPerDollar: 400000, // $2.50 / 1M
       },
-      'gemini-3-pro-preview': [
+      'gemini-2.5-pro': [
         {
           upTo: 200000,
-          promptTokensPerDollar: 500000, // $2.00/1M
-          completionTokensPerDollar: 83333, // $12.00/1M
+          promptTokensPerDollar: 800000, // $1.25/1M
+          completionTokensPerDollar: 100000, // $10/1M
         },
         {
           upTo: Number.POSITIVE_INFINITY,
-          promptTokensPerDollar: 250000, // $4.00/1M
-          completionTokensPerDollar: 55556, // $18.00/1M
+          promptTokensPerDollar: 400000, // $2.50/1M
+          completionTokensPerDollar: 66667, // $15/1M
         },
       ],
     },
@@ -177,8 +177,8 @@ export const DEFAULT_LLM_SETTINGS: {
         maxOutputTokens: 16384,
         supportsMedia: true,
       },
-      'gemini-3-pro-preview': {
-        name: 'Gemini 3 Pro',
+      'gemini-2.5-pro': {
+        name: 'Gemini 2.5 Pro',
         description:
           'Advanced reasoning with tiered pricing (requires temperature=1.0)',
         costLabel: 'Moderate',
