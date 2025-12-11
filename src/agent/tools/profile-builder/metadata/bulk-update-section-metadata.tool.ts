@@ -127,7 +127,9 @@ export class BulkUpdateSectionMetadataTool extends BaseMetadataTool {
     });
 
     const fieldCount = metadata.length;
-    const fieldsSummary = metadata.map((m) => m.key).join(', ');
+    const fieldsSummary = metadata
+      .map((m) => `${m.key}: ${m.value}`)
+      .join(', ');
 
     const summary = `Updated ${fieldCount} metadata field(s) (${fieldsSummary}) in ${sectionType} item as draft`;
 

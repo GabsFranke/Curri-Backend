@@ -67,11 +67,12 @@ export class UpdateProjectsDataTool extends BaseProfileStateTool {
           ...updatedItem,
         };
 
+        const transformedData = this.transformMetadataForStorage(mergedData);
         const draftVersion =
           await this.profileVersionService.createDraftVersion({
             userId: this.auth0UserId,
             sectionType,
-            data: mergedData,
+            data: transformedData,
             createdBy: CreatorType.AGENT,
             canonicalId,
           });

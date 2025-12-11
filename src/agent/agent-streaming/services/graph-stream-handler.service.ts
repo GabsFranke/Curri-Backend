@@ -237,9 +237,9 @@ export class GraphStreamHandlerService {
               }),
             );
 
-            // Abort the agent execution
+            // Abort the agent execution due to insufficient funds
             const task = this.taskManagementService.getTask(taskId);
-            task.abortController.abort();
+            task.abortController.abort('INSUFFICIENT_FUNDS');
           }
           throw error;
         }

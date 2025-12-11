@@ -18,6 +18,7 @@ export async function invokeWithRetry(
   logger: LoggerService,
   maxAttempts = 5,
   maxGeminiReduceRetries = 25, // Separate limit for Gemini bug retries
+  signal?: AbortSignal, // Optional abort signal to check if abort is from our controller
 ): Promise<AIMessage | AIMessageChunk> {
   let geminiReduceErrorCount = 0;
 
@@ -55,24 +56,59 @@ export async function invokeWithRetry(
       logger.warn(
         `LLM invocation attempt ${attempt} of ${maxAttempts} returned an empty response. Retrying...`,
       );
-    } catch (error) {
+    } catch (error: unknown) {
       const errorMessage = getErrorMessage(error);
 
-      // Check if this is an abort error - if so, stop retrying immediately
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const isAbortError =
-        errorMessage.includes('AbortError') ||
-        errorMessage.includes('aborted') ||
-        (error &&
-          typeof error === 'object' &&
-          'name' in error &&
-          (error as { name: string }).name === 'AbortError');
+      // Check if this is an abort error from OUR abort controller
+      // Only treat as abort if:
+      // 1. error.name is 'AbortError' AND
+      // 2. We have a signal AND the signal is aborted (meaning it's from our controller)
+      // This prevents LLM provider network errors from being treated as user aborts
+      const isAbortError: boolean =
+        error !== null &&
+        typeof error === 'object' &&
+        'name' in error &&
+        (error as { name: string }).name === 'AbortError' &&
+        signal?.aborted === true;
 
       if (isAbortError) {
-        logger.debug(
-          'LLM invocation aborted by user - stopping retry attempts',
-        );
+        // Check abort reason to provide better logging
+        const abortReason =
+          signal && typeof signal.reason === 'string'
+            ? signal.reason
+            : 'UNKNOWN';
+
+        if (abortReason === 'USER_CANCELLED') {
+          logger.debug(
+            'LLM invocation aborted by user - stopping retry attempts',
+          );
+        } else if (abortReason === 'TIMEOUT') {
+          logger.warn(
+            'LLM invocation aborted due to timeout - stopping retry attempts',
+          );
+        } else if (abortReason === 'INSUFFICIENT_FUNDS') {
+          logger.warn(
+            'LLM invocation aborted due to insufficient funds - stopping retry attempts',
+          );
+        } else {
+          logger.warn(
+            `LLM invocation aborted (reason: ${abortReason}) - stopping retry attempts`,
+          );
+        }
         throw error; // Propagate abort error immediately
+      }
+
+      // If we get an AbortError but signal is not aborted, it's likely a network/LLM provider error
+      // Log it and continue with retry logic
+      if (
+        error &&
+        typeof error === 'object' &&
+        'name' in error &&
+        (error as { name: string }).name === 'AbortError'
+      ) {
+        logger.warn(
+          `LLM provider returned AbortError (likely network issue), will retry. Attempt ${attempt} of ${maxAttempts}`,
+        );
       }
 
       // Check if this is the Gemini "reading 'reduce'" bug

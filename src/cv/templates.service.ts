@@ -508,11 +508,12 @@ export class TemplatesService {
       const styles = await this.templateRepository.findTopTemplateStyles(limit);
       return styles.map((style) => this.mapStyleToDto(style));
     } catch (error) {
-      this.logger.error(`Error fetching top styles: ${(error as Error).message}`);
+      this.logger.error(
+        `Error fetching top styles: ${(error as Error).message}`,
+      );
       throw new BadRequestException('Failed to fetch top template styles');
     }
   }
-
 
   async setTemplateStyles(
     templateId: string,
@@ -769,8 +770,9 @@ export class TemplatesService {
       );
       if (compiledHtml.length < 100) {
         this.logger.warn(
-          `Compiled HTML seems too short, might be empty: ${compiledHtml}`,
+          `Compiled HTML seems too short (${compiledHtml.length} chars), skipping thumbnail generation`,
         );
+        return; // Skip thumbnail generation for empty/invalid HTML
       }
 
       // Generate thumbnail image with high resolution for template preview

@@ -64,12 +64,15 @@ export class UpdateSkillsSummaryDataTool extends BaseProfileStateTool {
       ...data,
     };
 
+    // Transform metadata from array to object format
+    const transformedData = this.transformMetadataForStorage(mergedData);
+
     // Create draft version for single-item section
     const draftVersion =
       await this.profileVersionService.updateSingleItemSection({
         userId: this.auth0UserId,
         sectionType: 'SKILLS_SUMMARY',
-        data: mergedData,
+        data: transformedData,
         createdBy: CreatorType.AGENT,
       });
 

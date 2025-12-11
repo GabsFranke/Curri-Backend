@@ -6,4 +6,3 @@ export { TEMPLATE_ENGINEER_WORKFLOW } from './workflow';
 export { TEMPLATE_ENGINEER_TOOL_USAGE } from './tool-usage';
 export { TEMPLATE_ENGINEER_OUTPUT_FORMAT } from './output-format';
 export { TEMPLATE_ENGINEER_EXAMPLES } from './examples';
-export { TEMPLATE_ENGINEER_VISUAL_GUIDE } from './visual-implementation-guide';

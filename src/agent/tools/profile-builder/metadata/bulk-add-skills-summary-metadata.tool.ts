@@ -90,7 +90,9 @@ export class BulkAddSkillsSummaryMetadataTool extends BaseMetadataTool {
     });
 
     const fieldCount = metadata.length;
-    const fieldsSummary = metadata.map((m) => m.key).join(', ');
+    const fieldsSummary = metadata
+      .map((m) => `${m.key}: ${m.value}`)
+      .join(', ');
 
     const summary = `Added ${fieldCount} metadata field(s) (${fieldsSummary}) to Skills Summary section as draft`;
 

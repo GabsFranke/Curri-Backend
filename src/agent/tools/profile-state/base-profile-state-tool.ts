@@ -213,4 +213,41 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
       return {};
     }
   }
+
+  /**
+   * Transforms metadata from array format (Gemini-compatible schema) to object format (database storage).
+   * The tool schemas use array format [{key: "foo", value: "bar"}] to avoid Gemini API errors,
+   * but the database stores metadata as objects {foo: "bar"}.
+   *
+   * @param data - Profile item data that may contain metadata array
+   * @returns Transformed data with metadata as object
+   */
+  protected transformMetadataForStorage<T extends Record<string, unknown>>(
+    data: T,
+  ): T {
+    if (!data.metadata) {
+      return data;
+    }
+
+    // If metadata is already an object, return as-is
+    if (!Array.isArray(data.metadata)) {
+      return data;
+    }
+
+    // Convert array format to object format
+    const metadataArray = data.metadata as Array<{
+      key: string;
+      value: string;
+    }>;
+    const metadataObject: Record<string, string> = {};
+
+    metadataArray.forEach((item) => {
+      metadataObject[item.key] = item.value;
+    });
+
+    return {
+      ...data,
+      metadata: metadataObject,
+    };
+  }
 }

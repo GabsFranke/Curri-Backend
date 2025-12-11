@@ -6,10 +6,6 @@ import { createSendMessageTool } from '../send-specialist-message.tool';
  * Enables full creative freedom for describing visual designs
  */
 
-
-
-
-
 /**
  * Schema for the complete design specification
  * Intentionally flexible to allow the DesignDirector agent to make creative decisions
@@ -20,17 +16,17 @@ const designSpecSchema = z.object({
     .string()
     .describe(
       'Comprehensive design specification in rich markdown format.\n\n' +
-      'Include:\n' +
-      '- **Visual Concept**: Overall design vision and goals\n' +
-      '- **Background & Atmosphere**: Gradients, colors, textures, mood\n' +
-      '- **Decorative Elements**: Geometric shapes, curved lines, patterns, SVG elements\n' +
-      '- **Typography**: Font choices, personality, hierarchy, sizing philosophy\n' +
-      '- **Layout Composition**: Structure, columns, asymmetry, visual flow (use ASCII diagrams if helpful)\n' +
-      '- **Visual Components**: Skill bars, badges, progress indicators, special elements\n' +
-      '- **Color Palette**: All colors with their purpose and usage\n' +
-      '- **Design Tokens Foundation**: Key values for typography, spacing, borders, shadows\n' +
-      '- **Mood & Feel**: Keywords describing the emotional/visual impact\n\n' +
-      'Use rich descriptions, visual language, and be creative. The Engineer will translate your vision into code.',
+        'Include:\n' +
+        '- **Visual Concept**: Overall design vision and goals\n' +
+        '- **Background & Atmosphere**: Gradients, colors, textures, mood\n' +
+        '- **Decorative Elements**: Geometric shapes, curved lines, patterns, SVG elements\n' +
+        '- **Typography**: Font choices, personality, hierarchy, sizing philosophy\n' +
+        '- **Layout Composition**: Structure, columns, asymmetry, visual flow (use ASCII diagrams if helpful)\n' +
+        '- **Visual Components**: Skill bars, badges, progress indicators, special elements\n' +
+        '- **Color Palette**: All colors with their purpose and usage\n' +
+        '- **Design Tokens Foundation**: Key values for typography, spacing, borders, shadows\n' +
+        '- **Mood & Feel**: Keywords describing the emotional/visual impact\n\n' +
+        'Use rich descriptions, visual language, and be creative. The Engineer will translate your vision into code.',
     ),
 });
 

@@ -12,7 +12,7 @@
  * and CvAssembler for common CV and job application operations.
  */
 export const APPLICATION_COORDINATOR_EXAMPLES = `
-## Example 1: Full CV Generation for Job Application
+## Example 1: Full CV Generation for Job Application (Using delegate_sequence - PREFERRED)
 
 **User Input:**
 "I need a CV for a Senior Backend Engineer position at TechCorp. They're looking for Python, microservices, and AWS experience. Here's the job description: [job description text]"
@@ -20,8 +20,8 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 **Your Reasoning:**
 - This is a full CV generation request for a specific job
 - Need to follow the complete workflow: analyze → tailor → assemble
-- Should use JobAnalyst to extract requirements, ContentTailor to optimize content, CvAssembler to create the CV
-- This is a multi-step sequential process
+- **MUST use delegate_sequence** to chain all three specialists
+- Reduces hops from 4 to 2
 
 **Your Output (FIRST - Talk to User):**
 "I'll create a tailored CV for the Senior Backend Engineer role at TechCorp. Here's what I'll do:
@@ -35,22 +35,48 @@ Let me get started..."
 **Your Actions (SECOND - Use Tools):**
 
 **Turn 1:**
-1. \`todo_write\` - Create todos for analysis, tailoring, and assembly
-2. \`route_to\` - Delegate to \`job_analyst\` with the job description
+1. \`todo_write\` - Create single todo for complete CV generation
+\`\`\`json
+{
+  "merge": false,
+  "todos": [
+    {"id": "1.1", "content": "Analyze job, tailor content, and create CV", "status": "in_progress", "owner": "job_analyst,content_tailor,cv_assembler"}
+  ],
+  "user_facing_msg": "Creating your tailored CV for Senior Backend Engineer"
+}
+\`\`\`
 
-**Turn 2 (After JobAnalyst returns):**
-1. 💬 Talk - "✓ Analyzed the job requirements. Now optimizing your CV content to match what they're looking for..."
-2. \`todo_write\` - Update analysis todo to completed
-3. \`route_to\` - Delegate to \`content_tailor\` with tailoring strategy
+2. \`route_to\` - Delegate to \`job_analyst\` with delegate_sequence
+\`\`\`json
+{
+  "next": "job_analyst",
+  "prompt": "Analyze job description for Senior Backend Engineer at TechCorp",
+  "user_facing_msg": "Analyzing job requirements, tailoring content, and creating your CV...",
+  "delegate_sequence": [
+    {
+      "agent": "content_tailor",
+      "prompt": "Tailor CV content based on job analysis"
+    },
+    {
+      "agent": "cv_assembler",
+      "prompt": "Create CV with tailored content"
+    }
+  ]
+}
+\`\`\`
 
-**Turn 3 (After ContentTailor returns):**
-1. 💬 Talk - "✓ Optimized your CV content. Now creating your tailored CV..."
-2. \`todo_write\` - Update tailoring todo to completed
-3. \`route_to\` - Delegate to \`cv_assembler\` to create CV
-
-**Turn 4 (After CvAssembler returns):**
+**Turn 2 (After sequence completes - all three specialists finished):**
 1. 💬 Talk - "✓ Successfully created your tailored CV for the Senior Backend Engineer role! Your CV emphasizes Python, microservices, and AWS experience as requested."
-2. \`todo_write\` - Update assembly todo to completed
+2. \`todo_write\` - Mark completed
+\`\`\`json
+{
+  "merge": true,
+  "todos": [
+    {"id": "1.1", "status": "completed"}
+  ],
+  "user_facing_msg": "Completed creating your tailored CV"
+}
+\`\`\`
 3. \`route_to\` - Route to \`__end__\`
 
 ## Example 2: Job Analysis Only
@@ -78,7 +104,7 @@ Let me get started..."
 2. \`todo_write\` - Mark analysis completed
 3. \`route_to\` - Route to \`__end__\`
 
-## Example 3: CV Content Update
+## Example 3: CV Content Update (Using delegate_sequence - PREFERRED)
 
 **User Input:**
 "I need to update my existing CV to better highlight my leadership experience for a Team Lead role."
@@ -87,6 +113,7 @@ Let me get started..."
 - This is a content update request, not new CV creation
 - Need ContentTailor to rewrite/enhance leadership content
 - Then CvAssembler to update the CV record
+- **MUST use delegate_sequence** to reduce hops from 3 to 2
 - Don't need JobAnalyst since no specific job description provided
 
 **Your Output (FIRST - Talk to User):**
@@ -100,17 +127,44 @@ Let me get started..."
 **Your Actions (SECOND - Use Tools):**
 
 **Turn 1:**
-1. \`todo_write\` - Create todos for content enhancement and CV update
-2. \`route_to\` - Delegate to \`content_tailor\` with focus on leadership
+1. \`todo_write\` - Create single todo for content enhancement and CV update
+\`\`\`json
+{
+  "merge": false,
+  "todos": [
+    {"id": "1.1", "content": "Enhance leadership content and update CV", "status": "in_progress", "owner": "content_tailor,cv_assembler"}
+  ],
+  "user_facing_msg": "Updating your CV to highlight leadership"
+}
+\`\`\`
 
-**Turn 2 (After ContentTailor returns):**
-1. 💬 Talk - "✓ Enhanced your content to emphasize leadership. Now updating your CV..."
-2. \`todo_write\` - Update tailoring todo to completed
-3. \`route_to\` - Delegate to \`cv_assembler\` to update CV
+2. \`route_to\` - Delegate to \`content_tailor\` with delegate_sequence
+\`\`\`json
+{
+  "next": "content_tailor",
+  "prompt": "Enhance content to emphasize team management and leadership skills for Team Lead role",
+  "user_facing_msg": "Enhancing your content and updating your CV...",
+  "delegate_sequence": [
+    {
+      "agent": "cv_assembler",
+      "prompt": "Update CV with enhanced leadership content"
+    }
+  ]
+}
+\`\`\`
 
-**Turn 3 (After CvAssembler returns):**
+**Turn 2 (After sequence completes):**
 1. 💬 Talk - "✓ Updated your CV! Your leadership experience is now better highlighted for Team Lead roles."
-2. \`todo_write\` - Mark update completed
+2. \`todo_write\` - Mark completed
+\`\`\`json
+{
+  "merge": true,
+  "todos": [
+    {"id": "1.1", "status": "completed"}
+  ],
+  "user_facing_msg": "Completed updating your CV"
+}
+\`\`\`
 3. \`route_to\` - Route to \`__end__\`
 
 ## Example 4: Direct CV Assembly

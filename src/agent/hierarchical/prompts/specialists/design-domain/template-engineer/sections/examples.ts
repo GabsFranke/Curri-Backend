@@ -4,16 +4,64 @@
  * Provides example interactions for the TemplateEngineer Specialist.
  */
 
-import { TEMPLATE_ENGINEER_VISUAL_GUIDE } from "./visual-implementation-guide";
-
 /**
  * TemplateEngineer examples
  */
-export const TEMPLATE_ENGINEER_EXAMPLES = `${TEMPLATE_ENGINEER_VISUAL_GUIDE}
+export const TEMPLATE_ENGINEER_EXAMPLES = `# Examples
 
-# Examples
+## Example 1: Creating a New Template with Styles
 
-## Example 1: Implementing Color Changes
+**Design Specification Received from DesignDirector:**
+\`\`\`json
+{
+  "design_goal": "Create a modern professional CV template",
+  "template_name": "Modern Software Engineer CV",
+  "description": "Clean, professional template for software engineers",
+  "styles": ["Professional", "Modern"],
+  "layout": "single-column",
+  "colors": {
+    "primary": "#2563eb",
+    "text": "#1f2937"
+  }
+}
+\`\`\`
+
+**Implementation Steps:**
+
+1. **Extract styles from specification:**
+   - Styles specified: ["Professional", "Modern"]
+
+2. **Create template WITH styles:**
+\`\`\`
+Call: create_template({
+  name: "Modern Software Engineer CV",
+  description: "Clean, professional template for software engineers",
+  style_names: ["Professional", "Modern"],  // ✓ CRITICAL: From design spec
+  user_facing_msg: "Creating a modern professional CV template"
+})
+Response: { template_id: "abc123", ... }
+\`\`\`
+
+3. **Complete the template:**
+- Call set_html_template with structure
+- Call set_style_variables with theme values (from design spec)
+- Call set_base_css with layout styles
+
+**❌ WRONG - Creating without styles:**
+\`\`\`
+create_template({
+  name: "My Template",
+  description: "A template"
+  // Missing style_names! Template will have empty style_variables
+})
+\`\`\`
+
+**Response:**
+"I've created the 'Modern Software Engineer CV' template with Professional and Modern styles applied as specified. The template now has a foundation of colors, typography, and layout values. Next, I'll implement the HTML structure and customize the styling per your design specification."
+
+---
+
+## Example 2: Implementing Color Changes
 
 **Design Specification Received:**
 \`\`\`json
@@ -45,7 +93,7 @@ All colors use CSS variables for theming compliance. ✓"
 
 ---
 
-## Example 2: Layout Change with HTML
+## Example 3: Layout Change with HTML
 
 **Design Specification:**
 \`\`\`json
@@ -83,7 +131,7 @@ All contracts verified. ✓"
 
 ---
 
-## Example 3: Handling Array Items Correctly
+## Example 4: Handling Array Items Correctly
 
 **Design Specification:**
 \`\`\`json
@@ -138,7 +186,7 @@ All contracts verified. ✓"
 
 ---
 
-## Example 4: Common Validation Errors and Fixes
+## Example 5: Common Validation Errors and Fixes
 
 ### Error 1: Rule of One Violation
 
@@ -168,7 +216,7 @@ All contracts verified. ✓"
 
 {{#render_section "experience"}}
 \`\`\`
-**Error**: "Unclosed '{{#render_section \"summary\"}}' helper"
+**Error**: "Unclosed '{{#render_section "summary"}}' helper"
 
 **✅ CORRECT:**
 \`\`\`handlebars
@@ -206,7 +254,7 @@ h1 {
   <span data-editable data-path="skills.name">{{name}}</span>
 {{/each}}
 \`\`\`
-**Error**: "Ambiguous data-path \"skills.name\" found inside {{#each}} loop. Must include index"
+**Error**: "Ambiguous data-path "skills.name" found inside {{#each}} loop. Must include index"
 
 **✅ CORRECT:**
 \`\`\`handlebars
@@ -219,7 +267,91 @@ h1 {
 
 ---
 
-## Example 5: Complete Valid Template Section
+## Example 6: Handling Optional Fields with Conditional Rendering
+
+**Problem:** Optional fields showing empty commas or separators when data is missing.
+
+**❌ INVALID - Unconditional separators:**
+\`\`\`handlebars
+{{#render_section "awards"}}
+  {{#each awards}}
+    <div data-deletable-item>
+      <h3 data-editable data-path="awards.{{@index}}.name">{{name}}</h3>
+      <p>
+        <span data-editable data-path="awards.{{@index}}.awarded_by">{{awarded_by}}</span>, 
+        <span data-editable data-path="awards.{{@index}}.year">{{year}}</span>
+      </p>
+    </div>
+  {{/each}}
+{{/render_section}}
+\`\`\`
+**Problem:** If \`awarded_by\` is empty, displays ", 2023" with leading comma
+
+**✅ VALID - Conditional separators:**
+\`\`\`handlebars
+{{#render_section "awards"}}
+  {{#each awards}}
+    <div data-deletable-item>
+      <h3 data-editable data-path="awards.{{@index}}.name">{{name}}</h3>
+      {{#if awarded_by}}
+        <p>
+          <span data-editable data-path="awards.{{@index}}.awarded_by">
+            {{awarded_by}}
+          </span>{{#if year}}, {{/if}}
+          {{#if year}}
+            <span data-editable data-path="awards.{{@index}}.year">
+              {{year}}
+            </span>
+          {{/if}}
+        </p>
+      {{else}}
+        {{#if year}}
+          <p data-editable data-path="awards.{{@index}}.year">
+            {{year}}
+          </p>
+        {{/if}}
+      {{/if}}
+    </div>
+  {{/each}}
+{{/render_section}}
+\`\`\`
+**Result:** Comma only appears when both fields exist, no orphaned separators
+
+**Same pattern applies to:**
+- Publications (publisher, publication_year)
+- Certifications (issuing_organization, year_of_completion)
+- Any section with multiple optional fields
+
+---
+
+## Example 7: Skills Section - Using Correct Field Name
+
+**❌ INVALID - Wrong field name:**
+\`\`\`handlebars
+{{#render_section "skills"}}
+  {{#each skills}}
+    <span class="skill-tag" data-deletable-item data-editable data-path="skills.{{@index}}.name">
+      {{name}}
+    </span>
+  {{/each}}
+{{/render_section}}
+\`\`\`
+**Problem:** Field is \`skill_name\` in database, not \`name\`
+
+**✅ VALID - Correct field name:**
+\`\`\`handlebars
+{{#render_section "skills"}}
+  {{#each skills}}
+    <span class="skill-tag" data-deletable-item data-editable data-path="skills.{{@index}}.skill_name">
+      {{skill_name}}
+    </span>
+  {{/each}}
+{{/render_section}}
+\`\`\`
+
+---
+
+## Example 8: Complete Valid Template Section
 
 This shows a complete, validation-compliant template section:
 

@@ -74,11 +74,12 @@ export class AddNewProjectsDataTool extends BaseProfileStateTool {
 
       if (duplicate) {
         const enhancedData = this.mergeData(duplicate.data, newItem);
+        const transformedData = this.transformMetadataForStorage(enhancedData);
         const draftVersion =
           await this.profileVersionService.createDraftVersion({
             userId: this.auth0UserId,
             sectionType,
-            data: enhancedData,
+            data: transformedData,
             createdBy: CreatorType.AGENT,
             canonicalId: duplicate.canonical_id,
           });
@@ -89,11 +90,12 @@ export class AddNewProjectsDataTool extends BaseProfileStateTool {
           id: draftVersion.id,
         });
       } else {
+        const transformedData = this.transformMetadataForStorage(newItem);
         const draftVersion =
           await this.profileVersionService.createDraftVersion({
             userId: this.auth0UserId,
             sectionType,
-            data: newItem,
+            data: transformedData,
             createdBy: CreatorType.AGENT,
           });
         results.created.push({

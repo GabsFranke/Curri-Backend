@@ -18,21 +18,29 @@ Get metadata and overview of a template.
 
 ### get_top_styles
 Get top N recommended style presets (token-efficient).
-- Use to browse available style options
+- Returns style names and descriptions
 - More efficient than list_all_styles
+- Example styles: "Professional", "Modern", "Creative", "ATS", "Clean"
 
 ### get_styles_by_names
 Get specific style configurations by name.
-- Use to see example color palettes or typography settings
+- Use to see detailed style configurations (colors, typography, layout)
+- Helps understand what values a style provides
 
 ## **Template Creation**
 
 ### create_template
 Create a new template from scratch.
-- Requires: name, html_template, style_variables, base_css
-- Optional: description, styleIds (array of style IDs to associate)
+- **Required**: name, description
+- **CRITICAL**: style_names (array of style names - e.g., ["Professional", "Modern"])
+  - **ALWAYS provide style_names when creating templates**
+  - DesignDirector will specify which styles to apply in the design specification
+  - Styles provide the foundation for colors, typography, and layout
+  - Without styles, the template will have empty style_variables
+- Optional: user_facing_msg (describe what you're creating)
 - Returns the created template with ID
-- **Use when DesignDirector requests a new template to be created**
+- **Use when DesignDirector provides a design specification for a new template**
+- **After creation, use set_html_template, set_style_variables, and set_base_css to complete the template**
 
 ## **HTML/Layout Tools**
 

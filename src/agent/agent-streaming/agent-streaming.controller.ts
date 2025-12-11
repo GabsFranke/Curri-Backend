@@ -444,9 +444,32 @@ export class AgentStreamingController {
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
-        this.logger.log(
-          `Task ${taskId} was cancelled by the user. Supressing AbortError.`,
-        );
+        // Check abort reason
+        const abortReason =
+          error &&
+          typeof error === 'object' &&
+          'cause' in error &&
+          typeof error.cause === 'string'
+            ? error.cause
+            : 'UNKNOWN';
+
+        if (abortReason === 'USER_CANCELLED') {
+          this.logger.log(
+            `Task ${taskId} was cancelled by the user. Suppressing AbortError.`,
+          );
+        } else if (abortReason === 'TIMEOUT') {
+          this.logger.warn(
+            `Task ${taskId} was aborted due to timeout. Suppressing AbortError.`,
+          );
+        } else if (abortReason === 'INSUFFICIENT_FUNDS') {
+          this.logger.warn(
+            `Task ${taskId} was aborted due to insufficient funds. Suppressing AbortError.`,
+          );
+        } else {
+          this.logger.warn(
+            `Task ${taskId} was aborted (reason: ${abortReason}). Suppressing AbortError.`,
+          );
+        }
       } else {
         this.logger.error(
           `Task ${taskId} failed: ${

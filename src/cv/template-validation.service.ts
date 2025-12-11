@@ -159,6 +159,9 @@ export class TemplateValidationService {
       }
     });
 
+    // 2.2: Validate that all data-path attributes correspond to valid schema paths
+    this.validateDataPaths(html, errors);
+
     // 3. Validate Array Pathing - Ensure data-path inside loops includes an index
     this.validateArrayPathing(html, errors);
 
@@ -470,5 +473,67 @@ export class TemplateValidationService {
       obj as StyleVariableSection | StyleVariables,
       prefix,
     );
+  }
+
+  /**
+   * Validates that all data-path attributes correspond to valid schema paths.
+   *
+   * @param html The HTML string to validate
+   * @param errors Array to push validation errors to
+   */
+  private validateDataPaths(html: string, errors: string[]): void {
+    const $ = cheerio.load(html);
+    const elementsWithDataPath = $('[data-path]');
+    const validPathsSet = new Set(this.EDITABLE_PATHS);
+
+    elementsWithDataPath.each((i, el) => {
+      const element = $(el);
+      const pathAttr = element.attr('data-path');
+
+      if (pathAttr) {
+        // Normalize the path by removing Handlebars expressions and numeric indices for validation.
+        // e.g., "experience.{{@index}}.job_title" becomes "experience.0.job_title"
+        // e.g., "experience.{{@index}}.highlights.{{@index}}" becomes "experience.0.highlights.0"
+        let normalizedPath = pathAttr.replace(/{{\s*@index\s*}}/g, '0');
+        
+        // Also handle any numeric indices that might already be in the path
+        normalizedPath = normalizedPath.replace(/\.\d+/g, '.0');
+
+        // Check if the normalized path exists in the valid paths
+        const isValid = validPathsSet.has(normalizedPath) || 
+                       // Also check if it's a valid array item path pattern
+                       Array.from(validPathsSet).some(validPath => {
+                         // Convert both paths to wildcard patterns for comparison
+                         // "experience.0.highlights.0" -> "experience.*.highlights.*"
+                         const pattern = validPath.replace(/\.\d+/g, '.*'); 
+                         const normalizedPattern = normalizedPath.replace(/\.\d+/g, '.*');
+                         return pattern === normalizedPattern;
+                       });
+
+        if (!isValid) {
+          // Find similar paths to suggest
+          const pathParts = normalizedPath.split('.');
+          const basePath = pathParts[0];
+          const suggestedPaths = Array.from(validPathsSet)
+            .filter(p => p.startsWith(basePath))
+            .slice(0, 8); // Show up to 8 suggestions
+          
+          let errorMsg = `Invalid data-path: "${pathAttr}"`;
+          if (suggestedPaths.length > 0) {
+            errorMsg += `\n  → Valid paths for "${basePath}": ${suggestedPaths.join(', ')}`;
+          } else {
+            // Show all top-level sections if base path is wrong
+            const topLevelPaths = Array.from(new Set(
+              Array.from(validPathsSet).map(p => p.split('.')[0])
+            )).slice(0, 10);
+            errorMsg += `\n  → "${basePath}" is not a valid section. Valid sections: ${topLevelPaths.join(', ')}`;
+          }
+          
+          if (!errors.includes(errorMsg)) {
+            errors.push(errorMsg);
+          }
+        }
+      }
+    });
   }
 }

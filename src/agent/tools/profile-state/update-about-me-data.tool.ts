@@ -64,12 +64,15 @@ export class UpdateAboutMeDataTool extends BaseProfileStateTool {
       ...data,
     };
 
+    // Transform metadata from array to object format
+    const transformedData = this.transformMetadataForStorage(mergedData);
+
     // Create draft version for single-item section
     const draftVersion =
       await this.profileVersionService.updateSingleItemSection({
         userId: this.auth0UserId,
         sectionType: 'ABOUT_ME',
-        data: mergedData,
+        data: transformedData,
         createdBy: CreatorType.AGENT,
       });
 

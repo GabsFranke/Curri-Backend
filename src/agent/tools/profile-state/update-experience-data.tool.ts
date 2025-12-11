@@ -69,11 +69,12 @@ export class UpdateExperienceDataTool extends BaseProfileStateTool {
         };
 
         // Create draft version with merged data
+        const transformedData = this.transformMetadataForStorage(mergedData);
         const draftVersion =
           await this.profileVersionService.createDraftVersion({
             userId: this.auth0UserId,
             sectionType,
-            data: mergedData,
+            data: transformedData,
             createdBy: CreatorType.AGENT,
             canonicalId,
           });

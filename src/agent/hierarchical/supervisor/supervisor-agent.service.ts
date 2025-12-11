@@ -83,11 +83,13 @@ export class SupervisorAgentService {
     provider?: string,
   ): Promise<Runnable> {
     // Single streaming LLM for both conversation and routing
+    // Use lower temperature for better tool calling reliability with Gemini
     const streamingLlm = this.llmProxyService.getChatModel(
       modelGroup,
       provider,
       {
         streaming: true,
+        temperature: 0.3, // Lower temperature improves function calling reliability
       },
     );
 

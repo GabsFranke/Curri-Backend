@@ -228,7 +228,24 @@ export class AgentStreamingService {
       this.logger.debug('Stream iteration completed normally');
     } catch (error: unknown) {
       if (error instanceof Error && error.message.includes('AbortError')) {
-        this.logger.log('Stream aborted by user cancellation.');
+        // Check abort reason
+        const abortReason =
+          error &&
+          typeof error === 'object' &&
+          'cause' in error &&
+          typeof error.cause === 'string'
+            ? error.cause
+            : 'UNKNOWN';
+
+        if (abortReason === 'USER_CANCELLED') {
+          this.logger.log('Stream aborted by user cancellation.');
+        } else if (abortReason === 'TIMEOUT') {
+          this.logger.warn('Stream aborted due to timeout.');
+        } else if (abortReason === 'INSUFFICIENT_FUNDS') {
+          this.logger.warn('Stream aborted due to insufficient funds.');
+        } else {
+          this.logger.warn(`Stream aborted (reason: ${abortReason}).`);
+        }
       } else {
         const errorMessage = getErrorMessage(error, 'Agent stream failed');
         this.logger.error(

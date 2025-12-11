@@ -9,12 +9,8 @@
  */
 export const TEMPLATE_ENGINEER_OUTPUT_FORMAT = `# Output Format
 
-## **When Implementing Changes:**
-
-Report what you implemented:
-
 \`\`\`
-I've implemented the design changes:
+**Implementation Complete:**
 
 **Style Variables Updated:**
 - Primary color: [value]
@@ -46,4 +42,5 @@ I encountered an issue while implementing:
 - Technical but clear
 - Focus on what was done
 - Confirm contract compliance
+- Describe changes in plain language (no code blocks - see Communication Constraints)
 `;
