@@ -289,7 +289,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
       expect(mockLlmProxyService.getChatModel).toHaveBeenCalledWith(
         'quality',
         undefined,
-        { streaming: true },
+        { streaming: true, temperature: 0.3 },
       );
       expect(mockDocumentCoordinatorService.createGraph).toHaveBeenCalledWith(
         authUserId,
@@ -325,7 +325,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
       expect(mockLlmProxyService.getChatModel).toHaveBeenCalledWith(
         'fast',
         undefined,
-        { streaming: true },
+        { streaming: true, temperature: 0.3 },
       );
     });
 
@@ -348,7 +348,7 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
       expect(mockLlmProxyService.getChatModel).toHaveBeenCalledWith(
         'quality',
         provider,
-        { streaming: true },
+        { streaming: true, temperature: 0.3 },
       );
     });
 

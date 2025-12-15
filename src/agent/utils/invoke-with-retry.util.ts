@@ -59,56 +59,52 @@ export async function invokeWithRetry(
     } catch (error: unknown) {
       const errorMessage = getErrorMessage(error);
 
-      // Check if this is an abort error from OUR abort controller
-      // Only treat as abort if:
-      // 1. error.name is 'AbortError' AND
-      // 2. We have a signal AND the signal is aborted (meaning it's from our controller)
-      // This prevents LLM provider network errors from being treated as user aborts
-      const isAbortError: boolean =
+      // Check if this is an abort error
+      const isAbortErrorByName =
         error !== null &&
         typeof error === 'object' &&
         'name' in error &&
-        (error as { name: string }).name === 'AbortError' &&
-        signal?.aborted === true;
+        (error as { name: string }).name === 'AbortError';
 
-      if (isAbortError) {
-        // Check abort reason to provide better logging
-        const abortReason =
-          signal && typeof signal.reason === 'string'
-            ? signal.reason
-            : 'UNKNOWN';
+      // If we have an AbortError, check if it's from our controller or a network issue
+      if (isAbortErrorByName) {
+        // Check if our abort controller's signal is aborted
+        // This is the most reliable way to detect intentional aborts
+        const isIntentionalAbort = signal?.aborted === true;
 
-        if (abortReason === 'USER_CANCELLED') {
-          logger.debug(
-            'LLM invocation aborted by user - stopping retry attempts',
-          );
-        } else if (abortReason === 'TIMEOUT') {
-          logger.warn(
-            'LLM invocation aborted due to timeout - stopping retry attempts',
-          );
-        } else if (abortReason === 'INSUFFICIENT_FUNDS') {
-          logger.warn(
-            'LLM invocation aborted due to insufficient funds - stopping retry attempts',
-          );
+        if (isIntentionalAbort) {
+          // This is an intentional abort from our controller - stop immediately
+          const abortReason =
+            signal && typeof signal.reason === 'string'
+              ? signal.reason
+              : 'UNKNOWN';
+
+          if (abortReason === 'USER_CANCELLED') {
+            logger.debug(
+              'LLM invocation aborted by user - stopping retry attempts',
+            );
+          } else if (abortReason === 'TIMEOUT') {
+            logger.warn(
+              'LLM invocation aborted due to timeout - stopping retry attempts',
+            );
+          } else if (abortReason === 'INSUFFICIENT_FUNDS') {
+            logger.warn(
+              'LLM invocation aborted due to insufficient funds - stopping retry attempts',
+            );
+          } else {
+            logger.warn(
+              `LLM invocation aborted (reason: ${abortReason}) - stopping retry attempts`,
+            );
+          }
+          throw error; // Propagate abort error immediately
         } else {
+          // AbortError but signal is not aborted - likely a network/LLM provider error
+          // This can happen when the LLM provider's connection is interrupted
           logger.warn(
-            `LLM invocation aborted (reason: ${abortReason}) - stopping retry attempts`,
+            `LLM provider returned AbortError (likely network issue), will retry. Attempt ${attempt} of ${maxAttempts}`,
           );
+          // Continue to retry logic below
         }
-        throw error; // Propagate abort error immediately
-      }
-
-      // If we get an AbortError but signal is not aborted, it's likely a network/LLM provider error
-      // Log it and continue with retry logic
-      if (
-        error &&
-        typeof error === 'object' &&
-        'name' in error &&
-        (error as { name: string }).name === 'AbortError'
-      ) {
-        logger.warn(
-          `LLM provider returned AbortError (likely network issue), will retry. Attempt ${attempt} of ${maxAttempts}`,
-        );
       }
 
       // Check if this is the Gemini "reading 'reduce'" bug

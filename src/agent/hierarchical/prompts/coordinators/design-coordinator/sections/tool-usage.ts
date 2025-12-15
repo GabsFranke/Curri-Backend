@@ -26,8 +26,8 @@ ${COORDINATOR_TODO_WRITE_USAGE}
 ${COORDINATOR_ROUTE_TO_USAGE}
 
 **Valid routing targets for Design Coordinator:**
-- \`layout_engineer\` - For HTML structure and Handlebars templating
-- \`style_stylist\` - For CSS variables and styling
+- \`design_director\` - For analyzing design requirements and creating specifications
+- \`template_engineer\` - For implementing HTML structure and CSS styling
 - \`wait_for_user\` - To pause and wait for user input
 - \`__end__\` - To complete and return to supervisor
 

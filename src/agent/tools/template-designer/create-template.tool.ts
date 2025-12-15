@@ -12,6 +12,20 @@ import {
 } from '../../hierarchical/utils/artifact-management.util';
 
 export class CreateTemplateTool extends BaseTemplateDesignerTool {
+  private readonly REQUIRED_SECTIONS = [
+    'header',
+    'summary',
+    'experience',
+    'education',
+    'projects',
+    'skills',
+    'certifications',
+    'awards',
+    'publications',
+    'volunteer_experience',
+    'languages',
+  ];
+
   constructor(templatesService: TemplatesService, auth0UserId: string) {
     super(templatesService, auth0UserId, {
       name: 'create_template',
@@ -19,6 +33,18 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
         'Use this tool to create a new template record or update an existing one if a templateId is already in context. Returns the template ID for use with other tools.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: CreateTemplateDtoSchema,
     });
+  }
+
+  /**
+   * Generates a default layout HTML with all required section placeholders
+   */
+  private generateDefaultLayout(): string {
+    let layout = '<div class="cv">\n';
+    for (const section of this.REQUIRED_SECTIONS) {
+      layout += `  {{#> section "${section}"}}{{/section}}\n`;
+    }
+    layout += '</div>';
+    return layout;
   }
 
   protected async executeOperation(
@@ -110,7 +136,7 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
       // Create mode: create new template
       this.logger.log('Creating new template');
 
-      // Create a minimal template with empty placeholders for the required fields
+      // Create a minimal template with the new structure initialized
       // The agent will fill in the actual values with subsequent tool calls
       const result = await this.templatesService.createTemplate(
         this.auth0UserId,
@@ -123,6 +149,15 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
             colors: {},
             layout: {},
           },
+          // NEW: Initialize layout with all 11 section placeholders
+          layout_html: this.generateDefaultLayout(),
+          // NEW: Initialize sections as empty object
+          sections: {},
+          // NEW: Initialize global CSS as empty string
+          global_css: '',
+          // NEW: Initialize section CSS as empty object
+          section_css: {},
+          // DEPRECATED: Keep for backward compatibility during migration
           base_css: '',
           html_template: '',
           styleIds: styleIds,

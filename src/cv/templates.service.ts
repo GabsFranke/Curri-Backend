@@ -5,7 +5,6 @@ import {
   ForbiddenException,
   Inject,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import {
   DetailedTemplateDto,
@@ -28,6 +27,10 @@ import {
 } from '../storage/storage.service.interface';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
+import {
+  TemplateCompositionService,
+  ComposedTemplate,
+} from './template-composition.service';
 
 // Define a type that includes the style relations for templates
 type TemplateWithRelations = Prisma.TemplateGetPayload<{
@@ -49,7 +52,7 @@ export class TemplatesService {
     private readonly thumbnailGenerationService: ThumbnailGenerationService,
     private readonly handlebarsService: HandlebarsService,
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
-    private readonly configService: ConfigService,
+    private readonly templateCompositionService: TemplateCompositionService,
   ) {
     this.logger.setPath('cv');
   }
@@ -80,9 +83,7 @@ export class TemplatesService {
       id: template.id,
       name: template.name,
       description: template.description,
-      html_template: template.html_template,
       style_variables: template.style_variables as unknown as StyleVariables,
-      base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       created_at: template.created_at,
       updated_at: template.updated_at,
@@ -291,6 +292,7 @@ export class TemplatesService {
       this.logger.log(`Updated template with ID: ${template.id}`);
 
       // Check if content that affects thumbnail has changed
+      // Note: html_template and base_css are deprecated but still checked for backward compatibility
       const contentChanged =
         updateTemplateDto.html_template !== undefined ||
         updateTemplateDto.style_variables !== undefined ||
@@ -679,9 +681,7 @@ export class TemplatesService {
       id: template.id,
       name: template.name,
       description: template.description,
-      html_template: template.html_template,
       style_variables: template.style_variables as unknown as StyleVariables,
-      base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       created_at: template.created_at,
       updated_at: template.updated_at,
@@ -741,6 +741,25 @@ export class TemplatesService {
     }
   }
 
+  async composeTemplate(templateId: string): Promise<ComposedTemplate> {
+    this.logger.log(`Composing template ${templateId}`);
+
+    try {
+      const composed =
+        await this.templateCompositionService.composeTemplate(templateId);
+      this.logger.log(`Successfully composed template ${templateId}`);
+      return composed;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      this.logger.error(
+        `Error composing template: ${(error as Error).message}`,
+      );
+      throw new BadRequestException('Failed to compose template');
+    }
+  }
+
   async generateAndUploadThumbnail(templateId: string): Promise<void> {
     this.logger.log(`Generating thumbnail for template ${templateId}`);
 
@@ -758,9 +777,34 @@ export class TemplatesService {
         `Loaded default placeholder data for template ${templateId}`,
       );
 
+      // Determine which HTML and CSS to use based on template structure
+      let templateHtml: string;
+      let templateCss: string;
+      let styleVariables: StyleVariables;
+
+      // Check if template uses new structure (layout_html + sections)
+      if (template.layout_html && template.layout_html.trim() !== '') {
+        this.logger.log(
+          `Template ${templateId} uses new structure, composing template`,
+        );
+        // Use composition for new structure
+        const composed = await this.composeTemplate(templateId);
+        templateHtml = composed.html;
+        templateCss = composed.css;
+        styleVariables = composed.variables as unknown as StyleVariables;
+      } else {
+        this.logger.log(
+          `Template ${templateId} uses legacy structure, using html_template directly`,
+        );
+        // Use legacy structure for backward compatibility
+        templateHtml = template.html_template;
+        templateCss = template.base_css;
+        styleVariables = template.style_variables as unknown as StyleVariables;
+      }
+
       // Compile the template HTML with dummy data
       const compiledHtml = this.handlebarsService.compile(
-        template.html_template,
+        templateHtml,
         DEFAULT_PLACEHOLDER_DATA,
       );
 
@@ -779,8 +823,8 @@ export class TemplatesService {
       const thumbnailBuffer =
         await this.thumbnailGenerationService.generateThumbnail(
           compiledHtml,
-          template.style_variables as unknown as StyleVariables,
-          template.base_css,
+          styleVariables,
+          templateCss,
           {
             width: 182,
             height: 255,

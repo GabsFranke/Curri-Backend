@@ -47,10 +47,13 @@ async function bootstrap() {
   });
 
   // Configure body parser to accept charset parameter
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+  const bodyParser = require('body-parser');
   app.use(
-    require('body-parser').json({
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+    bodyParser.json({
       type: ['application/json', 'application/json; charset=utf-8'],
-      verify: (req: any, _res: any, buf: Buffer) => {
+      verify: (req: Record<string, unknown>, _res: unknown, buf: Buffer) => {
         req.rawBody = buf;
       },
     }),

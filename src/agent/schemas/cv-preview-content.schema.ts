@@ -125,6 +125,7 @@ export const LanguageItemSchema = z.object({
 });
 
 export const CvPreviewContentSchema = z.object({
+  section_metadata: SectionMetadataRecordSchema.optional(),
   about_me: AboutMeSchema,
   summary: z.string(),
   experience: z.array(ExperienceItemSchema),

@@ -10,8 +10,9 @@
 export const DESIGN_DIRECTOR_TOOL_USAGE = `# Tool Usage
 
 ## **get_template_by_id**
-Use to understand the current template state before planning.
-- Call this FIRST when receiving a design request
+Use to understand the current template state before planning MODIFY tasks.
+- **ONLY call this for MODIFY tasks** - when changing an existing template
+- **DO NOT call this for CREATE tasks** - there is no existing template to fetch
 - Review the template metadata, current styles, and structure
 - Use insights to inform your specification
 

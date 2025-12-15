@@ -126,16 +126,6 @@ async function extractTemplate(template: TemplateWithRelations) {
   // Extract style IDs (now using style names as IDs)
   const styleIds = template.styleRelations.map((relation) => relation.style.id);
 
-  // Create template.html file
-  const htmlFilePath = path.join(templateDir, 'template.html');
-  fs.writeFileSync(htmlFilePath, template.html_template, 'utf-8');
-  console.log(`Created HTML file: ${htmlFilePath}`);
-
-  // Create styles.css file
-  const cssFilePath = path.join(templateDir, 'styles.css');
-  fs.writeFileSync(cssFilePath, template.base_css, 'utf-8');
-  console.log(`Created CSS file: ${cssFilePath}`);
-
   // Create style-variables.json file
   const styleVariablesPath = path.join(templateDir, 'style-variables.json');
   const styleVariables =
@@ -149,29 +139,53 @@ async function extractTemplate(template: TemplateWithRelations) {
   );
   console.log(`Created style variables file: ${styleVariablesPath}`);
 
-  // Create index.ts file
+  // Create index.ts file with NEW ARCHITECTURE
   const indexFilePath = path.join(templateDir, 'index.ts');
+  
+  // Extract new architecture fields
+  const layoutHtml = template.layout_html || '';
+  const sections = (template.sections as Record<string, string>) || {};
+  const globalCss = template.global_css || '';
+  const sectionCss = (template.section_css as Record<string, string>) || {};
+  
   const indexContent = `import * as fs from 'fs';
 import * as path from 'path';
 
 const styleVariables = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'style-variables.json'), 'utf-8'),
 );
-const stylesCss = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf-8');
-const templateHtml = fs.readFileSync(
-  path.join(__dirname, 'template.html'),
-  'utf-8',
-);
+
+// NEW ARCHITECTURE: Layout HTML (structure with section placeholders)
+const layoutHtml = \`${layoutHtml.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`;
+
+// NEW ARCHITECTURE: Section content (individual section HTML)
+const sections = ${JSON.stringify(sections, null, 2)};
+
+// NEW ARCHITECTURE: Global CSS (applies to entire template)
+const globalCss = \`${globalCss.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`;
+
+// NEW ARCHITECTURE: Section-specific CSS
+const sectionCss = ${JSON.stringify(sectionCss, null, 2)};
 
 export const ${dirName.replace(/[^a-zA-Z0-9_]/g, '_')}Data = {
   seed_key: '${template.seed_key || dirName}',
   name: '${template.name.replace(/'/g, "\\'")}',
-  description: '${template.description ? template.description.replace(/'/g, "\\'") : ''}',
+  description: \`${template.description ? template.description.replace(/'/g, "\\'").replace(/`/g, '\\`') : ''}\`,
   styleIds: ${JSON.stringify(styleIds, null, 2)},
-  html_template: templateHtml,
+  
+  // NEW ARCHITECTURE FIELDS
+  layout_html: layoutHtml,
+  sections: sections,
+  global_css: globalCss,
+  section_css: sectionCss,
+  
+  // Style variables (unchanged)
   style_variables: styleVariables,
-  base_css: stylesCss,
   is_public: ${template.is_public},
+  
+  // DEPRECATED: Kept for backward compatibility during migration
+  html_template: layoutHtml, // Will be removed after full migration
+  base_css: globalCss, // Will be removed after full migration
 };
 `;
   fs.writeFileSync(indexFilePath, indexContent, 'utf-8');

@@ -456,6 +456,7 @@ export const DEFAULT_PLACEHOLDER_DATA = {
 
   // Section visibility (for template rendering)
   section_visibility: {
+    about_me: true,
     summary: true,
     experience: true,
     projects: true,

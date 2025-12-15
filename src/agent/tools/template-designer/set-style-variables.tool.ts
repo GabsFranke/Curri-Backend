@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { TemplateCssService } from '../../../cv/template-css.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { StyleGenerationService } from '../../../cv/style-generation.service';
 import {
@@ -7,11 +8,17 @@ import {
   StyleVariables,
 } from './dto/set-style-variables.dto';
 import { createUiAction } from '../../../agent/dto/ui-action.factory';
+import { BadRequestException } from '@nestjs/common';
 
 export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
+  private templateCssService: TemplateCssService;
   private styleGenerationService: StyleGenerationService;
 
-  constructor(templatesService: TemplatesService, auth0UserId: string) {
+  constructor(
+    templatesService: TemplatesService,
+    templateCssService: TemplateCssService,
+    auth0UserId: string,
+  ) {
     super(templatesService, auth0UserId, {
       name: 'set_style_variables',
       description:
@@ -19,6 +26,7 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
       schema: SetStyleVariablesDtoSchema,
     });
 
+    this.templateCssService = templateCssService;
     // We need our own instance of StyleGenerationService for validation
     this.styleGenerationService = new StyleGenerationService();
   }
@@ -58,56 +66,43 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
       layout: this.convertArrayToRecord(args.style_variables.layout),
     };
 
-    try {
-      // Check if template exists first
-      this.logger.debug('Checking template existence...');
-      const template = await this.templatesService.getTemplateById(
-        args.template_id,
-      );
-      this.logger.debug(
-        `Template found: ${template.name}, Owner: ${template.auth0_user_id}`,
-      );
+    // Set style variables using TemplateCssService (this will validate and store)
+    const result = await this.templateCssService.setStyleVariables(
+      args.template_id,
+      styleVariables,
+      this.auth0UserId,
+    );
 
-      // Verify ownership
-      if (template.auth0_user_id !== this.auth0UserId) {
-        throw new Error(
-          `Template ownership mismatch. Expected: ${this.auth0UserId}, Actual: ${template.auth0_user_id}`,
-        );
-      }
-
-      // Update the template with the style variables
-      this.logger.debug('Updating template with style variables...');
-      const result = await this.templatesService.updateTemplate(
-        args.template_id,
-        this.auth0UserId,
-        {
-          style_variables: styleVariables,
-        },
-      );
-      this.logger.debug(`Template update successful: ${result.id}`);
-      // Generate the CSS variable names for the agent to use
-      const flattenedVariables =
-        this.styleGenerationService['flattenStyleVariables'](styleVariables);
-      const cssVariableNames = Object.keys(flattenedVariables).map(
-        (key) => `--${key}`,
-      );
-
-      const uiAction = createUiAction('TEMPLATE_UPDATED', {
-        templateId: result.id,
-      });
-
-      return JSON.stringify({
-        template_id: result.id,
-        css_variable_names: cssVariableNames,
-        message: `Successfully set style variables for template "${result.name}". You can now use these CSS variables in your CSS: ${cssVariableNames.join(', ')}`,
-        uiAction,
-      });
-    } catch (error) {
-      // Re-throw with more context
-      if (error instanceof Error) {
-        throw new Error(`set_style_variables failed: ${error.message}`);
-      }
-      throw new Error('set_style_variables failed: An unknown error occurred');
+    // Check if validation failed
+    if (!result.success) {
+      const formattedErrors = (result.errors || [])
+        .map((error, index) => `${index + 1}. ${error}`)
+        .join('\n');
+      const errorMessage = `Style variables validation failed.\n\nErrors:\n${formattedErrors}\n\nFix these issues and try again. Ensure all variable keys use consistent naming (hyphens, not underscores).`;
+      throw new BadRequestException(errorMessage);
     }
+
+    // Get template name for response
+    const template = await this.templatesService.getTemplateById(
+      args.template_id,
+    );
+
+    // Generate the CSS variable names for the agent to use
+    const flattenedVariables =
+      this.styleGenerationService['flattenStyleVariables'](styleVariables);
+    const cssVariableNames = Object.keys(flattenedVariables).map(
+      (key) => `--${key}`,
+    );
+
+    const uiAction = createUiAction('TEMPLATE_UPDATED', {
+      templateId: template.id,
+    });
+
+    return JSON.stringify({
+      template_id: template.id,
+      css_variable_names: cssVariableNames,
+      message: `Successfully set style variables for template "${template.name}". You can now use these CSS variables in your CSS: ${cssVariableNames.join(', ')}`,
+      uiAction,
+    });
   }
 }

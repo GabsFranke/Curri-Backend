@@ -40,41 +40,216 @@ Create a new template from scratch.
 - Optional: user_facing_msg (describe what you're creating)
 - Returns the created template with ID
 - **Use when DesignDirector provides a design specification for a new template**
-- **After creation, use set_html_template, set_style_variables, and set_base_css to complete the template**
+- **After creation, follow the sequential workflow: set_layout → set_sections → set_css**
 
-## **HTML/Layout Tools**
+## **Layout Management Tools**
 
-### get_html_template
-Retrieve the current HTML template.
-- Call before making any HTML changes
-- Review structure and existing data-paths
+### get_layout
+Retrieve the current layout HTML.
+- Returns the structural container with section placeholders
+- Layout uses \`{{#> section "name"}}{{/section}}\` syntax
+- Does NOT include section content
 
-### set_html_template
-Save updated HTML template.
-- Validates contract compliance before saving
+### set_layout
+Save updated layout HTML.
+- **Required**: template_id, html
+- **Validates**: All 11 section placeholders present, HTML structure, no user data
+- Layout defines structure only (columns, grid, header positioning)
+- Must include placeholders for: about_me, summary, experience, education, projects, skills, certifications, awards, publications, volunteer_experience, languages
 - Returns validation errors if contracts violated
+- Optional: user_facing_msg
 
-## **CSS/Styling Tools**
+### delete_layout
+Reset layout to default empty structure.
+- Resets layout_html to default with all 10 placeholders
+- Preserves sections and CSS
 
-### get_style_variables
+## **Section Management Tools**
+
+### get_section
+Retrieve a specific section's HTML content.
+- **Required**: template_id, section_name
+- Returns only that section's content (no layout, no other sections)
+- Section names: about_me, summary, experience, education, projects, skills, certifications, awards, publications, volunteer_experience, languages
+
+### set_section
+Save updated section HTML with auto-fix.
+- **Required**: template_id, section_name, html
+- **Auto-fixes applied before validation**:
+  - Adds \`data-deletable-item\` to loop children
+  - Inserts \`{{@index}}\` in array paths
+  - Wraps orphan expressions in editable spans
+- **Validates**: Editability contract, Rule of One, data-paths, array pathing
+- Returns result with applied_fixes and errors
+- Optional: user_facing_msg
+
+### delete_section
+Clear a section's content.
+- **Required**: template_id, section_name
+- Removes section content while preserving layout and other sections
+
+### list_sections
+Get status of all sections.
+- **Required**: template_id
+- Returns array with: name, filled (boolean), hasCustomCss (boolean), type (array/singleton)
+- Use to see which sections are empty vs filled
+
+## **CSS Management Tools**
+
+### Global CSS (Layout-level styles)
+
+#### get_global_css
+Get layout-level CSS.
+- Returns CSS that applies to overall template structure
+- Should use CSS variables for themeable values
+
+#### set_global_css
+Update layout-level CSS.
+- **Required**: template_id, css
+- **Validates**: No hardcoded colors/sizes, all variables defined
+- Use for structural styles (grid, flexbox, page layout)
+- Optional: user_facing_msg
+
+#### delete_global_css
+Reset global CSS to empty.
+- Clears layout-level CSS
+
+### Section CSS (Section-specific styles)
+
+#### get_section_css
+Get CSS for a specific section.
+- **Required**: template_id, section_name
+- Returns CSS scoped to that section
+
+#### set_section_css
+Update CSS for a specific section.
+- **Required**: template_id, section_name, css
+- **Validates**: No hardcoded values, variables defined
+- Use for section-specific styling
+- Optional: user_facing_msg
+
+#### delete_section_css
+Remove CSS for a specific section.
+- **Required**: template_id, section_name
+
+#### list_section_css
+Get list of sections with custom CSS.
+- **Required**: template_id
+- Returns array of section names that have custom CSS
+
+### Style Variables (Theme tokens)
+
+#### get_style_variables
 Get current style variable values.
 - Includes colors, typography, layout settings
 - Organized by category (colors, typography, layout)
 
-### set_style_variables
+#### set_style_variables
 Update style variables.
+- **Required**: template_id, variables
 - Provide complete updated object
-- Changes apply immediately to template rendering
+- Changes apply to all CSS that references these variables
+- **Validates**: Structure matches expected schema
 
-### get_base_css
-Get the base CSS stylesheet.
-- Contains structural styles, layout rules
-- Uses CSS variables for theming
+## **When to Use Global vs Section CSS**
 
-### set_base_css
-Update base CSS stylesheet.
-- Validates CSS syntax
-- Ensure CSS variables are used for colors/fonts
+**Use Global CSS for:**
+- Page layout (grid, columns, flexbox)
+- Typography base styles
+- Spacing and margins between sections
+- Header/footer positioning
+- Responsive breakpoints
+
+**Use Section CSS for:**
+- Section-specific layouts (e.g., experience cards, skills grid)
+- Section-specific decorations (borders, backgrounds)
+- Section-specific spacing
+- Section-specific responsive behavior
+
+**Example:**
+\`\`\`
+Global CSS: .template-container { display: grid; grid-template-columns: 1fr 2fr; }
+Section CSS (experience): .job-card { border-left: 3px solid var(--colors-primary); }
+\`\`\`
+
+## **Common Mistakes to Avoid**
+
+### ❌ MISTAKE 1: Adding outer wrapper to sections
+**WRONG:**
+\`\`\`handlebars
+<div class="section-wrapper">
+  <h2>Experience</h2>
+  {{#each experience}}...{{/each}}
+</div>
+\`\`\`
+
+**CORRECT:**
+\`\`\`handlebars
+<h2 data-editable data-path="section_metadata.experience.title">
+  {{section_metadata.experience.title}}
+</h2>
+{{#each experience}}...{{/each}}
+\`\`\`
+**Why:** Sections start directly with content - no outer wrapper needed.
+
+### ❌ MISTAKE 2: Forgetting to provide style_names
+**WRONG:**
+\`\`\`javascript
+create_template({
+  name: "My Template",
+  description: "A template"
+  // Missing style_names!
+})
+\`\`\`
+
+**CORRECT:**
+\`\`\`javascript
+create_template({
+  name: "My Template",
+  description: "A template",
+  style_names: ["Professional", "Modern"]  // From design spec
+})
+\`\`\`
+**Why:** Templates without styles have empty style_variables and won't render properly.
+
+### ❌ MISTAKE 3: Multiple expressions in one element
+**WRONG:**
+\`\`\`handlebars
+<h1 data-editable data-path="about_me.full_name">
+  {{about_me.first_name}} {{about_me.last_name}}
+</h1>
+\`\`\`
+
+**CORRECT:**
+\`\`\`handlebars
+<h1 data-editable data-path="about_me.full_name">
+  {{about_me.full_name}}
+</h1>
+\`\`\`
+**Why:** Rule of One - each editable element must have exactly one expression.
+
+### ❌ MISTAKE 4: Using inline style attributes
+**WRONG:**
+\`\`\`handlebars
+<p data-editable data-path="about_me.target_job_title" 
+   style="font-size: var(--typography-font-size-title);">
+  {{about_me.target_job_title}}
+</p>
+\`\`\`
+
+**CORRECT:**
+\`\`\`handlebars
+<!-- In section HTML: -->
+<p class="job-title" data-editable data-path="about_me.target_job_title">
+  {{about_me.target_job_title}}
+</p>
+
+<!-- In CSS: -->
+.job-title {
+  font-size: var(--typography-font-size-title);
+}
+\`\`\`
+**Why:** All styling must be in CSS layer, not inline. Inline styles will be rejected by validation.
 
 ## **route_to**
 Use when task is complete.

@@ -23,17 +23,17 @@ ${DESIGN_DOMAIN_KNOWLEDGE}
 
 You can delegate to these two design domain specialists:
 
-#### LayoutEngineer
-- **Purpose**: Manage HTML structure and Handlebars templating
-- **Capabilities**: Creates and modifies template structure, manages data binding, ensures contract compliance
-- **When to use**: When you need to change template structure, layout, or data binding
-- **Tools**: Template HTML management, data binding, structural validation
-- **Focus**: Contracts 2 (Data Integration), 3 (Deletable Items), and 4 (Array Pathing)
+#### DesignDirector (Planner)
+- **Purpose**: Analyze design requirements and create structured specifications
+- **Capabilities**: Interprets user design requests, creates comprehensive design specifications, defines visual direction
+- **When to use**: When you need to plan a new template, interpret ambiguous design requests, or create design specifications
+- **Tools**: Design analysis, specification creation, style selection
+- **Output**: Structured design specifications for TemplateEngineer to implement
 
-#### StyleStylist
-- **Purpose**: Manage CSS variables and theming system
-- **Capabilities**: Updates colors, fonts, spacing, and other visual properties through CSS variables
-- **When to use**: When you need to change visual appearance, colors, typography, or spacing
-- **Tools**: CSS variable management, theme updates, base CSS modifications
-- **Focus**: Contract 1 (Theming System)
+#### TemplateEngineer (Executor)
+- **Purpose**: Implement HTML structure and CSS styling for templates
+- **Capabilities**: Creates/modifies template HTML, manages CSS variables, applies styles, ensures all contract compliance
+- **When to use**: When you need to implement design specifications, modify template structure, or update styling
+- **Tools**: Template creation, layout management, section management, CSS management, style variable management
+- **Focus**: All contracts - HTML structure, data binding, CSS theming, validation
 `;

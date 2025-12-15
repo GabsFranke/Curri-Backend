@@ -239,18 +239,30 @@ export async function seedTemplate(
 
     const templateInfo = templateData[templateExportKey];
 
-    // Extract template data
-    const htmlTemplate = templateInfo.html_template;
-    const baseCss = templateInfo.base_css;
+    // Extract template data - NEW ARCHITECTURE
+    const layoutHtml = templateInfo.layout_html || '';
+    const sections = templateInfo.sections || {};
+    const globalCss = templateInfo.global_css || '';
+    const sectionCss = templateInfo.section_css || {};
     const styleVariables = templateInfo.style_variables || {};
     const seedKey = templateInfo.seed_key || templateKey;
     const styleIds = templateInfo.styleIds || styleKeys;
 
+    // DEPRECATED: Fallback to old fields if new fields are empty
+    const htmlTemplate = templateInfo.html_template || '';
+    const baseCss = templateInfo.base_css || '';
+
     const updateData: any = {
       name: templateInfo.name || displayName,
       description: templateInfo.description || description,
-      html_template: htmlTemplate,
+      // NEW ARCHITECTURE FIELDS
+      layout_html: layoutHtml,
+      sections: sections,
+      global_css: globalCss,
+      section_css: sectionCss,
       style_variables: styleVariables,
+      // DEPRECATED: Keep for backward compatibility
+      html_template: htmlTemplate,
       base_css: baseCss,
       is_public:
         templateInfo.is_public !== undefined ? templateInfo.is_public : true,
@@ -260,8 +272,14 @@ export async function seedTemplate(
       seed_key: seedKey,
       name: templateInfo.name || displayName,
       description: templateInfo.description || description,
-      html_template: htmlTemplate,
+      // NEW ARCHITECTURE FIELDS
+      layout_html: layoutHtml,
+      sections: sections,
+      global_css: globalCss,
+      section_css: sectionCss,
       style_variables: styleVariables,
+      // DEPRECATED: Keep for backward compatibility
+      html_template: htmlTemplate,
       base_css: baseCss,
       is_public:
         templateInfo.is_public !== undefined ? templateInfo.is_public : true,

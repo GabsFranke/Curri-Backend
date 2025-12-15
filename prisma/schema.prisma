@@ -514,9 +514,27 @@ model Template {
   name              String   @db.Text
   description       String?  @db.Text
   auth0_user_id     String?  @map("auth0_user_id")
+  
+  // NEW: Layout layer
+  layout_html       String   @default("") @map("layout_html") @db.Text
+  
+  // NEW: Section layer (JSON object: { "experience": "...", "skills": "..." })
+  sections          Json     @default("{}") @map("sections")
+  
+  // NEW: Global CSS layer
+  global_css        String   @default("") @map("global_css") @db.Text
+  
+  // NEW: Section CSS layer (JSON object: { "experience": "...", "skills": "..." })
+  section_css       Json     @default("{}") @map("section_css")
+  
+  // EXISTING: Style variables (theme tokens)
   style_variables   Json     @default("{}") @map("style_variables")
+  
+  // DEPRECATED: Will be removed after migration - use layout_html and sections instead
   base_css          String   @default("") @map("base_css") @db.Text
-  html_template     String   @map("html_template") @db.Text
+  // DEPRECATED: Will be removed after migration - use layout_html and sections instead
+  html_template     String   @default("") @map("html_template") @db.Text
+  
   preview_image_url String?  @map("preview_image_url") @db.Text
   is_public         Boolean  @default(false) @map("is_public")
   created_at        DateTime @default(now()) @map("created_at")

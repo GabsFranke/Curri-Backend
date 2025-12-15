@@ -146,14 +146,14 @@ export const DEFAULT_LLM_SETTINGS: {
     providerName: 'Google Gemini',
     models: {
       fast: 'gemini-flash-latest',
-      quality: 'gemini-2.5-pro',
+      quality: 'gemini-3-pro-preview',
     },
     costs: {
       'gemini-flash-latest': {
         promptTokensPerDollar: 3333333, // $0.30 / 1M
         completionTokensPerDollar: 400000, // $2.50 / 1M
       },
-      'gemini-2.5-pro': [
+      'gemini-3-pro-preview': [
         {
           upTo: 200000,
           promptTokensPerDollar: 800000, // $1.25/1M
@@ -177,10 +177,9 @@ export const DEFAULT_LLM_SETTINGS: {
         maxOutputTokens: 16384,
         supportsMedia: true,
       },
-      'gemini-2.5-pro': {
-        name: 'Gemini 2.5 Pro',
-        description:
-          'Advanced reasoning with tiered pricing (requires temperature=1.0)',
+      'gemini-3-pro-preview': {
+        name: 'Gemini 3 Pro',
+        description: 'Advanced reasoning with tiered pricing',
         costLabel: 'Moderate',
         isRecommended: false,
         useFor: 'Balanced performance for complex reasoning tasks',
@@ -193,15 +192,15 @@ export const DEFAULT_LLM_SETTINGS: {
   anthropic: {
     providerName: 'Anthropic Claude',
     models: {
-      fast: 'haiku-4.5',
-      quality: 'sonnet-4.5',
+      fast: 'claude-haiku-4.5',
+      quality: 'claude-sonnet-4.5',
     },
     costs: {
-      'haiku-4.5': {
+      'claude-haiku-4.5': {
         promptTokensPerDollar: 1000000, // $1 / 1M
         completionTokensPerDollar: 200000, // $5 / 1M
       },
-      'sonnet-4.5': [
+      'claude-sonnet-4.5': [
         {
           upTo: 200000,
           promptTokensPerDollar: 333333, // $3/1M
@@ -215,7 +214,7 @@ export const DEFAULT_LLM_SETTINGS: {
       ],
     },
     metadata: {
-      'haiku-4.5': {
+      'claude-haiku-4.5': {
         name: 'Haiku 4.5',
         description: 'Efficient and reliable for everyday tasks',
         costLabel: 'Moderate',
@@ -225,7 +224,7 @@ export const DEFAULT_LLM_SETTINGS: {
         maxOutputTokens: 16384,
         supportsMedia: true,
       },
-      'sonnet-4.5': {
+      'claude-sonnet-4.5': {
         name: 'Sonnet 4.5',
         description: 'Sophisticated analysis and creative excellence',
         costLabel: 'Premium',
@@ -241,14 +240,14 @@ export const DEFAULT_LLM_SETTINGS: {
     providerName: 'Chutes (GLM)',
     models: {
       fast: 'zai-org/GLM-4.5',
-      quality: 'zai-org/GLM-4.6',
+      quality: 'zai-org/GLM-4.6-TEE',
     },
     costs: {
       'zai-org/GLM-4.5': {
         promptTokensPerDollar: 2857143, // $0.35/1M
         completionTokensPerDollar: 645161, // $1.55/1M
       },
-      'zai-org/GLM-4.6': {
+      'zai-org/GLM-4.6-TEE': {
         promptTokensPerDollar: 2500000, // $0.40/1M
         completionTokensPerDollar: 571429, // $1.75/1M
       },
@@ -264,7 +263,7 @@ export const DEFAULT_LLM_SETTINGS: {
         maxOutputTokens: 16384,
         supportsMedia: false,
       },
-      'zai-org/GLM-4.6': {
+      'zai-org/GLM-4.6-TEE': {
         name: 'GLM-4.6',
         description: 'Good quality at an affordable price',
         costLabel: 'Cheap',
@@ -360,6 +359,7 @@ export default registerAs('llm', (): LlmConfiguration => {
   const openAiApiKey = process.env.OPENAI_API_KEY;
   const googleApiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY; // Prefer GOOGLE_API_KEY
   const anthropicApiKey = process.env.ANTHROPIC_API_KEY;
+  const anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL;
   const chutesApiKey = process.env.CHUTES_API_KEY;
   const chutesBaseUrl = process.env.CHUTES_BASE_URL;
 
@@ -556,6 +556,7 @@ export default registerAs('llm', (): LlmConfiguration => {
       anthropic: anthropicApiKey
         ? {
             apiKey: anthropicApiKey,
+            ...(anthropicBaseUrl && { baseURL: anthropicBaseUrl }),
             models: {
               fast: anthropicFastModel,
               quality: anthropicQualityModel,

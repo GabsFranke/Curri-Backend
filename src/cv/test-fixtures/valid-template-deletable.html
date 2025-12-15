@@ -1,6 +1,7 @@
 <!doctype html>
 <html>
   <body>
+    {{#render_section "header"}}{{/render_section}}
     {{#render_section "summary"}}{{/render_section}} {{#render_section
     "experience"}} {{#each experience}}
     <div data-deletable-item data-path="experience.{{@index}}">
@@ -14,9 +15,9 @@
       >
         <div
           data-editable
-          data-path="experience.{{@../index}}.highlights.{{@index}}.name"
+          data-path="experience.{{@../index}}.highlights.{{@index}}"
         >
-          {{this.name}}
+          {{this}}
         </div>
       </div>
       {{/each}}

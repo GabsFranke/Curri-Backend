@@ -19,7 +19,9 @@ export const DESIGN_DIRECTOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 **Understand the Request:**
 1. Read the user's design request carefully
-2. Identify what type of change is needed (colors, layout, typography, full redesign)
+2. Identify the task type:
+   - **CREATE**: Designing a brand new template from scratch
+   - **MODIFY**: Changing an existing template
 3. If the request is vague, ask clarifying questions:
    - "What style are you looking for - modern, classic, minimal?"
    - "Do you have color preferences or should I suggest options?"
@@ -28,6 +30,14 @@ export const DESIGN_DIRECTOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 ### Planning Process
 
 **1. Gather Context:**
+
+**For CREATE tasks:**
+- DO NOT call \`get_template_by_id\` - there is no existing template
+- Start fresh with a complete design vision
+- Consider exploring style presets with \`get_top_styles\` for inspiration
+- Create a comprehensive specification from scratch
+
+**For MODIFY tasks:**
 - Use \`get_template_by_id\` to understand the current template state
 - Review existing style variables and structure
 - Note what's already in place vs what needs to change

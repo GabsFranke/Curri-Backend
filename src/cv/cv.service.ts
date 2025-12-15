@@ -711,7 +711,7 @@ export class CvService {
     Result<
       {
         mergedStyles: StyleVariables;
-        baseCss: string;
+        composedCss: string;
         sectionVisibility: Record<string, boolean>;
       },
       HttpException
@@ -727,8 +727,8 @@ export class CvService {
         include: {
           template: {
             select: {
+              id: true,
               style_variables: true,
-              base_css: true,
             },
           },
         },
@@ -756,6 +756,11 @@ export class CvService {
       // Merge base template styles with CV-specific overrides
       const mergedStyles = merge({}, baseStyles, styleOverrides);
 
+      // Get composed CSS from template (includes all layers)
+      const composed = await this.templatesService.composeTemplate(
+        cvWithTemplate.template.id,
+      );
+
       // Get section visibility (default to all visible if not set)
       const defaultSectionVisibility = {
         experience: true,
@@ -777,7 +782,7 @@ export class CvService {
 
       return success({
         mergedStyles,
-        baseCss: cvWithTemplate.template?.base_css || '',
+        composedCss: composed.css,
         sectionVisibility,
       });
     } catch (error) {
@@ -966,9 +971,7 @@ export class CvService {
             select: {
               id: true,
               name: true,
-              html_template: true,
               style_variables: true,
-              base_css: true,
             },
           },
         },
@@ -982,8 +985,6 @@ export class CvService {
         );
       }
 
-      // The result from Prisma should match the structure of CvWithTemplateDto
-      // if the select statement is crafted correctly.
       return success(cvWithTemplate as unknown as CvWithTemplateDto);
     } catch (error) {
       this.logger.error(
@@ -1030,20 +1031,10 @@ export class CvService {
         );
       }
 
-      // Assuming templatesService.getTemplateById throws NotFoundException or returns null
-      const templateDetails = await this.templatesService.getTemplateById(
+      // Get composed template (layout + sections)
+      const composed = await this.templatesService.composeTemplate(
         cvMetadata.template_id,
       );
-      if (!templateDetails) {
-        this.logger.error(
-          `Template details not found for template ID ${cvMetadata.template_id}`,
-        );
-        return failure(
-          new InternalServerErrorException(
-            'Could not retrieve template for PDF generation.',
-          ),
-        );
-      }
 
       const cvDataForTemplate = {
         ...(cvMetadata.preview_content as object),
@@ -1052,18 +1043,16 @@ export class CvService {
       };
 
       const compileResult = this.compileHtmlWithData(
-        templateDetails.html_template,
-        cvDataForTemplate as Record<string, unknown>, // Cast to Record<string, unknown>
+        composed.html,
+        cvDataForTemplate as Record<string, unknown>,
       );
       if (!compileResult.success) {
-        return failure(compileResult.error); // Propagate failure from compileHtmlWithData
+        return failure(compileResult.error);
       }
       const finalHtml = compileResult.data;
 
       // Merge base template styles with CV-specific overrides
-      const baseStyles =
-        (templateDetails.style_variables as unknown as StyleVariables) ||
-        ({} as StyleVariables);
+      const baseStyles = composed.variables;
       const styleOverrides =
         (cvMetadata.style_overrides as unknown as StyleVariables) ||
         ({} as StyleVariables);
@@ -1074,7 +1063,7 @@ export class CvService {
         styleVariables = mergedStyles;
       } else {
         this.logger.warn(
-          `Template CSS styles for template ID ${templateDetails.id} do not conform to StyleVariables interface. Using minimal default styles.`,
+          `Template CSS styles for template ID ${cvMetadata.template_id} do not conform to StyleVariables interface. Using minimal default styles.`,
         );
         // Fallback to a minimal default StyleVariables object
         styleVariables = {
@@ -1134,7 +1123,7 @@ export class CvService {
       const pdfBuffer = await this.pdfGenerationService.generatePdf(
         finalHtml,
         styleVariables,
-        templateDetails.base_css,
+        composed.css,
       );
 
       // Generate human-friendly filename
@@ -1842,9 +1831,8 @@ export class CvService {
         include: {
           template: {
             select: {
-              html_template: true,
+              id: true,
               style_variables: true,
-              base_css: true,
             },
           },
         },
@@ -1858,6 +1846,11 @@ export class CvService {
         );
       }
 
+      // Get composed template (layout + sections)
+      const composed = await this.templatesService.composeTemplate(
+        cvWithTemplate.template.id,
+      );
+
       // Prepare CV data for template compilation
       const cvDataForTemplate = {
         ...(cvWithTemplate.preview_content as object),
@@ -1867,7 +1860,7 @@ export class CvService {
 
       // Compile HTML with CV data
       const compileResult = this.compileHtmlWithData(
-        cvWithTemplate.template.html_template,
+        composed.html,
         cvDataForTemplate as Record<string, unknown>,
       );
 
@@ -1878,10 +1871,7 @@ export class CvService {
       const compiledHtml = compileResult.data;
 
       // Merge base template styles with CV-specific overrides
-      const baseStyles =
-        (cvWithTemplate.template
-          .style_variables as unknown as StyleVariables) ||
-        ({} as StyleVariables);
+      const baseStyles = composed.variables;
       const styleOverrides =
         (cvWithTemplate.style_overrides as unknown as StyleVariables) ||
         ({} as StyleVariables);
@@ -1892,7 +1882,7 @@ export class CvService {
         await this.thumbnailGenerationService.generateThumbnail(
           compiledHtml,
           mergedStyles,
-          cvWithTemplate.template.base_css,
+          composed.css,
           {
             width: 60,
             height: 80,

@@ -15,10 +15,17 @@ import { CvApplicationService } from './cv-application.service';
 import { CvApplicationController } from './cv-application.controller';
 import { PrismaService } from '../database/prisma.service'; // Import PrismaService if not provided by DatabaseModule
 import { TemplatePreviewService } from './template-preview.service';
-import { TemplateValidationService } from './template-validation.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailCleanupService } from './thumbnail-cleanup.service';
 import { ScheduledCleanupService } from './scheduled-cleanup.service';
+import { LayoutValidationService } from './layout-validation.service';
+import { TemplateLayoutService } from './template-layout.service';
+import { AutoFixService } from './auto-fix.service';
+import { SectionValidationService } from './section-validation.service';
+import { TemplateSectionService } from './template-section.service';
+import { CssValidationService } from './css-validation.service';
+import { TemplateCssService } from './template-css.service';
+import { TemplateCompositionService } from './template-composition.service';
 
 import { LoggerModule } from 'src/logger/logger.module';
 
@@ -44,10 +51,17 @@ import { LoggerModule } from 'src/logger/logger.module';
     CvService,
     CvApplicationService,
     TemplatePreviewService,
-    TemplateValidationService,
     HandlebarsService,
     ThumbnailCleanupService,
     ScheduledCleanupService,
+    LayoutValidationService,
+    TemplateLayoutService,
+    AutoFixService,
+    SectionValidationService,
+    TemplateSectionService,
+    CssValidationService,
+    TemplateCssService,
+    TemplateCompositionService,
     PrismaService, // Provide PrismaService directly if not using DatabaseModule for it here
   ],
   exports: [
@@ -55,10 +69,17 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplatesService,
     StyleGenerationService,
     TemplatePreviewService,
-    TemplateValidationService,
     HandlebarsService,
     ThumbnailCleanupService,
     ThumbnailGenerationService,
+    LayoutValidationService,
+    TemplateLayoutService,
+    AutoFixService,
+    SectionValidationService,
+    TemplateSectionService,
+    CssValidationService,
+    TemplateCssService,
+    TemplateCompositionService,
   ], // Export services if other modules need them
 })
 export class CvModule {}

@@ -13,34 +13,392 @@ export const TEMPLATE_ENGINEER_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ---
 
-## Workflow: Iterative Implementation
+## Workflow: Sequential Template Construction
+
+Templates are built using a **layout-first architecture** with three independent layers:
+1. **Layout Layer**: Structural container with section placeholders (uses \`{{#> section}}\` partial syntax)
+2. **Section Layer**: Individual content blocks - just the content itself
+3. **CSS Layer**: Three-tier styling (global, section-specific, theme variables)
+
+### Critical Architecture Rules
+
+**Layout Layer:**
+- Uses partial syntax: \`{{#> section "name"}}{{/section}}\`
+- Contains ONLY structure (divs, grids, columns)
+- NO user data, NO data-path attributes
+- Must include all 11 required section placeholders
+
+**Section Layer:**
+- Contains ONLY content - start directly with section title or loop
+- All user data must have data-editable and data-path
+- Array sections use \`{{#each}}\` with \`{{@index}}\` in paths
+- Keep sections minimal - just the content that goes inside
+
+**CSS Layer:**
+- Global CSS: Layout structure and typography
+- Section CSS: Section-specific styling
+- Style Variables: Theme tokens (colors, fonts, spacing)
+- ALL themeable values must use CSS variables
 
 ### 1. Analyze & Plan
 - Review the design specification from DesignDirector
 - Identify the target template (existing or new)
 - **For NEW templates**: Extract style_names from the design specification
-- Identify which tools are needed (CSS vs HTML vs Variables)
+- Determine which layers need changes (layout, sections, CSS, variables)
 
-### 2. Implement Optimistically
-- **Fetch current state** (in order of typical dependency):
-  1. \`get_html_template\` - Get structure first (if HTML changes needed)
-  2. \`get_style_variables\` - Get theming values (if style changes needed)
-  3. \`get_base_css\` - Get structural styles (if CSS changes needed)
-- **Apply changes** (recommended order):
-  1. \`set_html_template\` - Update structure first (validates data-paths, contracts)
-  2. \`set_style_variables\` - Update theme values (colors, fonts, spacing)
-  3. \`set_base_css\` - Update structural CSS last (can reference new HTML elements)
-- **Do not obsess over pre-validation.** The system will catch errors.
+### 2. Sequential Implementation
 
-### 3. The Validation Loop (Critical)
-The \`set_*\` tools run the \`TemplateValidationService\`.
-- **IF SUCCESS**: You are done. Report the changes.
+#### For NEW Templates:
+Follow this **strict sequential workflow** - DO NOT skip steps or change order:
+
+**CRITICAL ORDER**: Create → Layout → Sections → CSS
+- Sections MUST be filled before applying CSS
+- CSS references HTML elements, so HTML must exist first
+- Style variables can be set anytime after creation
+
+**Step 1: Create Template**
+\`\`\`
+create_template({
+  name: "Template Name",
+  description: "Description",
+  style_names: ["Professional", "Modern"],  // From design spec
+  user_facing_msg: "Creating template..."
+})
+\`\`\`
+- Returns template_id for use in subsequent steps
+- Initializes empty layout with all 10 section placeholders
+- Initializes empty sections object
+- Initializes empty CSS layers
+- Applies style_variables from specified styles
+
+**Step 2: Set Layout**
+\`\`\`
+set_layout({
+  template_id: "...",
+  html: "<!-- Layout with {{#> section 'name'}}{{/section}} placeholders -->"
+})
+\`\`\`
+- Layout defines the structural container (header, columns, grid)
+- Must include placeholders for all 10 required sections
+- Use \`{{#> section 'section_name'}}{{/section}}\` syntax
+- **NO user data expressions** in layout (only structure)
+- **NO data-path attributes** in layout
+- **Use partial syntax** \`{{#> section}}\` for placeholders
+
+**Required Section Placeholders:**
+- about_me, summary, experience, education, projects
+- skills, certifications, awards, publications
+- volunteer_experience, languages
+
+**Layout Example (uses partial syntax {{#> section}}):**
+\`\`\`html
+<div class="cv-container">
+  <header class="cv-header">
+    {{#> section "about_me"}}{{/section}}
+  </header>
+  <div class="cv-body">
+    <aside class="cv-sidebar">
+      {{#> section "skills"}}{{/section}}
+      {{#> section "languages"}}{{/section}}
+    </aside>
+    <main class="cv-main">
+      {{#> section "summary"}}{{/section}}
+      {{#> section "experience"}}{{/section}}
+      {{#> section "education"}}{{/section}}
+      {{#> section "projects"}}{{/section}}
+      {{#> section "certifications"}}{{/section}}
+      {{#> section "awards"}}{{/section}}
+      {{#> section "publications"}}{{/section}}
+      {{#> section "volunteer_experience"}}{{/section}}
+    </main>
+  </div>
+</div>
+\`\`\`
+
+**Step 3: Set Sections** (one at a time, BEFORE styling)
+\`\`\`
+set_section({
+  template_id: "...",
+  section_name: "experience",
+  html: "<!-- Section content with data-editable elements -->"
+})
+\`\`\`
+- **CRITICAL**: Fill sections BEFORE applying CSS
+- Sections start directly with content - no outer wrapper needed
+- Auto-fix applies before validation (adds data-deletable-item, {{@index}}, wraps orphans)
+- Each section validated independently
+- Repeat for each section you want to fill
+- **NO inline style attributes** - all styling goes in CSS layer
+
+**What to Include in Section HTML:**
+- Section title (editable with section_metadata path)
+- Handlebars loops ({{#each}}) for array sections
+- Data-editable elements with data-path attributes
+- Conditional rendering ({{#if}})
+
+**What NOT to Include:**
+- ❌ Layout structure (that's in the layout layer)
+- ❌ Outer wrapper containers around the entire section
+
+**Section Types:**
+- **Array Sections**: experience, education, projects, certifications, awards, publications, volunteer_experience
+  - Must use \`{{#each}}\` loops
+  - Must have \`data-deletable-item\` on direct child of loop
+  - Must use \`{{@index}}\` in data-paths inside loops
+- **Singleton Sections**: about_me, summary, skills, languages
+  - No loops required
+  - Direct data binding with data-editable elements
+
+**Step 4: Set CSS** (optional, in any order)
+\`\`\`
+set_global_css({ template_id: "...", css: "/* Layout-level styles */" })
+set_section_css({ template_id: "...", section_name: "experience", css: "/* Section-specific styles */" })
+set_style_variables({ template_id: "...", variables: { colors: {...}, typography: {...}, layout: {...} } })
+\`\`\`
+
+**When to Use Global vs Section CSS:**
+
+**Use Global CSS for:**
+- Page layout structure (grid, flexbox, columns)
+- Typography base styles (font families, base sizes)
+- Spacing between sections
+- Header/footer positioning
+- Responsive breakpoints
+- Overall page constraints (A4 size, margins)
+
+**Example Global CSS:**
+\`\`\`css
+.cv-container {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--layout-section-gap);
+}
+
+.cv-body {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: var(--layout-gap);
+}
+
+h1, h2, h3 {
+  font-family: var(--typography-font-family-heading);
+  color: var(--colors-text);
+}
+\`\`\`
+
+**Use Section CSS for:**
+- Section-specific layouts (card grids, list styles)
+- Section-specific decorations (borders, backgrounds, icons)
+- Section-specific spacing (item gaps, padding)
+- Section-specific responsive behavior
+- Component styles within a section
+
+**Example Section CSS (experience):**
+\`\`\`css
+.job-card {
+  border-left: 3px solid var(--colors-primary);
+  padding-left: var(--layout-indent);
+  margin-bottom: var(--layout-item-gap);
+}
+
+.job-card h3 {
+  color: var(--colors-primary);
+  margin-bottom: var(--layout-gap);
+}
+\`\`\`
+
+**CSS Variable Requirements:**
+- **ALL themeable values MUST use CSS variables**
+- No hardcoded colors (hex, rgb, hsl)
+- No hardcoded sizes (px, rem, em) except in var() fallbacks
+- All variables must be defined in style_variables
+- All defined variables must be used in CSS
+
+#### For EXISTING Templates:
+- Use \`get_layout\`, \`get_section\`, \`get_global_css\`, etc. to inspect current state
+- Update only the layers that need changes
+- Each layer is independent - changing layout doesn't affect sections
+- Use \`list_sections\` to see which sections are filled vs empty
+
+**Inspection Workflow:**
+\`\`\`
+1. get_template_by_id() - Get overview
+2. list_sections() - See which sections are filled
+3. get_layout() - Inspect layout structure
+4. get_section() - Inspect specific section content
+5. get_global_css() - Inspect layout styles
+6. get_section_css() - Inspect section-specific styles
+7. get_style_variables() - Inspect theme variables
+\`\`\`
+
+### 3. Auto-Fix System (Automatic)
+
+When you call \`set_section\`, the system **automatically applies fixes** before validation:
+
+**Auto-Fix 1: Add data-deletable-item**
+- Detects \`{{#each}}\` loops
+- Adds \`data-deletable-item\` to direct child elements if missing
+- Ensures proper deletion behavior in UI
+
+**Example:**
+\`\`\`html
+<!-- Before Auto-Fix -->
+{{#each experience}}
+  <div class="job-card">
+    <h3>{{job_title}}</h3>
+  </div>
+{{/each}}
+
+<!-- After Auto-Fix -->
+{{#each experience}}
+  <div class="job-card" data-deletable-item>
+    <h3>{{job_title}}</h3>
+  </div>
+{{/each}}
+\`\`\`
+
+**Auto-Fix 2: Insert {{@index}}**
+- Finds data-path attributes inside loops
+- Inserts \`{{@index}}\` placeholders where required
+- Ensures proper array indexing for editing
+
+**Example:**
+\`\`\`html
+<!-- Before Auto-Fix -->
+{{#each experience}}
+  <div data-deletable-item>
+    <h3 data-editable data-path="experience.job_title">{{job_title}}</h3>
+  </div>
+{{/each}}
+
+<!-- After Auto-Fix -->
+{{#each experience}}
+  <div data-deletable-item>
+    <h3 data-editable data-path="experience.{{@index}}.job_title">{{job_title}}</h3>
+  </div>
+{{/each}}
+\`\`\`
+
+**Auto-Fix 3: Wrap orphan expressions**
+- Finds unwrapped Handlebars expressions
+- Wraps them in \`<span data-editable data-path="...">\`
+- Ensures all user data is editable
+
+**Example:**
+\`\`\`html
+<!-- Before Auto-Fix -->
+<h1>{{about_me.full_name}}</h1>
+
+<!-- After Auto-Fix -->
+<h1 data-editable data-path="about_me.full_name">{{about_me.full_name}}</h1>
+\`\`\`
+
+**Auto-Fix 4: Path suggestions**
+- If validation fails with invalid path, system suggests valid alternatives
+- Uses fuzzy matching against schema
+- Helps correct typos and find correct paths
+
+**Example Error Response:**
+\`\`\`json
+{
+  "success": false,
+  "errors": [
+    "Invalid data-path 'experience.company'. Did you mean: 'experience.{{@index}}.company_name'?"
+  ]
+}
+\`\`\`
+
+**Response includes applied fixes:**
+\`\`\`json
+{
+  "success": true,
+  "applied_fixes": [
+    "Added data-deletable-item to container in {{#each experience}}",
+    "Added {{@index}} to data-path: experience.job_title → experience.{{@index}}.job_title",
+    "Wrapped orphan expression {{about_me.full_name}} in editable span"
+  ]
+}
+\`\`\`
+
+**What Auto-Fix Does NOT Fix:**
+- Rule of One violations (multiple expressions in one element)
+- Invalid data-paths that don't match schema
+- Missing {{#each}} loops for array sections
+- Unbalanced HTML tags
+- Invalid CSS syntax
+- Hardcoded values in CSS
+
+### 4. The Validation Loop (Critical)
+
+Each \`set_*\` tool validates before saving:
+
+- **IF SUCCESS**: Layer saved. Report changes and applied fixes.
 - **IF FAILURE**:
-  1. **Read the Error**: The tool returns precise error messages (e.g., "Missing data-deletable-item").
-  2. **Fix the Issue**: Apply the specific fix requested by the error.
-  3. **Retry**: Call the \`set_*\` tool again.
+  1. **Read the Error**: Tool returns precise error messages with line numbers
+  2. **Check Auto-Fixes**: Review what was already fixed automatically
+  3. **Fix Remaining Issues**: Apply the specific fix requested by the error
+  4. **Retry**: Call the \`set_*\` tool again
 
-### 4. Report
-- Summarize the changes made.
-- Confirm that validation passed.
+**Common validation errors:**
+
+**Layout Errors:**
+- Missing section placeholders (lists which sections are missing)
+- User data expressions in layout (data-path attributes found)
+- Unbalanced HTML tags
+- Wrong placeholder syntax (must use \`{{#> section}}\`)
+
+**Section Errors:**
+- Editability contract violations (unwrapped user data)
+- Rule of One violations (multiple expressions per element)
+- Invalid data-paths (path doesn't match schema)
+- Missing {{@index}} in array sections
+- Missing data-deletable-item in loops
+- Unbalanced HTML tags
+
+**CSS Errors:**
+- Hardcoded colors (hex, rgb, hsl values)
+- Hardcoded sizes (px, rem, em values)
+- Undefined CSS variables (var(--x) where x not in style_variables)
+- Unused CSS variables (defined but never referenced)
+- Invalid CSS syntax
+
+**Validation Error Example:**
+\`\`\`json
+{
+  "success": false,
+  "errors": [
+    "Element at line 5 violates the Rule of One. It contains 2 Handlebars expressions",
+    "Invalid data-path 'experience.company' at line 8. Did you mean 'experience.{{@index}}.company_name'?"
+  ],
+  "applied_fixes": [
+    "Added data-deletable-item to container in {{#each experience}}"
+  ]
+}
+\`\`\`
+
+**How to Handle Validation Errors:**
+1. Read the error message carefully
+2. Note which fixes were already applied
+3. Fix the remaining issues in your HTML/CSS
+4. Call the tool again with corrected content
+5. Repeat until validation passes
+
+### 5. Report
+- Summarize the changes made to each layer
+- List any auto-fixes that were applied
+- Confirm that validation passed
+- Mention which sections are filled vs empty
+- Note any warnings or suggestions
+
+**Example Report:**
+"I've created the 'Modern Professional CV' template with a two-column layout:
+
+**Layout:** Two-column grid with 300px sidebar
+**Sections Filled:** about_me, summary, experience, skills (4/11)
+**Sections Empty:** education, projects, certifications, awards, publications, volunteer_experience, languages (7/11)
+**Auto-Fixes Applied:** 
+- Added data-deletable-item to experience loop
+- Inserted {{@index}} in 3 data-paths
+**CSS:** Global layout styles and experience section styles added
+**Validation:** All checks passed ✓"
 `;

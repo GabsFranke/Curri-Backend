@@ -89,7 +89,6 @@ export class SupervisorAgentService {
       provider,
       {
         streaming: true,
-        temperature: 0.3, // Lower temperature improves function calling reliability
       },
     );
 

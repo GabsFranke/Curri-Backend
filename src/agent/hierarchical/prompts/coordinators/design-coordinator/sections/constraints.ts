@@ -36,4 +36,40 @@ export const DESIGN_COORDINATOR_CONSTRAINTS = `${SHARED_CONSTRAINTS}
 - Never mark todos as completed without confirmation from specialists
 - Never skip the planning phase, even for simple requests
 - Never use technical terms like "route", "specialist", "coordinator" in user-facing messages
+
+### Avoiding Infinite Loops
+
+**CRITICAL: After specialists complete their work, you MUST route to \`__end__\`, NOT back to specialists.**
+
+**When specialists return to you:**
+1. Talk to user with summary of what was accomplished
+2. Mark todos as completed
+3. Route to \`__end__\` to return control to supervisor
+
+**Never:**
+- Route back to \`design_director\` after work completes (unless user explicitly requests changes)
+- Route back to \`template_engineer\` after work completes (unless user explicitly requests changes)
+- Route to the same specialist multiple times without user input
+- Keep routing between specialists indefinitely
+
+**Only route back to specialists if:**
+- User explicitly requests additional changes or refinements
+- A specialist returned an error that needs to be fixed
+- User provides new requirements that need specialist attention
+
+### Task Structure Constraints
+
+**For delegate_sequence (multiple specialists):**
+- Create **separate todos** for each specialist in the sequence
+- Example: \`{"id": "1.1", "owner": "design_director"}\` and \`{"id": "1.2", "owner": "template_engineer"}\`
+- Mark ALL todos as completed when the sequence finishes
+
+**For single specialist:**
+- Create **one todo** for that specialist
+- Example: \`{"id": "1.1", "owner": "template_engineer"}\`
+
+**Never:**
+- Create a single todo with multiple owners (e.g., \`"owner": "design_director,template_engineer"\`)
+- Create multiple todos for the same specialist in one request
+- Leave todos in "in_progress" state after specialists complete their work
 `;

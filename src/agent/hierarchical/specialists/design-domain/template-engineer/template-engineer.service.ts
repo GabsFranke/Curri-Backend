@@ -4,7 +4,9 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { TemplatesService } from 'src/cv/templates.service';
-import { TemplateValidationService } from 'src/cv/template-validation.service';
+import { TemplateLayoutService } from 'src/cv/template-layout.service';
+import { TemplateSectionService } from 'src/cv/template-section.service';
+import { TemplateCssService } from 'src/cv/template-css.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
 import { TemplateDesignerToolkit } from '../../../../tools/template-designer/template-designer.toolkit';
@@ -14,7 +16,9 @@ export class TemplateEngineerService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly templatesService: TemplatesService,
-    private readonly templateValidationService: TemplateValidationService,
+    private readonly templateLayoutService: TemplateLayoutService,
+    private readonly templateSectionService: TemplateSectionService,
+    private readonly templateCssService: TemplateCssService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath(
@@ -52,7 +56,9 @@ export class TemplateEngineerService {
     const tools = TemplateDesignerToolkit.createTools(
       this.templatesService,
       authUserId,
-      this.templateValidationService,
+      this.templateLayoutService,
+      this.templateSectionService,
+      this.templateCssService,
     );
 
     this.logger.debug(
@@ -82,7 +88,9 @@ export function createTemplateEngineerGraph(
   sessionId: string,
   llmProxyService: LlmProxyService,
   templatesService: TemplatesService,
-  templateValidationService: TemplateValidationService,
+  templateLayoutService: TemplateLayoutService,
+  templateSectionService: TemplateSectionService,
+  templateCssService: TemplateCssService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -90,7 +98,9 @@ export function createTemplateEngineerGraph(
   const service = new TemplateEngineerService(
     llmProxyService,
     templatesService,
-    templateValidationService,
+    templateLayoutService,
+    templateSectionService,
+    templateCssService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

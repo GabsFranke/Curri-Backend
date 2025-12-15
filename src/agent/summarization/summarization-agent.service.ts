@@ -124,9 +124,7 @@ export class SummarizationAgentService {
 
     // 4. Invoke Gemini's fast model via LlmProxyService
     try {
-      const llm = this.llmProxyService.getChatModel('fast', 'gemini', {
-        temperature: 0.3, // Lower temperature for more focused summarization
-      });
+      const llm = this.llmProxyService.getChatModel('fast', 'gemini', {});
 
       this.logger.debug('Invoking LLM for summarization');
       const response = await llm.invoke(prompt);
