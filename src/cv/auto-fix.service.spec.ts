@@ -179,6 +179,46 @@ describe('AutoFixService', () => {
       );
     });
 
+    it('should fix {{../@index}} with forward slash', () => {
+      const html = `
+        {{#each experience}}
+          <div data-deletable-item>
+            {{#each highlights}}
+              <li data-editable data-path="experience.{{../@index}}.highlights.{{@index}}">{{this}}</li>
+            {{/each}}
+          </div>
+        {{/each}}
+      `;
+
+      const result = service.autoFix(html, 'experience');
+
+      expect(result.html).toContain('{{@index}}');
+      expect(result.html).not.toContain('{{../@index}}');
+      expect(result.appliedFixes).toContainEqual(
+        expect.stringMatching(/Fixed incorrect syntax.*{{..\/@index}}/),
+      );
+    });
+
+    it('should fix {{../ @index}} with forward slash and space', () => {
+      const html = `
+        {{#each projects}}
+          <div data-deletable-item>
+            {{#each technologies}}
+              <span data-editable data-path="projects.{{../ @index}}.technologies.{{@index}}">{{this}}</span>
+            {{/each}}
+          </div>
+        {{/each}}
+      `;
+
+      const result = service.autoFix(html, 'projects');
+
+      expect(result.html).toContain('{{@index}}');
+      expect(result.html).not.toContain('{{../ @index}}');
+      expect(result.appliedFixes).toContainEqual(
+        expect.stringMatching(/Fixed incorrect syntax/),
+      );
+    });
+
     it('should handle multiple occurrences', () => {
       const html = `
         {{#each experience}}

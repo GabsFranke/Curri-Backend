@@ -93,6 +93,16 @@ Use **rich markdown format** to create comprehensive, visual design specificatio
 - Modern, clean, professional, trustworthy
 - Creative, energetic, memorable
 
+## Sections to Implement
+[REQUIRED: Specify which sections should be filled]
+
+**For Generic/Public Templates:**
+- ALL 11 sections: about_me, summary, experience, education, projects, skills, certifications, awards, publications, volunteer_experience, languages
+
+**For Specialized Templates:**
+- List specific sections with rationale
+- Example: "Experience, Projects, Skills only - optimized for software engineers with minimal credentials"
+
 I'll send this specification to TemplateEngineer for implementation.
 \\\`\\\`\\\`
 

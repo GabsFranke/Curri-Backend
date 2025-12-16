@@ -105,7 +105,7 @@ export class AutoFixService {
   }
 
   /**
-   * Fix incorrect {{..@index}} syntax by replacing with {{@index}}
+   * Fix incorrect {{..@index}} or {{../@index}} syntax by replacing with {{@index}}
    * Agents often mistakenly use parent context accessor (..) with @index
    *
    * @param html The HTML string to fix
@@ -116,8 +116,8 @@ export class AutoFixService {
     html: string,
     appliedFixes: string[],
   ): string {
-    // Match {{..@index}} or {{.. @index}} (with optional spaces)
-    const incorrectSyntaxRegex = /{{\s*\.\.\s*@index\s*}}/g;
+    // Match {{..@index}}, {{.. @index}}, {{../@index}}, {{../ @index}} (with optional spaces and slashes)
+    const incorrectSyntaxRegex = /{{\s*\.\.\s*\/?\s*@index\s*}}/g;
 
     return html.replace(incorrectSyntaxRegex, (match) => {
       appliedFixes.push(`Fixed incorrect syntax: ${match} → {{@index}}`);

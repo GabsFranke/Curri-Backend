@@ -48,6 +48,20 @@ Templates are built using a **layout-first architecture** with three independent
 
 ### 2. Sequential Implementation
 
+#### Before You Start: Layout Sanity Check
+
+Before implementing any layout, ask yourself:
+
+1. **Content Weight**: Is heavy content (experience, summary, projects) getting adequate space? Is lightweight content (skills, languages) compact?
+
+2. **Reading Flow**: Does the layout guide the eye naturally through important information? Can a recruiter quickly find key qualifications?
+
+3. **Professionalism**: Would this help or hinder a recruiter's evaluation? Does it serve the CV's purpose (getting interviews)?
+
+4. **Print Reality**: Will this work on A4 paper at actual size? Does it print well in grayscale?
+
+If any answer is "no" or "maybe", reconsider the layout structure before proceeding.
+
 #### For NEW Templates:
 Follow this **strict sequential workflow** - DO NOT skip steps or change order:
 
@@ -383,22 +397,49 @@ Each \`set_*\` tool validates before saving:
 4. Call the tool again with corrected content
 5. Repeat until validation passes
 
-### 5. Report
+### 5. Validate Completeness (Before Reporting)
+
+**CRITICAL: Before marking work complete, verify all required sections are implemented.**
+
+**Completeness Check Process:**
+1. Call \`list_sections()\` to get current status
+2. Check the design specification for required sections
+3. Compare filled sections vs required sections
+
+**Completeness Rules:**
+- **For generic/public templates**: ALL 11 sections MUST be filled
+- **For specialized templates**: All sections specified by DesignDirector MUST be filled
+- **If incomplete**: Continue implementing missing sections - DO NOT report completion
+- **If complete**: Proceed to report
+
+**Example Check:**
+\`\`\`
+Call: list_sections({ template_id: "abc123" })
+Response: { sections: [...] }
+
+Required sections (from design spec): ALL 11 sections
+Filled sections: 4/11
+Status: INCOMPLETE - continue implementing
+
+Action: Implement remaining 7 sections before reporting
+\`\`\`
+
+### 6. Report
 - Summarize the changes made to each layer
 - List any auto-fixes that were applied
 - Confirm that validation passed
-- Mention which sections are filled vs empty
+- **Confirm completeness**: State that all required sections are filled
 - Note any warnings or suggestions
 
 **Example Report:**
 "I've created the 'Modern Professional CV' template with a two-column layout:
 
 **Layout:** Two-column grid with 300px sidebar
-**Sections Filled:** about_me, summary, experience, skills (4/11)
-**Sections Empty:** education, projects, certifications, awards, publications, volunteer_experience, languages (7/11)
+**Sections Filled:** ALL 11 sections complete ✓
 **Auto-Fixes Applied:** 
 - Added data-deletable-item to experience loop
 - Inserted {{@index}} in 3 data-paths
-**CSS:** Global layout styles and experience section styles added
-**Validation:** All checks passed ✓"
+**CSS:** Global layout styles and section-specific styles added
+**Validation:** All checks passed ✓
+**Completeness:** All required sections implemented ✓"
 `;

@@ -1,15 +1,21 @@
 /**
  * TemplateEngineer Specialist - Domain Knowledge Section
  *
- * Imports shared design domain knowledge and adds validation-specific knowledge.
+ * Imports shared design domain knowledge, specialist CV fundamentals, and adds validation-specific knowledge.
  */
 
 import { DESIGN_DOMAIN_KNOWLEDGE } from '../../../../shared/design-domain';
+import { CV_DESIGN_FUNDAMENTALS } from '../../../../shared/design-domain-specialist';
 
 /**
  * TemplateEngineer domain knowledge
+ * Combines technical system knowledge, CV design fundamentals, and data schema reference
  */
 export const TEMPLATE_ENGINEER_CONTEXT = `${DESIGN_DOMAIN_KNOWLEDGE}
+
+---
+
+${CV_DESIGN_FUNDAMENTALS}
 
 # Data Schema Reference
 

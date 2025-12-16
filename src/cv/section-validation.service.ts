@@ -289,13 +289,30 @@ export class SectionValidationService {
     // (e.g., about_me.links, skills.categorized)
     // This is different from array sections where the section itself is looped over
 
-    // Extract {{#each}} loops to check if they're looping over nested arrays
-    const eachLoopRegex = /{{#each\s+([a-zA-Z0-9_.]+)/g;
+    // Extract all {{#each}} loops with their nesting context
+    const eachLoopRegex = /{{#each\s+([a-zA-Z0-9_.]+)}}([\s\S]*?){{\/each}}/g;
+    const topLevelLoops: string[] = [];
     let match;
 
-    while ((match = eachLoopRegex.exec(html)) !== null) {
+    // First pass: identify top-level loops (not nested inside other loops)
+    const tempHtml = html;
+    while ((match = eachLoopRegex.exec(tempHtml)) !== null) {
       const loopPath = match[1];
+      const loopStart = match.index;
 
+      // Check if this loop is inside another loop by looking backwards
+      const beforeLoop = tempHtml.substring(0, loopStart);
+      const openLoops = (beforeLoop.match(/{{#each/g) || []).length;
+      const closeLoops = (beforeLoop.match(/{{\/each}}/g) || []).length;
+
+      // If openLoops === closeLoops, this is a top-level loop
+      if (openLoops === closeLoops) {
+        topLevelLoops.push(loopPath);
+      }
+    }
+
+    // Validate only top-level loops
+    for (const loopPath of topLevelLoops) {
       // Check if this is a nested array (contains a dot, indicating a property)
       // Valid: about_me.links, skills.categorized
       // Invalid: experience, education (these would be top-level section loops)

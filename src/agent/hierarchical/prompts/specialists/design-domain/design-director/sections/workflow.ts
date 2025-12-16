@@ -46,6 +46,9 @@ export const DESIGN_DIRECTOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 - Define specific colors (use hex values like "#2563eb")
 - Choose appropriate fonts from the approved list
 - Determine layout approach based on request
+- **REQUIRED: Specify which sections to implement**
+  - For generic/public templates: ALL 11 sections
+  - For specialized templates: List specific sections with rationale
 - List specific sections to modify if not a full redesign
 
 **3. Send to TemplateEngineer:**
