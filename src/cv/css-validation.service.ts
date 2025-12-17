@@ -134,7 +134,7 @@ export class CssValidationService {
       });
     }
 
-    // Check for hardcoded sizes (px, rem, em, %, vh, vw)
+    // Check for hardcoded sizes (px, rem, em, %, vh, vw) and numeric values
     // Only flag if it's a size-related property
     const sizeProperties = [
       'width',
@@ -164,11 +164,22 @@ export class CssValidationService {
       'right',
       'bottom',
       'left',
+      'z-index',
+      'opacity',
+      'flex',
+      'flex-grow',
+      'flex-shrink',
+      'order',
     ];
 
     if (sizeProperties.includes(decl.prop)) {
+      // Check for sizes with units (px, rem, em, %, vh, vw)
       const sizeRegex = /\b\d+(\.\d+)?(px|rem|em|%|vh|vw)\b/gi;
       const sizeMatches = value.match(sizeRegex);
+
+      // Check for unitless numeric values (z-index, opacity, flex, etc.)
+      const numericRegex = /^\s*-?\d+(\.\d+)?\s*$/;
+      const isNumericValue = numericRegex.test(value);
 
       if (sizeMatches) {
         errors.push({
@@ -179,6 +190,17 @@ export class CssValidationService {
           suggestions: [
             'Use var(--layout-gap) or another layout variable',
             'Define a new size variable in style_variables.layout',
+          ],
+        });
+      } else if (isNumericValue) {
+        errors.push({
+          code: 'HARDCODED_NUMERIC',
+          message: `Hardcoded numeric value '${value}' for '${decl.prop}'. Use CSS variable instead.`,
+          line: decl.source?.start?.line,
+          context: `${decl.prop}: ${value}`,
+          suggestions: [
+            'Use var(--layout-z-index) or another appropriate variable',
+            'Define a new variable in style_variables.layout',
           ],
         });
       }

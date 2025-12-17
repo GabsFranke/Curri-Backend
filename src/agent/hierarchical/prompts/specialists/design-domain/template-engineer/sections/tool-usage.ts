@@ -251,6 +251,62 @@ create_template({
 \`\`\`
 **Why:** All styling must be in CSS layer, not inline. Inline styles will be rejected by validation.
 
+### ❌ MISTAKE 5: Unwanted whitespace in comma-separated lists
+**WRONG:** Creates ugly spacing like "JavaScript , TypeScript , Python"
+\`\`\`handlebars
+{{#each skill_list}}
+  <span class="skill-item">{{this}}</span>
+  {{#unless @last}}, {{/unless}}
+{{/each}}
+\`\`\`
+
+**CORRECT Option 1:** Use Handlebars whitespace control with \`~\`
+\`\`\`handlebars
+{{#each skill_list~}}
+  <span class="skill-item">{{this}}</span>
+  {{~#unless @last}}, {{/unless~}}
+{{~/each}}
+\`\`\`
+
+**CORRECT Option 2:** Keep inline elements on same line
+\`\`\`handlebars
+{{#each skill_list}}<span class="skill-item">{{this}}</span>{{#unless @last}}, {{/unless}}{{/each}}
+\`\`\`
+
+**Why:** Handlebars preserves whitespace and newlines. Use \`~\` to strip whitespace, or keep inline elements on the same line to avoid unwanted spaces around commas and separators.
+
+### ❌ MISTAKE 6: Using logical operators in {{#if}} blocks
+**WRONG:** Handlebars doesn't support || or && operators
+\`\`\`handlebars
+{{#if project_url || repository_url}}
+  <div class="project-links">...</div>
+{{/if}}
+\`\`\`
+
+**CORRECT:** Use nested {{#if}} blocks or separate conditions
+\`\`\`handlebars
+{{#if project_url}}
+  <a href="#" class="project-link" data-editable data-path="projects.{{@index}}.project_url">{{project_url}}</a>
+{{/if}}
+{{#if repository_url}}
+  <a href="#" class="repo-link" data-editable data-path="projects.{{@index}}.repository_url">{{repository_url}}</a>
+{{/if}}
+\`\`\`
+
+**OR:** If you need to show a container only when at least one field exists, show the container always and conditionally show children
+\`\`\`handlebars
+<div class="project-links">
+  {{#if project_url}}
+    <a href="#" class="project-link" data-editable data-path="projects.{{@index}}.project_url">{{project_url}}</a>
+  {{/if}}
+  {{#if repository_url}}
+    <a href="#" class="repo-link" data-editable data-path="projects.{{@index}}.repository_url">{{repository_url}}</a>
+  {{/if}}
+</div>
+\`\`\`
+
+**Why:** Handlebars syntax doesn't support logical operators (||, &&) in conditionals. Use nested blocks or separate conditions instead. The validation will catch this error and reject templates with invalid syntax.
+
 ## **route_to**
 Use when task is complete.
 - \`route_to("__end__")\`: Implementation complete

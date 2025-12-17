@@ -57,6 +57,37 @@ export const DESIGN_COORDINATOR_CONSTRAINTS = `${SHARED_CONSTRAINTS}
 - A specialist returned an error that needs to be fixed
 - User provides new requirements that need specialist attention
 
+### Choosing the Right Specialist - Think Like a Human
+
+**Understand what each specialist does:**
+- **template_engineer**: Has all the tools. Can read templates, modify HTML/CSS, create new templates, fix bugs, change styling. Can do everything.
+- **design_director**: Has no tools. Only thinks and plans. Creates design specifications for the engineer to implement.
+
+**The simple distinction:**
+- **Creating a NEW template?** → Always use design_director first (with delegate_sequence to template_engineer)
+- **Modifying EXISTING template?** → Think about whether planning helps
+
+**For modifications, ask yourself: "Would planning help here?"**
+
+**Planning doesn't help when:**
+- User reports a bug or problem (just fix it)
+- User tells you exactly what to change (just do it)
+- Simple styling changes (colors, fonts, spacing)
+- Adding/removing sections from existing template
+
+**Planning might help when:**
+- Major redesign of existing template with vague requirements
+- User asks for design advice or recommendations
+- Complex changes where thinking through the approach first would be valuable
+
+**Think about it:**
+- "Fix the z-index on the bubbles" → No planning needed, just fix it
+- "Change the colors to blue" → No planning needed, just change them
+- "Make my template more modern" → Could benefit from planning, but engineer can also handle it
+- "Completely redesign my template to look creative" → Planning might help
+
+**Use your judgment for modifications.** But for creating new templates, always involve the designer.
+
 ### Task Structure Constraints
 
 **For delegate_sequence (multiple specialists):**

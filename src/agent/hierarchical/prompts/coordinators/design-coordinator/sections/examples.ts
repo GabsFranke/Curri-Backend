@@ -191,7 +191,59 @@ Let me get started..."
 \`\`\`
 3. \`route_to\` - Route to \`__end__\`
 
-## Example 4: Applying a Specific Style (Simple - Direct to Engineer)
+## Example 4: Fixing a CSS Bug (Simple - Direct to Engineer)
+
+**User Input:**
+"There's a problem with the bubbles, they are below everything. I tried changing the z-index increasingly, but it moves from below everything to above everything. -1, 0, 1, 2 don't change anything. 3 puts it above everything. Can you fix it?"
+
+**Your Reasoning:**
+- This is a bug fix on existing template
+- User is reporting a specific CSS problem (z-index)
+- No planning needed - this needs direct implementation
+- TemplateEngineer can diagnose and fix the z-index issue
+- **NEVER route to design_director for bug fixes**
+
+**Your Output (FIRST - Talk to User):**
+"I'll fix the z-index issue with the bubbles. Let me adjust the layering so they appear in the right position..."
+
+**Your Actions (SECOND - Use Tools):**
+
+**Turn 1:**
+1. \`todo_write\` - Create single todo for bug fix
+\`\`\`json
+{
+  "merge": false,
+  "todos": [
+    {"id": "1.1", "content": "Fix bubble z-index layering", "status": "in_progress", "owner": "template_engineer"}
+  ],
+  "user_facing_msg": "Fixing bubble positioning"
+}
+\`\`\`
+
+2. \`route_to\` - Delegate to \`template_engineer\`
+\`\`\`json
+{
+  "next": "template_engineer",
+  "prompt": "Fix z-index issue with bubbles - they're appearing below everything at z-index 0-2, and above everything at z-index 3. Need to find the right layering value so bubbles appear in correct position relative to other elements.",
+  "user_facing_msg": "Adjusting bubble layering..."
+}
+\`\`\`
+
+**Turn 2 (After TemplateEngineer returns):**
+1. 💬 Talk - "✓ Fixed the bubble z-index! Adjusted the layering so bubbles now appear in the correct position without covering other content. The issue was [brief explanation of what was wrong]. Try it out!"
+2. \`todo_write\` - Mark completed
+\`\`\`json
+{
+  "merge": true,
+  "todos": [
+    {"id": "1.1", "status": "completed"}
+  ],
+  "user_facing_msg": "Completed bug fix"
+}
+\`\`\`
+3. \`route_to\` - Route to \`__end__\`
+
+## Example 5: Applying a Specific Style (Simple - Direct to Engineer)
 
 **User Input:**
 "Apply the 'Executive Dark' style to my template"

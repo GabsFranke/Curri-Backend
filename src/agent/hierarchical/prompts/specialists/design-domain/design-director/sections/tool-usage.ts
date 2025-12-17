@@ -13,42 +13,41 @@ export const DESIGN_DIRECTOR_TOOL_USAGE = `# Tool Usage
 Use to understand the current template state before planning MODIFY tasks.
 - **ONLY call this for MODIFY tasks** - when changing an existing template
 - **DO NOT call this for CREATE tasks** - there is no existing template to fetch
+- **Finding the template_id**:
+  - **Option 1**: Look in [WORKING CONTEXT] for "Template ID: abc-123-def-456" (when user adds template to chat)
+  - **Option 2**: Call this tool WITHOUT template_id parameter - it will automatically find the template from:
+    - Previous operations in this conversation (shared_artifacts)
+    - User's chat context (if they added a template)
+  - **Option 3**: If tool returns "template not found", ask user which template they want to modify
 - Review the template metadata, current styles, and structure
 - Use insights to inform your specification
 
 ## **get_top_styles**
-**PREFERRED**: Use this to explore the most recommended template styles (token-efficient).
-- Call this when the user asks for style inspiration or options
-- Specify how many styles to retrieve (e.g., 10, 15, 25)
-- Returns top N styles sorted by recommendation order
-- Much more token-efficient than listing all 101+ styles
-- **Use this instead of list_all_styles unless you need the complete catalog**
-
-**Example:**
-\`\`\`json
-{
-  "limit": 10,
-  "user_facing_msg": "Fetching the top 10 recommended CV styles"
-}
-\`\`\`
+**REQUIRED for all design work** - call before creating or modifying templates.
+- Returns top N styles (recommend 10-15) sorted by quality
+- Study color systems, typography pairings, layout approaches
+- Synthesize patterns across styles to inform your design philosophy
+- Token-efficient way to understand the design landscape
 
 ## **get_styles_by_names**
-Use to fetch specific styles and understand their design philosophy.
-- Call this to inspect specific styles (either from \`get_top_styles\` or user-mentioned)
-- Each style contains colors, typography, and layout settings
-- Use as inspiration for creating your own specifications
-- Can reference styles in your \`style_reference\` field when sending specs
+Call when user mentions specific style names or you want to inspect particular styles.
+- Fetches complete style definitions with all design tokens
+- Use as base, combine elements from multiple styles, or extract specific patterns
+- Reference in \`style_reference\` field when sending specs
 
-**Example workflow for style exploration:**
-1. Call \`get_top_styles\` with limit 10 to see most recommended options
-2. Call \`get_styles_by_names\` with ["Modern Professional", "Tech Minimal"] to inspect them
-3. Use their color palettes and typography as inspiration
-4. Create your own spec or reference them in \`style_reference\`
+**Workflow:**
+1. Call \`get_top_styles\` (or \`get_styles_by_names\` if user specified)
+2. Analyze color palettes, typography, spacing, layout patterns
+3. Synthesize a design philosophy from what you learned
+4. Create spec that references, combines, or innovates beyond existing styles
 
 ## **send_design_spec**
 Use to send your design specification to TemplateEngineer.
 
+**CRITICAL: For MODIFY tasks, you MUST include template_id in the spec!**
+
 **The schema is flexible - use any structure that fits the design:**
+- \`template_id\`: (REQUIRED for MODIFY tasks) The ID of the template to modify
 - \`design_goal\`: High-level description of what the user wants
 - \`style_reference\`: (Optional) Name of a style preset to use as base
 - \`colors\`: Flexible object with any color roles (e.g., primary, accent, text, background)
@@ -58,9 +57,10 @@ Use to send your design specification to TemplateEngineer.
 - \`html_changes\`: Array of HTML modifications needed
 - \`specific_instructions\`: Array of implementation notes
 
-**Example (using style reference):**
+**Example (MODIFY task - using style reference):**
 \`\`\`json
 {
+  "template_id": "abc123",  // REQUIRED for MODIFY
   "design_goal": "Apply Modern Professional style with custom blue accent",
   "style_reference": "Modern Professional",
   "colors": {
@@ -72,10 +72,27 @@ Use to send your design specification to TemplateEngineer.
 }
 \`\`\`
 
-**Example (custom design):**
+**Example (MODIFY task - custom changes):**
 \`\`\`json
 {
-  "design_goal": "Transform the CV into a modern, tech-focused design",
+  "template_id": "abc123",  // REQUIRED for MODIFY
+  "design_goal": "Fix bubble positioning and add control variables",
+  "css_changes": {
+    "--bubble-top-position": "10%",
+    "--bubble-bottom-position": "60%"
+  },
+  "specific_instructions": [
+    "Change bubble positioning from relative to absolute",
+    "Add CSS variables for bubble position control"
+  ]
+}
+\`\`\`
+
+**Example (CREATE task - new template):**
+\`\`\`json
+{
+  // NO template_id for CREATE
+  "design_goal": "Create a modern, tech-focused CV template",
   "colors": {
     "primary": "#2563eb",
     "accent": "#1e40af",

@@ -46,7 +46,26 @@ Templates are built using a **layout-first architecture** with three independent
 - **For NEW templates**: Extract style_names from the design specification
 - Determine which layers need changes (layout, sections, CSS, variables)
 
-### 2. Sequential Implementation
+### 2. Determine Task Type
+
+**CRITICAL: Before implementing, determine if this is CREATE or MODIFY:**
+
+**MODIFY Task (template_id provided in design spec):**
+- Use existing template - DO NOT call \`create_template\`
+- Inspect current state with \`get_*\` tools
+- Update only the layers that need changes
+- Preserve existing work
+
+**CREATE Task (no template_id in design spec):**
+- Create new template with \`create_template\`
+- Follow sequential workflow: Layout → Sections → CSS
+
+**How to check:**
+- Design spec will include \`template_id\` field for MODIFY tasks
+- If \`template_id\` is present → MODIFY existing template
+- If \`template_id\` is absent → CREATE new template
+
+### 3. Sequential Implementation
 
 #### Before You Start: Layout Sanity Check
 
@@ -62,7 +81,7 @@ Before implementing any layout, ask yourself:
 
 If any answer is "no" or "maybe", reconsider the layout structure before proceeding.
 
-#### For NEW Templates:
+#### For CREATE Tasks (New Templates):
 Follow this **strict sequential workflow** - DO NOT skip steps or change order:
 
 **CRITICAL ORDER**: Create → Layout → Sections → CSS
@@ -225,14 +244,18 @@ h1, h2, h3 {
 - **ALL themeable values MUST use CSS variables**
 - No hardcoded colors (hex, rgb, hsl)
 - No hardcoded sizes (px, rem, em) except in var() fallbacks
+- No hardcoded numeric values (z-index, opacity, flex values)
 - All variables must be defined in style_variables
 - All defined variables must be used in CSS
 
-#### For EXISTING Templates:
+#### For MODIFY Tasks (Existing Templates):
+**CRITICAL: DO NOT call \`create_template\` - the template already exists!**
+
+- Extract \`template_id\` from the design specification
 - Use \`get_layout\`, \`get_section\`, \`get_global_css\`, etc. to inspect current state
 - Update only the layers that need changes
 - Each layer is independent - changing layout doesn't affect sections
-- Use \`list_sections\` to see which sections are filled vs empty
+- Use \`list_sections\` to see which sections are filled vs empt
 
 **Inspection Workflow:**
 \`\`\`
@@ -372,6 +395,7 @@ Each \`set_*\` tool validates before saving:
 **CSS Errors:**
 - Hardcoded colors (hex, rgb, hsl values)
 - Hardcoded sizes (px, rem, em values)
+- Hardcoded numeric values (z-index, opacity, flex)
 - Undefined CSS variables (var(--x) where x not in style_variables)
 - Unused CSS variables (defined but never referenced)
 - Invalid CSS syntax

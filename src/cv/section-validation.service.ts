@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import * as cheerio from 'cheerio';
+import Handlebars from 'handlebars';
 import { zodSchemaToPaths } from '../agent/utils/zod-schema-to-paths';
 import { CvPreviewContentSchema } from '../agent/schemas/cv-preview-content.schema';
 import { AutoFixService } from './auto-fix.service';
@@ -159,6 +160,7 @@ export class SectionValidationService {
     }
 
     // Common validations for all sections
+    this.validateHandlebarsSyntax(html, errors);
     this.validateEditabilityContract(html, errors);
     this.validateRuleOfOne(html, errors);
     this.validateDataPaths(html, sectionName, errors);
@@ -382,6 +384,32 @@ export class SectionValidationService {
 
       // Check for {{@index}} in data-paths for nested arrays
       this.validateArrayPathing(loopContent, arrayPath, indexVar, errors);
+    }
+  }
+
+  /**
+   * Validate Handlebars syntax by attempting to compile the template
+   *
+   * @param html The HTML content
+   * @param errors Array to collect errors
+   */
+  private validateHandlebarsSyntax(html: string, errors: string[]): void {
+    try {
+      // Attempt to compile the template to catch syntax errors
+      Handlebars.compile(html);
+    } catch (error: unknown) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      
+      // Provide helpful error messages for common issues
+      if (errorMessage.includes('||') || errorMessage.includes('&&')) {
+        errors.push(
+          `Handlebars syntax error: Logical operators (|| or &&) are not supported in {{#if}} blocks. ` +
+          `Use nested {{#if}} blocks or create separate conditions. Error: ${errorMessage}`,
+        );
+      } else {
+        errors.push(`Handlebars syntax error: ${errorMessage}`);
+      }
     }
   }
 

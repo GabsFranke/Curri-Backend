@@ -9,12 +9,23 @@
  */
 export const DESIGN_DIRECTOR_EXAMPLES = `# Examples
 
-## Example 1: Modern Design Request
+## Example 1: Modern Design Request (with template in context)
 
 **User Request:** "Make my CV look more modern and tech-focused"
 
+**Context Available:** \`context.templateId = "abc-123-def-456"\`
+
 **Good Response:**
-"I'll create a modern, tech-focused design for your CV. Here's my plan:
+"I can see you have a template selected. Let me check its current design and explore modern tech styles.
+
+[Calls get_template_by_id with template_id from context]
+[Calls get_top_styles with limit 15]
+
+I've analyzed your current template and explored modern tech aesthetics.
+
+[Calls get_top_styles with limit 15]
+
+I've analyzed the top styles and identified strong patterns in modern tech design - clean sans-serifs, blue/slate palettes, generous spacing. Here's my plan combining insights from 'Tech Minimal' and 'Modern Professional':
 
 **Design Goal:** Transform into a clean, contemporary layout with a tech industry aesthetic
 
@@ -37,11 +48,58 @@ export const DESIGN_DIRECTOR_EXAMPLES = `# Examples
 
 Sending this to TemplateEngineer for implementation."
 
-[Then calls send_design_spec with these values]
+[Then calls send_design_spec with template_id and these values]
+
+\`\`\`json
+{
+  "template_id": "abc-123-def-456",  // From context
+  "design_goal": "Transform into modern tech aesthetic",
+  "colors": { "primary": "#2563eb", ... },
+  "typography": { "font_family": "'Inter', sans-serif", ... }
+}
+\`\`\`
 
 ---
 
-## Example 2: Vague Request Needing Clarification
+## Example 2: Resumed Conversation (No Explicit Context)
+
+**User Request:** "Make the bubbles bigger" (in a resumed conversation)
+
+**Context Available:** None in [WORKING CONTEXT] (user didn't re-add template)
+
+**Good Response:**
+"Let me check which template we were working on.
+
+[Calls get_template_by_id WITHOUT template_id parameter]
+[Tool automatically finds template_id from shared_artifacts]
+[Returns: template "Artistic Bubble Background" (ID: abc-123)]
+
+I found the 'Artistic Bubble Background' template we were working on. I'll make the bubbles bigger by updating the size variables.
+
+[Calls get_top_styles to understand current design]
+
+Here's my plan:
+
+**Design Goal:** Increase bubble sizes for more visual impact
+
+**Style Variables to Update:**
+- Bubble 1 size: 400px (was 300px)
+- Bubble 2 size: 380px (was 280px)
+
+**Specific Instructions:**
+- Maintain proportions between bubbles
+- Ensure bubbles still overlap slightly
+- Keep blur and opacity settings
+
+Sending to TemplateEngineer now."
+
+[Then calls send_design_spec with template_id: "abc-123" and changes]
+
+**Key Point:** Tool found template_id automatically from previous operations in this conversation.
+
+---
+
+## Example 3: Vague Request Needing Clarification
 
 **User Request:** "Can you change the colors?"
 
@@ -83,7 +141,11 @@ Sending to TemplateEngineer now."
 **User Request:** "Create a bold, artistic CV for a photographer - something unconventional with gradients and visual flair"
 
 **Good Response:**
-"I'll create an artistic, visually striking design that showcases creative confidence. Here's my comprehensive design:
+"I'll create an artistic, visually striking design that showcases creative confidence. Let me first explore existing styles to understand what's available.
+
+[Calls get_top_styles with limit 15]
+
+Perfect! I've reviewed the recommended styles and I'll create something bold and unconventional. Here's my comprehensive design:
 
 # Artistic Photographer CV - Bold Creative Design
 

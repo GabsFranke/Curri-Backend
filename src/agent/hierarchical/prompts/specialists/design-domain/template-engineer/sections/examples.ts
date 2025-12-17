@@ -10,10 +10,66 @@
  */
 export const TEMPLATE_ENGINEER_EXAMPLES = `# Examples
 
-## Example 1: Sequential Workflow - Creating a New Template
+## Example 1: MODIFY Task - Updating Existing Template
+
+**Design Specification Received:**
+\`\`\`json
+{
+  "template_id": "abc123",
+  "design_goal": "Fix bubble positioning and add control variables",
+  "css_changes": {
+    "--bubble-top-position": "10%",
+    "--bubble-bottom-position": "60%"
+  },
+  "specific_instructions": [
+    "Change bubble positioning from relative to absolute",
+    "Add CSS variables for bubble position control"
+  ]
+}
+\`\`\`
+
+**Your Workflow:**
+
+\`\`\`
+Step 1: Recognize this is MODIFY (template_id present)
+- DO NOT call create_template
+- Extract template_id: "abc123"
+
+Step 2: Inspect current state
+- get_global_css({ template_id: "abc123" })
+- Review current bubble CSS
+
+Step 3: Update CSS layer
+- set_global_css({ 
+    template_id: "abc123",
+    css: "/* Updated CSS with absolute positioning and variables */"
+  })
+
+Step 4: Update style variables
+- set_style_variables({
+    template_id: "abc123",
+    variables: {
+      layout: {
+        "bubble-top-position": "10%",
+        "bubble-bottom-position": "60%"
+      }
+    }
+  })
+
+Step 5: Report completion
+\`\`\`
+
+**❌ WRONG:** Calling create_template when template_id is provided
+**✅ CORRECT:** Using template_id to modify existing template
+
+---
+
+## Example 2: CREATE Task - New Template from Scratch
 
 **Design Specification Received:**
 "Create a modern professional CV template with two-column layout, styles: Professional + Modern"
+
+**Your Workflow:**
 
 **CRITICAL ORDER: Create → Layout → Sections → CSS**
 
