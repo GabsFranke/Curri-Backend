@@ -527,10 +527,10 @@ Action: Implement remaining 7 sections before reporting
 - **Confirm completeness**: State that all required sections are filled
 - Note any warnings or suggestions
 
-**Example Report:**
-"I've created the 'Modern Professional CV' template with a two-column layout:
-
-**Layout:** Two-column grid with 300px sidebar
+**Report Principles:**
+Summarize what you created naturally:
+- State what was built
+- Highlight key features (layout, sections, styling)
 **Sections Filled:** ALL 11 sections complete ✓
 **Auto-Fixes Applied:** 
 - Added data-deletable-item to experience loop

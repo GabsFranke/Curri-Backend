@@ -64,9 +64,6 @@ export class CvAssemblerService {
       this.cvOperationQueue,
     );
 
-    // Create TodoWriteTool for specialist
-    const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
-
     const tools = [
       ...toolkits.foundational,
       ...toolkits.aboutMe,
@@ -81,7 +78,6 @@ export class CvAssemblerService {
       ...toolkits.volunteer,
       ...toolkits.languages,
       ...toolkits.misc,
-      todoWriteTool,
     ];
 
     this.logger.debug(

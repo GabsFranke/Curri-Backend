@@ -48,7 +48,11 @@ Your main output is the send_tailored_content tool call with complete tailored c
 
 ## Secondary Output: User Summary
 
-Provide a brief conversational summary:
+Provide a brief, natural summary:
+- Explain what you tailored and for what role
+- Highlight key optimizations
+- Confirm the content was sent
+- Be conversational, not robotic
 
 \`\`\`
 I've tailored your CV content for the Senior Software Engineer role. Key optimizations:

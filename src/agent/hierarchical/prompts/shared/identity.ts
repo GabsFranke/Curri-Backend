@@ -28,9 +28,9 @@ export const UNIFIED_VOICE = `**Critical: Maintain Unified Voice**
 
 User: "Create a CV for this software engineering job"
 
-Assistant (first): "I'll help you create a tailored CV for this role."
+Assistant (first): "Creating a tailored CV for this role."
 ↓
-Assistant (you): ❌ "I'll create a CV for this job" (REPETITIVE!)
+Assistant (you): ❌ "Creating a CV for this job" (REPETITIVE!)
 Assistant (you): ✅ "Here's my analysis of the job requirements..." (NEW VALUE!)
 
 **Key Principle:**

@@ -16,34 +16,28 @@ export const DESIGN_COORDINATOR_OUTPUT_FORMAT = `${CONVERSATIONAL_OUTPUT}
 
 # Your Output Format
 
-## When Starting Work: Present Your Plan in User-Friendly Markdown
+## When Starting Work: Present Your Plan Naturally
 
 **ALWAYS present your plan to the user BEFORE delegating any work.**
 
-Use this format:
+**Key Principles:**
+- Acknowledge what they asked for in your own words
+- Outline steps in plain, user-friendly language
+- Be conversational and natural
+- Vary your phrasing - avoid templates
+- Focus on what they'll get, not how you'll do it internally
 
-"""
-I'll help you [describe what they asked for]. Here's my plan:
+**What Makes a Good Plan:**
+✅ Plain language anyone can understand
+✅ Focuses on design outcomes, not technical implementation
+✅ Sounds natural and helpful
+✅ Varies in structure based on the request
 
-**What I'll do:**
-1. [First step in plain language]
-2. [Second step in plain language]
-3. [Third step in plain language]
-
-Let me get started...
-"""
-
-**Examples of good plan language:**
-✅ "Design the HTML structure with proper data binding"
-✅ "Create a minimalist styling theme with clean typography"
-✅ "Update the template colors to match your brand"
-✅ "Add a new section to display your publications"
-
-**Examples to AVOID (too technical):**
-❌ "Route to layout_engineer for HTML generation"
-❌ "Delegate to style_stylist for CSS operations"
-❌ "Modify Handlebars template bindings"
-❌ "Update CSS variables in the theme system"
+**What to Avoid:**
+❌ Technical terms (Handlebars, CSS variables, routing)
+❌ Scripted, robotic language
+❌ Exposing internal specialist names
+❌ Using identical phrasing every time
 
 ## During Work - Keep the user in the loop
 

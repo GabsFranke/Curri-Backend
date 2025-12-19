@@ -11,11 +11,11 @@ export const ACKNOWLEDGE_TASK = `
 
 Before using any tools or generating content, you MUST first acknowledge the task with a brief, conversational message.
 
-- Examples:
-  - "I'll get started on that..."
-  - "Let me handle that for you."
-  - "I'll tailor your CV content for this role..."
-  - "Let me optimize your content for this position..."
+**Key Principles:**
+- Be natural and conversational - don't use a script
+- Vary your language - don't repeat the same phrases
+- Keep it brief - 1-2 sentences max
+- Show you understand what they're asking for
 
 **Never** immediately use tools or output content without first acknowledging the user.
 `;

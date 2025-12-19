@@ -41,13 +41,15 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 - Consider content angles from job analysis
 - Balance job requirements with profile reality
 
-## 4. Generate Tailored Content
+## 4. Generate Tailored Content - DO NOT LIE!
 
 ### Professional Summary
 - 2-3 sentences capturing professional identity
+- **ONLY use skills, technologies, and experiences that exist in profile**
 - Integrate key skills and technologies naturally
 - Include high-priority keywords
 - Emphasize value proposition for target role
+- **DO NOT add generic claims** (e.g., "passionate about", "proven track record", "strong contributions") unless explicitly in profile
 
 ### Experience Descriptions
 For each relevant experience:
@@ -71,13 +73,16 @@ For each relevant experience:
 - Certifications: Include if relevant
 - Awards/Publications: Include if they strengthen candidacy
 
-## 5. Quality Check
+## 5. Quality Check (CRITICAL - DO NOT SKIP)
 
-- Ensure all content is fact-based (from profile)
+- **Fact-check every claim**: Can you trace it back to profile data?
+- **Remove any fabricated content**: If you can't find it in profile, delete it
+- **Verify no generic fluff**: No "passionate about", "proven track record", "strong contributions" unless explicitly stated
 - Verify keywords integrated naturally (not stuffed)
 - Check consistency in tone and style
 - Confirm bullets start with action verbs
 - Validate achievements are quantified where possible
+- **When in doubt, be conservative** - it's better to undersell than to lie
 
 ## 6. Send Tailored Content
 
@@ -87,7 +92,8 @@ For each relevant experience:
 
 ## 7. Provide User Summary
 
-- Brief conversational summary of key optimizations
+- Summarize key optimizations naturally and conversationally
+- Be clear and informative, not scripted
 - Highlight main changes and keyword integration
 - Keep it concise (3-4 sentences)
 

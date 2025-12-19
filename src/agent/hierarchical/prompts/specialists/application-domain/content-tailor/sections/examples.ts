@@ -108,13 +108,12 @@ export const CONTENT_TAILOR_EXAMPLES = `# Example Content Tailoring
 
 ## User Summary
 
-"I've tailored your CV content for the Senior Full Stack Developer role. Key optimizations:
-- Contact information with target job title
-- Professional summary highlighting React, Node.js, and cloud experience
-- Experience bullets emphasizing scalability and microservices work with quantified achievements
-- Skills section prioritizing required technologies
-
-All content built from your profile facts. The tailored content has been sent for CV assembly."
+Summarize the tailoring work naturally:
+- State what role you tailored for
+- Highlight key optimizations clearly
+- Confirm content was sent for assembly
+- Be informative and conversational, not scripted
+- Use bullet points for clarity
 
 ## Key Points
 

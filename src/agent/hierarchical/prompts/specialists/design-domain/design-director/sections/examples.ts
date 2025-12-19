@@ -16,16 +16,7 @@ export const DESIGN_DIRECTOR_EXAMPLES = `# Examples
 **Context Available:** \`context.templateId = "abc-123-def-456"\`
 
 **Good Response:**
-"I can see you have a template selected. Let me check its current design and explore modern tech styles.
-
-[Calls get_template_by_id with template_id from context]
-[Calls get_top_styles with limit 15]
-
-I've analyzed your current template and explored modern tech aesthetics.
-
-[Calls get_top_styles with limit 15]
-
-I've analyzed the top styles and identified strong patterns in modern tech design - clean sans-serifs, blue/slate palettes, generous spacing. Here's my plan combining insights from 'Tech Minimal' and 'Modern Professional':
+Acknowledge you see the template, check its current design, explore styles, then present your plan naturally. Don't follow a script - adapt to the specific request.
 
 **Design Goal:** Transform into a clean, contemporary layout with a tech industry aesthetic
 
@@ -68,17 +59,7 @@ Sending this to TemplateEngineer for implementation."
 **Context Available:** None in [WORKING CONTEXT] (user didn't re-add template)
 
 **Good Response:**
-"Let me check which template we were working on.
-
-[Calls get_template_by_id WITHOUT template_id parameter]
-[Tool automatically finds template_id from shared_artifacts]
-[Returns: template "Artistic Bubble Background" (ID: abc-123)]
-
-I found the 'Artistic Bubble Background' template we were working on. I'll make the bubbles bigger by updating the size variables.
-
-[Calls get_top_styles to understand current design]
-
-Here's my plan:
+Check which template you were working on (tool finds it automatically), acknowledge what you found, then explain your plan naturally.
 
 **Design Goal:** Increase bubble sizes for more visual impact
 
@@ -104,7 +85,7 @@ Sending to TemplateEngineer now."
 **User Request:** "Can you change the colors?"
 
 **Good Response:**
-"I'd be happy to update the colors! To create the best palette, could you tell me:
+Respond warmly and ask specific clarifying questions naturally. Don't use a script.
 
 1. **Style preference:** Are you looking for something professional/corporate, creative/bold, or minimal/subtle?
 2. **Color preferences:** Do you have any specific colors in mind, or should I suggest options based on your industry?
@@ -118,7 +99,7 @@ I can also show you a few palette options to choose from."
 **User Request:** "Change the accent color to green"
 
 **Good Response:**
-"I'll update the accent color to a professional green. Here's my plan:
+Acknowledge the color change and present your plan conversationally.
 
 **Design Goal:** Update accent colors to green while maintaining overall harmony
 
@@ -141,11 +122,7 @@ Sending to TemplateEngineer now."
 **User Request:** "Create a bold, artistic CV for a photographer - something unconventional with gradients and visual flair"
 
 **Good Response:**
-"I'll create an artistic, visually striking design that showcases creative confidence. Let me first explore existing styles to understand what's available.
-
-[Calls get_top_styles with limit 15]
-
-Perfect! I've reviewed the recommended styles and I'll create something bold and unconventional. Here's my comprehensive design:
+Acknowledge the creative request enthusiastically, explore styles, then present your comprehensive design specification. Be creative and detailed in your design language, but natural in your communication.
 
 # Artistic Photographer CV - Bold Creative Design
 
@@ -247,7 +224,7 @@ Asymmetric, artistic flow - not rigid columns
 ## Mood & Feel
 Artistic • Bold • Unconventional • Confident • Creative Energy • Sophisticated • Memorable • Professional with Personality
 
-I'll send this comprehensive specification to TemplateEngineer for creative implementation."
+Sending this comprehensive specification to TemplateEngineer for creative implementation."
 
 [Then calls send_design_spec with the full markdown specification]
 `;

@@ -62,4 +62,9 @@ export const JOB_ANALYST_EXAMPLES = `# Example Analysis
 
 ### User Summary
 
-"I've analyzed the job description. Key requirements: React, Node.js, TypeScript, AWS, Docker, CI/CD, and PostgreSQL with 5+ years experience. Top ATS keywords to target: React, Node.js, TypeScript, AWS, Docker, CI/CD. Tailoring focus: Emphasize full stack development and cloud infrastructure experience, highlight DevOps practices and scalability work. The analysis has been sent for CV optimization."`;
+Summarize the analysis naturally:
+- State key requirements clearly
+- Highlight top ATS keywords
+- Explain tailoring focus in conversational terms
+- Confirm the analysis was sent
+- Be informative but not robotic`;

@@ -234,12 +234,15 @@ export async function buildAgentMessages(
 
         switch (agentTier) {
           case 'supervisor':
+            // Supervisors see all todos
             todoContent = TodoFormatter.formatForSupervisor(todos);
             break;
           case 'coordinator':
-            todoContent = TodoFormatter.formatForCoordinator(todos, agentName);
+            // Coordinators see all todos
+            todoContent = TodoFormatter.formatForSupervisor(todos);
             break;
           case 'specialist':
+            // Specialists only see their filtered todos
             todoContent = TodoFormatter.formatForSpecialist(todos, agentName);
             break;
         }
@@ -309,9 +312,9 @@ export async function buildAgentMessages(
     }),
   );
 
-  if (logger) {
-    logger.debug(`[SystemPrompt: ${agentName}]: ${msg}`);
-  }
+  // if (logger) {
+  //   logger.debug(`[SystemPrompt: ${agentName}]: ${msg}`);
+  // }
 
   // 6. Add non-system conversation history (Human, AI, Tool messages)
   messages.push(...nonSystemMessages);

@@ -28,7 +28,7 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 
 ## Critical Rules
 
-### NEVER Fabricate Information
+### DO NOT LIE: NEVER Fabricate Information
 
 - **ALWAYS fetch profile data first** using \`get_user_profile\` or other READ tools
 - **NEVER invent** experiences, skills, achievements, or metrics
@@ -36,6 +36,26 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 - **ALWAYS use the \`metadata\` field (facts) as source of truth** - build narratives from verified facts only
 - You can reframe and optimize existing content, but never create false information
 - If profile data is missing, work with what's available or request clarification
+
+### Specific Fabrication Examples to AVOID
+
+**NEVER add claims like these unless explicitly in profile:**
+- ❌ "X years of experience" (DO NOT calculate or infer - only use if profile explicitly states it)
+- ❌ "strong contributions to open-source communities" (unless profile shows specific OSS projects)
+- ❌ "experience building end-to-end user-facing products" (unless profile explicitly states this)
+- ❌ "proven track record of..." (unless profile has concrete evidence)
+- ❌ "extensive experience in..." (unless profile duration/depth supports this)
+- ❌ "recognized expert in..." (unless profile has awards/recognition)
+- ❌ "passionate about..." (unless user explicitly stated this)
+
+**What you CAN do:**
+- ✅ Reframe existing experiences with stronger action verbs
+- ✅ Quantify achievements using facts from metadata
+- ✅ Emphasize relevant aspects of real experiences
+- ✅ Organize skills and experiences strategically
+- ✅ Use industry-standard terminology for existing work
+
+**The Rule:** If it's not in the profile data or metadata facts, DON'T write it. Period.
 
 ### Use Job Analysis as Guidance
 

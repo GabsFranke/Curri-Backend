@@ -571,20 +571,31 @@ export class GraphStreamHandlerService {
     if (!nodeOutputWithMessagesAndPause.messages) return;
 
     // CRITICAL FIX: Only process NEW messages from this node execution
-    // nodeOutput.messages contains the FULL conversation history (all messages in state)
-    // But we should only stream messages that were ADDED by this specific node
-    // LangGraph nodes return updates, not full state - the messages array should only contain new messages
-    // However, when a subgraph exits, the full state gets merged back, causing old messages to appear
+    // 
+    // PROBLEM: When a subgraph (coordinator) completes and returns to parent (supervisor),
+    // LangGraph merges the full state back. The supervisor's agent node then processes
+    // ALL messages in state, creating duplicate responses.
+    //
+    // SOLUTION: Multi-layered deduplication strategy:
+    // 1. Track message IDs globally across all tiers (handles same message re-streamed)
+    // 2. Track tool call IDs globally (handles tool calls with same ID but new message wrapper)
+    // 3. Detect coordinator state bubble-ups (handles messages with NEW IDs from completed coordinators)
+    //
+    // This handles three scenarios:
+    // 1. Normal deduplication: Same message appears multiple times in same tier
+    // 2. Tool call deduplication: Same tool call appears with different message wrapper
+    // 3. Coordinator completion: Messages from coordinator re-appear at supervisor level with new IDs
     
-    // Strategy: Use streamedMessageIds to track what we've already sent
-    // If a message has an ID and we've seen it before, skip it
-    // This prevents re-streaming old messages when coordinator exits and returns to supervisor
-
+    // Count how many messages we're processing vs skipping for debugging
+    let processedCount = 0;
+    let skippedCount = 0;
+    
     for (const message of nodeOutputWithMessagesAndPause.messages) {
       // Skip messages that have already been streamed (prevents duplication from subgraph state merging)
       if (message.id && streamedMessageIds?.has(message.id)) {
+        skippedCount++;
         this.logger.debug(
-          `Skipping already-streamed message with ID: ${message.id} (node: ${nodeName}, tier: ${tier})`,
+          `Skipping already-streamed message with ID: ${message.id} (node: ${nodeName}, tier: ${tier}, namespace: ${namespace?.join(' > ') || 'none'})`,
         );
         continue;
       }
@@ -598,6 +609,32 @@ export class GraphStreamHandlerService {
         this.logger.debug(
           `Processing message with ID: ${message.id} (node: ${nodeName}, tier: ${tier}, streamedIds size: ${streamedMessageIds?.size || 0})`,
         );
+      }
+      
+      processedCount++;
+      
+      // CRITICAL FIX: Detect coordinator state bubble-ups
+      // When a coordinator completes, LangGraph merges its state back to supervisor.
+      // These messages appear at supervisor level with:
+      // - node: "application_coordinator" or "design_coordinator" (coordinator name)
+      // - tier: "supervisor" (parent tier)
+      // - namespace: [] (empty)
+      // - NEW message IDs (different from original)
+      // 
+      // We detect these by checking if we're at supervisor tier processing a coordinator node.
+      // These are state merges, not new messages, so we should skip them.
+      const isCoordinatorNode = nodeName?.includes('_coordinator');
+      const isSupervisorTier = tier === 'supervisor';
+      const hasEmptyNamespace = !namespace || namespace.length === 0;
+      
+      if (isCoordinatorNode && isSupervisorTier && hasEmptyNamespace) {
+        // This is a coordinator state bubble-up - skip it
+        this.logger.debug(
+          `Skipping coordinator state bubble-up (node: ${nodeName}, tier: ${tier}, message ID: ${message.id})`,
+        );
+        skippedCount++;
+        processedCount--; // Undo the increment
+        continue;
       }
 
       // Skip system feedback messages (internal error messages for agent eyes only)
@@ -637,6 +674,41 @@ export class GraphStreamHandlerService {
       // Use unified detection to check for tool calls in ALL formats
       // Cast to BaseMessage for type compatibility
       const detection = detectToolCalls(message as unknown as BaseMessage);
+      
+      // CRITICAL: Also track tool call IDs to prevent duplication when coordinator completes
+      // When a coordinator subgraph completes, its messages (including tool calls) are merged
+      // back to supervisor state. These tool calls have the same tool_call_id but appear as
+      // new messages at supervisor level. We must deduplicate them.
+      let hasAlreadyStreamedToolCalls = false;
+      if (detection.hasToolCalls && detection.toolCalls.length > 0) {
+        // Check if ALL tool calls in this message have already been streamed
+        const allToolCallsStreamed = detection.toolCalls.every(tc => 
+          streamedMessageIds?.has(tc.id)
+        );
+        
+        if (allToolCallsStreamed) {
+          this.logger.debug(
+            `Skipping message with already-streamed tool calls (IDs: ${detection.toolCalls.map(tc => tc.id).join(', ')}, node: ${nodeName}, tier: ${tier}, namespace: ${namespace?.join(' > ') || 'none'})`,
+          );
+          hasAlreadyStreamedToolCalls = true;
+        } else {
+          // Mark new tool calls as streamed
+          for (const toolCall of detection.toolCalls) {
+            if (!streamedMessageIds?.has(toolCall.id)) {
+              streamedMessageIds?.add(toolCall.id);
+              this.logger.debug(
+                `Tracking tool call ID: ${toolCall.id} (node: ${nodeName}, tier: ${tier}, streamedIds size: ${streamedMessageIds?.size || 0})`,
+              );
+            }
+          }
+        }
+      }
+      
+      // Skip this message if all its tool calls have already been streamed
+      if (hasAlreadyStreamedToolCalls) {
+        skippedCount++;
+        continue;
+      }
 
       if (detection.hasToolCalls) {
         this.logger.debug(
@@ -712,6 +784,13 @@ export class GraphStreamHandlerService {
           namespace,
         );
       }
+    }
+
+    // Log deduplication statistics
+    if (skippedCount > 0 || processedCount > 0) {
+      this.logger.debug(
+        `Message processing summary for node ${nodeName} (tier: ${tier}): processed=${processedCount}, skipped=${skippedCount}, total=${nodeOutputWithMessagesAndPause.messages.length}`,
+      );
     }
 
     // Handle pause state

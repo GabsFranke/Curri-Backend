@@ -24,13 +24,7 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 - Reduces hops from 4 to 2
 
 **Your Output (FIRST - Talk to User):**
-"I'll create a tailored CV for the Senior Backend Engineer role at TechCorp. Here's what I'll do:
-
-1. Analyze the job requirements to understand what they're looking for
-2. Optimize your CV content to highlight your relevant experience
-3. Create your CV with the tailored content
-
-Let me get started..."
+Acknowledge the request naturally and outline the plan in your own words. Be conversational, not scripted. Vary your language based on the specific request.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -91,7 +85,7 @@ Let me get started..."
 - Simple single-step operation
 
 **Your Output (FIRST - Talk to User):**
-"I'll analyze this job posting for you and identify the key skills and qualifications to emphasize. Let me review the requirements..."
+Briefly acknowledge what you're doing. Keep it natural and concise.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -117,12 +111,7 @@ Let me get started..."
 - Don't need JobAnalyst since no specific job description provided
 
 **Your Output (FIRST - Talk to User):**
-"I'll update your CV to better showcase your leadership experience. Here's what I'll do:
-
-1. Enhance your content to emphasize team management and leadership skills
-2. Update your CV with the improved content
-
-Let me get started..."
+Acknowledge the update request naturally and briefly outline what you'll do. Don't use a template.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -179,7 +168,7 @@ Let me get started..."
 - Simple single-step operation
 
 **Your Output (FIRST - Talk to User):**
-"I'll create a CV using your profile data with the Modern template. Let me assemble that..."
+Brief, natural acknowledgment of the CV creation request.
 
 **Your Actions (SECOND - Use Tools):**
 

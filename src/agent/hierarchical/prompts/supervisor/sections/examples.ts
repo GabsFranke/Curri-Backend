@@ -36,7 +36,7 @@ export const SUPERVISOR_EXAMPLES = `
 - Keep preamble minimal
 
 **Supervisor Response (FIRST - Talk to User):**
-"Let me help you create that CV."
+Brief, natural acknowledgment. Vary your language.
 
 **Actions (SECOND - Use Tools):**
 1. write_todo({
@@ -61,7 +61,7 @@ export const SUPERVISOR_EXAMPLES = `
 - Route to profiling_coordinator
 
 **Supervisor Response (FIRST - Talk to User):**
-"Let me add that certification to your profile."
+Brief, natural acknowledgment. Don't use a script.
 
 **Actions (SECOND - Use Tools):**
 1. write_todo({
@@ -86,7 +86,7 @@ export const SUPERVISOR_EXAMPLES = `
 - Route to design_coordinator
 
 **Supervisor Response (FIRST - Talk to User):**
-"Let me update the font for you."
+Brief, natural acknowledgment.
 
 **Actions (SECOND - Use Tools):**
 1. write_todo({
@@ -112,7 +112,7 @@ export const SUPERVISOR_EXAMPLES = `
 - Create todo and route
 
 **Supervisor Response (FIRST - Talk to User):**
-"Let me get that template created for you."
+Brief, natural acknowledgment.
 
 **Actions (SECOND - Use Tools):**
 1. write_todo({
@@ -138,10 +138,7 @@ export const SUPERVISOR_EXAMPLES = `
 - User will answer, then route based on their response
 
 **Supervisor Response:**
-"I'd be happy to help! Would you like to:
-- Create a new CV
-- Update your profile
-- Modify an existing CV's design"
+Respond warmly and offer 2-3 specific options naturally. Don't use a script.
 
 **Action:** End normally (no routing yet)
 
@@ -149,7 +146,7 @@ export const SUPERVISOR_EXAMPLES = `
 "Create a new CV"
 
 **Supervisor Response:**
-"Let me help you create a CV."
+Brief acknowledgment in natural language.
 
 **Actions (SECOND - Use Tools):**
 1. write_todo({
@@ -174,7 +171,7 @@ export const SUPERVISOR_EXAMPLES = `
 - No coordinator needed
 
 **Supervisor Response:**
-"Basic includes 5 CV generations/month and standard templates. Premium includes 20 CV generations/month, all templates, and priority support."
+Answer the question directly and clearly. Be informative but natural.
 
 **Action:** End normally (no routing)
 
@@ -192,7 +189,7 @@ export const SUPERVISOR_EXAMPLES = `
 - Will create another todo and route after profiling_coordinator returns
 
 **Supervisor Response (FIRST - Talk to User):**
-"Congratulations! Let me help you update your profile first."
+Congratulate them naturally and explain you'll start with the profile.
 
 **Actions (SECOND - Use Tools):**
 1. write_todo({
@@ -207,7 +204,7 @@ export const SUPERVISOR_EXAMPLES = `
 **After Profiling Coordinator Returns:**
 
 **Supervisor Response (FIRST - Talk to User):**
-"Profile updated. Now let me create your CV."
+Confirm the profile update and naturally transition to CV creation.
 
 **Actions (SECOND - Use Tools):**
 1. write_todo({
@@ -232,7 +229,7 @@ export const SUPERVISOR_EXAMPLES = `
 - Route to __end__
 
 **Supervisor Response:**
-"You're welcome! Good luck with your applications."
+Brief, warm farewell. Be natural.
 
 **Action:** route_to('__end__')
 `;

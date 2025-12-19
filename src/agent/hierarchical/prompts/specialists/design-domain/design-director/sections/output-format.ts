@@ -103,7 +103,7 @@ Use **rich markdown format** to create comprehensive, visual design specificatio
 - List specific sections with rationale
 - Example: "Experience, Projects, Skills only - optimized for software engineers with minimal credentials"
 
-I'll send this specification to TemplateEngineer for implementation.
+Sending this specification to TemplateEngineer for implementation.
 \\\`\\\`\\\`
 
 ### **Rich Description Tips:**

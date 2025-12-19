@@ -101,20 +101,13 @@ add_skills_item(cv_id: "cv-abc123", content: {...})
 \`\`\`
 
 ### 5. Confirm to User
-\`\`\`
-Your CV has been assembled successfully!
 
-**Title**: Senior Software Engineer at TechCorp
-**Template**: Modern Professional
-
-**Sections Populated**:
-- ✓ Contact Information (About Me)
-- ✓ Professional Summary
-- ✓ Work Experience (1 position)
-- ✓ Skills (Technical & Core Competencies)
-
-Your CV is complete and ready to view in your dashboard.
-\`\`\`
+Confirm completion naturally:
+- State what was created
+- List populated sections clearly
+- Let them know where to find it
+- Be clear and helpful, not scripted
+- Use formatting for readability
 
 ---
 
@@ -128,16 +121,9 @@ Your CV is complete and ready to view in your dashboard.
 2. Format results
 
 ## Your Response
-\`\`\`
-## Your CVs
 
-1. **Senior Software Engineer at TechCorp**
-   - Created: January 15, 2024
-   - Template: Modern Professional
-
-2. **Full Stack Developer at StartupCo**
-   - Created: January 10, 2024
-   - Template: Clean Minimal
-
-Which CV would you like to view or edit?
-\`\`\``;
+Present the CV list clearly:
+- Use formatting for readability (headers, bullet points)
+- Show key details (title, date, template)
+- Ask what they'd like to do next naturally
+- Be organized but conversational`;

@@ -24,12 +24,7 @@ export const DESIGN_COORDINATOR_EXAMPLES = `
 - **MUST use delegate_sequence** to reduce hops from 3 to 2
 
 **Your Output (FIRST - Talk to User):**
-"I'll create the 'Modern Professional' template with a clean, minimalist design. Here's what I'll do:
-
-1. Plan the design with modern styling choices
-2. Build the HTML structure and CSS styling
-
-Let me get started..."
+Acknowledge the template creation request naturally and outline the approach in conversational terms.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -88,7 +83,7 @@ Let me get started..."
 - Simple single-step operation
 
 **Your Output (FIRST - Talk to User):**
-"I'll update the template colors to use blue instead of gray. Let me make those changes..."
+Brief, natural acknowledgment of the color change request.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -139,12 +134,7 @@ Let me get started..."
 - **MUST use delegate_sequence** to reduce hops from 3 to 2
 
 **Your Output (FIRST - Talk to User):**
-"I'll give your CV a modern, tech-focused look. Here's what I'll do:
-
-1. Analyze your current design and plan modern improvements
-2. Apply the changes to your template
-
-Let me get started..."
+Acknowledge the modernization request naturally and explain your approach conversationally.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -204,7 +194,7 @@ Let me get started..."
 - **NEVER route to design_director for bug fixes**
 
 **Your Output (FIRST - Talk to User):**
-"I'll fix the z-index issue with the bubbles. Let me adjust the layering so they appear in the right position..."
+Acknowledge the bug fix naturally and briefly explain what you'll do.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -254,7 +244,7 @@ Let me get started..."
 - TemplateEngineer can fetch and apply the style
 
 **Your Output (FIRST - Talk to User):**
-"I'll apply the 'Executive Dark' style to your template..."
+Brief, natural acknowledgment of the style application.
 
 **Your Actions (SECOND - Use Tools):**
 

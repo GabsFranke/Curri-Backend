@@ -5,8 +5,8 @@ import { Todo, TodoStatus } from '@prisma/client';
  */
 export class TodoFormatter {
   /**
-   * Format todos for supervisor agent (show top-level todos only)
-   * @param todos Array of todos (should already be filtered to depth 0)
+   * Format todos for supervisor and coordinator agents (show all todos)
+   * @param todos Array of todos (all todos in the session)
    * @returns Formatted string for system prompt
    */
   static formatForSupervisor(todos: Todo[]): string {

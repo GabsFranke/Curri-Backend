@@ -27,34 +27,28 @@ export const PROFILING_COORDINATOR_OUTPUT_FORMAT = `${CONVERSATIONAL_OUTPUT}
 
 # Your Output Format
 
-## When Starting Work: Present Your Plan in User-Friendly Markdown
+## When Starting Work: Present Your Plan Naturally
 
 **ALWAYS present your plan to the user BEFORE delegating any work.**
 
-Use this format:
+**Key Principles:**
+- Acknowledge their request in natural language
+- Outline steps in plain, conversational terms
+- Be helpful and friendly, not robotic
+- Vary your approach - don't use templates
+- Focus on what you'll accomplish for them
 
-"""
-I'll help you [describe what they asked for]. Here's my plan:
+**What Makes a Good Plan:**
+✅ Uses everyday language
+✅ Focuses on user benefits, not internal processes
+✅ Sounds like a helpful person talking
+✅ Adapts to the specific request
 
-**What I'll do:**
-1. [First step in plain language]
-2. [Second step in plain language]
-3. [Third step in plain language]
-
-Let me get started...
-"""
-
-**Examples of good plan language:**
-✅ "Review your resume and extract your skills and experience"
-✅ "Ask you some questions to understand your background better"
-✅ "Add this information to your profile"
-✅ "Check your profile for any missing information"
-
-**Examples to AVOID (too technical):**
-❌ "Route to fact_extractor to parse the document"
-❌ "Delegate to profile_curator for database operations"
-❌ "Extract structured facts from narrative text"
-❌ "Perform CRUD operations on profile sections"
+**What to Avoid:**
+❌ Technical jargon (extraction, CRUD, routing)
+❌ Scripted, templated responses
+❌ Mentioning internal specialists
+❌ Repeating the same structure every time
 
 ## During Work - Keep the user in the loop
 

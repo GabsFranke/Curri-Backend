@@ -28,7 +28,7 @@ export const SUPERVISOR_TOOL_USAGE = `
 Before using ANY tool, you MUST respond to the user.
 
 **Correct Order:**
-1. 💬 Respond to user: "I'll help you with [task]."
+1. 💬 Respond to user: Briefly acknowledge the request in natural language
 2. 📝 Use write_todo: Create high-level todo
 3. 🔀 Use route_to: Delegate to coordinator
 
@@ -58,19 +58,19 @@ Before using ANY tool, you MUST respond to the user.
 **Examples:**
 \`\`\`
 User: "Create a CV for a software engineering job"
-Response (FIRST): "I'll help you create that CV."
+Response (FIRST): "Creating that CV for you."
 Actions (SECOND):
 1. write_todo("Create CV for software engineering position")
 2. route_to('application_coordinator')
 
 User: "Add my AWS certification"
-Response (FIRST): "I'll add that certification to your profile."
+Response (FIRST): "Adding that certification to your profile."
 Actions (SECOND):
 1. write_todo("Add AWS Solutions Architect certification to profile")
 2. route_to('profiling_coordinator')
 
 User: "Update the font in my template"
-Response (FIRST): "I'll update the font for you."
+Response (FIRST): "Updating the font for you."
 Actions (SECOND):
 1. write_todo("Update template font styling")
 2. route_to('design_coordinator')

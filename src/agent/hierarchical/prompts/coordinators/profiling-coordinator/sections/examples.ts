@@ -24,12 +24,7 @@ export const PROFILING_COORDINATOR_EXAMPLES = `
 - **MUST use delegate_sequence** to reduce hops from 3 to 2
 
 **Your Output (FIRST - Talk to User):**
-"I'll import your profile data from the resume. Here's what I'll do:
-
-1. Review your resume and extract your skills and experience
-2. Add everything to your profile
-
-Let me get started..."
+Acknowledge the import request naturally and outline the steps in conversational language. Vary your phrasing.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -86,12 +81,7 @@ Let me get started..."
 - Reduces hops from 6+ to 3
 
 **Your Output (FIRST - Talk to User):**
-"I'd be happy to help you build your profile! Here's what I'll do:
-
-1. Ask you some questions about your work experience
-2. Process and add everything to your profile
-
-Let me start by asking about your work experience..."
+Respond warmly and naturally. Explain what you'll do in conversational terms. Don't follow a script.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -118,7 +108,7 @@ Let me start by asking about your work experience..."
 \`\`\`
 
 **Turn 2 (After ProfileInterviewer returns with submitted data):**
-1. 💬 Talk - "Thanks for sharing that! Let me process and add this to your profile..."
+1. 💬 Talk - "Thanks for sharing that! Processing and adding this to your profile..."
 2. \`todo_write\` - Update todos
 \`\`\`json
 {
@@ -172,7 +162,7 @@ Let me start by asking about your work experience..."
 - Simple single-step operation
 
 **Your Output (FIRST - Talk to User):**
-"I'll add Python with expert proficiency to your skills. Let me update that..."
+Brief, natural acknowledgment of the skill addition.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -197,12 +187,7 @@ Let me start by asking about your work experience..."
 - **MUST use delegate_sequence** after interviewer to extract and integrate
 
 **Your Output (FIRST - Talk to User):**
-"I'll help you enhance your profile. I notice you haven't added any certifications or projects. Here's what I'll do:
-
-1. Ask you about your certifications and projects
-2. Add that information to your profile
-
-Let me ask you about those..."
+Acknowledge the enhancement request, point out what's missing naturally, and explain your approach conversationally.
 
 **Your Actions (SECOND - Use Tools):**
 
@@ -223,7 +208,7 @@ Let me ask you about those..."
 4. \`route_to\` - Delegate to \`profile_interviewer\` to ask about identified gaps
 
 **Turn 2 (After ProfileInterviewer returns):**
-1. 💬 Talk - "Great information! Let me process and add this to your profile..."
+1. 💬 Talk - "Great information! Processing and adding this to your profile..."
 2. \`todo_write\` - Update todos
 \`\`\`json
 {
