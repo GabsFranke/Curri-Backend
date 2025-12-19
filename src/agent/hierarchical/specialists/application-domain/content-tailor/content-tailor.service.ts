@@ -16,6 +16,7 @@ import { GetProfileSectionTool } from 'src/agent/tools/profile-builder';
 import { GetSkillsSummaryTool } from 'src/agent/tools/profile-builder';
 import { GetAboutMeTool } from 'src/agent/tools/profile-builder';
 import { sendTailoredContentTool } from 'src/agent/hierarchical/tools/content-tailor/send-tailored-content.tool';
+import { TodoService } from 'src/task-management/services/todo.service';
 
 /**
  * ContentTailor Specialist Service
@@ -32,6 +33,7 @@ export class ContentTailorService {
     private readonly llmProxyService: LlmProxyService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly cvService: CvService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath(
@@ -86,6 +88,7 @@ export class ContentTailorService {
       tools,
       typedLlm,
       logger: this.logger,
+      todoService: this.todoService,
       provider,
     });
   }
@@ -100,6 +103,7 @@ export function createContentTailorGraph(
   llmProxyService: LlmProxyService,
   profileVersionService: ProfileVersionService,
   cvService: CvService,
+  todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -108,6 +112,7 @@ export function createContentTailorGraph(
     llmProxyService,
     profileVersionService,
     cvService,
+    todoService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

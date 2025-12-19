@@ -8,6 +8,7 @@ import { ProfileVersionService } from 'src/profile-data/profile-version.service'
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
 import { createProfileCreationToolkit } from 'src/agent/tools/profile-builder/toolkits/complete-profile-builder.toolkit';
+import { TodoService } from 'src/task-management/services/todo.service';
 
 @Injectable()
 export class ProfileCuratorService {
@@ -15,6 +16,7 @@ export class ProfileCuratorService {
     private readonly llmProxyService: LlmProxyService,
     private readonly profileDataService: ProfileDataService,
     private readonly profileVersionService: ProfileVersionService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath(
@@ -62,6 +64,7 @@ export class ProfileCuratorService {
       tools,
       typedLlm,
       logger: this.logger,
+      todoService: this.todoService,
       interactive: true, // Can present changes and wait for user confirmation
       provider,
     });
@@ -77,6 +80,7 @@ export function createProfileCuratorGraph(
   llmProxyService: LlmProxyService,
   profileDataService: ProfileDataService,
   profileVersionService: ProfileVersionService,
+  todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -85,6 +89,7 @@ export function createProfileCuratorGraph(
     llmProxyService,
     profileDataService,
     profileVersionService,
+    todoService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

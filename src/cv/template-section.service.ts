@@ -155,7 +155,7 @@ export class TemplateSectionService {
     // Check template exists and user owns it
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { auth0_user_id: true, sections: true },
+      select: { auth0_user_id: true, sections: true, is_public: true },
     });
 
     if (!template) {
@@ -170,6 +170,16 @@ export class TemplateSectionService {
       );
       throw new ForbiddenException(
         'You do not have permission to modify this template',
+      );
+    }
+
+    // Prevent editing public templates
+    if (template.is_public) {
+      this.logger.warn(
+        `User ${userId} attempted to modify public template ${templateId}`,
+      );
+      throw new ForbiddenException(
+        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
       );
     }
 
@@ -251,7 +261,7 @@ export class TemplateSectionService {
     // Check template exists and user owns it
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { auth0_user_id: true, sections: true },
+      select: { auth0_user_id: true, sections: true, is_public: true },
     });
 
     if (!template) {
@@ -266,6 +276,16 @@ export class TemplateSectionService {
       );
       throw new ForbiddenException(
         'You do not have permission to modify this template',
+      );
+    }
+
+    // Prevent editing public templates
+    if (template.is_public) {
+      this.logger.warn(
+        `User ${userId} attempted to modify public template ${templateId}`,
+      );
+      throw new ForbiddenException(
+        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
       );
     }
 

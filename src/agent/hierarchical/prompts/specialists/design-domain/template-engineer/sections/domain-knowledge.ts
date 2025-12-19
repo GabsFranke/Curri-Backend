@@ -4,8 +4,8 @@
  * Imports shared design domain knowledge, specialist CV fundamentals, and adds validation-specific knowledge.
  */
 
-import { DESIGN_DOMAIN_KNOWLEDGE } from '../../../../shared/design-domain';
-import { CV_DESIGN_FUNDAMENTALS } from '../../../../shared/design-domain-specialist';
+import { DESIGN_DOMAIN_KNOWLEDGE } from '../../../../coordinators/shared/design-domain';
+import { CV_DESIGN_FUNDAMENTALS } from '../../../../coordinators/shared/design-domain-specialist';
 
 /**
  * TemplateEngineer domain knowledge

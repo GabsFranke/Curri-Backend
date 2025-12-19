@@ -5,6 +5,8 @@ import { LoggerService } from 'src/logger/logger.service';
 import { ToolMessage, BaseMessage } from '@langchain/core/messages';
 
 interface RoutingContext {
+  task_status?: string;
+  completed_todos?: string[];
   reasoning?: string;
   prompt?: string;
 }
@@ -260,8 +262,17 @@ async function executeToolCalls(
 
               // Check for routing information from route_to tool
               if (toolCall.name === 'route_to' && parsed.next_agent) {
-                // Extract routing context (reasoning + prompt) for the next agent
+                // Extract routing context (task_status + completed_todos + reasoning + prompt) for the next agent
                 const routingContext: RoutingContext = {};
+                if (typeof parsed.task_status === 'string') {
+                  routingContext.task_status = parsed.task_status;
+                }
+                if (
+                  Array.isArray(parsed.completed_todos) &&
+                  parsed.completed_todos.length > 0
+                ) {
+                  routingContext.completed_todos = parsed.completed_todos;
+                }
                 if (typeof parsed.reasoning === 'string') {
                   routingContext.reasoning = parsed.reasoning;
                 }
@@ -277,7 +288,10 @@ async function executeToolCalls(
                       : undefined,
                   // Include context in routing state
                   context:
-                    routingContext.reasoning || routingContext.prompt
+                    routingContext.task_status ||
+                    routingContext.completed_todos ||
+                    routingContext.reasoning ||
+                    routingContext.prompt
                       ? routingContext
                       : undefined,
                   // Include delegate_sequence if present

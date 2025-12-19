@@ -15,12 +15,14 @@ import {
   GetSectionItemTool,
 } from 'src/agent/tools/profile-builder';
 import { GetUserProfileTool } from 'src/agent/tools/get_user_profile_tool';
+import { TodoService } from 'src/task-management/services/todo.service';
 
 @Injectable()
 export class FactExtractorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly profileVersionService: ProfileVersionService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath(
@@ -72,6 +74,7 @@ export class FactExtractorService {
       tools,
       typedLlm,
       logger: this.logger,
+      todoService: this.todoService,
       interactive: true, // Can present facts and wait for user confirmation
       provider,
     });
@@ -86,6 +89,7 @@ export function createFactExtractorGraph(
   sessionId: string,
   llmProxyService: LlmProxyService,
   profileVersionService: ProfileVersionService,
+  todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -93,6 +97,7 @@ export function createFactExtractorGraph(
   const service = new FactExtractorService(
     llmProxyService,
     profileVersionService,
+    todoService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

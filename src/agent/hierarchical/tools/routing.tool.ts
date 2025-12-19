@@ -74,6 +74,24 @@ export class RoutingTool extends DynamicStructuredTool {
               'Use this for known patterns like "extract facts then store in database". ' +
               'The coordinator maintains control but reduces round-trip overhead.',
           ),
+        task_status: z
+          .enum(['completed', 'failed', 'in_progress', 'blocked'])
+          .optional()
+          .describe(
+            'Status of the task you were working on. Use this to signal completion or issues:\n' +
+              '- "completed": Task finished successfully, ready to return control\n' +
+              '- "failed": Task could not be completed, needs coordinator attention\n' +
+              '- "in_progress": Still working, routing for intermediate step (e.g., wait_for_user)\n' +
+              '- "blocked": Cannot proceed without additional input or resolution',
+          ),
+        completed_todos: z
+          .array(z.string())
+          .optional()
+          .describe(
+            'Array of todo IDs you completed during this work (e.g., ["1.1", "1.2"]). ' +
+              'Include ALL todos you finished. This helps the coordinator track progress accurately. ' +
+              'If you completed multiple todos, list them all.',
+          ),
       }),
       func: ({
         next,
@@ -81,16 +99,20 @@ export class RoutingTool extends DynamicStructuredTool {
         prompt,
         user_facing_msg,
         delegate_sequence,
+        task_status,
+        completed_todos,
       }: {
         next: string;
         reasoning?: string;
         prompt?: string;
         user_facing_msg?: string;
         delegate_sequence?: { agent: string; prompt?: string }[];
+        task_status?: 'completed' | 'failed' | 'in_progress' | 'blocked';
+        completed_todos?: string[];
       }) => {
         try {
           this.logger.debug(
-            `Routing decision: next=${next}${reasoning && reasoning.trim() ? `, reasoning=${reasoning}` : ''}${prompt && prompt.trim() ? `, prompt=${prompt.substring(0, 50)}...` : ''}${delegate_sequence ? `, sequence=[${delegate_sequence.map((s: { agent: string; prompt?: string }) => s.agent).join(' -> ')}]` : ''}`,
+            `Routing decision: next=${next}${task_status ? `, task_status=${task_status}` : ''}${completed_todos && completed_todos.length > 0 ? `, completed_todos=[${completed_todos.join(', ')}]` : ''}${reasoning && reasoning.trim() ? `, reasoning=${reasoning}` : ''}${prompt && prompt.trim() ? `, prompt=${prompt.substring(0, 50)}...` : ''}${delegate_sequence ? `, sequence=[${delegate_sequence.map((s: { agent: string; prompt?: string }) => s.agent).join(' -> ')}]` : ''}`,
           );
 
           if (user_facing_msg) {
@@ -100,6 +122,9 @@ export class RoutingTool extends DynamicStructuredTool {
           // Return structured result as JSON string that will be parsed by tool node
           const result = {
             next_agent: next,
+            ...(task_status && { task_status }),
+            ...(completed_todos &&
+              completed_todos.length > 0 && { completed_todos }),
             ...(reasoning && reasoning.trim() && { reasoning }),
             ...(prompt && prompt.trim() && { prompt }),
             ...(user_facing_msg &&

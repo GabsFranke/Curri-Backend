@@ -10,6 +10,7 @@ import { TemplateCssService } from 'src/cv/template-css.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
 import { TemplateDesignerToolkit } from '../../../../tools/template-designer/template-designer.toolkit';
+import { TodoService } from 'src/task-management/services/todo.service';
 
 @Injectable()
 export class TemplateEngineerService {
@@ -19,6 +20,7 @@ export class TemplateEngineerService {
     private readonly templateLayoutService: TemplateLayoutService,
     private readonly templateSectionService: TemplateSectionService,
     private readonly templateCssService: TemplateCssService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath(
@@ -75,6 +77,7 @@ export class TemplateEngineerService {
       tools,
       typedLlm,
       logger: this.logger,
+      todoService: this.todoService,
       provider,
     });
   }
@@ -91,6 +94,7 @@ export function createTemplateEngineerGraph(
   templateLayoutService: TemplateLayoutService,
   templateSectionService: TemplateSectionService,
   templateCssService: TemplateCssService,
+  todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -101,6 +105,7 @@ export function createTemplateEngineerGraph(
     templateLayoutService,
     templateSectionService,
     templateCssService,
+    todoService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

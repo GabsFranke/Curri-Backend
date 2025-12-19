@@ -33,6 +33,11 @@ export interface SpecialistGraphConfig {
    * Optional provider name for message filtering (e.g., 'google', 'openai')
    */
   provider?: string;
+  /**
+   * Optional TodoService for fetching and displaying todos in system prompt
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  todoService?: any; // Using any to avoid circular dependency
 }
 
 /**
@@ -101,6 +106,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         allowedNodes: ['wait_for_user', '__end__'],
         enableLoopPrevention: false,
         tools: allTools,
+        todoService: config.todoService, // Pass todoService for TODO injection
         provider,
       });
     })

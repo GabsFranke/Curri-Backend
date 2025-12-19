@@ -37,7 +37,7 @@ const layoutHtml = `<!DOCTYPE html>
                     {{#each links as |link linkIndex|}}
                         <span class="contact-separator">|</span>
                         <span class="contact-item" data-deletable-item data-path="about_me.links.{{linkIndex}}">
-                            <a href="{{link.value}}" data-editable data-path="about_me.links.{{linkIndex}}.value">{{link.value}}</a>
+                            <a href="{{link.value}}" target="_blank" rel="noopener noreferrer" data-editable data-path="about_me.links.{{linkIndex}}.value">{{link.value}}</a>
                         </span>
                     {{/each}}
                 </div>

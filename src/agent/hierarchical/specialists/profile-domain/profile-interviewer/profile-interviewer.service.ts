@@ -6,11 +6,13 @@ import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
 import { submitGatheredInformationTool } from 'src/agent/hierarchical/tools/profile-interviewer/submit-gathered-information.tool';
+import { TodoService } from 'src/task-management/services/todo.service';
 
 @Injectable()
 export class ProfileInterviewerService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath(
@@ -52,6 +54,7 @@ export class ProfileInterviewerService {
       tools,
       typedLlm,
       logger: this.logger,
+      todoService: this.todoService,
       interactive: true, // Asks questions and waits for user responses
       provider,
     });
@@ -65,10 +68,11 @@ export function createProfileInterviewerGraph(
   authUserId: string,
   sessionId: string,
   llmProxyService: LlmProxyService,
+  todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
 ): Runnable {
-  const service = new ProfileInterviewerService(llmProxyService, logger);
+  const service = new ProfileInterviewerService(llmProxyService, todoService, logger);
   return service.createGraph(authUserId, sessionId, modelGroup, provider);
 }

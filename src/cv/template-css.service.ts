@@ -78,6 +78,7 @@ export class TemplateCssService {
       select: {
         auth0_user_id: true,
         style_variables: true,
+        is_public: true,
       },
     });
 
@@ -88,6 +89,13 @@ export class TemplateCssService {
     if (template.auth0_user_id !== userId) {
       throw new ForbiddenException(
         'You do not have permission to modify this template',
+      );
+    }
+
+    // Prevent editing public templates
+    if (template.is_public) {
+      throw new ForbiddenException(
+        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
       );
     }
 
@@ -128,7 +136,7 @@ export class TemplateCssService {
   async deleteGlobalCss(templateId: string, userId: string): Promise<void> {
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { auth0_user_id: true },
+      select: { auth0_user_id: true, is_public: true },
     });
 
     if (!template) {
@@ -138,6 +146,13 @@ export class TemplateCssService {
     if (template.auth0_user_id !== userId) {
       throw new ForbiddenException(
         'You do not have permission to modify this template',
+      );
+    }
+
+    // Prevent editing public templates
+    if (template.is_public) {
+      throw new ForbiddenException(
+        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
       );
     }
 
@@ -204,6 +219,7 @@ export class TemplateCssService {
         auth0_user_id: true,
         style_variables: true,
         section_css: true,
+        is_public: true,
       },
     });
 
@@ -214,6 +230,13 @@ export class TemplateCssService {
     if (template.auth0_user_id !== userId) {
       throw new ForbiddenException(
         'You do not have permission to modify this template',
+      );
+    }
+
+    // Prevent editing public templates
+    if (template.is_public) {
+      throw new ForbiddenException(
+        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
       );
     }
 
@@ -262,7 +285,7 @@ export class TemplateCssService {
   ): Promise<void> {
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { auth0_user_id: true, section_css: true },
+      select: { auth0_user_id: true, section_css: true, is_public: true },
     });
 
     if (!template) {
@@ -272,6 +295,13 @@ export class TemplateCssService {
     if (template.auth0_user_id !== userId) {
       throw new ForbiddenException(
         'You do not have permission to modify this template',
+      );
+    }
+
+    // Prevent editing public templates
+    if (template.is_public) {
+      throw new ForbiddenException(
+        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
       );
     }
 
@@ -361,7 +391,7 @@ export class TemplateCssService {
   ): Promise<SetCssResult> {
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { auth0_user_id: true },
+      select: { auth0_user_id: true, is_public: true },
     });
 
     if (!template) {
@@ -371,6 +401,13 @@ export class TemplateCssService {
     if (template.auth0_user_id !== userId) {
       throw new ForbiddenException(
         'You do not have permission to modify this template',
+      );
+    }
+
+    // Prevent editing public templates
+    if (template.is_public) {
+      throw new ForbiddenException(
+        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
       );
     }
 

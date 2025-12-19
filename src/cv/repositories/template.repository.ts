@@ -341,9 +341,20 @@ export class TemplateRepository {
       };
     }
 
-    return this.prisma.template.create({
+    const newTemplate = await this.prisma.template.create({
       data: duplicateData,
     });
+
+    // Fetch the created template with auth0_user_id populated
+    const templateWithUser = await this.prisma.template.findUnique({
+      where: { id: newTemplate.id },
+    });
+
+    if (!templateWithUser) {
+      throw new Error('Failed to retrieve created template');
+    }
+
+    return templateWithUser;
   }
 
   // Template Style methods

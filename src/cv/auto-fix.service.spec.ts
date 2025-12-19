@@ -553,6 +553,158 @@ describe('AutoFixService', () => {
     });
   });
 
+  describe('fixAnchorTags', () => {
+    it('should add target="_blank" and rel="noopener noreferrer" to anchor tags', () => {
+      const html = `
+        <div>
+          <a href="{{linkedin_url}}" class="link">LinkedIn</a>
+        </div>
+      `;
+
+      const result = service.autoFix(html, 'header');
+
+      expect(result.html).toContain('target="_blank"');
+      expect(result.html).toContain('rel="noopener noreferrer"');
+      expect(result.appliedFixes).toContainEqual(
+        expect.stringMatching(/Fixed anchor tag.*target="_blank"/),
+      );
+    });
+
+    it('should not modify anchor tags that already have both attributes', () => {
+      const html = `
+        <div>
+          <a href="{{linkedin_url}}" target="_blank" rel="noopener noreferrer" class="link">LinkedIn</a>
+        </div>
+      `;
+
+      const result = service.autoFix(html, 'header');
+
+      expect(result.appliedFixes).not.toContainEqual(
+        expect.stringMatching(/Fixed anchor tag/),
+      );
+    });
+
+    it('should add rel if only target exists', () => {
+      const html = `
+        <div>
+          <a href="{{github_url}}" target="_blank" class="link">GitHub</a>
+        </div>
+      `;
+
+      const result = service.autoFix(html, 'header');
+
+      expect(result.html).toContain('rel="noopener noreferrer"');
+      expect(result.appliedFixes).toContainEqual(
+        expect.stringMatching(/Fixed anchor tag/),
+      );
+    });
+
+    it('should add target if only rel exists', () => {
+      const html = `
+        <div>
+          <a href="{{website_url}}" rel="noopener noreferrer" class="link">Website</a>
+        </div>
+      `;
+
+      const result = service.autoFix(html, 'header');
+
+      expect(result.html).toContain('target="_blank"');
+      expect(result.appliedFixes).toContainEqual(
+        expect.stringMatching(/Fixed anchor tag/),
+      );
+    });
+
+    it('should handle multiple anchor tags', () => {
+      const html = `
+        <div>
+          <a href="{{linkedin_url}}" class="link">LinkedIn</a>
+          <a href="{{github_url}}" class="link">GitHub</a>
+          <a href="{{website_url}}" class="link">Website</a>
+        </div>
+      `;
+
+      const result = service.autoFix(html, 'header');
+
+      const targetCount = (result.html.match(/target="_blank"/g) || []).length;
+      const relCount = (result.html.match(/rel="noopener noreferrer"/g) || [])
+        .length;
+
+      expect(targetCount).toBe(3);
+      expect(relCount).toBe(3);
+      expect(result.appliedFixes.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('should skip empty or placeholder hrefs', () => {
+      const html = `
+        <div>
+          <a href="" class="link">Empty</a>
+          <a href="#" class="link">Placeholder</a>
+        </div>
+      `;
+
+      const result = service.autoFix(html, 'header');
+
+      // Should not add attributes to empty or # hrefs
+      expect(result.appliedFixes).not.toContainEqual(
+        expect.stringMatching(/Fixed anchor tag.*href=""/),
+      );
+      expect(result.appliedFixes).not.toContainEqual(
+        expect.stringMatching(/Fixed anchor tag.*href="#"/),
+      );
+    });
+
+    it('should handle anchor tags with Handlebars expressions', () => {
+      const html = `
+        {{#each about_me.links}}
+          <a href="{{value}}" class="contact-link">{{value}}</a>
+        {{/each}}
+      `;
+
+      const result = service.autoFix(html, 'header');
+
+      expect(result.html).toContain('target="_blank"');
+      expect(result.html).toContain('rel="noopener noreferrer"');
+    });
+
+    it('should preserve existing rel values and merge with noopener noreferrer', () => {
+      const html = `
+        <div>
+          <a href="{{url}}" rel="external" class="link">Link</a>
+        </div>
+      `;
+
+      const result = service.autoFix(html, 'header');
+
+      expect(result.html).toContain('rel="external noopener noreferrer"');
+      expect(result.html).toContain('target="_blank"');
+    });
+
+    it('should handle anchor tags in complex template structures', () => {
+      const html = `
+        {{#each projects}}
+          <div data-deletable-item>
+            <h3>{{project_name}}</h3>
+            {{#if project_url}}
+              <a href="{{project_url}}" class="project-link">View Project</a>
+            {{/if}}
+            {{#if repository_url}}
+              <a href="{{repository_url}}" class="repo-link">Repository</a>
+            {{/if}}
+          </div>
+        {{/each}}
+      `;
+
+      const result = service.autoFix(html, 'projects');
+
+      const targetCount = (result.html.match(/target="_blank"/g) || []).length;
+      const relCount = (result.html.match(/rel="noopener noreferrer"/g) || [])
+        .length;
+
+      expect(targetCount).toBe(2);
+      expect(relCount).toBe(2);
+    });
+  });
+
   describe('HTML wrapper prevention', () => {
     it('should not wrap section content in <html><head></head><body> tags', () => {
       const html = `
@@ -611,6 +763,25 @@ describe('AutoFixService', () => {
       // Should contain wrapped expressions
       expect(result.html).toContain('data-editable');
       expect(result.html).toContain('data-path');
+    });
+
+    it('should not wrap anchor tag fixes in HTML tags', () => {
+      const html = `
+        <div>
+          <a href="{{linkedin_url}}" class="link">LinkedIn</a>
+        </div>
+      `;
+
+      const result = service.autoFix(html, 'header');
+
+      // Should NOT contain HTML document structure
+      expect(result.html).not.toContain('<html>');
+      expect(result.html).not.toContain('<head>');
+      expect(result.html).not.toContain('</html>');
+
+      // Should contain the fixed anchor
+      expect(result.html).toContain('target="_blank"');
+      expect(result.html).toContain('rel="noopener noreferrer"');
     });
   });
 });

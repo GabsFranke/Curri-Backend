@@ -71,11 +71,5 @@ export const DESIGN_COORDINATOR_WORKFLOW = `${COORDINATOR_WORKFLOW}
 **Flow**:
 1. Create new todo for template_engineer (or design_director if truly needed)
 2. Route to appropriate specialist
-3. When specialist returns: Talk to user, mark todo completed, route to \`__end__\`
-
-**Key Considerations**:
-- **CRITICAL**: After initial work completes, ALWAYS route to \`__end__\` first
-- Only route back to specialists if user explicitly requests changes
-- Default to template_engineer for refinements
-- Each round of work should end with routing to \`__end__\`
+3. When specialist returns: Check task_status and follow rules above
 `;

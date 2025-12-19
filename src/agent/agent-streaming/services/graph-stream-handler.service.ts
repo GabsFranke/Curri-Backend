@@ -570,13 +570,34 @@ export class GraphStreamHandlerService {
 
     if (!nodeOutputWithMessagesAndPause.messages) return;
 
+    // CRITICAL FIX: Only process NEW messages from this node execution
+    // nodeOutput.messages contains the FULL conversation history (all messages in state)
+    // But we should only stream messages that were ADDED by this specific node
+    // LangGraph nodes return updates, not full state - the messages array should only contain new messages
+    // However, when a subgraph exits, the full state gets merged back, causing old messages to appear
+    
+    // Strategy: Use streamedMessageIds to track what we've already sent
+    // If a message has an ID and we've seen it before, skip it
+    // This prevents re-streaming old messages when coordinator exits and returns to supervisor
+
     for (const message of nodeOutputWithMessagesAndPause.messages) {
       // Skip messages that have already been streamed (prevents duplication from subgraph state merging)
       if (message.id && streamedMessageIds?.has(message.id)) {
         this.logger.debug(
-          `Skipping already-streamed message with ID: ${message.id}`,
+          `Skipping already-streamed message with ID: ${message.id} (node: ${nodeName}, tier: ${tier})`,
         );
         continue;
+      }
+
+      // Log if message has no ID (potential issue for deduplication)
+      if (!message.id) {
+        this.logger.warn(
+          `Message has no ID - cannot deduplicate (node: ${nodeName}, tier: ${tier}, type: ${message.constructor?.name || message.role})`,
+        );
+      } else {
+        this.logger.debug(
+          `Processing message with ID: ${message.id} (node: ${nodeName}, tier: ${tier}, streamedIds size: ${streamedMessageIds?.size || 0})`,
+        );
       }
 
       // Skip system feedback messages (internal error messages for agent eyes only)

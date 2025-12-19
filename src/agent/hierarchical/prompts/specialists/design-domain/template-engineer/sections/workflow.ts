@@ -252,20 +252,92 @@ h1, h2, h3 {
 **CRITICAL: DO NOT call \`create_template\` - the template already exists!**
 
 - Extract \`template_id\` from the design specification
-- Use \`get_layout\`, \`get_section\`, \`get_global_css\`, etc. to inspect current state
+- Use inspection tools to understand current state BEFORE making changes
 - Update only the layers that need changes
 - Each layer is independent - changing layout doesn't affect sections
-- Use \`list_sections\` to see which sections are filled vs empt
 
-**Inspection Workflow:**
+**Step 1: Inspect Current State**
+
+Before making ANY changes, understand what exists:
+
 \`\`\`
-1. get_template_by_id() - Get overview
-2. list_sections() - See which sections are filled
-3. get_layout() - Inspect layout structure
-4. get_section() - Inspect specific section content
-5. get_global_css() - Inspect layout styles
-6. get_section_css() - Inspect section-specific styles
-7. get_style_variables() - Inspect theme variables
+1. get_template_by_id({ template_id }) - Get overview
+2. get_style_variables({ template_id }) - CRITICAL: See available variables
+3. list_sections({ template_id }) - See which sections are filled
+4. get_layout({ template_id }) - If modifying layout structure
+5. get_section({ template_id, section_name }) - If modifying section HTML
+6. get_section_css({ template_id, section_name }) - If modifying section CSS
+7. get_global_css({ template_id }) - If modifying layout CSS
+\`\`\`
+
+**Why get_style_variables early?**
+- See what variables already exist (reuse when possible)
+- Understand what variable names are available
+- Decide if you need to create new variables or use existing ones
+
+**Step 2: Decide Your Approach for CSS Changes**
+
+**Option A: Reuse Existing Variables**
+- Use when the existing variables fit your needs
+- Match the exact variable names from style_variables
+- Example: Use \`--colors-primary\` if it exists
+
+**Option B: Create New Variables**
+- Use when you need values not covered by existing variables
+- Add new variables via \`set_style_variables\` BEFORE using them in CSS
+- Example: Add \`--layout-card-padding\` if it doesn't exist
+
+**Step 3: Implementation Order**
+
+**If creating new variables:**
+\`\`\`
+1. set_style_variables({ template_id, variables: { layout: { "new-var": "value" } } })
+   ↓ Variables now exist
+2. set_section_css({ template_id, section_name, css: "/* uses var(--layout-new-var) */" })
+   ↓ CSS validates successfully
+\`\`\`
+
+**If reusing existing variables:**
+\`\`\`
+1. set_section_css({ template_id, section_name, css: "/* uses var(--colors-primary) */" })
+   ↓ CSS validates successfully (variable already exists)
+\`\`\`
+
+**CRITICAL: Variables must exist BEFORE CSS uses them**
+
+**Step 4: Common Pitfalls**
+
+❌ **WRONG: Guessing variable names without checking**
+\`\`\`
+// Trying to use --colors-textRole without checking if it exists
+.element {
+  color: var(--colors-textRole);  // Validation fails if it doesn't exist!
+}
+\`\`\`
+
+✅ **CORRECT: Check first, then use or create**
+\`\`\`
+1. get_style_variables() → See what exists
+2. Option A: Use existing variable (e.g., --colors-primary)
+   OR
+   Option B: Create new variable via set_style_variables
+3. Use in CSS
+\`\`\`
+
+❌ **WRONG: Using variables before creating them**
+\`\`\`
+1. set_section_css with var(--new-variable)
+   → Validation fails! Variable doesn't exist yet.
+2. set_style_variables to add --new-variable
+   → Too late, CSS already failed validation
+\`\`\`
+
+✅ **CORRECT: Create variables first**
+\`\`\`
+1. set_style_variables to add --new-variable
+   → Variable now exists
+2. set_section_css with var(--new-variable)
+   → Success! Variable exists when CSS is validated.
 \`\`\`
 
 ### 3. Auto-Fix System (Automatic)

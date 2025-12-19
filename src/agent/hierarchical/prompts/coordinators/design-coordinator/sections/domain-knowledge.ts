@@ -5,7 +5,7 @@
  */
 
 import { DOMAIN_KNOWLEDGE } from '../../../shared/domain-knowledge';
-import { DESIGN_DOMAIN_KNOWLEDGE } from '../../../shared/design-domain';
+import { DESIGN_DOMAIN_KNOWLEDGE } from '../../shared/design-domain';
 
 /**
  * Design coordinator-specific domain knowledge

@@ -10,12 +10,14 @@ import { GetTemplateByIdTool } from '../../../../tools/template-designer/get-tem
 import { GetTopStylesTool } from '../../../../tools/template-designer/get-top-styles.tool';
 import { GetStylesByNamesTool } from '../../../../tools/template-designer/get-styles-by-names.tool';
 import { sendDesignSpecTool } from '../../../tools/design-director/send-design-spec.tool';
+import { TodoService } from 'src/task-management/services/todo.service';
 
 @Injectable()
 export class DesignDirectorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly templatesService: TemplatesService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath(
@@ -74,6 +76,7 @@ export class DesignDirectorService {
       tools,
       typedLlm,
       logger: this.logger,
+      todoService: this.todoService,
       provider,
     });
   }
@@ -87,6 +90,7 @@ export function createDesignDirectorGraph(
   sessionId: string,
   llmProxyService: LlmProxyService,
   templatesService: TemplatesService,
+  todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -94,6 +98,7 @@ export function createDesignDirectorGraph(
   const service = new DesignDirectorService(
     llmProxyService,
     templatesService,
+    todoService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

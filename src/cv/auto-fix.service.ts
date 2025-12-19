@@ -101,6 +101,9 @@ export class AutoFixService {
       appliedFixes,
     );
 
+    // Fix 5: Add target="_blank" and rel to anchor tags
+    fixedHtml = this.fixAnchorTags(fixedHtml, appliedFixes);
+
     return { html: fixedHtml, appliedFixes };
   }
 
@@ -271,6 +274,67 @@ export class AutoFixService {
       return $('body').html() || html;
     } catch (error) {
       console.warn('Failed to wrap orphan expressions:', error);
+      return html;
+    }
+  }
+
+  /**
+   * Fix anchor tags to include target="_blank" and rel="noopener noreferrer"
+   * for security and proper behavior in CV templates
+   *
+   * @param html The HTML string to fix
+   * @param appliedFixes Array to track applied fixes
+   * @returns Fixed HTML string
+   */
+  private fixAnchorTags(html: string, appliedFixes: string[]): string {
+    try {
+      const $ = cheerio.load(html, { xmlMode: false });
+
+      $('a[href]').each((_i, el) => {
+        const anchor = $(el);
+        const href = anchor.attr('href');
+        
+        // Skip if href is empty or just a placeholder
+        if (!href || href.trim() === '' || href === '#') {
+          return;
+        }
+
+        let modified = false;
+
+        // Add target="_blank" if not present
+        if (!anchor.attr('target')) {
+          anchor.attr('target', '_blank');
+          modified = true;
+        }
+
+        // Add rel="noopener noreferrer" if not present
+        const existingRel = anchor.attr('rel');
+        if (!existingRel) {
+          anchor.attr('rel', 'noopener noreferrer');
+          modified = true;
+        } else if (!existingRel.includes('noopener') || !existingRel.includes('noreferrer')) {
+          // Ensure both noopener and noreferrer are present
+          const relParts = existingRel.split(/\s+/);
+          if (!relParts.includes('noopener')) {
+            relParts.push('noopener');
+          }
+          if (!relParts.includes('noreferrer')) {
+            relParts.push('noreferrer');
+          }
+          anchor.attr('rel', relParts.join(' '));
+          modified = true;
+        }
+
+        if (modified) {
+          appliedFixes.push(
+            `Fixed anchor tag: added target="_blank" and/or rel="noopener noreferrer" to link with href="${href}"`,
+          );
+        }
+      });
+
+      return $('body').html() || html;
+    } catch (error) {
+      console.warn('Failed to fix anchor tags:', error);
       return html;
     }
   }

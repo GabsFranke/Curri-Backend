@@ -26,7 +26,7 @@ const layoutHtml = `
         {{/if}}
         {{#each links}}
           <div class="contact-item" data-deletable-item data-path="about_me.links.{{@index}}">
-            <a href="{{value}}" data-editable data-path="about_me.links.{{@index}}.value">{{value}}</a>
+            <a href="{{value}}" target="_blank" rel="noopener noreferrer" data-editable data-path="about_me.links.{{@index}}.value">{{value}}</a>
           </div>
         {{/each}}
       </div>

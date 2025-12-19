@@ -558,7 +558,7 @@ export class TemplatesService {
       // Verify template ownership
       const template = await this.prisma.template.findUnique({
         where: { id: templateId },
-        select: { auth0_user_id: true },
+        select: { auth0_user_id: true, is_public: true },
       });
 
       if (!template) {
@@ -568,6 +568,13 @@ export class TemplatesService {
       if (template.auth0_user_id !== auth0_user_id) {
         throw new ForbiddenException(
           'You can only modify styles for your own templates',
+        );
+      }
+
+      // Prevent editing public templates
+      if (template.is_public) {
+        throw new ForbiddenException(
+          'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
         );
       }
 

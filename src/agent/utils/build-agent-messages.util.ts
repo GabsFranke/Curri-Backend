@@ -162,12 +162,21 @@ export async function buildAgentMessages(
   // Use routing.context from state (set by route_to tool)
   if (
     state.routing?.context &&
-    (('reasoning' in state.routing.context &&
-      state.routing.context.reasoning) ||
+    (('task_status' in state.routing.context &&
+      state.routing.context.task_status) ||
+      ('completed_todos' in state.routing.context &&
+        state.routing.context.completed_todos) ||
+      ('reasoning' in state.routing.context &&
+        state.routing.context.reasoning) ||
       ('prompt' in state.routing.context && state.routing.context.prompt))
   ) {
     const routingContext = formatRoutingContext(
-      state.routing.context as { reasoning?: string; prompt?: string },
+      state.routing.context as {
+        task_status?: string;
+        completed_todos?: string[];
+        reasoning?: string;
+        prompt?: string;
+      },
     );
     if (routingContext) {
       systemParts.push(
@@ -182,14 +191,43 @@ export async function buildAgentMessages(
   }
 
   // 4. Build todo section
+  // Debug: Log all conditions for TODO injection
+  if (logger) {
+    logger.debug(
+      `[buildAgentMessages] TODO injection check - todoService: ${!!todoService}, sessionId: ${!!state.context?.sessionId}, agentName: ${agentName}, agentTier: ${agentTier}`,
+    );
+    if (state.context) {
+      logger.debug(
+        `[buildAgentMessages] state.context keys: ${Object.keys(state.context).join(', ')}`,
+      );
+      logger.debug(
+        `[buildAgentMessages] state.context.sessionId value: ${state.context.sessionId}`,
+      );
+    } else {
+      logger.debug(`[buildAgentMessages] state.context is undefined/null`);
+    }
+  }
+
   if (todoService && state.context?.sessionId && agentName && agentTier) {
     try {
       const sessionId = state.context.sessionId as string;
+      if (logger) {
+        logger.debug(
+          `[buildAgentMessages] Fetching todos for agent: ${agentName}, tier: ${agentTier}, sessionId: ${sessionId}`,
+        );
+      }
+
       const todos = await todoService.getTodosForAgent(
         sessionId,
         agentName,
         agentTier,
       );
+
+      if (logger) {
+        logger.debug(
+          `[buildAgentMessages] Retrieved ${todos.length} todo(s) for ${agentName}`,
+        );
+      }
 
       if (todos.length > 0) {
         let todoContent = '';
@@ -208,12 +246,43 @@ export async function buildAgentMessages(
 
         if (todoContent) {
           systemParts.push(`<todo>\n${todoContent}\n</todo>`);
+          if (logger) {
+            logger.debug(
+              `[buildAgentMessages] Injected TODO section for ${agentName} (${todoContent.length} chars)`,
+            );
+          }
+        } else {
+          if (logger) {
+            logger.debug(
+              `[buildAgentMessages] TodoFormatter returned empty content for ${agentName}`,
+            );
+          }
+        }
+      } else {
+        if (logger) {
+          logger.debug(
+            `[buildAgentMessages] No todos found for ${agentName} - skipping TODO section`,
+          );
         }
       }
     } catch (error) {
       // Log error but don't fail the entire message building process
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       if (logger) logger.error('Error fetching todos for agent:', error);
+    }
+  } else {
+    // Log why TODO injection was skipped
+    const reasons: string[] = [];
+    if (!todoService) reasons.push('todoService is null/undefined');
+    if (!state.context?.sessionId)
+      reasons.push('state.context.sessionId is null/undefined');
+    if (!agentName) reasons.push('agentName is null/undefined');
+    if (!agentTier) reasons.push('agentTier is null/undefined');
+
+    if (logger) {
+      logger.warn(
+        `[buildAgentMessages] Skipping TODO injection for ${agentName || 'unknown'} - Reasons: ${reasons.join(', ')}`,
+      );
     }
   }
 
@@ -240,9 +309,10 @@ export async function buildAgentMessages(
     }),
   );
 
-  // if (logger) {
-  //   logger.debug(`[SystemPrompt]: ${msg}`);
-  // }
+  if (logger) {
+    logger.debug(`[SystemPrompt: ${agentName}]: ${msg}`);
+  }
+
   // 6. Add non-system conversation history (Human, AI, Tool messages)
   messages.push(...nonSystemMessages);
 
@@ -266,10 +336,22 @@ export async function buildAgentMessages(
  * @returns Formatted string
  */
 function formatRoutingContext(result: {
+  task_status?: string;
+  completed_todos?: string[];
   reasoning?: string;
   prompt?: string;
 }): string | null {
   const parts: string[] = [];
+
+  // Task status is most important - show it first and prominently
+  if (result.task_status) {
+    parts.push(`Task Status: ${result.task_status.toUpperCase()}`);
+  }
+
+  // Show completed todos prominently
+  if (result.completed_todos && result.completed_todos.length > 0) {
+    parts.push(`Completed Todos: ${result.completed_todos.join(', ')}`);
+  }
 
   if (result.reasoning) {
     parts.push(`Reasoning: ${result.reasoning}`);
