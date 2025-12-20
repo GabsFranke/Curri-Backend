@@ -201,7 +201,7 @@ export async function buildAgentMessages(
         `[buildAgentMessages] state.context keys: ${Object.keys(state.context).join(', ')}`,
       );
       logger.debug(
-        `[buildAgentMessages] state.context.sessionId value: ${state.context.sessionId}`,
+        `[buildAgentMessages] state.context.sessionId value: ${String(state.context.sessionId)}`,
       );
     } else {
       logger.debug(`[buildAgentMessages] state.context is undefined/null`);
@@ -283,8 +283,9 @@ export async function buildAgentMessages(
     if (!agentTier) reasons.push('agentTier is null/undefined');
 
     if (logger) {
+      const agentNameStr = agentName ?? 'unknown';
       logger.warn(
-        `[buildAgentMessages] Skipping TODO injection for ${agentName || 'unknown'} - Reasons: ${reasons.join(', ')}`,
+        `[buildAgentMessages] Skipping TODO injection for ${agentNameStr} - Reasons: ${reasons.join(', ')}`,
       );
     }
   }

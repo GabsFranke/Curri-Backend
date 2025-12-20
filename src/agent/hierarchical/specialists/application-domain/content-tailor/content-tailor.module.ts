@@ -15,7 +15,13 @@ import { TaskManagementModule } from 'src/task-management/task-management.module
  * Requirements: 3.2, 11.2
  */
 @Module({
-  imports: [LlmProxyModule, LoggerModule, ProfileDataModule, CvModule, TaskManagementModule],
+  imports: [
+    LlmProxyModule,
+    LoggerModule,
+    ProfileDataModule,
+    CvModule,
+    TaskManagementModule,
+  ],
   providers: [ContentTailorService],
   exports: [ContentTailorService],
 })

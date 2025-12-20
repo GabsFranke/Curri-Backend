@@ -3,6 +3,7 @@ import { UpdateExperienceItemTool } from './update-item.tool';
 import { DeleteExperienceItemTool } from './delete-item.tool';
 import { CvService } from 'src/cv/cv.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 
 /**
  * Creates a toolkit for managing the "Experience" section of a CV.
@@ -16,10 +17,26 @@ export const createExperienceToolkit = (
   cvService: CvService,
   authUserId: string,
   cvOperationQueue: CvOperationQueueService,
+  thumbnailDebounceService: ThumbnailDebounceService,
 ) => {
   return [
-    new AddExperienceItemTool(cvService, authUserId, cvOperationQueue),
-    new UpdateExperienceItemTool(cvService, authUserId, cvOperationQueue),
-    new DeleteExperienceItemTool(cvService, authUserId, cvOperationQueue),
+    new AddExperienceItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new UpdateExperienceItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new DeleteExperienceItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
   ];
 };

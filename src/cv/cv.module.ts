@@ -9,6 +9,7 @@ import { TemplateRepository } from './repositories/template.repository';
 import { PdfGenerationService } from './pdf-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
+import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 import { CvService } from './cv.service';
 import { CvController } from './cv.controller';
 import { CvApplicationService } from './cv-application.service';
@@ -48,6 +49,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     PdfGenerationService,
     StyleGenerationService,
     ThumbnailGenerationService,
+    ThumbnailDebounceService,
     CvService,
     CvApplicationService,
     TemplatePreviewService,
@@ -72,6 +74,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     HandlebarsService,
     ThumbnailCleanupService,
     ThumbnailGenerationService,
+    ThumbnailDebounceService,
     LayoutValidationService,
     TemplateLayoutService,
     AutoFixService,

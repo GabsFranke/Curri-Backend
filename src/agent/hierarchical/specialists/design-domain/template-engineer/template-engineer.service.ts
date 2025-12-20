@@ -4,6 +4,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { TemplatesService } from 'src/cv/templates.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { TemplateLayoutService } from 'src/cv/template-layout.service';
 import { TemplateSectionService } from 'src/cv/template-section.service';
 import { TemplateCssService } from 'src/cv/template-css.service';
@@ -17,6 +18,7 @@ export class TemplateEngineerService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly templatesService: TemplatesService,
+    private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly templateLayoutService: TemplateLayoutService,
     private readonly templateSectionService: TemplateSectionService,
     private readonly templateCssService: TemplateCssService,
@@ -61,6 +63,7 @@ export class TemplateEngineerService {
       this.templateLayoutService,
       this.templateSectionService,
       this.templateCssService,
+      this.thumbnailDebounceService,
     );
 
     this.logger.debug(
@@ -91,6 +94,7 @@ export function createTemplateEngineerGraph(
   sessionId: string,
   llmProxyService: LlmProxyService,
   templatesService: TemplatesService,
+  thumbnailDebounceService: ThumbnailDebounceService,
   templateLayoutService: TemplateLayoutService,
   templateSectionService: TemplateSectionService,
   templateCssService: TemplateCssService,
@@ -102,6 +106,7 @@ export function createTemplateEngineerGraph(
   const service = new TemplateEngineerService(
     llmProxyService,
     templatesService,
+    thumbnailDebounceService,
     templateLayoutService,
     templateSectionService,
     templateCssService,

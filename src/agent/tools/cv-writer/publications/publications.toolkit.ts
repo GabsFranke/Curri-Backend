@@ -3,6 +3,7 @@ import { UpdatePublicationItemTool } from './update-item.tool';
 import { DeletePublicationItemTool } from './delete-item.tool';
 import { CvService } from 'src/cv/cv.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 
 /**
  * Creates a toolkit for managing the "Publications" section of a CV.
@@ -15,10 +16,26 @@ export const createPublicationsToolkit = (
   cvService: CvService,
   authUserId: string,
   cvOperationQueue: CvOperationQueueService,
+  thumbnailDebounceService: ThumbnailDebounceService,
 ) => {
   return [
-    new AddPublicationItemTool(cvService, authUserId, cvOperationQueue),
-    new UpdatePublicationItemTool(cvService, authUserId, cvOperationQueue),
-    new DeletePublicationItemTool(cvService, authUserId, cvOperationQueue),
+    new AddPublicationItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new UpdatePublicationItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new DeletePublicationItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
   ];
 };

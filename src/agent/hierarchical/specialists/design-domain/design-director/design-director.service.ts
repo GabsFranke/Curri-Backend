@@ -4,6 +4,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { TemplatesService } from 'src/cv/templates.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
 import { GetTemplateByIdTool } from '../../../../tools/template-designer/get-template-by-id.tool';
@@ -17,6 +18,7 @@ export class DesignDirectorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly templatesService: TemplatesService,
+    private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {
@@ -56,9 +58,21 @@ export class DesignDirectorService {
     // - GetStylesByNamesTool: fetch specific styles to understand design philosophy
     // - sendDesignSpecTool: send specifications to TemplateEngineer
     const tools = [
-      new GetTemplateByIdTool(this.templatesService, authUserId),
-      new GetTopStylesTool(this.templatesService, authUserId),
-      new GetStylesByNamesTool(this.templatesService, authUserId),
+      new GetTemplateByIdTool(
+        this.templatesService,
+        authUserId,
+        this.thumbnailDebounceService,
+      ),
+      new GetTopStylesTool(
+        this.templatesService,
+        authUserId,
+        this.thumbnailDebounceService,
+      ),
+      new GetStylesByNamesTool(
+        this.templatesService,
+        authUserId,
+        this.thumbnailDebounceService,
+      ),
       sendDesignSpecTool,
     ];
 
@@ -90,6 +104,7 @@ export function createDesignDirectorGraph(
   sessionId: string,
   llmProxyService: LlmProxyService,
   templatesService: TemplatesService,
+  thumbnailDebounceService: ThumbnailDebounceService,
   todoService: TodoService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
@@ -98,6 +113,7 @@ export function createDesignDirectorGraph(
   const service = new DesignDirectorService(
     llmProxyService,
     templatesService,
+    thumbnailDebounceService,
     todoService,
     logger,
   );

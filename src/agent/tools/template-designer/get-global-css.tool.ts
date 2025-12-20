@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateCssService } from '../../../cv/template-css.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import {
@@ -14,8 +15,9 @@ export class GetGlobalCssTool extends BaseTemplateDesignerTool {
     templatesService: TemplatesService,
     templateCssService: TemplateCssService,
     auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(templatesService, auth0UserId, {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'get_global_css',
       description:
         'Use this tool to retrieve the global CSS for a template. Global CSS applies to the overall template structure and layout. It should use CSS variables for all themeable values.',

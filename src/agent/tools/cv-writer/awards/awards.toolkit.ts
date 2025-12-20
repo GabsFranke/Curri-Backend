@@ -3,6 +3,7 @@ import { UpdateAwardItemTool } from './update-item.tool';
 import { DeleteAwardItemTool } from './delete-item.tool';
 import { CvService } from 'src/cv/cv.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 
 /**
  * Creates a toolkit for managing the "Awards" section of a CV.
@@ -15,10 +16,26 @@ export const createAwardsToolkit = (
   cvService: CvService,
   authUserId: string,
   cvOperationQueue: CvOperationQueueService,
+  thumbnailDebounceService: ThumbnailDebounceService,
 ) => {
   return [
-    new AddAwardItemTool(cvService, authUserId, cvOperationQueue),
-    new UpdateAwardItemTool(cvService, authUserId, cvOperationQueue),
-    new DeleteAwardItemTool(cvService, authUserId, cvOperationQueue),
+    new AddAwardItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new UpdateAwardItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new DeleteAwardItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
   ];
 };

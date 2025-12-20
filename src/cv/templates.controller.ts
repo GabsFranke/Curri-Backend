@@ -300,7 +300,8 @@ export class TemplatesController {
     this.logger.log(
       `Request to duplicate template ${templateId} by user: ${auth0UserId}`,
     );
-    const newName = body && typeof body.name === 'string' ? body.name : undefined;
+    const newName =
+      body && typeof body.name === 'string' ? body.name : undefined;
     return this.templatesService.duplicateTemplate(
       templateId,
       auth0UserId,

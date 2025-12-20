@@ -1,10 +1,15 @@
 import { z } from 'zod';
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 
 export class ListAvailableTemplatesTool extends BaseTemplateDesignerTool {
-  constructor(templatesService: TemplatesService, auth0UserId: string) {
-    super(templatesService, auth0UserId, {
+  constructor(
+    templatesService: TemplatesService,
+    auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
+  ) {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'list_available_templates',
       description:
         'Use this tool to list all available templates, including public templates and your own.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',

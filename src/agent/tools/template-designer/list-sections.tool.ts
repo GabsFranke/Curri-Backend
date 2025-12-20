@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateSectionService } from '../../../cv/template-section.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import {
@@ -14,8 +15,9 @@ export class ListSectionsTool extends BaseTemplateDesignerTool {
     templatesService: TemplatesService,
     templateSectionService: TemplateSectionService,
     auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(templatesService, auth0UserId, {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'list_sections',
       description:
         'Use this tool to list all sections in a template with their status. Returns information about which sections are filled (have content), which have custom CSS, and their type (array or singleton). This is useful for understanding the current state of a template.',

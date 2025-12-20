@@ -1,6 +1,7 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
 import { AgentState } from '../../types/agent-state';
@@ -16,6 +17,7 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
   constructor(
     protected templatesService: TemplatesService,
     protected auth0UserId: string,
+    protected thumbnailDebounceService: ThumbnailDebounceService,
     config: {
       name: string;
       description: string;
@@ -97,6 +99,14 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
 
           const result = await this.executeOperation(args, state);
 
+          // Schedule debounced thumbnail generation after successful operation
+          // Only for operations that modify templates (not read-only operations)
+          if (templateId && this.isModifyingOperation(config.name)) {
+            this.thumbnailDebounceService.scheduleTemplateThumbnailGeneration(
+              templateId,
+            );
+          }
+
           // Parse result to check if it contains artifacts
           let resultObj: { shared_artifacts?: Record<string, unknown> };
           try {
@@ -176,4 +186,28 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
     args: Record<string, unknown>,
     state?: AgentState,
   ): Promise<string>;
+
+  /**
+   * Determine if this tool operation modifies the template
+   * Read-only operations should not trigger thumbnail regeneration
+   */
+  private isModifyingOperation(toolName: string): boolean {
+    const readOnlyOperations = [
+      'get_template_by_id',
+      'get_style_variables',
+      'get_layout',
+      'get_section',
+      'get_section_css',
+      'get_global_css',
+      'list_sections',
+      'list_section_css',
+      'list_available_templates',
+      'list_user_templates',
+      'list_all_styles',
+      'get_top_styles',
+      'get_styles_by_names',
+    ];
+
+    return !readOnlyOperations.includes(toolName);
+  }
 }

@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import {
   CreateTemplateDtoSchema,
@@ -26,8 +27,12 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
     'languages',
   ];
 
-  constructor(templatesService: TemplatesService, auth0UserId: string) {
-    super(templatesService, auth0UserId, {
+  constructor(
+    templatesService: TemplatesService,
+    auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
+  ) {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'create_template',
       description:
         'Use this tool to create a new template record or update an existing one if a templateId is already in context. Returns the template ID for use with other tools.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',

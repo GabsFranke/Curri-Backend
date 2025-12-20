@@ -106,6 +106,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         allowedNodes: ['wait_for_user', '__end__'],
         enableLoopPrevention: false,
         tools: allTools,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         todoService: config.todoService, // Pass todoService for TODO injection
         provider,
       });
@@ -183,8 +184,10 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
 
   // Only add wait_for_user edge for interactive specialists
   if (interactive) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-    (workflow as any).addEdge('wait_for_user', 'agent');
+    // Type assertion needed because 'wait_for_user' is conditionally added
+    (
+      workflow as unknown as { addEdge: (from: string, to: string) => void }
+    ).addEdge('wait_for_user', 'agent');
   }
 
   // Compile without checkpointer (specialists don't need persistence)

@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateCssService } from '../../../cv/template-css.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import {
@@ -14,8 +15,9 @@ export class GetStyleVariablesTool extends BaseTemplateDesignerTool {
     templatesService: TemplatesService,
     templateCssService: TemplateCssService,
     auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(templatesService, auth0UserId, {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'get_style_variables',
       description:
         'Use this tool to retrieve the style variables (theme tokens) for a template. Style variables define colors, typography, and layout values that are used throughout the template CSS.',

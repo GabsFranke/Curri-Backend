@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateCssService } from '../../../cv/template-css.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import {
@@ -14,8 +15,9 @@ export class ListSectionCssTool extends BaseTemplateDesignerTool {
     templatesService: TemplatesService,
     templateCssService: TemplateCssService,
     auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(templatesService, auth0UserId, {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'list_section_css',
       description:
         'Use this tool to list all sections that have custom CSS. Returns an array of section names that have non-empty CSS defined.',

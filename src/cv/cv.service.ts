@@ -20,6 +20,7 @@ import {
 } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
+import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 import {
   PaginatedCvMetadataListDto,
   UpdateCvMetadataDto,
@@ -38,10 +39,6 @@ import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.util
 
 @Injectable()
 export class CvService {
-  // Track last thumbnail generation time per CV to avoid excessive regeneration
-  private lastThumbnailGeneration = new Map<string, number>();
-  private readonly THUMBNAIL_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
-
   constructor(
     private readonly prisma: PrismaService,
     @Inject(STORAGE_SERVICE)
@@ -52,6 +49,7 @@ export class CvService {
     private readonly logger: LoggerService,
     private readonly handlebarsService: HandlebarsService,
     private readonly thumbnailGenerationService: ThumbnailGenerationService,
+    private readonly thumbnailDebounceService: ThumbnailDebounceService,
   ) {
     this.logger.setPath('cv');
   }
@@ -345,8 +343,11 @@ export class CvService {
           `Successfully updated CV content for ID: ${cvId} on attempt ${attempt}`,
         );
 
-        // Trigger thumbnail generation after user manual save (always generate for user saves)
-        void this.generateCvThumbnailAsync(auth0_user_id, cvId);
+        // Trigger debounced thumbnail generation after user manual content save
+        this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+          auth0_user_id,
+          cvId,
+        );
 
         return success(result as CvMetadata);
       } catch (error) {
@@ -1620,8 +1621,11 @@ export class CvService {
         data: dataToUpdate,
       });
 
-      // Trigger thumbnail generation after customization update (always generate for user changes)
-      void this.generateCvThumbnailAsync(auth0_user_id, cvId);
+      // Trigger debounced thumbnail generation after user manual style changes
+      this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+        auth0_user_id,
+        cvId,
+      );
 
       return success(updatedCv);
     } catch (error) {
@@ -1780,43 +1784,8 @@ export class CvService {
   }
 
   /**
-   * Generate CV thumbnail with cooldown check (for agent updates)
-   * Only generates if last generation was more than 5 minutes ago
-   */
-  generateCvThumbnailIfNeeded(auth0_user_id: string, cvId: string): void {
-    const now = Date.now();
-    const lastGeneration = this.lastThumbnailGeneration.get(cvId);
-
-    if (lastGeneration && now - lastGeneration < this.THUMBNAIL_COOLDOWN_MS) {
-      this.logger.debug(
-        `Skipping thumbnail generation for CV ${cvId} - cooldown active (${Math.round((this.THUMBNAIL_COOLDOWN_MS - (now - lastGeneration)) / 1000)}s remaining)`,
-      );
-      return;
-    }
-
-    this.generateCvThumbnailAsync(auth0_user_id, cvId);
-  }
-
-  /**
-   * Generate CV thumbnail asynchronously (fire and forget)
-   * Always generates regardless of cooldown
-   */
-  private generateCvThumbnailAsync(auth0_user_id: string, cvId: string): void {
-    // Fire and forget - don't block the response
-    setImmediate(() => {
-      void this.generateCvThumbnail(auth0_user_id, cvId).catch((error) => {
-        this.logger.error(
-          `Failed to generate thumbnail for CV ${cvId}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-          error instanceof Error ? error.stack : undefined,
-        );
-      });
-    });
-  }
-
-  /**
    * Generate and store CV thumbnail
+   * Public method that can be called by ThumbnailDebounceService
    */
   async generateCvThumbnail(
     auth0_user_id: string,
@@ -1911,9 +1880,6 @@ export class CvService {
         where: { id: cvId },
         data: { thumbnail_storage_location_key: uploadResult.url },
       });
-
-      // Update cooldown tracker
-      this.lastThumbnailGeneration.set(cvId, Date.now());
 
       this.logger.log(`Successfully updated CV ${cvId} with thumbnail URL`);
 

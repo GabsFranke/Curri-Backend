@@ -327,7 +327,7 @@ export class AgentStreamingController {
 
       const agentState: AgentState = {
         messages,
-        context: { 
+        context: {
           ...context,
           sessionId: session_id, // CRITICAL: Add sessionId for TODO injection
         },

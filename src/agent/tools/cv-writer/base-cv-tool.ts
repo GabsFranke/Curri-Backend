@@ -2,6 +2,7 @@ import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { CvService } from '../../../cv/cv.service';
 import { CvOperationQueueService } from '../../services/cv-operation-queue.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -18,6 +19,7 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
     protected cvService: CvService,
     protected auth0UserId: string,
     protected cvOperationQueue: CvOperationQueueService,
+    protected thumbnailDebounceService: ThumbnailDebounceService,
     toolConfig: {
       name: string;
       description: string;
@@ -146,6 +148,12 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
             cvId,
             operationId,
             () => this.executeOperation(args),
+          );
+
+          // Schedule debounced thumbnail generation after successful operation
+          this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+            this.auth0UserId,
+            cvId,
           );
 
           // Parse result to check if it contains artifacts

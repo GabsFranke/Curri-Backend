@@ -22,6 +22,7 @@ import { SetSectionCssTool } from './set-section-css.tool';
 import { DeleteSectionCssTool } from './delete-section-css.tool';
 import { ListSectionCssTool } from './list-section-css.tool';
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateLayoutService } from 'src/cv/template-layout.service';
 import { TemplateSectionService } from 'src/cv/template-section.service';
 import { TemplateCssService } from 'src/cv/template-css.service';
@@ -34,60 +35,145 @@ export class TemplateDesignerToolkit {
     templateLayoutService: TemplateLayoutService,
     templateSectionService: TemplateSectionService,
     templateCssService: TemplateCssService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
     return [
-      new CreateTemplateTool(templatesService, auth0UserId),
+      new CreateTemplateTool(
+        templatesService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
       new SetStyleVariablesTool(
         templatesService,
         templateCssService,
         auth0UserId,
+        thumbnailDebounceService,
       ),
       new GetStyleVariablesTool(
         templatesService,
         templateCssService,
         auth0UserId,
+        thumbnailDebounceService,
       ),
-      new GetLayoutTool(templatesService, templateLayoutService, auth0UserId),
-      new SetLayoutTool(templatesService, templateLayoutService, auth0UserId),
+      new GetLayoutTool(
+        templatesService,
+        templateLayoutService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new SetLayoutTool(
+        templatesService,
+        templateLayoutService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
       new DeleteLayoutTool(
         templatesService,
         templateLayoutService,
         auth0UserId,
+        thumbnailDebounceService,
       ),
-      new GetSectionTool(templatesService, templateSectionService, auth0UserId),
-      new SetSectionTool(templatesService, templateSectionService, auth0UserId),
+      new GetSectionTool(
+        templatesService,
+        templateSectionService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new SetSectionTool(
+        templatesService,
+        templateSectionService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
       new DeleteSectionTool(
         templatesService,
         templateSectionService,
         auth0UserId,
+        thumbnailDebounceService,
       ),
       new ListSectionsTool(
         templatesService,
         templateSectionService,
         auth0UserId,
+        thumbnailDebounceService,
       ),
-      new GetGlobalCssTool(templatesService, templateCssService, auth0UserId),
-      new SetGlobalCssTool(templatesService, templateCssService, auth0UserId),
+      new GetGlobalCssTool(
+        templatesService,
+        templateCssService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new SetGlobalCssTool(
+        templatesService,
+        templateCssService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
       new DeleteGlobalCssTool(
         templatesService,
         templateCssService,
         auth0UserId,
+        thumbnailDebounceService,
       ),
-      new GetSectionCssTool(templatesService, templateCssService, auth0UserId),
-      new SetSectionCssTool(templatesService, templateCssService, auth0UserId),
+      new GetSectionCssTool(
+        templatesService,
+        templateCssService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new SetSectionCssTool(
+        templatesService,
+        templateCssService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
       new DeleteSectionCssTool(
         templatesService,
         templateCssService,
         auth0UserId,
+        thumbnailDebounceService,
       ),
-      new ListSectionCssTool(templatesService, templateCssService, auth0UserId),
-      new ListAvailableTemplatesTool(templatesService, auth0UserId),
-      new ListUserTemplatesTool(templatesService, auth0UserId),
-      new GetTemplateByIdTool(templatesService, auth0UserId),
-      new ListAllStylesTool(templatesService, auth0UserId),
-      new GetTopStylesTool(templatesService, auth0UserId),
-      new GetStylesByNamesTool(templatesService, auth0UserId),
-      new SetTemplateStylesTool(templatesService, auth0UserId),
+      new ListSectionCssTool(
+        templatesService,
+        templateCssService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new ListAvailableTemplatesTool(
+        templatesService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new ListUserTemplatesTool(
+        templatesService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new GetTemplateByIdTool(
+        templatesService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new ListAllStylesTool(
+        templatesService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new GetTopStylesTool(
+        templatesService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new GetStylesByNamesTool(
+        templatesService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
+      new SetTemplateStylesTool(
+        templatesService,
+        auth0UserId,
+        thumbnailDebounceService,
+      ),
     ];
   }
 }

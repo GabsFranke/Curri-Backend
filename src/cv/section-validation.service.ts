@@ -400,12 +400,12 @@ export class SectionValidationService {
     } catch (error: unknown) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
-      
+
       // Provide helpful error messages for common issues
       if (errorMessage.includes('||') || errorMessage.includes('&&')) {
         errors.push(
           `Handlebars syntax error: Logical operators (|| or &&) are not supported in {{#if}} blocks. ` +
-          `Use nested {{#if}} blocks or create separate conditions. Error: ${errorMessage}`,
+            `Use nested {{#if}} blocks or create separate conditions. Error: ${errorMessage}`,
         );
       } else {
         errors.push(`Handlebars syntax error: ${errorMessage}`);

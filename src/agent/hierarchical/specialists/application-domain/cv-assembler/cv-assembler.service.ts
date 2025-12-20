@@ -5,10 +5,10 @@ import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { CvService } from 'src/cv/cv.service';
 import { TemplatesService } from 'src/cv/templates.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
 import { createCvWriterToolkits } from 'src/agent/tools/cv-writer';
-import { TodoWriteTool } from 'src/agent/hierarchical/tools';
 import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { CvOperationQueueService } from 'src/agent/services/cv-operation-queue.service';
 import { TodoService } from 'src/task-management/services';
@@ -28,6 +28,7 @@ export class CvAssemblerService {
     private readonly llmProxyService: LlmProxyService,
     private readonly cvService: CvService,
     private readonly templatesService: TemplatesService,
+    private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly cvOperationQueue: CvOperationQueueService,
     private readonly todoService: TodoService,
@@ -62,6 +63,7 @@ export class CvAssemblerService {
       authUserId,
       sessionId,
       this.cvOperationQueue,
+      this.thumbnailDebounceService,
     );
 
     const tools = [
@@ -110,6 +112,7 @@ export function createCvAssemblerGraph(
   llmProxyService: LlmProxyService,
   cvService: CvService,
   templatesService: TemplatesService,
+  thumbnailDebounceService: ThumbnailDebounceService,
   profileVersionService: ProfileVersionService,
   cvOperationQueue: CvOperationQueueService,
   todoService: TodoService,
@@ -121,6 +124,7 @@ export function createCvAssemblerGraph(
     llmProxyService,
     cvService,
     templatesService,
+    thumbnailDebounceService,
     profileVersionService,
     cvOperationQueue,
     todoService,

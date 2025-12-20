@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateLayoutService } from '../../../cv/template-layout.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { SetLayoutDtoSchema, SetLayoutDto } from './dto/set-layout.dto';
@@ -11,8 +12,9 @@ export class SetLayoutTool extends BaseTemplateDesignerTool {
     templatesService: TemplatesService,
     templateLayoutService: TemplateLayoutService,
     auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(templatesService, auth0UserId, {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'set_layout',
       description:
         'Use this tool to set the layout HTML for a template. The layout must contain all 11 required section placeholders using the pattern {{#> section "name"}}{{/section}}. Required sections: about_me, summary, experience, education, projects, skills, certifications, awards, publications, volunteer_experience, languages. The layout defines the structural container (e.g., two-column grid, header/sidebar/main) without section content.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',

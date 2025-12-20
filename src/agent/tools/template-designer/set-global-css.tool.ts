@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateCssService } from '../../../cv/template-css.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import {
@@ -15,8 +16,9 @@ export class SetGlobalCssTool extends BaseTemplateDesignerTool {
     templatesService: TemplatesService,
     templateCssService: TemplateCssService,
     auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(templatesService, auth0UserId, {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'set_global_css',
       description:
         'Use this tool to set the global CSS for a template. Global CSS applies to the overall template structure and layout. All themeable values (colors, sizes) must use CSS variables. Hardcoded values will be rejected.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',

@@ -6,7 +6,12 @@ import { ProfileDataModule } from 'src/profile-data/profile-data.module';
 import { TaskManagementModule } from 'src/task-management/task-management.module';
 
 @Module({
-  imports: [LlmProxyModule, LoggerModule, ProfileDataModule, TaskManagementModule],
+  imports: [
+    LlmProxyModule,
+    LoggerModule,
+    ProfileDataModule,
+    TaskManagementModule,
+  ],
   providers: [ProfileCuratorService],
   exports: [ProfileCuratorService],
 })

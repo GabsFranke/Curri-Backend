@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateCssService } from '../../../cv/template-css.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { StyleGenerationService } from '../../../cv/style-generation.service';
@@ -18,8 +19,9 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
     templatesService: TemplatesService,
     templateCssService: TemplateCssService,
     auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(templatesService, auth0UserId, {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'set_style_variables',
       description:
         "Use this tool to define the template's theme by providing a style variables object. Returns the generated CSS variable names for use in the CSS.\n\nProvide a user_facing_msg parameter to display a clear message to the user.",

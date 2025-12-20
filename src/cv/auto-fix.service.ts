@@ -293,7 +293,7 @@ export class AutoFixService {
       $('a[href]').each((_i, el) => {
         const anchor = $(el);
         const href = anchor.attr('href');
-        
+
         // Skip if href is empty or just a placeholder
         if (!href || href.trim() === '' || href === '#') {
           return;
@@ -312,7 +312,10 @@ export class AutoFixService {
         if (!existingRel) {
           anchor.attr('rel', 'noopener noreferrer');
           modified = true;
-        } else if (!existingRel.includes('noopener') || !existingRel.includes('noreferrer')) {
+        } else if (
+          !existingRel.includes('noopener') ||
+          !existingRel.includes('noreferrer')
+        ) {
           // Ensure both noopener and noreferrer are present
           const relParts = existingRel.split(/\s+/);
           if (!relParts.includes('noopener')) {

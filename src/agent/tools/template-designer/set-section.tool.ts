@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateSectionService } from '../../../cv/template-section.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { SetSectionDtoSchema, SetSectionDto } from './dto/set-section.dto';
@@ -12,8 +13,9 @@ export class SetSectionTool extends BaseTemplateDesignerTool {
     templatesService: TemplatesService,
     templateSectionService: TemplateSectionService,
     auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(templatesService, auth0UserId, {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'set_section',
       description:
         'Use this tool to set the HTML content for a specific section of a template. The system will automatically apply fixes (add data-deletable-item to loop children, insert {{@index}} in array paths, wrap orphan expressions) before validation. Array sections (experience, education, projects, certifications, awards, publications, volunteer_experience) should contain {{#each}} loops. Singleton sections (header, summary, skills, languages) should contain direct content.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',

@@ -18,6 +18,7 @@ import {
 } from '@langchain/core/messages';
 import { StructuredToolInterface } from '@langchain/core/tools';
 import { TemplatesService } from 'src/cv/templates.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { TemplateDesignerToolkit } from '../tools/template-designer/template-designer.toolkit';
 import { zodSchemaToString } from '../utils/zod-schema-to-string';
 import { CvPreviewContentSchema } from '../schemas/cv-preview-content.schema';
@@ -594,6 +595,7 @@ export class TemplateDesignerAgentService {
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
     private readonly templatesService: TemplatesService,
+    private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly templateLayoutService: TemplateLayoutService,
     private readonly templateSectionService: TemplateSectionService,
     private readonly templateCssService: TemplateCssService,
@@ -649,6 +651,7 @@ ${
         this.templateLayoutService,
         this.templateSectionService,
         this.templateCssService,
+        this.thumbnailDebounceService,
       );
 
     // No longer using ChatPromptTemplate - building messages dynamically in agent node

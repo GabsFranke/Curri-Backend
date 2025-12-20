@@ -73,6 +73,10 @@ export function createProfileInterviewerGraph(
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
 ): Runnable {
-  const service = new ProfileInterviewerService(llmProxyService, todoService, logger);
+  const service = new ProfileInterviewerService(
+    llmProxyService,
+    todoService,
+    logger,
+  );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);
 }

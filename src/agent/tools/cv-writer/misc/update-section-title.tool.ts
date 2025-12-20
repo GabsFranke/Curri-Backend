@@ -3,6 +3,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvService } from 'src/cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { CvOperationQueueService } from 'src/agent/services/cv-operation-queue.service';
 
 const UpdateSectionTitleToolSchema = z.object({
@@ -30,8 +31,9 @@ export class UpdateSectionTitleTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'update_section_title',
       description:
         'Use this tool to update the title of a specific section in a CV.',

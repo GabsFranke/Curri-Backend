@@ -1,4 +1,5 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { TemplateLayoutService } from '../../../cv/template-layout.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { GetLayoutDtoSchema, GetLayoutDto } from './dto/get-layout.dto';
@@ -11,8 +12,9 @@ export class GetLayoutTool extends BaseTemplateDesignerTool {
     templatesService: TemplatesService,
     templateLayoutService: TemplateLayoutService,
     auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(templatesService, auth0UserId, {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'get_layout',
       description:
         'Use this tool to retrieve the layout HTML for a template. The layout contains the structural container with section placeholders ({{#> section "name"}}{{/section}}) but no section content.',

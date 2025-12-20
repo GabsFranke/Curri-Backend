@@ -571,7 +571,7 @@ export class GraphStreamHandlerService {
     if (!nodeOutputWithMessagesAndPause.messages) return;
 
     // CRITICAL FIX: Only process NEW messages from this node execution
-    // 
+    //
     // PROBLEM: When a subgraph (coordinator) completes and returns to parent (supervisor),
     // LangGraph merges the full state back. The supervisor's agent node then processes
     // ALL messages in state, creating duplicate responses.
@@ -585,11 +585,11 @@ export class GraphStreamHandlerService {
     // 1. Normal deduplication: Same message appears multiple times in same tier
     // 2. Tool call deduplication: Same tool call appears with different message wrapper
     // 3. Coordinator completion: Messages from coordinator re-appear at supervisor level with new IDs
-    
+
     // Count how many messages we're processing vs skipping for debugging
     let processedCount = 0;
     let skippedCount = 0;
-    
+
     for (const message of nodeOutputWithMessagesAndPause.messages) {
       // Skip messages that have already been streamed (prevents duplication from subgraph state merging)
       if (message.id && streamedMessageIds?.has(message.id)) {
@@ -610,9 +610,9 @@ export class GraphStreamHandlerService {
           `Processing message with ID: ${message.id} (node: ${nodeName}, tier: ${tier}, streamedIds size: ${streamedMessageIds?.size || 0})`,
         );
       }
-      
+
       processedCount++;
-      
+
       // CRITICAL FIX: Detect coordinator state bubble-ups
       // When a coordinator completes, LangGraph merges its state back to supervisor.
       // These messages appear at supervisor level with:
@@ -620,13 +620,13 @@ export class GraphStreamHandlerService {
       // - tier: "supervisor" (parent tier)
       // - namespace: [] (empty)
       // - NEW message IDs (different from original)
-      // 
+      //
       // We detect these by checking if we're at supervisor tier processing a coordinator node.
       // These are state merges, not new messages, so we should skip them.
       const isCoordinatorNode = nodeName?.includes('_coordinator');
       const isSupervisorTier = tier === 'supervisor';
       const hasEmptyNamespace = !namespace || namespace.length === 0;
-      
+
       if (isCoordinatorNode && isSupervisorTier && hasEmptyNamespace) {
         // This is a coordinator state bubble-up - skip it
         this.logger.debug(
@@ -674,7 +674,7 @@ export class GraphStreamHandlerService {
       // Use unified detection to check for tool calls in ALL formats
       // Cast to BaseMessage for type compatibility
       const detection = detectToolCalls(message as unknown as BaseMessage);
-      
+
       // CRITICAL: Also track tool call IDs to prevent duplication when coordinator completes
       // When a coordinator subgraph completes, its messages (including tool calls) are merged
       // back to supervisor state. These tool calls have the same tool_call_id but appear as
@@ -682,13 +682,13 @@ export class GraphStreamHandlerService {
       let hasAlreadyStreamedToolCalls = false;
       if (detection.hasToolCalls && detection.toolCalls.length > 0) {
         // Check if ALL tool calls in this message have already been streamed
-        const allToolCallsStreamed = detection.toolCalls.every(tc => 
-          streamedMessageIds?.has(tc.id)
+        const allToolCallsStreamed = detection.toolCalls.every((tc) =>
+          streamedMessageIds?.has(tc.id),
         );
-        
+
         if (allToolCallsStreamed) {
           this.logger.debug(
-            `Skipping message with already-streamed tool calls (IDs: ${detection.toolCalls.map(tc => tc.id).join(', ')}, node: ${nodeName}, tier: ${tier}, namespace: ${namespace?.join(' > ') || 'none'})`,
+            `Skipping message with already-streamed tool calls (IDs: ${detection.toolCalls.map((tc) => tc.id).join(', ')}, node: ${nodeName}, tier: ${tier}, namespace: ${namespace?.join(' > ') || 'none'})`,
           );
           hasAlreadyStreamedToolCalls = true;
         } else {
@@ -703,7 +703,7 @@ export class GraphStreamHandlerService {
           }
         }
       }
-      
+
       // Skip this message if all its tool calls have already been streamed
       if (hasAlreadyStreamedToolCalls) {
         skippedCount++;

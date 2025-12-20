@@ -1,12 +1,11 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { LoggerService } from 'src/logger/logger.service';
-import { CvService } from 'src/cv/cv.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 
 @Injectable()
 export class CvThumbnailTriggerService {
   constructor(
-    @Inject(forwardRef(() => CvService))
-    private readonly cvService: CvService,
+    private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/cv-thumbnail-trigger');
@@ -14,7 +13,7 @@ export class CvThumbnailTriggerService {
 
   /**
    * Trigger CV thumbnail generation after agent completes
-   * Uses cooldown check to avoid excessive generation
+   * Uses debouncing to avoid excessive generation
    */
   triggerCvThumbnailGeneration(
     authUserId: string,
@@ -25,13 +24,16 @@ export class CvThumbnailTriggerService {
       // First, check for CVs created during execution
       if (createdCvIds.size > 0) {
         this.logger.log(
-          `Triggering thumbnail generation for ${createdCvIds.size} newly created CV(s)`,
+          `Scheduling thumbnail generation for ${createdCvIds.size} newly created CV(s)`,
         );
         for (const cvId of createdCvIds) {
           this.logger.log(
-            `Triggering thumbnail generation for newly created CV ${cvId}`,
+            `Scheduling thumbnail generation for newly created CV ${cvId}`,
           );
-          this.cvService.generateCvThumbnailIfNeeded(authUserId, cvId);
+          this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+            authUserId,
+            cvId,
+          );
         }
         return;
       }
@@ -42,13 +44,16 @@ export class CvThumbnailTriggerService {
 
       if (cvId) {
         this.logger.log(
-          `Triggering thumbnail generation for edited CV ${cvId} after agent completion`,
+          `Scheduling thumbnail generation for edited CV ${cvId} after agent completion`,
         );
-        this.cvService.generateCvThumbnailIfNeeded(authUserId, cvId);
+        this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+          authUserId,
+          cvId,
+        );
       }
     } catch (error) {
       this.logger.error(
-        `Failed to trigger thumbnail generation: ${
+        `Failed to schedule thumbnail generation: ${
           error instanceof Error ? error.message : String(error)
         }`,
         error instanceof Error ? error.stack : undefined,
