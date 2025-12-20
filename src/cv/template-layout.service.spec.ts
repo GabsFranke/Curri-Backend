@@ -220,7 +220,7 @@ describe('TemplateLayoutService', () => {
 
       // Check that all 10 required sections are present
       const requiredSections = [
-        'header',
+        'about_me',
         'summary',
         'experience',
         'education',
@@ -258,7 +258,7 @@ describe('TemplateLayoutService', () => {
           async (baseHtml) => {
             // Generate valid layout by adding all required placeholders
             const requiredSections = [
-              'header',
+              'about_me',
               'summary',
               'experience',
               'education',
@@ -419,7 +419,7 @@ describe('TemplateLayoutService', () => {
 
             // Verify default has all 10 placeholders
             const requiredSections = [
-              'header',
+              'about_me',
               'summary',
               'experience',
               'education',

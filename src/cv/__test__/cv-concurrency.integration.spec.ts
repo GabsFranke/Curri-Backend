@@ -13,6 +13,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { StyleGenerationService } from '../style-generation.service';
 import { HandlebarsService } from '../handlebars.service';
 import { ThumbnailGenerationService } from '../thumbnail-generation.service';
+import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
 
 const mockStorageService: StorageService = {
   upload: jest.fn(),
@@ -117,6 +118,12 @@ describe('CV Concurrency Integration Tests', () => {
           useValue: {
             generateThumbnail: jest.fn(),
             deleteThumbnail: jest.fn(),
+          },
+        },
+        {
+          provide: ThumbnailDebounceService,
+          useValue: {
+            debounceThumbnailGeneration: jest.fn(),
           },
         },
       ],

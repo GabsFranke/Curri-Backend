@@ -18,7 +18,7 @@ describe('TemplateCompositionService - Property-Based Tests', () => {
 
   // Required sections for templates
   const REQUIRED_SECTIONS = [
-    'header',
+    'about_me',
     'summary',
     'experience',
     'education',

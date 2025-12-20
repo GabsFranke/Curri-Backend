@@ -8,6 +8,7 @@ import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
+import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
 import { DeepPartial } from '../common/types/deep-partial.type';
 
@@ -67,6 +68,10 @@ describe('CvService - Field Deletion Fix', () => {
     deleteThumbnail: jest.fn(),
   };
 
+  const mockThumbnailDebounceService = {
+    debounceThumbnailGeneration: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -102,6 +107,10 @@ describe('CvService - Field Deletion Fix', () => {
         {
           provide: ThumbnailGenerationService,
           useValue: mockThumbnailGenerationService,
+        },
+        {
+          provide: ThumbnailDebounceService,
+          useValue: mockThumbnailDebounceService,
         },
       ],
     }).compile();

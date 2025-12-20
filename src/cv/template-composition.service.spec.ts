@@ -15,7 +15,7 @@ describe('TemplateCompositionService', () => {
     id: 'test-template-id',
     name: 'Test Template',
     layout_html: `
-      <div class="header">{{#> section "header"}}{{/section}}</div>
+      <div class="about_me">{{#> section "about_me"}}{{/section}}</div>
       <div class="summary">{{#> section "summary"}}{{/section}}</div>
       <div class="experience">{{#> section "experience"}}{{/section}}</div>
       <div class="education">{{#> section "education"}}{{/section}}</div>
@@ -28,7 +28,7 @@ describe('TemplateCompositionService', () => {
       <div class="languages">{{#> section "languages"}}{{/section}}</div>
     `,
     sections: {
-      header: '<h1 data-editable data-path="name">{{name}}</h1>',
+      about_me: '<h1 data-editable data-path="name">{{name}}</h1>',
       summary: '<p data-editable data-path="summary">{{summary}}</p>',
       experience:
         '{{#each experience}}<div data-deletable-item>{{job_title}}</div>{{/each}}',
@@ -124,7 +124,7 @@ describe('TemplateCompositionService', () => {
       const result = await service.composeTemplate('test-template-id');
 
       expect(result).toBeDefined();
-      expect(result.html).toContain('{{#render_section "header"}}');
+      expect(result.html).toContain('{{#render_section "about_me"}}');
       expect(result.html).toContain('<h1 data-editable data-path="name">');
       expect(result.html).toContain('{{#render_section "summary"}}');
       expect(result.html).toContain('<p data-editable data-path="summary">');
@@ -148,7 +148,7 @@ describe('TemplateCompositionService', () => {
       expect(result.metadata.emptySections).toContain('education');
       expect(result.metadata.emptySections).toContain('projects');
       expect(result.metadata.emptySections).toContain('skills');
-      expect(result.metadata.emptySections).not.toContain('header');
+      expect(result.metadata.emptySections).not.toContain('about_me');
       expect(result.metadata.emptySections).not.toContain('summary');
     });
 
@@ -160,8 +160,10 @@ describe('TemplateCompositionService', () => {
       const result = await service.composeTemplate('test-template-id');
 
       // Check that placeholders are replaced
-      expect(result.html).not.toContain('{{#> section "header"}}{{/section}}');
-      expect(result.html).toContain('{{#render_section "header"}}');
+      expect(result.html).not.toContain(
+        '{{#> section "about_me"}}{{/section}}',
+      );
+      expect(result.html).toContain('{{#render_section "about_me"}}');
       expect(result.html).toContain('{{/render_section}}');
     });
 
@@ -246,7 +248,7 @@ describe('TemplateCompositionService', () => {
   describe('validateComposition', () => {
     it('should return valid for well-formed composition', () => {
       const html =
-        '{{#render_section "header"}}<h1>Test</h1>{{/render_section}}';
+        '{{#render_section "about_me"}}<h1>Test</h1>{{/render_section}}';
       const css = '.header { color: var(--colors-primary); }';
       const variables = mockTemplate.style_variables as any;
 
@@ -263,13 +265,13 @@ describe('TemplateCompositionService', () => {
     });
 
     it('should warn about empty sections', () => {
-      const html = '{{#render_section "header"}}{{/render_section}}';
+      const html = '{{#render_section "about_me"}}{{/render_section}}';
       const css = '';
       const variables = mockTemplate.style_variables as any;
 
       const result = service.validateComposition(html, css, variables);
 
-      expect(result.warnings).toContain('Section "header" is empty');
+      expect(result.warnings).toContain('Section "about_me" is empty');
     });
 
     it('should error on undefined CSS variables', () => {

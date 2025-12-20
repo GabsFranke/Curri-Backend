@@ -326,7 +326,7 @@ describe('TemplateSectionService', () => {
       await fc.assert(
         fc.asyncProperty(
           fc.constantFrom(
-            'header',
+            'about_me',
             'summary',
             'experience',
             'education',
@@ -408,7 +408,7 @@ describe('TemplateSectionService', () => {
       await fc.assert(
         fc.asyncProperty(
           fc.constantFrom(
-            'header',
+            'about_me',
             'summary',
             'experience',
             'education',
@@ -423,7 +423,7 @@ describe('TemplateSectionService', () => {
           fc.string({ minLength: 10, maxLength: 200 }),
           fc.dictionary(
             fc.constantFrom(
-              'header',
+              'about_me',
               'summary',
               'experience',
               'education',
@@ -512,7 +512,7 @@ describe('TemplateSectionService', () => {
       await fc.assert(
         fc.asyncProperty(
           fc.constantFrom(
-            'header',
+            'about_me',
             'summary',
             'experience',
             'education',
@@ -574,7 +574,7 @@ describe('TemplateSectionService', () => {
       await fc.assert(
         fc.asyncProperty(
           fc.constantFrom(
-            'header',
+            'about_me',
             'summary',
             'experience',
             'education',
@@ -588,7 +588,7 @@ describe('TemplateSectionService', () => {
           ),
           fc.dictionary(
             fc.constantFrom(
-              'header',
+              'about_me',
               'summary',
               'experience',
               'education',
@@ -662,7 +662,7 @@ describe('TemplateSectionService', () => {
         fc.asyncProperty(
           fc.dictionary(
             fc.constantFrom(
-              'header',
+              'about_me',
               'summary',
               'experience',
               'education',

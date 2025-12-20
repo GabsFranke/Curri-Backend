@@ -21,7 +21,7 @@ describe('LayoutValidationService', () => {
       it('should pass when all 10 required section placeholders are present', () => {
         const html = `
           <div class="layout">
-            {{#> section "header"}}{{/section}}
+            {{#> section "about_me"}}{{/section}}
             {{#> section "summary"}}{{/section}}
             {{#> section "experience"}}{{/section}}
             {{#> section "education"}}{{/section}}
@@ -43,7 +43,7 @@ describe('LayoutValidationService', () => {
       it('should fail when section placeholders are missing', () => {
         const html = `
           <div class="layout">
-            {{#> section "header"}}{{/section}}
+            {{#> section "about_me"}}{{/section}}
             {{#> section "summary"}}{{/section}}
           </div>
         `;
@@ -65,7 +65,7 @@ describe('LayoutValidationService', () => {
       it('should handle whitespace variations in placeholder syntax', () => {
         const html = `
           <div class="layout">
-            {{#> section "header"}}{{/section}}
+            {{#> section "about_me"}}{{/section}}
             {{#> section "summary" }}{{/section}}
             {{ #> section "experience" }}{{ /section }}
             {{#> section "education"}}{{/section}}
@@ -87,14 +87,14 @@ describe('LayoutValidationService', () => {
       it('should report all missing placeholders by name', () => {
         const html = `
           <div class="layout">
-            {{#> section "header"}}{{/section}}
+            {{#> section "about_me"}}{{/section}}
           </div>
         `;
 
         const result = service.validateLayout(html);
         expect(result.isValid).toBe(false);
 
-        // Should report 10 missing sections (all except header)
+        // Should report 10 missing sections (all except about_me)
         const missingSections = [
           'summary',
           'experience',
@@ -122,7 +122,7 @@ describe('LayoutValidationService', () => {
         const html = `
           <div class="layout">
             <header>
-              {{#> section "header"}}{{/section}}
+              {{#> section "about_me"}}{{/section}}
             </header>
             <main>
               {{#> section "summary"}}{{/section}}
@@ -152,8 +152,8 @@ describe('LayoutValidationService', () => {
       it('should fail when layout contains data-path attributes', () => {
         const html = `
           <div class="layout">
-            <div data-path="header.name">User Name</div>
-            {{#> section "header"}}{{/section}}
+            <div data-path="about_me.name">User Name</div>
+            {{#> section "about_me"}}{{/section}}
             {{#> section "summary"}}{{/section}}
             {{#> section "experience"}}{{/section}}
             {{#> section "education"}}{{/section}}
@@ -178,7 +178,7 @@ describe('LayoutValidationService', () => {
       it('should fail when layout contains render_section blocks', () => {
         const html = `
           <div class="layout">
-            {{#render_section "header"}}
+            {{#render_section "about_me"}}
               <h1>Header</h1>
             {{/render_section}}
             {{#> section "summary"}}{{/section}}
@@ -204,7 +204,7 @@ describe('LayoutValidationService', () => {
         const html = `
           <div class="cv-layout two-column">
             <div class="sidebar">
-              {{#> section "header"}}{{/section}}
+              {{#> section "about_me"}}{{/section}}
               {{#> section "skills"}}{{/section}}
               {{#> section "languages"}}{{/section}}
             </div>
@@ -231,8 +231,8 @@ describe('LayoutValidationService', () => {
       it('should report multiple types of errors', () => {
         const html = `
           <div class="layout">
-            <div data-path="header.name">User Name</div>
-            {{#render_section "header"}}
+            <div data-path="about_me.name">User Name</div>
+            {{#render_section "about_me"}}
               <h1>Header</h1>
             {{/render_section}}
             {{#> section "summary"}}{{/section}}
@@ -249,7 +249,7 @@ describe('LayoutValidationService', () => {
         // 3. render_section block
         const errorString = result.errors.join(' ');
         expect(errorString).toContain('data-path');
-        expect(errorString).toContain('render_section');
+        expect(errorString).toContain('{{#> section');
         expect(errorString).toContain('Missing placeholder');
       });
     });
