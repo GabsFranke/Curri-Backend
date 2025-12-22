@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseCvTool } from '../base-cv-tool';
@@ -19,6 +20,14 @@ const DeleteCvSectionToolSchema = z.object({
   section_name: OptionalCvSectionEnum.describe(
     'The name of the optional CV section to delete.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Removing the projects section from your CV"',
+    ),
 });
 
 type DeleteCvSectionToolType = z.infer<typeof DeleteCvSectionToolSchema>;
@@ -28,8 +37,9 @@ export class DeleteCvSectionTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'delete_cv_section',
       description: 'Use this tool to delete an optional section from a CV.',
       schema: DeleteCvSectionToolSchema,

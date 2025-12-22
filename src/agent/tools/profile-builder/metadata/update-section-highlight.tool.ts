@@ -8,13 +8,15 @@ export class UpdateSectionHighlightTool extends DynamicStructuredTool {
     super({
       name: 'update_section_highlight_tool',
       description:
-        'Update a specific highlight bullet point in an item from any multi-item profile section by index',
+        'Update a specific highlight bullet point in an item from any multi-item profile section by index. ' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: updateSectionHighlightSchema,
       func: ({
         sectionType,
         itemId,
         highlightIndex,
         newHighlight,
+        user_facing_msg,
       }: z.infer<typeof updateSectionHighlightSchema>): Promise<string> => {
         const uiAction = createUiAction('UPDATE_PROFILE_ITEM', {
           [sectionType]: {
@@ -31,6 +33,7 @@ export class UpdateSectionHighlightTool extends DynamicStructuredTool {
           JSON.stringify({
             summary,
             uiAction,
+            user_facing_msg,
           }),
         );
       },

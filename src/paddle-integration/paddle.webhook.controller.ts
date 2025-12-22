@@ -632,6 +632,23 @@ export class PaddleWebhookController {
 
     this.logger.log(`Processing subscription.canceled: ${data.id}`);
 
+    // Get subscription to find user
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { paddle_subscription_id: data.id },
+      select: { auth0_user_id: true },
+    });
+
+    if (!subscription) {
+      this.logger.warn(`Subscription ${data.id} not found during cancellation`);
+      return;
+    }
+
+    // Clear subscription credits (keeps purchased credits)
+    const clearedAmount = await this.billingService.clearSubscriptionCredits(
+      subscription.auth0_user_id,
+      data.id,
+    );
+
     // Update subscription status to fully canceled
     await this.prisma.subscription.update({
       where: { paddle_subscription_id: data.id },
@@ -643,7 +660,7 @@ export class PaddleWebhookController {
     });
 
     this.logger.log(
-      `Subscription ${data.id} fully canceled, user keeps remaining balance`,
+      `Subscription ${data.id} fully canceled. Cleared ${clearedAmount.toString()} cents of subscription credits. User keeps purchased credits.`,
     );
   }
 
@@ -699,6 +716,23 @@ export class PaddleWebhookController {
 
     this.logger.log(`Processing subscription.past_due: ${data.id}`);
 
+    // Get subscription to find user
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { paddle_subscription_id: data.id },
+      select: { auth0_user_id: true },
+    });
+
+    if (!subscription) {
+      this.logger.warn(`Subscription ${data.id} not found during past_due`);
+      return;
+    }
+
+    // Clear subscription credits when payment fails
+    const clearedAmount = await this.billingService.clearSubscriptionCredits(
+      subscription.auth0_user_id,
+      data.id,
+    );
+
     // Update subscription status
     await this.prisma.subscription.update({
       where: { paddle_subscription_id: data.id },
@@ -708,7 +742,7 @@ export class PaddleWebhookController {
     });
 
     this.logger.log(
-      `Subscription ${data.id} is past due, no new credits added`,
+      `Subscription ${data.id} is past due. Cleared ${clearedAmount.toString()} cents of subscription credits. User keeps purchased credits.`,
     );
   }
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
@@ -16,6 +17,14 @@ const AddExperienceItemToolSchema = z.object({
   experience_item: ExperienceItemSchema.omit({ id: true }).describe(
     'The new experience item to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your experience at Google"',
+    ),
 });
 
 type AddExperienceItemToolType = z.infer<typeof AddExperienceItemToolSchema>;
@@ -25,8 +34,9 @@ export class AddExperienceItemTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'add_experience_item',
       description: 'Use this tool to add an experience item to a CV.',
       schema: AddExperienceItemToolSchema,

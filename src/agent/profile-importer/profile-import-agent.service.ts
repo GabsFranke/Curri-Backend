@@ -11,6 +11,7 @@ import { Runnable } from '@langchain/core/runnables';
 import { createCompleteProfileToolkit } from '../tools/profile-state';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { FinalizeImportTool } from '../tools/profile-importer/finalize-import.tool';
 import { END, START, StateGraph } from '@langchain/langgraph';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
@@ -41,6 +42,7 @@ export class ProfileImportAgentService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly profileDataService: ProfileDataService,
+    private readonly profileVersionService: ProfileVersionService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
   ) {
@@ -68,8 +70,8 @@ export class ProfileImportAgentService {
     }
 
     const tools = [
-      new GetUserProfileTool(this.profileDataService, auth0UserId),
-      ...createCompleteProfileToolkit(),
+      new GetUserProfileTool(this.profileVersionService, auth0UserId),
+      ...createCompleteProfileToolkit(this.profileVersionService, auth0UserId),
       new FinalizeImportTool(),
     ];
 
@@ -96,7 +98,7 @@ export class ProfileImportAgentService {
           }
 
           // Build messages array with dynamic system message
-          const messages = buildAgentMessages(BASE_SYSTEM_PROMPT, state);
+          const messages = await buildAgentMessages(BASE_SYSTEM_PROMPT, state);
 
           if (state.context && Object.keys(state.context).length > 0) {
             this.logger.debug('Added context to system message');

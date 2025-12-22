@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
@@ -16,6 +17,14 @@ const AddEducationItemToolSchema = z.object({
   education_item: EducationItemSchema.omit({ id: true }).describe(
     'The new education item to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your education at Stanford University"',
+    ),
 });
 
 type AddEducationItemToolType = z.infer<typeof AddEducationItemToolSchema>;
@@ -25,8 +34,9 @@ export class AddEducationItemTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'add_education_item',
       description: 'Use this tool to add an education item to a CV.',
       schema: AddEducationItemToolSchema,

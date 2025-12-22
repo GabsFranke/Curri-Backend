@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
@@ -15,6 +16,14 @@ const UpdatePublicationItemToolSchema = z.object({
   publication_item: PublicationItemSchema.describe(
     'The updated publication item. The `id` field is required.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your research publication"',
+    ),
 });
 
 type UpdatePublicationItemToolType = z.infer<
@@ -26,8 +35,9 @@ export class UpdatePublicationItemTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'update_publication_item',
       description: 'Use this tool to update a publication item in a CV.',
       schema: UpdatePublicationItemToolSchema,

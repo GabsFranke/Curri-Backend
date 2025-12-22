@@ -3,6 +3,7 @@ import { UpdateVolunteerExperienceItemTool } from './update-item.tool';
 import { DeleteVolunteerExperienceItemTool } from './delete-item.tool';
 import { CvService } from 'src/cv/cv.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 
 /**
  * Creates a toolkit for managing the "Volunteer Experience" section of a CV.
@@ -15,18 +16,26 @@ export const createVolunteerToolkit = (
   cvService: CvService,
   authUserId: string,
   cvOperationQueue: CvOperationQueueService,
+  thumbnailDebounceService: ThumbnailDebounceService,
 ) => {
   return [
-    new AddVolunteerExperienceItemTool(cvService, authUserId, cvOperationQueue),
+    new AddVolunteerExperienceItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
     new UpdateVolunteerExperienceItemTool(
       cvService,
       authUserId,
       cvOperationQueue,
+      thumbnailDebounceService,
     ),
     new DeleteVolunteerExperienceItemTool(
       cvService,
       authUserId,
       cvOperationQueue,
+      thumbnailDebounceService,
     ),
   ];
 };

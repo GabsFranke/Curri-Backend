@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
@@ -15,6 +16,14 @@ const AddProjectItemToolSchema = z.object({
   project_item: ProjectItemSchema.omit({ id: true }).describe(
     'The new project item to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your project: E-commerce Platform"',
+    ),
 });
 
 type AddProjectItemToolType = z.infer<typeof AddProjectItemToolSchema>;
@@ -24,8 +33,9 @@ export class AddProjectItemTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'add_project_item',
       description: 'Use this tool to add a project item to a CV.',
       schema: AddProjectItemToolSchema,

@@ -86,11 +86,12 @@ export class StyleGenerationService {
   }
 
   /**
-   * Converts a string to kebab-case, handling both camelCase and snake_case.
+   * Converts a string to kebab-case, handling camelCase, snake_case, and dot notation.
    */
   private toKebabCase(str: string): string {
     return str
-      .replace(/_/g, '-') // Convert underscores to hyphens first
+      .replace(/\./g, '-') // Convert dots to hyphens (for compatibility)
+      .replace(/_/g, '-') // Convert underscores to hyphens
       .replace(/([A-Z])/g, '-$1') // Convert camelCase
       .toLowerCase()
       .replace(/^-/, '') // Remove leading hyphen

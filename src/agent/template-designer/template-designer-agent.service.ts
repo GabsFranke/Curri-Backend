@@ -18,10 +18,13 @@ import {
 } from '@langchain/core/messages';
 import { StructuredToolInterface } from '@langchain/core/tools';
 import { TemplatesService } from 'src/cv/templates.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { TemplateDesignerToolkit } from '../tools/template-designer/template-designer.toolkit';
 import { zodSchemaToString } from '../utils/zod-schema-to-string';
 import { CvPreviewContentSchema } from '../schemas/cv-preview-content.schema';
-import { TemplateValidationService } from 'src/cv/template-validation.service';
+import { TemplateLayoutService } from 'src/cv/template-layout.service';
+import { TemplateSectionService } from 'src/cv/template-section.service';
+import { TemplateCssService } from 'src/cv/template-css.service';
 import { AVAILABLE_FONTS } from '../../common/config/fonts';
 
 const fontListForPrompt = AVAILABLE_FONTS.map(
@@ -527,9 +530,11 @@ Understanding these validation rules will help you create templates that pass va
    - If request is vague: Use \`list_all_styles\` and guide user to select appropriate styles
    - If no preference: Make intelligent autonomous selection based on context
 2. **\`create_template\`** → Establish template entity with selected \`style_names\` and get \`template_id\`
-3. **\`set_html_template\`** → Define complete HTML structure with Handlebars
-4. **\`set_style_variables\`** → Create comprehensive theming variables (informed by selected styles)
-5. **\`set_base_css\`** → Write CSS using only defined variables (reflecting style characteristics)
+3. **\`set_layout\`** → Define layout structure with section placeholders
+4. **\`set_section\`** → Create individual section HTML (repeat for each section)
+5. **\`set_style_variables\`** → Create comprehensive theming variables (informed by selected styles)
+6. **\`set_global_css\`** → Write layout-level CSS using only defined variables
+7. **\`set_section_css\`** → Write section-specific CSS as needed (optional)
 
 ### Workflow B: Template Modification
 
@@ -539,7 +544,7 @@ Understanding these validation rules will help you create templates that pass va
    - Use \`get_styles_by_names\` or \`list_all_styles\` as needed
    - Apply style changes with \`set_template_styles\` if required
 3. **Inspect Current State**: Fetch relevant parts with getter tools:
-   - \`get_html_template\`, \`get_style_variables\`, \`get_base_css\`
+   - \`get_layout\`, \`get_section\`, \`get_style_variables\`, \`get_global_css\`, \`get_section_css\`
 4. **Apply Modifications**: Update using corresponding setter tools
 
 ---
@@ -590,7 +595,10 @@ export class TemplateDesignerAgentService {
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
     private readonly templatesService: TemplatesService,
-    private readonly templateValidationService: TemplateValidationService,
+    private readonly thumbnailDebounceService: ThumbnailDebounceService,
+    private readonly templateLayoutService: TemplateLayoutService,
+    private readonly templateSectionService: TemplateSectionService,
+    private readonly templateCssService: TemplateCssService,
   ) {
     this.logger.setPath('agent/template-designer');
     this.logger.log('TemplateDesignerAgentService initialized');
@@ -640,7 +648,10 @@ ${
       TemplateDesignerToolkit.createTools(
         this.templatesService,
         authUserId,
-        this.templateValidationService,
+        this.templateLayoutService,
+        this.templateSectionService,
+        this.templateCssService,
+        this.thumbnailDebounceService,
       );
 
     // No longer using ChatPromptTemplate - building messages dynamically in agent node
@@ -667,7 +678,7 @@ ${
           }
 
           // Build messages array with dynamic system message
-          const messages = buildAgentMessages(dynamicSystemPrompt, state);
+          const messages = await buildAgentMessages(dynamicSystemPrompt, state);
 
           if (state.context && Object.keys(state.context).length > 0) {
             this.logger.debug('Added context to system message');

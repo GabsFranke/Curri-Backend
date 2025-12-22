@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
@@ -15,6 +16,14 @@ const UpdateLanguageItemToolSchema = z.object({
   language_item: LanguageItemSchema.describe(
     'The updated language item. The `id` field is required.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your Spanish proficiency"',
+    ),
 });
 
 type UpdateLanguageItemToolType = z.infer<typeof UpdateLanguageItemToolSchema>;
@@ -24,8 +33,9 @@ export class UpdateLanguageItemTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'update_language_item',
       description: 'Use this tool to update a language item in a CV.',
       schema: UpdateLanguageItemToolSchema,

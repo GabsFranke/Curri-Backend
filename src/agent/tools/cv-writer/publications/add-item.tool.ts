@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
@@ -15,6 +16,14 @@ const AddPublicationItemToolSchema = z.object({
   publication_item: PublicationItemSchema.omit({ id: true }).describe(
     'The new publication item to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your research publication"',
+    ),
 });
 
 type AddPublicationItemToolType = z.infer<typeof AddPublicationItemToolSchema>;
@@ -24,8 +33,9 @@ export class AddPublicationItemTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'add_publication_item',
       description: 'Use this tool to add a publication item to a CV.',
       schema: AddPublicationItemToolSchema,

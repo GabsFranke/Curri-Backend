@@ -3,9 +3,11 @@ import { END, START, StateGraph } from '@langchain/langgraph';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Runnable } from '@langchain/core/runnables';
 import { CvService } from 'src/cv/cv.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 import { CvOperationQueueService } from '../services/cv-operation-queue.service';
@@ -14,12 +16,12 @@ import { createCvWriterToolkits } from '../tools/cv-writer';
 import { AgentState, AgentStateAnnotation } from '../types/agent-state';
 import { invokeWithRetry } from '../utils/invoke-with-retry.util';
 import { InvokeCvWriterAgentDto } from './dto/invoke-cv-writer-agent.dto';
+import { buildAgentMessages } from '../utils/build-agent-messages.util';
 import {
   AIMessage,
   AIMessageChunk,
   BaseMessage,
 } from '@langchain/core/messages';
-import { buildAgentMessages } from '../utils/build-agent-messages.util';
 
 const BASE_SYSTEM_PROMPT = `You are the Curri Expert Tailor, a specialized AI assistant. Your mission is to act as a collaborative co-pilot, transforming a user's general profile into a CV perfectly tailored for a specific job opportunity.
 
@@ -69,7 +71,9 @@ export class CvWriterAgentService {
     private readonly llmProxyService: LlmProxyService,
     private readonly cvService: CvService,
     private readonly profileDataService: ProfileDataService,
+    private readonly profileVersionService: ProfileVersionService,
     private readonly templatesService: TemplatesService,
+    private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
   ) {
@@ -99,11 +103,12 @@ export class CvWriterAgentService {
 
     const toolkits = createCvWriterToolkits(
       this.cvService,
-      this.profileDataService,
+      this.profileVersionService,
       this.templatesService,
       authUserId,
       invokeDto.session_id,
       this.cvOperationQueue,
+      this.thumbnailDebounceService,
     );
 
     const tools = [
@@ -216,7 +221,7 @@ export class CvWriterAgentService {
           }
 
           // Build messages array with dynamic system message
-          const messages = buildAgentMessages(BASE_SYSTEM_PROMPT, state);
+          const messages = await buildAgentMessages(BASE_SYSTEM_PROMPT, state);
 
           if (state.context && Object.keys(state.context).length > 0) {
             this.logger.debug('Added context to system message');

@@ -25,17 +25,9 @@ export class DetailedTemplateDto {
   @IsString()
   description: string | null;
 
-  @ApiProperty({ example: '<div>{{name}}</div>' })
-  @IsString()
-  html_template: string;
-
   @ApiProperty({ type: Object, description: 'Style variables as JSON object' })
   @IsObject()
-  style_variables: StyleVariables; // Represents the JSON object from Prisma's JsonValue
-
-  @ApiProperty({ example: 'body { font-family: var(--font-family); }' })
-  @IsString()
-  base_css: string;
+  style_variables: StyleVariables;
 
   @ApiProperty({ example: 'https://example.com/preview.png', required: false })
   @IsOptional()
@@ -86,17 +78,62 @@ export class CreateTemplateDto {
   @IsObject()
   style_variables: StyleVariables;
 
-  @ApiProperty({ example: 'body { font-family: var(--font-family); }' })
+  // NEW: Layout layer
+  @ApiProperty({
+    example: '<div>{{#> section "about_me"}}{{/section}}</div>',
+    required: false,
+  })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  base_css: string;
+  layout_html?: string;
 
+  // NEW: Section layer
+  @ApiProperty({
+    type: Object,
+    description: 'Sections as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  sections?: Record<string, string>;
+
+  // NEW: Global CSS layer
+  @ApiProperty({
+    example: 'body { font-family: var(--font-family); }',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  global_css?: string;
+
+  // NEW: Section CSS layer
+  @ApiProperty({
+    type: Object,
+    description: 'Section CSS as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_css?: Record<string, string>;
+
+  // DEPRECATED: Legacy fields kept for backward compatibility during migration
+  /** @deprecated Use layout_html and sections instead */
   @ApiProperty({
     example: '<div class="cv">{{#about_me}}{{full_name}}{{/about_me}}</div>',
+    deprecated: true,
   })
   @IsString()
   @IsNotEmpty()
   html_template: string;
+
+  /** @deprecated Use global_css and section_css instead */
+  @ApiProperty({
+    example: 'body { font-family: var(--font-family); }',
+    deprecated: true,
+  })
+  @IsString()
+  @IsNotEmpty()
+  base_css: string;
 
   @ApiProperty({ example: 'https://example.com/preview.png', required: false })
   @IsOptional()
@@ -135,22 +172,6 @@ export class UpdateTemplateDto {
   @IsObject()
   style_variables?: StyleVariables;
 
-  @ApiProperty({
-    example: 'body { font-family: var(--font-family); }',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  base_css?: string;
-
-  @ApiProperty({
-    example: '<div class="cv">{{#about_me}}{{full_name}}{{/about_me}}</div>',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  html_template?: string;
-
   @ApiProperty({ example: 'https://example.com/preview.png', required: false })
   @IsOptional()
   @IsString()
@@ -160,6 +181,27 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsBoolean()
   is_public?: boolean;
+
+  // DEPRECATED: Legacy fields kept for backward compatibility during migration
+  /** @deprecated Use layout_html and sections via dedicated services instead */
+  @ApiProperty({
+    example: '<div class="cv">{{#about_me}}{{full_name}}{{/about_me}}</div>',
+    required: false,
+    deprecated: true,
+  })
+  @IsOptional()
+  @IsString()
+  html_template?: string;
+
+  /** @deprecated Use global_css and section_css via dedicated services instead */
+  @ApiProperty({
+    example: 'body { font-family: var(--font-family); }',
+    required: false,
+    deprecated: true,
+  })
+  @IsOptional()
+  @IsString()
+  base_css?: string;
 }
 
 export class TemplateStyleDto {
@@ -226,4 +268,41 @@ export class PaginatedTemplatesDto {
 
   @ApiProperty({ example: 10 })
   totalPages: number;
+}
+
+export class ComposedTemplateDto {
+  @ApiProperty({
+    example: '<div class="cv">...</div>',
+    description: 'Composed HTML with all sections',
+  })
+  @IsString()
+  html: string;
+
+  @ApiProperty({
+    example: ':root { --color-primary: #000; } .cv { ... }',
+    description: 'Composed CSS with all layers',
+  })
+  @IsString()
+  css: string;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Style variables used in the template',
+  })
+  @IsObject()
+  variables: StyleVariables;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Metadata about the composition',
+    example: {
+      emptySections: [],
+      undefinedVariables: [],
+    },
+  })
+  @IsObject()
+  metadata: {
+    emptySections: string[];
+    undefinedVariables: string[];
+  };
 }

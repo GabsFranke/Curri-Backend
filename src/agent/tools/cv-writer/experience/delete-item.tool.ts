@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
@@ -12,6 +13,14 @@ import { CvOperationQueueService } from '../../../services/cv-operation-queue.se
 const DeleteExperienceItemToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
   item_id: z.string().describe('The ID of the experience item to delete.'),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Removing your experience at Google"',
+    ),
 });
 
 type DeleteExperienceItemToolType = z.infer<
@@ -23,8 +32,9 @@ export class DeleteExperienceItemTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'delete_experience_item',
       description: 'Use this tool to delete an experience item from a CV.',
       schema: DeleteExperienceItemToolSchema,

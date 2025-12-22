@@ -42,3 +42,5 @@ export * from './create-volunteer-experience-item.dto';
 export * from './update-volunteer-experience-item.dto';
 export * from './volunteer-experience-item.dto';
 export * from './bulk-update-volunteer-experience.dto';
+
+export * from './version-operations.dto';

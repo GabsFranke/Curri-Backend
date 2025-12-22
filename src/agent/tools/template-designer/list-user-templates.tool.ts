@@ -1,13 +1,28 @@
 import { z } from 'zod';
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 
 export class ListUserTemplatesTool extends BaseTemplateDesignerTool {
-  constructor(templatesService: TemplatesService, auth0UserId: string) {
-    super(templatesService, auth0UserId, {
+  constructor(
+    templatesService: TemplatesService,
+    auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
+  ) {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'list_user_templates',
-      description: 'Use this tool to list all of your own templates.',
-      schema: z.object({}),
+      description:
+        'Use this tool to list all of your own templates.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
+      schema: z.object({
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. ' +
+              'Include specific context to help users understand the action. ' +
+              'Example: "Retrieving your custom templates"',
+          ),
+      }),
     });
   }
 

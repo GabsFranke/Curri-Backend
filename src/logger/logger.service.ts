@@ -59,21 +59,42 @@ export class LoggerService implements NestLoggerService {
   }
 
   setPath(logPath: string) {
-    this.logPath = logPath;
+    // Sanitize path to prevent invalid directory names
+    // Control characters are intentionally matched for sanitization
+    // eslint-disable-next-line no-control-regex
+    this.logPath = logPath?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || '';
   }
 
   private createLogger(context: string): winston.Logger {
+    // Sanitize context to prevent invalid filenames
+    // Control characters are intentionally matched for sanitization
+
+    const sanitizedContext =
+      // eslint-disable-next-line no-control-regex
+      context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
+
     const logDirectory = path.join(
       process.cwd(),
       'logs',
       'current',
       this.logPath || '',
     );
-    if (!fs.existsSync(logDirectory)) {
-      fs.mkdirSync(logDirectory, { recursive: true });
+
+    // Ensure directory path is valid before creating
+    try {
+      if (!fs.existsSync(logDirectory)) {
+        fs.mkdirSync(logDirectory, { recursive: true });
+      }
+    } catch (error) {
+      console.error(`Failed to create log directory: ${logDirectory}`, error);
+      // Fallback to base logs directory
+      const fallbackDir = path.join(process.cwd(), 'logs', 'current');
+      if (!fs.existsSync(fallbackDir)) {
+        fs.mkdirSync(fallbackDir, { recursive: true });
+      }
     }
 
-    const filename = path.join(logDirectory, `${context}.log`);
+    const filename = path.join(logDirectory, `${sanitizedContext}.log`);
 
     const logger = winston.createLogger({
       level: process.env.LOG_LEVEL || 'info',
@@ -113,9 +134,17 @@ export class LoggerService implements NestLoggerService {
   }
 
   private getLogger(context: string): winston.Logger {
-    const loggerKey = this.logPath ? `${this.logPath}/${context}` : context;
+    // Sanitize context before using it
+    // Control characters are intentionally matched for sanitization
+
+    const sanitizedContext =
+      // eslint-disable-next-line no-control-regex
+      context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
+    const loggerKey = this.logPath
+      ? `${this.logPath}/${sanitizedContext}`
+      : sanitizedContext;
     if (!this.loggers.has(loggerKey)) {
-      return this.createLogger(context);
+      return this.createLogger(sanitizedContext);
     }
     return this.loggers.get(loggerKey)!;
   }

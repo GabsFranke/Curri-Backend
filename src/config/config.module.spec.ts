@@ -90,7 +90,8 @@ describe('ConfigModule', () => {
       expect(llmConfig?.providers.gemini?.apiKey).toBe('test-key');
       expect(llmConfig?.costs.gemini).toBeDefined();
       const defaultGeminiFastModel =
-        defaultLlmConfig.providers.gemini?.models.fast || 'gemini-2.5-pro';
+        defaultLlmConfig.providers.gemini?.models.fast ||
+        'gemini-3-pro-preview';
       expect(llmConfig?.costs.gemini?.[defaultGeminiFastModel]).toBeDefined();
     });
   });

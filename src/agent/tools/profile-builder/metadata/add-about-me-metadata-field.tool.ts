@@ -8,11 +8,14 @@ export class AddAboutMeMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
     super({
       name: 'add_about_me_metadata_field_tool',
-      description: 'Add or set a metadata field in the AboutMe section',
+      description:
+        'Add or set a metadata field in the AboutMe section. ' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: addAboutMeMetadataFieldSchema,
       func: ({
         field,
         value,
+        user_facing_msg,
       }: z.infer<typeof addAboutMeMetadataFieldSchema>): Promise<string> => {
         const payload: Record<string, unknown> = {
           aboutMe: {
@@ -33,6 +36,7 @@ export class AddAboutMeMetadataFieldTool extends DynamicStructuredTool {
           JSON.stringify({
             summary,
             uiAction,
+            user_facing_msg,
           }),
         );
       },

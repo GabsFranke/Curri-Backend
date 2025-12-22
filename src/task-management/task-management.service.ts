@@ -157,7 +157,7 @@ export class TaskManagementService implements OnModuleInit {
 
     if (task.status === 'running' || task.status === 'pending') {
       await this.updateTaskStatus(taskId, 'cancelled');
-      task.abortController.abort();
+      task.abortController.abort('USER_CANCELLED');
       task.stream.next(
         JSON.stringify({
           event: 'ui_action',
@@ -197,7 +197,7 @@ export class TaskManagementService implements OnModuleInit {
       if (age > timeout) {
         this.logger.warn(`Stale active task ${taskId} is being aborted.`);
         if (task.status === 'running' || task.status === 'pending') {
-          task.abortController.abort();
+          task.abortController.abort('TIMEOUT');
           await this.updateTaskStatus(taskId, 'failed');
         }
         this.deleteTask(taskId);

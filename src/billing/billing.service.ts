@@ -110,6 +110,48 @@ export class BillingService {
   }
 
   /**
+   * Get detailed balance breakdown for a user
+   * @param auth0UserId The Auth0 user ID
+   * @returns Object with total, purchased, and subscription balances
+   */
+  async getBalanceBreakdown(auth0UserId: string): Promise<{
+    total: Decimal;
+    purchased: Decimal;
+    subscription: Decimal;
+  }> {
+    this.logger.debug(`Getting balance breakdown for user: ${auth0UserId}`);
+
+    try {
+      const user = await this.prisma.appUser.findUnique({
+        where: { auth0_user_id: auth0UserId },
+        select: {
+          balance_usd_cents: true,
+          purchased_balance_usd_cents: true,
+          subscription_balance_usd_cents: true,
+        },
+      });
+
+      if (!user) {
+        throw new NotFoundException(
+          `User with Auth0 ID ${auth0UserId} not found`,
+        );
+      }
+
+      return {
+        total: user.balance_usd_cents,
+        purchased: user.purchased_balance_usd_cents,
+        subscription: user.subscription_balance_usd_cents,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Error getting balance breakdown for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
+  }
+
+  /**
    * Add balance to a user's account with transaction logging
    * @param auth0UserId The Auth0 user ID
    * @param amountCents The amount to add in cents (must be positive, accepts Decimal or number)
@@ -137,17 +179,53 @@ export class BillingService {
       );
     }
 
+    // Determine if this is subscription or purchased credit
+    const isSubscriptionCredit =
+      metadata?.paddleSubscriptionId &&
+      this.determineTransactionType(metadata) ===
+        TransactionType.SUBSCRIPTION_CREDIT;
+
     try {
       await this.prisma.$transaction(async (tx) => {
-        // Update user balance
+        // Update user balance - increment both total and the appropriate sub-balance
+        const updateData: {
+          balance_usd_cents: { increment: number | Prisma.Decimal };
+          subscription_balance_usd_cents?: {
+            increment: number | Prisma.Decimal;
+          };
+          purchased_balance_usd_cents?: { increment: number | Prisma.Decimal };
+        } = {
+          balance_usd_cents: {
+            increment: amount,
+          },
+        };
+
+        if (isSubscriptionCredit) {
+          updateData.subscription_balance_usd_cents = {
+            increment: amount,
+          };
+        } else {
+          updateData.purchased_balance_usd_cents = {
+            increment: amount,
+          };
+        }
+
         const updatedUser = await tx.appUser.update({
           where: { auth0_user_id: auth0UserId },
-          data: {
-            balance_usd_cents: {
-              increment: amount,
-            },
-          },
+          data: updateData,
         });
+
+        // If subscription credit, also update the subscription record
+        if (isSubscriptionCredit && metadata?.paddleSubscriptionId) {
+          await tx.subscription.update({
+            where: { paddle_subscription_id: metadata.paddleSubscriptionId },
+            data: {
+              current_period_credits_cents: {
+                increment: amount,
+              },
+            },
+          });
+        }
 
         // Create transaction record
         await tx.transaction.create({
@@ -172,7 +250,7 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully added ${amount.toString()} cents to user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
+          `Successfully added ${amount.toString()} cents to user ${auth0UserId} (${isSubscriptionCredit ? 'subscription' : 'purchased'}). New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -186,6 +264,7 @@ export class BillingService {
 
   /**
    * Deduct balance from a user's account with atomic operations
+   * Deducts from subscription credits first, then purchased credits
    * @param auth0UserId The Auth0 user ID
    * @param amountCents The amount to deduct in cents (must be positive, accepts Decimal or number)
    * @param metadata Optional transaction metadata
@@ -218,7 +297,11 @@ export class BillingService {
         // Get current balance with row lock
         const user = await tx.appUser.findUnique({
           where: { auth0_user_id: auth0UserId },
-          select: { balance_usd_cents: true },
+          select: {
+            balance_usd_cents: true,
+            subscription_balance_usd_cents: true,
+            purchased_balance_usd_cents: true,
+          },
         });
 
         if (!user) {
@@ -235,12 +318,35 @@ export class BillingService {
           );
         }
 
+        // Deduct from subscription credits first, then purchased
+        let remainingToDeduct = amount;
+        let subscriptionDeduction = new Decimal(0);
+        let purchasedDeduction = new Decimal(0);
+
+        if (user.subscription_balance_usd_cents.greaterThan(0)) {
+          subscriptionDeduction = Decimal.min(
+            user.subscription_balance_usd_cents,
+            remainingToDeduct,
+          );
+          remainingToDeduct = remainingToDeduct.minus(subscriptionDeduction);
+        }
+
+        if (remainingToDeduct.greaterThan(0)) {
+          purchasedDeduction = remainingToDeduct;
+        }
+
         // Update user balance
         const updatedUser = await tx.appUser.update({
           where: { auth0_user_id: auth0UserId },
           data: {
             balance_usd_cents: {
               decrement: amount,
+            },
+            subscription_balance_usd_cents: {
+              decrement: subscriptionDeduction,
+            },
+            purchased_balance_usd_cents: {
+              decrement: purchasedDeduction,
             },
           },
         });
@@ -262,13 +368,15 @@ export class BillingService {
                   modelName: metadata.modelName,
                   promptTokens: metadata.promptTokens,
                   completionTokens: metadata.completionTokens,
+                  subscriptionDeduction: subscriptionDeduction.toNumber(),
+                  purchasedDeduction: purchasedDeduction.toNumber(),
                 }
               : undefined,
           },
         });
 
         this.logger.log(
-          `Successfully deducted ${amount.toString()} cents from user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
+          `Successfully deducted ${amount.toString()} cents from user ${auth0UserId} (${subscriptionDeduction.toString()} from subscription, ${purchasedDeduction.toString()} from purchased). New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -592,6 +700,95 @@ export class BillingService {
 
     // Convert to cents with 4 decimal places precision
     return totalCostDollars.times(100).toDecimalPlaces(4);
+  }
+
+  /**
+   * Clear subscription credits when subscription ends/cancels
+   * This removes only subscription credits, preserving purchased credits
+   * @param auth0UserId The Auth0 user ID
+   * @param paddleSubscriptionId The Paddle subscription ID
+   * @returns Amount of credits cleared
+   */
+  async clearSubscriptionCredits(
+    auth0UserId: string,
+    paddleSubscriptionId: string,
+  ): Promise<Decimal> {
+    this.logger.log(
+      `Clearing subscription credits for user ${auth0UserId}, subscription ${paddleSubscriptionId}`,
+    );
+
+    try {
+      let clearedAmount = new Decimal(0);
+
+      await this.prisma.$transaction(async (tx) => {
+        // Get current subscription balance
+        const user = await tx.appUser.findUnique({
+          where: { auth0_user_id: auth0UserId },
+          select: {
+            subscription_balance_usd_cents: true,
+            balance_usd_cents: true,
+          },
+        });
+
+        if (!user) {
+          throw new NotFoundException(
+            `User with Auth0 ID ${auth0UserId} not found`,
+          );
+        }
+
+        clearedAmount = user.subscription_balance_usd_cents;
+
+        // Only proceed if there are subscription credits to clear
+        if (clearedAmount.greaterThan(0)) {
+          // Update user balance - remove subscription credits
+          const updatedUser = await tx.appUser.update({
+            where: { auth0_user_id: auth0UserId },
+            data: {
+              balance_usd_cents: {
+                decrement: clearedAmount,
+              },
+              subscription_balance_usd_cents: 0,
+            },
+          });
+
+          // Reset subscription period credits
+          await tx.subscription.update({
+            where: { paddle_subscription_id: paddleSubscriptionId },
+            data: {
+              current_period_credits_cents: 0,
+            },
+          });
+
+          // Create transaction record for audit trail
+          await tx.transaction.create({
+            data: {
+              auth0_user_id: auth0UserId,
+              type: TransactionType.ADJUSTMENT,
+              amount_cents: clearedAmount.negated(),
+              balance_after_cents: updatedUser.balance_usd_cents,
+              description: `Subscription credits cleared - subscription ended`,
+              paddle_subscription_id: paddleSubscriptionId,
+            },
+          });
+
+          this.logger.log(
+            `Cleared ${clearedAmount.toString()} cents of subscription credits for user ${auth0UserId}. Remaining balance: ${updatedUser.balance_usd_cents.toString()} cents (all purchased)`,
+          );
+        } else {
+          this.logger.log(
+            `No subscription credits to clear for user ${auth0UserId}`,
+          );
+        }
+      });
+
+      return clearedAmount;
+    } catch (error) {
+      this.logger.error(
+        `Error clearing subscription credits for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
   }
 
   /**

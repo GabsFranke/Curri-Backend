@@ -6,6 +6,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileDataService } from 'src/profile-data/profile-data.service';
+import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 import { createCompleteProfileBuilderToolkit } from '../tools/profile-builder/toolkits';
 import { InvokeProfileBuilderAgentDto } from './dto/invoke-profile-builder-agent.dto';
@@ -120,11 +121,11 @@ When making updates, prioritize metadata completeness:
 ## **Toolkits**
 
 **Profile reading tools** for analyzing current state
-  (get_user_profile_tool | get_about_me_tool | get_skills_summary_tool | get_profile_section_tool | list_profile_section_tool | get_section_item_tool)
+  (get_user_profile_tool | get_about_me_tool | get_skills_summary_tool | get_profile_section_tool | list_profile_section_items_tool | get_section_item_tool)
 
   Use get_user_profile_tool when you need to fetch/read/analyze the entire user profile data.
   Use section specific tools (get_about_me_tool | get_skills_summary_tool | get_profile_section_tool) when your task is focused on a specific section.
-  Use item specific tools (list_profile_section_tool | get_section_item_tool) when you need to work on a specific item from a specific section.
+  Use item specific tools (list_profile_section_items_tool | get_section_item_tool) when you need to work on a specific item from a specific section.
 
 **Profile state management tools** for CRUD operations (CAN INCLUDE METADATA)
   (update_about_me_data_tool | add_new_experience_data_tool | update_experience_data_tool | add_new_education_data_tool | add_new_skills_data_tool | update_skills_data_tool | add_new_certifications_data_tool | update_certifications_data_tool | add_new_projects_data_tool | update_projects_data_tool | add_new_publications_data_tool | update_publications_data_tool | add_new_awards_data_tool | update_awards_data_tool | add_new_volunteer_experience_data_tool | update_volunteer_experience_data_tool)
@@ -215,6 +216,7 @@ export class ProfileBuilderAgentService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly profileDataService: ProfileDataService,
+    private readonly profileVersionService: ProfileVersionService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
   ) {
@@ -249,12 +251,12 @@ export class ProfileBuilderAgentService {
 `;
 
     const toolkit = createCompleteProfileBuilderToolkit(
-      this.profileDataService,
+      this.profileVersionService,
       authUserId,
     );
 
     const tools = [
-      new GetUserProfileTool(this.profileDataService, authUserId),
+      new GetUserProfileTool(this.profileVersionService, authUserId),
       ...toolkit.reading,
       ...toolkit.profileState,
       ...toolkit.metadata,
@@ -285,7 +287,7 @@ export class ProfileBuilderAgentService {
           }
 
           // Build messages array with dynamic system message
-          const messages = buildAgentMessages(dynamicSystemPrompt, state);
+          const messages = await buildAgentMessages(dynamicSystemPrompt, state);
 
           if (state.context && Object.keys(state.context).length > 0) {
             this.logger.debug('Added context to system message');

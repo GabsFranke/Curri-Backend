@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
@@ -16,6 +17,14 @@ const AddAwardItemToolSchema = z.object({
   award_item: AwardItemSchema.omit({ id: true }).describe(
     'The new award item to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your Employee of the Year award"',
+    ),
 });
 
 type AddAwardItemToolType = z.infer<typeof AddAwardItemToolSchema>;
@@ -25,8 +34,9 @@ export class AddAwardItemTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'add_award_item',
       description: 'Use this tool to add an award item to a CV.',
       schema: AddAwardItemToolSchema,

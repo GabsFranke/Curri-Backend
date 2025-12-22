@@ -29,11 +29,9 @@ export function buildContextDescription(
   }
 
   if (context.jobDescription && typeof context.jobDescription === 'string') {
-    const truncatedDesc =
-      context.jobDescription.length > 200
-        ? context.jobDescription.substring(0, 200) + '...'
-        : context.jobDescription;
-    contextDescription.push(`Job Description: ${truncatedDesc}`);
+    // Don't truncate job descriptions - agents need the full text for analysis
+    // Job descriptions are critical for CV tailoring and ATS optimization
+    contextDescription.push(`Job Description: ${context.jobDescription}`);
   }
 
   if (context.jobPostUrl && typeof context.jobPostUrl === 'string') {

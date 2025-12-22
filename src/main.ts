@@ -16,6 +16,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
     rawBody: true, // Enable raw body parsing
+    bodyParser: true, // Enable body parser with default settings
   });
 
   const logger = await app.resolve(LoggerService);
@@ -44,6 +45,19 @@ async function bootstrap() {
     credentials: true, // Important if your frontend needs to send cookies or Authorization headers
     exposedHeaders: 'Cache-Control', // Expose cache control headers
   });
+
+  // Configure body parser to accept charset parameter
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+  const bodyParser = require('body-parser');
+  app.use(
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+    bodyParser.json({
+      type: ['application/json', 'application/json; charset=utf-8'],
+      verify: (req: Record<string, unknown>, _res: unknown, buf: Buffer) => {
+        req.rawBody = buf;
+      },
+    }),
+  );
 
   const httpAdapterHost = app.get(HttpAdapterHost);
   app.useGlobalFilters(new AllExceptionsFilter(httpAdapterHost));

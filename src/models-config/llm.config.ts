@@ -27,6 +27,9 @@ export interface AllLlmProviderCosts {
   openai?: LlmProviderCosts;
   gemini?: LlmProviderCosts;
   chutes?: LlmProviderCosts;
+  'chutes-glm'?: LlmProviderCosts;
+  'chutes-qwen'?: LlmProviderCosts;
+  'chutes-deepseek'?: LlmProviderCosts;
   // Add other providers as needed
 }
 
@@ -54,6 +57,9 @@ export interface LlmConfiguration {
     gemini?: ProviderConfig;
     anthropic?: ProviderConfig;
     chutes?: ProviderConfig & { baseURL: string }; // Chutes requires baseURL
+    'chutes-glm'?: ProviderConfig & { baseURL: string };
+    'chutes-qwen'?: ProviderConfig & { baseURL: string };
+    'chutes-deepseek'?: ProviderConfig & { baseURL: string };
   };
   costs: AllLlmProviderCosts;
   fallbackPricing: FallbackPricing; // Configurable fallback pricing
@@ -90,8 +96,10 @@ export interface DefaultProviderSettings {
 export const DEFAULT_LLM_SETTINGS: {
   openai: DefaultProviderSettings;
   gemini: DefaultProviderSettings;
-  chutes: DefaultProviderSettings;
   anthropic: DefaultProviderSettings;
+  'chutes-glm': DefaultProviderSettings;
+  'chutes-qwen': DefaultProviderSettings;
+  'chutes-deepseek': DefaultProviderSettings;
 } = {
   openai: {
     providerName: 'OpenAI',
@@ -137,15 +145,15 @@ export const DEFAULT_LLM_SETTINGS: {
   gemini: {
     providerName: 'Google Gemini',
     models: {
-      fast: 'gemini-2.5-flash',
-      quality: 'gemini-2.5-pro',
+      fast: 'gemini-flash-latest',
+      quality: 'gemini-3-pro-preview',
     },
     costs: {
-      'gemini-2.5-flash': {
+      'gemini-flash-latest': {
         promptTokensPerDollar: 3333333, // $0.30 / 1M
         completionTokensPerDollar: 400000, // $2.50 / 1M
       },
-      'gemini-2.5-pro': [
+      'gemini-3-pro-preview': [
         {
           upTo: 200000,
           promptTokensPerDollar: 800000, // $1.25/1M
@@ -159,8 +167,8 @@ export const DEFAULT_LLM_SETTINGS: {
       ],
     },
     metadata: {
-      'gemini-2.5-flash': {
-        name: 'Gemini 2.5 Flash',
+      'gemini-flash-latest': {
+        name: 'Gemini Flash',
         description: 'Quick processing with excellent value',
         costLabel: 'Very Cheap',
         isRecommended: false,
@@ -169,8 +177,8 @@ export const DEFAULT_LLM_SETTINGS: {
         maxOutputTokens: 16384,
         supportsMedia: true,
       },
-      'gemini-2.5-pro': {
-        name: 'Gemini 2.5 Pro',
+      'gemini-3-pro-preview': {
+        name: 'Gemini 3 Pro',
         description: 'Advanced reasoning with tiered pricing',
         costLabel: 'Moderate',
         isRecommended: false,
@@ -184,15 +192,15 @@ export const DEFAULT_LLM_SETTINGS: {
   anthropic: {
     providerName: 'Anthropic Claude',
     models: {
-      fast: 'haiku-4.5',
-      quality: 'sonnet-4.5',
+      fast: 'claude-haiku-4.5',
+      quality: 'claude-sonnet-4.5',
     },
     costs: {
-      'haiku-4.5': {
+      'claude-haiku-4.5': {
         promptTokensPerDollar: 1000000, // $1 / 1M
         completionTokensPerDollar: 200000, // $5 / 1M
       },
-      'sonnet-4.5': [
+      'claude-sonnet-4.5': [
         {
           upTo: 200000,
           promptTokensPerDollar: 333333, // $3/1M
@@ -206,7 +214,7 @@ export const DEFAULT_LLM_SETTINGS: {
       ],
     },
     metadata: {
-      'haiku-4.5': {
+      'claude-haiku-4.5': {
         name: 'Haiku 4.5',
         description: 'Efficient and reliable for everyday tasks',
         costLabel: 'Moderate',
@@ -216,7 +224,7 @@ export const DEFAULT_LLM_SETTINGS: {
         maxOutputTokens: 16384,
         supportsMedia: true,
       },
-      'sonnet-4.5': {
+      'claude-sonnet-4.5': {
         name: 'Sonnet 4.5',
         description: 'Sophisticated analysis and creative excellence',
         costLabel: 'Premium',
@@ -228,34 +236,34 @@ export const DEFAULT_LLM_SETTINGS: {
       },
     },
   },
-  chutes: {
-    providerName: 'Chutes',
+  'chutes-glm': {
+    providerName: 'Chutes (GLM)',
     models: {
-      fast: 'zai-org/GLM-4.5-Air',
-      quality: 'zai-org/GLM-4.6',
+      fast: 'zai-org/GLM-4.5',
+      quality: 'zai-org/GLM-4.6-TEE',
     },
     costs: {
-      'zai-org/GLM-4.5-Air': {
-        promptTokensPerDollar: 10000000,
-        completionTokensPerDollar: 5000000,
+      'zai-org/GLM-4.5': {
+        promptTokensPerDollar: 2857143, // $0.35/1M
+        completionTokensPerDollar: 645161, // $1.55/1M
       },
-      'zai-org/GLM-4.6': {
+      'zai-org/GLM-4.6-TEE': {
         promptTokensPerDollar: 2500000, // $0.40/1M
-        completionTokensPerDollar: 571429, // $1.75 / 1M
+        completionTokensPerDollar: 571429, // $1.75/1M
       },
     },
     metadata: {
-      'zai-org/GLM-4.5-Air': {
-        name: 'GLM-4.5 Air',
-        description: 'Ultra-fast and economical',
-        costLabel: 'Very Cheap',
+      'zai-org/GLM-4.5': {
+        name: 'GLM-4.5',
+        description: 'Good quality at an affordable price',
+        costLabel: 'Cheap',
         isRecommended: false,
-        useFor: 'Cost-effective rapid responses and testing',
-        maxContextLength: 128000,
+        useFor: 'Cost-effective rapid responses',
+        maxContextLength: 204800,
         maxOutputTokens: 16384,
-        supportsMedia: false, // GLM models don't support media inputs
+        supportsMedia: false,
       },
-      'zai-org/GLM-4.6': {
+      'zai-org/GLM-4.6-TEE': {
         name: 'GLM-4.6',
         description: 'Good quality at an affordable price',
         costLabel: 'Cheap',
@@ -263,7 +271,85 @@ export const DEFAULT_LLM_SETTINGS: {
         useFor: 'Affordable quality for standard tasks',
         maxContextLength: 204800,
         maxOutputTokens: 16384,
-        supportsMedia: false, // GLM models don't support media inputs
+        supportsMedia: false,
+      },
+    },
+  },
+  'chutes-qwen': {
+    providerName: 'Chutes (Qwen)',
+    models: {
+      fast: 'Qwen/Qwen3-235B-A22B-Thinking-2507',
+      quality: 'Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8',
+    },
+    costs: {
+      'Qwen/Qwen3-235B-A22B-Thinking-2507': {
+        promptTokensPerDollar: 9090909, // $0.11/1M
+        completionTokensPerDollar: 1666667, // $0.60/1M
+      },
+      'Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8': {
+        promptTokensPerDollar: 4545455, // $0.22/1M
+        completionTokensPerDollar: 1052632, // $0.95/1M
+      },
+    },
+    metadata: {
+      'Qwen/Qwen3-235B-A22B-Thinking-2507': {
+        name: 'Qwen3 Thinking',
+        description: 'Good quality and economical',
+        costLabel: 'Very Cheap',
+        isRecommended: false,
+        useFor: 'Cost-effective quality for complex tasks',
+        maxContextLength: 262144,
+        maxOutputTokens: 16384,
+        supportsMedia: false,
+      },
+      'Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8': {
+        name: 'Qwen3 Coder',
+        description: 'Good quality and economical',
+        costLabel: 'Very Cheap',
+        isRecommended: false,
+        useFor: 'Affordable quality for complex tasks',
+        maxContextLength: 262144,
+        maxOutputTokens: 16384,
+        supportsMedia: false,
+      },
+    },
+  },
+  'chutes-deepseek': {
+    providerName: 'Chutes (DeepSeek)',
+    models: {
+      fast: 'deepseek-ai/DeepSeek-V3.2',
+      quality: 'deepseek-ai/DeepSeek-V3.2-Speciale',
+    },
+    costs: {
+      'deepseek-ai/DeepSeek-V3.2': {
+        promptTokensPerDollar: 3703704, // $0.27/1M
+        completionTokensPerDollar: 2439024, // $0.41/1M
+      },
+      'deepseek-ai/DeepSeek-V3.2-Speciale': {
+        promptTokensPerDollar: 3703704, // $0.27/1M
+        completionTokensPerDollar: 2439024, // $0.41/1M
+      },
+    },
+    metadata: {
+      'deepseek-ai/DeepSeek-V3.2': {
+        name: 'DeepSeek',
+        description: 'Advanced reasoning and economical',
+        costLabel: 'Very Cheap',
+        isRecommended: false,
+        useFor: 'Cost-effective quality for complex tasks',
+        maxContextLength: 163840,
+        maxOutputTokens: 16384,
+        supportsMedia: false,
+      },
+      'deepseek-ai/DeepSeek-V3.2-Speciale': {
+        name: 'DeepSeek Speciale',
+        description: 'Sophisticated analysis and economical',
+        costLabel: 'Very Cheap',
+        isRecommended: false,
+        useFor: 'Affordable quality for complex tasks',
+        maxContextLength: 163840,
+        maxOutputTokens: 16384,
+        supportsMedia: false,
       },
     },
   },
@@ -273,6 +359,7 @@ export default registerAs('llm', (): LlmConfiguration => {
   const openAiApiKey = process.env.OPENAI_API_KEY;
   const googleApiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY; // Prefer GOOGLE_API_KEY
   const anthropicApiKey = process.env.ANTHROPIC_API_KEY;
+  const anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL;
   const chutesApiKey = process.env.CHUTES_API_KEY;
   const chutesBaseUrl = process.env.CHUTES_BASE_URL;
 
@@ -281,7 +368,11 @@ export default registerAs('llm', (): LlmConfiguration => {
   if (openAiApiKey) availableProviders.push('openai');
   if (googleApiKey) availableProviders.push('gemini');
   if (anthropicApiKey) availableProviders.push('anthropic');
-  if (chutesApiKey && chutesBaseUrl) availableProviders.push('chutes');
+  if (chutesApiKey && chutesBaseUrl) {
+    availableProviders.push('chutes-glm');
+    availableProviders.push('chutes-qwen');
+    availableProviders.push('chutes-deepseek');
+  }
 
   // --- Model Names from Env or Defaults ---
   const openaiFastModel =
@@ -304,12 +395,24 @@ export default registerAs('llm', (): LlmConfiguration => {
     process.env.ANTHROPIC_QUALITY_MODEL_NAME ||
     DEFAULT_LLM_SETTINGS.anthropic.models.quality;
 
-  const chutesFastModel =
-    process.env.CHUTES_FAST_MODEL_NAME ||
-    DEFAULT_LLM_SETTINGS.chutes.models.fast;
-  const chutesQualityModel =
-    process.env.CHUTES_QUALITY_MODEL_NAME ||
-    DEFAULT_LLM_SETTINGS.chutes.models.quality;
+  const chutesGlmFastModel =
+    process.env.CHUTES_GLM_FAST_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS['chutes-glm'].models.fast;
+  const chutesGlmQualityModel =
+    process.env.CHUTES_GLM_QUALITY_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS['chutes-glm'].models.quality;
+  const chutesQwenFastModel =
+    process.env.CHUTES_QWEN_FAST_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS['chutes-qwen'].models.fast;
+  const chutesQwenQualityModel =
+    process.env.CHUTES_QWEN_QUALITY_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS['chutes-qwen'].models.quality;
+  const chutesDeepseekFastModel =
+    process.env.CHUTES_DEEPSEEK_FAST_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.fast;
+  const chutesDeepseekQualityModel =
+    process.env.CHUTES_DEEPSEEK_QUALITY_MODEL_NAME ||
+    DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.quality;
 
   // --- Costs from Env or Defaults ---
   const costs: AllLlmProviderCosts = {};
@@ -345,16 +448,44 @@ export default registerAs('llm', (): LlmConfiguration => {
   }
 
   if (chutesApiKey && chutesBaseUrl) {
-    costs.chutes = {
-      [chutesFastModel]:
-        DEFAULT_LLM_SETTINGS.chutes.costs[chutesFastModel] ||
-        DEFAULT_LLM_SETTINGS.chutes.costs[
-          DEFAULT_LLM_SETTINGS.chutes.models.fast
+    costs['chutes-glm'] = {
+      [chutesGlmFastModel]:
+        DEFAULT_LLM_SETTINGS['chutes-glm'].costs[chutesGlmFastModel] ||
+        DEFAULT_LLM_SETTINGS['chutes-glm'].costs[
+          DEFAULT_LLM_SETTINGS['chutes-glm'].models.fast
         ],
-      [chutesQualityModel]:
-        DEFAULT_LLM_SETTINGS.chutes.costs[chutesQualityModel] ||
-        DEFAULT_LLM_SETTINGS.chutes.costs[
-          DEFAULT_LLM_SETTINGS.chutes.models.quality
+      [chutesGlmQualityModel]:
+        DEFAULT_LLM_SETTINGS['chutes-glm'].costs[chutesGlmQualityModel] ||
+        DEFAULT_LLM_SETTINGS['chutes-glm'].costs[
+          DEFAULT_LLM_SETTINGS['chutes-glm'].models.quality
+        ],
+    };
+    costs['chutes-qwen'] = {
+      [chutesQwenFastModel]:
+        DEFAULT_LLM_SETTINGS['chutes-qwen'].costs[chutesQwenFastModel] ||
+        DEFAULT_LLM_SETTINGS['chutes-qwen'].costs[
+          DEFAULT_LLM_SETTINGS['chutes-qwen'].models.fast
+        ],
+      [chutesQwenQualityModel]:
+        DEFAULT_LLM_SETTINGS['chutes-qwen'].costs[chutesQwenQualityModel] ||
+        DEFAULT_LLM_SETTINGS['chutes-qwen'].costs[
+          DEFAULT_LLM_SETTINGS['chutes-qwen'].models.quality
+        ],
+    };
+    costs['chutes-deepseek'] = {
+      [chutesDeepseekFastModel]:
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
+          chutesDeepseekFastModel
+        ] ||
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
+          DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.fast
+        ],
+      [chutesDeepseekQualityModel]:
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
+          chutesDeepseekQualityModel
+        ] ||
+        DEFAULT_LLM_SETTINGS['chutes-deepseek'].costs[
+          DEFAULT_LLM_SETTINGS['chutes-deepseek'].models.quality
         ],
     };
   }
@@ -425,20 +556,43 @@ export default registerAs('llm', (): LlmConfiguration => {
       anthropic: anthropicApiKey
         ? {
             apiKey: anthropicApiKey,
+            ...(anthropicBaseUrl && { baseURL: anthropicBaseUrl }),
             models: {
               fast: anthropicFastModel,
               quality: anthropicQualityModel,
             },
           }
         : undefined,
-      chutes:
+      'chutes-glm':
         chutesApiKey && chutesBaseUrl
           ? {
               apiKey: chutesApiKey,
               baseURL: chutesBaseUrl,
               models: {
-                fast: chutesFastModel,
-                quality: chutesQualityModel,
+                fast: chutesGlmFastModel,
+                quality: chutesGlmQualityModel,
+              },
+            }
+          : undefined,
+      'chutes-qwen':
+        chutesApiKey && chutesBaseUrl
+          ? {
+              apiKey: chutesApiKey,
+              baseURL: chutesBaseUrl,
+              models: {
+                fast: chutesQwenFastModel,
+                quality: chutesQwenQualityModel,
+              },
+            }
+          : undefined,
+      'chutes-deepseek':
+        chutesApiKey && chutesBaseUrl
+          ? {
+              apiKey: chutesApiKey,
+              baseURL: chutesBaseUrl,
+              models: {
+                fast: chutesDeepseekFastModel,
+                quality: chutesDeepseekQualityModel,
               },
             }
           : undefined,

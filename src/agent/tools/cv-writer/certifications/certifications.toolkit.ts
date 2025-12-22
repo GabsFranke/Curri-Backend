@@ -3,6 +3,7 @@ import { UpdateCertificationItemTool } from './update-item.tool';
 import { DeleteCertificationItemTool } from './delete-item.tool';
 import { CvService } from 'src/cv/cv.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 
 /**
  * Creates a toolkit for managing the "Certifications" section of a CV.
@@ -15,10 +16,26 @@ export const createCertificationsToolkit = (
   cvService: CvService,
   authUserId: string,
   cvOperationQueue: CvOperationQueueService,
+  thumbnailDebounceService: ThumbnailDebounceService,
 ) => {
   return [
-    new AddCertificationItemTool(cvService, authUserId, cvOperationQueue),
-    new UpdateCertificationItemTool(cvService, authUserId, cvOperationQueue),
-    new DeleteCertificationItemTool(cvService, authUserId, cvOperationQueue),
+    new AddCertificationItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new UpdateCertificationItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new DeleteCertificationItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
   ];
 };

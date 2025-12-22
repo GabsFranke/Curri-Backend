@@ -128,14 +128,16 @@ export class StateManagementService {
     } catch (error) {
       this.logger.error('Error cleaning state:', getErrorMessage(error));
       // Return a minimal valid state
-      const stateTyped = state as { context?: unknown; current_goal?: string };
+      const stateTyped = state as { context?: unknown };
       return {
         messages: [],
         context: stateTyped?.context || {},
-        current_goal: stateTyped?.current_goal || '',
-        user_feedback: '',
         is_paused: false,
-        agent_reasoning: '',
+        routing: {
+          active_agent: 'supervisor',
+          next_agent: undefined,
+          reasoning: undefined,
+        },
         intermediate_steps: [],
         parts: [],
         steps: [],

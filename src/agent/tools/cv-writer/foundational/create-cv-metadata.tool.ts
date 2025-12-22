@@ -7,6 +7,12 @@ import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { LoggerService } from 'src/logger/logger.service';
 import { VALID_SECTION_KEYS_TUPLE } from '../../../schemas/section-visibility.schema';
 import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
+import { AgentState } from '../../../types/agent-state';
+import {
+  getResourceArtifact,
+  setResourceArtifact,
+  isValidResourceId,
+} from '../../../hierarchical/utils/artifact-management.util';
 
 const CreateCvMetadataToolSchema = z.object({
   template_id: z
@@ -24,10 +30,25 @@ const CreateCvMetadataToolSchema = z.object({
       `A list of section keys to include in the CV. Valid keys are: ${VALID_SECTION_KEYS_TUPLE.join(', ')}. If not provided, all sections will be visible by default.`,
     ),
   section_metadata: z
-    .record(z.string(), z.any())
+    .array(
+      z.object({
+        section: z
+          .string()
+          .describe('Section name (e.g., experience, education)'),
+        title: z.string().describe('Custom title for the section'),
+      }),
+    )
     .optional()
     .describe(
-      "Custom section metadata to override default section titles. Each key should match a section name (e.g., 'experience', 'education') with a 'title' property.",
+      "Custom section metadata to override default section titles. Each item should have a 'section' and 'title' property.",
+    ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context (e.g., CV name, purpose) to help users ' +
+        'understand the action. Example: "Creating CV for Software Engineer position"',
     ),
 });
 
@@ -49,7 +70,12 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
       func: async (
         args: CreateCvMetadataToolType,
         _runManager?: unknown,
-        config?: { configurable?: { context?: InvokeAgentContextDto } },
+        config?: Record<string, unknown> & {
+          configurable?: {
+            context?: InvokeAgentContextDto;
+            state?: AgentState;
+          };
+        },
       ) => {
         this.logger.log(
           `CreateCvMetadataTool called with args: ${JSON.stringify(args)} by user ${
@@ -57,42 +83,151 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
           }`,
         );
         try {
-          // Get context from config (passed from custom tool node)
+          // Get state and context from config
+          const state = config?.configurable?.state;
           const contextFromConfig = config?.configurable?.context;
+
+          // Check for existing cvId using artifact precedence
+          let existingCvId = state
+            ? getResourceArtifact(state, 'cvId', this.logger)
+            : undefined;
+
+          // Validate cvId if present
+          if (existingCvId && !isValidResourceId(existingCvId)) {
+            this.logger.warn(
+              `Invalid cvId format in artifacts: ${String(existingCvId)}, falling back to context`,
+            );
+            existingCvId = contextFromConfig?.cvId;
+          }
+
+          // Verify resource exists if cvId is present
+          if (existingCvId) {
+            const cvExists = await this.cvService.cvExists(
+              this.auth0UserId,
+              existingCvId,
+            );
+            if (!cvExists) {
+              this.logger.warn(
+                `CV ${existingCvId} not found, creating new CV instead`,
+              );
+              existingCvId = undefined;
+            }
+          }
 
           const jobDescription = contextFromConfig?.jobDescription;
           const jobTitle = contextFromConfig?.jobTitle;
           const companyName = contextFromConfig?.companyName;
           const jobPostUrl = contextFromConfig?.jobPostUrl;
 
-          const result = await this.cvService.createCvDraft(
-            this.auth0UserId,
-            args.template_id,
-            args.cv_name,
-            jobDescription,
-            jobTitle,
-            companyName,
-            jobPostUrl,
-            undefined, // initial_content
-            this.chat_session_id,
-            args.sections_to_include,
-            args.section_metadata,
-          );
+          let cvId: string;
+          let summary: string;
 
-          if (!result.success) {
-            throw result.error;
+          if (existingCvId) {
+            // Update mode: update existing CV metadata
+            this.logger.log(
+              `Updating existing CV metadata for CV: ${existingCvId}`,
+            );
+
+            // Update basic metadata (name, template, job context)
+            const updateResult = await this.cvService.updateCvMetadata(
+              this.auth0UserId,
+              existingCvId,
+              {
+                cv_name: args.cv_name,
+                template_id: args.template_id,
+                job_description: jobDescription,
+                job_title: jobTitle,
+                company_name: companyName,
+                job_post_url: jobPostUrl,
+              },
+            );
+
+            if (!updateResult.success) {
+              throw updateResult.error;
+            }
+
+            // Update section metadata if provided
+            if (args.section_metadata) {
+              // Convert array format to record format
+              const sectionMetadataRecord: Record<string, { title: string }> =
+                {};
+              args.section_metadata.forEach((item) => {
+                sectionMetadataRecord[item.section] = { title: item.title };
+              });
+
+              const contentResult = await this.cvService.patchCvContent(
+                this.auth0UserId,
+                existingCvId,
+                {
+                  section_metadata: sectionMetadataRecord,
+                },
+              );
+
+              if (!contentResult.success) {
+                throw contentResult.error;
+              }
+            }
+
+            cvId = existingCvId;
+            summary = `Successfully updated CV metadata for "${args.cv_name}".`;
+          } else {
+            // Create mode: create new CV
+            this.logger.log('Creating new CV');
+
+            // Convert section_metadata array to record format if provided
+            let sectionMetadataRecord:
+              | Record<string, { title: string }>
+              | undefined;
+            if (args.section_metadata) {
+              sectionMetadataRecord = {};
+              args.section_metadata.forEach((item) => {
+                sectionMetadataRecord![item.section] = { title: item.title };
+              });
+            }
+
+            const result = await this.cvService.createCvDraft(
+              this.auth0UserId,
+              args.template_id,
+              args.cv_name,
+              jobDescription,
+              jobTitle,
+              companyName,
+              jobPostUrl,
+              undefined, // initial_content
+              this.chat_session_id,
+              args.sections_to_include ?? undefined,
+              sectionMetadataRecord,
+            );
+
+            if (!result.success) {
+              throw result.error;
+            }
+
+            const newCv = result.data;
+            cvId = newCv.id;
+            summary = `Successfully created a new CV named "${newCv.cv_name}". You will be redirected to the editor shortly.`;
           }
 
-          const newCv = result.data;
-          this.logger.log(`Successfully created new CV with ID: ${newCv.id}`);
+          this.logger.log(`CV operation completed with ID: ${cvId}`);
 
           const uiAction: UiActionDto = createUiAction('FOCUS_CV', {
-            cvId: newCv.id,
+            cvId: cvId,
           });
+
+          // Store cvId in shared_artifacts
+          const updatedArtifacts = state
+            ? setResourceArtifact(
+                state.shared_artifacts || {},
+                'cvId',
+                cvId,
+                this.logger,
+              )
+            : { cvId };
 
           return JSON.stringify({
             uiAction,
-            summary: `Successfully created a new CV named "${newCv.cv_name}". You will be redirected to the editor shortly.`,
+            summary,
+            shared_artifacts: updatedArtifacts,
           });
         } catch (error) {
           const errorMessage = getErrorMessage(
@@ -103,7 +238,7 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
             errorMessage,
             error instanceof Error ? error.stack : undefined,
           );
-          return `Error: Failed to create a new CV draft. Details: ${getErrorMessage(
+          return `Error: Failed to create or update CV. Details: ${getErrorMessage(
             error,
           )}`;
         }

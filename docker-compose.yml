@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: devpassword
       POSTGRES_DB: curri_local_dev
     ports:
-      - '5432:5432'
+      - '5800:5432'
     volumes:
       - postgres_dev_data:/var/lib/postgresql/data
     healthcheck:
@@ -39,10 +39,10 @@ services:
 
       # CORS
       CORS_ORIGIN: https://chuck-facilities-literary-recordings.trycloudflare.com
-      FRONTEND_URL: https://chuck-facilities-literary-recordings.trycloudflare.com
 
       # Database (connect to postgres_db service)
       DATABASE_URL: postgresql://devuser:devpassword@postgres_db:5432/curri_local_dev?schema=public
+      # Note: postgres_db:5432 is correct - it's the internal container port
 
       # Auth0
       AUTH0_ISSUER_URL: https://dev-2a2wsmp7lbemnnk6.us.auth0.com/

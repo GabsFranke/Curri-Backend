@@ -12,7 +12,16 @@ export class ListAvailableCvTemplatesTool extends DynamicStructuredTool {
       name: 'list_available_cv_templates',
       description:
         'Use this tool to get a list of all available CV templates. This should be your first step when a user wants to create a new CV, so you can present the options to them.',
-      schema: z.object({}),
+      schema: z.object({
+        user_facing_msg: z
+          .string()
+          .optional()
+          .describe(
+            'User-friendly message describing what this tool call is doing. ' +
+              'Include specific context to help users understand the action. ' +
+              'Example: "Fetching available CV templates"',
+          ),
+      }),
       func: async () => {
         this.logger.log('ListAvailableCvTemplatesTool called');
         try {

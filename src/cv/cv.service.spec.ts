@@ -8,6 +8,7 @@ import { TemplatesService } from './templates.service';
 import { StyleGenerationService } from './style-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
+import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 import { NotFoundException } from '@nestjs/common';
 import { CvStatus } from '@prisma/client';
 
@@ -59,6 +60,10 @@ describe('CvService - Advanced CV Management', () => {
     deleteThumbnail: jest.fn(),
   };
 
+  const mockThumbnailDebounceService = {
+    debounceThumbnailGeneration: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -94,6 +99,10 @@ describe('CvService - Advanced CV Management', () => {
         {
           provide: ThumbnailGenerationService,
           useValue: mockThumbnailGenerationService,
+        },
+        {
+          provide: ThumbnailDebounceService,
+          useValue: mockThumbnailDebounceService,
         },
       ],
     }).compile();

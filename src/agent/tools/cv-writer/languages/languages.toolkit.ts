@@ -3,6 +3,7 @@ import { UpdateLanguageItemTool } from './update-item.tool';
 import { DeleteLanguageItemTool } from './delete-item.tool';
 import { CvService } from 'src/cv/cv.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
+import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 
 /**
  * Creates a toolkit for managing the "Languages" section of a CV.
@@ -15,10 +16,26 @@ export const createLanguagesToolkit = (
   cvService: CvService,
   authUserId: string,
   cvOperationQueue: CvOperationQueueService,
+  thumbnailDebounceService: ThumbnailDebounceService,
 ) => {
   return [
-    new AddLanguageItemTool(cvService, authUserId, cvOperationQueue),
-    new UpdateLanguageItemTool(cvService, authUserId, cvOperationQueue),
-    new DeleteLanguageItemTool(cvService, authUserId, cvOperationQueue),
+    new AddLanguageItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new UpdateLanguageItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
+    new DeleteLanguageItemTool(
+      cvService,
+      authUserId,
+      cvOperationQueue,
+      thumbnailDebounceService,
+    ),
   ];
 };

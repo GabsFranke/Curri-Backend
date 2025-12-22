@@ -137,9 +137,7 @@ describe('SummarizationAgentService', () => {
       expect(llmProxyService.getChatModel).toHaveBeenCalledWith(
         'fast',
         'gemini',
-        {
-          temperature: 0.3,
-        },
+        {},
       );
     });
 

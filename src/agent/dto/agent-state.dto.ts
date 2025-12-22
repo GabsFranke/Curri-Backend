@@ -1,5 +1,4 @@
 import { type BaseMessage } from '@langchain/core/messages';
-import { type AgentAction, type AgentFinish } from '@langchain/core/agents';
 import { Annotation } from '@langchain/langgraph';
 import { type TypedAgentStep } from '../types/agent-stream.types';
 
@@ -20,7 +19,6 @@ export const AgentStateAnnotation = Annotation.Root({
     default: () => [],
   }),
   context: Annotation<AgentContext | undefined>(),
-  agent_outcome: Annotation<AgentAction | AgentFinish | undefined>(),
   intermediate_steps: Annotation<TypedAgentStep[]>({
     reducer: (x, y) => x.concat(y),
     default: () => [],

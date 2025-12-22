@@ -1,0 +1,101 @@
+import { z } from 'zod';
+import { createUiAction } from '../../../dto/ui-action.factory';
+import { BaseMetadataTool } from './base-metadata-tool';
+import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
+import { CreatorType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
+
+const bulkUpdateAboutMeMetadataSchema = z.object({
+  metadata: z
+    .array(
+      z.object({
+        key: z.string().describe('Metadata key'),
+        value: z.string().describe('Metadata value'),
+      }),
+    )
+    .describe('Metadata as array of key-value pairs to update in About Me'),
+});
+
+export class BulkUpdateAboutMeMetadataTool extends BaseMetadataTool {
+  constructor(
+    profileVersionService: ProfileVersionService,
+    auth0UserId: string,
+  ) {
+    super(profileVersionService, auth0UserId, {
+      name: 'bulk_update_about_me_metadata_tool',
+      description:
+        'Update metadata fields in the About Me section. Metadata is a JSON object that can store additional structured information.',
+      schema: bulkUpdateAboutMeMetadataSchema,
+    });
+  }
+
+  protected async executeOperation(args: Record<string, unknown>): Promise<{
+    summary: string;
+    uiAction: ReturnType<typeof createUiAction>;
+  }> {
+    const { metadata } = args as z.infer<
+      typeof bulkUpdateAboutMeMetadataSchema
+    >;
+
+    // Convert array format to record format
+    const metadataRecord: Record<string, string> = {};
+    metadata.forEach((item) => {
+      metadataRecord[item.key] = item.value;
+    });
+
+    const sectionType = this.getSectionType('aboutMe');
+
+    // Get current AboutMe data
+    const currentDataRaw =
+      (await this.profileVersionService.getSingleItemSection(
+        this.auth0UserId,
+        'ABOUT_ME',
+      )) || {};
+    const currentData =
+      typeof currentDataRaw === 'object' && currentDataRaw !== null
+        ? (currentDataRaw as Record<string, unknown>)
+        : {};
+
+    // Update metadata (merge with existing)
+    const newData = {
+      ...currentData,
+      metadata: {
+        ...((currentData.metadata as Record<string, unknown>) || {}),
+        ...metadataRecord,
+      },
+    };
+
+    // Create draft version
+    const draftVersion = await this.profileVersionService.createDraftVersion({
+      userId: this.auth0UserId,
+      sectionType,
+      data: newData as JsonValue,
+      createdBy: CreatorType.AGENT,
+      canonicalId: `about_me-${this.auth0UserId}`,
+    });
+
+    const uiAction = createUiAction('PROFILE_ITEMS_STAGED', {
+      section: 'aboutMe',
+      updated: [
+        {
+          ...(typeof draftVersion.data === 'object' &&
+          draftVersion.data !== null
+            ? (draftVersion.data as Record<string, unknown>)
+            : {}),
+          canonical_id: draftVersion.canonical_id,
+          version: draftVersion.version,
+          id: draftVersion.id,
+        },
+      ],
+    });
+
+    const fieldCount = metadata.length;
+    const fieldsSummary = metadata
+      .map((m) => `${m.key}: ${m.value}`)
+      .join(', ');
+
+    const summary = `Updated ${fieldCount} metadata field(s) (${fieldsSummary}) in About Me section as draft`;
+
+    return { summary, uiAction };
+  }
+}

@@ -2,10 +2,7 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import * as puppeteer from 'puppeteer';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
-import {
-  StyleGenerationService,
-  StyleVariables,
-} from './style-generation.service';
+import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { HandlebarsService } from './handlebars.service';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
@@ -41,9 +38,12 @@ export class TemplatePreviewService {
       // Create sample data for the preview
       const sampleData = DEFAULT_PLACEHOLDER_DATA;
 
+      // Get composed template (layout + sections)
+      const composed = await this.templatesService.composeTemplate(template.id);
+
       // Process the HTML template with sample data
       const processedHtml = this.handlebarsService.compile(
-        template.html_template,
+        composed.html,
         sampleData,
       );
 
@@ -86,22 +86,8 @@ export class TemplatePreviewService {
       });
 
       this.logger.log('Generating CSS and setting page content...');
-      let finalCssString = '';
-      try {
-        const variablesCss =
-          this.styleGenerationService.generateCssFromVariables(
-            template.style_variables as unknown as StyleVariables,
-          );
-        finalCssString = `${variablesCss}\n${template.base_css}`;
-      } catch (error) {
-        const errorMessage =
-          'Failed to generate CSS string from StyleVariables.';
-        this.logger.error(
-          errorMessage,
-          error instanceof Error ? error.stack : undefined,
-        );
-        finalCssString = template.base_css; // Fallback to just the base CSS
-      }
+      // Use composed CSS (includes all layers: variables, global, sections)
+      const finalCssString = composed.css;
 
       // Construct the full HTML document with embedded styles
       const fullHtml = `

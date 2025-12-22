@@ -102,7 +102,6 @@ describe('LlmProxyService', () => {
       const model = service.getChatModel('fast', 'openai', { streaming: true });
 
       expect(ChatOpenAI).toHaveBeenCalledWith({
-        temperature: 0.7,
         streaming: true,
         modelName: 'gpt-3.5-turbo',
         openAIApiKey: 'test-openai-key',
@@ -125,7 +124,6 @@ describe('LlmProxyService', () => {
       const model = service.getChatModel('fast', 'gemini', { streaming: true });
 
       expect(ChatGoogleGenerativeAI).toHaveBeenCalledWith({
-        temperature: 0.7,
         streaming: true,
         model: 'gemini-1.5-flash-latest',
         apiKey: 'test-gemini-key',
@@ -148,7 +146,6 @@ describe('LlmProxyService', () => {
       });
 
       expect(ChatAnthropic).toHaveBeenCalledWith({
-        temperature: 0.7,
         streaming: true,
         modelName: 'claude-3-haiku-20240307',
         anthropicApiKey: 'test-anthropic-key',

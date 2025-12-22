@@ -61,3 +61,6 @@ node_modules/.prisma
 
 # CVs/PDFs
 uploads
+
+# Exported prompts
+prompts-output

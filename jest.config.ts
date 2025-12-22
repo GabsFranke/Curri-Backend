@@ -29,7 +29,7 @@ const config: Config = {
   },
   // Transform ESM packages that Jest can't handle by default
   transformIgnorePatterns: [
-    'node_modules/(?!(uuid)/)',
+    'node_modules/(?!(uuid|@langchain|p-retry|is-network-error)/)',
   ],
 };
 

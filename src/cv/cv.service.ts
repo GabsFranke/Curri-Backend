@@ -20,6 +20,7 @@ import {
 } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
+import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 import {
   PaginatedCvMetadataListDto,
   UpdateCvMetadataDto,
@@ -38,10 +39,6 @@ import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.util
 
 @Injectable()
 export class CvService {
-  // Track last thumbnail generation time per CV to avoid excessive regeneration
-  private lastThumbnailGeneration = new Map<string, number>();
-  private readonly THUMBNAIL_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
-
   constructor(
     private readonly prisma: PrismaService,
     @Inject(STORAGE_SERVICE)
@@ -52,6 +49,7 @@ export class CvService {
     private readonly logger: LoggerService,
     private readonly handlebarsService: HandlebarsService,
     private readonly thumbnailGenerationService: ThumbnailGenerationService,
+    private readonly thumbnailDebounceService: ThumbnailDebounceService,
   ) {
     this.logger.setPath('cv');
   }
@@ -345,8 +343,11 @@ export class CvService {
           `Successfully updated CV content for ID: ${cvId} on attempt ${attempt}`,
         );
 
-        // Trigger thumbnail generation after user manual save (always generate for user saves)
-        void this.generateCvThumbnailAsync(auth0_user_id, cvId);
+        // Trigger debounced thumbnail generation after user manual content save
+        this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+          auth0_user_id,
+          cvId,
+        );
 
         return success(result as CvMetadata);
       } catch (error) {
@@ -711,7 +712,7 @@ export class CvService {
     Result<
       {
         mergedStyles: StyleVariables;
-        baseCss: string;
+        composedCss: string;
         sectionVisibility: Record<string, boolean>;
       },
       HttpException
@@ -727,8 +728,8 @@ export class CvService {
         include: {
           template: {
             select: {
+              id: true,
               style_variables: true,
-              base_css: true,
             },
           },
         },
@@ -756,6 +757,11 @@ export class CvService {
       // Merge base template styles with CV-specific overrides
       const mergedStyles = merge({}, baseStyles, styleOverrides);
 
+      // Get composed CSS from template (includes all layers)
+      const composed = await this.templatesService.composeTemplate(
+        cvWithTemplate.template.id,
+      );
+
       // Get section visibility (default to all visible if not set)
       const defaultSectionVisibility = {
         experience: true,
@@ -777,7 +783,7 @@ export class CvService {
 
       return success({
         mergedStyles,
-        baseCss: cvWithTemplate.template?.base_css || '',
+        composedCss: composed.css,
         sectionVisibility,
       });
     } catch (error) {
@@ -927,6 +933,30 @@ export class CvService {
     }
   }
 
+  /**
+   * Check if a CV exists for the given user
+   * @param auth0_user_id - The user's Auth0 ID
+   * @param cvId - The CV ID to check
+   * @returns True if the CV exists, false otherwise
+   */
+  async cvExists(auth0_user_id: string, cvId: string): Promise<boolean> {
+    try {
+      const cv = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id },
+        select: { id: true },
+      });
+      return cv !== null;
+    } catch (error) {
+      this.logger.error(
+        `Error checking CV existence for ID ${cvId}: ${
+          (error as Error).message
+        }`,
+        (error as Error).stack,
+      );
+      return false;
+    }
+  }
+
   async getCvWithTemplate(
     auth0_user_id: string,
     cvId: string,
@@ -942,9 +972,7 @@ export class CvService {
             select: {
               id: true,
               name: true,
-              html_template: true,
               style_variables: true,
-              base_css: true,
             },
           },
         },
@@ -958,8 +986,6 @@ export class CvService {
         );
       }
 
-      // The result from Prisma should match the structure of CvWithTemplateDto
-      // if the select statement is crafted correctly.
       return success(cvWithTemplate as unknown as CvWithTemplateDto);
     } catch (error) {
       this.logger.error(
@@ -1006,20 +1032,10 @@ export class CvService {
         );
       }
 
-      // Assuming templatesService.getTemplateById throws NotFoundException or returns null
-      const templateDetails = await this.templatesService.getTemplateById(
+      // Get composed template (layout + sections)
+      const composed = await this.templatesService.composeTemplate(
         cvMetadata.template_id,
       );
-      if (!templateDetails) {
-        this.logger.error(
-          `Template details not found for template ID ${cvMetadata.template_id}`,
-        );
-        return failure(
-          new InternalServerErrorException(
-            'Could not retrieve template for PDF generation.',
-          ),
-        );
-      }
 
       const cvDataForTemplate = {
         ...(cvMetadata.preview_content as object),
@@ -1028,18 +1044,16 @@ export class CvService {
       };
 
       const compileResult = this.compileHtmlWithData(
-        templateDetails.html_template,
-        cvDataForTemplate as Record<string, unknown>, // Cast to Record<string, unknown>
+        composed.html,
+        cvDataForTemplate as Record<string, unknown>,
       );
       if (!compileResult.success) {
-        return failure(compileResult.error); // Propagate failure from compileHtmlWithData
+        return failure(compileResult.error);
       }
       const finalHtml = compileResult.data;
 
       // Merge base template styles with CV-specific overrides
-      const baseStyles =
-        (templateDetails.style_variables as unknown as StyleVariables) ||
-        ({} as StyleVariables);
+      const baseStyles = composed.variables;
       const styleOverrides =
         (cvMetadata.style_overrides as unknown as StyleVariables) ||
         ({} as StyleVariables);
@@ -1050,7 +1064,7 @@ export class CvService {
         styleVariables = mergedStyles;
       } else {
         this.logger.warn(
-          `Template CSS styles for template ID ${templateDetails.id} do not conform to StyleVariables interface. Using minimal default styles.`,
+          `Template CSS styles for template ID ${cvMetadata.template_id} do not conform to StyleVariables interface. Using minimal default styles.`,
         );
         // Fallback to a minimal default StyleVariables object
         styleVariables = {
@@ -1110,7 +1124,7 @@ export class CvService {
       const pdfBuffer = await this.pdfGenerationService.generatePdf(
         finalHtml,
         styleVariables,
-        templateDetails.base_css,
+        composed.css,
       );
 
       // Generate human-friendly filename
@@ -1607,8 +1621,11 @@ export class CvService {
         data: dataToUpdate,
       });
 
-      // Trigger thumbnail generation after customization update (always generate for user changes)
-      void this.generateCvThumbnailAsync(auth0_user_id, cvId);
+      // Trigger debounced thumbnail generation after user manual style changes
+      this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+        auth0_user_id,
+        cvId,
+      );
 
       return success(updatedCv);
     } catch (error) {
@@ -1767,43 +1784,8 @@ export class CvService {
   }
 
   /**
-   * Generate CV thumbnail with cooldown check (for agent updates)
-   * Only generates if last generation was more than 5 minutes ago
-   */
-  generateCvThumbnailIfNeeded(auth0_user_id: string, cvId: string): void {
-    const now = Date.now();
-    const lastGeneration = this.lastThumbnailGeneration.get(cvId);
-
-    if (lastGeneration && now - lastGeneration < this.THUMBNAIL_COOLDOWN_MS) {
-      this.logger.debug(
-        `Skipping thumbnail generation for CV ${cvId} - cooldown active (${Math.round((this.THUMBNAIL_COOLDOWN_MS - (now - lastGeneration)) / 1000)}s remaining)`,
-      );
-      return;
-    }
-
-    this.generateCvThumbnailAsync(auth0_user_id, cvId);
-  }
-
-  /**
-   * Generate CV thumbnail asynchronously (fire and forget)
-   * Always generates regardless of cooldown
-   */
-  private generateCvThumbnailAsync(auth0_user_id: string, cvId: string): void {
-    // Fire and forget - don't block the response
-    setImmediate(() => {
-      void this.generateCvThumbnail(auth0_user_id, cvId).catch((error) => {
-        this.logger.error(
-          `Failed to generate thumbnail for CV ${cvId}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-          error instanceof Error ? error.stack : undefined,
-        );
-      });
-    });
-  }
-
-  /**
    * Generate and store CV thumbnail
+   * Public method that can be called by ThumbnailDebounceService
    */
   async generateCvThumbnail(
     auth0_user_id: string,
@@ -1818,9 +1800,8 @@ export class CvService {
         include: {
           template: {
             select: {
-              html_template: true,
+              id: true,
               style_variables: true,
-              base_css: true,
             },
           },
         },
@@ -1834,6 +1815,11 @@ export class CvService {
         );
       }
 
+      // Get composed template (layout + sections)
+      const composed = await this.templatesService.composeTemplate(
+        cvWithTemplate.template.id,
+      );
+
       // Prepare CV data for template compilation
       const cvDataForTemplate = {
         ...(cvWithTemplate.preview_content as object),
@@ -1843,7 +1829,7 @@ export class CvService {
 
       // Compile HTML with CV data
       const compileResult = this.compileHtmlWithData(
-        cvWithTemplate.template.html_template,
+        composed.html,
         cvDataForTemplate as Record<string, unknown>,
       );
 
@@ -1854,10 +1840,7 @@ export class CvService {
       const compiledHtml = compileResult.data;
 
       // Merge base template styles with CV-specific overrides
-      const baseStyles =
-        (cvWithTemplate.template
-          .style_variables as unknown as StyleVariables) ||
-        ({} as StyleVariables);
+      const baseStyles = composed.variables;
       const styleOverrides =
         (cvWithTemplate.style_overrides as unknown as StyleVariables) ||
         ({} as StyleVariables);
@@ -1868,7 +1851,7 @@ export class CvService {
         await this.thumbnailGenerationService.generateThumbnail(
           compiledHtml,
           mergedStyles,
-          cvWithTemplate.template.base_css,
+          composed.css,
           {
             width: 60,
             height: 80,
@@ -1897,9 +1880,6 @@ export class CvService {
         where: { id: cvId },
         data: { thumbnail_storage_location_key: uploadResult.url },
       });
-
-      // Update cooldown tracker
-      this.lastThumbnailGeneration.set(cvId, Date.now());
 
       this.logger.log(`Successfully updated CV ${cvId} with thumbnail URL`);
 

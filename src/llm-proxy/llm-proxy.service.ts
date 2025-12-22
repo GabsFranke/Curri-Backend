@@ -50,7 +50,13 @@ export class LlmProxyService {
     }
 
     // Log individual provider status
-    const allProviders = ['openai', 'gemini', 'anthropic', 'chutes'];
+    const allProviders = [
+      'openai',
+      'gemini',
+      'anthropic',
+      'chutes-glm',
+      'chutes-qwen',
+    ];
     for (const provider of allProviders) {
       const providerConfig =
         llmFullConfig.providers[
@@ -60,7 +66,10 @@ export class LlmProxyService {
         this.logger.debug(`${provider}: Not configured`);
       } else if (!providerConfig.apiKey) {
         this.logger.warn(`${provider}: Missing API key`);
-      } else if (provider === 'chutes' && !providerConfig.baseURL) {
+      } else if (
+        (provider === 'chutes-glm' || provider === 'chutes-qwen') &&
+        !providerConfig.baseURL
+      ) {
         this.logger.warn(`${provider}: Missing base URL`);
       } else {
         this.logger.log(
@@ -114,12 +123,8 @@ export class LlmProxyService {
       );
     }
 
-    const defaultParams = {
-      temperature: 0.7, // Common default
-    };
-
     // Ensure modelName is part of finalParams for the constructor
-    const finalParams = { ...defaultParams, ...overrideParams, modelName };
+    const finalParams = { ...overrideParams, modelName };
 
     // this.logger.debug('Final Params:', JSON.stringify(finalParams));
 
@@ -140,11 +145,30 @@ export class LlmProxyService {
         });
       }
       case 'anthropic':
+        // If baseURL is configured, use ChatOpenAI for OpenAI-compatible endpoints
+        if (providerConfig.baseURL) {
+          this.logger.log(
+            `Using ChatOpenAI for Anthropic with custom baseURL: ${providerConfig.baseURL}`,
+          );
+          return new ChatOpenAI({
+            ...finalParams,
+            openAIApiKey: providerConfig.apiKey,
+            configuration: {
+              baseURL: providerConfig.baseURL,
+              apiKey: providerConfig.apiKey,
+              timeout: 300000,
+            },
+          });
+        }
+        // Otherwise use native ChatAnthropic
+        this.logger.log('Using native ChatAnthropic client');
         return new ChatAnthropic({
           ...finalParams,
           anthropicApiKey: providerConfig.apiKey,
         });
-      case 'chutes':
+      case 'chutes-glm':
+      case 'chutes-qwen':
+      case 'chutes-deepseek':
         // For Chutes (OpenAI-compatible endpoint)
         // Increase timeout to 60 seconds to prevent "Request was aborted" errors
         return new ChatOpenAI({
@@ -172,7 +196,12 @@ export class LlmProxyService {
         'LLM configuration is not loaded.',
       );
     }
-    return targetProviderName || llmFullConfig.availableProviders[0];
+    const resolvedProvider =
+      targetProviderName || llmFullConfig.availableProviders[0];
+    this.logger.debug(
+      `getProviderName - input: ${targetProviderName}, resolved: ${resolvedProvider}`,
+    );
+    return resolvedProvider;
   }
 
   /**

@@ -22,6 +22,7 @@ import {
   CreateTemplateDto,
   UpdateTemplateDto,
   PaginatedTemplatesDto,
+  ComposedTemplateDto,
 } from './dto/template.dto';
 import {
   ApiTags,
@@ -292,17 +293,19 @@ export class TemplatesController {
   })
   async duplicateTemplate(
     @Param('templateId', ParseUUIDPipe) templateId: string,
-    @Body() body: { name?: string } = {},
+    @Body() body: Record<string, unknown>,
     @Req() req: AuthenticatedRequest,
   ): Promise<DetailedTemplateDto> {
     const auth0UserId = req.user.auth0_user_id;
     this.logger.log(
       `Request to duplicate template ${templateId} by user: ${auth0UserId}`,
     );
+    const newName =
+      body && typeof body.name === 'string' ? body.name : undefined;
     return this.templatesService.duplicateTemplate(
       templateId,
       auth0UserId,
-      body.name,
+      newName,
     );
   }
 
@@ -382,6 +385,49 @@ export class TemplatesController {
     return {
       message: 'Thumbnail generated successfully',
       templateId,
+    };
+  }
+
+  @Get(':templateId/compose')
+  @ApiOperation({
+    summary: 'Compose a template',
+    description:
+      'Combines layout, sections, and CSS into a final renderable template. Returns the composed HTML, CSS, style variables, and metadata about the composition.',
+  })
+  @ApiParam({
+    name: 'templateId',
+    description: 'Unique identifier of the template (UUID)',
+    type: 'string',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Template composed successfully.',
+    type: ComposedTemplateDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Failed to compose template.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  async composeTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+  ): Promise<ComposedTemplateDto> {
+    this.logger.log(`Request to compose template ${templateId}`);
+    const composed = await this.templatesService.composeTemplate(templateId);
+
+    // Map ComposedTemplate to ComposedTemplateDto
+    return {
+      html: composed.html,
+      css: composed.css,
+      variables: composed.variables,
+      metadata: composed.metadata,
     };
   }
 }

@@ -1,0 +1,240 @@
+import { END } from '@langchain/langgraph';
+import { InternalServerErrorException } from '@nestjs/common';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { AIMessage, BaseMessage } from '@langchain/core/messages';
+import { Runnable } from '@langchain/core/runnables';
+import { LoggerService } from 'src/logger/logger.service';
+import { getErrorMessage } from '../../../common/utils/error.utils';
+import { AgentState } from '../../types/agent-state';
+import { buildAgentMessages } from '../../utils/build-agent-messages.util';
+import { invokeWithRetry } from '../../utils/invoke-with-retry.util';
+import { hasAnyToolCalls } from '../../utils/tool-call-detection.util';
+import { filterMessagesForProvider } from './filter-messages-for-provider.util';
+
+/**
+ * Extracts text content from LLM response
+ * Handles both string responses and structured responses (e.g., Google Gemini)
+ */
+function extractTextContent(content: unknown): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+
+  // Handle array of content blocks (Google Gemini format)
+  if (Array.isArray(content)) {
+    return content
+      .map((block) => {
+        if (typeof block === 'string') {
+          return block;
+        }
+        if (block && typeof block === 'object') {
+          // Extract text from {type: "text", text: "..."} format
+          const blockObj = block as { text?: unknown };
+          if ('text' in block && typeof blockObj.text === 'string') {
+            return blockObj.text;
+          }
+          // Skip function calls and other non-text blocks
+        }
+        return '';
+      })
+      .join('');
+  }
+
+  // Fallback: stringify unknown formats
+  return JSON.stringify(content);
+}
+
+/**
+ * Configuration for agent node behavior
+ */
+export interface AgentNodeConfig {
+  /** Agent type: 'supervisor', 'coordinator', or 'specialist' */
+  agentType: 'supervisor' | 'coordinator' | 'specialist';
+  /** Agent name for logging (e.g., 'Supervisor', 'Profiling Coordinator') */
+  agentName: string;
+  /** System prompt for the agent */
+  systemPrompt: string;
+  /** Allowed routing targets for validation */
+  allowedNodes: string[];
+  /** Whether to enable loop prevention (coordinators only) */
+  enableLoopPrevention?: boolean;
+  /** Optional tools to bind to the LLM */
+  tools?: unknown[];
+  /** Optional TodoService for fetching and displaying todos */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  todoService?: any; // Using any to avoid circular dependency
+  /** Optional provider name for message filtering (e.g., 'google', 'openai') */
+  provider?: string;
+}
+
+/**
+ * Shared agent node logic for all agent tiers (supervisor, coordinators, specialists)
+ * Handles LLM invocation with retry logic and returns state update
+ * Routing is handled by the route_to tool, not XML parsing
+ */
+export async function executeAgentNode(
+  state: AgentState,
+  streamingLlm: BaseChatModel,
+  logger: LoggerService,
+  config: AgentNodeConfig,
+): Promise<{
+  messages: BaseMessage[];
+  routing?: Partial<AgentState['routing']>;
+}> {
+  try {
+    logger.debug(
+      `${config.agentName} agent node - processing ${state.messages?.length || 0} messages`,
+    );
+
+    if (!state.messages || !Array.isArray(state.messages)) {
+      throw new InternalServerErrorException(
+        'Invalid agent state: messages must be an array',
+      );
+    }
+
+    // Build messages with agent system prompt
+    // Pass agentName and agentTier for todo filtering
+
+    const messages = await buildAgentMessages(
+      config.systemPrompt,
+      state,
+      config.agentName,
+      config.agentType, // agentType is already 'supervisor' | 'coordinator' | 'specialist'
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+      config.todoService,
+      logger,
+    );
+
+    logger.debug(
+      `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
+    );
+
+    // Filter messages for provider compatibility (removes unsupported properties)
+    // Google Gemini doesn't support the 'name' parameter on messages
+    const filteredMessages = filterMessagesForProvider(
+      messages,
+      config.provider,
+    );
+
+    // Bind tools to LLM if provided
+    const llmToUse =
+      config.tools && config.tools.length > 0
+        ? (
+            streamingLlm as BaseChatModel & {
+              bindTools: (tools: unknown[]) => BaseChatModel;
+            }
+          ).bindTools(config.tools)
+        : streamingLlm;
+
+    // Invoke LLM with retry logic - response may include tool calls
+
+    const response = await invokeWithRetry(
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+      llmToUse as unknown as Runnable,
+      filteredMessages,
+      logger,
+    );
+
+    // Extract text content from structured response (handles Google Gemini format)
+    const fullResponse = extractTextContent(response.content);
+
+    logger.debug(`Full LLM response: ${fullResponse}`);
+
+    // Check if response includes tool calls
+    const hasToolCalls = hasAnyToolCalls(response);
+
+    if (hasToolCalls) {
+      logger.debug(
+        'Tool calls detected in response - will route to tools node',
+      );
+    }
+
+    // Wrap response with agent name for attribution in conversation history
+    // This helps coordinators/supervisors track which agent said what
+    // IMPORTANT: Preserve all metadata (usage_metadata, response_metadata) for billing
+
+    const namedResponse = new AIMessage({
+      content: response.content,
+      additional_kwargs: response.additional_kwargs,
+      response_metadata: response.response_metadata,
+      tool_calls: response.tool_calls,
+      usage_metadata: response.usage_metadata,
+      id: response.id,
+      name: config.agentName,
+    });
+
+    // Return state update with messages
+    // Clear routing decision fields to force fresh routing (tools node will set these)
+    // Conditional edge will handle routing based on tool calls or routing state
+    return {
+      messages: [namedResponse],
+      routing: {
+        ...state.routing,
+        next_agent: undefined,
+        reasoning: undefined,
+      },
+    };
+  } catch (error) {
+    // Check if this is an interrupt exception (which is expected behavior)
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const isInterrupt =
+      error &&
+      typeof error === 'object' &&
+      ('interrupts' in error ||
+        ('name' in error &&
+          (error as { name: string }).name === 'NodeInterrupt'));
+
+    if (isInterrupt) {
+      logger.debug('Interrupt detected - propagating to LangGraph');
+      throw error;
+    }
+
+    const errorMessage = getErrorMessage(error);
+    logger.error(`Error in ${config.agentName} agent node:`, errorMessage);
+    throw new InternalServerErrorException(errorMessage);
+  }
+}
+
+/**
+ * Conditional edge logic for routing after agent execution
+ * Checks tool calls first, then routing state, defaults to END
+ *
+ * @param state - Current agent state
+ * @param logger - Logger service for debugging
+ * @returns Next node to route to: 'tools', routing target, or END symbol
+ */
+export function routeAfterAgent(
+  state: AgentState,
+  logger: LoggerService,
+): string | symbol {
+  try {
+    // Get last message from agent
+    const lastMessage = state.messages[state.messages.length - 1];
+
+    // Check for tool calls first
+    if (hasAnyToolCalls(lastMessage)) {
+      logger.debug('Routing to tools node - tool calls detected');
+      return 'tools';
+    }
+
+    // Check routing state
+    const nextNode = state.routing?.next_agent;
+    if (nextNode) {
+      if (nextNode === '__end__') {
+        logger.debug('Routing to END - routing state indicates completion');
+        return END;
+      }
+      logger.debug(`Routing to ${String(nextNode)} - from routing state`);
+      return nextNode;
+    }
+
+    // Default to END
+    logger.debug('Routing to END - no tool calls or routing decision');
+    return END;
+  } catch (error) {
+    // On error, default to END to prevent graph failure
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+    logger.error('Error in conditional edge logic, defaulting to END:', error);
+    return END;
+  }
+}

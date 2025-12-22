@@ -7,10 +7,13 @@ export class RemoveAboutMeMetadataFieldTool extends DynamicStructuredTool {
   constructor() {
     super({
       name: 'remove_about_me_metadata_field_tool',
-      description: 'Remove a metadata field from the AboutMe section',
+      description:
+        'Remove a metadata field from the AboutMe section. ' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: removeAboutMeMetadataFieldSchema,
       func: ({
         field,
+        user_facing_msg,
       }: z.infer<typeof removeAboutMeMetadataFieldSchema>): Promise<string> => {
         const uiAction = createUiAction('UPDATE_PROFILE_ITEM', {
           aboutMe: {
@@ -25,6 +28,7 @@ export class RemoveAboutMeMetadataFieldTool extends DynamicStructuredTool {
           JSON.stringify({
             summary,
             uiAction,
+            user_facing_msg,
           }),
         );
       },

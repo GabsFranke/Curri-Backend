@@ -1,28 +1,61 @@
 import { z } from 'zod';
+import type { StyleVariables as StyleVariablesType } from 'src/cv/style-generation.service';
 
-// Defines the structure for a section of style variables (e.g., typography, colors).
-// This supports both nested objects and primitive string values.
-const StyleVariableSectionSchema = z.record(
-  z.string(),
-  z.union([
-    z.string(),
-    z.number(),
-    z.record(z.string(), z.union([z.string(), z.number()])),
-  ]),
-);
+// Re-export StyleVariables from style-generation.service for convenience
+export type { StyleVariables } from 'src/cv/style-generation.service';
 
-// Main schema for all style variables, ensuring typography, colors, and layout are present.
-export const StyleVariablesSchema = z.object({
-  typography: StyleVariableSectionSchema.describe(
-    'Typography-related style variables (e.g., fontFamily, fontSize). Supports nested objects like font_family.headings.',
-  ),
-  colors: StyleVariableSectionSchema.describe(
-    'Color-related style variables (e.g., primary, secondary, text). Supports nested objects like text.headings.',
-  ),
-  layout: StyleVariableSectionSchema.describe(
-    'Layout-related style variables (e.g., spacing, containerWidth). Supports nested objects like margins.between_items.',
-  ),
+// Gemini-compatible schema using arrays instead of z.record()
+// This avoids "Proto field is not repeating" errors with Gemini API
+// Note: Schemas are inlined to avoid $ref which Gemini doesn't support
+
+// Gemini-compatible schema for style variables (uses arrays with inlined schemas)
+const StyleVariablesSchemaForGemini = z.object({
+  typography: z
+    .array(
+      z.object({
+        key: z
+          .string()
+          .describe('Variable name (e.g., fontFamily, primary, spacing)'),
+        value: z
+          .string()
+          .describe('Variable value as string (numbers will be converted)'),
+      }),
+    )
+    .describe(
+      'Typography-related style variables (e.g., fontFamily, fontSize). Supports nested objects like font_family.headings.',
+    ),
+  colors: z
+    .array(
+      z.object({
+        key: z
+          .string()
+          .describe('Variable name (e.g., fontFamily, primary, spacing)'),
+        value: z
+          .string()
+          .describe('Variable value as string (numbers will be converted)'),
+      }),
+    )
+    .describe(
+      'Color-related style variables (e.g., primary, secondary, text). Supports nested objects like text.headings.',
+    ),
+  layout: z
+    .array(
+      z.object({
+        key: z
+          .string()
+          .describe('Variable name (e.g., fontFamily, primary, spacing)'),
+        value: z
+          .string()
+          .describe('Variable value as string (numbers will be converted)'),
+      }),
+    )
+    .describe(
+      'Layout-related style variables (e.g., spacing, containerWidth). Supports nested objects like margins.between_items.',
+    ),
 });
+
+// Export the Gemini-compatible schema for tool definition
+export const StyleVariablesSchema = StyleVariablesSchemaForGemini;
 
 export const SetStyleVariablesDtoSchema = z.object({
   template_id: z
@@ -31,7 +64,23 @@ export const SetStyleVariablesDtoSchema = z.object({
   style_variables: StyleVariablesSchema.describe(
     "An object defining the template's theme (typography, colors, layout).",
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context (e.g., template names) to help users ' +
+        'understand the action. Example: "Configuring template theme variables"',
+    ),
 });
 
-export type SetStyleVariablesDto = z.infer<typeof SetStyleVariablesDtoSchema>;
-export type StyleVariables = z.infer<typeof StyleVariablesSchema>;
+// Type for the Gemini-compatible input (array format)
+export type SetStyleVariablesDtoInput = z.infer<
+  typeof SetStyleVariablesDtoSchema
+>;
+
+// Type for internal use (record format)
+export interface SetStyleVariablesDto {
+  template_id: string;
+  style_variables: StyleVariablesType;
+}

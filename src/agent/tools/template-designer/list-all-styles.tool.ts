@@ -1,13 +1,18 @@
 import { TemplatesService } from '../../../cv/templates.service';
+import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { ListAllStylesDtoSchema } from './dto/list-all-styles.dto';
 
 export class ListAllStylesTool extends BaseTemplateDesignerTool {
-  constructor(templatesService: TemplatesService, auth0UserId: string) {
-    super(templatesService, auth0UserId, {
+  constructor(
+    templatesService: TemplatesService,
+    auth0UserId: string,
+    thumbnailDebounceService: ThumbnailDebounceService,
+  ) {
+    super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'list_all_styles',
       description:
-        'Use this tool to get a list of all available template styles. Returns an array of style objects, each containing id, name, and description.',
+        'Use this tool to get a list of all available template styles. Returns an array of style objects, each containing id, name, and description.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: ListAllStylesDtoSchema,
     });
   }

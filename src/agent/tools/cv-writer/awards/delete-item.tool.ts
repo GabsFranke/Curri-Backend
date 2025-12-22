@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import {
@@ -12,6 +13,14 @@ import { CvOperationQueueService } from '../../../services/cv-operation-queue.se
 const DeleteAwardItemToolSchema = z.object({
   cvId: z.string().describe('The ID of the CV to update.'),
   item_id: z.string().describe('The ID of the award item to delete.'),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Removing your Employee of the Year award"',
+    ),
 });
 
 type DeleteAwardItemToolType = z.infer<typeof DeleteAwardItemToolSchema>;
@@ -21,8 +30,9 @@ export class DeleteAwardItemTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'delete_award_item',
       description: 'Use this tool to delete an award item from a CV.',
       schema: DeleteAwardItemToolSchema,

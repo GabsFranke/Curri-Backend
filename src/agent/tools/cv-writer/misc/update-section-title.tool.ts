@@ -3,6 +3,7 @@ import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvService } from 'src/cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { CvOperationQueueService } from 'src/agent/services/cv-operation-queue.service';
 
 const UpdateSectionTitleToolSchema = z.object({
@@ -13,6 +14,14 @@ const UpdateSectionTitleToolSchema = z.object({
       'The key of the section to update (e.g., "experience", "education").',
     ),
   newTitle: z.string().describe('The new title for the section.'),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating the experience section title"',
+    ),
 });
 
 type UpdateSectionTitleToolType = z.infer<typeof UpdateSectionTitleToolSchema>;
@@ -22,8 +31,9 @@ export class UpdateSectionTitleTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'update_section_title',
       description:
         'Use this tool to update the title of a specific section in a CV.',

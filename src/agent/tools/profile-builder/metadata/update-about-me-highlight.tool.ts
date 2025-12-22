@@ -8,11 +8,13 @@ export class UpdateAboutMeHighlightTool extends DynamicStructuredTool {
     super({
       name: 'update_about_me_highlight_tool',
       description:
-        'Update a specific highlight bullet point in the AboutMe section by index',
+        'Update a specific highlight bullet point in the AboutMe section by index. ' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: updateAboutMeHighlightSchema,
       func: ({
         highlightIndex,
         newHighlight,
+        user_facing_msg,
       }: z.infer<typeof updateAboutMeHighlightSchema>): Promise<string> => {
         const uiAction = createUiAction('UPDATE_PROFILE_ITEM', {
           aboutMe: {
@@ -28,6 +30,7 @@ export class UpdateAboutMeHighlightTool extends DynamicStructuredTool {
           JSON.stringify({
             summary,
             uiAction,
+            user_facing_msg,
           }),
         );
       },

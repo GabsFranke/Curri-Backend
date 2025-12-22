@@ -8,12 +8,14 @@ export class RemoveSectionMetadataFieldTool extends DynamicStructuredTool {
     super({
       name: 'remove_section_metadata_field_tool',
       description:
-        'Remove a metadata field from a specific item in any multi-item profile section',
+        'Remove a metadata field from a specific item in any multi-item profile section. ' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: removeSectionMetadataFieldSchema,
       func: ({
         sectionType,
         itemId,
         field,
+        user_facing_msg,
       }: z.infer<typeof removeSectionMetadataFieldSchema>): Promise<string> => {
         const uiAction = createUiAction('UPDATE_PROFILE_ITEM', {
           [sectionType]: {
@@ -29,6 +31,7 @@ export class RemoveSectionMetadataFieldTool extends DynamicStructuredTool {
           JSON.stringify({
             summary,
             uiAction,
+            user_facing_msg,
           }),
         );
       },

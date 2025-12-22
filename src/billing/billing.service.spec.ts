@@ -18,6 +18,8 @@ describe('BillingService', () => {
   const mockUser = {
     auth0_user_id: 'auth0|123456',
     balance_usd_cents: new Decimal(1000),
+    subscription_balance_usd_cents: new Decimal(600),
+    purchased_balance_usd_cents: new Decimal(400),
   };
 
   const mockLlmConfig = {
@@ -33,7 +35,7 @@ describe('BillingService', () => {
         },
       },
       gemini: {
-        'gemini-2.5-pro': {
+        'gemini-3-pro-preview': {
           promptTokensPerDollar: 10485760,
           completionTokensPerDollar: 2621440,
         },
@@ -61,6 +63,9 @@ describe('BillingService', () => {
     const mockPrismaService = {
       appUser: {
         findUnique: jest.fn(),
+        update: jest.fn(),
+      },
+      subscription: {
         update: jest.fn(),
       },
       transaction: {
@@ -266,6 +271,9 @@ describe('BillingService', () => {
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
+          subscription: {
+            update: jest.fn().mockResolvedValue({}),
+          },
           transaction: {
             create: jest.fn().mockImplementation((data) => {
               capturedTransactionData = data.data;
@@ -318,6 +326,9 @@ describe('BillingService', () => {
         const tx = {
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
+          },
+          subscription: {
+            update: jest.fn().mockResolvedValue({}),
           },
           transaction: {
             create: jest.fn(),
@@ -702,7 +713,7 @@ describe('BillingService', () => {
 
     it('should calculate cost for Gemini model', async () => {
       const usage: TokenUsage = {
-        model: 'gemini-2.5-pro',
+        model: 'gemini-3-pro-preview',
         promptTokens: 50000,
         completionTokens: 25000,
       };

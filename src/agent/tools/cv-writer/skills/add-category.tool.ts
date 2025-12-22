@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
+import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
@@ -16,6 +17,14 @@ const AddSkillCategoryToolSchema = z.object({
   skill_category: SkillCategorySchema.omit({ id: true }).describe(
     'The new skill category to add.',
   ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Adding your programming skills"',
+    ),
 });
 
 type AddSkillCategoryToolType = z.infer<typeof AddSkillCategoryToolSchema>;
@@ -25,8 +34,9 @@ export class AddSkillCategoryTool extends BaseCvTool {
     cvService: CvService,
     auth0UserId: string,
     cvOperationQueue: CvOperationQueueService,
+    thumbnailDebounceService: ThumbnailDebounceService,
   ) {
-    super(cvService, auth0UserId, cvOperationQueue, {
+    super(cvService, auth0UserId, cvOperationQueue, thumbnailDebounceService, {
       name: 'add_skill_category',
       description: 'Use this tool to add a skill category to a CV.',
       schema: AddSkillCategoryToolSchema,

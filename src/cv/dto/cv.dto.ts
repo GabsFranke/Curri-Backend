@@ -476,7 +476,7 @@ export class MergedStylesDto {
 
   @ApiProperty({ example: 'body { font-family: var(--font-family); }' })
   @IsString()
-  base_css: string;
+  composed_css: string;
 
   @ApiProperty({
     type: Object,

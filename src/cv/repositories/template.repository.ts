@@ -15,6 +15,33 @@ import {
 export class TemplateRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Generates a default layout HTML with all required section placeholders
+   */
+  private generateDefaultLayout(): string {
+    const REQUIRED_SECTIONS = [
+      'header',
+      'summary',
+      'experience',
+      'education',
+      'projects',
+      'skills',
+      'certifications',
+      'awards',
+      'publications',
+      'volunteer_experience',
+      'languages',
+    ];
+
+    let layout = '<div class="cv">\n';
+    for (const section of REQUIRED_SECTIONS) {
+      layout += `  {{#> section "${section}"}}{{/section}}\n`;
+    }
+    layout += '</div>';
+
+    return layout;
+  }
+
   async createTemplate(
     auth0_user_id: string | null,
     createTemplateDto: CreateTemplateDto,
@@ -24,8 +51,20 @@ export class TemplateRepository {
       description: createTemplateDto.description || null,
       style_variables:
         createTemplateDto.style_variables as unknown as Prisma.JsonObject,
-      base_css: createTemplateDto.base_css,
-      html_template: createTemplateDto.html_template,
+      // Layout layer
+      layout_html:
+        createTemplateDto.layout_html || this.generateDefaultLayout(),
+      // Section layer
+      sections: (createTemplateDto.sections ||
+        {}) as unknown as Prisma.JsonObject,
+      // Global CSS layer
+      global_css: createTemplateDto.global_css || '',
+      // Section CSS layer
+      section_css: (createTemplateDto.section_css ||
+        {}) as unknown as Prisma.JsonObject,
+      // DEPRECATED: Legacy fields for backward compatibility
+      base_css: createTemplateDto.base_css || '',
+      html_template: createTemplateDto.html_template || '',
       preview_image_url: createTemplateDto.preview_image_url || null,
       is_public: createTemplateDto.is_public || false,
     };
@@ -187,6 +226,7 @@ export class TemplateRepository {
       updateData.style_variables =
         updateTemplateDto.style_variables as unknown as Prisma.JsonObject;
     }
+    // DEPRECATED: Legacy fields for backward compatibility
     if (updateTemplateDto.base_css !== undefined)
       updateData.base_css = updateTemplateDto.base_css;
     if (updateTemplateDto.html_template !== undefined)
@@ -272,6 +312,12 @@ export class TemplateRepository {
       description: originalTemplate.description,
       style_variables:
         originalTemplate.style_variables as unknown as Prisma.JsonObject,
+      // Copy new architecture fields
+      layout_html: originalTemplate.layout_html,
+      sections: originalTemplate.sections as unknown as Prisma.JsonObject,
+      global_css: originalTemplate.global_css,
+      section_css: originalTemplate.section_css as unknown as Prisma.JsonObject,
+      // DEPRECATED: Legacy fields for backward compatibility
       base_css: originalTemplate.base_css,
       html_template: originalTemplate.html_template,
       preview_image_url: originalTemplate.preview_image_url,
@@ -290,14 +336,25 @@ export class TemplateRepository {
     ) {
       duplicateData.styleRelations = {
         create: originalTemplate.styleRelations.map((relation) => ({
-          style: { connect: { id: relation.style_id } },
+          style: { connect: { id: relation.style.id } },
         })),
       };
     }
 
-    return this.prisma.template.create({
+    const newTemplate = await this.prisma.template.create({
       data: duplicateData,
     });
+
+    // Fetch the created template with auth0_user_id populated
+    const templateWithUser = await this.prisma.template.findUnique({
+      where: { id: newTemplate.id },
+    });
+
+    if (!templateWithUser) {
+      throw new Error('Failed to retrieve created template');
+    }
+
+    return templateWithUser;
   }
 
   // Template Style methods
@@ -315,6 +372,13 @@ export class TemplateRepository {
 
   async findAllTemplateStyles(): Promise<TemplateStyle[]> {
     return this.prisma.templateStyle.findMany({
+      orderBy: [{ sort_order: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  async findTopTemplateStyles(limit: number): Promise<TemplateStyle[]> {
+    return this.prisma.templateStyle.findMany({
+      take: limit,
       orderBy: [{ sort_order: 'asc' }, { name: 'asc' }],
     });
   }

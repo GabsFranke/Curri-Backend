@@ -2,7 +2,7 @@
 export * from './get-about-me.tool';
 export * from './get-skills-summary.tool';
 export * from './get-profile-section.tool';
-export * from './list-profile-section.tool';
+export * from './list-profile-section-items.tool';
 export * from './get-section-item.tool';
 
 // Phase 3: Metadata and Highlights Tools

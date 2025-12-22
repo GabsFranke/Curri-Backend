@@ -10,15 +10,11 @@ export const DEFAULT_PLACEHOLDER_DATA = {
     email: 'alexandra.rivera@email.com',
     phone: '+1 (555) 234-5678',
     address: '2847 Oak Avenue, Seattle, WA 98101',
-    linkedin_url: 'https://linkedin.com/in/alexandra-rivera',
-    github_url: 'https://github.com/alexrivera',
-    portfolio_url: 'https://alexrivera.dev',
-    website_url: 'https://alexrivera.dev',
-    // Links array for template compatibility (transforms URLs to template format)
+    // Links array for template compatibility (key/value pairs matching ProfileLink schema)
     links: [
-      { value: 'https://alexrivera.dev' },
-      { value: 'https://linkedin.com/in/alexandra-rivera' },
-      { value: 'https://github.com/alexrivera' },
+      { key: 'Website', value: 'https://alexrivera.dev' },
+      { key: 'LinkedIn', value: 'https://linkedin.com/in/alexandra-rivera' },
+      { key: 'GitHub', value: 'https://github.com/alexrivera' },
     ],
   },
 
@@ -460,6 +456,7 @@ export const DEFAULT_PLACEHOLDER_DATA = {
 
   // Section visibility (for template rendering)
   section_visibility: {
+    about_me: true,
     summary: true,
     experience: true,
     projects: true,
