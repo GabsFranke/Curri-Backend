@@ -240,14 +240,14 @@ export const DEFAULT_LLM_SETTINGS: {
     providerName: 'Chutes (GLM)',
     models: {
       fast: 'zai-org/GLM-4.5',
-      quality: 'zai-org/GLM-4.6-TEE',
+      quality: 'zai-org/GLM-4.7',
     },
     costs: {
       'zai-org/GLM-4.5': {
         promptTokensPerDollar: 2857143, // $0.35/1M
         completionTokensPerDollar: 645161, // $1.55/1M
       },
-      'zai-org/GLM-4.6-TEE': {
+      'zai-org/GLM-4.7': {
         promptTokensPerDollar: 2500000, // $0.40/1M
         completionTokensPerDollar: 571429, // $1.75/1M
       },
@@ -263,8 +263,8 @@ export const DEFAULT_LLM_SETTINGS: {
         maxOutputTokens: 16384,
         supportsMedia: false,
       },
-      'zai-org/GLM-4.6-TEE': {
-        name: 'GLM-4.6',
+      'zai-org/GLM-4.7': {
+        name: 'GLM-4.7',
         description: 'Good quality at an affordable price',
         costLabel: 'Cheap',
         isRecommended: false,

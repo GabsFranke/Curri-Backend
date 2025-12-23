@@ -7,7 +7,7 @@
  * This guidance should NOT be used for specialists with complex, state-dependent
  * conversational logic, such as the ProfileInterviewerSpecialist.
  */
-export const SPECIALISTS_ROUTE_TOOL = `### Routing Tool
+export const SPECIALISTS_ROUTE_TOOL = `## Routing Tool
 
 **Always include task_status and completed_todos when routing:**
 

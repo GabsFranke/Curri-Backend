@@ -2,11 +2,16 @@ import { z } from 'zod';
 
 // Gemini-compatible metadata schema (array instead of z.record)
 // This avoids "Proto field is not repeating" errors with Gemini API
+// Values can be any JSON type (string, number, boolean, array, object)
 const metadataSchema = z
   .array(
     z.object({
       key: z.string().describe('Metadata key'),
-      value: z.string().describe('Metadata value'),
+      value: z
+        .unknown()
+        .describe(
+          'Metadata value - can be any JSON value: string, number, boolean, array, or object',
+        ),
     }),
   )
   .optional()
@@ -257,7 +262,11 @@ export const projectSchema = z.object({
     .array(
       z.object({
         key: z.string().describe('Metadata key'),
-        value: z.string().describe('Metadata value'),
+        value: z
+          .unknown()
+          .describe(
+            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
+          ),
       }),
     )
     .optional()
@@ -300,7 +309,11 @@ export const publicationSchema = z.object({
     .array(
       z.object({
         key: z.string().describe('Metadata key'),
-        value: z.string().describe('Metadata value'),
+        value: z
+          .unknown()
+          .describe(
+            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
+          ),
       }),
     )
     .optional()
@@ -345,7 +358,11 @@ export const awardSchema = z.object({
     .array(
       z.object({
         key: z.string().describe('Metadata key'),
-        value: z.string().describe('Metadata value'),
+        value: z
+          .unknown()
+          .describe(
+            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
+          ),
       }),
     )
     .optional()
@@ -398,7 +415,11 @@ export const volunteerExperienceSchema = z.object({
     .array(
       z.object({
         key: z.string().describe('Metadata key'),
-        value: z.string().describe('Metadata value'),
+        value: z
+          .unknown()
+          .describe(
+            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
+          ),
       }),
     )
     .optional()

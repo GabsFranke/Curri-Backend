@@ -318,6 +318,11 @@ These are **options to explore**, not rules to follow:
 4. **Choose the visual language**: Colors, typography, decorative elements that support the atmosphere
 
 5. **Define the system**: CSS variables, spacing rhythm, component styles
+   - **Style variables are the user's customization tools** - be comprehensive
+   - Create many granular variables (users can't add them later)
+   - Use user-facing names (e.g., "Section Spacing" not "mb-section")
+   - Separate values per axis (margin_top, margin_bottom, not combined)
+   - Use proper nested structure: \`{ font_size: { body: "16px" } }\` NOT \`{ "font_size.body": "16px" }\`
 
 6. **Specify for implementation**: Create rich markdown specification for TemplateEngineer
 

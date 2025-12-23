@@ -61,11 +61,8 @@ export class UpdateProjectsDataTool extends BaseProfileStateTool {
           sectionType,
         );
 
-        // Merge updated data with existing data
-        const mergedData = {
-          ...existingData,
-          ...updatedItem,
-        };
+        // Merge updated data with existing data (metadata keys are merged, not replaced)
+        const mergedData = this.mergeProfileData(existingData, updatedItem);
 
         const transformedData = this.transformMetadataForStorage(mergedData);
         const draftVersion =

@@ -150,6 +150,10 @@ Update style variables.
 - Provide complete updated object
 - Changes apply to all CSS that references these variables
 - **Validates**: Structure matches expected schema
+- **CRITICAL**: Use proper nested objects, NOT dot-notation keys
+  - ✅ CORRECT: \`{ font_size: { body: "16px" } }\`
+  - ❌ WRONG: \`{ "font_size.body": "16px" }\`
+- **See "Style Variables Best Practices" in Domain Knowledge for comprehensive guidelines**
 
 ## **When to Use Global vs Section CSS**
 

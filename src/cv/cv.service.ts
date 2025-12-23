@@ -5,6 +5,7 @@ import {
   Inject,
   HttpException,
   ConflictException,
+  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
@@ -49,6 +50,7 @@ export class CvService {
     private readonly logger: LoggerService,
     private readonly handlebarsService: HandlebarsService,
     private readonly thumbnailGenerationService: ThumbnailGenerationService,
+    @Inject(forwardRef(() => ThumbnailDebounceService))
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
   ) {
     this.logger.setPath('cv');

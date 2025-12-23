@@ -5,6 +5,7 @@ import { ChatService } from 'src/chat/chat.service';
 import { StreamChunk } from '../../types/agent-stream.types';
 import { UiActionDto } from '../../dto/ui-action.dto';
 import { MessageFactoryService } from './message-factory.service';
+import { UiActionQueueService } from './ui-action-queue.service';
 
 @Injectable()
 export class ExecutorStreamHandlerService {
@@ -12,6 +13,7 @@ export class ExecutorStreamHandlerService {
     private readonly chatService: ChatService,
     private readonly logger: LoggerService,
     private readonly messageFactory: MessageFactoryService,
+    private readonly uiActionQueue: UiActionQueueService,
   ) {
     this.logger.setPath('agent/executor-stream-handler');
   }
@@ -103,11 +105,12 @@ export class ExecutorStreamHandlerService {
                 summary?: string;
               };
               if (parsedObservation.uiAction) {
-                subscriber.next(
-                  JSON.stringify({
-                    event: 'ui_action',
-                    data: parsedObservation.uiAction,
-                  }),
+                // Queue UI action instead of emitting directly
+                // This prevents overflow when LLMs do parallel tool calling
+                this.uiActionQueue.queueAction(
+                  sessionId,
+                  parsedObservation.uiAction,
+                  subscriber,
                 );
                 toolResultContent =
                   parsedObservation.summary ?? 'Tool execution complete.';

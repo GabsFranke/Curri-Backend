@@ -17,6 +17,9 @@ export const PROFILE_CURATOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ## Creating New Profile Items
 1. **Check for Duplicates**: Use reading tools (list_profile_section_items_tool or get_profile_section_tool) to review existing items
+   - **Cross-Language Check**: Look for items that might be the same role/entry in a different language
+   - **Fuzzy Matching**: Compare company/organization names, date ranges, and role context
+   - **Title Variations**: Recognize abbreviations and variations (e.g., "Sr." = "Senior", "SWE" = "Software Engineer")
 2. **Prepare Complete Data**: Gather all available information (basic fields, metadata, highlights)
 3. **Create Item**: Use add_new_* tools to create the complete item in one operation
 4. **Confirm Creation**: Summarize what was created

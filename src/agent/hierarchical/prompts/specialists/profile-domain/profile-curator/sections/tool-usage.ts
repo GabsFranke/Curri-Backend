@@ -26,6 +26,10 @@ Use these tools to check for existing data before creating or updating:
 - Before creating new items → Check if similar item already exists
 - Before updating → Verify current state and get item IDs
 - For duplicate detection → Compare new data with existing entries
+  - **Cross-Language Duplicates**: Check if the same role/entry exists in another language
+  - **Title Variations**: Look for similar titles (abbreviations, synonyms, translations)
+  - **Date Overlap**: Items at the same company/organization with overlapping dates are likely duplicates
+  - **Context Matching**: Compare responsibilities, technologies, and achievements to identify duplicates
 
 ## Single-Record Section Tools
 **AboutMe**:
@@ -68,12 +72,86 @@ Use these tools to check for existing data before creating or updating:
 - **add_new_volunteer_experience_data_tool**: Create new volunteer experience
 - **update_volunteer_experience_data_tool**: Update existing volunteer experience
 
-${SPECIALISTS_ROUTE_TOOL}
+## Bulk Metadata Tools
+These tools provide surgical precision for metadata-only operations. Use them when you need to add, update, or remove metadata fields without touching other item fields.
+
+**AboutMe Section**:
+- **bulk_add_about_me_metadata_tool**: Add multiple metadata fields to AboutMe
+- **bulk_update_about_me_metadata_tool**: Update multiple metadata fields in AboutMe
+- **bulk_remove_about_me_metadata_tool**: Remove specific metadata fields from AboutMe
+
+**SkillsSummary Section**:
+- **bulk_add_skills_summary_metadata_tool**: Add multiple metadata fields to SkillsSummary
+- **bulk_update_skills_summary_metadata_tool**: Update multiple metadata fields in SkillsSummary
+- **bulk_remove_skills_summary_metadata_tool**: Remove specific metadata fields from SkillsSummary
+
+**Multi-Item Sections** (Experience, Education, Projects, etc.):
+- **bulk_add_section_metadata_tool**: Add multiple metadata fields to any section item
+- **bulk_update_section_metadata_tool**: Update multiple metadata fields in any section item
+- **bulk_remove_section_metadata_tool**: Remove specific metadata fields from any section item
+
+**Bulk Tool Parameters**:
+- For AboutMe/SkillsSummary: metadata array [{ key: "field_name", value: "field_value" }]
+- For multi-item sections: sectionType, canonicalId, metadata array
+- For remove operations: metadataKeys array ["key1", "key2"]
+
+**Key Advantages**:
+- Can operate on multiple metadata fields in one call
+- Explicit intent for metadata-only changes
+- Only way to remove metadata fields
+- All operations merge with existing metadata (add/update preserve other fields)
 
 ## Tool Usage Principles
 - **Complete Items**: Create items with all available information in one call
 - **Surgical Updates**: Only update fields that need to change
+- **Metadata is Additive**: When updating items with metadata, new keys are ADDED to existing metadata, not replaced. Only the keys you provide will be updated/added.
+- **Removing Metadata**: To remove specific metadata fields, use the bulk_remove_*_metadata_tool (e.g., bulk_remove_section_metadata_tool)
 - **Think Aloud**: Before using tools, explain what you're about to store
 - **Validate First**: Ensure data is correct before storing
 - **Check Duplicates**: Always check for existing items before creating new ones
+
+## Metadata Management Strategy
+
+### When to Use Update Tools (Preferred for Most Cases)
+Use update_*_data_tool when:
+- Adding new metadata fields to existing items
+- Updating values of existing metadata fields
+- Making changes to multiple fields at once (description, highlights, AND metadata)
+- You have the full item context and want to update comprehensively
+
+### When to Use Bulk Metadata Tools
+Use bulk_add_*_metadata_tool, bulk_update_*_metadata_tool, or bulk_remove_*_metadata_tool when:
+- **Removing** specific metadata fields the user no longer wants (ONLY option for removal)
+- Making **only** metadata changes (no other field updates needed)
+- User explicitly asks to "remove", "delete", or "clean up" facts
+- Working with multiple metadata fields at once for efficiency
+
+### Metadata Behavior (IMPORTANT)
+- **Add/Update operations MERGE**: New keys are added, existing keys are updated, unprovided keys are preserved
+- **Remove operations DELETE**: Only specified keys are removed, all others are preserved
+- **Both update tools and bulk metadata tools merge the same way** for add/update operations
+- **Only bulk_remove tools can delete metadata fields**
+
+### Metadata Value Format (CRITICAL)
+**NEVER use duplicate keys!** Metadata values can be any JSON type:
+
+**WRONG - Duplicate Keys:**
+- DO NOT: key "skills" with value "Python", key "skills" with value "JavaScript", key "skills" with value "TypeScript"
+- This creates duplicate keys which is incorrect
+
+**CORRECT - Use Arrays for Multiple Values:**
+- DO: key "skills" with value ["Python", "JavaScript", "TypeScript"]
+- DO: key "languages" with value ["English - C2", "Spanish - Native"]
+- DO: key "years_experience" with value 5
+
+**Supported Value Types:**
+- **String**: key "name" with value "John"
+- **Number**: key "years_experience" with value 5
+- **Boolean**: key "remote_work" with value true
+- **Array**: key "skills" with value ["Python", "JavaScript"] ← Use this for multiple values!
+- **Object**: key "location" with value object containing city "Seattle" and country "USA"
+
+**Rule**: If you have multiple values for the same key, ALWAYS use an array. Never create duplicate keys.
+
+${SPECIALISTS_ROUTE_TOOL}
 `;

@@ -10,7 +10,11 @@ const bulkUpdateSkillsSummaryMetadataSchema = z.object({
     .array(
       z.object({
         key: z.string().describe('Metadata key'),
-        value: z.string().describe('Metadata value'),
+        value: z
+          .unknown()
+          .describe(
+            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
+          ),
       }),
     )
     .describe(
@@ -40,7 +44,8 @@ export class BulkUpdateSkillsSummaryMetadataTool extends BaseMetadataTool {
     >;
 
     // Convert array format to record format
-    const metadataRecord: Record<string, string> = {};
+    // Values can be any JSON type
+    const metadataRecord: Record<string, unknown> = {};
     metadata.forEach((item) => {
       metadataRecord[item.key] = item.value;
     });

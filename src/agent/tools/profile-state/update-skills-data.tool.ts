@@ -4,6 +4,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseProfileStateTool } from './base-profile-state-tool';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 
 const schema = z.object({
   updatedItems: z
@@ -61,17 +62,14 @@ export class UpdateSkillsDataTool extends BaseProfileStateTool {
           sectionType,
         );
 
-        // Merge updated data with existing data
-        const mergedData = {
-          ...existingData,
-          ...updatedItem,
-        };
+        // Merge updated data with existing data (metadata keys are merged, not replaced)
+        const mergedData = this.mergeProfileData(existingData, updatedItem);
 
         const draftVersion =
           await this.profileVersionService.createDraftVersion({
             userId: this.auth0UserId,
             sectionType,
-            data: mergedData,
+            data: mergedData as JsonValue,
             createdBy: CreatorType.AGENT,
             canonicalId,
           });

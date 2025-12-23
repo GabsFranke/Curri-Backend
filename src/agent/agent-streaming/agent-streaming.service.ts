@@ -8,6 +8,7 @@ import { GraphStreamHandlerService } from './services/graph-stream-handler.servi
 import { ExecutorStreamHandlerService } from './services/executor-stream-handler.service';
 import { FileAttachmentHandlerService } from './services/file-attachment-handler.service';
 import { CvThumbnailTriggerService } from './services/cv-thumbnail-trigger.service';
+import { UiActionQueueService } from './services/ui-action-queue.service';
 
 @Injectable()
 export class AgentStreamingService {
@@ -17,6 +18,7 @@ export class AgentStreamingService {
     private readonly executorStreamHandler: ExecutorStreamHandlerService,
     private readonly fileAttachmentHandler: FileAttachmentHandlerService,
     private readonly cvThumbnailTrigger: CvThumbnailTriggerService,
+    private readonly uiActionQueue: UiActionQueueService,
   ) {
     this.logger.setPath('agent/agent-streaming');
   }
@@ -263,6 +265,9 @@ export class AgentStreamingService {
     } finally {
       this.logger.log('Stream finished.');
 
+      // Force flush any pending UI actions before completing (with rate limiting)
+      await this.uiActionQueue.forceFlush(sessionId, subscriber);
+
       // Calculate elapsed time
       const elapsedTime = (Date.now() - startTime) / 1000; // Convert to seconds
 
@@ -288,6 +293,9 @@ export class AgentStreamingService {
         }),
       );
       subscriber.complete();
+
+      // Cleanup UI action queue after stream completes
+      this.uiActionQueue.cleanup(sessionId);
     }
   }
 

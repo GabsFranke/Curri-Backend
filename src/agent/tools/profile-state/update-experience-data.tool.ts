@@ -62,11 +62,8 @@ export class UpdateExperienceDataTool extends BaseProfileStateTool {
           sectionType,
         );
 
-        // Merge updated data with existing data (updated data takes precedence)
-        const mergedData = {
-          ...existingData,
-          ...updatedItem,
-        };
+        // Merge updated data with existing data (metadata keys are merged, not replaced)
+        const mergedData = this.mergeProfileData(existingData, updatedItem);
 
         // Create draft version with merged data
         const transformedData = this.transformMetadataForStorage(mergedData);
