@@ -378,6 +378,7 @@ export class TemplateCssService {
   /**
    * Set style variables for a template.
    * Validates structure using StyleGenerationService.
+   * Normalizes dot-notation keys to proper nested objects.
    *
    * @param templateId The template ID
    * @param variables The style variables object
@@ -421,11 +422,16 @@ export class TemplateCssService {
       };
     }
 
-    // Store style variables
+    // Normalize dot-notation keys to proper nested objects
+    // This ensures consistent data structure for the frontend
+    const normalizedVariables =
+      this.styleGenerationService.normalizeStyleVariables(variables);
+
+    // Store normalized style variables
     await this.prisma.template.update({
       where: { id: templateId },
       data: {
-        style_variables: variables as never,
+        style_variables: normalizedVariables as never,
       },
     });
 

@@ -24,6 +24,7 @@ import { TestModule } from './test/test.module';
 import { ProfileImportAgentModule } from './agent/profile-importer/profile-import-agent.module';
 import { AgentStreamingModule } from './agent/agent-streaming/agent-streaming.module';
 import { ModelsConfigModule } from './models-config/models-config.module';
+import { UiActionQueueModule } from './agent/agent-streaming/services/ui-action-queue.module';
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { ModelsConfigModule } from './models-config/models-config.module';
       },
       inject: [ConfigService],
     }),
+    UiActionQueueModule,
     DatabaseModule,
     StorageModule,
     AuthModule,

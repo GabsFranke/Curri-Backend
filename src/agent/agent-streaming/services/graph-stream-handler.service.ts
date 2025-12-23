@@ -18,6 +18,7 @@ import { type AgentTier } from '../../types/stream-events';
 import { MessageFactoryService } from './message-factory.service';
 import { TokenUsageExtractorService } from './token-usage-extractor.service';
 import { HierarchicalTrackingService } from './hierarchical-tracking.service';
+import { UiActionQueueService } from './ui-action-queue.service';
 import { CvService } from 'src/cv/cv.service';
 import { detectToolCalls } from '../../utils/tool-call-detection.util';
 
@@ -32,6 +33,7 @@ export class GraphStreamHandlerService {
     private readonly messageFactory: MessageFactoryService,
     private readonly tokenUsageExtractor: TokenUsageExtractorService,
     private readonly hierarchicalTracking: HierarchicalTrackingService,
+    private readonly uiActionQueue: UiActionQueueService,
     @Inject(forwardRef(() => CvService))
     private readonly cvService: CvService,
   ) {
@@ -474,11 +476,14 @@ export class GraphStreamHandlerService {
             );
           }
 
-          subscriber.next(
-            JSON.stringify({
-              event: 'ui_action',
-              data: { ...parsedResponse.uiAction, tier, agentName },
-            }),
+          // Queue UI action instead of emitting directly
+          // This prevents overflow when LLMs do parallel tool calling
+          this.uiActionQueue.queueAction(
+            sessionId,
+            parsedResponse.uiAction,
+            subscriber,
+            tier,
+            agentName,
           );
           toolResultContent =
             parsedResponse.summary ?? 'Tool execution complete.';

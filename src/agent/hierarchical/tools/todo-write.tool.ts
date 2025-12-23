@@ -18,41 +18,45 @@ const todoWriteSchema = z.object({
     ),
   todos: z
     .array(
-      z.object({
-        id: z
-          .string()
-          .describe(
-            'Hierarchical ID like "1", "1.1", "1.2.1". Use simple numbers for top-level todos.',
-          ),
-        content: z
-          .string()
-          .describe(
-            'Todo description. Required for new todos, use empty string for status-only updates.',
-          )
-          .default(''),
-        status: z
-          .enum(['pending', 'in_progress', 'completed', 'cancelled'])
-          .describe('Current status of the todo'),
-        owner: z
-          .string()
-          .describe(
-            'Agent responsible for this todo (e.g., "profiling_coordinator", "application_coordinator"). Use empty string if not applicable.',
-          )
-          .default(''),
-        details: z
-          .string()
-          .describe(
-            'Additional context, constraints, or requirements for this task. Helps the assigned agent understand what to focus on.',
-          )
-          .default(''),
-      }),
+      z
+        .object({
+          id: z
+            .string()
+            .describe(
+              'Hierarchical ID like "1", "1.1", "1.2.1". Use simple numbers for top-level todos.',
+            ),
+          content: z
+            .string()
+            .describe(
+              'Todo description. Required for new todos, use empty string for status-only updates.',
+            )
+            .default(''),
+          status: z
+            .enum(['pending', 'in_progress', 'completed', 'cancelled'])
+            .describe('Current status of the todo'),
+          owner: z
+            .string()
+            .describe(
+              'Agent responsible for this todo (e.g., "profiling_coordinator", "application_coordinator"). Use empty string if not applicable.',
+            )
+            .default(''),
+          details: z
+            .string()
+            .describe(
+              'Additional context, constraints, or requirements for this task. Helps the assigned agent understand what to focus on.',
+            )
+            .default(''),
+        })
+        .strict(), // Prevent extra fields in todo items
     )
     .min(1)
-    .describe('Array of todo items to create or update'),
+    .describe(
+      'Array of todo items to create or update. NOTE: user_facing_msg goes at the root level, NOT inside todo items.',
+    ),
   user_facing_msg: z
     .string()
     .describe(
-      'User-friendly message describing what this todo update is doing. ' +
+      'REQUIRED at root level (not inside todos array). User-friendly message describing what this todo update is doing. ' +
         'Include specific context to help users understand the plan or progress. ' +
         'Example: "Creating a plan to help you build your profile" or "Updating task status as we complete your CV"',
     ),

@@ -34,6 +34,7 @@ import { ChatRole, Prisma } from '@prisma/client';
 import { HumanMessage } from '@langchain/core/messages';
 import { AgentState } from '../types/agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
+import { ActiveTaskInfo } from 'src/task-management/task.interface';
 import { LoggerService } from 'src/logger/logger.service';
 import { PrismaService } from 'src/database/prisma.service';
 import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
@@ -330,6 +331,7 @@ export class AgentStreamingController {
         context: {
           ...context,
           sessionId: session_id, // CRITICAL: Add sessionId for TODO injection
+          taskId, // Add taskId for abort signal access
         },
         intermediate_steps: [],
         steps: [],
@@ -1002,5 +1004,76 @@ export class AgentStreamingController {
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }
+  }
+
+  /**
+   * Get active task for a session (for reconnection purposes)
+   *
+   * This endpoint allows clients to check if there's an active task for a session
+   * that they can reconnect to after a page refresh or network interruption.
+   *
+   * @param req Authenticated request with user information
+   * @param sessionId The chat session ID to check
+   * @returns Active task info if available, null otherwise
+   */
+  @Get('session/:sessionId/active')
+  async getActiveTaskForSession(
+    @Req() req: AuthenticatedRequest,
+    @Param('sessionId') sessionId: string,
+  ): Promise<ActiveTaskInfo | null> {
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    const activeTask =
+      await this.taskManagementService.getActiveTaskInfoForSession(
+        auth0UserId,
+        sessionId,
+      );
+
+    return activeTask;
+  }
+
+  /**
+   * Get task status with reconnection info
+   *
+   * This endpoint allows clients to check the status of a specific task
+   * and whether they can reconnect to it.
+   *
+   * @param req Authenticated request with user information
+   * @param taskId The task ID to check
+   * @returns Task status and reconnection info
+   */
+  @Get(':taskId/status')
+  async getTaskStatus(
+    @Req() req: AuthenticatedRequest,
+    @Param('taskId') taskId: string,
+  ): Promise<{
+    status: string;
+    canReconnect: boolean;
+    sessionId?: string;
+  }> {
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    const taskInfo = await this.taskManagementService.getTaskStatusWithInfo(
+      taskId,
+      auth0UserId,
+    );
+
+    if (!taskInfo) {
+      throw new HttpException('Task not found', HttpStatus.NOT_FOUND);
+    }
+
+    return taskInfo;
   }
 }

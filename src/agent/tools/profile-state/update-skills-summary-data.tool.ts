@@ -58,11 +58,8 @@ export class UpdateSkillsSummaryDataTool extends BaseProfileStateTool {
         ? (baseDataRaw as Record<string, unknown>)
         : {};
 
-    // Merge updated data with existing data
-    const mergedData = {
-      ...baseData,
-      ...data,
-    };
+    // Merge updated data with existing data (metadata keys are merged, not replaced)
+    const mergedData = this.mergeProfileData(baseData, data);
 
     // Transform metadata from array to object format
     const transformedData = this.transformMetadataForStorage(mergedData);

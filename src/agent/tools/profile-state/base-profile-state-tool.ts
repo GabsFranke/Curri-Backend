@@ -4,6 +4,7 @@ import { LoggerService } from '../../../logger/logger.service';
 import { createUiAction } from '../../dto/ui-action.factory';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { SectionType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
 import { AgentState } from '../../types/agent-state';
 import {
   getResourceArtifact,
@@ -218,28 +219,30 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
    * Transforms metadata from array format (Gemini-compatible schema) to object format (database storage).
    * The tool schemas use array format [{key: "foo", value: "bar"}] to avoid Gemini API errors,
    * but the database stores metadata as objects {foo: "bar"}.
+   * Values can be any JSON type (string, number, boolean, array, object).
    *
    * @param data - Profile item data that may contain metadata array
-   * @returns Transformed data with metadata as object
+   * @returns Transformed data with metadata as object, cast to JsonValue for Prisma compatibility
    */
   protected transformMetadataForStorage<T extends Record<string, unknown>>(
     data: T,
-  ): T {
+  ): JsonValue {
     if (!data.metadata) {
-      return data;
+      return data as JsonValue;
     }
 
     // If metadata is already an object, return as-is
     if (!Array.isArray(data.metadata)) {
-      return data;
+      return data as JsonValue;
     }
 
     // Convert array format to object format
+    // Values can be any JSON type
     const metadataArray = data.metadata as Array<{
       key: string;
-      value: string;
+      value: unknown;
     }>;
-    const metadataObject: Record<string, string> = {};
+    const metadataObject: Record<string, unknown> = {};
 
     metadataArray.forEach((item) => {
       metadataObject[item.key] = item.value;
@@ -248,6 +251,47 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
     return {
       ...data,
       metadata: metadataObject,
-    };
+    } as JsonValue;
+  }
+
+  /**
+   * Deep merges two profile items, with special handling for metadata and highlights.
+   * - metadata: Merges keys (new values override existing)
+   * - highlights: Replaces array entirely (as intended)
+   * - other fields: New values override existing
+   *
+   * @param existingData - Current data from database
+   * @param updatedData - New data from agent
+   * @returns Merged data with metadata properly combined
+   */
+  protected mergeProfileData<T extends Record<string, unknown>>(
+    existingData: T,
+    updatedData: Partial<T>,
+  ): T {
+    // Start with existing data
+    const merged: Record<string, unknown> = { ...existingData };
+
+    // Merge each field from updated data
+    for (const key in updatedData) {
+      const value = updatedData[key];
+
+      // Special handling for metadata: merge keys instead of replacing
+      if (key === 'metadata' && value !== undefined && value !== null) {
+        const existingMetadata =
+          (merged['metadata'] as Record<string, unknown>) || {};
+        const updatedMetadata = (value as Record<string, unknown>) || {};
+
+        merged['metadata'] = {
+          ...existingMetadata,
+          ...updatedMetadata,
+        };
+      }
+      // For all other fields (including highlights), replace entirely
+      else if (value !== undefined) {
+        merged[key] = value;
+      }
+    }
+
+    return merged as T;
   }
 }

@@ -60,6 +60,16 @@ jobs:
             exit 1
           fi
 
+      - name: Reset Database (Fresh Start)
+        env:
+          DATABASE_URL: postgresql://postgres:${{ secrets.DB_PASSWORD }}@localhost:5432/curri_staging_db
+        run: |
+          echo "Resetting database to fresh state..."
+          npx prisma migrate reset --force --skip-seed
+          echo "Running migrations..."
+          npx prisma migrate deploy
+          echo "✓ Database reset complete"
+
       - name: Run Database Seed
         env:
           DATABASE_URL: postgresql://postgres:${{ secrets.DB_PASSWORD }}@localhost:5432/curri_staging_db

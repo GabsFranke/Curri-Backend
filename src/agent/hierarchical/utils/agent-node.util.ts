@@ -65,12 +65,18 @@ export interface AgentNodeConfig {
   todoService?: any; // Using any to avoid circular dependency
   /** Optional provider name for message filtering (e.g., 'google', 'openai') */
   provider?: string;
+  /** Optional TaskManagementService for accessing abort signals */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  taskManagementService?: any; // Using any to avoid circular dependency
 }
 
 /**
  * Shared agent node logic for all agent tiers (supervisor, coordinators, specialists)
  * Handles LLM invocation with retry logic and returns state update
  * Routing is handled by the route_to tool, not XML parsing
+ *
+ * Note: LangGraph passes the abort signal through the stream config, not through node parameters.
+ * The signal is automatically propagated to the LLM invocation via the runnable's invoke method.
  */
 export async function executeAgentNode(
   state: AgentState,
@@ -126,13 +132,38 @@ export async function executeAgentNode(
           ).bindTools(config.tools)
         : streamingLlm;
 
-    // Invoke LLM with retry logic - response may include tool calls
+    // Extract abort signal from task management service if available
+    // This allows us to check for cancellation during LLM invocations
+    let abortSignal: AbortSignal | undefined;
+    if (config.taskManagementService && state.context?.taskId) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+        const task = config.taskManagementService.getTask(
+          state.context.taskId as string,
+        );
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+        if (task?.abortController) {
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
+          abortSignal = task.abortController.signal;
+        }
+      } catch {
+        // Task might not exist or be accessible - continue without signal
+        logger.debug(
+          `Could not access abort signal for task ${state.context.taskId as string}`,
+        );
+      }
+    }
 
+    // Invoke LLM with retry logic - response may include tool calls
+    // Pass abort signal for cancellation checks during retries
     const response = await invokeWithRetry(
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       llmToUse as unknown as Runnable,
       filteredMessages,
       logger,
+      5, // maxAttempts
+      25, // maxGeminiReduceRetries
+      abortSignal, // Pass abort signal for cancellation checks
     );
 
     // Extract text content from structured response (handles Google Gemini format)

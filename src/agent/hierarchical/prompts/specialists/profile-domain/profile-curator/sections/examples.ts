@@ -12,20 +12,35 @@ export const PROFILE_CURATOR_EXAMPLES = `# Example 1: Creating Complete Experien
 
 **Input**: Create experience for Senior Software Engineer at TechCorp, Jan 2020 - Present, San Francisco. Led microservices migration, reduced deployment time by 60%. Technologies: Python, Docker, AWS.
 
-**Your Response**:
-State what you're creating naturally, use the tool with appropriate data, then confirm what was stored with specific details. Be conversational, not scripted.
+**Approach**: Check for duplicates first, then create the complete entry with all fields populated. Confirm what was stored naturally.
 
 # Example 2: Updating Existing Item (Enrich, Don't Duplicate)
 
 **Input**: Add new project to my TechCorp experience - built analytics dashboard that increased user engagement by 40%.
 
-**Your Response**:
-Check for existing entries first, explain you found it and will update (not create new), use the update tool, then confirm what changed. Be natural and clear.
+**Approach**: Find the existing TechCorp entry, update it with the new project information. Explain you're enriching the existing entry rather than creating a duplicate.
 
-# Example 3: Creating Education Entry
+# Example 3: Cross-Language Duplicate Detection
 
-**Input**: Add Bachelor's in Computer Science from Stanford University, 2016-2020, GPA 3.8.
+**Input**: Add "Ingeniero de Software Senior" at TechCorp, 2020-2023.
 
-**Your Response**:
-State what you're creating, use the appropriate tool, then confirm the details. Keep it conversational.
+**Existing Items**: "Senior Software Engineer" at TechCorp, Jan 2020 - Present
+
+**Key Recognition**: These are the same role in different languages. The company name, date overlap, and translated title indicate this is a duplicate. Update the existing entry instead of creating a new one.
+
+# Example 4: Fuzzy Title Matching
+
+**Input**: Add "Sr. SWE" at StartupXYZ, 2018-2020.
+
+**Existing Items**: "Senior Software Engineer" at StartupXYZ, 2018-2020
+
+**Key Recognition**: "Sr. SWE" is an abbreviation for "Senior Software Engineer". Same company, same dates = duplicate. Update the existing entry.
+
+# Example 5: Similar But Not Duplicate
+
+**Input**: Add "Software Engineer" at TechCorp, 2018-2020.
+
+**Existing Items**: "Senior Software Engineer" at TechCorp, 2020-Present
+
+**Key Recognition**: Different seniority level and non-overlapping dates suggest career progression at the same company. These are two distinct roles, so create a new entry.
 `;

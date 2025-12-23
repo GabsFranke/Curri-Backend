@@ -57,12 +57,15 @@ export class JobAnalystService {
     };
 
     // Build using shared graph builder (toolNode created internally with routing tool)
+    // Interactive mode with only __end__ routing - no wait_for_user needed for pure analysis
     return buildSpecialistGraph({
       specialistName: 'job_analyst',
       systemPrompt: buildPrompt('job_analyst_specialist'),
       tools,
       typedLlm,
       logger: this.logger,
+      interactive: true,
+      routingTargets: ['__end__'], // Job analyst only needs to route to end, no user interaction
       todoService: this.todoService,
       provider,
     });

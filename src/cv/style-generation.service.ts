@@ -131,6 +131,67 @@ export class StyleGenerationService {
   }
 
   /**
+   * Normalize style variables by converting dot-notation keys to proper nested objects.
+   * e.g., {"font_size.body": "16px"} becomes {"font_size": {"body": "16px"}}
+   * This ensures consistent data structure for the frontend.
+   */
+  public normalizeStyleVariables(variables: StyleVariables): StyleVariables {
+    return {
+      typography: this.unflattenSection(variables.typography),
+      colors: this.unflattenSection(variables.colors),
+      layout: this.unflattenSection(variables.layout),
+    };
+  }
+
+  /**
+   * Unflatten a section by converting dot-notation keys to nested objects.
+   */
+  private unflattenSection(
+    section: StyleVariableSection,
+  ): StyleVariableSection {
+    const result: StyleVariableSection = {};
+
+    for (const [key, value] of Object.entries(section)) {
+      if (key.includes('.')) {
+        // Split the key and create nested structure
+        const parts = key.split('.');
+        let current = result;
+
+        for (let i = 0; i < parts.length - 1; i++) {
+          const part = parts[i];
+          if (!(part in current)) {
+            current[part] = {};
+          }
+          // If it's already a primitive, skip (don't overwrite)
+          if (typeof current[part] !== 'object' || current[part] === null) {
+            // This key conflicts with an existing primitive - skip the dot-notation version
+            // as the nested version should take precedence
+            break;
+          }
+          current = current[part];
+        }
+
+        // Only set if we successfully navigated to the parent
+        if (typeof current === 'object' && current !== null) {
+          const lastPart = parts[parts.length - 1];
+          // Don't overwrite if a nested version already exists
+          if (!(lastPart in current)) {
+            current[lastPart] = value;
+          }
+        }
+      } else if (typeof value === 'object' && value !== null) {
+        // Recursively unflatten nested objects
+        result[key] = this.unflattenSection(value);
+      } else {
+        // Keep primitive values as-is (these take precedence over dot-notation)
+        result[key] = value;
+      }
+    }
+
+    return result;
+  }
+
+  /**
    * Generates Google Fonts @import URL based on the fonts used in style variables.
    */
   generateFontImports(styleVars: StyleVariables): string {

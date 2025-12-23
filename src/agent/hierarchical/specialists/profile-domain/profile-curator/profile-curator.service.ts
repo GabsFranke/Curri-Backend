@@ -8,6 +8,7 @@ import { ProfileVersionService } from 'src/profile-data/profile-version.service'
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
 import { createProfileCreationToolkit } from 'src/agent/tools/profile-builder/toolkits/complete-profile-builder.toolkit';
+import { createBulkMetadataToolkit } from 'src/agent/tools/profile-builder/toolkits';
 import { TodoService } from 'src/task-management/services/todo.service';
 
 @Injectable()
@@ -41,16 +42,18 @@ export class ProfileCuratorService {
     }
 
     // Use Profile Creation Toolkit for read + CRUD operations
+    // Plus Bulk Metadata Toolkit for granular metadata management
     // This gives ProfileCurator the ability to:
     // 1. Read existing data to check for duplicates ("Enrich, Don't Duplicate")
     // 2. Create and update profile data with surgical precision
-    const tools = createProfileCreationToolkit(
-      this.profileVersionService,
-      authUserId,
-    );
+    // 3. Add, update, and remove individual metadata fields
+    const tools = [
+      ...createProfileCreationToolkit(this.profileVersionService, authUserId),
+      ...createBulkMetadataToolkit(this.profileVersionService, authUserId),
+    ];
 
     this.logger.debug(
-      `ProfileCurator Specialist initialized with ${tools.length} tools (read + CRUD)`,
+      `ProfileCurator Specialist initialized with ${tools.length} tools (read + CRUD + metadata)`,
     );
 
     const typedLlm = llm as BaseChatModel & {

@@ -39,9 +39,6 @@ export const JOB_ANALYST_TOOL_USAGE = `# Tool Usage
 
 ## Routing Tools
 
-**route_to(__end__)**: Use after sending analysis and user summary
+**route_to(__end__)**: Use after sending analysis and user summary to complete your task
 
-**route_to(wait_for_user)**: Use only if:
-- Job description is missing from [WORKING CONTEXT]
-- Job description is unclear or incomplete
-- You need clarification before proceeding`;
+**Note**: If the job description is missing or unclear, explain what you need in your response before attempting analysis.`;

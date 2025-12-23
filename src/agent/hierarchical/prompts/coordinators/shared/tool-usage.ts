@@ -96,20 +96,36 @@ A way to chain specialists together without returning to you between each step.
 - Faster execution for known patterns
 - You maintain control by defining the sequence upfront
 
+**⚠️ CRITICAL: Prompts are Instructions, NOT Data Pipes**
+
+**DO NOT pass data through prompts:**
+❌ BAD: "Store this data: Name: John, Email: john@example.com, Skills: JavaScript, Python..."
+❌ BAD: "Extract these facts: [hundreds of lines of extracted content]"
+❌ BAD: Including full CV content, extracted facts, or any large data in prompts
+
+**DO pass concise instructions:**
+✅ GOOD: "Store the extracted profile information using the facts from the previous step"
+✅ GOOD: "Process the CV content and extract profile data"
+✅ GOOD: "Apply deduplication to the imported skills and technologies"
+
+**Why this matters:**
+- Specialists access data from shared context (state, database, inter-agent messages)
+- Prompts should be **instructions**, not **data containers**
+
 **Example - Using delegate_sequence:**
 \`\`\`json
 {
   "next": "first_specialist",
-  "prompt": "Start the process",
+  "prompt": "Extract profile information from the uploaded CV",
   "user_facing_msg": "Processing your request...",
   "delegate_sequence": [
     {
       "agent": "second_specialist",
-      "prompt": "Continue with next step"
+      "prompt": "Store the extracted profile data with deduplication"
     },
     {
       "agent": "third_specialist",
-      "prompt": "Finalize the work"
+      "prompt": "Verify and finalize the imported profile"
     }
   ]
 }
@@ -154,7 +170,9 @@ export const COORDINATOR_BEST_PRACTICES = `## Best Practices
 
 - **Talk every turn** - Don't go silent when specialists return
 - **Update todos** - Keep the todo list current as work progresses
-- **Keep prompts concise** - Specialists have context, just highlight focus areas
+- **Prompts are instructions, not data** - NEVER pass extracted data, CV content, or large datasets through prompts. Specialists access data from context/state/database
+- **Keep prompts under 200 words** - If longer, you're probably passing data instead of instructions
+- **Be open-ended** - Let specialists use their tools to fetch and process data
 - **Route to __end__** when complete, not back to supervisor
 - **Use wait_for_user** if you need user input before proceeding
 - **Check context** - State and chat history have the info specialists need

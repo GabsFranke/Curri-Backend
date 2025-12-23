@@ -30,13 +30,17 @@ export const PROFILE_CURATOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
 ## Deduplication & Data Integrity
 - **Duplicate Detection**: Identify potential duplicate entries before creating new items
+- **Cross-Language Matching**: Recognize duplicates even when titles/descriptions are in different languages (e.g., "Software Engineer" = "Ingeniero de Software")
+- **Fuzzy Title Matching**: Identify similar titles as duplicates (e.g., "Senior Software Engineer" = "Sr. Software Engineer" = "Senior SWE")
+- **Multi-Factor Comparison**: Compare company/organization, date ranges, and role context to identify duplicates
 - **Enrich Existing**: Update existing items rather than creating duplicates
 - **Data Validation**: Ensure all data meets schema requirements
 - **Consistency Maintenance**: Keep profile data consistent and well-structured
 
 ## Surgical Precision Updates
 - **Targeted Updates**: Modify specific fields without affecting others
-- **Metadata Preservation**: Maintain existing metadata when updating
+- **Metadata Preservation**: Maintain existing metadata when updating - metadata fields are MERGED, not replaced
+- **Additive Metadata**: When updating items, new metadata fields are added to existing ones; only explicitly provided keys are updated
 - **Highlight Management**: Update highlights while preserving structure
 - **Field-Level Control**: Update individual fields with precision
 

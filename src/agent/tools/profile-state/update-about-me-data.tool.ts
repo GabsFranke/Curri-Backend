@@ -58,11 +58,8 @@ export class UpdateAboutMeDataTool extends BaseProfileStateTool {
     const baseData = (existingDraft?.data ||
       existingData) as unknown as AboutMeItem;
 
-    // Merge updated data with existing data
-    const mergedData = {
-      ...baseData,
-      ...data,
-    };
+    // Merge updated data with existing data (metadata keys are merged, not replaced)
+    const mergedData = this.mergeProfileData(baseData, data);
 
     // Transform metadata from array to object format
     const transformedData = this.transformMetadataForStorage(mergedData);

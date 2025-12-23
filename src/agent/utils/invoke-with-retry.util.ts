@@ -23,6 +23,16 @@ export async function invokeWithRetry(
   let geminiReduceErrorCount = 0;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    // Check if abort signal is triggered before attempting LLM call
+    if (signal?.aborted) {
+      const abortReason =
+        typeof signal.reason === 'string' ? signal.reason : 'UNKNOWN';
+      logger.debug(
+        `LLM invocation cancelled before attempt ${attempt} (reason: ${abortReason})`,
+      );
+      throw new Error(`Agent stream failed: ${abortReason}`);
+    }
+
     try {
       const response = await agentRunnable
         .withListeners({
@@ -36,7 +46,10 @@ export async function invokeWithRetry(
             logger.error(`LLM invocation error: ${errorMessage}`);
           },
         })
-        .invoke(stateOrMessages, { timeout: 120_000 });
+        .invoke(stateOrMessages, {
+          timeout: 120_000,
+          ...(signal && { signal }), // Pass abort signal if available
+        });
 
       // Use unified detection to check all formats (OpenAI, Anthropic, Gemini, Chutes)
       const detection = detectToolCalls(response);
@@ -66,18 +79,27 @@ export async function invokeWithRetry(
         'name' in error &&
         (error as { name: string }).name === 'AbortError';
 
+      // Check if error message indicates user cancellation
+      const errorMsg = getErrorMessage(error);
+      const isUserCancellation =
+        errorMsg.includes('USER_CANCELLED') ||
+        errorMsg.includes('Agent stream failed: USER_CANCELLED');
+
       // If we have an AbortError, check if it's from our controller or a network issue
-      if (isAbortErrorByName) {
+      if (isAbortErrorByName || isUserCancellation) {
         // Check if our abort controller's signal is aborted
         // This is the most reliable way to detect intentional aborts
-        const isIntentionalAbort = signal?.aborted === true;
+        const isIntentionalAbort =
+          signal?.aborted === true || isUserCancellation;
 
         if (isIntentionalAbort) {
           // This is an intentional abort from our controller - stop immediately
           const abortReason =
             signal && typeof signal.reason === 'string'
               ? signal.reason
-              : 'UNKNOWN';
+              : isUserCancellation
+                ? 'USER_CANCELLED'
+                : 'UNKNOWN';
 
           if (abortReason === 'USER_CANCELLED') {
             logger.debug(
@@ -96,14 +118,18 @@ export async function invokeWithRetry(
               `LLM invocation aborted (reason: ${abortReason}) - stopping retry attempts`,
             );
           }
-          throw error; // Propagate abort error immediately
-        } else {
+          throw error; // Propagate abort error immediately without retry logs
+        } else if (isAbortErrorByName) {
           // AbortError but signal is not aborted - likely a network/LLM provider error
           // This can happen when the LLM provider's connection is interrupted
           logger.warn(
             `LLM provider returned AbortError (likely network issue), will retry. Attempt ${attempt} of ${maxAttempts}`,
           );
-          // Continue to retry logic below
+          logger.warn(
+            `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
+          );
+          // Continue to next attempt
+          continue;
         }
       }
 
@@ -114,6 +140,17 @@ export async function invokeWithRetry(
 
       if (isGeminiReduceBug) {
         geminiReduceErrorCount++;
+
+        // CRITICAL: Check if abort signal is set before retrying Gemini bug
+        // This prevents retrying when user has cancelled
+        if (signal?.aborted) {
+          const abortReason =
+            typeof signal.reason === 'string' ? signal.reason : 'UNKNOWN';
+          logger.debug(
+            `LLM invocation cancelled during Gemini bug - not retrying (reason: ${abortReason})`,
+          );
+          throw new Error(`Agent stream failed: ${abortReason}`);
+        }
 
         if (geminiReduceErrorCount > maxGeminiReduceRetries) {
           logger.error(
@@ -130,7 +167,28 @@ export async function invokeWithRetry(
 
         // Exponential backoff: 50ms, 100ms, 150ms, 200ms, etc.
         const backoffMs = Math.min(50 * geminiReduceErrorCount, 500);
+
+        // Check for cancellation during backoff
+        if (signal?.aborted) {
+          const abortReason =
+            typeof signal.reason === 'string' ? signal.reason : 'UNKNOWN';
+          logger.debug(
+            `LLM invocation cancelled during Gemini retry backoff (reason: ${abortReason})`,
+          );
+          throw new Error(`Agent stream failed: ${abortReason}`);
+        }
+
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
+
+        // Check again after backoff
+        if (signal?.aborted) {
+          const abortReason =
+            typeof signal.reason === 'string' ? signal.reason : 'UNKNOWN';
+          logger.debug(
+            `LLM invocation cancelled after Gemini retry backoff (reason: ${abortReason})`,
+          );
+          throw new Error(`Agent stream failed: ${abortReason}`);
+        }
 
         // Don't count this against maxAttempts - keep retrying
         attempt--;
@@ -142,6 +200,8 @@ export async function invokeWithRetry(
         `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
       );
     }
+
+    // If we get here, the attempt failed but wasn't an abort - continue to next attempt
   }
 
   const errorMsg = `LLM invocation failed after ${maxAttempts} attempts`;

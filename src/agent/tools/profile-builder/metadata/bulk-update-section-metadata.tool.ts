@@ -24,7 +24,11 @@ const bulkUpdateSectionMetadataSchema = z.object({
     .array(
       z.object({
         key: z.string().describe('Metadata key'),
-        value: z.string().describe('Metadata value'),
+        value: z
+          .unknown()
+          .describe(
+            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
+          ),
       }),
     )
     .describe('Metadata as array of key-value pairs to update in the item'),
@@ -52,7 +56,8 @@ export class BulkUpdateSectionMetadataTool extends BaseMetadataTool {
     >;
 
     // Convert array format to record format
-    const metadataRecord: Record<string, string> = {};
+    // Values can be any JSON type
+    const metadataRecord: Record<string, unknown> = {};
     metadata.forEach((item) => {
       metadataRecord[item.key] = item.value;
     });
@@ -128,7 +133,7 @@ export class BulkUpdateSectionMetadataTool extends BaseMetadataTool {
 
     const fieldCount = metadata.length;
     const fieldsSummary = metadata
-      .map((m) => `${m.key}: ${m.value}`)
+      .map((m) => `${m.key}: ${String(m.value)}`)
       .join(', ');
 
     const summary = `Updated ${fieldCount} metadata field(s) (${fieldsSummary}) in ${sectionType} item as draft`;

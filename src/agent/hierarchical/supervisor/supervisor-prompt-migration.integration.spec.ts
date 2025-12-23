@@ -20,6 +20,7 @@ import { ProfilingCoordinatorService } from '../coordinators/profiling-coordinat
 import { DesignCoordinatorService } from '../coordinators/design-coordinator/design-coordinator.service';
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 import { TodoService } from 'src/task-management/services';
+import { TaskManagementService } from 'src/task-management/task-management.service';
 import { LoggerService } from 'src/logger/logger.service';
 
 describe('Supervisor Prompt Migration Integration Tests', () => {
@@ -224,6 +225,12 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
         getTodosBySession: jest.fn(),
       } as any;
 
+      const mockTaskManagementService = {
+        createTask: jest.fn(),
+        updateTask: jest.fn(),
+        getTasksBySession: jest.fn(),
+      } as any;
+
       mockLoggerService = {
         setPath: jest.fn(),
         setContext: jest.fn(),
@@ -254,6 +261,10 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
             useValue: mockLangGraphCheckpointerService,
           },
           { provide: TodoService, useValue: mockTodoService },
+          {
+            provide: TaskManagementService,
+            useValue: mockTaskManagementService,
+          },
           { provide: LoggerService, useValue: mockLoggerService },
         ],
       }).compile();
