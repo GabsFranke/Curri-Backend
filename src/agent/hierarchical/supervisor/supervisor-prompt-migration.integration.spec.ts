@@ -261,7 +261,10 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
             useValue: mockLangGraphCheckpointerService,
           },
           { provide: TodoService, useValue: mockTodoService },
-          { provide: TaskManagementService, useValue: mockTaskManagementService },
+          {
+            provide: TaskManagementService,
+            useValue: mockTaskManagementService,
+          },
           { provide: LoggerService, useValue: mockLoggerService },
         ],
       }).compile();

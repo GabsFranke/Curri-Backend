@@ -118,14 +118,18 @@ export async function invokeWithRetry(
               `LLM invocation aborted (reason: ${abortReason}) - stopping retry attempts`,
             );
           }
-          throw error; // Propagate abort error immediately
+          throw error; // Propagate abort error immediately without retry logs
         } else if (isAbortErrorByName) {
           // AbortError but signal is not aborted - likely a network/LLM provider error
           // This can happen when the LLM provider's connection is interrupted
           logger.warn(
             `LLM provider returned AbortError (likely network issue), will retry. Attempt ${attempt} of ${maxAttempts}`,
           );
-          // Continue to retry logic below
+          logger.warn(
+            `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
+          );
+          // Continue to next attempt
+          continue;
         }
       }
 
@@ -196,6 +200,8 @@ export async function invokeWithRetry(
         `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
       );
     }
+
+    // If we get here, the attempt failed but wasn't an abort - continue to next attempt
   }
 
   const errorMsg = `LLM invocation failed after ${maxAttempts} attempts`;

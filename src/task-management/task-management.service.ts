@@ -5,7 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ReplaySubject } from 'rxjs';
-import { AgentTask, TaskStatus } from './task.interface';
+import { AgentTask, TaskStatus, ActiveTaskInfo } from './task.interface';
 import { PrismaService } from 'src/database/prisma.service';
 import { Prisma } from '@prisma/client';
 import { LoggerService } from 'src/logger/logger.service';
@@ -218,7 +218,7 @@ export class TaskManagementService implements OnModuleInit {
 
     if (staleTasks.length > 0) {
       this.logger.log(
-        `Found ${staleTasks.length} stale tasks. Marking as failed.`,
+        `Found ${staleTasks.length} stale tasks. Marking as interrupted for potential recovery.`,
       );
       await this.prisma.agentTask.updateMany({
         where: {
@@ -227,7 +227,7 @@ export class TaskManagementService implements OnModuleInit {
           },
         },
         data: {
-          status: 'failed',
+          status: 'interrupted',
         },
       });
     } else {
@@ -285,23 +285,131 @@ export class TaskManagementService implements OnModuleInit {
 
   async getActiveTaskForSession(
     userId: string,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     sessionId: string,
   ): Promise<AgentTask | null> {
-    // This logic assumes a session ID is stored somewhere, for now, we'll simulate
-    // by finding any active task for the user. A real implementation would need
-    // to associate tasks with sessions more robustly.
+    // First check in-memory active tasks
     for (const task of this.activeTasks.values()) {
       if (task.status === 'running' || task.status === 'paused') {
         const dbTask = await this.prisma.agentTask.findUnique({
           where: { id: task.taskId },
         });
-        if (dbTask?.auth0_user_id === userId) {
-          // A more robust check would involve a sessionId stored on the task
+        if (
+          dbTask?.auth0_user_id === userId &&
+          dbTask?.session_id === sessionId
+        ) {
           return task;
         }
       }
     }
     return null;
+  }
+
+  /**
+   * Get active task info for a session (for reconnection purposes)
+   * Returns task info if there's an active/running task for the session
+   */
+  async getActiveTaskInfoForSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<ActiveTaskInfo | null> {
+    // Check in-memory active tasks first
+    for (const task of this.activeTasks.values()) {
+      if (task.status === 'running' || task.status === 'paused') {
+        const dbTask = await this.prisma.agentTask.findUnique({
+          where: { id: task.taskId },
+        });
+        if (
+          dbTask?.auth0_user_id === userId &&
+          dbTask?.session_id === sessionId
+        ) {
+          return {
+            taskId: task.taskId,
+            sessionId: sessionId,
+            status: task.status,
+            createdAt: task.createdAt.toISOString(),
+            canReconnect: true,
+          };
+        }
+      }
+    }
+
+    // Check database for recently interrupted tasks (within last 5 minutes)
+    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+    const dbTask = await this.prisma.agentTask.findFirst({
+      where: {
+        auth0_user_id: userId,
+        session_id: sessionId,
+        status: { in: ['running', 'interrupted'] },
+        updatedAt: { gte: fiveMinutesAgo },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    if (dbTask) {
+      return {
+        taskId: dbTask.id,
+        sessionId: sessionId,
+        status: dbTask.status as TaskStatus,
+        createdAt: dbTask.createdAt.toISOString(),
+        canReconnect: this.activeTasks.has(dbTask.id),
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Check if a task can be reconnected to
+   */
+  canReconnectToTask(taskId: string): boolean {
+    const task = this.activeTasks.get(taskId);
+    return !!task && (task.status === 'running' || task.status === 'paused');
+  }
+
+  /**
+   * Get task status with additional reconnection info
+   */
+  async getTaskStatusWithInfo(
+    taskId: string,
+    userId: string,
+  ): Promise<{
+    status: TaskStatus;
+    canReconnect: boolean;
+    sessionId?: string;
+  } | null> {
+    // Check in-memory first
+    const activeTask = this.activeTasks.get(taskId);
+    if (activeTask) {
+      const dbTask = await this.prisma.agentTask.findUnique({
+        where: { id: taskId },
+        select: { auth0_user_id: true, session_id: true },
+      });
+
+      // Verify ownership
+      if (dbTask?.auth0_user_id !== userId) {
+        return null;
+      }
+
+      return {
+        status: activeTask.status,
+        canReconnect: activeTask.status === 'running',
+        sessionId: dbTask?.session_id || undefined,
+      };
+    }
+
+    // Check database
+    const dbTask = await this.prisma.agentTask.findUnique({
+      where: { id: taskId },
+    });
+
+    if (!dbTask || dbTask.auth0_user_id !== userId) {
+      return null;
+    }
+
+    return {
+      status: dbTask.status as TaskStatus,
+      canReconnect: false,
+      sessionId: dbTask.session_id || undefined,
+    };
   }
 }

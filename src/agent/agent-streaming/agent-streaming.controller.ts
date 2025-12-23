@@ -1004,4 +1004,81 @@ export class AgentStreamingController {
       );
     }
   }
+
+  /**
+   * Get active task for a session (for reconnection purposes)
+   *
+   * This endpoint allows clients to check if there's an active task for a session
+   * that they can reconnect to after a page refresh or network interruption.
+   *
+   * @param req Authenticated request with user information
+   * @param sessionId The chat session ID to check
+   * @returns Active task info if available, null otherwise
+   */
+  @Get('session/:sessionId/active')
+  async getActiveTaskForSession(
+    @Req() req: AuthenticatedRequest,
+    @Param('sessionId') sessionId: string,
+  ): Promise<{
+    taskId: string;
+    sessionId: string;
+    status: string;
+    createdAt: string;
+    canReconnect: boolean;
+  } | null> {
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    const activeTask =
+      await this.taskManagementService.getActiveTaskInfoForSession(
+        auth0UserId,
+        sessionId,
+      );
+
+    return activeTask;
+  }
+
+  /**
+   * Get task status with reconnection info
+   *
+   * This endpoint allows clients to check the status of a specific task
+   * and whether they can reconnect to it.
+   *
+   * @param req Authenticated request with user information
+   * @param taskId The task ID to check
+   * @returns Task status and reconnection info
+   */
+  @Get(':taskId/status')
+  async getTaskStatus(
+    @Req() req: AuthenticatedRequest,
+    @Param('taskId') taskId: string,
+  ): Promise<{
+    status: string;
+    canReconnect: boolean;
+    sessionId?: string;
+  }> {
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    const taskInfo = await this.taskManagementService.getTaskStatusWithInfo(
+      taskId,
+      auth0UserId,
+    );
+
+    if (!taskInfo) {
+      throw new HttpException('Task not found', HttpStatus.NOT_FOUND);
+    }
+
+    return taskInfo;
+  }
 }
