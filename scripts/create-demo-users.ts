@@ -550,20 +550,45 @@ async function createAuth0User(
 async function upsertDatabaseUser(auth0UserId: string, persona: DemoPersona) {
   console.log(`Upserting database user for ${persona.email}...`);
 
-  // Upsert user
+  // Initial credits: $10.00 (1000 cents)
+  const INITIAL_CREDITS_CENTS = 1000;
+
+  // Upsert user with $10 in purchased credits
   const user = await prisma.appUser.upsert({
     where: { auth0_user_id: auth0UserId },
     update: {
       email: persona.email,
+      balance_usd_cents: INITIAL_CREDITS_CENTS,
+      purchased_balance_usd_cents: INITIAL_CREDITS_CENTS,
+      subscription_balance_usd_cents: 0,
     },
     create: {
       auth0_user_id: auth0UserId,
       email: persona.email,
-      balance_usd_cents: 0,
+      balance_usd_cents: INITIAL_CREDITS_CENTS,
+      purchased_balance_usd_cents: INITIAL_CREDITS_CENTS,
+      subscription_balance_usd_cents: 0,
     },
   });
 
   console.log(`  ✓ User upserted with ID: ${user.auth0_user_id}`);
+  console.log(`  ✓ Balance: $${(Number(user.balance_usd_cents) / 100).toFixed(2)}`);
+
+  // Create transaction record for the initial credit purchase
+  await prisma.transaction.create({
+    data: {
+      auth0_user_id: user.auth0_user_id,
+      type: 'PURCHASE',
+      amount_cents: INITIAL_CREDITS_CENTS,
+      balance_after_cents: INITIAL_CREDITS_CENTS,
+      description: 'Initial demo user credits',
+      metadata: {
+        source: 'demo_seed_script',
+        note: 'Demo user initial balance for staging',
+      },
+    },
+  });
+  console.log(`  ✓ Transaction record created`);
 
   // Delete existing profile data to ensure clean state
   await prisma.profileAboutMe.deleteMany({
@@ -766,6 +791,7 @@ async function main() {
         console.log(`\n✅ ${persona.name} processed successfully!`);
         console.log(`   Email: ${persona.email}`);
         console.log(`   Password: ${persona.password}`);
+        console.log(`   Balance: $10.00`);
       } catch (error: any) {
         console.error(`  ❌ Error processing ${persona.email}:`, error.message);
         if (error.response?.data) {
@@ -780,6 +806,8 @@ async function main() {
       console.log(`\n${persona.name}:`);
       console.log(`  Email: ${persona.email}`);
       console.log(`  Password: ${persona.password}`);
+      console.log(`  Balance: $10.00 (purchased credits)`);
+      console.log(`  Profile: Full (experience, education, skills, etc.)`);
     });
   } catch (error: any) {
     console.error('\n❌ Fatal error:', error.message);
