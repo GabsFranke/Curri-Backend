@@ -34,6 +34,7 @@ import { ChatRole, Prisma } from '@prisma/client';
 import { HumanMessage } from '@langchain/core/messages';
 import { AgentState } from '../types/agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
+import { ActiveTaskInfo } from 'src/task-management/task.interface';
 import { LoggerService } from 'src/logger/logger.service';
 import { PrismaService } from 'src/database/prisma.service';
 import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
@@ -1019,13 +1020,7 @@ export class AgentStreamingController {
   async getActiveTaskForSession(
     @Req() req: AuthenticatedRequest,
     @Param('sessionId') sessionId: string,
-  ): Promise<{
-    taskId: string;
-    sessionId: string;
-    status: string;
-    createdAt: string;
-    canReconnect: boolean;
-  } | null> {
+  ): Promise<ActiveTaskInfo | null> {
     const auth0UserId = req.user?.auth0_user_id;
     if (!auth0UserId) {
       throw new HttpException(
