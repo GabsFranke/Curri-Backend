@@ -35,6 +35,7 @@ export interface CoordinatorGraphConfig {
   typedLlm: BaseChatModel;
   logger: LoggerService;
   todoService: TodoService;
+  taskManagementService?: unknown; // Optional for abort signal access
   sessionId: string;
   provider?: string;
 }
@@ -61,6 +62,7 @@ export function buildCoordinatorGraph(
     typedLlm,
     logger,
     todoService,
+    taskManagementService,
     sessionId,
     provider,
   } = config;
@@ -115,6 +117,7 @@ export function buildCoordinatorGraph(
         enableLoopPrevention: true,
         tools,
         todoService,
+        taskManagementService,
         provider,
       });
 

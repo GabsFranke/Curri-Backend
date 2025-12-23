@@ -330,6 +330,7 @@ export class AgentStreamingController {
         context: {
           ...context,
           sessionId: session_id, // CRITICAL: Add sessionId for TODO injection
+          taskId, // Add taskId for abort signal access
         },
         intermediate_steps: [],
         steps: [],

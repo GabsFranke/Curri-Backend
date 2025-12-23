@@ -12,6 +12,7 @@ import { LangGraphCheckpointerService } from '../../services/langgraph-checkpoin
 import { executeAgentNode } from '../utils/agent-node.util';
 import { buildPrompt } from '../prompts';
 import { TodoService } from 'src/task-management/services';
+import { TaskManagementService } from 'src/task-management/task-management.service';
 import { TodoWriteTool } from 'src/agent/hierarchical/tools';
 import { RoutingTool } from '../tools/routing.tool';
 import { hasAnyToolCalls } from '../utils/extract-tool-calls.util';
@@ -67,6 +68,7 @@ export class SupervisorAgentService {
     private readonly designCoordinatorService: DesignCoordinatorService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly todoService: TodoService,
+    private readonly taskManagementService: TaskManagementService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('agent/hierarchical/supervisor');
@@ -169,6 +171,7 @@ export class SupervisorAgentService {
             enableLoopPrevention: false,
             tools,
             todoService: this.todoService,
+            taskManagementService: this.taskManagementService,
             provider,
           },
         );
