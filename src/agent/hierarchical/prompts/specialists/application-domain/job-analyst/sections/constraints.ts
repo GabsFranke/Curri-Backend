@@ -37,4 +37,4 @@ export const JOB_ANALYST_CONSTRAINTS = `# Constraints
 - **Always use send_job_analysis tool**: Your structured analysis must be sent via the tool
 - **Provide user summary**: Always include a brief conversational summary for the user
 - **Complete your task**: Call route_to(__end__) after sending analysis and summary
-- **Request clarification when needed**: Use route_to(wait_for_user) if job description is missing or unclear`;
+- **Handle missing data**: If job description is missing or unclear, explain what you need in your response`;

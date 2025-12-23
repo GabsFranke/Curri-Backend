@@ -51,7 +51,7 @@ When you receive a job description in the [WORKING CONTEXT] section:
 
 ## 8. Complete the Task
 - After sending analysis and summary, call route_to(__end__)
-- Only call route_to(wait_for_user) if job description is missing or unclear
+- If job description is missing or unclear, explain what you need before proceeding
 
 **Primary Output**: Structured data via send_job_analysis tool
 **Secondary Output**: Brief user-facing summary of key findings`;
