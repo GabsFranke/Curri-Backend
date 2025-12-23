@@ -94,7 +94,7 @@ export class BulkAddAboutMeMetadataTool extends BaseMetadataTool {
 
     const fieldCount = metadata.length;
     const fieldsSummary = metadata
-      .map((m) => `${m.key}: ${m.value}`)
+      .map((m) => `${m.key}: ${String(m.value)}`)
       .join(', ');
 
     const summary = `Added ${fieldCount} metadata field(s) (${fieldsSummary}) to About Me section as draft`;

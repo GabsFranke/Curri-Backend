@@ -135,9 +135,9 @@ export class UiActionQueueService {
     switch (uiAction.type) {
       case 'TEMPLATE_UPDATED':
       case 'TEMPLATE_CREATED':
-        return `${uiAction.type}:${uiAction.payload?.templateId || 'unknown'}`;
+        return `${uiAction.type}:${String(uiAction.payload?.templateId) || 'unknown'}`;
       case 'FOCUS_CV':
-        return `${uiAction.type}:${uiAction.payload?.cvId || 'unknown'}`;
+        return `${uiAction.type}:${String(uiAction.payload?.cvId) || 'unknown'}`;
       default:
         // Fallback (shouldn't reach here if shouldDeduplicate is correct)
         return `${uiAction.type}:${uiAction.id}`;

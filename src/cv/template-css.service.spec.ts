@@ -55,6 +55,7 @@ describe('TemplateCssService', () => {
           provide: StyleGenerationService,
           useValue: {
             isValidStyleVariables: jest.fn(),
+            normalizeStyleVariables: jest.fn((vars) => vars),
           },
         },
       ],

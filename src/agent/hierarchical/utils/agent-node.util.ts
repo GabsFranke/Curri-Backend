@@ -137,13 +137,16 @@ export async function executeAgentNode(
     let abortSignal: AbortSignal | undefined;
     if (config.taskManagementService && state.context?.taskId) {
       try {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
         const task = config.taskManagementService.getTask(
           state.context.taskId as string,
         );
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         if (task?.abortController) {
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
           abortSignal = task.abortController.signal;
         }
-      } catch (error) {
+      } catch {
         // Task might not exist or be accessible - continue without signal
         logger.debug(
           `Could not access abort signal for task ${state.context.taskId as string}`,
