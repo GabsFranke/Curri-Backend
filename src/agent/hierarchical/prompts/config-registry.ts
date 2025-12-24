@@ -13,6 +13,7 @@ import { PROFILING_COORDINATOR_CONFIG } from './coordinators/profiling-coordinat
 import { DESIGN_COORDINATOR_CONFIG } from './coordinators/design-coordinator/config';
 import { PROFILE_INTERVIEWER_SPECIALIST_CONFIG } from './specialists/profile-domain/profile-interviewer/config';
 import { FACT_EXTRACTOR_SPECIALIST_CONFIG } from './specialists/profile-domain/fact-extractor/config';
+import { PROFILE_TAILOR_SPECIALIST_CONFIG } from './specialists/profile-domain/profile-tailor/config';
 import { PROFILE_CURATOR_SPECIALIST_CONFIG } from './specialists/profile-domain/profile-curator/config';
 import { JOB_ANALYST_SPECIALIST_CONFIG } from './specialists/application-domain/job-analyst/config';
 import { CONTENT_TAILOR_SPECIALIST_CONFIG } from './specialists/application-domain/content-tailor/config';
@@ -28,6 +29,7 @@ export {
   DESIGN_COORDINATOR_CONFIG,
   PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
   FACT_EXTRACTOR_SPECIALIST_CONFIG,
+  PROFILE_TAILOR_SPECIALIST_CONFIG,
   PROFILE_CURATOR_SPECIALIST_CONFIG,
   JOB_ANALYST_SPECIALIST_CONFIG,
   CONTENT_TAILOR_SPECIALIST_CONFIG,
@@ -50,6 +52,7 @@ const configRegistry: Partial<Record<AgentName, AgentPromptConfig>> = {
   design_coordinator: DESIGN_COORDINATOR_CONFIG,
   profile_interviewer_specialist: PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
   fact_extractor_specialist: FACT_EXTRACTOR_SPECIALIST_CONFIG,
+  profile_tailor_specialist: PROFILE_TAILOR_SPECIALIST_CONFIG,
   profile_curator_specialist: PROFILE_CURATOR_SPECIALIST_CONFIG,
   job_analyst_specialist: JOB_ANALYST_SPECIALIST_CONFIG,
   content_tailor_specialist: CONTENT_TAILOR_SPECIALIST_CONFIG,

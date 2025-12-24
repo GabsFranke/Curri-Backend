@@ -21,6 +21,7 @@
     "reset:templates": "ts-node prisma/scripts/reset-and-seed-templates.ts",
     "check:templates": "ts-node prisma/scripts/check-template-status.ts",
     "create:demo:users": "ts-node scripts/create-demo-users.ts",
+    "create:staging:demo:users": "ts-node scripts/create-staging-demo-users.ts",
     "delete:demo:users": "ts-node scripts/delete-demo-users.ts",
     "seed:new:personas": "ts-node scripts/seed-new-personas.ts",
     "generate:thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-all-thumbnails.ts",

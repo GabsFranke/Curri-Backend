@@ -5,6 +5,7 @@ import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileInterviewerService } from '../../specialists/profile-domain/profile-interviewer/profile-interviewer.service';
 import { FactExtractorService } from '../../specialists/profile-domain/fact-extractor/fact-extractor.service';
+import { ProfileTailorService } from '../../specialists/profile-domain/profile-tailor/profile-tailor.service';
 import { ProfileCuratorService } from '../../specialists/profile-domain/profile-curator/profile-curator.service';
 import { createSpecialistWrapper } from '../../utils/state-filter.util';
 import { buildPrompt } from '../../prompts';
@@ -22,6 +23,7 @@ export class ProfilingCoordinatorService {
     private readonly llmProxyService: LlmProxyService,
     private readonly profileInterviewerService: ProfileInterviewerService,
     private readonly factExtractorService: FactExtractorService,
+    private readonly profileTailorService: ProfileTailorService,
     private readonly profileCuratorService: ProfileCuratorService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
@@ -71,6 +73,13 @@ export class ProfilingCoordinatorService {
       provider,
     );
 
+    const profileTailorGraph = this.profileTailorService.createGraph(
+      authUserId,
+      sessionId,
+      modelGroup,
+      provider,
+    );
+
     const profileCuratorGraph = this.profileCuratorService.createGraph(
       authUserId,
       sessionId,
@@ -93,6 +102,12 @@ export class ProfilingCoordinatorService {
       'fact_extractor',
     );
 
+    const callProfileTailor = createSpecialistWrapper(
+      profileTailorGraph as Runnable<AgentState, AgentState>,
+      this.logger,
+      'profile_tailor',
+    );
+
     const callProfileCurator = createSpecialistWrapper(
       profileCuratorGraph as Runnable<AgentState, AgentState>,
       this.logger,
@@ -100,7 +115,7 @@ export class ProfilingCoordinatorService {
     );
 
     this.logger.debug(
-      'Profiling Coordinator initialized with 3 profile domain specialist subgraphs',
+      'Profiling Coordinator initialized with 4 profile domain specialist subgraphs',
     );
 
     // Cast LLM to typed version for tool binding
@@ -115,6 +130,7 @@ export class ProfilingCoordinatorService {
       specialists: {
         profile_interviewer: callProfileInterviewer,
         fact_extractor: callFactExtractor,
+        profile_tailor: callProfileTailor,
         profile_curator: callProfileCurator,
       },
       typedLlm,
@@ -136,6 +152,7 @@ export function createProfilingCoordinatorGraph(
   llmProxyService: LlmProxyService,
   profileInterviewerService: ProfileInterviewerService,
   factExtractorService: FactExtractorService,
+  profileTailorService: ProfileTailorService,
   profileCuratorService: ProfileCuratorService,
   todoService: TodoService,
   logger: LoggerService,
@@ -146,6 +163,7 @@ export function createProfilingCoordinatorGraph(
     llmProxyService,
     profileInterviewerService,
     factExtractorService,
+    profileTailorService,
     profileCuratorService,
     todoService,
     logger,

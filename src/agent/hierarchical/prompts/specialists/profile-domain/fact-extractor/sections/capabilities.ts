@@ -20,8 +20,9 @@ export const FACT_EXTRACTOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 - **Atomic Fact Identification**: Break down complex descriptions into discrete, atomic facts
 - **Technology Recognition**: Identify programming languages, frameworks, tools, and platforms
 - **Skill Extraction**: Extract both technical and soft skills from narratives
+- **Personal Qualities Recognition**: Identify personality traits, work style, and professional characteristics (CRITICAL)
 - **Metric Identification**: Find and extract quantifiable achievements and impact metrics
-- **Quality Recognition**: Identify professional qualities and characteristics
+- **Soft Skills Detection**: Recognize interpersonal skills, leadership qualities, communication abilities
 
 ## Fact Validation & Quality Assurance
 - **Fact Verification**: Ensure extracted facts are accurate and specific
@@ -30,7 +31,7 @@ export const FACT_EXTRACTOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 - **Categorization**: Properly categorize facts into appropriate metadata fields
 
 ## Data Storage
-- **Store Extracted Facts**: Save extracted metadata in shared context for ProfileCurator to process
+- **Store Extracted Facts**: Save extracted metadata in shared context for other specialists to process
 - **Read Current Profile**: Check existing profile state to understand what's already there
 - **User Communication**: Present extracted facts to users in a clear, organized format
 
@@ -38,4 +39,5 @@ export const FACT_EXTRACTOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 - **Common Patterns**: Recognize standard professional narrative patterns
 - **Context Understanding**: Extract facts while understanding the context
 - **Implicit Information**: Identify facts that are implied but not explicitly stated
+- **Behavioral Indicators**: Detect soft skills and qualities from how people describe their work
 `;

@@ -19,6 +19,7 @@ import {
   DESIGN_COORDINATOR_CONFIG,
   PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
   FACT_EXTRACTOR_SPECIALIST_CONFIG,
+  PROFILE_TAILOR_SPECIALIST_CONFIG,
   PROFILE_CURATOR_SPECIALIST_CONFIG,
   JOB_ANALYST_SPECIALIST_CONFIG,
   CONTENT_TAILOR_SPECIALIST_CONFIG,
@@ -45,6 +46,7 @@ describe('Type Safety Properties', () => {
         'design_coordinator',
         'profile_interviewer_specialist',
         'fact_extractor_specialist',
+        'profile_tailor_specialist',
         'profile_curator_specialist',
         'job_analyst_specialist',
         'content_tailor_specialist',
@@ -90,6 +92,7 @@ describe('Type Safety Properties', () => {
       DESIGN_COORDINATOR_CONFIG,
       PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
       FACT_EXTRACTOR_SPECIALIST_CONFIG,
+      PROFILE_TAILOR_SPECIALIST_CONFIG,
       PROFILE_CURATOR_SPECIALIST_CONFIG,
       JOB_ANALYST_SPECIALIST_CONFIG,
       CONTENT_TAILOR_SPECIALIST_CONFIG,
@@ -166,6 +169,7 @@ describe('Type Safety Properties', () => {
         profiling_coordinator: PROFILING_COORDINATOR_CONFIG,
         profile_interviewer_specialist: PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
         fact_extractor_specialist: FACT_EXTRACTOR_SPECIALIST_CONFIG,
+        profile_tailor_specialist: PROFILE_TAILOR_SPECIALIST_CONFIG,
         profile_curator_specialist: PROFILE_CURATOR_SPECIALIST_CONFIG,
         job_analyst_specialist: JOB_ANALYST_SPECIALIST_CONFIG,
         content_tailor_specialist: CONTENT_TAILOR_SPECIALIST_CONFIG,
@@ -189,6 +193,7 @@ describe('Type Safety Properties', () => {
 
       expect(PROFILE_INTERVIEWER_SPECIALIST_CONFIG.tier).toBe('specialist');
       expect(FACT_EXTRACTOR_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(PROFILE_TAILOR_SPECIALIST_CONFIG.tier).toBe('specialist');
       expect(PROFILE_CURATOR_SPECIALIST_CONFIG.tier).toBe('specialist');
       expect(JOB_ANALYST_SPECIALIST_CONFIG.tier).toBe('specialist');
       expect(CONTENT_TAILOR_SPECIALIST_CONFIG.tier).toBe('specialist');
@@ -207,6 +212,7 @@ describe('Type Safety Properties', () => {
         'design_coordinator',
         'profile_interviewer_specialist',
         'fact_extractor_specialist',
+        'profile_tailor_specialist',
         'profile_curator_specialist',
         'job_analyst_specialist',
         'content_tailor_specialist',
