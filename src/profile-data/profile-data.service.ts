@@ -295,6 +295,38 @@ export class ProfileDataService {
     return profileResponse;
   }
 
+  async getProfileSections(
+    auth0UserId: string,
+  ): Promise<Array<{ id: string; sectionType: string }>> {
+    this.logger.log(
+      `Fetching profile sections summary for auth0UserId: ${auth0UserId}`,
+    );
+
+    // Use the new ProfileItemVersion system to check for active profile items
+    const activeVersions = await this.prisma.profileItemVersion.findMany({
+      where: {
+        auth0_user_id: auth0UserId,
+        status: 'ACTIVE',
+      },
+      select: {
+        id: true,
+        section_type: true,
+        canonical_id: true,
+      },
+    });
+
+    const sections = activeVersions.map((version) => ({
+      id: version.canonical_id,
+      sectionType: version.section_type,
+    }));
+
+    this.logger.log(
+      `Found ${sections.length} active profile sections for user ${auth0UserId}`,
+    );
+
+    return sections;
+  }
+
   async updateProfileSection(
     auth0UserId: string,
     sectionName: string,

@@ -65,6 +65,16 @@ enum TodoStatus {
   @@schema("user_content")
 }
 
+enum TutorialEventType {
+  STEP_STARTED
+  STEP_COMPLETED
+  STEP_SKIPPED
+  TUTORIAL_COMPLETED
+  TUTORIAL_SKIPPED
+
+  @@schema("user_content")
+}
+
 enum ProfileItemStatus {
   ACTIVE // Current user-approved version
   DRAFT // Pending approval (agent or user)
@@ -153,6 +163,7 @@ model AppUser {
   balance_usd_cents             Decimal  @default(0) @map("balance_usd_cents") @db.Decimal(10, 4) // Total balance (purchased + subscription)
   purchased_balance_usd_cents   Decimal  @default(0) @map("purchased_balance_usd_cents") @db.Decimal(10, 4) // One-time purchases only
   subscription_balance_usd_cents Decimal @default(0) @map("subscription_balance_usd_cents") @db.Decimal(10, 4) // Current subscription credits
+  preferences                   Json?    @default("{}") // User preferences including tutorial state
   created_at                    DateTime @default(now()) @map("created_at")
   updated_at                    DateTime @updatedAt @map("updated_at")
 
@@ -745,5 +756,20 @@ model ProfileItemVersionArchive {
   @@index([auth0_user_id, section_type])
   @@index([archived_at(sort: Desc)])
   @@map("profile_item_version_archive")
+  @@schema("user_content")
+}
+
+model TutorialEvent {
+  id            String             @id @default(uuid())
+  auth0_user_id String             @map("auth0_user_id")
+  event_type    TutorialEventType  @map("event_type")
+  step          String             @db.Text
+  metadata      Json?              // Additional context about the event
+  timestamp     DateTime           @default(now())
+
+  @@index([auth0_user_id])
+  @@index([auth0_user_id, event_type])
+  @@index([timestamp(sort: Desc)])
+  @@map("tutorial_events")
   @@schema("user_content")
 }

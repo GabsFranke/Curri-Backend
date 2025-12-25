@@ -166,5 +166,3 @@ Route to \`profile_coach\` → Provide guidance
 
 **Use delegate_sequence Aggressively**: Chain specialists together to reduce coordinator hops and improve response time.
 `;
-
-

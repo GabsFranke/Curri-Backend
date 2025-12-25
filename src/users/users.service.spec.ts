@@ -63,6 +63,7 @@ describe('UsersService', () => {
       subscription_balance_usd_cents: new Prisma.Decimal(0),
       created_at: new Date(),
       updated_at: new Date(),
+      preferences: null,
     };
 
     it('should create a new user if one does not exist', async () => {
@@ -128,6 +129,7 @@ describe('UsersService', () => {
       subscription_balance_usd_cents: new Prisma.Decimal(0),
       created_at: new Date(),
       updated_at: new Date(),
+      preferences: null,
     };
 
     it('should return a user if found', async () => {
@@ -162,6 +164,7 @@ describe('UsersService', () => {
       subscription_balance_usd_cents: new Prisma.Decimal(0),
       created_at: new Date(),
       updated_at: new Date(),
+      preferences: null,
     };
     const updatedUserMock: AppUser = {
       ...userMock,
