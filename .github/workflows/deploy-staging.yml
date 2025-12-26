@@ -74,27 +74,6 @@ jobs:
             --region=${{ env.GCP_REGION }} \
             --quiet || true
 
-      - name: Run Database Migrations (Alternative Method)
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: |
-          # Install Cloud SQL Proxy
-          wget https://dl.google.com/cloudsql/cloud_sql_proxy.linux.amd64 -O cloud_sql_proxy
-          chmod +x cloud_sql_proxy
-          
-          # Start Cloud SQL Proxy in background
-          ./cloud_sql_proxy -instances=curri-staging:us-east1:curri-staging-db=tcp:5432 &
-          PROXY_PID=$!
-          
-          # Wait for proxy to be ready
-          sleep 5
-          
-          # Run migrations
-          npx prisma migrate deploy
-          
-          # Kill the proxy
-          kill $PROXY_PID
-
       - name: Deploy to Cloud Run
         run: |
           # Define environment variables for better readability
