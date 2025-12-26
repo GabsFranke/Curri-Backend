@@ -205,10 +205,10 @@ export class UsersService {
         {},
         existingPreferences,
         preferencesObj,
-        (objValue, srcValue) => {
+        (objValue: unknown, srcValue: unknown) => {
           // For arrays, replace instead of merging
           if (Array.isArray(srcValue)) {
-            return srcValue;
+            return srcValue as unknown[];
           }
           return undefined; // Use default merge behavior for objects
         },

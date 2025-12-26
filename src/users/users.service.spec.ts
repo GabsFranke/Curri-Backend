@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
+import { BillingService } from '../billing/billing.service';
 import { AppUser, Prisma } from '@prisma/client';
 
 // Mock PrismaService
@@ -11,6 +12,16 @@ const mockPrismaService = {
     create: jest.fn(),
     upsert: jest.fn(),
   },
+};
+
+// Mock BillingService
+const mockBillingService = {
+  getBalance: jest.fn(),
+  getBalanceBreakdown: jest.fn(),
+  addBalance: jest.fn(),
+  deductBalance: jest.fn(),
+  recordTransaction: jest.fn(),
+  calculateLlmCost: jest.fn(),
 };
 
 describe('UsersService', () => {
@@ -24,6 +35,10 @@ describe('UsersService', () => {
         {
           provide: PrismaService,
           useValue: mockPrismaService,
+        },
+        {
+          provide: BillingService,
+          useValue: mockBillingService,
         },
         // Provide a mock logger to suppress actual logging during tests if not explicitly tested
         {
@@ -190,6 +205,10 @@ describe('UsersService', () => {
           {
             provide: PrismaService,
             useValue: mockPrismaServiceWithUpdate, // Use the one with update
+          },
+          {
+            provide: BillingService,
+            useValue: mockBillingService,
           },
           {
             provide: LoggerService,

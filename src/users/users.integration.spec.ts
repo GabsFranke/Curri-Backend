@@ -3,6 +3,7 @@ import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
+import { BillingService } from '../billing/billing.service';
 import { AppUser, Prisma } from '@prisma/client';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import {
@@ -21,6 +22,16 @@ const mockPrismaService = {
     create: jest.fn(),
     findMany: jest.fn(),
   },
+};
+
+// Mock BillingService
+const mockBillingService = {
+  getBalance: jest.fn(),
+  getBalanceBreakdown: jest.fn(),
+  addBalance: jest.fn(),
+  deductBalance: jest.fn(),
+  recordTransaction: jest.fn(),
+  calculateLlmCost: jest.fn(),
 };
 
 // Mock LoggerService
@@ -62,6 +73,10 @@ describe('Users Integration Tests', () => {
         {
           provide: PrismaService,
           useValue: mockPrismaService,
+        },
+        {
+          provide: BillingService,
+          useValue: mockBillingService,
         },
         {
           provide: LoggerService,
