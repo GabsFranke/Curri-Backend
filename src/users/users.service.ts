@@ -8,6 +8,7 @@ import {
 } from './dto/tutorial-event.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { BillingService } from '../billing/billing.service';
+import { mergeWith } from 'lodash';
 
 @Injectable()
 export class UsersService {
@@ -196,27 +197,22 @@ export class UsersService {
         );
       }
 
-      // Merge existing preferences with new preferences
+      // Deep merge existing preferences with new preferences using lodash
       const existingPreferences =
         (currentUser.preferences as Record<string, unknown>) || {};
       const preferencesObj = preferences as Record<string, unknown>;
-      const mergedPreferences = {
-        ...existingPreferences,
-        ...preferencesObj,
-      };
-
-      // Deep merge for nested objects like tutorial preferences
-      if (
-        preferencesObj.tutorial &&
-        typeof preferencesObj.tutorial === 'object' &&
-        existingPreferences.tutorial &&
-        typeof existingPreferences.tutorial === 'object'
-      ) {
-        mergedPreferences.tutorial = {
-          ...(existingPreferences.tutorial as Record<string, unknown>),
-          ...(preferencesObj.tutorial as Record<string, unknown>),
-        };
-      }
+      const mergedPreferences = mergeWith(
+        {},
+        existingPreferences,
+        preferencesObj,
+        (objValue, srcValue) => {
+          // For arrays, replace instead of merging
+          if (Array.isArray(srcValue)) {
+            return srcValue;
+          }
+          return undefined; // Use default merge behavior for objects
+        },
+      );
 
       const updatedUser = await this.prisma.appUser.update({
         where: { auth0_user_id: auth0UserId },

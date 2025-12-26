@@ -309,7 +309,6 @@ export class ProfileDataService {
         status: 'ACTIVE',
       },
       select: {
-        id: true,
         section_type: true,
         canonical_id: true,
       },
