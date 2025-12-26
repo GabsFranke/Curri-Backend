@@ -15,6 +15,8 @@ export type AgentName =
   | 'profiling_coordinator'
   | 'profile_interviewer_specialist'
   | 'fact_extractor_specialist'
+  | 'profile_tailor_specialist'
+  | 'profile_coach_specialist'
   | 'profile_curator_specialist'
   | 'job_analyst_specialist'
   | 'content_tailor_specialist'

@@ -1,11 +1,14 @@
 import { Module } from '@nestjs/common';
 import { UsersService } from './users.service';
-import { DatabaseModule } from '../database/database.module'; // Import DatabaseModule
+import { UsersController } from './users.controller';
+import { DatabaseModule } from '../database/database.module';
 import { LoggerModule } from '../logger/logger.module';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
-  imports: [DatabaseModule, LoggerModule], // Import DatabaseModule to make PrismaService available
+  imports: [DatabaseModule, LoggerModule, BillingModule],
+  controllers: [UsersController],
   providers: [UsersService],
-  exports: [UsersService], // Export UsersService so other modules can use it
+  exports: [UsersService],
 })
 export class UsersModule {}

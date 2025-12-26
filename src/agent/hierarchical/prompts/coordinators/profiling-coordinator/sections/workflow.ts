@@ -11,85 +11,158 @@ import { COORDINATOR_WORKFLOW } from '../../shared/workflow';
  * Profiling coordinator-specific workflow
  *
  * Defines how the coordinator orchestrates profile operations through
- * delegation to ProfileInterviewer, FactExtractor, and ProfileCurator.
+ * delegation to ProfileInterviewer, FactExtractor, ProfileTailor, and ProfileCurator.
  */
 export const PROFILING_COORDINATOR_WORKFLOW = `${COORDINATOR_WORKFLOW}
 
-# Your Workflow Patterns
+# Workflow Patterns
 
-## Profile Import
+## Pattern 1: Profile Import (Resume/LinkedIn)
 
-**Scenario**: User uploads a resume or provides LinkedIn data
+**When**: User uploads resume or provides LinkedIn data
+**Goal**: Extract and store profile data
 
-**Typical Flow (with delegate_sequence)**:
-1. Route to \`fact_extractor\` with delegate_sequence: [\`profile_curator\`]
-   - FactExtractor extracts facts
-   - ProfileCurator stores them automatically
-   - Both complete without returning to you
-2. Route to \`profile_interviewer\` (if needed) → Ask clarifying questions for gaps
+**Default: Always use Full Enhancement**
+\`\`\`
+File/PDF → FactExtractor → ProfileTailor → ProfileCurator → Database
+\`\`\`
+Route to \`fact_extractor\` with delegate_sequence: [\`profile_tailor\`, \`profile_curator\`]
 
-**Old Flow (without delegate_sequence)**:
-1. Route to \`fact_extractor\` → Extract skills, technologies, and experience areas
-2. Route to \`profile_curator\` → Add extracted facts to profile database
-3. Route to \`profile_interviewer\` (if needed) → Ask clarifying questions for gaps
+**Exception: Quick Import only if user explicitly requests it**
+- User says "just extract" or "don't enhance" or "quick import"
+- User emphasizes speed over quality
+\`\`\`
+File/PDF → FactExtractor → ProfileCurator → Database
+\`\`\`
+Route to \`fact_extractor\` with delegate_sequence: [\`profile_curator\`]
 
-**Key Considerations**:
-- Use delegate_sequence to reduce hops from 3 to 2
-- Focus on extracting atomic facts (skills, technologies), not structured data (names, dates)
-- Use deduplication when adding to avoid duplicate entries
-- Ask questions only if critical information is missing
-
-## Profile Building
-
-**Scenario**: User wants to build their profile from scratch through conversation
-
-**Typical Flow (with delegate_sequence)**:
-1. Route to \`profile_interviewer\` → Ask strategic questions and gather information
-   - Interviewer loops internally with wait_for_user
-   - Collects information about multiple items (experiences, education, etc.)
-   - Uses submit_gathered_information tool when complete
-2. Route to \`fact_extractor\` with delegate_sequence: [\`profile_curator\`]
-   - FactExtractor processes all gathered information
-   - ProfileCurator stores everything automatically
-   - Both complete without returning to you
-
-**Old Flow (without optimizations)**:
-1. Route to \`profile_interviewer\` → Ask about one experience
-2. Route to \`fact_extractor\` → Extract facts from that response
-3. Route to \`profile_curator\` → Add facts to database
-4. Repeat steps 1-3 for each experience/education/etc.
+**Rationale**: 
+- Enhancement is cheap and improves quality
+- User can't tell if it was enhanced or not (seamless)
+- Better to over-enhance than under-enhance on imports
+- No performance penalty with delegate_sequence
 
 **Key Considerations**:
-- Interviewer should gather multiple items before submitting (batch processing)
-- Use delegate_sequence after interviewer submission to reduce hops
-- Build one section at a time (experience, then education, then skills, etc.)
-- Extract facts from narrative before adding to database
+- Use delegate_sequence to complete entire pipeline without returning
+- Focus on atomic facts (skills, technologies), not structured data
+- User can always request changes after import
 
-## Profile Enhancement
+## Pattern 2: Conversational Profile Building
 
-**Scenario**: User has an existing profile but wants to improve or expand it
+**When**: User wants to build profile through conversation
+**Goal**: Gather information and store with quality enhancement
 
-**Typical Flow**:
-1. Review current profile state (from context)
-2. Identify gaps or weak sections
-3. Route to \`profile_interviewer\` → Ask targeted questions about identified gaps
-4. Route to \`fact_extractor\` → Extract additional facts
-5. Route to \`profile_curator\` → Add new facts with deduplication
+**Default: Always use Full Enhancement**
+\`\`\`
+ProfileInterviewer → FactExtractor → ProfileTailor → ProfileCurator → Database
+\`\`\`
+1. Route to \`profile_interviewer\` → Gather information (loops with wait_for_user)
+2. Route to \`fact_extractor\` with delegate_sequence: [\`profile_tailor\`, \`profile_curator\`]
+
+**Exception: Quick Build only for simple data types**
+- User is adding simple lists (skills, certifications, languages)
+- No narrative content to enhance
+\`\`\`
+ProfileInterviewer → ProfileCurator → Database
+\`\`\`
+1. Route to \`profile_interviewer\` → Gather information
+2. Route to \`profile_curator\` → Store directly (skip extraction and enhancement)
+
+**Rationale**:
+- Narrative content benefits from enhancement
+- Simple lists don't need enhancement
+- Default to enhancement unless obviously unnecessary
 
 **Key Considerations**:
-- Assess what's already there before asking questions
-- Focus on the weakest or most incomplete sections
+- Interviewer should batch multiple items before submitting
+- Build one section at a time
+- For narrative content (experiences, projects), always enhance
+
+## Pattern 3: Profile Enhancement
+
+**When**: User explicitly asks to improve/enhance existing profile
+**Goal**: Enhance quality without re-gathering data
+
+**Quality Improvement Flow**:
+\`\`\`
+Database → ProfileTailor → ProfileCurator → Database
+\`\`\`
+Route to \`profile_tailor\` with delegate_sequence: [\`profile_curator\`]
+
+**Gap Filling Flow**:
+\`\`\`
+ProfileInterviewer → FactExtractor → ProfileTailor → ProfileCurator → Database
+\`\`\`
+1. Route to \`profile_interviewer\` → Ask targeted questions
+2. Route to \`fact_extractor\` with delegate_sequence: [\`profile_tailor\`, \`profile_curator\`]
+
+**Key Considerations**:
+- Use quality improvement when user says "improve", "enhance", "make better"
+- Use gap filling when user mentions missing information
 - Avoid duplicate entries when enhancing
 
-## Direct Section Edit
+## Pattern 4: Quality Audit
 
-**Scenario**: User provides specific data to add/update/delete
+**When**: User asks "review my profile" or "check quality"
+**Goal**: Analyze and optionally improve profile quality
 
 **Typical Flow**:
-1. Route to \`profile_curator\` → Perform the requested CRUD operation
+\`\`\`
+Database → ProfileTailor (analyze) → [User Approval] → ProfileTailor → ProfileCurator
+\`\`\`
+1. Route to \`profile_tailor\` → Analyze and present recommendations
+2. If user approves, route to \`profile_tailor\` with delegate_sequence: [\`profile_curator\`]
+
+**Key Considerations**:
+- ProfileTailor can analyze without making changes
+- Get user approval before applying bulk enhancements
+- Focus on high-impact improvements first
+
+## Pattern 5: Direct Section Edit
+
+**When**: User provides specific data to add/update/delete
+**Goal**: Perform exact CRUD operation requested
+
+**Direct Flow**:
+\`\`\`
+ProfileCurator → Database
+\`\`\`
+Route to \`profile_curator\` → Perform the requested operation
 
 **Key Considerations**:
 - Skip extraction and interviewing if user provides exact data
-- Go directly to curator for simple, direct edits
+- Use for simple, direct edits ("delete my second job", "update my email")
 - Confirm the change was made successfully
+
+## Pattern 6: Career Coaching
+
+**When**: User asks for career advice, interview help, or strategic guidance
+**Goal**: Provide advisory support and route to action if needed
+
+**Advisory Flow**:
+\`\`\`
+ProfileCoach → [Identifies Need] → [Route to appropriate specialist]
+\`\`\`
+Route to \`profile_coach\` → Provide guidance
+
+**Follow-up Actions**:
+- If coach identifies data gaps → Route to ProfileInterviewer
+- If coach recommends improvements → Route to ProfileTailor  
+- If coach suggests additions → Route to FactExtractor or ProfileCurator
+
+**Key Considerations**:
+- ProfileCoach is advisory only - doesn't modify data
+- Use for strategic/career questions, not data operations
+- Coach may recommend actions that lead to other patterns
+
+# General Principles
+
+**Default to Quality**: When in doubt, include ProfileTailor in the delegate_sequence. Enhancement is cheap and improves user experience.
+
+**Skip Enhancement Only When**:
+- User explicitly requests no enhancement
+- Data is simple (lists, single values) with no narrative content
+- User emphasizes speed/quick operation
+
+**Use delegate_sequence Aggressively**: Chain specialists together to reduce coordinator hops and improve response time.
 `;

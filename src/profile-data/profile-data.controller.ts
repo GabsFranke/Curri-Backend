@@ -78,6 +78,37 @@ export class ProfileDataController {
     return this.profileDataService.getFullUserProfile(auth0UserId);
   }
 
+  @Get('sections')
+  @ApiOperation({ summary: 'Get a summary of profile sections' })
+  @ApiResponse({
+    status: 200,
+    description: 'List of profile sections with basic info.',
+    schema: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          sectionType: { type: 'string' },
+        },
+      },
+    },
+  })
+  async getProfileSections(
+    @Req() req: Request,
+  ): Promise<Array<{ id: string; sectionType: string }>> {
+    const auth0UserId = (req.user as AppUser)?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new UnauthorizedException(
+        'User not authenticated or auth0_user_id not found.',
+      );
+    }
+    this.logger.log(
+      `GET /users/me/profile/sections called by user ${auth0UserId}`,
+    );
+    return this.profileDataService.getProfileSections(auth0UserId);
+  }
+
   @Patch('experience')
   @ApiOperation({ summary: "Bulk update the user's work experience" })
   @ApiBody({ type: BulkUpdateExperienceDto })
