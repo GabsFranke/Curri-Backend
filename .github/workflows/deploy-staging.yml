@@ -52,7 +52,7 @@ jobs:
             --image=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:${{ github.sha }} \
             --region=${{ env.GCP_REGION }} \
             --set-secrets=DATABASE_URL=DATABASE_URL:latest \
-            --add-cloudsql-instances=curri-staging:us-east1:curri-staging-db \
+            --set-cloudsql-instances=curri-staging:us-east1:curri-staging-db \
             --execute-now \
             --wait \
             --command=npx \
