@@ -46,6 +46,17 @@ jobs:
       - name: Install dependencies
         run: npm install --frozen-lockfile
 
+      - name: Build Docker image
+        run: |
+          docker build -t ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:${{ github.sha }} \
+                       -t ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:latest \
+                       .
+
+      - name: Push Docker image
+        run: |
+          docker push ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:${{ github.sha }}
+          docker push ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:latest
+
       - name: Run Database Migrations
         run: |
           gcloud run jobs create migrate-staging-${{ github.sha }} \
@@ -63,18 +74,7 @@ jobs:
             --region=${{ env.GCP_REGION }} \
             --quiet || true
 
-      - name: Build Docker image
-        run: |
-          docker build -t ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:${{ github.sha }} \
-                       -t ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:latest \
-                       .
-
-      - name: Push Docker image
-        run: |
-          docker push ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:${{ github.sha }}
-          docker push ${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/backend:latest
-
-      - name: Run Database Migrations
+      - name: Run Database Migrations (Alternative Method)
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
