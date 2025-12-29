@@ -1,0 +1,238 @@
+version: 1.0.0
+level: 7
+lastUpdated: '2025-12-29T19:30:26.263Z'
+totalTests: 18
+totalPassed: 18
+totalFailed: 0
+entries:
+  specialist-1-tool:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T18:53:20.774Z'
+    lastSuccess: '2025-12-29T18:53:20.774Z'
+    duration: 2029
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      specialistType: specialist-1-tool
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      toolCount: 1
+      toolNodeWorks: true
+      timestamp: '2025-12-29T18:53:18.745Z'
+      llmResponse: |-
+
+        Hello! How can I help you today?
+      duration: 2029
+  specialist-1-tool:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T18:53:22.959Z'
+    lastSuccess: '2025-12-29T18:53:22.959Z'
+    duration: 2180
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      specialistType: specialist-1-tool
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      toolCount: 1
+      toolNodeWorks: true
+      timestamp: '2025-12-29T18:53:20.779Z'
+      llmResponse: Hello! How can I help you today?
+      duration: 2180
+  specialist-3-tools:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T18:53:25.590Z'
+    lastSuccess: '2025-12-29T18:53:25.590Z'
+    duration: 2628
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      specialistType: specialist-3-tools
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      toolCount: 3
+      toolNodeWorks: true
+      timestamp: '2025-12-29T18:53:22.962Z'
+      llmResponse: |-
+
+        Hello! How can I help you today?
+      duration: 2628
+  specialist-3-tools:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T18:53:32.392Z'
+    lastSuccess: '2025-12-29T18:53:32.392Z'
+    duration: 6799
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      specialistType: specialist-3-tools
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      toolCount: 3
+      toolNodeWorks: true
+      timestamp: '2025-12-29T18:53:25.593Z'
+      llmResponse: Hello! How can I help you today?
+      duration: 6799
+  specialist-5-tools:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T18:53:34.080Z'
+    lastSuccess: '2025-12-29T18:53:34.080Z'
+    duration: 1683
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      specialistType: specialist-5-tools
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      toolCount: 5
+      toolNodeWorks: true
+      timestamp: '2025-12-29T18:53:32.397Z'
+      llmResponse: |-
+
+        Hello! How can I help you today?
+      duration: 1683
+  specialist-5-tools:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T18:53:39.321Z'
+    lastSuccess: '2025-12-29T18:53:39.321Z'
+    duration: 5238
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      specialistType: specialist-5-tools
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      toolCount: 5
+      toolNodeWorks: true
+      timestamp: '2025-12-29T18:53:34.083Z'
+      llmResponse: |-
+        Hello! I'm here to help you with various tasks. I can:
+
+        - Greet people by name
+        - Add two numbers together
+        - Get information about any topic
+        - Format text to uppercase
+        - Count words in text
+
+        How can I assist you today?
+      duration: 5238
+  specialist-1-tool:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:30:06.889Z'
+    lastSuccess: '2025-12-29T19:30:06.889Z'
+    duration: 2151
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      specialistType: specialist-1-tool
+      provider: gemini
+      modelGroup: fast
+      success: true
+      toolCount: 1
+      toolNodeWorks: true
+      timestamp: '2025-12-29T19:30:04.738Z'
+      llmResponse: Hello! I am a Specialist Agent for Curri. How can I help you today?
+      duration: 2151
+  specialist-1-tool:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:30:13.106Z'
+    lastSuccess: '2025-12-29T19:30:13.106Z'
+    duration: 6212
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      specialistType: specialist-1-tool
+      provider: gemini
+      modelGroup: quality
+      success: true
+      toolCount: 1
+      toolNodeWorks: true
+      timestamp: '2025-12-29T19:30:06.894Z'
+      llmResponse: Hello! Could you please tell me your name so I can greet you properly?
+      duration: 6212
+  specialist-3-tools:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:30:14.502Z'
+    lastSuccess: '2025-12-29T19:30:14.502Z'
+    duration: 1393
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      specialistType: specialist-3-tools
+      provider: gemini
+      modelGroup: fast
+      success: true
+      toolCount: 3
+      toolNodeWorks: true
+      timestamp: '2025-12-29T19:30:13.109Z'
+      llmResponse: Hello World! How can I help you today?
+      duration: 1393
+  specialist-3-tools:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:30:19.931Z'
+    lastSuccess: '2025-12-29T19:30:19.931Z'
+    duration: 5427
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      specialistType: specialist-3-tools
+      provider: gemini
+      modelGroup: quality
+      success: true
+      toolCount: 3
+      toolNodeWorks: true
+      timestamp: '2025-12-29T19:30:14.504Z'
+      llmResponse: Hello! How can I help you today?
+      duration: 5427
+  specialist-5-tools:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:30:21.296Z'
+    lastSuccess: '2025-12-29T19:30:21.296Z'
+    duration: 1362
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      specialistType: specialist-5-tools
+      provider: gemini
+      modelGroup: fast
+      success: true
+      toolCount: 5
+      toolNodeWorks: true
+      timestamp: '2025-12-29T19:30:19.934Z'
+      llmResponse: Hello Curri user! How can I help you today?
+      duration: 1362
+  specialist-5-tools:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:30:26.263Z'
+    lastSuccess: '2025-12-29T19:30:26.263Z'
+    duration: 4964
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      specialistType: specialist-5-tools
+      provider: gemini
+      modelGroup: quality
+      success: true
+      toolCount: 5
+      toolNodeWorks: true
+      timestamp: '2025-12-29T19:30:21.299Z'
+      llmResponse: Hello there! How can I help you today?
+      duration: 4964

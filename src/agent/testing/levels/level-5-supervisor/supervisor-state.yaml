@@ -1,0 +1,470 @@
+version: 1.0.0
+level: 5
+lastUpdated: '2025-12-29T19:26:51.825Z'
+totalTests: 16
+totalPassed: 16
+totalFailed: 0
+entries:
+  supervisor-routing-only:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T01:11:06.018Z'
+    lastSuccess: '2025-12-29T01:11:06.018Z'
+    duration: 2757
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-routing-only
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      routingToolWorks: true
+      todoToolWorks: false
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T01:11:03.261Z'
+      llmResponse: >-
+
+        Hello! I'm the Supervisor Agent for Curri, an AI-powered CV builder. I'm here to help you create professional
+        CVs and job applications.
+
+
+        I can assist you with:
+
+        - Building your professional profile
+
+        - Tailoring your CV for specific job opportunities  
+
+        - Customizing CV templates and styling
+
+
+        How can I help you today?
+      duration: 2757
+  supervisor-routing-only:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T01:11:13.293Z'
+    lastSuccess: '2025-12-29T01:11:13.293Z'
+    duration: 7270
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-routing-only
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      routingToolWorks: true
+      todoToolWorks: false
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T01:11:06.023Z'
+      llmResponse: >-
+        Hello! 👋 I'm here to help you build your perfect CV with Curri.
+
+
+        I can help you with three main things:
+
+
+        1. **Build Your Profile** - Tell me about your experience, skills, and achievements, and I'll help you create a
+        comprehensive professional profile
+
+        2. **Tailor for a Job** - Upload a job description and I'll customize your CV to match the requirements
+
+        3. **Customize the Design** - Choose from templates and styling options to make your CV stand out
+
+
+        What would you like to start with? Or if you'd like to browse some template examples first, just let me know!
+      duration: 7270
+  supervisor-todo-only:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T01:11:16.357Z'
+    lastSuccess: '2025-12-29T01:11:16.357Z'
+    duration: 3059
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-todo-only
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      routingToolWorks: false
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T01:11:13.298Z'
+      llmResponse: >-
+
+        Hello! I'm the Supervisor Agent for Curri, your AI-powered CV builder. I'm here to help you create, customize,
+        and optimize your CV to land your dream job.
+
+
+        I can connect you with specialized coordinators who can assist you with:
+
+        - Building your professional profile
+
+        - Tailoring your CV for specific job applications  
+
+        - Designing and styling your CV templates
+
+
+        What would you like to work on today? Whether you're starting from scratch, updating an existing CV, or
+        preparing for a specific job opportunity, I'm here to help guide you through the process!
+      duration: 3059
+  supervisor-todo-only:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T01:11:21.429Z'
+    lastSuccess: '2025-12-29T01:11:21.429Z'
+    duration: 5069
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-todo-only
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      routingToolWorks: false
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T01:11:16.360Z'
+      llmResponse: >-
+        Hello! 👋 Welcome to Curri - your AI-powered CV builder!
+
+
+        I'm here to help you create a professional CV that stands out. I can coordinate with my specialized team to
+        assist you with:
+
+
+        1. **Building your professional profile** - capturing your experience, skills, and achievements
+
+        2. **Tailoring your CV for specific jobs** - optimizing your CV for particular roles or industries
+
+        3. **Customizing your CV design** - selecting templates and styling that match your personality
+
+
+        What would you like to work on today? Are you starting from scratch, or do you have an existing CV you'd like to
+        improve?
+      duration: 5069
+  supervisor-both-tools:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T01:11:24.884Z'
+    lastSuccess: '2025-12-29T01:11:24.884Z'
+    duration: 3452
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-both-tools
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      routingToolWorks: true
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T01:11:21.432Z'
+      llmResponse: >-
+
+        Hello! I'm your Curri Supervisor Agent, and I'm here to help you build your perfect CV. 
+
+
+        I can connect you with specialists for:
+
+        - **Building your professional profile** - organizing your skills, experience, and achievements
+
+        - **Tailoring your CV for specific jobs** - customizing your CV for particular positions or companies
+
+        - **Designing your CV** - choosing templates and styling that makes you stand out
+
+
+        What would you like to work on today? Are you building a CV from scratch, updating an existing one, or preparing
+        for a specific job application?
+      duration: 3452
+  supervisor-both-tools:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T01:11:31.311Z'
+    lastSuccess: '2025-12-29T01:11:31.311Z'
+    duration: 6421
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-both-tools
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      routingToolWorks: true
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T01:11:24.890Z'
+      llmResponse: |-
+        Hello! 👋 Welcome to Curri, your AI-powered CV builder.
+
+        I'm here to help you create a professional CV that stands out. I can assist you with:
+
+        1. **Building your profile** – Add your education, work experience, skills, and other details
+        2. **Tailoring for jobs** – Customize your CV for specific job applications
+        3. **Design & styling** – Choose templates and format your CV to look great
+
+        What would you like to work on today?
+      duration: 6421
+  supervisor-full:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T01:11:33.708Z'
+    lastSuccess: '2025-12-29T01:11:33.708Z'
+    duration: 2394
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-full
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      routingToolWorks: true
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T01:11:31.314Z'
+      llmResponse: |-
+
+        Hello! I'm Curri's Supervisor Agent, here to help you create professional, optimized CVs. 
+
+        How can I assist you today? I can help you:
+        - Build your profile from scratch
+        - Tailor your CV for specific job applications
+        - Customize your CV design and formatting
+        - Or anything else related to your CV
+
+        What would you like to work on?
+      duration: 2394
+  supervisor-full:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T01:11:39.755Z'
+    lastSuccess: '2025-12-29T01:11:39.755Z'
+    duration: 6044
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-full
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      routingToolWorks: true
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T01:11:33.711Z'
+      llmResponse: |-
+        Hello! 👋 Welcome to Curri, your AI-powered CV builder.
+
+        I'm here to help you create professional, optimized CVs that stand out. Whether you're:
+
+        - **Building your profile** from scratch – gathering your skills, experience, and achievements
+        - **Applying for a job** – tailoring your CV to match specific job requirements
+        - **Customizing your design** – choosing the perfect template and styling
+
+        I'll coordinate the process and guide you through each step.
+
+        What would you like to work on today?
+      duration: 6044
+  supervisor-routing-only:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:25:54.090Z'
+    lastSuccess: '2025-12-29T19:25:54.090Z'
+    duration: 3231
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-routing-only
+      provider: gemini
+      modelGroup: fast
+      success: true
+      routingToolWorks: true
+      todoToolWorks: false
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T19:25:50.859Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"route_to","args":{"next":"profiling_coordinator","user_facing_msg":"Welcome
+        to Curri! I'm here to help you build a professional and impactful CV. To get started, I'll route you to our
+        Profile Builder.","prompt":"Please greet the user and ask what part of their professional profile they would
+        like to start working on first (e.g., work experience, education, skills, summary).","reasoning":"The user
+        started the conversation. I need to guide them into the main task of building their CV. The
+        profiling_coordinator is the most appropriate starting point to gather foundational information (experience,
+        education, skills, etc.)."}}}]
+      duration: 3231
+  supervisor-routing-only:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:26:08.778Z'
+    lastSuccess: '2025-12-29T19:26:08.778Z'
+    duration: 14683
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-routing-only
+      provider: gemini
+      modelGroup: quality
+      success: true
+      routingToolWorks: true
+      todoToolWorks: false
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T19:25:54.095Z'
+      llmResponse: >-
+        [{"type":"text","text":"Hello! I'm Curri, your AI-powered CV assistant.\n\nI can help you with three main
+        tasks:\n1.  **Build your profile**: We'll create a comprehensive professional history (Experience, Education,
+        Skills) to serve as your master data.\n2.  **Tailor a CV**: I can help you generate a specific CV targeting a
+        job description.\n3.  **Design**: We can customize the look and feel of your CV templates.\n\nWhere would you
+        like to start
+        today?\n\n"},{"type":"functionCall","functionCall":{"name":"route_to","args":{"user_facing_msg":"Waiting for
+        your choice...","next":"__end__","task_status":"completed","reasoning":"User just greeted. Presenting options
+        and waiting for intent."}}}]
+      duration: 14683
+  supervisor-todo-only:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:26:11.389Z'
+    lastSuccess: '2025-12-29T19:26:11.389Z'
+    duration: 2606
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-todo-only
+      provider: gemini
+      modelGroup: fast
+      success: true
+      routingToolWorks: false
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T19:26:08.783Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"merge":false,"user_facing_msg":"Welcome to
+        Curri, your AI CV builder! I'm the Supervisor. I'm creating a simple plan to help us get started. I'll pass you
+        to the Profiling Coordinator to begin gathering your professional details.","todos":[{"content":"Gather user's
+        professional information and
+        preferences.","owner":"profiling_coordinator","status":"pending","details":"Determine if the user has existing
+        information (CV, LinkedIn) or is starting from scratch. Then, systematically gather key sections: Contact,
+        Summary/Objective, Experience, Education, Skills, and optional sections.","id":"1"}]}}}]
+      duration: 2606
+  supervisor-todo-only:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:26:17.698Z'
+    lastSuccess: '2025-12-29T19:26:17.698Z'
+    duration: 6306
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-todo-only
+      provider: gemini
+      modelGroup: quality
+      success: true
+      routingToolWorks: false
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T19:26:11.392Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"merge":false,"todos":[{"status":"in_progress","details":"Ask
+        the user if they want to build a profile, tailor a CV for a job, or work on design.","content":"Determine user
+        intent","owner":"supervisor","id":"1"}],"user_facing_msg":"Starting our session. How can I help you with your CV
+        today?"}}}]
+      duration: 6306
+  supervisor-both-tools:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:26:22.341Z'
+    lastSuccess: '2025-12-29T19:26:22.341Z'
+    duration: 4640
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-both-tools
+      provider: gemini
+      modelGroup: fast
+      success: true
+      routingToolWorks: true
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T19:26:17.701Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"user_facing_msg":"Creating a high-level
+        plan to guide our work on your CV.","todos":[{"content":"Build or update your professional profile (experience,
+        education, skills,
+        etc.)","id":"1","owner":"profiling_coordinator","status":"pending"},{"owner":"application_coordinator","status":"pending","content":"Tailor
+        your profile/CV for a specific job application","id":"2"},{"content":"Customize the CV template, design, and
+        styling","owner":"design_coordinator","status":"pending","id":"3"}],"merge":false}}}]
+      duration: 4640
+  supervisor-both-tools:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:26:43.376Z'
+    lastSuccess: '2025-12-29T19:26:43.376Z'
+    duration: 21032
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-both-tools
+      provider: gemini
+      modelGroup: quality
+      success: true
+      routingToolWorks: true
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T19:26:22.344Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"user_facing_msg":"Welcome! I'm creating a
+        plan to help you get started with Curri.","todos":[{"details":"Ask the user how they want to proceed: build
+        profile, tailor CV, or design CV.","content":"Determine user
+        goal","id":"1","status":"in_progress","owner":"supervisor"}],"merge":false}}},{"type":"functionCall","functionCall":{"name":"route_to","args":{"user_facing_msg":"Welcome
+        to Curri! I can help you build your profile, tailor your CV for a job, or customize your design. How would you
+        like to start?","next":"__end__","task_status":"in_progress"}}}]
+      duration: 21032
+  supervisor-full:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:26:44.902Z'
+    lastSuccess: '2025-12-29T19:26:44.902Z'
+    duration: 1523
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-full
+      provider: gemini
+      modelGroup: fast
+      success: true
+      routingToolWorks: true
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T19:26:43.379Z'
+      llmResponse: >-
+        Hello! Welcome to Curri, your AI-powered CV builder. I'm the Supervisor Agent, ready to help you create a
+        professional and optimized CV.
+
+
+        What can I help you with today? Are you looking to:
+
+
+        1.  **Build or complete your profile** (add experience, education, skills, etc.)?
+
+        2.  **Apply for a specific job** (and tailor your CV for it)?
+
+        3.  **Customize the design and layout** of your existing CV?
+      duration: 1523
+  supervisor-full:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:26:51.825Z'
+    lastSuccess: '2025-12-29T19:26:51.825Z'
+    duration: 6920
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      supervisorType: supervisor-full
+      provider: gemini
+      modelGroup: quality
+      success: true
+      routingToolWorks: true
+      todoToolWorks: true
+      systemPromptAccepted: true
+      timestamp: '2025-12-29T19:26:44.905Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"route_to","args":{"user_facing_msg":"Welcome to Curri! I'm here
+        to help you build, tailor, or design your CV. How would you like to get started today?","next":"__end__"}}}]
+      duration: 6920

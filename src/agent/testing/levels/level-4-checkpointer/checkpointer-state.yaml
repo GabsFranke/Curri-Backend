@@ -1,0 +1,79 @@
+version: 1.0.0
+level: 4
+lastUpdated: '2025-12-29T19:25:17.737Z'
+totalTests: 6
+totalPassed: 4
+totalFailed: 0
+entries:
+  checkpoint-agent-1-tool:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T00:30:58.688Z'
+    lastSuccess: '2025-12-29T00:30:58.688Z'
+    duration: 4684
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      agentType: checkpoint-agent-1-tool
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      checkpointSaved: true
+      checkpointRestored: true
+      threadId: test-chutes-glm-fast-1766968254004
+      timestamp: '2025-12-29T00:30:54.004Z'
+      duration: 4684
+  checkpoint-agent-1-tool:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T00:31:07.463Z'
+    lastSuccess: '2025-12-29T00:31:07.463Z'
+    duration: 8771
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      agentType: checkpoint-agent-1-tool
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      checkpointSaved: true
+      checkpointRestored: true
+      threadId: test-chutes-glm-quality-1766968258692
+      timestamp: '2025-12-29T00:30:58.692Z'
+      duration: 8771
+  checkpoint-agent-1-tool:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:25:10.918Z'
+    lastSuccess: '2025-12-29T19:25:10.918Z'
+    duration: 3398
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: checkpoint-agent-1-tool
+      provider: gemini
+      modelGroup: fast
+      success: true
+      checkpointSaved: true
+      checkpointRestored: true
+      threadId: test-gemini-fast-1767036307519
+      timestamp: '2025-12-29T19:25:07.519Z'
+      duration: 3398
+  checkpoint-agent-1-tool:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:25:17.737Z'
+    lastSuccess: '2025-12-29T19:25:17.737Z'
+    duration: 6816
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: checkpoint-agent-1-tool
+      provider: gemini
+      modelGroup: quality
+      success: true
+      checkpointSaved: true
+      checkpointRestored: true
+      threadId: test-gemini-quality-1767036310921
+      timestamp: '2025-12-29T19:25:10.921Z'
+      duration: 6816
