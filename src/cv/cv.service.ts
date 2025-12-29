@@ -852,10 +852,41 @@ export class CvService {
       this.prisma.cvMetadata.count({ where: { auth0_user_id } }),
     ]);
 
+    // Generate thumbnail URLs for all CVs in parallel
+    const cvsWithThumbnails = await Promise.all(
+      cvs.map(async (cv) => {
+        let thumbnailUrl: string | null = null;
+
+        if (cv.thumbnail_storage_location_key) {
+          try {
+            // Check if it's a local URL (starts with /)
+            if (cv.thumbnail_storage_location_key.startsWith('/')) {
+              thumbnailUrl = cv.thumbnail_storage_location_key;
+            } else {
+              // GCS - extract path and generate signed URL
+              const storagePath = this.storageService.getPathFromUrl(
+                cv.thumbnail_storage_location_key,
+              );
+              thumbnailUrl =
+                await this.storageService.getDownloadUrl(storagePath);
+            }
+          } catch (error) {
+            this.logger.warn(
+              `Failed to generate thumbnail URL for CV ${cv.id}: ${(error as Error).message}`,
+            );
+            // Continue without thumbnail URL rather than failing the entire request
+          }
+        }
+
+        return {
+          ...cv,
+          thumbnailUrl,
+        };
+      }),
+    );
+
     return {
-      data: cvs.map((cv) => ({
-        ...cv,
-      })),
+      data: cvsWithThumbnails,
       total,
       limit,
       page,
