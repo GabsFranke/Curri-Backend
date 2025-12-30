@@ -216,23 +216,10 @@ export class TemplatesService {
           // Generate thumbnail URL if available (templates use preview_image_url, not thumbnail_storage_location_key)
           if (template.preview_image_url) {
             try {
-              // Check if it's a local URL (starts with /)
-              if (template.preview_image_url.startsWith('/')) {
-                dto.thumbnailUrl = template.preview_image_url;
-                this.logger.debug(
-                  `Set local thumbnailUrl for template ${template.id}: ${dto.thumbnailUrl}`,
-                );
-              } else {
-                // GCS - extract path and generate signed URL
-                const storagePath = this.storageService.getPathFromUrl(
-                  template.preview_image_url,
-                );
-                dto.thumbnailUrl =
-                  await this.storageService.getDownloadUrl(storagePath);
-                this.logger.debug(
-                  `Set GCS thumbnailUrl for template ${template.id}`,
-                );
-              }
+              dto.thumbnailUrl = await this.storageService.getPublicUrl(
+                template.preview_image_url,
+              );
+              this.logger.debug(`Set thumbnailUrl for template ${template.id}`);
             } catch (error) {
               this.logger.warn(
                 `Failed to generate thumbnail URL for template ${template.id}: ${(error as Error).message}`,
@@ -682,23 +669,8 @@ export class TemplatesService {
       );
     }
 
-    // For local storage, preview_image_url is a relative URL (e.g., /static/...)
-    // For GCS, it's a full URL (e.g., https://storage.googleapis.com/...)
-    // Check if it's a local URL (starts with /)
-    if (template.preview_image_url.startsWith('/')) {
-      // Local storage - return the URL as-is
-      this.logger.log(`Returning local storage URL for template ${templateId}`);
-      return template.preview_image_url;
-    }
-
-    // GCS - extract path and generate signed URL
-    this.logger.log(`Generating signed URL for GCS template ${templateId}`);
-    const storagePath = this.storageService.getPathFromUrl(
-      template.preview_image_url,
-    );
-    const signedUrl = await this.storageService.getDownloadUrl(storagePath);
-
-    return signedUrl;
+    // Use centralized method to resolve storage key to public URL
+    return await this.storageService.getPublicUrl(template.preview_image_url);
   }
 
   // Private helper methods
