@@ -142,6 +142,7 @@ describe('CvService - Advanced CV Management', () => {
           version: null,
           notes: null,
           thumbnail_storage_location_key: null,
+          thumbnailUrl: null,
           tags: ['backend', 'senior'],
           last_downloaded_at: new Date('2025-10-26'),
           application_count: 3,
