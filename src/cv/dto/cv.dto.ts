@@ -142,6 +142,15 @@ export class CvMetadataDto {
   thumbnail_storage_location_key?: string | null;
 
   @ApiProperty({
+    example: 'https://storage.googleapis.com/bucket/path/thumbnail.png',
+    required: false,
+    description: 'Signed URL for thumbnail (included in list responses)',
+  })
+  @IsOptional()
+  @IsString()
+  thumbnailUrl?: string | null;
+
+  @ApiProperty({
     example: ['backend', 'senior', 'nodejs'],
     required: false,
     type: [String],

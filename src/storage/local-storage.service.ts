@@ -247,4 +247,20 @@ export class LocalStorageService implements StorageService {
     // Remove the base URL and the leading slash to get the relative path
     return url.substring(this.publicBaseUrl.length + 1);
   }
+
+  async getPublicUrl(storageKey: string): Promise<string> {
+    // Check if it's a local URL (starts with /)
+    if (storageKey.startsWith('/')) {
+      // Local storage - return the URL as-is
+      this.logger.log(`Returning local storage URL: ${storageKey}`);
+      return storageKey;
+    }
+
+    // For local storage, if it's not a local path, extract the path and construct URL
+    this.logger.log(
+      `Constructing public URL for local storage key: ${storageKey}`,
+    );
+    const storagePath = this.getPathFromUrl(storageKey);
+    return await this.getDownloadUrl(storagePath);
+  }
 }

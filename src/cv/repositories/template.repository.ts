@@ -136,7 +136,12 @@ export class TemplateRepository {
     limit: number = 10,
     isPublic?: boolean,
     styleIds?: string[],
-  ): Promise<{ templates: Template[]; total: number }> {
+  ): Promise<{
+    templates: (Template & {
+      styleRelations?: Array<{ style_id: string; style: TemplateStyle }>;
+    })[];
+    total: number;
+  }> {
     const skip = (page - 1) * limit;
 
     const where: Prisma.TemplateWhereInput = {

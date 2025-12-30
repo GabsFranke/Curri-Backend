@@ -37,6 +37,15 @@ export interface StorageService {
    * @returns The relative storage path (e.g., 'thumbnails/user/file.jpg').
    */
   getPathFromUrl(url: string): string;
+
+  /**
+   * Resolves a storage key (which can be either a local path or a full storage URL)
+   * into a publicly accessible URL. This method handles both local storage paths
+   * (which start with '/') and cloud storage URLs transparently.
+   * @param storageKey - The storage location key (local path or full URL).
+   * @returns A promise that resolves to a publicly accessible URL (signed URL for cloud storage, direct URL for local).
+   */
+  getPublicUrl(storageKey: string): Promise<string>;
 }
 
 // It can be useful to define a token for dependency injection
