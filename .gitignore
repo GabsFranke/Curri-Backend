@@ -64,3 +64,6 @@ uploads
 
 # Exported prompts
 prompts-output
+
+# Tool test state (generated)
+src/agent/testing/tool-test-state.yaml

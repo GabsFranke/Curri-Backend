@@ -1,0 +1,343 @@
+version: 1.0.0
+level: 6
+lastUpdated: '2025-12-29T19:27:31.788Z'
+totalTests: 12
+totalPassed: 4
+totalFailed: 8
+entries:
+  coordinator-command:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T03:07:01.817Z'
+    lastSuccess: '2025-12-29T03:07:01.817Z'
+    duration: 2330
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      coordinatorType: coordinator-command
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      sendCommandWorks: true
+      interruptWorks: false
+      timestamp: '2025-12-29T03:06:59.486Z'
+      llmResponse: >-
+
+        Hello! I'm the Coordinator Agent for Curri. I can help you coordinate work between our specialist agents to
+        assist with your needs. 
+
+
+        What would you like help with today?
+      duration: 2330
+  coordinator-command:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T03:07:05.004Z'
+    lastSuccess: '2025-12-29T03:07:05.004Z'
+    duration: 3178
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      coordinatorType: coordinator-command
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      sendCommandWorks: true
+      interruptWorks: false
+      timestamp: '2025-12-29T03:07:01.826Z'
+      llmResponse: |-
+        Hello! 👋 
+
+        I'm here to help you coordinate your work. How can I assist you today?
+      duration: 3178
+  coordinator-interrupt:chutes-glm:fast:
+    status: failed
+    lastTested: '2025-12-29T03:07:05.035Z'
+    errorType: InterruptPatternError
+    errorMessage: |
+      Interrupt pattern test failed: No checkpointer set
+
+      Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/MISSING_CHECKPOINTER/
+    duration: 27
+    testCount: 1
+    successCount: 0
+    failureCount: 1
+    result:
+      coordinatorType: coordinator-interrupt
+      provider: chutes-glm
+      modelGroup: fast
+      success: false
+      sendCommandWorks: false
+      interruptWorks: false
+      timestamp: '2025-12-29T03:07:05.008Z'
+      error: |
+        Interrupt pattern test failed: No checkpointer set
+
+        Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/MISSING_CHECKPOINTER/
+      errorType: InterruptPatternError
+      duration: 27
+  coordinator-interrupt:chutes-glm:quality:
+    status: failed
+    lastTested: '2025-12-29T03:07:05.067Z'
+    errorType: InterruptPatternError
+    errorMessage: |
+      Interrupt pattern test failed: No checkpointer set
+
+      Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/MISSING_CHECKPOINTER/
+    duration: 27
+    testCount: 1
+    successCount: 0
+    failureCount: 1
+    result:
+      coordinatorType: coordinator-interrupt
+      provider: chutes-glm
+      modelGroup: quality
+      success: false
+      sendCommandWorks: false
+      interruptWorks: false
+      timestamp: '2025-12-29T03:07:05.040Z'
+      error: |
+        Interrupt pattern test failed: No checkpointer set
+
+        Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/MISSING_CHECKPOINTER/
+      errorType: InterruptPatternError
+      duration: 27
+  coordinator-send:chutes-glm:fast:
+    status: failed
+    lastTested: '2025-12-29T03:07:05.089Z'
+    errorType: SendPatternError
+    errorMessage: |
+      Send pattern test failed: Node `specialist_a` is not reachable.
+
+      If you are returning Command objects from your node,
+      make sure you are passing names of potential destination nodes as an "ends" array
+      into ".addNode(..., { ends: ["node1", "node2"] })".
+
+      Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/UNREACHABLE_NODE/
+    duration: 13
+    testCount: 1
+    successCount: 0
+    failureCount: 1
+    result:
+      coordinatorType: coordinator-send
+      provider: chutes-glm
+      modelGroup: fast
+      success: false
+      sendCommandWorks: false
+      interruptWorks: false
+      timestamp: '2025-12-29T03:07:05.076Z'
+      error: |
+        Send pattern test failed: Node `specialist_a` is not reachable.
+
+        If you are returning Command objects from your node,
+        make sure you are passing names of potential destination nodes as an "ends" array
+        into ".addNode(..., { ends: ["node1", "node2"] })".
+
+        Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/UNREACHABLE_NODE/
+      errorType: SendPatternError
+      duration: 13
+  coordinator-send:chutes-glm:quality:
+    status: failed
+    lastTested: '2025-12-29T03:07:05.123Z'
+    errorType: SendPatternError
+    errorMessage: |
+      Send pattern test failed: Node `specialist_a` is not reachable.
+
+      If you are returning Command objects from your node,
+      make sure you are passing names of potential destination nodes as an "ends" array
+      into ".addNode(..., { ends: ["node1", "node2"] })".
+
+      Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/UNREACHABLE_NODE/
+    duration: 15
+    testCount: 1
+    successCount: 0
+    failureCount: 1
+    result:
+      coordinatorType: coordinator-send
+      provider: chutes-glm
+      modelGroup: quality
+      success: false
+      sendCommandWorks: false
+      interruptWorks: false
+      timestamp: '2025-12-29T03:07:05.108Z'
+      error: |
+        Send pattern test failed: Node `specialist_a` is not reachable.
+
+        If you are returning Command objects from your node,
+        make sure you are passing names of potential destination nodes as an "ends" array
+        into ".addNode(..., { ends: ["node1", "node2"] })".
+
+        Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/UNREACHABLE_NODE/
+      errorType: SendPatternError
+      duration: 15
+  coordinator-command:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:27:21.153Z'
+    lastSuccess: '2025-12-29T19:27:21.153Z'
+    duration: 4215
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      coordinatorType: coordinator-command
+      provider: gemini
+      modelGroup: fast
+      success: true
+      sendCommandWorks: true
+      interruptWorks: false
+      timestamp: '2025-12-29T19:27:16.938Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"user_facing_msg":"Starting a new task. I'm
+        setting up a high-level plan to guide our
+        process.","merge":false,"todos":[{"status":"in_progress","owner":"coordinator","content":"Determine the user's
+        primary goal and desired outcome.","id":"1"},{"owner":"coordinator","content":"Coordinate execution of the
+        user's request using specialist
+        agents.","id":"2","status":"pending"},{"status":"pending","owner":"coordinator","content":"Review and deliver
+        the final result to the
+        user.","id":"3"}]}}},{"type":"functionCall","functionCall":{"name":"route_to","args":{"user_facing_msg":"Hello!
+        I'm the Coordinator. I've created an initial plan to get started. How can I help you today?","reasoning":"The
+        user initiated the conversation with a simple greeting. I need to establish their goal before proceeding. The
+        first step in the plan (Todo 1) is to determine the goal. Routing to 'wait_for_user' to get the necessary
+        input.","prompt":"Ask the user what they would like to achieve or what task they need help
+        with.","task_status":"in_progress","next":"wait_for_user"}}}]
+      duration: 4215
+  coordinator-command:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:27:31.746Z'
+    lastSuccess: '2025-12-29T19:27:31.746Z'
+    duration: 10588
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      coordinatorType: coordinator-command
+      provider: gemini
+      modelGroup: quality
+      success: true
+      sendCommandWorks: true
+      interruptWorks: false
+      timestamp: '2025-12-29T19:27:21.158Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"route_to","args":{"next":"wait_for_user","task_status":"in_progress","reasoning":"User
+        greeted, waiting for specific request.","user_facing_msg":"Hi! I'm here to help. What would you like to do?"}}}]
+      duration: 10588
+  coordinator-interrupt:gemini:fast:
+    status: failed
+    lastTested: '2025-12-29T19:27:31.760Z'
+    errorType: InterruptPatternError
+    errorMessage: |
+      Interrupt pattern test failed: No checkpointer set
+
+      Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/MISSING_CHECKPOINTER/
+    duration: 9
+    testCount: 1
+    successCount: 0
+    failureCount: 1
+    result:
+      coordinatorType: coordinator-interrupt
+      provider: gemini
+      modelGroup: fast
+      success: false
+      sendCommandWorks: false
+      interruptWorks: false
+      timestamp: '2025-12-29T19:27:31.751Z'
+      error: |
+        Interrupt pattern test failed: No checkpointer set
+
+        Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/MISSING_CHECKPOINTER/
+      errorType: InterruptPatternError
+      duration: 9
+  coordinator-interrupt:gemini:quality:
+    status: failed
+    lastTested: '2025-12-29T19:27:31.772Z'
+    errorType: InterruptPatternError
+    errorMessage: |
+      Interrupt pattern test failed: No checkpointer set
+
+      Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/MISSING_CHECKPOINTER/
+    duration: 8
+    testCount: 1
+    successCount: 0
+    failureCount: 1
+    result:
+      coordinatorType: coordinator-interrupt
+      provider: gemini
+      modelGroup: quality
+      success: false
+      sendCommandWorks: false
+      interruptWorks: false
+      timestamp: '2025-12-29T19:27:31.764Z'
+      error: |
+        Interrupt pattern test failed: No checkpointer set
+
+        Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/MISSING_CHECKPOINTER/
+      errorType: InterruptPatternError
+      duration: 8
+  coordinator-send:gemini:fast:
+    status: failed
+    lastTested: '2025-12-29T19:27:31.779Z'
+    errorType: SendPatternError
+    errorMessage: |
+      Send pattern test failed: Node `specialist_a` is not reachable.
+
+      If you are returning Command objects from your node,
+      make sure you are passing names of potential destination nodes as an "ends" array
+      into ".addNode(..., { ends: ["node1", "node2"] })".
+
+      Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/UNREACHABLE_NODE/
+    duration: 5
+    testCount: 1
+    successCount: 0
+    failureCount: 1
+    result:
+      coordinatorType: coordinator-send
+      provider: gemini
+      modelGroup: fast
+      success: false
+      sendCommandWorks: false
+      interruptWorks: false
+      timestamp: '2025-12-29T19:27:31.774Z'
+      error: |
+        Send pattern test failed: Node `specialist_a` is not reachable.
+
+        If you are returning Command objects from your node,
+        make sure you are passing names of potential destination nodes as an "ends" array
+        into ".addNode(..., { ends: ["node1", "node2"] })".
+
+        Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/UNREACHABLE_NODE/
+      errorType: SendPatternError
+      duration: 5
+  coordinator-send:gemini:quality:
+    status: failed
+    lastTested: '2025-12-29T19:27:31.787Z'
+    errorType: SendPatternError
+    errorMessage: |
+      Send pattern test failed: Node `specialist_a` is not reachable.
+
+      If you are returning Command objects from your node,
+      make sure you are passing names of potential destination nodes as an "ends" array
+      into ".addNode(..., { ends: ["node1", "node2"] })".
+
+      Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/UNREACHABLE_NODE/
+    duration: 3
+    testCount: 1
+    successCount: 0
+    failureCount: 1
+    result:
+      coordinatorType: coordinator-send
+      provider: gemini
+      modelGroup: quality
+      success: false
+      sendCommandWorks: false
+      interruptWorks: false
+      timestamp: '2025-12-29T19:27:31.784Z'
+      error: |
+        Send pattern test failed: Node `specialist_a` is not reachable.
+
+        If you are returning Command objects from your node,
+        make sure you are passing names of potential destination nodes as an "ends" array
+        into ".addNode(..., { ends: ["node1", "node2"] })".
+
+        Troubleshooting URL: https://docs.langchain.com/oss/javascript/langgraph/UNREACHABLE_NODE/
+      errorType: SendPatternError
+      duration: 3

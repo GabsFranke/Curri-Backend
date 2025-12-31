@@ -45,23 +45,11 @@ export function createSendMessageTool<T extends ZodSchema>(
   dataSchema: T,
   description: string,
 ) {
+  // Simplified schema without union/transform/pipe to avoid $ref issues with Gemini
   const toolSchema = z.object({
-    data: z
-      .union([dataSchema, z.string()])
-      .transform((val): unknown => {
-        // Auto-fix: If LLM sends stringified JSON, parse it
-        if (typeof val === 'string') {
-          try {
-            return JSON.parse(val) as unknown;
-          } catch {
-            throw new Error(
-              'Invalid data format: expected object or valid JSON string',
-            );
-          }
-        }
-        return val;
-      })
-      .pipe(dataSchema),
+    data: dataSchema.describe(
+      'Structured data payload. Must be a valid object matching the expected schema.',
+    ),
     user_facing_msg: z
       .string()
       .optional()
@@ -77,12 +65,24 @@ export function createSendMessageTool<T extends ZodSchema>(
     description: description,
     schema: toolSchema,
     func: (args) => {
+      // Handle string input manually in the function
+      let data = args.data;
+      if (typeof data === 'string') {
+        try {
+          data = JSON.parse(data) as Record<string, unknown>;
+        } catch {
+          throw new Error(
+            'Invalid data format: expected object or valid JSON string',
+          );
+        }
+      }
+
       const message: SpecialistMessage = {
         id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
         from: fromSpecialist,
         to: toSpecialist,
         type: messageType,
-        data: args.data as Record<string, unknown>,
+        data: data as Record<string, unknown>,
         created_at: Date.now(),
       };
 

@@ -25,6 +25,7 @@ import { ProfileImportAgentModule } from './agent/profile-importer/profile-impor
 import { AgentStreamingModule } from './agent/agent-streaming/agent-streaming.module';
 import { ModelsConfigModule } from './models-config/models-config.module';
 import { UiActionQueueModule } from './agent/agent-streaming/services/ui-action-queue.module';
+import { TestingModule } from './agent/testing/testing.module';
 
 @Module({
   imports: [
@@ -82,6 +83,7 @@ import { UiActionQueueModule } from './agent/agent-streaming/services/ui-action-
     AgentStreamingModule,
     ModelsConfigModule,
     ProfileImportAgentModule,
+    TestingModule,
     LoggerModule,
   ],
   controllers: [AppController],

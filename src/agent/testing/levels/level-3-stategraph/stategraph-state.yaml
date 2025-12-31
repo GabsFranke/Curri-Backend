@@ -1,0 +1,247 @@
+version: 1.0.0
+level: 3
+lastUpdated: '2025-12-29T19:24:51.969Z'
+totalTests: 12
+totalPassed: 12
+totalFailed: 0
+entries:
+  simple-agent-1-tool:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-28T21:03:54.055Z'
+    lastSuccess: '2025-12-28T21:03:54.055Z'
+    duration: 3010
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-1-tool
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-28T21:03:51.045Z'
+      llmResponse: |-
+
+        Hello! How can I help you today?
+      duration: 3010
+  simple-agent-1-tool:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-28T21:04:00.752Z'
+    lastSuccess: '2025-12-28T21:04:00.752Z'
+    duration: 6692
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-1-tool
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-28T21:03:54.060Z'
+      llmResponse: >-
+        Hi there! It's nice to meet you. I'd love to greet you properly, but I'll need your name first. What should I
+        call you?
+      duration: 6692
+  simple-agent-2-tools:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-28T21:04:02.899Z'
+    lastSuccess: '2025-12-28T21:04:02.899Z'
+    duration: 2141
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-2-tools
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-28T21:04:00.758Z'
+      llmResponse: |-
+
+        Hello! How can I help you today?
+      duration: 2141
+  simple-agent-2-tools:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-28T21:04:06.154Z'
+    lastSuccess: '2025-12-28T21:04:06.154Z'
+    duration: 3252
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-2-tools
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-28T21:04:02.902Z'
+      llmResponse: >-
+        Hello! How can I help you today? Feel free to ask me to help with calculations or if you'd like a personalized
+        greeting!
+      duration: 3252
+  simple-agent-3-tools:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-28T21:04:07.710Z'
+    lastSuccess: '2025-12-28T21:04:07.710Z'
+    duration: 1553
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-3-tools
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-28T21:04:06.157Z'
+      llmResponse: |-
+
+        Hello! How can I help you today? If you'd like a personalized greeting, just let me know your name!
+      duration: 1553
+  simple-agent-3-tools:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-28T21:04:10.634Z'
+    lastSuccess: '2025-12-28T21:04:10.634Z'
+    duration: 2921
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-3-tools
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-28T21:04:07.713Z'
+      llmResponse: Hello! How can I help you today?
+      duration: 2921
+  simple-agent-1-tool:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:24:19.020Z'
+    lastSuccess: '2025-12-29T19:24:19.020Z'
+    duration: 5981
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-1-tool
+      provider: gemini
+      modelGroup: fast
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-29T19:24:13.039Z'
+      llmResponse: Hello there! Nice to meet you.
+      duration: 5981
+  simple-agent-1-tool:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:24:24.200Z'
+    lastSuccess: '2025-12-29T19:24:24.200Z'
+    duration: 5177
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-1-tool
+      provider: gemini
+      modelGroup: quality
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-29T19:24:19.023Z'
+      llmResponse: Hello! What is your name?
+      duration: 5177
+  simple-agent-2-tools:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:24:24.894Z'
+    lastSuccess: '2025-12-29T19:24:24.894Z'
+    duration: 692
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-2-tools
+      provider: gemini
+      modelGroup: fast
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-29T19:24:24.202Z'
+      llmResponse: Hello! How can I help you today?
+      duration: 692
+  simple-agent-2-tools:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:24:39.409Z'
+    lastSuccess: '2025-12-29T19:24:39.409Z'
+    duration: 14513
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-2-tools
+      provider: gemini
+      modelGroup: quality
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-29T19:24:24.896Z'
+      llmResponse: Hello! How can I help you today?
+      duration: 14513
+  simple-agent-3-tools:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:24:40.153Z'
+    lastSuccess: '2025-12-29T19:24:40.153Z'
+    duration: 739
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-3-tools
+      provider: gemini
+      modelGroup: fast
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-29T19:24:39.414Z'
+      llmResponse: >-
+        Hello! I can greet you by name, perform simple calculations, or get information about a topic. How can I help
+        you today?
+      duration: 739
+  simple-agent-3-tools:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:24:51.969Z'
+    lastSuccess: '2025-12-29T19:24:51.969Z'
+    duration: 11813
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      agentType: simple-agent-3-tools
+      provider: gemini
+      modelGroup: quality
+      success: true
+      graphCompiled: true
+      stateValid: true
+      conditionalEdgesWork: true
+      timestamp: '2025-12-29T19:24:40.156Z'
+      llmResponse: Hello there! Nice to meet you.
+      duration: 11813
