@@ -10,10 +10,7 @@ import * as path from 'path';
 @Injectable()
 export class ToolkitBindingStateService extends BaseStateService<ToolkitTestResult> {
   constructor(logger: LoggerService) {
-    const stateFilePath = path.join(
-      __dirname,
-      'toolkit-binding-state.yaml',
-    );
+    const stateFilePath = path.join(__dirname, 'toolkit-binding-state.yaml');
 
     super(
       {

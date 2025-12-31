@@ -98,6 +98,7 @@ export class ToolCollectorService {
 
       this.logger.log(`Collected ${cvWriterTools.length} CV Writer tools`);
     } catch (error) {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       this.logger.error('Failed to collect CV Writer tools:', error);
     }
 
@@ -124,6 +125,7 @@ export class ToolCollectorService {
         `Collected ${profileBuilderTools.length} Profile Builder tools`,
       );
     } catch (error) {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       this.logger.error('Failed to collect Profile Builder tools:', error);
     }
 
@@ -147,6 +149,7 @@ export class ToolCollectorService {
         `Collected ${templateDesignerTools.length} Template Designer tools`,
       );
     } catch (error) {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       this.logger.error('Failed to collect Template Designer tools:', error);
     }
 
@@ -166,6 +169,7 @@ export class ToolCollectorService {
         `Collected ${profileStateTools.length} Profile State tools`,
       );
     } catch (error) {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       this.logger.error('Failed to collect Profile State tools:', error);
     }
 
@@ -191,6 +195,7 @@ export class ToolCollectorService {
         `Collected ${hierarchicalTools.length} Hierarchical tools`,
       );
     } catch (error) {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       this.logger.error('Failed to collect Hierarchical tools:', error);
     }
 
@@ -201,11 +206,16 @@ export class ToolCollectorService {
    * Get tools for a specific category
    */
   getToolsByCategory(
-    category: 'cv-writer' | 'profile-builder' | 'template-designer' | 'profile-state' | 'hierarchical',
+    category:
+      | 'cv-writer'
+      | 'profile-builder'
+      | 'template-designer'
+      | 'profile-state'
+      | 'hierarchical',
   ): StructuredTool[] {
     const allTools = this.getAllTools();
     const categoryTools = allTools.find((c) => c.category === category);
-    return categoryTools ? categoryTools.tools : [];
+    return categoryTools?.tools ?? [];
   }
 
   /**

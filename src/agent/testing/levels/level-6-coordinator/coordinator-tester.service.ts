@@ -4,10 +4,21 @@ import { LoggerService } from '../../../../logger/logger.service';
 import { BaseTesterService } from '../../shared/base-tester.service';
 import { CoordinatorStateService } from './coordinator-state.service';
 import { CoordinatorTestResult } from '../../shared/interfaces';
-import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import {
+  HumanMessage,
+  SystemMessage,
+  BaseMessageLike,
+} from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
-import { StateGraph, Annotation, START, END, Command, interrupt } from '@langchain/langgraph';
+import {
+  StateGraph,
+  Annotation,
+  START,
+  END,
+  Command,
+  interrupt,
+} from '@langchain/langgraph';
 import { RoutingTool } from '../../../hierarchical/tools/routing.tool';
 import { TodoWriteTool } from '../../../hierarchical/tools/todo-write.tool';
 import { TodoService } from '../../../../task-management/services/todo.service';
@@ -65,19 +76,21 @@ export class CoordinatorTesterService extends BaseTesterService<
     return 6;
   }
 
-  async collectTestSubjects(): Promise<CoordinatorTestConfig[]> {
+  collectTestSubjects(): Promise<CoordinatorTestConfig[]> {
     // Cache on first call
     if (this.coordinatorConfigs.length === 0) {
       this.coordinatorConfigs = this.createCoordinatorConfigs();
     }
-    return this.coordinatorConfigs;
+    return Promise.resolve(this.coordinatorConfigs);
   }
 
   protected getSubjectIdentifier(subject: CoordinatorTestConfig): string {
     return subject.name;
   }
 
-  protected getSubjectIdentifierFromResult(result: CoordinatorTestResult): string | null {
+  protected getSubjectIdentifierFromResult(
+    result: CoordinatorTestResult,
+  ): string | null {
     return result.coordinatorType;
   }
 
@@ -116,7 +129,7 @@ export class CoordinatorTesterService extends BaseTesterService<
     modelGroup: 'fast' | 'quality',
   ): Promise<CoordinatorTestResult> {
     const startTime = Date.now();
-    
+
     const result: CoordinatorTestResult = {
       coordinatorType: config.name,
       provider,
@@ -168,7 +181,6 @@ export class CoordinatorTesterService extends BaseTesterService<
       } else if (config.testSend) {
         await this.testSendPattern(llmWithTools, config, result);
       }
-
     } catch (error) {
       result.error = `Unexpected error: ${getErrorMessage(error)}`;
       result.errorType = 'UnexpectedError';
@@ -182,14 +194,14 @@ export class CoordinatorTesterService extends BaseTesterService<
    * Test Command pattern (coordinator returns Command with update)
    */
   private async testCommandPattern(
-    llmWithTools: any,
+    llmWithTools: unknown,
     config: CoordinatorTestConfig,
     result: CoordinatorTestResult,
   ): Promise<void> {
     try {
       // Define state annotation
       const StateAnnotation = Annotation.Root({
-        messages: Annotation<any[]>({
+        messages: Annotation<BaseMessageLike[]>({
           reducer: (x, y) => x.concat(y),
         }),
       });
@@ -200,8 +212,8 @@ export class CoordinatorTesterService extends BaseTesterService<
           new SystemMessage(MINIMAL_COORDINATOR_PROMPT),
           ...state.messages,
         ];
-        const response = await llmWithTools.invoke(messages);
-        
+        const response = await (llmWithTools as BaseChatModel).invoke(messages);
+
         // Return Command with update (coordinator pattern)
         return new Command({
           update: { messages: [response] },
@@ -231,16 +243,25 @@ export class CoordinatorTesterService extends BaseTesterService<
       const invokeDuration = Date.now() - invokeStart;
 
       // Validate response
-      if (finalState && finalState.messages && Array.isArray(finalState.messages)) {
+      if (
+        finalState &&
+        finalState.messages &&
+        Array.isArray(finalState.messages)
+      ) {
         result.sendCommandWorks = true;
         this.logger.debug(`  ✓ Command pattern works for ${config.name}`);
 
         // Capture response
         const lastMessage = finalState.messages[finalState.messages.length - 1];
-        if (lastMessage && lastMessage.content) {
-          result.llmResponse = typeof lastMessage.content === 'string'
-            ? lastMessage.content
-            : JSON.stringify(lastMessage.content);
+        if (
+          lastMessage &&
+          typeof lastMessage === 'object' &&
+          'content' in lastMessage
+        ) {
+          result.llmResponse =
+            typeof lastMessage.content === 'string'
+              ? lastMessage.content
+              : JSON.stringify(lastMessage.content);
         }
       }
 
@@ -249,7 +270,6 @@ export class CoordinatorTesterService extends BaseTesterService<
       );
 
       result.success = result.sendCommandWorks;
-
     } catch (error) {
       result.error = `Command pattern test failed: ${getErrorMessage(error)}`;
       result.errorType = 'CommandPatternError';
@@ -260,25 +280,25 @@ export class CoordinatorTesterService extends BaseTesterService<
    * Test interrupt pattern (wait_for_user node)
    */
   private async testInterruptPattern(
-    llmWithTools: any,
+    _llmWithTools: unknown,
     config: CoordinatorTestConfig,
     result: CoordinatorTestResult,
   ): Promise<void> {
     try {
       // Define state annotation
       const StateAnnotation = Annotation.Root({
-        messages: Annotation<any[]>({
+        messages: Annotation<unknown[]>({
           reducer: (x, y) => x.concat(y),
         }),
       });
 
       // Create wait_for_user node that calls interrupt()
-      const waitForUserNode = (state: typeof StateAnnotation.State) => {
+      const waitForUserNode = () => {
         this.logger.debug('  → wait_for_user node - calling interrupt()');
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        const userInput = interrupt('waiting_for_user_input');
-        const userInputStr = typeof userInput === 'string' ? userInput : String(userInput);
-        
+        const userInput: unknown = interrupt('waiting_for_user_input');
+        const userInputStr =
+          typeof userInput === 'string' ? userInput : String(userInput);
+
         return {
           messages: [new HumanMessage(userInputStr)],
         };
@@ -305,7 +325,7 @@ export class CoordinatorTesterService extends BaseTesterService<
         await app.invoke({
           messages: [new HumanMessage('Hi')],
         });
-        
+
         // If we get here without interrupt, that's unexpected
         this.logger.debug(`  ⚠ No interrupt thrown (unexpected)`);
       } catch (error) {
@@ -325,7 +345,6 @@ export class CoordinatorTesterService extends BaseTesterService<
       );
 
       result.success = result.interruptWorks;
-
     } catch (error) {
       result.error = `Interrupt pattern test failed: ${getErrorMessage(error)}`;
       result.errorType = 'InterruptPatternError';
@@ -336,14 +355,14 @@ export class CoordinatorTesterService extends BaseTesterService<
    * Test Send pattern (simplified - just test Command with goto)
    */
   private async testSendPattern(
-    llmWithTools: any,
+    llmWithTools: unknown,
     config: CoordinatorTestConfig,
     result: CoordinatorTestResult,
   ): Promise<void> {
     try {
       // Define state annotation
       const StateAnnotation = Annotation.Root({
-        messages: Annotation<any[]>({
+        messages: Annotation<BaseMessageLike[]>({
           reducer: (x, y) => x.concat(y),
         }),
       });
@@ -354,8 +373,8 @@ export class CoordinatorTesterService extends BaseTesterService<
           new SystemMessage(MINIMAL_COORDINATOR_PROMPT),
           ...state.messages,
         ];
-        const response = await llmWithTools.invoke(messages);
-        
+        const response = await (llmWithTools as BaseChatModel).invoke(messages);
+
         // Return Command with goto (Send pattern)
         return new Command({
           update: { messages: [response] },
@@ -364,10 +383,10 @@ export class CoordinatorTesterService extends BaseTesterService<
       };
 
       // Create simple specialist node
-      const specialistNode = async (state: typeof StateAnnotation.State) => {
-        return {
+      const specialistNode = () => {
+        return Promise.resolve({
           messages: [new HumanMessage('Specialist A processed the request')],
-        };
+        });
       };
 
       // Build graph with Send pattern
@@ -394,12 +413,21 @@ export class CoordinatorTesterService extends BaseTesterService<
       const invokeDuration = Date.now() - invokeStart;
 
       // Validate that we reached the specialist
-      if (finalState && finalState.messages && Array.isArray(finalState.messages)) {
+      if (
+        finalState &&
+        finalState.messages &&
+        Array.isArray(finalState.messages)
+      ) {
         // Check if specialist message is in the state
         const hasSpecialistMessage = finalState.messages.some(
-          (msg: any) => msg.content && msg.content.includes('Specialist A processed'),
+          (msg: unknown) =>
+            msg &&
+            typeof msg === 'object' &&
+            'content' in msg &&
+            typeof msg.content === 'string' &&
+            msg.content.includes('Specialist A processed'),
         );
-        
+
         if (hasSpecialistMessage) {
           result.sendCommandWorks = true;
           this.logger.debug(`  ✓ Send pattern works for ${config.name}`);
@@ -407,10 +435,15 @@ export class CoordinatorTesterService extends BaseTesterService<
 
         // Capture response
         const lastMessage = finalState.messages[finalState.messages.length - 1];
-        if (lastMessage && lastMessage.content) {
-          result.llmResponse = typeof lastMessage.content === 'string'
-            ? lastMessage.content
-            : JSON.stringify(lastMessage.content);
+        if (
+          lastMessage &&
+          typeof lastMessage === 'object' &&
+          'content' in lastMessage
+        ) {
+          result.llmResponse =
+            typeof lastMessage.content === 'string'
+              ? lastMessage.content
+              : JSON.stringify(lastMessage.content);
         }
       }
 
@@ -419,7 +452,6 @@ export class CoordinatorTesterService extends BaseTesterService<
       );
 
       result.success = result.sendCommandWorks;
-
     } catch (error) {
       result.error = `Send pattern test failed: ${getErrorMessage(error)}`;
       result.errorType = 'SendPatternError';

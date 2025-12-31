@@ -10,10 +10,7 @@ import * as path from 'path';
 @Injectable()
 export class SupervisorStateService extends BaseStateService<SupervisorTestResult> {
   constructor(logger: LoggerService) {
-    const stateFilePath = path.join(
-      __dirname,
-      'supervisor-state.yaml',
-    );
+    const stateFilePath = path.join(__dirname, 'supervisor-state.yaml');
 
     super(
       {

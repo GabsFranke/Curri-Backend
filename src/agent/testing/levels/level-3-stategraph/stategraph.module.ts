@@ -6,10 +6,7 @@ import { LoggerModule } from '../../../../logger/logger.module';
 
 @Module({
   imports: [LlmProxyModule, LoggerModule],
-  providers: [
-    StateGraphTesterService,
-    StateGraphStateService,
-  ],
+  providers: [StateGraphTesterService, StateGraphStateService],
   exports: [StateGraphTesterService, StateGraphStateService],
 })
 export class StateGraphModule {}

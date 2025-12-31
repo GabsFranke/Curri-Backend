@@ -4,7 +4,7 @@ import { LoggerService } from '../../../../logger/logger.service';
 import { BaseTesterService } from '../../shared/base-tester.service';
 import { StateGraphStateService } from './stategraph-state.service';
 import { StateGraphTestResult } from '../../shared/interfaces';
-import { HumanMessage } from '@langchain/core/messages';
+import { HumanMessage, BaseMessageLike } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { StateGraph, Annotation, START, END } from '@langchain/langgraph';
@@ -18,7 +18,7 @@ import { z } from 'zod';
 interface TestAgentConfig {
   name: string;
   description: string;
-  tools: any[];
+  tools: unknown[];
 }
 
 /**
@@ -49,19 +49,21 @@ export class StateGraphTesterService extends BaseTesterService<
     return 3;
   }
 
-  async collectTestSubjects(): Promise<TestAgentConfig[]> {
+  collectTestSubjects(): Promise<TestAgentConfig[]> {
     // Cache on first call
     if (this.agentConfigs.length === 0) {
       this.agentConfigs = this.createTestAgents();
     }
-    return this.agentConfigs;
+    return Promise.resolve(this.agentConfigs);
   }
 
   protected getSubjectIdentifier(subject: TestAgentConfig): string {
     return subject.name;
   }
 
-  protected getSubjectIdentifierFromResult(result: StateGraphTestResult): string | null {
+  protected getSubjectIdentifierFromResult(
+    result: StateGraphTestResult,
+  ): string | null {
     return result.agentType;
   }
 
@@ -72,8 +74,8 @@ export class StateGraphTesterService extends BaseTesterService<
   private createTestAgents(): TestAgentConfig[] {
     // Simple greeting tool
     const greetingTool = tool(
-      async ({ name }: { name: string }) => {
-        return `Hello ${name}! Nice to meet you.`;
+      ({ name }: { name: string }) => {
+        return Promise.resolve(`Hello ${name}! Nice to meet you.`);
       },
       {
         name: 'greet_user',
@@ -86,13 +88,20 @@ export class StateGraphTesterService extends BaseTesterService<
 
     // Simple calculation tool
     const calculatorTool = tool(
-      async ({ operation, a, b }: { operation: string; a: number; b: number }) => {
+      ({ operation, a, b }: { operation: string; a: number; b: number }) => {
         switch (operation) {
-          case 'add': return `${a + b}`;
-          case 'subtract': return `${a - b}`;
-          case 'multiply': return `${a * b}`;
-          case 'divide': return b !== 0 ? `${a / b}` : 'Error: Division by zero';
-          default: return 'Unknown operation';
+          case 'add':
+            return Promise.resolve(`${a + b}`);
+          case 'subtract':
+            return Promise.resolve(`${a - b}`);
+          case 'multiply':
+            return Promise.resolve(`${a * b}`);
+          case 'divide':
+            return Promise.resolve(
+              b !== 0 ? `${a / b}` : 'Error: Division by zero',
+            );
+          default:
+            return Promise.resolve('Unknown operation');
         }
       },
       {
@@ -108,8 +117,8 @@ export class StateGraphTesterService extends BaseTesterService<
 
     // Simple info tool
     const infoTool = tool(
-      async ({ topic }: { topic: string }) => {
-        return `Here is information about ${topic}.`;
+      ({ topic }: { topic: string }) => {
+        return Promise.resolve(`Here is information about ${topic}.`);
       },
       {
         name: 'get_info',
@@ -175,7 +184,7 @@ export class StateGraphTesterService extends BaseTesterService<
       try {
         // Define state annotation (our pattern)
         const StateAnnotation = Annotation.Root({
-          messages: Annotation<any[]>({
+          messages: Annotation<BaseMessageLike[]>({
             reducer: (x, y) => x.concat(y),
           }),
         });
@@ -193,12 +202,18 @@ export class StateGraphTesterService extends BaseTesterService<
         };
 
         // Create tool node
-        const toolNode = new ToolNode(agentConfig.tools);
+        const toolNode = new ToolNode(agentConfig.tools as never);
 
         // Should continue function
         const shouldContinue = (state: typeof StateAnnotation.State) => {
           const lastMessage = state.messages[state.messages.length - 1];
-          if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
+          if (
+            lastMessage &&
+            typeof lastMessage === 'object' &&
+            'tool_calls' in lastMessage &&
+            Array.isArray(lastMessage.tool_calls) &&
+            lastMessage.tool_calls.length > 0
+          ) {
             return 'tools';
           }
           return END;
@@ -233,23 +248,35 @@ export class StateGraphTesterService extends BaseTesterService<
         const invokeDuration = Date.now() - invokeStart;
 
         // Step 5: Validate state
-        if (finalState && finalState.messages && Array.isArray(finalState.messages)) {
+        if (
+          finalState &&
+          finalState.messages &&
+          Array.isArray(finalState.messages)
+        ) {
           result.stateValid = true;
           this.logger.debug(`  ✓ State valid for ${agentConfig.name}`);
 
           // Capture response
-          const lastMessage = finalState.messages[finalState.messages.length - 1];
-          if (lastMessage && lastMessage.content) {
-            result.llmResponse = typeof lastMessage.content === 'string'
-              ? lastMessage.content
-              : JSON.stringify(lastMessage.content);
+          const lastMessage =
+            finalState.messages[finalState.messages.length - 1];
+          if (
+            lastMessage &&
+            typeof lastMessage === 'object' &&
+            'content' in lastMessage
+          ) {
+            result.llmResponse =
+              typeof lastMessage.content === 'string'
+                ? lastMessage.content
+                : JSON.stringify(lastMessage.content);
           }
         }
 
         // Step 6: Check conditional edges worked
         if (finalState.messages.length > 1) {
           result.conditionalEdgesWork = true;
-          this.logger.debug(`  ✓ Conditional edges worked for ${agentConfig.name}`);
+          this.logger.debug(
+            `  ✓ Conditional edges worked for ${agentConfig.name}`,
+          );
         }
 
         this.logger.debug(

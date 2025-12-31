@@ -4,7 +4,11 @@ import { LoggerService } from '../../../../logger/logger.service';
 import { BaseTesterService } from '../../shared/base-tester.service';
 import { SpecialistStateService } from './specialist-state.service';
 import { SpecialistTestResult } from '../../shared/interfaces';
-import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import {
+  HumanMessage,
+  SystemMessage,
+  BaseMessageLike,
+} from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { StateGraph, Annotation, START, END } from '@langchain/langgraph';
@@ -59,19 +63,21 @@ export class SpecialistTesterService extends BaseTesterService<
     return 7;
   }
 
-  async collectTestSubjects(): Promise<SpecialistTestConfig[]> {
+  collectTestSubjects(): Promise<SpecialistTestConfig[]> {
     // Cache on first call
     if (this.specialistConfigs.length === 0) {
       this.specialistConfigs = this.createSpecialistConfigs();
     }
-    return this.specialistConfigs;
+    return Promise.resolve(this.specialistConfigs);
   }
 
   protected getSubjectIdentifier(subject: SpecialistTestConfig): string {
     return subject.name;
   }
 
-  protected getSubjectIdentifierFromResult(result: SpecialistTestResult): string | null {
+  protected getSubjectIdentifierFromResult(
+    result: SpecialistTestResult,
+  ): string | null {
     return result.specialistType;
   }
 
@@ -104,16 +110,14 @@ export class SpecialistTesterService extends BaseTesterService<
   /**
    * Create test tools
    */
-  private createTestTools(count: number): any[] {
-    const tools: any[] = [];
+  private createTestTools(count: number): unknown[] {
+    const tools: unknown[] = [];
 
     // Tool 1: Simple greeting
     if (count >= 1) {
       tools.push(
         tool(
-          async ({ name }: { name: string }) => {
-            return `Hello ${name}!`;
-          },
+          ({ name }: { name: string }) => Promise.resolve(`Hello ${name}!`),
           {
             name: 'greet',
             description: 'Greet someone',
@@ -129,9 +133,7 @@ export class SpecialistTesterService extends BaseTesterService<
     if (count >= 2) {
       tools.push(
         tool(
-          async ({ a, b }: { a: number; b: number }) => {
-            return `${a + b}`;
-          },
+          ({ a, b }: { a: number; b: number }) => Promise.resolve(`${a + b}`),
           {
             name: 'add',
             description: 'Add two numbers',
@@ -148,9 +150,8 @@ export class SpecialistTesterService extends BaseTesterService<
     if (count >= 3) {
       tools.push(
         tool(
-          async ({ topic }: { topic: string }) => {
-            return `Information about ${topic}`;
-          },
+          ({ topic }: { topic: string }) =>
+            Promise.resolve(`Information about ${topic}`),
           {
             name: 'get_info',
             description: 'Get information about a topic',
@@ -166,9 +167,7 @@ export class SpecialistTesterService extends BaseTesterService<
     if (count >= 4) {
       tools.push(
         tool(
-          async ({ text }: { text: string }) => {
-            return text.toUpperCase();
-          },
+          ({ text }: { text: string }) => Promise.resolve(text.toUpperCase()),
           {
             name: 'format_text',
             description: 'Format text to uppercase',
@@ -184,9 +183,8 @@ export class SpecialistTesterService extends BaseTesterService<
     if (count >= 5) {
       tools.push(
         tool(
-          async ({ text }: { text: string }) => {
-            return `${text.split(' ').length} words`;
-          },
+          ({ text }: { text: string }) =>
+            Promise.resolve(`${text.split(' ').length} words`),
           {
             name: 'count_words',
             description: 'Count words in text',
@@ -207,7 +205,7 @@ export class SpecialistTesterService extends BaseTesterService<
     modelGroup: 'fast' | 'quality',
   ): Promise<SpecialistTestResult> {
     const startTime = Date.now();
-    
+
     const result: SpecialistTestResult = {
       specialistType: config.name,
       provider,
@@ -247,7 +245,7 @@ export class SpecialistTesterService extends BaseTesterService<
 
         // Step 4: Create StateGraph with ToolNode
         const StateAnnotation = Annotation.Root({
-          messages: Annotation<any[]>({
+          messages: Annotation<BaseMessageLike[]>({
             reducer: (x, y) => x.concat(y),
           }),
         });
@@ -263,12 +261,18 @@ export class SpecialistTesterService extends BaseTesterService<
         };
 
         // Create tool node
-        const toolNode = new ToolNode(tools);
+        const toolNode = new ToolNode(tools as never);
 
         // Should continue function
         const shouldContinue = (state: typeof StateAnnotation.State) => {
           const lastMessage = state.messages[state.messages.length - 1];
-          if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
+          if (
+            lastMessage &&
+            typeof lastMessage === 'object' &&
+            'tool_calls' in lastMessage &&
+            Array.isArray(lastMessage.tool_calls) &&
+            lastMessage.tool_calls.length > 0
+          ) {
             return 'tools';
           }
           return END;
@@ -302,16 +306,26 @@ export class SpecialistTesterService extends BaseTesterService<
         const invokeDuration = Date.now() - invokeStart;
 
         // Step 7: Validate response
-        if (finalState && finalState.messages && Array.isArray(finalState.messages)) {
+        if (
+          finalState &&
+          finalState.messages &&
+          Array.isArray(finalState.messages)
+        ) {
           result.toolNodeWorks = true;
           this.logger.debug(`  ✓ ToolNode works for ${config.name}`);
 
           // Capture response
-          const lastMessage = finalState.messages[finalState.messages.length - 1];
-          if (lastMessage && lastMessage.content) {
-            result.llmResponse = typeof lastMessage.content === 'string'
-              ? lastMessage.content
-              : JSON.stringify(lastMessage.content);
+          const lastMessage =
+            finalState.messages[finalState.messages.length - 1];
+          if (
+            lastMessage &&
+            typeof lastMessage === 'object' &&
+            'content' in lastMessage
+          ) {
+            result.llmResponse =
+              typeof lastMessage.content === 'string'
+                ? lastMessage.content
+                : JSON.stringify(lastMessage.content);
           }
         }
 
@@ -320,7 +334,6 @@ export class SpecialistTesterService extends BaseTesterService<
         );
 
         result.success = result.toolNodeWorks;
-
       } catch (error) {
         result.error = `Graph execution failed: ${getErrorMessage(error)}`;
         result.errorType = 'GraphExecutionError';

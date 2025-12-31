@@ -17,14 +17,18 @@ import { SpecialistStateService } from '../levels/level-7-specialist/specialist-
 import { HierarchyTesterService } from '../levels/level-8-hierarchy/hierarchy-tester.service';
 import { HierarchyStateService } from '../levels/level-8-hierarchy/hierarchy-state.service';
 import { BaseTesterService } from './base-tester.service';
-import { TestReport } from './interfaces';
+import { BaseStateService } from './base-state.service';
+import { TestReport, BaseTestResult } from './interfaces';
 
 /**
  * Orchestrates test execution across multiple levels
  */
 @Injectable()
 export class TestOrchestratorService {
-  private readonly testers: Map<number, BaseTesterService<any, any>>;
+  private readonly testers: Map<
+    number,
+    BaseTesterService<unknown, BaseTestResult>
+  >;
 
   constructor(
     private readonly level1Tester: ToolBindingTesterService,
@@ -48,7 +52,7 @@ export class TestOrchestratorService {
     this.logger.setPath('agent/testing/orchestrator');
 
     // Register all level testers
-    this.testers = new Map<number, BaseTesterService<any, any>>([
+    this.testers = new Map<number, BaseTesterService<unknown, BaseTestResult>>([
       [1, level1Tester],
       [2, level2Tester],
       [3, level3Tester],
@@ -68,7 +72,7 @@ export class TestOrchestratorService {
     providers?: string[],
     skipPassed = true,
     category?: string,
-  ): Promise<TestReport> {
+  ): Promise<TestReport<BaseTestResult>> {
     const tester = this.testers.get(level);
     if (!tester) {
       throw new Error(`Level ${level} not implemented yet`);
@@ -89,14 +93,20 @@ export class TestOrchestratorService {
     providers?: string[],
     skipPassed = true,
     category?: string,
-  ): Promise<TestReport[]> {
-    const reports: TestReport[] = [];
+  ): Promise<TestReport<BaseTestResult>[]> {
+    const reports: TestReport<BaseTestResult>[] = [];
 
     for (const level of levels) {
       try {
-        const report = await this.runLevel(level, providers, skipPassed, category);
+        const report = await this.runLevel(
+          level,
+          providers,
+          skipPassed,
+          category,
+        );
         reports.push(report);
       } catch (error) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
         this.logger.error(`Failed to run Level ${level}:`, error);
         throw error;
       }
@@ -111,17 +121,19 @@ export class TestOrchestratorService {
   async runAllLevels(
     providers?: string[],
     skipPassed = true,
-  ): Promise<TestReport[]> {
+  ): Promise<TestReport<BaseTestResult>[]> {
     const levels = Array.from(this.testers.keys()).sort();
-    this.logger.log(`\nRunning all ${levels.length} implemented level(s): ${levels.join(', ')}`);
-    
+    this.logger.log(
+      `\nRunning all ${levels.length} implemented level(s): ${levels.join(', ')}`,
+    );
+
     return this.runLevels(levels, providers, skipPassed);
   }
 
   /**
    * Get state for a specific level
    */
-  getStateForLevel(level: number): any {
+  getStateForLevel(level: number): BaseStateService<BaseTestResult> {
     switch (level) {
       case 1:
         return this.level1State;
@@ -147,7 +159,9 @@ export class TestOrchestratorService {
   /**
    * Get statistics for a specific level
    */
-  async getStatistics(level: number): Promise<any> {
+  getStatistics(
+    level: number,
+  ): ReturnType<BaseStateService<BaseTestResult>['getStatistics']> {
     const state = this.getStateForLevel(level);
     return state.getStatistics();
   }
@@ -155,14 +169,24 @@ export class TestOrchestratorService {
   /**
    * Get statistics for all levels
    */
-  async getAllStatistics(): Promise<Record<number, any>> {
-    const stats: Record<number, any> = {};
-    
+  getAllStatistics(): Record<
+    number,
+    ReturnType<BaseStateService<BaseTestResult>['getStatistics']>
+  > {
+    const stats: Record<
+      number,
+      ReturnType<BaseStateService<BaseTestResult>['getStatistics']>
+    > = {};
+
     for (const level of this.testers.keys()) {
       try {
-        stats[level] = await this.getStatistics(level);
+        stats[level] = this.getStatistics(level);
       } catch (error) {
-        this.logger.error(`Failed to get statistics for Level ${level}:`, error);
+        this.logger.error(
+          `Failed to get statistics for Level ${level}:`,
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+          error,
+        );
       }
     }
 

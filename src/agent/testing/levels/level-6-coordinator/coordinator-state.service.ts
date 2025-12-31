@@ -10,10 +10,7 @@ import * as path from 'path';
 @Injectable()
 export class CoordinatorStateService extends BaseStateService<CoordinatorTestResult> {
   constructor(logger: LoggerService) {
-    const stateFilePath = path.join(
-      __dirname,
-      'coordinator-state.yaml',
-    );
+    const stateFilePath = path.join(__dirname, 'coordinator-state.yaml');
 
     super(
       {

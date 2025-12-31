@@ -10,10 +10,7 @@ import * as path from 'path';
 @Injectable()
 export class CheckpointerStateService extends BaseStateService<CheckpointerTestResult> {
   constructor(logger: LoggerService) {
-    const stateFilePath = path.join(
-      __dirname,
-      'checkpointer-state.yaml',
-    );
+    const stateFilePath = path.join(__dirname, 'checkpointer-state.yaml');
 
     super(
       {

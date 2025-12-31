@@ -10,10 +10,7 @@ import * as path from 'path';
 @Injectable()
 export class HierarchyStateService extends BaseStateService<HierarchyTestResult> {
   constructor(logger: LoggerService) {
-    const stateFilePath = path.join(
-      __dirname,
-      'hierarchy-state.yaml',
-    );
+    const stateFilePath = path.join(__dirname, 'hierarchy-state.yaml');
 
     super(
       {

@@ -5,7 +5,7 @@ import { LoggerService } from '../../../../logger/logger.service';
 import { BaseTesterService } from '../../shared/base-tester.service';
 import { HierarchyTestResult } from '../../shared/interfaces';
 import { HierarchyStateService } from './hierarchy-state.service';
-import { StateGraph, START, END, Command } from '@langchain/langgraph';
+import { StateGraph, START, END } from '@langchain/langgraph';
 import { AgentStateAnnotation } from '../../../types/agent-state';
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
@@ -13,12 +13,12 @@ import { createToolNode } from '../../../hierarchical/specialists/shared/create-
 
 /**
  * Level 8: Full Hierarchy Testing
- * 
+ *
  * Tests the complete 3-tier hierarchical system:
  * - Supervisor (top layer) with routing decisions
  * - Coordinator (middle layer) with specialist delegation
  * - Specialist (bottom layer) with tool execution
- * 
+ *
  * This validates:
  * - Message passing through all three layers
  * - Routing decisions at each level
@@ -57,19 +57,18 @@ export class HierarchyTesterService extends BaseTesterService<
     return subject.name;
   }
 
-  protected getSubjectIdentifierFromResult(
-    result: HierarchyTestResult,
-  ): string | null {
+  protected getSubjectIdentifierFromResult(): string | null {
     return null; // Only one test config for now
   }
 
-  async collectTestSubjects(): Promise<HierarchyTestConfig[]> {
-    return [
+  collectTestSubjects(): Promise<HierarchyTestConfig[]> {
+    return Promise.resolve([
       {
         name: 'full-hierarchy',
-        description: 'Complete 3-tier system: Supervisor → Coordinator → Specialist',
+        description:
+          'Complete 3-tier system: Supervisor → Coordinator → Specialist',
       },
-    ];
+    ]);
   }
 
   async runSingleTest(
@@ -94,23 +93,26 @@ export class HierarchyTesterService extends BaseTesterService<
       }
 
       // Build the full 3-tier hierarchy with proper nesting
-      this.logger.debug('Building nested hierarchy: Supervisor → Coordinator → Specialist');
-      const supervisorGraph = this.buildNestedHierarchy(llm, provider);
+      this.logger.debug(
+        'Building nested hierarchy: Supervisor → Coordinator → Specialist',
+      );
+      const supervisorGraph = this.buildNestedHierarchy(llm);
 
       // Test the complete hierarchy with a single invocation
       // This will test message passing through all layers and state bubbling
       this.logger.debug('Testing full hierarchy with single invocation...');
-      const result = await supervisorGraph.invoke({
+      const graphResult = await supervisorGraph.invoke({
         messages: [new HumanMessage('Test the complete hierarchy')],
       });
 
       // Validate results
-      const supervisorWorks = result && result.messages && result.messages.length > 0;
-      
+      const supervisorWorks =
+        graphResult && graphResult.messages && graphResult.messages.length > 0;
+
       // Check if messages were processed through the hierarchy
-      const messageCount = result.messages.length;
+      const messageCount = graphResult.messages.length;
       const hasMultipleMessages = messageCount > 1; // Should have initial + responses
-      
+
       // The coordinator and specialist work if the supervisor successfully invoked them
       // and we got responses back (state bubbled up correctly)
       const coordinatorWorks = supervisorWorks && hasMultipleMessages;
@@ -119,18 +121,33 @@ export class HierarchyTesterService extends BaseTesterService<
 
       const duration = Date.now() - startTime;
 
-      const lastMessage = result?.messages?.[result.messages.length - 1];
-      const llmResponse = lastMessage?.content?.toString() || '';
+      const lastMessage =
+        graphResult?.messages?.[graphResult.messages.length - 1];
+      const llmResponse =
+        lastMessage &&
+        typeof lastMessage === 'object' &&
+        'content' in lastMessage &&
+        typeof lastMessage.content === 'string'
+          ? lastMessage.content
+          : lastMessage &&
+              typeof lastMessage === 'object' &&
+              'content' in lastMessage
+            ? JSON.stringify(lastMessage.content)
+            : '';
 
       this.logger.debug(
         `Hierarchy test completed: ${messageCount} messages, supervisor=${supervisorWorks}, ` +
-        `coordinator=${coordinatorWorks}, specialist=${specialistWorks}, passing=${messagePassingWorks}`
+          `coordinator=${coordinatorWorks}, specialist=${specialistWorks}, passing=${messagePassingWorks}`,
       );
 
       return {
         provider,
         modelGroup,
-        success: supervisorWorks && coordinatorWorks && specialistWorks && messagePassingWorks,
+        success:
+          supervisorWorks &&
+          coordinatorWorks &&
+          specialistWorks &&
+          messagePassingWorks,
         supervisorWorks,
         coordinatorWorks,
         specialistWorks,
@@ -141,7 +158,8 @@ export class HierarchyTesterService extends BaseTesterService<
       };
     } catch (error) {
       const duration = Date.now() - startTime;
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
 
       this.logger.error(
         `Test failed for ${subject.name} with ${provider}/${modelGroup}: ${errorMessage}`,
@@ -169,11 +187,11 @@ export class HierarchyTesterService extends BaseTesterService<
    * - Specialists are subgraphs (nodes) in Coordinators
    * - Coordinators are subgraphs (nodes) in Supervisor
    */
-  private buildNestedHierarchy(llm: any, provider: string) {
+  private buildNestedHierarchy(llm: unknown) {
     // LAYER 3: Specialist (bottom layer) - Non-interactive, auto-completes
     const specialistTool = tool(
-      async ({ input }: { input: string }) => {
-        return `Specialist processed: ${input}`;
+      ({ input }: { input: string }) => {
+        return Promise.resolve(`Specialist processed: ${input}`);
       },
       {
         name: 'specialist_tool',
@@ -186,8 +204,12 @@ export class HierarchyTesterService extends BaseTesterService<
 
     const specialistGraph = new StateGraph(AgentStateAnnotation)
       .addNode('agent', async (state) => {
-        const llmWithTools = llm.bindTools([specialistTool]);
-        const result = await llmWithTools.invoke(state.messages);
+        const llmWithTools = (
+          llm as { bindTools: (tools: unknown[]) => unknown }
+        ).bindTools([specialistTool]);
+        const result = await (
+          llmWithTools as { invoke: (messages: unknown) => Promise<unknown> }
+        ).invoke(state.messages);
         return { messages: [result] };
       })
       .addNode('tools', createToolNode([specialistTool]))
@@ -195,7 +217,11 @@ export class HierarchyTesterService extends BaseTesterService<
       .addConditionalEdges('agent', (state) => {
         const lastMessage = state.messages[state.messages.length - 1];
         // Check if message has tool_calls property (AIMessage type)
-        if ('tool_calls' in lastMessage && Array.isArray(lastMessage.tool_calls) && lastMessage.tool_calls.length > 0) {
+        if (
+          'tool_calls' in lastMessage &&
+          Array.isArray(lastMessage.tool_calls) &&
+          lastMessage.tool_calls.length > 0
+        ) {
           return 'tools';
         }
         return END; // Auto-complete when no tool calls
@@ -207,12 +233,14 @@ export class HierarchyTesterService extends BaseTesterService<
     // The specialist is added as a NODE in the coordinator graph
     const coordinatorGraph = new StateGraph(AgentStateAnnotation)
       .addNode('agent', async (state) => {
-        const result = await llm.invoke(state.messages);
+        const result = await (
+          llm as { invoke: (messages: unknown) => Promise<unknown> }
+        ).invoke(state.messages);
         return { messages: [result] };
       })
       .addNode('specialist', specialistGraph) // Specialist is a subgraph node
       .addEdge(START, 'agent')
-      .addConditionalEdges('agent', (state) => {
+      .addConditionalEdges('agent', () => {
         // Route to specialist subgraph, then it will bubble back up
         return 'specialist';
       })
@@ -223,12 +251,14 @@ export class HierarchyTesterService extends BaseTesterService<
     // The coordinator is added as a NODE in the supervisor graph
     const supervisorGraph = new StateGraph(AgentStateAnnotation)
       .addNode('agent', async (state) => {
-        const result = await llm.invoke(state.messages);
+        const result = await (
+          llm as { invoke: (messages: unknown) => Promise<unknown> }
+        ).invoke(state.messages);
         return { messages: [result] };
       })
       .addNode('coordinator', coordinatorGraph) // Coordinator is a subgraph node
       .addEdge(START, 'agent')
-      .addConditionalEdges('agent', (state) => {
+      .addConditionalEdges('agent', () => {
         // Route to coordinator subgraph, then it will bubble back up
         return 'coordinator';
       })

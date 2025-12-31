@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { LlmProxyService } from '../../../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../../../logger/logger.service';
-import { ToolkitCollectorService, Toolkit } from '../../collectors/toolkit-collector.service';
+import {
+  ToolkitCollectorService,
+  Toolkit,
+} from '../../collectors/toolkit-collector.service';
 import { BaseTesterService } from '../../shared/base-tester.service';
 import { ToolkitBindingStateService } from './toolkit-binding-state.service';
 import { ToolkitTestResult } from '../../shared/interfaces';
@@ -38,19 +41,21 @@ export class ToolkitBindingTesterService extends BaseTesterService<
     return 2;
   }
 
-  async collectTestSubjects(): Promise<Toolkit[]> {
+  collectTestSubjects(): Promise<Toolkit[]> {
     // Cache the toolkits on first call
     if (this.toolkits.length === 0) {
       this.toolkits = this.toolkitCollector.getAllToolkits();
     }
-    return this.toolkits;
+    return Promise.resolve(this.toolkits);
   }
 
   protected getSubjectIdentifier(subject: Toolkit): string {
     return subject.name;
   }
 
-  protected getSubjectIdentifierFromResult(result: ToolkitTestResult): string | null {
+  protected getSubjectIdentifierFromResult(
+    result: ToolkitTestResult,
+  ): string | null {
     return result.toolkitName;
   }
 
@@ -166,10 +171,15 @@ export class ToolkitBindingTesterService extends BaseTesterService<
       this.toolkits = this.toolkitCollector.getAllToolkits();
     }
 
-    const filtered = this.toolkits.filter(t => t.category === category);
-    
+    const filtered = this.toolkits.filter((t) => t.category === category);
+
     if (filtered.length === 0) {
-      this.logger.warn(`Category '${category}' not found. Available categories: ${this.toolkits.map(t => t.category).filter((v, i, a) => a.indexOf(v) === i).join(', ')}`);
+      this.logger.warn(
+        `Category '${category}' not found. Available categories: ${this.toolkits
+          .map((t) => t.category)
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .join(', ')}`,
+      );
     }
 
     return filtered;

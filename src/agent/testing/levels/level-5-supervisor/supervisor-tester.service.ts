@@ -4,7 +4,11 @@ import { LoggerService } from '../../../../logger/logger.service';
 import { BaseTesterService } from '../../shared/base-tester.service';
 import { SupervisorStateService } from './supervisor-state.service';
 import { SupervisorTestResult } from '../../shared/interfaces';
-import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import {
+  HumanMessage,
+  SystemMessage,
+  BaseMessageLike,
+} from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { StateGraph, Annotation, START, END } from '@langchain/langgraph';
@@ -66,19 +70,21 @@ export class SupervisorTesterService extends BaseTesterService<
     return 5;
   }
 
-  async collectTestSubjects(): Promise<SupervisorTestConfig[]> {
+  collectTestSubjects(): Promise<SupervisorTestConfig[]> {
     // Cache on first call
     if (this.supervisorConfigs.length === 0) {
       this.supervisorConfigs = this.createSupervisorConfigs();
     }
-    return this.supervisorConfigs;
+    return Promise.resolve(this.supervisorConfigs);
   }
 
   protected getSubjectIdentifier(subject: SupervisorTestConfig): string {
     return subject.name;
   }
 
-  protected getSubjectIdentifierFromResult(result: SupervisorTestResult): string | null {
+  protected getSubjectIdentifierFromResult(
+    result: SupervisorTestResult,
+  ): string | null {
     return result.supervisorType;
   }
 
@@ -124,7 +130,7 @@ export class SupervisorTesterService extends BaseTesterService<
     modelGroup: 'fast' | 'quality',
   ): Promise<SupervisorTestResult> {
     const startTime = Date.now();
-    
+
     const result: SupervisorTestResult = {
       supervisorType: config.name,
       provider,
@@ -152,11 +158,16 @@ export class SupervisorTesterService extends BaseTesterService<
       }
 
       // Step 2: Create tools based on configuration
-      const tools: any[] = [];
-      
+      const tools: unknown[] = [];
+
       if (config.hasRoutingTool) {
         const routingTool = new RoutingTool(
-          ['profiling_coordinator', 'application_coordinator', 'design_coordinator', '__end__'],
+          [
+            'profiling_coordinator',
+            'application_coordinator',
+            'design_coordinator',
+            '__end__',
+          ],
           this.logger,
         );
         tools.push(routingTool);
@@ -177,7 +188,7 @@ export class SupervisorTesterService extends BaseTesterService<
         const typedLlm = llm as BaseChatModel & {
           bindTools: (tools: unknown[]) => BaseChatModel;
         };
-        const llmWithTools = typedLlm.bindTools(tools);
+        typedLlm.bindTools(tools);
         this.logger.debug(`  ✓ Tools bound to LLM for ${config.name}`);
 
         // Mark tool binding success
@@ -198,15 +209,15 @@ export class SupervisorTesterService extends BaseTesterService<
       try {
         // Define state annotation
         const StateAnnotation = Annotation.Root({
-          messages: Annotation<any[]>({
+          messages: Annotation<BaseMessageLike[]>({
             reducer: (x, y) => x.concat(y),
           }),
           userId: Annotation<string>({
-            reducer: (x, y) => y ?? x,
+            reducer: (_x, y) => y ?? _x,
             default: () => 'test-user',
           }),
           sessionId: Annotation<string>({
-            reducer: (x, y) => y ?? x,
+            reducer: (_x, y) => y ?? _x,
             default: () => 'test-session',
           }),
         });
@@ -224,10 +235,7 @@ export class SupervisorTesterService extends BaseTesterService<
 
         // Create agent node
         const agentNode = async (state: typeof StateAnnotation.State) => {
-          const messages = [
-            new SystemMessage(systemPrompt),
-            ...state.messages,
-          ];
+          const messages = [new SystemMessage(systemPrompt), ...state.messages];
           const response = await llmWithTools.invoke(messages);
           return { messages: [response] };
         };
@@ -257,16 +265,26 @@ export class SupervisorTesterService extends BaseTesterService<
         const invokeDuration = Date.now() - invokeStart;
 
         // Step 7: Validate response
-        if (finalState && finalState.messages && Array.isArray(finalState.messages)) {
+        if (
+          finalState &&
+          finalState.messages &&
+          Array.isArray(finalState.messages)
+        ) {
           result.systemPromptAccepted = true;
           this.logger.debug(`  ✓ System prompt accepted for ${config.name}`);
 
           // Capture response
-          const lastMessage = finalState.messages[finalState.messages.length - 1];
-          if (lastMessage && lastMessage.content) {
-            result.llmResponse = typeof lastMessage.content === 'string'
-              ? lastMessage.content
-              : JSON.stringify(lastMessage.content);
+          const lastMessage =
+            finalState.messages[finalState.messages.length - 1];
+          if (
+            lastMessage &&
+            typeof lastMessage === 'object' &&
+            'content' in lastMessage
+          ) {
+            result.llmResponse =
+              typeof lastMessage.content === 'string'
+                ? lastMessage.content
+                : JSON.stringify(lastMessage.content);
           }
         }
 
@@ -275,11 +293,10 @@ export class SupervisorTesterService extends BaseTesterService<
         );
 
         // Success if all expected components worked
-        result.success = 
+        result.success =
           result.systemPromptAccepted &&
           (!config.hasRoutingTool || result.routingToolWorks) &&
           (!config.hasTodoTool || result.todoToolWorks);
-
       } catch (error) {
         result.error = `Graph execution failed: ${getErrorMessage(error)}`;
         result.errorType = 'GraphExecutionError';

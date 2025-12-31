@@ -39,20 +39,24 @@ export class ToolBindingTesterService extends BaseTesterService<
     return 1;
   }
 
-  async collectTestSubjects(): Promise<StructuredTool[]> {
+  collectTestSubjects(): Promise<StructuredTool[]> {
     // Cache the categories on first call
     if (this.toolCategories.length === 0) {
       this.toolCategories = this.toolCollector.getAllTools();
     }
-    const allTools = this.toolCategories.flatMap((cat: { tools: StructuredTool[] }) => cat.tools);
-    return allTools;
+    const allTools = this.toolCategories.flatMap(
+      (cat: { tools: StructuredTool[] }) => cat.tools,
+    );
+    return Promise.resolve(allTools);
   }
 
   protected getSubjectIdentifier(subject: StructuredTool): string {
     return subject.name;
   }
 
-  protected getSubjectIdentifierFromResult(result: ToolTestResult): string | null {
+  protected getSubjectIdentifierFromResult(
+    result: ToolTestResult,
+  ): string | null {
     return result.toolName;
   }
 
@@ -185,15 +189,22 @@ export class ToolBindingTesterService extends BaseTesterService<
   /**
    * Filter tools by category
    */
-  protected filterByCategory(tools: StructuredTool[], category: string): StructuredTool[] {
+  protected filterByCategory(
+    tools: StructuredTool[],
+    category: string,
+  ): StructuredTool[] {
     // Ensure categories are loaded
     if (this.toolCategories.length === 0) {
       this.toolCategories = this.toolCollector.getAllTools();
     }
 
-    const categoryData = this.toolCategories.find(c => c.category === category);
+    const categoryData = this.toolCategories.find(
+      (c) => c.category === category,
+    );
     if (!categoryData) {
-      this.logger.warn(`Category '${category}' not found. Available categories: ${this.toolCategories.map(c => c.category).join(', ')}`);
+      this.logger.warn(
+        `Category '${category}' not found. Available categories: ${this.toolCategories.map((c) => c.category).join(', ')}`,
+      );
       return [];
     }
 

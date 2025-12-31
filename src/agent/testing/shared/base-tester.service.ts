@@ -1,7 +1,12 @@
 import { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { BaseStateService } from './base-state.service';
-import { BaseTestResult, TestReport, ProviderStats, TestSummary } from './interfaces';
+import {
+  BaseTestResult,
+  TestReport,
+  ProviderStats,
+  TestSummary,
+} from './interfaces';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -60,14 +65,16 @@ export abstract class BaseTesterService<
     // Collect test subjects
     this.logger.log('Collecting test subjects...');
     const allSubjects = await this.collectTestSubjects();
-    
+
     // Filter by category if specified (only for Level 1 and 2)
     let subjects = allSubjects;
     if (category && (this.getTestLevel() === 1 || this.getTestLevel() === 2)) {
       subjects = this.filterByCategory(allSubjects, category);
-      this.logger.log(`Filtered to category '${category}': ${subjects.length} subjects`);
+      this.logger.log(
+        `Filtered to category '${category}': ${subjects.length} subjects`,
+      );
     }
-    
+
     this.logger.log(`Found ${subjects.length} test subjects`);
 
     // Get providers
@@ -121,7 +128,11 @@ export abstract class BaseTesterService<
           );
 
           // Run test
-          const result = await this.runSingleTest(subject, provider, modelGroup);
+          const result = await this.runSingleTest(
+            subject,
+            provider,
+            modelGroup,
+          );
 
           // Record result
           this.stateService.recordResult(result);
@@ -132,7 +143,9 @@ export abstract class BaseTesterService<
             this.logger.log(`  ✅ Success (${result.duration}ms)`);
           } else {
             failureCount++;
-            this.logger.error(`  ❌ Failed: ${result.errorType || 'Unknown error'}`);
+            this.logger.error(
+              `  ❌ Failed: ${result.errorType || 'Unknown error'}`,
+            );
           }
 
           // Log progress every 10 tests
@@ -154,7 +167,7 @@ export abstract class BaseTesterService<
     this.logger.log('='.repeat(70) + '\n');
 
     const report = this.generateReport(results, subjects.length, skippedCount);
-    await this.saveReport(report);
+    this.saveReport(report);
 
     return report;
   }
@@ -164,7 +177,7 @@ export abstract class BaseTesterService<
    */
   protected generateReport(
     results: TResult[],
-    totalSubjects: number,
+    _totalSubjects: number,
     skippedCount: number,
   ): TestReport<TResult> {
     const successCount = results.filter((r) => r.success).length;
@@ -236,12 +249,18 @@ export abstract class BaseTesterService<
   /**
    * Get subject identifier from result (for failed subjects tracking)
    */
-  protected abstract getSubjectIdentifierFromResult(result: TResult): string | null;
+  protected abstract getSubjectIdentifierFromResult(
+    result: TResult,
+  ): string | null;
 
   /**
    * Filter subjects by category (optional, for Level 1 and 2)
    */
-  protected filterByCategory(subjects: TSubject[], category: string): TSubject[] {
+  protected filterByCategory(
+    subjects: TSubject[],
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    category: string,
+  ): TSubject[] {
     // Default implementation: no filtering
     // Override in Level 1 and Level 2 testers
     return subjects;
@@ -250,7 +269,7 @@ export abstract class BaseTesterService<
   /**
    * Save report to file
    */
-  protected async saveReport(report: TestReport<TResult>): Promise<void> {
+  protected saveReport(report: TestReport<TResult>): void {
     const reportsDir = path.join(
       __dirname,
       `../../../logs/test-reports/level-${this.getTestLevel()}`,
@@ -261,10 +280,7 @@ export abstract class BaseTesterService<
     }
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const filepath = path.join(
-      reportsDir,
-      `report-${timestamp}.json`,
-    );
+    const filepath = path.join(reportsDir, `report-${timestamp}.json`);
 
     fs.writeFileSync(filepath, JSON.stringify(report, null, 2));
 

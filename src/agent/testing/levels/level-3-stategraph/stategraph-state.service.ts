@@ -10,10 +10,7 @@ import * as path from 'path';
 @Injectable()
 export class StateGraphStateService extends BaseStateService<StateGraphTestResult> {
   constructor(logger: LoggerService) {
-    const stateFilePath = path.join(
-      __dirname,
-      'stategraph-state.yaml',
-    );
+    const stateFilePath = path.join(__dirname, 'stategraph-state.yaml');
 
     super(
       {

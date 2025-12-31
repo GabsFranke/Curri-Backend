@@ -33,7 +33,7 @@ export class ToolBindingStateService extends BaseStateService<ToolTestResult> {
    * Build key from test subject (StructuredTool)
    */
   protected buildKeyFromSubject(
-    subject: any,
+    subject: { name: string },
     provider: string,
     modelGroup: string,
   ): string {

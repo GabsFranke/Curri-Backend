@@ -19,14 +19,17 @@ export abstract class BaseStateService<TResult extends BaseTestResult> {
   protected config: StateConfig;
   private readonly STATE_VERSION = '1.0.0';
 
-  constructor(config: StateConfig, protected readonly logger: LoggerService) {
+  constructor(
+    config: StateConfig,
+    protected readonly logger: LoggerService,
+  ) {
     this.config = {
       autoSave: true,
       skipPassedTests: true,
       retestFailuresAfter: 24,
       ...config,
     };
-    
+
     this.state = this.initializeState();
     this.loadState();
   }
@@ -40,7 +43,7 @@ export abstract class BaseStateService<TResult extends BaseTestResult> {
    * Must be implemented to build key from test subject
    */
   protected abstract buildKeyFromSubject(
-    subject: any,
+    subject: unknown,
     provider: string,
     modelGroup: string,
   ): string;
@@ -118,7 +121,7 @@ export abstract class BaseStateService<TResult extends BaseTestResult> {
   /**
    * Check if a test should be skipped
    */
-  shouldSkip(subject: any, provider: string, modelGroup: string): boolean {
+  shouldSkip(subject: unknown, provider: string, modelGroup: string): boolean {
     if (!this.config.skipPassedTests) {
       return false;
     }
@@ -164,8 +167,10 @@ export abstract class BaseStateService<TResult extends BaseTestResult> {
       errorMessage: result.success ? undefined : result.error,
       duration: result.duration,
       testCount: (existingEntry?.testCount || 0) + 1,
-      successCount: (existingEntry?.successCount || 0) + (result.success ? 1 : 0),
-      failureCount: (existingEntry?.failureCount || 0) + (result.success ? 0 : 1),
+      successCount:
+        (existingEntry?.successCount || 0) + (result.success ? 1 : 0),
+      failureCount:
+        (existingEntry?.failureCount || 0) + (result.success ? 0 : 1),
       result,
     };
 
@@ -263,9 +268,11 @@ export abstract class BaseStateService<TResult extends BaseTestResult> {
    * Reset failures only
    */
   resetFailures(): void {
-    this.logger.log(`Resetting failed entries for Level ${this.config.testLevel}`);
+    this.logger.log(
+      `Resetting failed entries for Level ${this.config.testLevel}`,
+    );
     const passedEntries = Object.entries(this.state.entries).filter(
-      ([_, entry]) => entry.status === 'passed',
+      ([, entry]) => entry.status === 'passed',
     );
 
     this.state.entries = Object.fromEntries(passedEntries);

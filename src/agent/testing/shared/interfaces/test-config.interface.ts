@@ -1,3 +1,5 @@
+import { BaseTestResult } from './test-result.interface';
+
 /**
  * Configuration for test execution
  */
@@ -21,7 +23,7 @@ export interface StateConfig {
 /**
  * Test state structure
  */
-export interface TestState<TResult = any> {
+export interface TestState<TResult = BaseTestResult> {
   version: string;
   level: number;
   lastUpdated: string;
@@ -34,7 +36,7 @@ export interface TestState<TResult = any> {
 /**
  * Individual state entry
  */
-export interface StateEntry<TResult = any> {
+export interface StateEntry<TResult = BaseTestResult> {
   status: 'passed' | 'failed' | 'skipped';
   lastTested: string;
   lastSuccess?: string;

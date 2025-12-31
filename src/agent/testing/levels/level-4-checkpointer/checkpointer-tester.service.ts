@@ -4,7 +4,7 @@ import { LoggerService } from '../../../../logger/logger.service';
 import { BaseTesterService } from '../../shared/base-tester.service';
 import { CheckpointerStateService } from './checkpointer-state.service';
 import { CheckpointerTestResult } from '../../shared/interfaces';
-import { HumanMessage } from '@langchain/core/messages';
+import { HumanMessage, BaseMessageLike } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { StateGraph, Annotation, START, END } from '@langchain/langgraph';
@@ -19,7 +19,7 @@ import { z } from 'zod';
 interface TestAgentConfig {
   name: string;
   description: string;
-  tools: any[];
+  tools: unknown[];
 }
 
 /**
@@ -72,7 +72,9 @@ export class CheckpointerTesterService extends BaseTesterService<
       await this.checkpointer.setup();
       this.logger.debug('Checkpointer initialized and tables setup complete');
     } catch (error) {
-      this.logger.error(`Failed to initialize checkpointer: ${getErrorMessage(error)}`);
+      this.logger.error(
+        `Failed to initialize checkpointer: ${getErrorMessage(error)}`,
+      );
       this.initPromise = null;
       throw error;
     }
@@ -86,19 +88,21 @@ export class CheckpointerTesterService extends BaseTesterService<
     return 4;
   }
 
-  async collectTestSubjects(): Promise<TestAgentConfig[]> {
+  collectTestSubjects(): Promise<TestAgentConfig[]> {
     // Cache on first call
     if (this.agentConfigs.length === 0) {
       this.agentConfigs = this.createTestAgents();
     }
-    return this.agentConfigs;
+    return Promise.resolve(this.agentConfigs);
   }
 
   protected getSubjectIdentifier(subject: TestAgentConfig): string {
     return subject.name;
   }
 
-  protected getSubjectIdentifierFromResult(result: CheckpointerTestResult): string | null {
+  protected getSubjectIdentifierFromResult(
+    result: CheckpointerTestResult,
+  ): string | null {
     return result.agentType;
   }
 
@@ -108,8 +112,8 @@ export class CheckpointerTesterService extends BaseTesterService<
   private createTestAgents(): TestAgentConfig[] {
     // Simple greeting tool
     const greetingTool = tool(
-      async ({ name }: { name: string }) => {
-        return `Hello ${name}! Nice to meet you.`;
+      ({ name }: { name: string }) => {
+        return Promise.resolve(`Hello ${name}! Nice to meet you.`);
       },
       {
         name: 'greet_user',
@@ -136,7 +140,7 @@ export class CheckpointerTesterService extends BaseTesterService<
   ): Promise<CheckpointerTestResult> {
     const startTime = Date.now();
     const threadId = `test-${provider}-${modelGroup}-${Date.now()}`;
-    
+
     const result: CheckpointerTestResult = {
       agentType: agentConfig.name,
       provider,
@@ -151,7 +155,7 @@ export class CheckpointerTesterService extends BaseTesterService<
     try {
       // Step 0: Initialize checkpointer
       await this.initializeCheckpointer();
-      
+
       if (!this.checkpointer) {
         result.error = 'Checkpointer failed to initialize';
         result.errorType = 'CheckpointerInitError';
@@ -177,7 +181,7 @@ export class CheckpointerTesterService extends BaseTesterService<
       try {
         // Define state annotation
         const StateAnnotation = Annotation.Root({
-          messages: Annotation<any[]>({
+          messages: Annotation<BaseMessageLike[]>({
             reducer: (x, y) => x.concat(y),
           }),
         });
@@ -195,12 +199,18 @@ export class CheckpointerTesterService extends BaseTesterService<
         };
 
         // Create tool node
-        const toolNode = new ToolNode(agentConfig.tools);
+        const toolNode = new ToolNode(agentConfig.tools as never);
 
         // Should continue function
         const shouldContinue = (state: typeof StateAnnotation.State) => {
           const lastMessage = state.messages[state.messages.length - 1];
-          if (lastMessage.tool_calls && lastMessage.tool_calls.length > 0) {
+          if (
+            lastMessage &&
+            typeof lastMessage === 'object' &&
+            'tool_calls' in lastMessage &&
+            Array.isArray(lastMessage.tool_calls) &&
+            lastMessage.tool_calls.length > 0
+          ) {
             return 'tools';
           }
           return END;
@@ -218,7 +228,9 @@ export class CheckpointerTesterService extends BaseTesterService<
           .addEdge('tools', 'agent');
 
         const app = workflow.compile({ checkpointer: this.checkpointer });
-        this.logger.debug(`  ✓ Graph compiled with checkpointer for ${agentConfig.name}`);
+        this.logger.debug(
+          `  ✓ Graph compiled with checkpointer for ${agentConfig.name}`,
+        );
 
         // Step 3: First invocation (creates checkpoint)
         this.logger.debug(`  → First invocation for ${agentConfig.name}...`);
@@ -239,7 +251,9 @@ export class CheckpointerTesterService extends BaseTesterService<
         );
 
         // Step 4: Verify checkpoint was saved
-        this.logger.debug(`  → Verifying checkpoint for ${agentConfig.name}...`);
+        this.logger.debug(
+          `  → Verifying checkpoint for ${agentConfig.name}...`,
+        );
         const checkpoint = await this.checkpointer.get({
           configurable: { thread_id: threadId },
         });
@@ -255,7 +269,9 @@ export class CheckpointerTesterService extends BaseTesterService<
         }
 
         // Step 5: Second invocation (restores checkpoint)
-        this.logger.debug(`  → Second invocation (restore) for ${agentConfig.name}...`);
+        this.logger.debug(
+          `  → Second invocation (restore) for ${agentConfig.name}...`,
+        );
         const restoreStart = Date.now();
 
         const finalState = await app.invoke(
@@ -273,7 +289,11 @@ export class CheckpointerTesterService extends BaseTesterService<
         );
 
         // Step 6: Verify state continuity
-        if (finalState && finalState.messages && finalState.messages.length > 2) {
+        if (
+          finalState &&
+          finalState.messages &&
+          finalState.messages.length > 2
+        ) {
           result.checkpointRestored = true;
           this.logger.debug(`  ✓ Checkpoint restored for ${agentConfig.name}`);
         }
@@ -286,7 +306,10 @@ export class CheckpointerTesterService extends BaseTesterService<
         const errorMsg = getErrorMessage(error).toLowerCase();
         if (errorMsg.includes('checkpoint')) {
           result.errorType = 'CheckpointError';
-        } else if (errorMsg.includes('postgres') || errorMsg.includes('database')) {
+        } else if (
+          errorMsg.includes('postgres') ||
+          errorMsg.includes('database')
+        ) {
           result.errorType = 'DatabaseError';
         } else if (errorMsg.includes('serialize')) {
           result.errorType = 'SerializationError';
@@ -310,7 +333,9 @@ export class CheckpointerTesterService extends BaseTesterService<
         await this.checkpointer.end();
         this.logger.debug('Checkpointer connection closed');
       } catch (error) {
-        this.logger.error(`Error closing checkpointer: ${getErrorMessage(error)}`);
+        this.logger.error(
+          `Error closing checkpointer: ${getErrorMessage(error)}`,
+        );
       }
     }
   }
