@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CheckpointerTesterService } from './checkpointer-tester.service';
 import { CheckpointerStateService } from './checkpointer-state.service';
-import { CheckpointerController } from './checkpointer.controller';
 import { LlmProxyModule } from '../../../../llm-proxy/llm-proxy.module';
 import { LoggerModule } from '../../../../logger/logger.module';
 
@@ -10,7 +9,6 @@ import { LoggerModule } from '../../../../logger/logger.module';
  */
 @Module({
   imports: [LlmProxyModule, LoggerModule],
-  controllers: [CheckpointerController],
   providers: [CheckpointerTesterService, CheckpointerStateService],
   exports: [CheckpointerTesterService, CheckpointerStateService],
 })
