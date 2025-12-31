@@ -46,7 +46,22 @@ export function createSendMessageTool<T extends ZodSchema>(
   description: string,
 ) {
   const toolSchema = z.object({
-    data: dataSchema,
+    data: z
+      .union([dataSchema, z.string()])
+      .transform((val) => {
+        // Auto-fix: If LLM sends stringified JSON, parse it
+        if (typeof val === 'string') {
+          try {
+            return JSON.parse(val);
+          } catch {
+            throw new Error(
+              'Invalid data format: expected object or valid JSON string',
+            );
+          }
+        }
+        return val;
+      })
+      .pipe(dataSchema),
     user_facing_msg: z
       .string()
       .optional()
