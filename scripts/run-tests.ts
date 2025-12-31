@@ -80,7 +80,11 @@ async function bootstrap() {
     } else if (arg === '--help' || arg === '-h') {
       showHelp();
       process.exit(0);
-    } else if (!arg.startsWith('--')) {
+    } else if (arg.startsWith('--')) {
+      console.error(`❌ Error: Unknown option "${arg}"`);
+      showHelp();
+      process.exit(1);
+    } else {
       console.error(`❌ Error: Unknown argument "${arg}"`);
       showHelp();
       process.exit(1);

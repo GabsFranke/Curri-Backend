@@ -176,19 +176,24 @@ export abstract class BaseStateService<TResult extends BaseTestResult> {
     this.state.entries[key] = entry;
     this.state.totalTests++;
 
-    if (result.success) {
+    // Only adjust counts when status changes
+    if (wasNew) {
+      // New test: increment appropriate counter
+      if (result.success) {
+        this.state.totalPassed++;
+      } else {
+        this.state.totalFailed++;
+      }
+    } else if (wasFailure && result.success) {
+      // Changed from failed to passed
       this.state.totalPassed++;
-      if (wasFailure) {
-        this.state.totalFailed--;
-      }
-    } else {
-      if (!wasFailure && !wasNew) {
-        this.state.totalFailed++;
-        this.state.totalPassed--;
-      } else if (wasNew) {
-        this.state.totalFailed++;
-      }
+      this.state.totalFailed--;
+    } else if (!wasFailure && !result.success) {
+      // Changed from passed to failed
+      this.state.totalPassed--;
+      this.state.totalFailed++;
     }
+    // If status didn't change (passed->passed or failed->failed), don't adjust counts
 
     if (this.config.autoSave) {
       this.saveState();
