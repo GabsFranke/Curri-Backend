@@ -34,6 +34,15 @@ export class DetailedTemplateDto {
   @IsString()
   preview_image_url: string | null;
 
+  @ApiProperty({
+    example: 'https://storage.googleapis.com/bucket/path/thumbnail.png',
+    required: false,
+    description: 'Signed URL for thumbnail (included in list responses)',
+  })
+  @IsOptional()
+  @IsString()
+  thumbnailUrl?: string | null;
+
   @ApiProperty()
   created_at: Date;
 

@@ -363,4 +363,18 @@ export class GcsStorageService implements StorageService {
     }
     return url.substring(prefix.length);
   }
+
+  async getPublicUrl(storageKey: string): Promise<string> {
+    // Check if it's a local URL (starts with /)
+    if (storageKey.startsWith('/')) {
+      // Local storage - return the URL as-is
+      this.logger.log(`Returning local storage URL: ${storageKey}`);
+      return storageKey;
+    }
+
+    // GCS - extract path and generate signed URL
+    this.logger.log(`Generating signed URL for GCS storage key: ${storageKey}`);
+    const storagePath = this.getPathFromUrl(storageKey);
+    return await this.getDownloadUrl(storagePath);
+  }
 }

@@ -208,8 +208,32 @@ export class TemplatesService {
           styleIds,
         );
 
+      // Generate thumbnail URLs for all templates in parallel
+      const templatesWithThumbnails = await Promise.all(
+        templates.map(async (template) => {
+          const dto = this.mapTemplateToDto(template);
+
+          // Generate thumbnail URL if available (templates use preview_image_url, not thumbnail_storage_location_key)
+          if (template.preview_image_url) {
+            try {
+              dto.thumbnailUrl = await this.storageService.getPublicUrl(
+                template.preview_image_url,
+              );
+              this.logger.debug(`Set thumbnailUrl for template ${template.id}`);
+            } catch (error) {
+              this.logger.warn(
+                `Failed to generate thumbnail URL for template ${template.id}: ${(error as Error).message}`,
+              );
+              // Continue without thumbnail URL rather than failing the entire request
+            }
+          }
+
+          return dto;
+        }),
+      );
+
       return {
-        data: templates.map((template) => this.mapTemplateToDto(template)),
+        data: templatesWithThumbnails,
         total,
         limit,
         page,
@@ -645,23 +669,8 @@ export class TemplatesService {
       );
     }
 
-    // For local storage, preview_image_url is a relative URL (e.g., /static/...)
-    // For GCS, it's a full URL (e.g., https://storage.googleapis.com/...)
-    // Check if it's a local URL (starts with /)
-    if (template.preview_image_url.startsWith('/')) {
-      // Local storage - return the URL as-is
-      this.logger.log(`Returning local storage URL for template ${templateId}`);
-      return template.preview_image_url;
-    }
-
-    // GCS - extract path and generate signed URL
-    this.logger.log(`Generating signed URL for GCS template ${templateId}`);
-    const storagePath = this.storageService.getPathFromUrl(
-      template.preview_image_url,
-    );
-    const signedUrl = await this.storageService.getDownloadUrl(storagePath);
-
-    return signedUrl;
+    // Use centralized method to resolve storage key to public URL
+    return await this.storageService.getPublicUrl(template.preview_image_url);
   }
 
   // Private helper methods

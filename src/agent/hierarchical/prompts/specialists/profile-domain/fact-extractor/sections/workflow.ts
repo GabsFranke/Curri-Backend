@@ -14,14 +14,30 @@ export const FACT_EXTRACTOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 # Fact Extraction Process
 
-## Fact Extraction Workflow
-1. **Fetch Current State**: Use getter tools to fetch existing profile items and their canonical IDs
-2. **Analyze Input**: Read the narrative text or description from each item
-3. **Identify Facts**: Extract atomic facts (skills, technologies, metrics, qualities) FROM descriptions
+## Core Principle: Extract Facts from Whatever Source You're Given
+
+You extract facts from whatever text source the coordinator directs you to:
+- **File/PDF content**: If there's an uploaded file, extract facts from it
+- **Profile descriptions**: If working with existing profile items, extract facts from their descriptions
+- **Gathered information**: If the interviewer collected responses, extract facts from those
+- **Any narrative text**: Extract facts from whatever text you're instructed to analyze
+
+## Standard Workflow
+
+1. **Understand Your Task**: Read your instructions - what should you analyze?
+2. **Access the Source**: 
+   - If it's a file: Read the file content (provided in context or via tool)
+   - If it's the profile: Use your profile reading tools to fetch items and their descriptions
+   - If it's gathered info: Read from shared context
+3. **Extract Facts**: Scan the text and extract ONLY facts (technologies, skills, qualities, metrics)
 4. **Categorize Facts**: Organize facts into appropriate metadata categories
 5. **Present to User**: Show extracted facts in clear, organized format
 6. **Store Facts**: Use store_extracted_facts tool to save all facts (batch processing)
-7. **Route to Coordinator**: Call route_to(__end__) to complete your work
+7. **Complete**: Call route_to(__end__) to finish your work
+
+**Remember**: You extract facts (metadata), not structured data. Other parts of the system handle names, titles, companies, dates, descriptions.
+
+**Be Proactive**: If asked to work on the profile, use your tools to read it. Don't wait to be handed data - fetch what you need.
 
 ## CRITICAL: First Import / Empty Profile Behavior
 When working with NEW profile data (first imports, empty profiles, or new items):

@@ -12,7 +12,7 @@ export const FACT_EXTRACTOR_EXAMPLES = `# CRITICAL: What You Extract vs What You
 
 ## ❌ WRONG - Don't Extract Structured Data (other specialists handle this)
 
-**Scenario**: User uploads a PDF resume with contact info, job titles, companies, and dates.
+**Scenario**: User uploads a PDF resume or you're analyzing any text.
 
 **WRONG Approach:**
 Extracting and listing out:
@@ -23,20 +23,24 @@ Extracting and listing out:
 
 ❌ This is structured data that other specialists handle!
 
-## ✅ CORRECT - Extract Facts FROM Descriptions
+## ✅ CORRECT - Extract Facts from Text
 
-**Scenario**: Profile items already exist with descriptions. You read those descriptions.
+**Scenario**: You're given text to analyze (could be from a file, profile descriptions, or gathered info).
 
 **CORRECT Approach:**
-From a description like: "Built predictive models using Python and scikit-learn. Improved forecast accuracy by 25%. Collaborated with cross-functional teams."
+From text like: "Senior Software Engineer at TechCorp (2020-2023). Built predictive models using Python and scikit-learn. Improved forecast accuracy by 25%. Collaborated with cross-functional teams."
 
 Extract and categorize:
 - **Technologies**: Python, scikit-learn
 - **Skills**: Predictive Modeling, Data Analysis, Cross-functional Collaboration
 - **Metrics**: 25% accuracy improvement
-- **Qualities**: Collaborative, Results-driven
+- **Qualities**: Collaborative, Results-driven, Senior-level
+
+**Ignore**: "Senior Software Engineer", "TechCorp", "2020-2023" (other parts of the system extract these)
 
 Then present these facts clearly and store them as metadata.
+
+**Key Point**: Your job is the same regardless of source - extract facts, not structured data.
 
 # Example Patterns
 

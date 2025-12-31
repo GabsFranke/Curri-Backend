@@ -852,10 +852,33 @@ export class CvService {
       this.prisma.cvMetadata.count({ where: { auth0_user_id } }),
     ]);
 
+    // Generate thumbnail URLs for all CVs in parallel
+    const cvsWithThumbnails = await Promise.all(
+      cvs.map(async (cv) => {
+        let thumbnailUrl: string | null = null;
+
+        if (cv.thumbnail_storage_location_key) {
+          try {
+            thumbnailUrl = await this.storageService.getPublicUrl(
+              cv.thumbnail_storage_location_key,
+            );
+          } catch (error) {
+            this.logger.warn(
+              `Failed to generate thumbnail URL for CV ${cv.id}: ${(error as Error).message}`,
+            );
+            // Continue without thumbnail URL rather than failing the entire request
+          }
+        }
+
+        return {
+          ...cv,
+          thumbnailUrl,
+        };
+      }),
+    );
+
     return {
-      data: cvs.map((cv) => ({
-        ...cv,
-      })),
+      data: cvsWithThumbnails,
       total,
       limit,
       page,
@@ -1190,23 +1213,10 @@ export class CvService {
       throw new NotFoundException(`CV ${cvId} does not have a thumbnail`);
     }
 
-    // For local storage, thumbnail_storage_location_key is a relative URL (e.g., /static/...)
-    // For GCS, it's a full URL (e.g., https://storage.googleapis.com/...)
-    // Check if it's a local URL (starts with /)
-    if (cvMetadata.thumbnail_storage_location_key.startsWith('/')) {
-      // Local storage - return the URL as-is
-      this.logger.log(`Returning local storage URL for CV ${cvId}`);
-      return cvMetadata.thumbnail_storage_location_key;
-    }
-
-    // GCS - extract path and generate signed URL
-    this.logger.log(`Generating signed URL for GCS CV ${cvId}`);
-    const storagePath = this.storageService.getPathFromUrl(
+    // Use centralized method to resolve storage key to public URL
+    return await this.storageService.getPublicUrl(
       cvMetadata.thumbnail_storage_location_key,
     );
-    const signedUrl = await this.storageService.getDownloadUrl(storagePath);
-
-    return signedUrl;
   }
 
   async getCvDownloadUrl(

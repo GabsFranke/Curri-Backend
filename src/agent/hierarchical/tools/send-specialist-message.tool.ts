@@ -46,7 +46,22 @@ export function createSendMessageTool<T extends ZodSchema>(
   description: string,
 ) {
   const toolSchema = z.object({
-    data: dataSchema,
+    data: z
+      .union([dataSchema, z.string()])
+      .transform((val): unknown => {
+        // Auto-fix: If LLM sends stringified JSON, parse it
+        if (typeof val === 'string') {
+          try {
+            return JSON.parse(val) as unknown;
+          } catch {
+            throw new Error(
+              'Invalid data format: expected object or valid JSON string',
+            );
+          }
+        }
+        return val;
+      })
+      .pipe(dataSchema),
     user_facing_msg: z
       .string()
       .optional()
@@ -63,7 +78,7 @@ export function createSendMessageTool<T extends ZodSchema>(
     schema: toolSchema,
     func: (args) => {
       const message: SpecialistMessage = {
-        id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
         from: fromSpecialist,
         to: toSpecialist,
         type: messageType,
