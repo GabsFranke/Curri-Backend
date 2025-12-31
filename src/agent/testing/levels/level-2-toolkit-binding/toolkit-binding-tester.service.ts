@@ -156,4 +156,22 @@ export class ToolkitBindingTesterService extends BaseTesterService<
     result.duration = Date.now() - startTime;
     return result;
   }
+
+  /**
+   * Filter toolkits by category
+   */
+  protected filterByCategory(toolkits: Toolkit[], category: string): Toolkit[] {
+    // Ensure toolkits are loaded
+    if (this.toolkits.length === 0) {
+      this.toolkits = this.toolkitCollector.getAllToolkits();
+    }
+
+    const filtered = this.toolkits.filter(t => t.category === category);
+    
+    if (filtered.length === 0) {
+      this.logger.warn(`Category '${category}' not found. Available categories: ${this.toolkits.map(t => t.category).filter((v, i, a) => a.indexOf(v) === i).join(', ')}`);
+    }
+
+    return filtered;
+  }
 }

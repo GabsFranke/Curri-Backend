@@ -42,6 +42,7 @@ export abstract class BaseTesterService<
   async runAllTests(
     providers?: string[],
     skipPassed = true,
+    category?: string,
   ): Promise<TestReport<TResult>> {
     this.logger.log(`\n${'='.repeat(70)}`);
     this.logger.log(`Level ${this.getTestLevel()}: ${this.getTestName()}`);
@@ -58,7 +59,15 @@ export abstract class BaseTesterService<
 
     // Collect test subjects
     this.logger.log('Collecting test subjects...');
-    const subjects = await this.collectTestSubjects();
+    const allSubjects = await this.collectTestSubjects();
+    
+    // Filter by category if specified (only for Level 1 and 2)
+    let subjects = allSubjects;
+    if (category && (this.getTestLevel() === 1 || this.getTestLevel() === 2)) {
+      subjects = this.filterByCategory(allSubjects, category);
+      this.logger.log(`Filtered to category '${category}': ${subjects.length} subjects`);
+    }
+    
     this.logger.log(`Found ${subjects.length} test subjects`);
 
     // Get providers
@@ -228,6 +237,15 @@ export abstract class BaseTesterService<
    * Get subject identifier from result (for failed subjects tracking)
    */
   protected abstract getSubjectIdentifierFromResult(result: TResult): string | null;
+
+  /**
+   * Filter subjects by category (optional, for Level 1 and 2)
+   */
+  protected filterByCategory(subjects: TSubject[], category: string): TSubject[] {
+    // Default implementation: no filtering
+    // Override in Level 1 and Level 2 testers
+    return subjects;
+  }
 
   /**
    * Save report to file

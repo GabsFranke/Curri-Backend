@@ -22,6 +22,7 @@ interface TestConfig {
   providers: string[];
   skipPassed: boolean;
   viewState: boolean;
+  category?: string;
 }
 
 async function bootstrap() {
@@ -33,6 +34,7 @@ async function bootstrap() {
     providers: [],
     skipPassed: true,
     viewState: false,
+    category: undefined,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -59,6 +61,18 @@ async function bootstrap() {
         i++;
       }
       i--;
+    } else if (arg === '--category' || arg === '-c') {
+      const categoryArg = args[++i];
+      if (!categoryArg) {
+        console.error('❌ Error: --category requires a value');
+        process.exit(1);
+      }
+      const validCategories = ['cv-writer', 'profile-builder', 'template-designer', 'profile-state', 'hierarchical'];
+      if (!validCategories.includes(categoryArg)) {
+        console.error(`❌ Error: Invalid category "${categoryArg}". Valid categories: ${validCategories.join(', ')}`);
+        process.exit(1);
+      }
+      config.category = categoryArg;
     } else if (arg === '--no-skip') {
       config.skipPassed = false;
     } else if (arg === '--view-state') {
@@ -105,20 +119,33 @@ async function runTests(orchestrator: TestOrchestratorService, config: TestConfi
     : 'all configured providers';
   
   const skipStr = config.skipPassed ? '(skipping passed tests)' : '(retesting all)';
+  const categoryStr = config.category ? ` [category: ${config.category}]` : '';
 
   if (config.levels.length > 0) {
-    console.log(`📊 Running Level(s): ${config.levels.join(', ')}`);
+    console.log(`📊 Running Level(s): ${config.levels.join(', ')}${categoryStr}`);
     console.log(`🔧 Providers: ${providersStr}`);
     console.log(`⏭️  Skip mode: ${skipStr}\n`);
+    
+    // Validate category is only used with Level 1 or 2
+    if (config.category && !config.levels.every(l => l === 1 || l === 2)) {
+      console.error('❌ Error: --category can only be used with Level 1 or Level 2');
+      process.exit(1);
+    }
     
     const reports = await orchestrator.runLevels(
       config.levels,
       config.providers.length > 0 ? config.providers : undefined,
       config.skipPassed,
+      config.category,
     );
 
     printReports(reports);
   } else {
+    if (config.category) {
+      console.error('❌ Error: --category requires --level 1 or --level 2');
+      process.exit(1);
+    }
+    
     console.log(`📊 Running all implemented levels`);
     console.log(`🔧 Providers: ${providersStr}`);
     console.log(`⏭️  Skip mode: ${skipStr}\n`);
@@ -250,6 +277,8 @@ Usage:
 Options:
   --level, -l <n>       Run specific level (1-8) or comma-separated levels (1,2,3)
   --providers, -p       Specify providers (space-separated)
+  --category, -c        Filter by tool category (only for Level 1 or 2)
+                        Valid: cv-writer, profile-builder, template-designer, profile-state, hierarchical
   --no-skip             Force retest all (don't skip passed tests)
   --view-state          View test state statistics
   --help, -h            Show this help
@@ -261,8 +290,14 @@ Examples:
   # Run Level 1 (Tool Binding) only
   npm run test:agent -- --level 1
 
-  # Run Levels 1, 2, and 3
-  npm run test:agent -- --level 1,2,3
+  # Run Level 1 with hierarchical tools only
+  npm run test:agent -- --level 1 --category hierarchical
+
+  # Run Level 2 with hierarchical tools and Gemini
+  npm run test:agent -- --level 2 --category hierarchical --providers gemini
+
+  # Run Levels 1 and 2 with hierarchical tools
+  npm run test:agent -- --level 1,2 --category hierarchical
 
   # Run all levels with Gemini only
   npm run test:agent -- --providers gemini
@@ -290,6 +325,13 @@ Test Levels:
   ✅ 8. Full Hierarchy        - Complete 3-layer system
 
   ✅ = Implemented
+
+Tool Categories (for Level 1 & 2):
+  cv-writer          - CV Writer tools
+  profile-builder    - Profile Builder tools
+  template-designer  - Template Designer tools
+  profile-state      - Profile State tools
+  hierarchical       - Hierarchical coordination tools (routing, todo, send-message)
 
 Available Providers:
   gemini, openai, anthropic, chutes-glm, chutes-qwen, chutes-deepseek

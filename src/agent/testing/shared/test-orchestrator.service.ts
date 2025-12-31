@@ -67,6 +67,7 @@ export class TestOrchestratorService {
     level: number,
     providers?: string[],
     skipPassed = true,
+    category?: string,
   ): Promise<TestReport> {
     const tester = this.testers.get(level);
     if (!tester) {
@@ -77,7 +78,7 @@ export class TestOrchestratorService {
     this.logger.log(`Running Level ${level}: ${tester.getTestName()}`);
     this.logger.log('='.repeat(70));
 
-    return tester.runAllTests(providers, skipPassed);
+    return tester.runAllTests(providers, skipPassed, category);
   }
 
   /**
@@ -87,12 +88,13 @@ export class TestOrchestratorService {
     levels: number[],
     providers?: string[],
     skipPassed = true,
+    category?: string,
   ): Promise<TestReport[]> {
     const reports: TestReport[] = [];
 
     for (const level of levels) {
       try {
-        const report = await this.runLevel(level, providers, skipPassed);
+        const report = await this.runLevel(level, providers, skipPassed, category);
         reports.push(report);
       } catch (error) {
         this.logger.error(`Failed to run Level ${level}:`, error);

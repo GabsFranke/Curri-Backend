@@ -181,4 +181,22 @@ export class ToolBindingTesterService extends BaseTesterService<
     }
     return 'unknown';
   }
+
+  /**
+   * Filter tools by category
+   */
+  protected filterByCategory(tools: StructuredTool[], category: string): StructuredTool[] {
+    // Ensure categories are loaded
+    if (this.toolCategories.length === 0) {
+      this.toolCategories = this.toolCollector.getAllTools();
+    }
+
+    const categoryData = this.toolCategories.find(c => c.category === category);
+    if (!categoryData) {
+      this.logger.warn(`Category '${category}' not found. Available categories: ${this.toolCategories.map(c => c.category).join(', ')}`);
+      return [];
+    }
+
+    return categoryData.tools;
+  }
 }
