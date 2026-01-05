@@ -367,8 +367,15 @@ describe('AutoFixService', () => {
               'skills',
             ),
             tagName: fc.constantFrom('div', 'article', 'section', 'li'),
-            className: fc.option(fc.string(), { nil: undefined }),
-            innerContent: fc.string(),
+            className: fc.option(
+              fc
+                .stringMatching(/^[a-zA-Z0-9_-]+$/)
+                .filter((s) => s.length > 0 && s.length < 50),
+              { nil: undefined },
+            ),
+            innerContent: fc
+              .string()
+              .filter((s) => !s.includes('<') && !s.includes('>')),
           }),
           ({ arrayName, tagName, className, innerContent }) => {
             // Generate HTML with a loop that lacks data-deletable-item

@@ -57,8 +57,8 @@ services:
       PADDLE_WEBHOOK_SECRET: pdl_ntfset_01k7mgmr7d2awr57p1h9dtw5je_NgxpIDY4lfbiQjNnACdZwL+6Vsu2Zx6x
       PADDLE_ENVIRONMENT: sandbox
       BILLING_MARKUP_PERCENTAGE: 50
-      PADDLE_PRICE_ID_10USD: pri_01k7m2mv0byqr4nnawbqpbeywm
-      PADDLE_SUBSCRIPTION_PRICE_ID_PREMIUM: pri_01k7hsdxxb707x9wk4fzs37s64
+      PADDLE_ONETIME_PRICES: pri_01k7m2mv0byqr4nnawbqpbeywm:1000:1,pri_01kd16facn66wbv6h79y03m839:2500:2,pri_01ke7tqwtk36pr8j0xak0wj2bx:4000:3
+      PADDLE_SUBSCRIPTION_PRICES: pri_01k7hsdxxb707x9wk4fzs37s64:Basic:1000:10:1,pri_01kd16cp5j51nb1syncg7wxfdw:Pro:2500:25:2,pri_01ke7tqa5fs15m02skb3nad60g:Premium:4000:40:3
 
       # LLM
       GOOGLE_API_KEY: AIzaSyA6BJ84dMByTRR0z1YCNQYnAO_OiCflieg

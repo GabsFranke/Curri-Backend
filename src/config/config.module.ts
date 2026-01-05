@@ -53,10 +53,8 @@ import billingConfig from './billing.config';
         PADDLE_ENVIRONMENT: Joi.string()
           .valid('sandbox', 'production')
           .default('sandbox'),
-        PADDLE_PRICE_ID_3USD: Joi.string().optional(),
-        PADDLE_PRICE_ID_6USD: Joi.string().optional(),
-        PADDLE_PRICE_ID_10USD: Joi.string().optional(),
-        PADDLE_PRICE_ID_25USD: Joi.string().optional(),
+        PADDLE_ONETIME_PRICES: Joi.string().optional(),
+        PADDLE_SUBSCRIPTION_PRICES: Joi.string().optional(),
         // Billing configuration
         BILLING_MARKUP_PERCENTAGE: Joi.number().default(20),
         LOW_BALANCE_THRESHOLD_CENTS: Joi.number().default(300),

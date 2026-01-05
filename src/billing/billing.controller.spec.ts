@@ -14,24 +14,19 @@ describe('BillingController', () => {
   const mockBillingConfig = {
     markupPercentage: 20,
     lowBalanceThresholdCents: 300,
-    fundingOptions: [
-      { amountCents: 300, label: '$3', priceIdKey: 'usd3' },
-      { amountCents: 600, label: '$6', priceIdKey: 'usd6' },
-      { amountCents: 1000, label: '$10', priceIdKey: 'usd10' },
-      { amountCents: 2500, label: '$25', priceIdKey: 'usd25' },
-    ],
   };
 
   const mockPaddleConfig = {
     apiKey: 'test_api_key',
     webhookSecret: 'test_webhook_secret',
     environment: 'sandbox',
-    priceIds: {
-      usd3: 'pri_test_3',
-      usd6: 'pri_test_6',
-      usd10: 'pri_test_10',
-      usd25: 'pri_test_25',
-    },
+    oneTimePrices: [
+      { priceId: 'pri_test_3', amountCents: 300, displayOrder: 1 },
+      { priceId: 'pri_test_6', amountCents: 600, displayOrder: 2 },
+      { priceId: 'pri_test_10', amountCents: 1000, displayOrder: 3 },
+      { priceId: 'pri_test_25', amountCents: 2500, displayOrder: 4 },
+    ],
+    subscriptionPrices: [],
   };
 
   const mockBillingService = {
@@ -304,27 +299,16 @@ describe('BillingController', () => {
       expect(result.lowBalanceThresholdCents).toBe(300);
     });
 
-    it('should handle missing price IDs gracefully', async () => {
-      const configWithMissingPriceIds = {
+    it('should handle empty price list gracefully', async () => {
+      const configWithNoPrices = {
         get: jest.fn((key: string) => {
           if (key === 'billing') {
-            return {
-              ...mockBillingConfig,
-              fundingOptions: [
-                { amountCents: 300, label: '$3', priceIdKey: 'usd3' },
-                { amountCents: 600, label: '$6', priceIdKey: 'usd6' },
-                { amountCents: 1000, label: '$10', priceIdKey: 'usd10' },
-                { amountCents: 2500, label: '$25', priceIdKey: 'usd25' },
-              ],
-            };
+            return mockBillingConfig;
           }
           if (key === 'paddle') {
             return {
               ...mockPaddleConfig,
-              priceIds: {
-                usd3: 'pri_test_3',
-                // Missing other price IDs
-              },
+              oneTimePrices: [],
             };
           }
           return null;
@@ -336,7 +320,7 @@ describe('BillingController', () => {
         providers: [
           { provide: BillingService, useValue: mockBillingService },
           { provide: PaddleService, useValue: mockPaddleService },
-          { provide: ConfigService, useValue: configWithMissingPriceIds },
+          { provide: ConfigService, useValue: configWithNoPrices },
         ],
       }).compile();
 
@@ -344,10 +328,7 @@ describe('BillingController', () => {
         testModule.get<BillingController>(BillingController);
       const result = await testController.getBillingConfig();
 
-      expect(result.fundingOptions[0].priceId).toBe('pri_test_3');
-      expect(result.fundingOptions[1].priceId).toBe('');
-      expect(result.fundingOptions[2].priceId).toBe('');
-      expect(result.fundingOptions[3].priceId).toBe('');
+      expect(result.fundingOptions).toEqual([]);
     });
 
     it('should throw error when billing config is missing', async () => {

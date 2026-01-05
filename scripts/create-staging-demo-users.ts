@@ -18,49 +18,9 @@ interface StagingDemoUser {
 // Simple demo users with fake emails and empty profiles
 const STAGING_DEMO_USERS: StagingDemoUser[] = [
   {
-    email: 'gabriel@curri.demo',
+    email: 'fabri@curri.demo',
     password: 'CurriDemo123!',
-    name: 'Gabriel',
-  },
-  {
-    email: 'german@curri.demo',
-    password: 'CurriDemo123!',
-    name: 'German',
-  },
-  {
-    email: 'matias@curri.demo',
-    password: 'CurriDemo123!',
-    name: 'Matias',
-  },
-  {
-    email: 'anses@curri.demo',
-    password: 'CurriDemo123!',
-    name: 'Anses',
-  },
-  {
-    email: 'ayleen@curri.demo',
-    password: 'CurriDemo123!',
-    name: 'Ayleen',
-  },
-  {
-    email: 'mila@curri.demo',
-    password: 'CurriDemo123!',
-    name: 'Mila',
-  },
-  {
-    email: 'neyen@curri.demo',
-    password: 'CurriDemo123!',
-    name: 'Neyen',
-  },
-  {
-    email: 'blas@curri.demo',
-    password: 'CurriDemo123!',
-    name: 'Blas',
-  },
-  {
-    email: 'barca@curri.demo',
-    password: 'CurriDemo123!',
-    name: 'Barca',
+    name: 'Fabri',
   },
 ];
 

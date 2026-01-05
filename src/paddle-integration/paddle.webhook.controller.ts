@@ -20,7 +20,6 @@ import {
   SubscriptionTier,
 } from '@prisma/client';
 import { PaddleConfiguration } from '../config/paddle.config';
-import { SubscriptionConfiguration } from '../config/subscription.config';
 import {
   PaddleWebhookEvent,
   PaddleTransactionCompletedData,
@@ -40,43 +39,19 @@ export class PaddleWebhookController {
     private readonly configService: ConfigService,
     private readonly subscriptionService: SubscriptionService,
   ) {
-    // Initialize price ID to amount mapping
+    // Initialize price ID to amount mapping from dynamic config
     this.priceIdToAmountMap = new Map();
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
 
     // One-time purchase price IDs
-    if (paddleConfig?.priceIds.usd3) {
-      this.priceIdToAmountMap.set(paddleConfig.priceIds.usd3, 300);
-    }
-    if (paddleConfig?.priceIds.usd6) {
-      this.priceIdToAmountMap.set(paddleConfig.priceIds.usd6, 600);
-    }
-    if (paddleConfig?.priceIds.usd10) {
-      this.priceIdToAmountMap.set(paddleConfig.priceIds.usd10, 1000);
-    }
-    if (paddleConfig?.priceIds.usd25) {
-      this.priceIdToAmountMap.set(paddleConfig.priceIds.usd25, 2500);
-    }
+    paddleConfig?.oneTimePrices.forEach((price) => {
+      this.priceIdToAmountMap.set(price.priceId, price.amountCents);
+    });
 
-    // Subscription price IDs (monthly credit amounts)
-    if (paddleConfig?.subscriptionPriceIds.basic) {
-      this.priceIdToAmountMap.set(paddleConfig.subscriptionPriceIds.basic, 300);
-    }
-    if (paddleConfig?.subscriptionPriceIds.standard) {
-      this.priceIdToAmountMap.set(
-        paddleConfig.subscriptionPriceIds.standard,
-        600,
-      );
-    }
-    if (paddleConfig?.subscriptionPriceIds.premium) {
-      this.priceIdToAmountMap.set(
-        paddleConfig.subscriptionPriceIds.premium,
-        1000,
-      );
-    }
-    if (paddleConfig?.subscriptionPriceIds.pro) {
-      this.priceIdToAmountMap.set(paddleConfig.subscriptionPriceIds.pro, 2500);
-    }
+    // Subscription price IDs (amounts come from paddle config now)
+    paddleConfig?.subscriptionPrices.forEach((price) => {
+      this.priceIdToAmountMap.set(price.priceId, price.monthlyCreditsCents);
+    });
 
     this.logger.log(
       `PaddleWebhookController initialized with ${this.priceIdToAmountMap.size} price mappings`,
@@ -282,9 +257,8 @@ export class PaddleWebhookController {
     // Check if this is a subscription price ID
     // Subscription transactions are handled by subscription.created event
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
-    const subscriptionPriceIds = Object.values(
-      paddleConfig?.subscriptionPriceIds || {},
-    ).filter(Boolean);
+    const subscriptionPriceIds =
+      paddleConfig?.subscriptionPrices.map((price) => price.priceId) || [];
 
     if (subscriptionPriceIds.includes(priceId)) {
       this.logger.log(
@@ -750,24 +724,20 @@ export class PaddleWebhookController {
    * Determine subscription tier from price ID
    */
   private getTierFromPriceId(priceId: string): SubscriptionTier {
-    const subscriptionConfig =
-      this.configService.get<SubscriptionConfiguration>('subscription');
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
 
-    if (!subscriptionConfig || !paddleConfig) {
-      this.logger.error('Subscription or Paddle configuration not found');
+    if (!paddleConfig) {
+      this.logger.error('Paddle configuration not found');
       return SubscriptionTier.FREE;
     }
 
-    // Find the tier that matches this price ID
-    for (const tierConfig of subscriptionConfig.tiers) {
-      if (tierConfig.priceIdKey) {
-        const tierPriceId =
-          paddleConfig.subscriptionPriceIds[tierConfig.priceIdKey];
-        if (tierPriceId === priceId) {
-          return tierConfig.tier;
-        }
-      }
+    // Find the tier that matches this price ID from Paddle config
+    const matchingPrice = paddleConfig.subscriptionPrices.find(
+      (price) => price.priceId === priceId,
+    );
+
+    if (matchingPrice) {
+      return matchingPrice.tier as SubscriptionTier;
     }
 
     // Default to FREE if no match found

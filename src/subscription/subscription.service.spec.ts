@@ -52,18 +52,42 @@ describe('SubscriptionService', () => {
     apiKey: 'test_api_key',
     webhookSecret: 'test_webhook_secret',
     environment: 'sandbox',
-    priceIds: {
-      usd3: 'pri_test_3',
-      usd6: 'pri_test_6',
-      usd10: 'pri_test_10',
-      usd25: 'pri_test_25',
-    },
-    subscriptionPriceIds: {
-      basic: 'pri_sub_basic',
-      standard: 'pri_sub_standard',
-      premium: 'pri_sub_premium',
-      pro: 'pri_sub_pro',
-    },
+    oneTimePrices: [
+      { priceId: 'pri_test_3', amountCents: 300, displayOrder: 1 },
+      { priceId: 'pri_test_6', amountCents: 600, displayOrder: 2 },
+      { priceId: 'pri_test_10', amountCents: 1000, displayOrder: 3 },
+      { priceId: 'pri_test_25', amountCents: 2500, displayOrder: 4 },
+    ],
+    subscriptionPrices: [
+      {
+        priceId: 'pri_sub_basic',
+        tier: 'BASIC',
+        monthlyCreditsCents: 300,
+        pricePerMonth: 3,
+        displayOrder: 1,
+      },
+      {
+        priceId: 'pri_sub_standard',
+        tier: 'STANDARD',
+        monthlyCreditsCents: 600,
+        pricePerMonth: 6,
+        displayOrder: 2,
+      },
+      {
+        priceId: 'pri_sub_premium',
+        tier: 'PREMIUM',
+        monthlyCreditsCents: 1000,
+        pricePerMonth: 10,
+        displayOrder: 3,
+      },
+      {
+        priceId: 'pri_sub_pro',
+        tier: 'PRO',
+        monthlyCreditsCents: 2500,
+        pricePerMonth: 25,
+        displayOrder: 4,
+      },
+    ],
   };
 
   const mockPrismaService = {

@@ -92,11 +92,11 @@ export class BillingController {
       throw new Error('Billing or Paddle configuration not found');
     }
 
-    // Map funding options to include Paddle price IDs
-    const fundingOptions = billingConfig.fundingOptions.map((option) => ({
-      amountCents: option.amountCents,
-      label: option.label,
-      priceId: paddleConfig.priceIds[option.priceIdKey] || '',
+    // Map one-time prices from Paddle config
+    const fundingOptions = paddleConfig.oneTimePrices.map((price) => ({
+      amountCents: price.amountCents,
+      label: `$${(price.amountCents / 100).toFixed(0)}`,
+      priceId: price.priceId,
     }));
 
     return {
