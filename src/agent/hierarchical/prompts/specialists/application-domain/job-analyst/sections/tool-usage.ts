@@ -6,7 +6,6 @@
 
 import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
 
-
 export const JOB_ANALYST_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
 
 # Tool Usage

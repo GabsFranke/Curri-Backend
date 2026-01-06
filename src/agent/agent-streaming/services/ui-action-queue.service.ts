@@ -172,16 +172,14 @@ export class UiActionQueueService {
       const queuedAction = queue.actions.shift()!;
       const { action, tier, agentName } = queuedAction;
 
-      // Rebuild dedupe map after shift (indices changed)
-      if (this.shouldDeduplicate(action)) {
-        queue.dedupeMap.clear();
-        queue.actions.forEach((qa, idx) => {
-          if (this.shouldDeduplicate(qa.action)) {
-            const key = this.getDedupeKey(qa.action);
-            queue.dedupeMap.set(key, idx);
-          }
-        });
-      }
+      // Rebuild dedupe map after shift (indices changed for all remaining actions)
+      queue.dedupeMap.clear();
+      queue.actions.forEach((qa, idx) => {
+        if (this.shouldDeduplicate(qa.action)) {
+          const key = this.getDedupeKey(qa.action);
+          queue.dedupeMap.set(key, idx);
+        }
+      });
 
       // Emit action
       this.logger.debug(

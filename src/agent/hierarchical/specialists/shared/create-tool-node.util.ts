@@ -150,10 +150,7 @@ export function createToolNode(
 
       // Merge results
       return buildStateUpdate({
-        messages: [
-          ...regularResults.messages,
-          ...routingResults.messages,
-        ],
+        messages: [...regularResults.messages, ...routingResults.messages],
         shared_artifacts: {
           ...regularResults.shared_artifacts,
           ...routingResults.shared_artifacts,
