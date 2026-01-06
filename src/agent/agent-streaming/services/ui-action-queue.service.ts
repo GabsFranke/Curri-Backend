@@ -17,21 +17,25 @@ export class UiActionQueueService {
     {
       actions: QueuedAction[];
       dedupeMap: Map<string, number>; // key -> index in actions array
-      timer: NodeJS.Timeout | null;
+      isProcessing: boolean;
+      subscriber: ReplaySubject<string> | null;
     }
   >();
+
+  private readonly EMIT_DELAY_MS = 50; // Delay between emissions
 
   constructor(private readonly logger: LoggerService) {
     this.logger.setPath('agent/ui-action-queue');
   }
 
   /**
-   * Queue a UI action with smart deduplication and debouncing
+   * Queue a UI action with smart deduplication and continuous processing
    *
    * Strategy:
    * - Actions with meaningful payloads (optimistic updates) → Always queued, never deduplicated
    * - Actions without payloads (refresh triggers) → Deduplicated by key (last wins)
-   * - Emits after 100ms of no new actions to batch parallel tool calls
+   * - Continuously processes queue with 50ms delay between emissions to prevent frontend freeze
+   * - Deduplication happens at queue time - if same key exists, replace it instead of adding new
    */
   queueAction(
     sessionId: string,
@@ -44,11 +48,14 @@ export class UiActionQueueService {
       this.queues.set(sessionId, {
         actions: [],
         dedupeMap: new Map(),
-        timer: null,
+        isProcessing: false,
+        subscriber: null,
       });
     }
 
     const queue = this.queues.get(sessionId)!;
+    queue.subscriber = subscriber; // Store subscriber for continuous processing
+
     const shouldDedupe = this.shouldDeduplicate(uiAction);
 
     if (shouldDedupe) {
@@ -56,10 +63,10 @@ export class UiActionQueueService {
       const dedupeKey = this.getDedupeKey(uiAction);
       const existingIndex = queue.dedupeMap.get(dedupeKey);
 
-      if (existingIndex !== undefined) {
+      if (existingIndex !== undefined && existingIndex < queue.actions.length) {
         // Replace existing action (last wins)
         this.logger.debug(
-          `Deduplicating UI action: ${uiAction.type} (key: ${dedupeKey})`,
+          `Deduplicating UI action: ${uiAction.type} (key: ${dedupeKey}) - replacing at index ${existingIndex}`,
         );
         queue.actions[existingIndex] = {
           action: uiAction,
@@ -67,6 +74,8 @@ export class UiActionQueueService {
           agentName,
           timestamp: Date.now(),
         };
+        // Don't start processing - it's already running or will run
+        return;
       } else {
         // New action, add to queue
         const index = queue.actions.length;
@@ -77,6 +86,9 @@ export class UiActionQueueService {
           timestamp: Date.now(),
         });
         queue.dedupeMap.set(dedupeKey, index);
+        this.logger.debug(
+          `Queuing deduplicatable UI action: ${uiAction.type} (key: ${dedupeKey}) at index ${index}`,
+        );
       }
     } else {
       // Don't deduplicate: always add to queue
@@ -91,15 +103,15 @@ export class UiActionQueueService {
       });
     }
 
-    // Clear existing timer
-    if (queue.timer) {
-      clearTimeout(queue.timer);
+    // Start processing if not already running
+    // Use setImmediate to defer to next event loop tick, allowing all synchronous
+    // queueAction calls to complete first (critical for parallel tool calls)
+    if (!queue.isProcessing) {
+      queue.isProcessing = true;
+      setImmediate(() => {
+        void this.processQueue(sessionId);
+      });
     }
-
-    // Debounce: emit after 100ms of silence
-    queue.timer = setTimeout(() => {
-      this.flushQueue(sessionId, subscriber);
-    }, 100);
   }
 
   /**
@@ -144,88 +156,95 @@ export class UiActionQueueService {
     }
   }
 
-  private flushQueue(
-    sessionId: string,
-    subscriber: ReplaySubject<string>,
-  ): void {
+  /**
+   * Continuously process the queue, emitting one action at a time with delays
+   */
+  private async processQueue(sessionId: string): Promise<void> {
     const queue = this.queues.get(sessionId);
-    if (!queue || queue.actions.length === 0) return;
+    if (!queue || !queue.subscriber) {
+      // Reset flag if queue doesn't exist
+      if (queue) queue.isProcessing = false;
+      return;
+    }
 
-    this.logger.debug(
-      `Flushing ${queue.actions.length} UI actions for session ${sessionId}`,
-    );
+    while (queue.actions.length > 0) {
+      // Get next action (FIFO)
+      const queuedAction = queue.actions.shift()!;
+      const { action, tier, agentName } = queuedAction;
 
-    // Emit all actions in order
-    for (const { action, tier, agentName } of queue.actions) {
-      subscriber.next(
+      // Rebuild dedupe map after shift (indices changed)
+      if (this.shouldDeduplicate(action)) {
+        queue.dedupeMap.clear();
+        queue.actions.forEach((qa, idx) => {
+          if (this.shouldDeduplicate(qa.action)) {
+            const key = this.getDedupeKey(qa.action);
+            queue.dedupeMap.set(key, idx);
+          }
+        });
+      }
+
+      // Emit action
+      this.logger.debug(
+        `Emitting UI action: ${action.type} (${queue.actions.length} remaining in queue)`,
+      );
+
+      queue.subscriber.next(
         JSON.stringify({
           event: 'ui_action',
           data: { ...action, tier, agentName },
         }),
       );
+
+      // Wait before processing next action (if there is one)
+      if (queue.actions.length > 0) {
+        await new Promise((resolve) => setTimeout(resolve, this.EMIT_DELAY_MS));
+      }
     }
 
-    // Clear queue
-    queue.actions = [];
-    queue.dedupeMap.clear();
-    queue.timer = null;
+    queue.isProcessing = false;
+    this.logger.debug(`Queue processing complete for session ${sessionId}`);
   }
 
   /**
    * Force immediate flush (useful for end of stream)
    *
-   * Rate-limits emissions to prevent frontend freeze.
-   * Emits max 1 action per 50ms to avoid overwhelming the frontend.
-   *
-   * Note: This is async and will delay stream completion slightly
-   * if many actions are queued, but prevents frontend lag/freeze.
+   * Waits for any ongoing processing to complete, then processes remaining actions.
    */
   async forceFlush(
     sessionId: string,
     subscriber: ReplaySubject<string>,
   ): Promise<void> {
     const queue = this.queues.get(sessionId);
-    if (queue?.timer) {
-      clearTimeout(queue.timer);
-      queue.timer = null;
-    }
+    if (!queue) return;
 
-    if (!queue || queue.actions.length === 0) return;
+    // Update subscriber in case it changed
+    queue.subscriber = subscriber;
 
-    this.logger.debug(
-      `Force flushing ${queue.actions.length} UI actions for session ${sessionId} with rate limiting`,
-    );
-
-    // Rate-limit: emit max 1 action per 50ms to prevent frontend freeze
-    for (let i = 0; i < queue.actions.length; i++) {
-      const { action, tier, agentName } = queue.actions[i];
-
-      subscriber.next(
-        JSON.stringify({
-          event: 'ui_action',
-          data: { ...action, tier, agentName },
-        }),
+    // If already processing, wait for it to finish
+    if (queue.isProcessing) {
+      this.logger.debug(
+        `Waiting for ongoing queue processing to complete for session ${sessionId}`,
       );
 
-      // Add delay between emissions (except for last one)
-      if (i < queue.actions.length - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+      // Poll until processing is done
+      while (queue.isProcessing) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
       }
     }
 
-    // Clear queue
-    queue.actions = [];
-    queue.dedupeMap.clear();
+    // Process any remaining actions
+    if (queue.actions.length > 0) {
+      this.logger.debug(
+        `Force flushing ${queue.actions.length} remaining UI actions for session ${sessionId}`,
+      );
+      await this.processQueue(sessionId);
+    }
   }
 
   /**
    * Cleanup queue for a session
    */
   cleanup(sessionId: string): void {
-    const queue = this.queues.get(sessionId);
-    if (queue?.timer) {
-      clearTimeout(queue.timer);
-    }
     this.queues.delete(sessionId);
     this.logger.debug(`Cleaned up UI action queue for session ${sessionId}`);
   }

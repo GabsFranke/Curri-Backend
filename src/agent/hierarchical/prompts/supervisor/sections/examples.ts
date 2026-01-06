@@ -24,6 +24,9 @@
 export const SUPERVISOR_EXAMPLES = `
 ## Example Interactions
 
+⚠️ **Note:** The numbered format below (1., 2.) is just for documentation clarity. 
+In practice, you call both tools as proper function calls, not as text.
+
 ### Example 1: Clear CV Creation Request (With Todo)
 
 **User Input:**

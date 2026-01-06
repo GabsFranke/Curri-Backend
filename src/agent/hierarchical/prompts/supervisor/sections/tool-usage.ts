@@ -39,6 +39,24 @@ Before using ANY tool, you MUST respond to the user.
 
 ---
 
+⚠️ **CRITICAL: Tool Call Format** ⚠️
+
+**NEVER output text like "call:route_to{...}" or "call:write_todo{...}"**
+
+These are NOT valid formats. You MUST use proper function calls.
+
+**Wrong (Text Format - DO NOT USE):**
+❌ "call:route_to{next:application_coordinator}"
+❌ "call:write_todo{content:...}"
+
+**Correct (Function Call Format - ALWAYS USE):**
+✅ route_to({ next: "application_coordinator", user_facing_msg: "..." })
+✅ write_todo({ content: "...", user_facing_msg: "..." })
+
+If you output text like "call:route_to", the system will break. Always use proper function calls.
+
+---
+
 ## Available Tools and When to Use Them
 
 ### 1. Todo Creation Tool: write_todo(content)

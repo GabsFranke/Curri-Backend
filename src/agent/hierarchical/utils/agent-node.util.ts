@@ -14,15 +14,16 @@ import { filterMessagesForProvider } from './filter-messages-for-provider.util';
 /**
  * Extracts text content from LLM response
  * Handles both string responses and structured responses (e.g., Google Gemini)
+ * Strips Gemini control tags (<ctrlN>) that interfere with tool call parsing
  */
 function extractTextContent(content: unknown): string {
-  if (typeof content === 'string') {
-    return content;
-  }
+  let text = '';
 
-  // Handle array of content blocks (Google Gemini format)
-  if (Array.isArray(content)) {
-    return content
+  if (typeof content === 'string') {
+    text = content;
+  } else if (Array.isArray(content)) {
+    // Handle array of content blocks (Google Gemini format)
+    text = content
       .map((block) => {
         if (typeof block === 'string') {
           return block;
@@ -38,10 +39,14 @@ function extractTextContent(content: unknown): string {
         return '';
       })
       .join('');
+  } else {
+    // Fallback: stringify unknown formats
+    text = JSON.stringify(content);
   }
 
-  // Fallback: stringify unknown formats
-  return JSON.stringify(content);
+  // Strip Gemini control tags (<ctrl46>, <ctrl0>, etc.)
+  // These tags interfere with tool call parsing and should be removed
+  return text.replace(/<ctrl\d+>/g, '');
 }
 
 /**

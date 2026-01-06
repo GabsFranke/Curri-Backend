@@ -89,13 +89,44 @@ export function buildCoordinatorGraph(
   const workflow = new StateGraph(CoordinatorStateAnnotation)
     .addNode('wait_for_user', (state: AgentState) => {
       // This node calls interrupt() to pause and wait for user input
-      logger.debug('wait_for_user node - calling interrupt()');
+      logger.debug(
+        `wait_for_user node (${coordinatorName}) - calling interrupt()`,
+      );
+
+      // DEBUG: Log state before interrupt
+      logger.debug(
+        `[PRE-INTERRUPT] ${coordinatorName} - specialist_messages count: ${state.specialist_messages?.length || 0}`,
+      );
+      if (state.specialist_messages && state.specialist_messages.length > 0) {
+        state.specialist_messages.forEach((msg, idx) => {
+          logger.debug(
+            `  [PRE-INTERRUPT] Message ${idx + 1}: ${msg.type} from ${msg.from} to ${msg.to}`,
+          );
+        });
+      }
+
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const userInput = interrupt('waiting_for_user_input');
       const userInputStr =
         typeof userInput === 'string' ? userInput : String(userInput);
 
       logger.debug(`User input received after interrupt: ${userInputStr}`);
+
+      // DEBUG: Log state after resume
+      logger.debug(
+        `[POST-RESUME] ${coordinatorName} - specialist_messages count: ${state.specialist_messages?.length || 0}`,
+      );
+      if (state.specialist_messages && state.specialist_messages.length > 0) {
+        state.specialist_messages.forEach((msg, idx) => {
+          logger.debug(
+            `  [POST-RESUME] Message ${idx + 1}: ${msg.type} from ${msg.from} to ${msg.to}`,
+          );
+        });
+      } else {
+        logger.warn(
+          `[POST-RESUME] ${coordinatorName} - NO specialist_messages found after resume! This will cause hallucination.`,
+        );
+      }
 
       // When resumed, add the user's message to state as HumanMessage
       // Clear routing state (but keep active_specialist for direct routing)

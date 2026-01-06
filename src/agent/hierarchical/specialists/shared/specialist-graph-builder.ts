@@ -80,17 +80,46 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
 
   // Only add wait_for_user node for interactive specialists
   if (interactive) {
-    workflow.addNode('wait_for_user', () => {
+    workflow.addNode('wait_for_user', (state: AgentState) => {
       // This node calls interrupt() to pause and wait for user input
       logger.debug(
         `wait_for_user node (${specialistName}) - calling interrupt()`,
       );
+
+      // DEBUG: Log state before interrupt
+      logger.debug(
+        `[PRE-INTERRUPT] ${specialistName} - specialist_messages count: ${state.specialist_messages?.length || 0}`,
+      );
+      if (state.specialist_messages && state.specialist_messages.length > 0) {
+        state.specialist_messages.forEach((msg, idx) => {
+          logger.debug(
+            `  [PRE-INTERRUPT] Message ${idx + 1}: ${msg.type} from ${msg.from} to ${msg.to}`,
+          );
+        });
+      }
+
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const userInput = interrupt('waiting_for_user_input');
       const userInputStr =
         typeof userInput === 'string' ? userInput : String(userInput);
 
       logger.debug(`User input received after interrupt: ${userInputStr}`);
+
+      // DEBUG: Log state after resume
+      logger.debug(
+        `[POST-RESUME] ${specialistName} - specialist_messages count: ${state.specialist_messages?.length || 0}`,
+      );
+      if (state.specialist_messages && state.specialist_messages.length > 0) {
+        state.specialist_messages.forEach((msg, idx) => {
+          logger.debug(
+            `  [POST-RESUME] Message ${idx + 1}: ${msg.type} from ${msg.from} to ${msg.to}`,
+          );
+        });
+      } else {
+        logger.warn(
+          `[POST-RESUME] ${specialistName} - NO specialist_messages found after resume! This will cause hallucination.`,
+        );
+      }
 
       // When resumed, add the user's message to state as HumanMessage
       // Clear routing state to force fresh routing decision
@@ -106,6 +135,28 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
 
   workflow
     .addNode('agent', async (state: AgentState) => {
+      // DEBUG: Log specialist_messages at agent node entry
+      logger.debug(
+        `[AGENT NODE ENTRY] ${specialistName} - specialist_messages count: ${state.specialist_messages?.length || 0}`,
+      );
+      if (state.specialist_messages && state.specialist_messages.length > 0) {
+        const relevantMessages = state.specialist_messages.filter(
+          (msg) => msg.to === specialistName,
+        );
+        logger.debug(
+          `  [AGENT NODE ENTRY] ${relevantMessages.length} message(s) addressed to ${specialistName}`,
+        );
+        relevantMessages.forEach((msg, idx) => {
+          logger.debug(
+            `    Message ${idx + 1}: ${msg.type} from ${msg.from} (${JSON.stringify(msg.data).substring(0, 100)}...)`,
+          );
+        });
+      } else {
+        logger.warn(
+          `[AGENT NODE ENTRY] ${specialistName} - NO specialist_messages in state!`,
+        );
+      }
+
       return await executeAgentNode(state, typedLlm, logger, {
         agentType: 'specialist',
         agentName: specialistName,

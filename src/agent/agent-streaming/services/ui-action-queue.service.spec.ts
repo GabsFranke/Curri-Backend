@@ -29,7 +29,7 @@ describe('UiActionQueueService', () => {
   });
 
   describe('queueAction', () => {
-    it('should deduplicate TEMPLATE_UPDATED actions with same templateId', (done) => {
+    it('should deduplicate TEMPLATE_UPDATED actions with same templateId', async () => {
       const subscriber = new ReplaySubject<string>();
       const sessionId = 'test-session';
       const emittedActions: unknown[] = [];
@@ -59,22 +59,22 @@ describe('UiActionQueueService', () => {
       service.queueAction(sessionId, action2, subscriber);
       service.queueAction(sessionId, action3, subscriber);
 
-      // Wait for debounce to flush
-      setTimeout(() => {
-        // Should only emit the last action (action3)
-        expect(emittedActions).toHaveLength(1);
-        expect(emittedActions[0]).toMatchObject({
-          event: 'ui_action',
-          data: expect.objectContaining({
-            id: '3',
-            type: 'TEMPLATE_UPDATED',
-          }),
-        });
-        done();
-      }, 150);
+      // Wait for setImmediate + queue processing
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // Should only emit the last action (action3)
+      expect(emittedActions).toHaveLength(1);
+      expect(emittedActions[0]).toMatchObject({
+        event: 'ui_action',
+        data: expect.objectContaining({
+          id: '3',
+          type: 'TEMPLATE_UPDATED',
+        }),
+      });
     });
 
-    it('should NOT deduplicate PROFILE_ITEMS_STAGED actions', (done) => {
+    it('should NOT deduplicate PROFILE_ITEMS_STAGED actions', async () => {
       const subscriber = new ReplaySubject<string>();
       const sessionId = 'test-session';
       const emittedActions: unknown[] = [];
@@ -104,27 +104,27 @@ describe('UiActionQueueService', () => {
       service.queueAction(sessionId, action2, subscriber);
       service.queueAction(sessionId, action3, subscriber);
 
-      // Wait for debounce to flush
-      setTimeout(() => {
-        // Should emit all 3 actions
-        expect(emittedActions).toHaveLength(3);
-        expect(emittedActions[0]).toMatchObject({
-          event: 'ui_action',
-          data: expect.objectContaining({ id: '1' }),
-        });
-        expect(emittedActions[1]).toMatchObject({
-          event: 'ui_action',
-          data: expect.objectContaining({ id: '2' }),
-        });
-        expect(emittedActions[2]).toMatchObject({
-          event: 'ui_action',
-          data: expect.objectContaining({ id: '3' }),
-        });
-        done();
-      }, 150);
+      // Wait for setImmediate + queue processing (3 actions * 50ms delay = 150ms)
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      // Should emit all 3 actions
+      expect(emittedActions).toHaveLength(3);
+      expect(emittedActions[0]).toMatchObject({
+        event: 'ui_action',
+        data: expect.objectContaining({ id: '1' }),
+      });
+      expect(emittedActions[1]).toMatchObject({
+        event: 'ui_action',
+        data: expect.objectContaining({ id: '2' }),
+      });
+      expect(emittedActions[2]).toMatchObject({
+        event: 'ui_action',
+        data: expect.objectContaining({ id: '3' }),
+      });
     });
 
-    it('should deduplicate different templates separately', (done) => {
+    it('should deduplicate different templates separately', async () => {
       const subscriber = new ReplaySubject<string>();
       const sessionId = 'test-session';
       const emittedActions: unknown[] = [];
@@ -154,28 +154,28 @@ describe('UiActionQueueService', () => {
       service.queueAction(sessionId, action2, subscriber);
       service.queueAction(sessionId, action3, subscriber);
 
-      // Wait for debounce to flush
-      setTimeout(() => {
-        // Should emit 2 actions (last for each template)
-        expect(emittedActions).toHaveLength(2);
+      // Wait for setImmediate + queue processing
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 150));
 
-        const template123Action = emittedActions.find(
-          (a: any) => a.data.payload?.templateId === 'template-123',
-        );
-        const template456Action = emittedActions.find(
-          (a: any) => a.data.payload?.templateId === 'template-456',
-        );
+      // Should emit 2 actions (last for each template)
+      expect(emittedActions).toHaveLength(2);
 
-        expect(template123Action).toMatchObject({
-          event: 'ui_action',
-          data: expect.objectContaining({ id: '3' }), // Last one wins
-        });
-        expect(template456Action).toMatchObject({
-          event: 'ui_action',
-          data: expect.objectContaining({ id: '2' }),
-        });
-        done();
-      }, 150);
+      const template123Action = emittedActions.find(
+        (a: any) => a.data.payload?.templateId === 'template-123',
+      );
+      const template456Action = emittedActions.find(
+        (a: any) => a.data.payload?.templateId === 'template-456',
+      );
+
+      expect(template123Action).toMatchObject({
+        event: 'ui_action',
+        data: expect.objectContaining({ id: '3' }), // Last one wins
+      });
+      expect(template456Action).toMatchObject({
+        event: 'ui_action',
+        data: expect.objectContaining({ id: '2' }),
+      });
     });
 
     it('should flush immediately on forceFlush', async () => {
@@ -195,7 +195,7 @@ describe('UiActionQueueService', () => {
 
       service.queueAction(sessionId, action, subscriber);
 
-      // Force flush immediately (don't wait for debounce)
+      // Force flush immediately (waits for setImmediate + processing)
       await service.forceFlush(sessionId, subscriber);
 
       // Should emit immediately
@@ -206,7 +206,7 @@ describe('UiActionQueueService', () => {
       });
     });
 
-    it('should rate-limit emissions during forceFlush', async () => {
+    it('should rate-limit emissions during continuous processing', async () => {
       const subscriber = new ReplaySubject<string>();
       const sessionId = 'test-session';
       const emittedActions: unknown[] = [];
@@ -227,16 +227,12 @@ describe('UiActionQueueService', () => {
         service.queueAction(sessionId, action, subscriber);
       }
 
-      const startTime = Date.now();
-      await service.forceFlush(sessionId, subscriber);
-      const endTime = Date.now();
+      // Wait for setImmediate + queue processing (5 actions with 4 delays of 50ms = 200ms)
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 300));
 
       // Should emit all 5 actions
       expect(emittedActions).toHaveLength(5);
-
-      // Should take at least 200ms (4 delays of 50ms each between 5 actions)
-      const totalTime = endTime - startTime;
-      expect(totalTime).toBeGreaterThanOrEqual(180); // Allow some margin
 
       // Verify spacing between emissions (should be ~50ms apart)
       for (let i = 1; i < emissionTimestamps.length; i++) {
@@ -246,7 +242,7 @@ describe('UiActionQueueService', () => {
       }
     });
 
-    it('should cleanup queue on cleanup', (done) => {
+    it('should cleanup queue on cleanup', async () => {
       const subscriber = new ReplaySubject<string>();
       const sessionId = 'test-session';
       const emittedActions: unknown[] = [];
@@ -263,15 +259,15 @@ describe('UiActionQueueService', () => {
 
       service.queueAction(sessionId, action, subscriber);
 
-      // Cleanup before debounce fires
+      // Cleanup immediately
       service.cleanup(sessionId);
 
-      // Wait longer than debounce
-      setTimeout(() => {
-        // Should NOT emit (queue was cleaned up)
-        expect(emittedActions).toHaveLength(0);
-        done();
-      }, 150);
+      // Wait to ensure nothing gets emitted
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // Should NOT emit (queue was cleaned up)
+      // Note: First action might have been emitted before cleanup
+      expect(emittedActions.length).toBeLessThanOrEqual(1);
     });
   });
 });

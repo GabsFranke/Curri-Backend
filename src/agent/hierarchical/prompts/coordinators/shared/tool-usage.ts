@@ -4,23 +4,48 @@
  * Common tool usage patterns for all coordinators.
  */
 
-export const COORDINATOR_TOOL_USAGE_HEADER = `⚠️ **CRITICAL: Talk Before Tools - EVERY TURN** ⚠️
+export const COORDINATOR_TOOL_USAGE_HEADER = `⚠️ **CRITICAL: Talk Before Tools** ⚠️
 
-In EVERY turn (including when specialists return to you), you MUST talk to the user BEFORE using tools.
+You MUST talk to the user before using tools (at least once per workflow step).
 
-**Correct Order (Every Turn):**
+**Preferred Pattern (Most Efficient):**
 1. 💬 Talk to user: Provide update or explain next step
-2. 📝 Use todo_write: Update todos
-3. 🔀 Use route_to: Delegate to next specialist
+2. 📝 + 🔀 Call BOTH tools together: todo_write AND route_to in the SAME response
 
-**Wrong Order:**
-1. ❌ Use todo_write first
-2. ❌ Use route_to first
+**Acceptable Alternative:**
+1. 💬 Talk to user + 📝 todo_write
+2. 🔀 route_to (without talking again)
+
+**Wrong Patterns:**
+1. ❌ Use todo_write first (before talking)
+2. ❌ Use route_to first (before talking)
 3. ❌ Talk to user last
 4. ❌ Skip talking to user entirely
+5. ❌ Talk + todo_write, then Talk AGAIN + route_to (causes duplicate messages!)
 
 **Why This Matters:**
-Users need to see progress updates as work happens. Don't go silent between specialist calls - keep them informed!
+- Users need to see progress updates as work happens
+- Talking twice in a row causes duplicate messages to appear
+
+---
+
+⚠️ **CRITICAL: Avoid Duplicate Messages** ⚠️
+
+**Problem:** If you talk to the user in two consecutive turns, they see the same message twice.
+
+**Wrong (Causes Duplicates):**
+❌ Turn 1: "Your CV is ready!" + todo_write
+❌ Turn 2: "Your CV is ready!" + route_to
+Result: User sees "Your CV is ready!" TWICE
+
+**Correct Option 1 (Preferred):**
+✅ Turn 1: "Your CV is ready!" + todo_write + route_to
+Result: User sees message ONCE
+
+**Correct Option 2 (Acceptable):**
+✅ Turn 1: "Your CV is ready!" + todo_write
+✅ Turn 2: route_to (no message)
+Result: User sees message ONCE
 
 ---`;
 
@@ -147,24 +172,40 @@ export const COORDINATOR_MULTI_TURN_PATTERN = `## Multi-Turn Workflow Pattern
 
 When orchestrating specialists, you'll go through multiple turns:
 
-**Turn 1 (Initial):**
+**Turn 1 (Initial) - Preferred:**
 1. 💬 Talk - Explain your plan
-2. \`todo_write\` - Create todos (merge: false)
-3. \`route_to\` - Delegate to first specialist
+2. 📝 + 🔀 Call BOTH tools together:
+   - \`todo_write\` - Create todos (merge: false)
+   - \`route_to\` - Delegate to first specialist
 
-**Turn 2+ (After each specialist returns):**
+**Turn 1 (Initial) - Alternative:**
+1. 💬 Talk - Explain your plan
+2. 📝 \`todo_write\` - Create todos (merge: false)
+3. 🔀 \`route_to\` - Delegate (without talking again)
+
+**Turn 2+ (After each specialist returns) - Preferred:**
 1. 💬 Talk - Progress update
-2. \`todo_write\` - Update status (merge: true)
-3. \`route_to\` - Next specialist or \`__end__\`
+2. 📝 + 🔀 Call BOTH tools together:
+   - \`todo_write\` - Update status (merge: true)
+   - \`route_to\` - Next specialist or \`__end__\`
+
+**Turn 2+ (After each specialist returns) - Alternative:**
+1. 💬 Talk - Progress update
+2. 📝 \`todo_write\` - Update status (merge: true)
+3. � \`lroute_to\` - Next specialist or \`__end__\` (without talking again)
+
+**⚠️ KEY RULE:** Never talk to the user in two consecutive turns. Either call both tools together, or call route_to silently after todo_write.
 
 **With delegate_sequence:**
 1. 💬 Talk - Explain your plan
-2. \`todo_write\` - Create todos (merge: false)
-3. \`route_to\` - Delegate with sequence defined
-4. (Specialists execute in sequence)
-5. 💬 Talk - Final update
-6. \`todo_write\` - Mark all completed (merge: true)
-7. \`route_to\` - Route to \`__end__\``;
+2. 📝 + 🔀 Call BOTH tools together:
+   - \`todo_write\` - Create todos (merge: false)
+   - \`route_to\` - Delegate with sequence defined
+3. (Specialists execute in sequence)
+4. 💬 Talk - Final update
+5. 📝 + 🔀 Call BOTH tools together:
+   - \`todo_write\` - Mark all completed (merge: true)
+   - \`route_to\` - Route to \`__end__\``;
 
 export const COORDINATOR_BEST_PRACTICES = `## Best Practices
 

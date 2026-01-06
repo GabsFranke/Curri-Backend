@@ -45,7 +45,7 @@ interface ToolExecutionResult {
  * Handles both standard tool_calls format and functionCall format (including nested/double-encoded).
  *
  * Implements deferred routing pattern:
- * - When agent calls tools in parallel with route_to, executes non-routing tools first
+ * - When agent calls tools in parallel with route_to, executes all tools first
  * - Only routes if all tools succeed
  * - On error, cancels routing and returns errors to agent for retry
  *
@@ -67,32 +67,26 @@ export function createToolNode(
       return { messages: [] };
     }
 
-    // Separate routing calls from regular tool calls
-    const routingCalls = toolCalls.filter((tc) => tc.name === 'route_to');
-    const regularCalls = toolCalls.filter((tc) => tc.name !== 'route_to');
+    // Check if routing is being called in parallel with other tools
+    const hasRoutingCall = toolCalls.some((tc) => tc.name === 'route_to');
+    const hasOtherCalls = toolCalls.some((tc) => tc.name !== 'route_to');
+    const isDeferredRouting = hasRoutingCall && hasOtherCalls;
 
-    // Case 1: Mixed parallel calls (regular + routing)
-    // Execute regular tools first, defer routing until success
-    if (routingCalls.length > 0 && regularCalls.length > 0) {
-      if (logger) {
-        logger.debug(
-          `[Tool Node] Parallel routing detected: ${regularCalls.length} regular tool(s) + ${routingCalls.length} routing call(s)`,
-        );
-        logger.debug(
-          `[Tool Node] Deferring routing until after tool execution: ${regularCalls.map((tc) => tc.name).join(', ')}`,
-        );
-      }
-
-      // Execute regular tools first
-      const regularResults = await executeToolCalls(
-        regularCalls,
-        tools,
-        state,
-        logger,
+    if (isDeferredRouting && logger) {
+      const regularTools = toolCalls
+        .filter((tc) => tc.name !== 'route_to')
+        .map((tc) => tc.name);
+      logger.debug(
+        `[Tool Node] Deferred routing: executing ${regularTools.join(', ')} before routing`,
       );
+    }
 
-      // Check for errors in tool results
-      const hasErrors = regularResults.messages.some((msg) => {
+    // Execute all tools together
+    const results = await executeToolCalls(toolCalls, tools, state, logger);
+
+    // If deferred routing: check for errors and cancel routing if any tool failed
+    if (isDeferredRouting) {
+      const hasErrors = results.messages.some((msg) => {
         const content =
           typeof msg.content === 'string'
             ? msg.content
@@ -112,79 +106,65 @@ export function createToolNode(
           );
         }
 
-        // Create explicit cancellation messages for routing calls
-        const cancelledRoutingMessages = routingCalls.map(
-          (tc) =>
-            new ToolMessage({
-              content:
-                '⚠️ Routing cancelled due to errors in other tool calls. ' +
-                'Please fix the errors before attempting to route.',
-              name: tc.name,
-              tool_call_id: tc.id,
-            }),
-        );
+        // Find the routing tool call to create cancellation message
+        const routingCall = toolCalls.find((tc) => tc.name === 'route_to');
+        if (routingCall) {
+          const cancelMessage = new ToolMessage({
+            content:
+              '⚠️ Routing cancelled due to errors in other tool calls. ' +
+              'Please fix the errors before attempting to route.',
+            name: 'route_to',
+            tool_call_id: routingCall.id,
+          });
 
-        // Return errors + cancellation notices (no routing state update)
-        return {
-          messages: [...regularResults.messages, ...cancelledRoutingMessages],
-          shared_artifacts: regularResults.shared_artifacts,
-          // Explicitly do NOT include routing update
-        };
+          // Return errors + cancellation, exclude routing to cancel it
+          return buildStateUpdate({
+            messages: [...results.messages, cancelMessage],
+            shared_artifacts: results.shared_artifacts,
+            specialist_messages: results.specialist_messages,
+            // routing intentionally omitted to cancel routing
+          });
+        }
       }
 
-      // All tools succeeded - now execute routing
       if (logger) {
         logger.debug(
-          '[Tool Node] Regular tools succeeded - executing deferred routing call',
+          '[Tool Node] All tools succeeded - proceeding with routing',
         );
       }
-      const routingResults = await executeToolCalls(
-        routingCalls,
-        tools,
-        state,
-        logger,
-      );
-
-      // Merge results
-      return {
-        messages: [...regularResults.messages, ...routingResults.messages],
-        shared_artifacts: {
-          ...regularResults.shared_artifacts,
-          ...routingResults.shared_artifacts,
-        },
-        // Only set routing if all tools succeeded
-        ...(routingResults.routing ? { routing: routingResults.routing } : {}),
-      };
     }
 
-    // Case 2: Only routing calls or only regular calls
-    // Execute normally
-    const simpleResults = await executeToolCalls(
-      toolCalls,
-      tools,
-      state,
-      logger,
-    );
-
-    // Construct return object respecting type safety
-    const result: Partial<AgentState> = {
-      messages: simpleResults.messages,
-    };
-
-    if (simpleResults.shared_artifacts) {
-      result.shared_artifacts = simpleResults.shared_artifacts;
-    }
-
-    if (simpleResults.routing) {
-      result.routing = simpleResults.routing;
-    }
-
-    if (simpleResults.specialist_messages) {
-      result.specialist_messages = simpleResults.specialist_messages;
-    }
-
-    return result;
+    // Return all results (including routing if present)
+    return buildStateUpdate(results);
   };
+}
+
+/**
+ * Helper to build state update with only defined fields.
+ * Omits undefined fields to preserve existing state values.
+ */
+function buildStateUpdate(
+  results: Partial<ToolExecutionResult>,
+): Partial<AgentState> {
+  const update: Partial<AgentState> = {};
+
+  if (results.messages) {
+    update.messages = results.messages;
+  }
+
+  if (results.shared_artifacts) {
+    update.shared_artifacts = results.shared_artifacts;
+  }
+
+  if (results.specialist_messages) {
+    update.specialist_messages = results.specialist_messages;
+  }
+
+  if (results.routing) {
+    update.routing = results.routing;
+  }
+
+  return update;
 }
 
 /**
