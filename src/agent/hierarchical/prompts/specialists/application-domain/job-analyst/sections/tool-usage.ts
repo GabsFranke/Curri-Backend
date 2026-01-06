@@ -4,7 +4,12 @@
  * Defines how and when to use available tools.
  */
 
-export const JOB_ANALYST_TOOL_USAGE = `# Tool Usage
+import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
+
+
+export const JOB_ANALYST_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
+
+# Tool Usage
 
 ## send_job_analysis (Primary Tool)
 

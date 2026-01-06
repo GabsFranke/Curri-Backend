@@ -6,11 +6,14 @@
  */
 
 import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
+import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
 
 /**
  * ProfileTailor Specialist tool usage
  */
-export const PROFILE_TAILOR_TOOL_USAGE = `# Profile Reading Tools
+export const PROFILE_TAILOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
+
+# Profile Reading Tools
 
 Use these tools to fetch current profile data for enhancement:
 

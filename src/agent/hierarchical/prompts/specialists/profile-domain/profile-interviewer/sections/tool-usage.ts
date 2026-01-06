@@ -6,10 +6,14 @@
  * Requirements: 2.4, 10.1
  */
 
+import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
+
 /**
  * ProfileInterviewer Specialist tool usage
  */
-export const PROFILE_INTERVIEWER_TOOL_USAGE = `# Your Tools
+export const PROFILE_INTERVIEWER_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
+
+# Your Tools
 
 ## submit_gathered_information
 Submit all information gathered from the user during conversation.

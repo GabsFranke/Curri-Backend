@@ -4,10 +4,14 @@
  * Defines how the TemplateEngineer Specialist should use its tools.
  */
 
+import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
+
 /**
  * TemplateEngineer tool usage guidelines
  */
-export const TEMPLATE_ENGINEER_TOOL_USAGE = `# Tool Usage
+export const TEMPLATE_ENGINEER_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
+
+# Tool Usage
 
 ## **Template Inspection Tools**
 

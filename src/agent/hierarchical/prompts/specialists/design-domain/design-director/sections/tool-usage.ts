@@ -4,10 +4,14 @@
  * Defines how the DesignDirector Specialist should use its tools.
  */
 
+import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
+
 /**
  * DesignDirector tool usage guidelines
  */
-export const DESIGN_DIRECTOR_TOOL_USAGE = `# Tool Usage
+export const DESIGN_DIRECTOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
+
+# Tool Usage
 
 ## **get_template_by_id**
 Use to understand the current template state before planning MODIFY tasks.

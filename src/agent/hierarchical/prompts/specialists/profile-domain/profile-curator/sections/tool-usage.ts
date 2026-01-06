@@ -9,8 +9,11 @@
  * ProfileCurator Specialist tool usage
  */
 import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
+import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
 
-export const PROFILE_CURATOR_TOOL_USAGE = `# Your Tools
+export const PROFILE_CURATOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
+
+# Your Tools
 
 ## Profile Reading Tools
 Use these tools to check for existing data before creating or updating:

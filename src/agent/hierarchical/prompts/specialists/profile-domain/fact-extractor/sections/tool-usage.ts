@@ -9,8 +9,11 @@
  * FactExtractor Specialist tool usage
  */
 import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
+import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
 
-export const FACT_EXTRACTOR_TOOL_USAGE = `# Profile Reading Tools
+export const FACT_EXTRACTOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
+
+# Profile Reading Tools
 
 Use these tools to check the current profile state and get canonical IDs:
 

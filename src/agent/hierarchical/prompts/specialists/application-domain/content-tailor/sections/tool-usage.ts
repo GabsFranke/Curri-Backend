@@ -4,8 +4,11 @@
  * Defines how and when to use available tools.
  */
 import { SPECIALISTS_ROUTE_TOOL } from '../../../shared/route-to';
+import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
 
-export const CONTENT_TAILOR_TOOL_USAGE = `# Tool Usage
+export const CONTENT_TAILOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
+
+# Tool Usage
 
 ## send_tailored_content (Primary Tool)
 
