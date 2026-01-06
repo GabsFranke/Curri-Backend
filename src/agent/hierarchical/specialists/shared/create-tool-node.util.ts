@@ -72,21 +72,27 @@ export function createToolNode(
     const hasOtherCalls = toolCalls.some((tc) => tc.name !== 'route_to');
     const isDeferredRouting = hasRoutingCall && hasOtherCalls;
 
-    if (isDeferredRouting && logger) {
-      const regularTools = toolCalls
-        .filter((tc) => tc.name !== 'route_to')
-        .map((tc) => tc.name);
-      logger.debug(
-        `[Tool Node] Deferred routing: executing ${regularTools.join(', ')} before routing`,
-      );
-    }
-
-    // Execute all tools together
-    const results = await executeToolCalls(toolCalls, tools, state, logger);
-
-    // If deferred routing: check for errors and cancel routing if any tool failed
     if (isDeferredRouting) {
-      const hasErrors = results.messages.some((msg) => {
+      if (logger) {
+        const regularTools = toolCalls
+          .filter((tc) => tc.name !== 'route_to')
+          .map((tc) => tc.name);
+        logger.debug(
+          `[Tool Node] Deferred routing: executing ${regularTools.join(', ')} before routing`,
+        );
+      }
+
+      // Execute regular tools first
+      const regularToolCalls = toolCalls.filter((tc) => tc.name !== 'route_to');
+      const regularResults = await executeToolCalls(
+        regularToolCalls,
+        tools,
+        state,
+        logger,
+      );
+
+      // Check for errors in regular tool results
+      const hasErrors = regularResults.messages.some((msg) => {
         const content =
           typeof msg.content === 'string'
             ? msg.content
@@ -119,9 +125,9 @@ export function createToolNode(
 
           // Return errors + cancellation, exclude routing to cancel it
           return buildStateUpdate({
-            messages: [...results.messages, cancelMessage],
-            shared_artifacts: results.shared_artifacts,
-            specialist_messages: results.specialist_messages,
+            messages: [...regularResults.messages, cancelMessage],
+            shared_artifacts: regularResults.shared_artifacts,
+            specialist_messages: regularResults.specialist_messages,
             // routing intentionally omitted to cancel routing
           });
         }
@@ -132,9 +138,36 @@ export function createToolNode(
           '[Tool Node] All tools succeeded - proceeding with routing',
         );
       }
+
+      // All regular tools succeeded, now execute routing
+      const routingToolCalls = toolCalls.filter((tc) => tc.name === 'route_to');
+      const routingResults = await executeToolCalls(
+        routingToolCalls,
+        tools,
+        state,
+        logger,
+      );
+
+      // Merge results
+      return buildStateUpdate({
+        messages: [
+          ...regularResults.messages,
+          ...routingResults.messages,
+        ],
+        shared_artifacts: {
+          ...regularResults.shared_artifacts,
+          ...routingResults.shared_artifacts,
+        },
+        specialist_messages: [
+          ...(regularResults.specialist_messages || []),
+          ...(routingResults.specialist_messages || []),
+        ],
+        routing: routingResults.routing,
+      });
     }
 
-    // Return all results (including routing if present)
+    // No deferred routing - execute all tools together
+    const results = await executeToolCalls(toolCalls, tools, state, logger);
     return buildStateUpdate(results);
   };
 }
