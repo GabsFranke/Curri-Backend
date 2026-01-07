@@ -104,6 +104,15 @@ export class TodoService {
 
         await this.repository.update(sessionId, todo.id, updateData);
         this.logger.debug(`Updated todo ${todo.id} for session ${sessionId}`);
+
+        // Cascade status updates to all children
+        if (todo.status !== undefined) {
+          await this.cascadeStatusToChildren(
+            sessionId,
+            todo.id,
+            this.mapStatusToEnum(todo.status),
+          );
+        }
       } else {
         // Create new todo
         if (!todo.content) {
@@ -206,6 +215,42 @@ export class TodoService {
         this.logger.warn(`Unknown agent tier: ${agentTier as string}`);
         return [];
       }
+    }
+  }
+
+  /**
+   * Cascade status updates to all children of a todo
+   * When a parent todo status changes, all its children should inherit that status
+   * @param sessionId Session ID
+   * @param parentTodoId Parent todo ID
+   * @param status New status to cascade
+   */
+  private async cascadeStatusToChildren(
+    sessionId: string,
+    parentTodoId: string,
+    status: TodoStatus,
+  ): Promise<void> {
+    // Get all todos for the session
+    const allTodos = await this.repository.findBySession(sessionId);
+
+    // Find all children (direct and nested) of this parent
+    const children = allTodos.filter(
+      (todo) =>
+        todo.todo_id !== parentTodoId &&
+        todo.todo_id.startsWith(`${parentTodoId}.`),
+    );
+
+    if (children.length === 0) {
+      return;
+    }
+
+    this.logger.debug(
+      `Cascading status ${status} from ${parentTodoId} to ${children.length} children`,
+    );
+
+    // Update all children with the new status
+    for (const child of children) {
+      await this.repository.update(sessionId, child.todo_id, { status });
     }
   }
 

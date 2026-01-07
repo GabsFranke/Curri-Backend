@@ -22,7 +22,7 @@ export class UiActionQueueService {
     }
   >();
 
-  private readonly EMIT_DELAY_MS = 50; // Delay between emissions
+  private readonly EMIT_DELAY_MS = 100; // Delay between emissions
 
   constructor(private readonly logger: LoggerService) {
     this.logger.setPath('agent/ui-action-queue');
@@ -34,7 +34,7 @@ export class UiActionQueueService {
    * Strategy:
    * - Actions with meaningful payloads (optimistic updates) → Always queued, never deduplicated
    * - Actions without payloads (refresh triggers) → Deduplicated by key (last wins)
-   * - Continuously processes queue with 50ms delay between emissions to prevent frontend freeze
+   * - Continuously processes queue with 50ms delay BEFORE each emission to prevent frontend freeze
    * - Deduplication happens at queue time - if same key exists, replace it instead of adding new
    */
   queueAction(
@@ -104,13 +104,9 @@ export class UiActionQueueService {
     }
 
     // Start processing if not already running
-    // Use setImmediate to defer to next event loop tick, allowing all synchronous
-    // queueAction calls to complete first (critical for parallel tool calls)
     if (!queue.isProcessing) {
       queue.isProcessing = true;
-      setImmediate(() => {
-        void this.processQueue(sessionId);
-      });
+      void this.processQueue(sessionId);
     }
   }
 
@@ -157,7 +153,7 @@ export class UiActionQueueService {
   }
 
   /**
-   * Continuously process the queue, emitting one action at a time with delays
+   * Continuously process the queue, emitting one action at a time with delays BEFORE each emission
    */
   private async processQueue(sessionId: string): Promise<void> {
     const queue = this.queues.get(sessionId);
@@ -168,6 +164,9 @@ export class UiActionQueueService {
     }
 
     while (queue.actions.length > 0) {
+      // Wait BEFORE emitting to enforce rate limiting
+      await new Promise((resolve) => setTimeout(resolve, this.EMIT_DELAY_MS));
+
       // Get next action (FIFO)
       const queuedAction = queue.actions.shift()!;
       const { action, tier, agentName } = queuedAction;
@@ -192,11 +191,6 @@ export class UiActionQueueService {
           data: { ...action, tier, agentName },
         }),
       );
-
-      // Wait before processing next action (if there is one)
-      if (queue.actions.length > 0) {
-        await new Promise((resolve) => setTimeout(resolve, this.EMIT_DELAY_MS));
-      }
     }
 
     queue.isProcessing = false;

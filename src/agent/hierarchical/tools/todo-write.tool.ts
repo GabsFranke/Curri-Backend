@@ -56,9 +56,9 @@ const todoWriteSchema = z.object({
   user_facing_msg: z
     .string()
     .describe(
-      'REQUIRED at root level (not inside todos array). User-friendly message describing what this todo update is doing. ' +
-        'Include specific context to help users understand the plan or progress. ' +
-        'Example: "Creating a plan to help you build your profile" or "Updating task status as we complete your CV"',
+      'REQUIRED at root level (not inside todos array). Brief 5-10 word message describing the TODO LIST action with context. ' +
+        'Format: [Action] + "task(s)" + "for" + [context]. Actions: creating, updating, marking, completing. ' +
+        'Examples: "Creating task for CV generation", "Updating tasks for profile import", "Marking analysis tasks complete"',
     ),
 });
 

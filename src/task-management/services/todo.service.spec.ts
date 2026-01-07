@@ -185,6 +185,200 @@ describe('TodoService', () => {
         service.writeTodos('session-123', todos, false),
       ).rejects.toThrow('Content required for new todo');
     });
+
+    it('should cascade status updates to all children when parent status changes', async () => {
+      const todos: TodoItem[] = [{ id: '1', status: 'completed' }];
+
+      const existingParent = mockTodo('1', TodoStatus.IN_PROGRESS);
+      const existingChild1 = mockTodo('1.1', TodoStatus.IN_PROGRESS);
+      const existingChild2 = mockTodo('1.2', TodoStatus.PENDING);
+      const existingGrandchild = mockTodo('1.1.1', TodoStatus.IN_PROGRESS);
+
+      // Mock for findBySessionAndTodoId (checking if todo exists)
+      repository.findBySessionAndTodoId.mockResolvedValue(existingParent);
+
+      // Mock for findBySession (getting all todos for cascading)
+      repository.findBySession.mockResolvedValueOnce([
+        existingParent,
+        existingChild1,
+        existingChild2,
+        existingGrandchild,
+      ]);
+
+      // Mock for final findBySession (returning updated todos)
+      repository.findBySession.mockResolvedValueOnce([
+        { ...existingParent, status: TodoStatus.COMPLETED },
+        { ...existingChild1, status: TodoStatus.COMPLETED },
+        { ...existingChild2, status: TodoStatus.COMPLETED },
+        { ...existingGrandchild, status: TodoStatus.COMPLETED },
+      ]);
+
+      repository.update.mockResolvedValue(undefined as any);
+
+      await service.writeTodos('session-123', todos, true);
+
+      // Verify parent was updated
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1', {
+        status: TodoStatus.COMPLETED,
+      });
+
+      // Verify all children were cascaded
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1.1', {
+        status: TodoStatus.COMPLETED,
+      });
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1.2', {
+        status: TodoStatus.COMPLETED,
+      });
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1.1.1', {
+        status: TodoStatus.COMPLETED,
+      });
+
+      // Total: 1 parent update + 3 children updates = 4 calls
+      expect(repository.update).toHaveBeenCalledTimes(4);
+    });
+
+    it('should cascade status to direct children only, not siblings', async () => {
+      const todos: TodoItem[] = [{ id: '1.1', status: 'completed' }];
+
+      const parent = mockTodo('1', TodoStatus.IN_PROGRESS);
+      const child11 = mockTodo('1.1', TodoStatus.IN_PROGRESS);
+      const child12 = mockTodo('1.2', TodoStatus.IN_PROGRESS);
+      const grandchild = mockTodo('1.1.1', TodoStatus.IN_PROGRESS);
+
+      repository.findBySessionAndTodoId.mockResolvedValue(child11);
+
+      // Mock for cascading
+      repository.findBySession.mockResolvedValueOnce([
+        parent,
+        child11,
+        child12,
+        grandchild,
+      ]);
+
+      // Mock for final result
+      repository.findBySession.mockResolvedValueOnce([
+        parent,
+        { ...child11, status: TodoStatus.COMPLETED },
+        child12, // Should NOT be updated
+        { ...grandchild, status: TodoStatus.COMPLETED },
+      ]);
+
+      repository.update.mockResolvedValue(undefined as any);
+
+      await service.writeTodos('session-123', todos, true);
+
+      // Verify 1.1 was updated
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1.1', {
+        status: TodoStatus.COMPLETED,
+      });
+
+      // Verify 1.1.1 was cascaded
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1.1.1', {
+        status: TodoStatus.COMPLETED,
+      });
+
+      // Verify 1.2 was NOT updated (it's a sibling, not a child)
+      expect(repository.update).not.toHaveBeenCalledWith(
+        'session-123',
+        '1.2',
+        expect.anything(),
+      );
+
+      // Total: 1 direct update + 1 child cascade = 2 calls
+      expect(repository.update).toHaveBeenCalledTimes(2);
+    });
+
+    it('should cascade even when updating other fields alongside status', async () => {
+      const todos: TodoItem[] = [
+        { id: '1', content: 'Updated content', status: 'completed' },
+      ];
+
+      const existingParent = mockTodo('1', TodoStatus.IN_PROGRESS);
+      const existingChild = mockTodo('1.1', TodoStatus.PENDING);
+
+      repository.findBySessionAndTodoId.mockResolvedValue(existingParent);
+
+      // First call for cascading
+      repository.findBySession.mockResolvedValueOnce([
+        existingParent,
+        existingChild,
+      ]);
+
+      // Second call for final result
+      repository.findBySession.mockResolvedValueOnce([
+        {
+          ...existingParent,
+          content: 'Updated content',
+          status: TodoStatus.COMPLETED,
+        },
+        { ...existingChild, status: TodoStatus.COMPLETED },
+      ]);
+
+      repository.update.mockResolvedValue(undefined as any);
+
+      await service.writeTodos('session-123', todos, true);
+
+      // Parent update + child cascade = 2 calls
+      expect(repository.update).toHaveBeenCalledTimes(2);
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1', {
+        content: 'Updated content',
+        status: TodoStatus.COMPLETED,
+      });
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1.1', {
+        status: TodoStatus.COMPLETED,
+      });
+    });
+
+    it('should handle cascading when parent has no children', async () => {
+      const todos: TodoItem[] = [{ id: '1', status: 'completed' }];
+
+      const existingParent = mockTodo('1', TodoStatus.IN_PROGRESS);
+
+      repository.findBySessionAndTodoId.mockResolvedValue(existingParent);
+      repository.findBySession.mockResolvedValueOnce([existingParent]);
+      repository.findBySession.mockResolvedValueOnce([
+        { ...existingParent, status: TodoStatus.COMPLETED },
+      ]);
+
+      repository.update.mockResolvedValue(undefined as any);
+
+      await service.writeTodos('session-123', todos, true);
+
+      // Only parent should be updated
+      expect(repository.update).toHaveBeenCalledTimes(1);
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1', {
+        status: TodoStatus.COMPLETED,
+      });
+    });
+
+    it('should cascade cancelled status to children', async () => {
+      const todos: TodoItem[] = [{ id: '1', status: 'cancelled' }];
+
+      const existingParent = mockTodo('1', TodoStatus.IN_PROGRESS);
+      const existingChild = mockTodo('1.1', TodoStatus.IN_PROGRESS);
+
+      repository.findBySessionAndTodoId.mockResolvedValue(existingParent);
+      repository.findBySession.mockResolvedValueOnce([
+        existingParent,
+        existingChild,
+      ]);
+      repository.findBySession.mockResolvedValueOnce([
+        { ...existingParent, status: TodoStatus.CANCELLED },
+        { ...existingChild, status: TodoStatus.CANCELLED },
+      ]);
+
+      repository.update.mockResolvedValue(undefined as any);
+
+      await service.writeTodos('session-123', todos, true);
+
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1', {
+        status: TodoStatus.CANCELLED,
+      });
+      expect(repository.update).toHaveBeenCalledWith('session-123', '1.1', {
+        status: TodoStatus.CANCELLED,
+      });
+      expect(repository.update).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('getTodos', () => {

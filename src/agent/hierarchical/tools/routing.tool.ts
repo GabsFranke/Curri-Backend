@@ -48,9 +48,10 @@ export class RoutingTool extends DynamicStructuredTool {
         user_facing_msg: z
           .string()
           .describe(
-            'User-friendly message describing what work will be done next. ' +
-              'Focus on the task or goal, not technical details or agent names. ' +
-              'Example: "Building your work experience section" or "Tailoring your CV for the Software Engineer position"',
+            'Brief 5-20 word user-friendly message describing what work will be done next. ' +
+              'Focus on the task or goal from the user perspective. ' +
+              'DO NOT mention: routing, agents, coordinators, specialists, or technical hierarchy. ' +
+              'Examples: "Building your work experience section", "Tailoring CV for Software Engineer role", "Analyzing job requirements"',
           )
           .optional()
           .default(''),

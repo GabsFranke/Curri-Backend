@@ -65,7 +65,7 @@ Use this tool to create and update todos for tracking work.
     {"id": "1.1", "content": "Analyze requirements", "status": "in_progress", "owner": "specialist_name"},
     {"id": "1.2", "content": "Process data", "status": "pending", "owner": "specialist_name"}
   ],
-  "user_facing_msg": "Creating a plan to complete your request"
+  "user_facing_msg": "Creating subtasks for data processing"
 }
 \`\`\`
 
@@ -76,7 +76,7 @@ Use this tool to create and update todos for tracking work.
   "todos": [
     {"id": "1.1", "status": "completed"}
   ],
-  "user_facing_msg": "Completed analyzing requirements"
+  "user_facing_msg": "Marking requirements analysis complete"
 }
 \`\`\``;
 
@@ -93,7 +93,7 @@ Use this tool to delegate work to specialists or signal completion.
 {
   "next": "specialist_name",
   "prompt": "Focus on specific aspect of the work",
-  "user_facing_msg": "Processing your request"
+  "user_facing_msg": "Processing your profile data"
 }
 \`\`\`
 
@@ -102,7 +102,7 @@ Use this tool to delegate work to specialists or signal completion.
 {
   "next": "__end__",
   "reasoning": "All work completed successfully",
-  "user_facing_msg": "Completed your request"
+  "user_facing_msg": "Profile update complete"
 }
 \`\`\``;
 
@@ -142,7 +142,7 @@ A way to chain specialists together without returning to you between each step.
 {
   "next": "first_specialist",
   "prompt": "Extract profile information from the uploaded CV",
-  "user_facing_msg": "Processing your request...",
+  "user_facing_msg": "Importing your CV data",
   "delegate_sequence": [
     {
       "agent": "second_specialist",
