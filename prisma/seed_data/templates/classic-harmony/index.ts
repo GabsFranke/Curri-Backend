@@ -90,9 +90,6 @@ body {
 
 
 .cv-container {
-    max-width: var(--layout-container-max-width);
-    margin: 0 auto;
-    padding: var(--layout-spacing-page-margins);
 }
 
 

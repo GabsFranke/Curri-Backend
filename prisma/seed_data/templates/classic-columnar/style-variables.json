@@ -34,7 +34,6 @@
     },
     "spacing": {
       "list_indent": "20px",
-      "page_margins": "40px",
       "bullet_indent": "1.2em",
       "inline_separator": "8px"
     }

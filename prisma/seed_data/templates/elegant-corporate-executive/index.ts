@@ -113,9 +113,6 @@ body {
 
 
 .cv-container {
-    max-width: var(--layout-dimensions-max-width);
-    margin: 0 auto;
-    padding: var(--layout-spacing-page-margins);
     background-color: var(--colors-background-header);
 }
 
@@ -697,12 +694,6 @@ body {
 
 /* Responsive Design */
 @media (max-width: 768px) {
-    .cv-container {
-        padding: var(--layout-spacing-section-internal);
-    }
-
-
-    
     .contact-section {
         text-align: left;
     }

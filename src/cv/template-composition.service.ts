@@ -207,4 +207,35 @@ export class TemplateCompositionService {
       warnings,
     };
   }
+
+  /**
+   * Get base CSS for a template (without CSS variables or A4 constraints).
+   * Used for PDF generation where variables are generated fresh from CV customizations.
+   * @param templateId The template ID
+   * @returns Base CSS (global + section CSS only)
+   */
+  async getBaseCss(templateId: string): Promise<string> {
+    this.logger.log(`Getting base CSS for template: ${templateId}`);
+
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+    });
+
+    if (!template) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+
+    const globalCss = template.global_css || '';
+    const sectionCss =
+      (template.section_css as unknown as Record<string, string>) || {};
+
+    // Only include global CSS and section CSS
+    // NO font imports, NO CSS variables, NO A4 constraints
+    const cssLayers = [
+      globalCss,
+      ...Object.values(sectionCss),
+    ];
+
+    return cssLayers.filter((layer) => layer.trim() !== '').join('\n\n');
+  }
 }

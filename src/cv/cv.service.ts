@@ -1062,6 +1062,11 @@ export class CvService {
         cvMetadata.template_id,
       );
 
+      // Get base CSS (without variables or A4 constraints) for PDF generation
+      const baseCss = await this.templatesService.getBaseCss(
+        cvMetadata.template_id,
+      );
+
       const cvDataForTemplate = {
         ...(cvMetadata.preview_content as object),
         section_visibility: cvMetadata.section_visibility,
@@ -1149,7 +1154,7 @@ export class CvService {
       const pdfBuffer = await this.pdfGenerationService.generatePdf(
         finalHtml,
         styleVariables,
-        composed.css,
+        baseCss,
       );
 
       // Generate human-friendly filename

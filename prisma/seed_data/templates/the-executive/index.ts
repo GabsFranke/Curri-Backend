@@ -105,8 +105,6 @@ body {
 
 .cv-container {
     display: flex;
-    max-width: var(--layout-sizing-max-page-width);
-    margin: auto;
     background-color: var(--colors-background-main);
 }
 
