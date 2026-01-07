@@ -18,6 +18,14 @@
     }
   },
   "layout": {
+    "page": {
+      "margin_top": "15mm",
+      "margin_bottom": "15mm",
+      "margin_left": "15mm",
+      "margin_right": "15mm",
+      "allow_section_breaks": true,
+      "allow_item_breaks": false
+    },
     "margins": {
       "below_heading": "12px",
       "between_items": "16px",

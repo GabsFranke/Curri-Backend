@@ -7,7 +7,10 @@ import { LoggerService } from 'src/logger/logger.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { AgentState } from '../../types/agent-state';
 import { buildAgentMessages } from '../../utils/build-agent-messages.util';
-import { invokeWithRetry } from '../../utils/invoke-with-retry.util';
+import {
+  invokeWithRetry,
+  EmptyLLMResponseError,
+} from '../../utils/invoke-with-retry.util';
 import { hasAnyToolCalls } from '../../utils/tool-call-detection.util';
 import { filterMessagesForProvider } from './filter-messages-for-provider.util';
 
@@ -161,15 +164,77 @@ export async function executeAgentNode(
 
     // Invoke LLM with retry logic - response may include tool calls
     // Pass abort signal for cancellation checks during retries
-    const response = await invokeWithRetry(
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      llmToUse as unknown as Runnable,
-      filteredMessages,
-      logger,
-      5, // maxAttempts
-      25, // maxGeminiReduceRetries
-      abortSignal, // Pass abort signal for cancellation checks
-    );
+    let response: AIMessage | undefined;
+    let emptyResponseRetries = 0;
+    const maxEmptyResponseRetries = 2; // Allow 2 retries with routing reminder
+
+    while (emptyResponseRetries <= maxEmptyResponseRetries) {
+      try {
+        response = (await invokeWithRetry(
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+          llmToUse as unknown as Runnable,
+          filteredMessages,
+          logger,
+          5, // maxAttempts
+          25, // maxGeminiReduceRetries
+          abortSignal, // Pass abort signal for cancellation checks
+        )) as AIMessage;
+        break; // Success - exit retry loop
+      } catch (error) {
+        // Handle empty LLM responses by reminding agent to use route_to
+        if (error instanceof EmptyLLMResponseError) {
+          emptyResponseRetries++;
+
+          if (emptyResponseRetries > maxEmptyResponseRetries) {
+            // Exhausted retries - default to __end__ to prevent infinite loop
+            logger.error(
+              `${config.agentName} received empty responses after ${maxEmptyResponseRetries} routing reminders - forcing route to __end__`,
+            );
+            return {
+              messages: [],
+              routing: {
+                ...state.routing,
+                next_agent: '__end__',
+                reasoning:
+                  'LLM returned empty responses despite routing reminders',
+              },
+            };
+          }
+
+          // Inject routing reminder message and retry
+          logger.warn(
+            `${config.agentName} received empty responses - injecting routing reminder (attempt ${emptyResponseRetries}/${maxEmptyResponseRetries})`,
+          );
+
+          const routingReminder = `IMPORTANT: You must use the route_to tool to indicate your next action. You returned an empty response, which is not valid. Please:
+
+1. If you need user input: route_to(wait_for_user, task_status="in_progress" or "blocked")
+2. If your task is complete: route_to(__end__, task_status="completed", completed_todos=[...])
+3. If your task failed: route_to(__end__, task_status="failed")
+
+Always include task_status and completed_todos when routing. Review your available tools and choose the appropriate routing action now.`;
+
+          // Add reminder to messages and retry
+          filteredMessages.push(
+            new AIMessage({
+              content: routingReminder,
+              name: 'system',
+            }),
+          );
+
+          continue; // Retry with reminder
+        }
+        // Re-throw other errors
+        throw error;
+      }
+    }
+
+    // Should never reach here, but TypeScript needs this
+    if (!response) {
+      throw new InternalServerErrorException(
+        'Failed to get LLM response after retries',
+      );
+    }
 
     // Extract text content from structured response (handles Google Gemini format)
     const fullResponse = extractTextContent(response.content);

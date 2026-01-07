@@ -74,8 +74,18 @@ Templates must adhere to four critical contracts:
 style_variables:
   typography: { font_family, font_weight, font_size, line_height }
   colors: { text, background, accent, borders }
-  layout: { spacing, margins, padding }
+  layout: { 
+    page: { margin_top, margin_bottom, margin_left, margin_right, allow_section_breaks, allow_item_breaks },
+    spacing, 
+    margins, 
+    padding 
+  }
 \`\`\`
+
+**Page Settings** (\`layout.page\`):
+- \`margin_top/bottom/left/right\`: Page margins (e.g., "15mm") - white space around CV content
+- \`allow_section_breaks\`: Boolean - whether sections can split across pages
+- \`allow_item_breaks\`: Boolean - whether individual items can split across pages
 
 ### Contract 2: Data Integration
 **Purpose**: Ensure proper data binding and dynamic content rendering

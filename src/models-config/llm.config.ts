@@ -26,6 +26,7 @@ export interface AllLlmProviderCosts {
   // Renamed from AllLlmCosts to avoid conflict
   openai?: LlmProviderCosts;
   gemini?: LlmProviderCosts;
+  anthropic?: LlmProviderCosts;
   chutes?: LlmProviderCosts;
   'chutes-glm'?: LlmProviderCosts;
   'chutes-qwen'?: LlmProviderCosts;
@@ -190,15 +191,15 @@ export const DEFAULT_LLM_SETTINGS: {
   anthropic: {
     providerName: 'Anthropic Claude',
     models: {
-      fast: 'claude-haiku-4.5',
-      quality: 'claude-sonnet-4.5',
+      fast: 'claude-haiku-4-5',
+      quality: 'claude-sonnet-4-5',
     },
     costs: {
-      'claude-haiku-4.5': {
+      'claude-haiku-4-5': {
         promptTokensPerDollar: 1000000, // $1 / 1M
         completionTokensPerDollar: 200000, // $5 / 1M
       },
-      'claude-sonnet-4.5': [
+      'claude-sonnet-4-5': [
         {
           upTo: 200000,
           promptTokensPerDollar: 333333, // $3/1M
@@ -212,7 +213,7 @@ export const DEFAULT_LLM_SETTINGS: {
       ],
     },
     metadata: {
-      'claude-haiku-4.5': {
+      'claude-haiku-4-5': {
         name: 'Haiku 4.5',
         description: 'Efficient and reliable for everyday tasks',
         costLabel: 'Moderate',
@@ -222,7 +223,7 @@ export const DEFAULT_LLM_SETTINGS: {
         maxOutputTokens: 16384,
         supportsMedia: true,
       },
-      'claude-sonnet-4.5': {
+      'claude-sonnet-4-5': {
         name: 'Sonnet 4.5',
         description: 'Sophisticated analysis and creative excellence',
         costLabel: 'Premium',
@@ -444,6 +445,27 @@ export default registerAs('llm', (): LlmConfiguration => {
         DEFAULT_LLM_SETTINGS.gemini.costs[
           DEFAULT_LLM_SETTINGS.gemini.models.quality
         ],
+    };
+  }
+
+  if (anthropicApiKey) {
+    costs.anthropic = {
+      [anthropicFastModel]:
+        DEFAULT_LLM_SETTINGS.anthropic.costs[anthropicFastModel] ||
+        DEFAULT_LLM_SETTINGS.anthropic.costs[
+          DEFAULT_LLM_SETTINGS.anthropic.models.fast
+        ],
+      [anthropicQualityModel]:
+        DEFAULT_LLM_SETTINGS.anthropic.costs[anthropicQualityModel] ||
+        DEFAULT_LLM_SETTINGS.anthropic.costs[
+          DEFAULT_LLM_SETTINGS.anthropic.models.quality
+        ],
+      // Add aliases with periods for Anthropic SDK response metadata compatibility
+      // The SDK returns model names with periods (e.g., claude-sonnet-4.5) but we configure with hyphens
+      'claude-haiku-4.5':
+        DEFAULT_LLM_SETTINGS.anthropic.costs['claude-haiku-4-5'],
+      'claude-sonnet-4.5':
+        DEFAULT_LLM_SETTINGS.anthropic.costs['claude-sonnet-4-5'],
     };
   }
 

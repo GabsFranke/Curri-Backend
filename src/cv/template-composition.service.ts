@@ -105,7 +105,7 @@ export class TemplateCompositionService {
       this.styleGenerationService.generateFontImports(styleVariables);
     const cssVariables =
       this.styleGenerationService.generateCssFromVariables(styleVariables);
-    const a4Constraints = this.styleGenerationService.generateA4ConstraintCSS();
+    const a4Constraints = this.styleGenerationService.generateA4ConstraintCSS(styleVariables);
 
     // Combine all CSS layers in order
     const cssLayers = [

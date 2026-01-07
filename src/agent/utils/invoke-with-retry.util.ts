@@ -9,6 +9,19 @@ import { getErrorMessage } from '../../common/utils/error.utils';
 import { AgentState } from '../types/agent-state';
 import { detectToolCalls } from './tool-call-detection.util';
 
+/**
+ * Custom error for when LLM returns empty responses after initial retries
+ * This signals that we should remind the agent to use route_to tool
+ */
+export class EmptyLLMResponseError extends Error {
+  constructor(attempts: number) {
+    super(
+      `LLM returned empty responses after ${attempts} attempts - needs routing reminder`,
+    );
+    this.name = 'EmptyLLMResponseError';
+  }
+}
+
 export async function invokeWithRetry(
   agentRunnable: Runnable<
     AgentState | BaseMessage[],
@@ -204,7 +217,10 @@ export async function invokeWithRetry(
     // If we get here, the attempt failed but wasn't an abort - continue to next attempt
   }
 
-  const errorMsg = `LLM invocation failed after ${maxAttempts} attempts`;
-  logger.error(errorMsg);
-  throw new Error(errorMsg);
+  // All attempts exhausted with empty responses - throw recoverable error
+  // This will trigger a routing reminder in the agent node
+  logger.warn(
+    `LLM returned empty responses after ${maxAttempts} attempts - will remind agent to use route_to`,
+  );
+  throw new EmptyLLMResponseError(maxAttempts);
 }

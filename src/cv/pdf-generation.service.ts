@@ -110,6 +110,12 @@ export class PdfGenerationService {
         printBackground: true,
         displayHeaderFooter: false,
         scale: 1,
+        margin: {
+          top: '0mm',
+          right: '0mm',
+          bottom: '0mm',
+          left: '0mm',
+        },
       });
 
       this.logger.log('PDF generated successfully.');

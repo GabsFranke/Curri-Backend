@@ -50,7 +50,10 @@ const StyleVariablesSchemaForGemini = z.object({
       }),
     )
     .describe(
-      'Layout-related style variables (e.g., spacing, containerWidth). Supports nested objects like margins.between_items.',
+      'Layout-related style variables including spacing, margins, and page settings. ' +
+      'The page object (layout.page) controls page margins (margin_top, margin_bottom, margin_left, margin_right) ' +
+      'and page break behavior (allow_section_breaks, allow_item_breaks booleans). ' +
+      'Supports nested objects like margins.between_items or page.margin_top.',
     ),
 });
 

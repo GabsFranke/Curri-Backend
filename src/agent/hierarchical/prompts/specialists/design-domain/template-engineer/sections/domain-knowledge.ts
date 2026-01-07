@@ -104,4 +104,19 @@ Style variables convert to CSS variables with kebab-case and category prefix:
 - \`typography.font_size.body\` → \`var(--typography-font-size-body)\`
 - \`colors.primary\` → \`var(--colors-primary)\`
 - \`layout.section_gap\` → \`var(--layout-section-gap)\`
+
+## Page Margins and Print Behavior
+
+The \`layout.page\` section controls how the CV appears on the page and how it breaks across multiple pages.
+
+**Page Margins:**
+Page margins define the white space around the entire CV content. They're applied as padding on the content container and affect both preview and PDF output identically. Common values: \`10mm\` (tight), \`15mm\` (standard), \`20mm\` (spacious).
+
+**Page Break Controls:**
+Two boolean flags control how content flows across pages:
+- \`allow_section_breaks\`: Whether sections (like Experience) can split across pages
+- \`allow_item_breaks\`: Whether individual items (like a single job entry) can split across pages
+
+Setting \`allow_section_breaks: false\` keeps entire sections together but may create awkward spacing. Setting \`allow_item_breaks: true\` allows items to split mid-content, which usually looks bad. Most templates use \`allow_section_breaks: true\` and \`allow_item_breaks: false\` for the best balance.
 `;
+
