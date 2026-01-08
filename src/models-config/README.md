@@ -62,3 +62,85 @@ The configuration is **modular** and **dynamic**.
 -   **Dynamic Configuration**: Only returns models for providers that have valid API keys configured.
 -   **Single Source of Truth**: Models are defined once (ID, Cost, Metadata) and propagated everywhere.
 -   **No Authentication Required**: Public endpoint for frontend access.
+
+## Usage
+
+### Frontend Integration
+
+The frontend consumes this configuration through a custom hook that provides convenient access to model data:
+
+```typescript
+import { useModelConfig } from '@/hooks/useModelConfig';
+
+function MyComponent() {
+  const {
+    models,              // All available models
+    isLoading,           // Loading state
+    error,               // Error state
+    getFastModels,       // Get models in 'fast' category
+    getQualityModels,    // Get models in 'quality' category
+    getDefaultFastModel, // Get default fast model
+    getDefaultQualityModel, // Get default quality model
+    getRecommendedModels, // Get only recommended models
+  } = useModelConfig();
+
+  // Auto-select defaults for different use cases
+  const defaultFast = getDefaultFastModel();
+  const defaultQuality = getDefaultQualityModel();
+
+  // Show only recommended models in UI
+  const recommended = getRecommendedModels();
+
+  return (
+    <div>
+      {isLoading && <p>Loading models...</p>}
+      {error && <p>Error: {error}</p>}
+      {models.map(model => (
+        <div key={model.id}>
+          <h3>{model.name}</h3>
+          <p>{model.description}</p>
+          <span>{model.costLabel}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+```
+
+### Model Selection Patterns
+
+**For Chat Interfaces:**
+```typescript
+const [selectedModel, setSelectedModel] = useState<string>();
+const { getDefaultFastModel } = useModelConfig();
+
+useEffect(() => {
+  // Auto-select default fast model on mount
+  const defaultModel = getDefaultFastModel();
+  if (defaultModel) {
+    setSelectedModel(defaultModel.id);
+  }
+}, [getDefaultFastModel]);
+```
+
+**For Quality-Focused Tasks:**
+```typescript
+const { getDefaultQualityModel } = useModelConfig();
+
+const handleComplexTask = async () => {
+  const qualityModel = getDefaultQualityModel();
+  // Use quality model for CV generation, detailed analysis, etc.
+  await generateCV({ modelId: qualityModel?.id });
+};
+```
+
+**Filtering by Category:**
+```typescript
+const { getFastModels, getQualityModels } = useModelConfig();
+
+// Show fast models for quick responses
+const fastOptions = getFastModels();
+
+// Show quality models for detailed work
+const qualityOptions = getQualityModels();
+```

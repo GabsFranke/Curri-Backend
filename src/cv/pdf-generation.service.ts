@@ -6,6 +6,7 @@ import {
   StyleGenerationService,
   StyleVariables,
 } from './style-generation.service';
+import { extractPageMargins } from './style-utils';
 
 @Injectable()
 export class PdfGenerationService {
@@ -72,26 +73,7 @@ export class PdfGenerationService {
       }
 
       // Extract page margins from style variables for Puppeteer
-      const layout = styleVariables.layout as Record<string, unknown>;
-      const pageSettings = (layout?.page as Record<string, unknown>) || {};
-      const pageMargins = {
-        top:
-          (pageSettings.margin_top as string) ||
-          (pageSettings.marginTop as string) ||
-          '15mm',
-        right:
-          (pageSettings.margin_right as string) ||
-          (pageSettings.marginRight as string) ||
-          '15mm',
-        bottom:
-          (pageSettings.margin_bottom as string) ||
-          (pageSettings.marginBottom as string) ||
-          '15mm',
-        left:
-          (pageSettings.margin_left as string) ||
-          (pageSettings.marginLeft as string) ||
-          '15mm',
-      };
+      const pageMargins = extractPageMargins(styleVariables);
 
       this.logger.log(
         `[PDF] Page margins extracted: ${JSON.stringify(pageMargins)}`,
@@ -139,17 +121,19 @@ export class PdfGenerationService {
       await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
       await page.emulateMediaType('screen');
 
-      // Save HTML to file for debugging
-      const fs = await import('fs');
-      const path = await import('path');
-      const debugDir = path.join(process.cwd(), 'debug-pdf');
-      if (!fs.existsSync(debugDir)) {
-        fs.mkdirSync(debugDir, { recursive: true });
+      // Save HTML to file for debugging (development only)
+      if (process.env.NODE_ENV === 'development') {
+        const fs = await import('fs');
+        const path = await import('path');
+        const debugDir = path.join(process.cwd(), 'debug-pdf');
+        if (!fs.existsSync(debugDir)) {
+          fs.mkdirSync(debugDir, { recursive: true });
+        }
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const debugFile = path.join(debugDir, `pdf-${timestamp}.html`);
+        fs.writeFileSync(debugFile, fullHtml, 'utf-8');
+        this.logger.log(`[PDF] Debug HTML saved to: ${debugFile}`);
       }
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const debugFile = path.join(debugDir, `pdf-${timestamp}.html`);
-      fs.writeFileSync(debugFile, fullHtml, 'utf-8');
-      this.logger.log(`[PDF] Debug HTML saved to: ${debugFile}`);
 
       this.logger.log(
         `Generating PDF with margins: ${JSON.stringify(pageMargins)}...`,

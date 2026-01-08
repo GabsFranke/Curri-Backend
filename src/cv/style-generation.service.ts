@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AVAILABLE_FONTS } from '../common/config/fonts';
+import { extractPageMargins } from './style-utils';
 
 /**
  * Flexible style variable section that can contain nested objects or primitive values.
@@ -267,20 +268,7 @@ export class StyleGenerationService {
    */
   generateA4ConstraintCSS(styleVariables: StyleVariables): string {
     // Extract page margins from style variables with defaults
-    const layout = styleVariables.layout;
-    const page = (layout?.page as StyleVariableSection) || {};
-
-    const pageMargins = {
-      top: (page.marginTop as string) || (page.margin_top as string) || '15mm',
-      bottom:
-        (page.marginBottom as string) ||
-        (page.margin_bottom as string) ||
-        '15mm',
-      left:
-        (page.marginLeft as string) || (page.margin_left as string) || '15mm',
-      right:
-        (page.marginRight as string) || (page.margin_right as string) || '15mm',
-    };
+    const pageMargins = extractPageMargins(styleVariables);
 
     // Calculate content area height based on page margins
     const a4Height = '297mm';
