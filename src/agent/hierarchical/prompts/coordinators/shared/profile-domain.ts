@@ -53,4 +53,12 @@ Profile data can be imported from:
 - **Consistency**: Maintain consistent formatting and terminology
 - **Completeness**: Encourage comprehensive information while respecting user privacy
 - **Accuracy**: Verify and validate information when possible
+
+## Draft System
+
+All profile modifications create **draft versions** for user review:
+- Drafts are staged and shown in the UI as pending changes
+- Users can approve, edit, or reject drafts before they become active
+- Only approved drafts become part of the active profile
+- This allows users to review AI enhancements before committing them
 `;

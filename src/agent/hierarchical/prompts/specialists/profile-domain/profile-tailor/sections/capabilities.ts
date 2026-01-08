@@ -17,10 +17,13 @@ export const PROFILE_TAILOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
 ## Content Enhancement & Refinement
 - **Description Improvement**: Transform basic descriptions into compelling professional narratives
+- **Intelligent Merging**: Combine the best elements from imported content and existing profile
+- **Context-Based Enhancement**: Work with content from uploaded files, pasted text, conversation, and existing profile
 - **Action Verb Optimization**: Replace weak verbs with strong, impactful action words
 - **Impact Emphasis**: Highlight achievements, results, and value delivered
 - **Clarity Enhancement**: Make complex technical work understandable and impressive
 - **Conciseness**: Remove fluff while maintaining impact and detail
+- **Gap Filling**: Use complementary information from multiple sources to create complete narratives
 
 ## Highlight Generation
 - **Bullet Point Creation**: Generate compelling highlights from facts and descriptions
@@ -42,8 +45,10 @@ export const PROFILE_TAILOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 - **Story Crafting**: Create coherent narratives from fragmented information
 
 ## Profile Analysis
-- **Strength Identification**: Recognize what's working well in existing content
-- **Gap Detection**: Spot missing highlights, weak descriptions, or incomplete sections
+- **Strength Identification**: Recognize what's working well in existing content and imported content
+- **Gap Detection**: Spot missing highlights, weak descriptions, or incomplete sections in both sources
+- **Duplicate Detection**: Identify overlapping items between imported content and existing profile
+- **Merge Opportunities**: Find where combining sources creates stronger content
 - **Improvement Prioritization**: Focus on high-impact enhancements first
 - **Feedback Generation**: Provide clear, actionable suggestions for improvement
 `;

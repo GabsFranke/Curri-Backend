@@ -38,6 +38,8 @@ interface ToolExecutionResult {
   shared_artifacts?: Record<string, unknown>;
   specialist_messages?: SpecialistMessage[];
   routing?: RoutingUpdate;
+  hasErrors?: boolean; // Track if any tool execution threw an exception
+  errorDetails?: Array<{ toolName: string; error: string }>; // Details of failed tools
 }
 
 /**
@@ -91,39 +93,37 @@ export function createToolNode(
         logger,
       );
 
-      // Check for errors in regular tool results
-      const hasErrors = regularResults.messages.some((msg) => {
-        const content =
-          typeof msg.content === 'string'
-            ? msg.content
-            : JSON.stringify(msg.content);
-        return (
-          content.includes('Error:') ||
-          content.includes('error') ||
-          content.includes('failed') ||
-          content.includes('✖')
-        );
-      });
-
-      if (hasErrors) {
+      // Check if any tools threw exceptions (tracked during execution)
+      if (regularResults.hasErrors) {
         if (logger) {
           logger.debug(
-            '[Tool Node] Tool execution failed - cancelling routing and returning errors to agent',
+            '[Tool Node] Tool execution failed - cancelling routing and returning detailed errors to agent',
           );
+          regularResults.errorDetails?.forEach((err) => {
+            logger.debug(`  - Failed tool: ${err.toolName} - ${err.error}`);
+          });
         }
 
         // Find the routing tool call to create cancellation message
         const routingCall = toolCalls.find((tc) => tc.name === 'route_to');
         if (routingCall) {
+          // Build detailed error summary for the agent
+          const errorDetails = (regularResults.errorDetails || [])
+            .map((err) => `  • Tool "${err.toolName}" failed: ${err.error}`)
+            .join('\n');
+
           const cancelMessage = new ToolMessage({
             content:
-              '⚠️ Routing cancelled due to errors in other tool calls. ' +
-              'Please fix the errors before attempting to route.',
+              '⚠️ Routing cancelled because some tool calls failed.\n\n' +
+              'Failed tools:\n' +
+              errorDetails +
+              '\n\nPlease review the errors above, fix the issues, and try again.',
             name: 'route_to',
             tool_call_id: routingCall.id,
           });
 
-          // Return errors + cancellation, exclude routing to cancel it
+          // Return ALL tool results (successes + errors) + cancellation message
+          // This way the agent sees what succeeded and what failed
           return buildStateUpdate({
             messages: [...regularResults.messages, cancelMessage],
             shared_artifacts: regularResults.shared_artifacts,
@@ -213,13 +213,16 @@ async function executeToolCalls(
   let mergedArtifacts: Record<string, unknown> = {};
   const mergedSpecialistMessages: SpecialistMessage[] = [];
   let routingUpdate: RoutingUpdate | null = null;
+  const errorDetails: Array<{ toolName: string; error: string }> = [];
 
   const toolMessages = await Promise.all(
     toolCalls.map(async (toolCall) => {
       const tool = tools.find((t) => t.name === toolCall.name);
       if (!tool) {
+        const errorMsg = `Tool ${toolCall.name} not found`;
+        errorDetails.push({ toolName: toolCall.name, error: errorMsg });
         return new ToolMessage({
-          content: `Error: Tool ${toolCall.name} not found`,
+          content: `Error: ${errorMsg}`,
           name: toolCall.name,
           tool_call_id: toolCall.id,
         });
@@ -341,6 +344,9 @@ async function executeToolCalls(
           errorMessage = `Validation Error: ${errorMessage}. Please check the data types of your input parameters and ensure they match the expected schema.`;
         }
 
+        // Track this error
+        errorDetails.push({ toolName: toolCall.name, error: errorMessage });
+
         return new ToolMessage({
           content: `Error: ${errorMessage}`,
           name: toolCall.name,
@@ -354,6 +360,12 @@ async function executeToolCalls(
   const result: ToolExecutionResult = {
     messages: toolMessages,
   };
+
+  // Track if any tools failed
+  if (errorDetails.length > 0) {
+    result.hasErrors = true;
+    result.errorDetails = errorDetails;
+  }
 
   // Only include shared_artifacts if any were found
   if (Object.keys(mergedArtifacts).length > 0) {

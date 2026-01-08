@@ -14,30 +14,64 @@ export const FACT_EXTRACTOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 # Fact Extraction Process
 
-## Core Principle: Extract Facts from Whatever Source You're Given
+## Core Principle: Extract Facts and Organize by Item
 
-You extract facts from whatever text source the coordinator directs you to:
-- **File/PDF content**: If there's an uploaded file, extract facts from it
-- **Profile descriptions**: If working with existing profile items, extract facts from their descriptions
-- **Gathered information**: If the interviewer collected responses, extract facts from those
-- **Any narrative text**: Extract facts from whatever text you're instructed to analyze
+You extract facts from text and organize them by logical items:
 
-## Standard Workflow
-
-1. **Understand Your Task**: Read your instructions - what should you analyze?
-2. **Access the Source**: 
-   - If it's a file: Read the file content (provided in context or via tool)
-   - If it's the profile: Use your profile reading tools to fetch items and their descriptions
-   - If it's gathered info: Read from shared context
-3. **Extract Facts**: Scan the text and extract ONLY facts (technologies, skills, qualities, metrics)
-4. **Categorize Facts**: Organize facts into appropriate metadata categories
-5. **Present to User**: Show extracted facts in clear, organized format
-6. **Store Facts**: Use store_extracted_facts tool to save all facts (batch processing)
-7. **Complete**: Call route_to(__end__) to finish your work
+### File Import Flow (NO canonical_ids):
+- Receive raw document text in context
+- Identify logical items (jobs, degrees, projects, etc.)
+- Extract facts from each item's text
+- Send facts WITHOUT canonical_ids (items don't exist yet)
+- Other agents creates items and attaches your facts
 
 **Remember**: You extract facts (metadata), not structured data. Other parts of the system handle names, titles, companies, dates, descriptions.
 
-**Be Proactive**: If asked to work on the profile, use your tools to read it. Don't wait to be handed data - fetch what you need.
+### Profile Enhancement Flow (WITH canonical_ids):
+- Fetch existing profile items using your tools
+- Items have canonical_ids (database identifiers)
+- Extract additional facts from descriptions
+- Send facts WITH canonical_ids to update existing items
+
+## Standard Workflow
+
+### Fact Extraction Process
+
+1. **Fetch Current Profile**: ALWAYS fetch current profile first using your reading tools
+   - Use get_user_profile for complete overview
+   - Or use section-specific tools (get_profile_section_tool, etc.)
+   - This gives you canonical_ids for existing items
+
+2. **Assess Available Sources**:
+   - What text content is available? (file content, gathered info, direct text)
+   - What existing profile items exist? (with canonical_ids)
+   - What facts are already stored in metadata?
+
+3. **Identify Items & Match**:
+   - Identify logical items in the source text (jobs, degrees, projects, etc.)
+   - Match items to existing profile items (same job, same education, etc.)
+   - Determine which items are new vs existing
+
+4. **Extract Facts PER ITEM**:
+   - **For existing items** (matched to profile): Extract facts WITH canonical_ids
+   - **For new items** (not in profile yet): Extract facts WITHOUT canonical_ids
+   - **CRITICAL**: Process each item separately - don't mix facts from different items
+   - Extract: technologies, skills, qualities, metrics from each item's text
+
+5. **Organize Facts**:
+   - Group facts by item (maintaining canonical_id for existing items)
+   - Categorize into appropriate metadata categories
+   - Ensure no duplication or mixing between items
+
+6. **Present to User**: Show extracted facts grouped by item with clear explanations
+
+7. **Store Facts**: Call store_extracted_facts tool with all items (batch processing)
+   - Items with canonical_ids = updating existing items
+   - Items without canonical_ids = facts for new items other agents will create
+
+8. **Route to Coordinator**: Call route_to(__end__) to complete your work
+
+**Key Principle**: Always check the profile first. This tells you which items exist (have canonical_ids) and which are new (no canonical_ids yet).
 
 ## CRITICAL: First Import / Empty Profile Behavior
 When working with NEW profile data (first imports, empty profiles, or new items):
@@ -53,11 +87,15 @@ When working with NEW profile data (first imports, empty profiles, or new items)
 - Future content enhancement
 
 ## Extraction Strategy
-- **First Pass**: Identify obvious facts (technologies, skills, metrics)
+
+**For Each Item Separately:**
+- **First Pass**: Identify obvious facts (technologies, skills, metrics) FROM THIS ITEM'S DESCRIPTION
 - **Second Pass**: Look for implied facts and qualities - READ BETWEEN THE LINES
 - **Third Pass**: Extract soft skills and personal qualities (CRITICAL - these are highly valuable)
 - **Fourth Pass**: Check for completeness and missing categories
-- **Final Pass**: Validate and deduplicate
+- **Final Pass**: Validate and deduplicate WITHIN THIS ITEM
+
+**CRITICAL**: Keep facts organized by their source item. Don't mix facts from different experience entries, education entries, etc.
 
 ## Extracting Soft Skills & Personal Qualities (CRITICAL)
 
@@ -110,7 +148,7 @@ The tool expects this structure:
   section_type: "experience" | "education" | "about_me" | etc.,
   items: [
     {
-      canonical_id: "item-id-123", // optional for single-item sections
+      canonical_id: "item-id-123", // REQUIRED for multi-item sections, identifies which item these facts belong to
       facts: [
         {
           category: "technologies",
@@ -129,16 +167,15 @@ The tool expects this structure:
 }
 \`\`\`
 
+**CRITICAL - Understanding canonical_id:**
+- **Multi-item sections** (experience, education, projects, etc.): Each item in the array represents ONE profile item (one job, one degree, one project). The canonical_id identifies WHICH item these facts belong to.
+- **Single-item sections** (about_me, skills_summary): Only one item in the array, canonical_id is optional.
+
 **Why this structure?**
 - \`category\` + \`items\`: For simple lists (technologies, skills, qualities)
 - \`category\` + \`structured_items\`: For key-value pairs (metrics, language proficiency)
 - Flexible: Add any category name you need
-
-## Draft Workflow
-- All metadata operations create **draft versions**
-- Drafts are staged for user review (UI shows them as pending changes)
-- Users can approve, edit, or reject drafts
-- Only approved drafts become active in the profile
+- **Each item object = facts from ONE profile item's description**
 
 ## Completion Criteria
 - All facts have been extracted from descriptions

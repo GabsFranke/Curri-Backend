@@ -31,6 +31,8 @@ Use these tools to check the current profile state and get canonical IDs:
 - **store_extracted_facts**: Store extracted facts (metadata) for profile building
   - Input: section_type and an array of items with their facts
   - Can store facts for MULTIPLE items in a SINGLE call (batch processing)
+  - **CRITICAL**: Each item in the array represents ONE profile item (one job, one degree, one project)
+  - **canonical_id is REQUIRED** for multi-item sections to identify which item the facts belong to
   - Flexible schema: define any fact categories you need
   - Facts are: skills, technologies, metrics, qualities, languages, etc. extracted FROM descriptions
   - NOT basic fields like titles, companies, dates, descriptions
@@ -58,11 +60,29 @@ ${SPECIALISTS_ROUTE_TOOL}
 
 # Tool Usage Workflow
 
-1. **Read Current Profile** (if updating existing items): Use reading tools to get canonical IDs
-2. **Extract Facts**: Parse the text and extract ONLY metadata/facts from all items
-3. **Present to User**: Show extracted facts in a nice markdown list organized by item
-4. **Store Facts**: Call store_extracted_facts ONCE with ALL items (batch processing - one call for entire section)
-5. **Route**: Call route_to(__end__) to pass control to the Coordinator
+1. **Fetch Current Profile**: Use reading tools to check what exists
+   - get_user_profile: Get complete profile overview
+   - get_profile_section_tool: Get all items from a specific section
+   - This reveals which items have canonical_ids (exist in database)
+
+2. **Assess & Match**:
+   - Identify items in your source text (file, gathered info, etc.)
+   - Match them to existing profile items
+   - Determine which have canonical_ids (existing) vs which don't (new)
+
+3. **Extract Facts PER ITEM**: 
+   - Process EACH item's text separately
+   - Track which facts came from which item
+   - Keep facts organized by their source item
+
+4. **Present to User**: Show extracted facts in markdown format **organized by item**
+   - Example: "Job 1: Senior Dev at TechCorp (existing item)", "Job 2: Junior Dev at StartupCo (new item)"
+
+5. **Store Facts**: Call store_extracted_facts ONCE with ALL items (batch processing)
+   - Each object in the items array = facts from ONE item
+   - Include canonical_id for existing items, omit for new items
+
+6. **Route**: Call route_to(__end__) to pass control to the Coordinator
 
 # Example Tool Calls
 

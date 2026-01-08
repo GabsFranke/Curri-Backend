@@ -11,9 +11,6 @@ import {
   InternalServerErrorException,
   UseInterceptors,
   UploadedFile,
-  ParseFilePipe,
-  MaxFileSizeValidator,
-  FileTypeValidator,
   Query,
 } from '@nestjs/common';
 import { Get } from '@nestjs/common';
@@ -77,17 +74,7 @@ export class AgentStreamingController {
   async createTask(
     @Req() req: AuthenticatedRequest,
     @Body() invokeDto: InvokeAgentDto,
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [
-          new MaxFileSizeValidator({ maxSize: 1024 * 1024 * 5 }), // 5MB
-          new FileTypeValidator({
-            fileType: /(application\/pdf|image\/(png|jpeg|jpg|gif|webp))/,
-          }),
-        ],
-        fileIsRequired: false,
-      }),
-    )
+    @UploadedFile()
     file?: Express.Multer.File,
   ): Promise<{ taskId: string }> {
     const auth0UserId = req.user?.auth0_user_id;
@@ -96,6 +83,41 @@ export class AgentStreamingController {
         'User not authenticated',
         HttpStatus.UNAUTHORIZED,
       );
+    }
+
+    // Manual file validation
+    if (file) {
+      this.logger.debug(
+        `Received file: ${file.originalname}, MIME type: "${file.mimetype}", Size: ${file.size} bytes`,
+      );
+
+      // Validate file size
+      if (file.size > 1024 * 1024 * 5) {
+        throw new HttpException(
+          'File size exceeds 5MB limit',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      // Validate file type
+      const allowedMimeTypes = [
+        'application/pdf',
+        'image/png',
+        'image/jpeg',
+        'image/jpg',
+        'image/gif',
+        'image/webp',
+      ];
+
+      if (!allowedMimeTypes.includes(file.mimetype)) {
+        this.logger.error(
+          `Invalid file type: "${file.mimetype}". Allowed types: ${allowedMimeTypes.join(', ')}`,
+        );
+        throw new HttpException(
+          `Invalid file type: ${file.mimetype}. Only PDF and image files are allowed.`,
+          HttpStatus.BAD_REQUEST,
+        );
+      }
     }
 
     if (invokeDto.context && typeof invokeDto.context === 'string') {

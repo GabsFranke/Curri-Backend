@@ -38,12 +38,15 @@ const itemFactsSchema = z.object({
     .string()
     .optional()
     .describe(
-      'The canonical ID of the specific item (required for multi-item sections like experience, education). Leave empty for single-item sections (about_me, skills_summary).',
+      'The canonical ID of the profile item (if it exists in the database). ' +
+        'Include this when extracting facts from existing profile items. ' +
+        'Omit this when extracting facts from new items (file imports, items not yet created).',
     ),
   facts: z
     .array(factCategorySchema)
     .describe(
-      'Array of fact categories. Each category can contain either simple items (strings) or structured items (key-value pairs).',
+      'Array of fact categories extracted from this specific item. ' +
+        'Each category can contain either simple items (strings) or structured items (key-value pairs).',
     ),
 });
 
@@ -51,6 +54,9 @@ const itemFactsSchema = z.object({
  * Schema for extracted facts data payload
  * FactExtractor ONLY extracts metadata/facts, NOT basic fields
  * Facts are: skills, technologies, metrics, qualities extracted FROM descriptions
+ *
+ * CRITICAL: Each object in the items array represents ONE profile item (one job, one degree, one project).
+ * Do not mix facts from different items - keep them organized by their source.
  */
 const extractedFactsDataSchema = z.object({
   section_type: z
@@ -70,7 +76,9 @@ const extractedFactsDataSchema = z.object({
   items: z
     .array(itemFactsSchema)
     .describe(
-      'Array of items with their extracted facts. Can contain multiple items for batch processing.',
+      'Array of items with their extracted facts. ' +
+        'CRITICAL: Each object = facts from ONE profile item. ' +
+        'Can contain multiple items for batch processing (e.g., all experience entries in one call).',
     ),
 });
 
@@ -78,13 +86,14 @@ const extractedFactsDataSchema = z.object({
  * Tool for FactExtractor to send extracted facts to ProfileCurator
  *
  * Flow:
- * 1. FactExtractor reads text/PDF and extracts ONLY metadata/facts
+ * 1. FactExtractor reads text and extracts ONLY metadata/facts
  * 2. FactExtractor calls this tool with extracted facts
- *    - Single-item sections (about_me, skills_summary): canonical_id is optional
- *    - Multi-item sections (experience, education, etc.): canonical_id identifies the item
+ *    - Include canonical_id if the item exists in the database (updating existing item)
+ *    - Omit canonical_id if the item is new (file import, not yet created)
+ *    - CRITICAL: Each object in items array = facts from ONE item (one job, one degree, etc.)
  * 3. Tool creates a message and stores it in state.specialist_messages
  * 4. ProfileCurator receives the message automatically injected in its system prompt
- * 5. ProfileCurator creates items with basic fields (from text) + metadata (from FactExtractor)
+ * 5. ProfileCurator creates/updates items with basic fields + metadata (from FactExtractor)
  */
 export const sendExtractedFactsTool = createSendMessageTool(
   'store_extracted_facts',
@@ -93,6 +102,7 @@ export const sendExtractedFactsTool = createSendMessageTool(
   'extracted_facts',
   extractedFactsDataSchema,
   'Store extracted facts (skills, technologies, metrics, qualities, languages) for profile building. ' +
-    'Extract metadata from descriptions and store for later use. ' +
+    'Extract metadata from text and store for later use. ' +
+    'CRITICAL: Each item in the array represents ONE profile item - keep facts organized by their source. ' +
     'Present the extracted facts to the user BEFORE calling this tool.',
 );
