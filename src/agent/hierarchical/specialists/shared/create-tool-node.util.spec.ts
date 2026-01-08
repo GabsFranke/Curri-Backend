@@ -81,9 +81,9 @@ describe('createToolNode - Deferred Routing Pattern', () => {
     });
 
     it('should cancel routing if regular tool fails', async () => {
-      // Make the regular tool fail
-      (mockTools[0].invoke as jest.Mock).mockResolvedValue(
-        'Error: Validation failed at section_type',
+      // Make the regular tool throw an exception
+      (mockTools[0].invoke as jest.Mock).mockRejectedValue(
+        new Error('Validation failed at section_type'),
       );
 
       const message = new AIMessage({
@@ -172,8 +172,8 @@ describe('createToolNode - Deferred Routing Pattern', () => {
         invoke: jest.fn().mockResolvedValue('Success'),
       } as any);
 
-      // Make first tool fail
-      (mockTools[0].invoke as jest.Mock).mockResolvedValue('Error: Failed');
+      // Make first tool throw an exception
+      (mockTools[0].invoke as jest.Mock).mockRejectedValue(new Error('Failed'));
 
       const message = new AIMessage({
         content: '',

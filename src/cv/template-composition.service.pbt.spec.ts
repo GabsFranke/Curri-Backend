@@ -181,7 +181,8 @@ describe('TemplateCompositionService - Property-Based Tests', () => {
    * Validates: Requirements 5.4
    *
    * For any template, the composed CSS should include all layers: font imports,
-   * CSS variables, A4 constraints, global_css, and all section_css values
+   * CSS variables, global_css, and all section_css values
+   * Note: A4 constraints are NOT included in composed CSS - they are preview-specific
    */
   it('Property 24: should include all CSS layers in composed output', async () => {
     await fc.assert(
@@ -189,7 +190,6 @@ describe('TemplateCompositionService - Property-Based Tests', () => {
         // Setup mocks with identifiable content
         const fontImports = '@import url(fonts);';
         const cssVariables = ':root { --test: value; }';
-        const a4Constraints = '.a4-page { width: 210mm; }';
 
         jest
           .spyOn(prismaService.template, 'findUnique')
@@ -202,22 +202,16 @@ describe('TemplateCompositionService - Property-Based Tests', () => {
         jest
           .spyOn(styleGenService, 'generateCssFromVariables')
           .mockReturnValue(cssVariables);
-        jest
-          .spyOn(styleGenService, 'generateA4ConstraintCSS')
-          .mockReturnValue(a4Constraints);
 
         // Compose template
         const result = await service.composeTemplate(template.id);
 
-        // Check all CSS layers are present
+        // Check all CSS layers are present (except A4 constraints)
         if (fontImports.trim()) {
           expect(result.css).toContain(fontImports);
         }
         if (cssVariables.trim()) {
           expect(result.css).toContain(cssVariables);
-        }
-        if (a4Constraints.trim()) {
-          expect(result.css).toContain(a4Constraints);
         }
         if (template.global_css && template.global_css.trim()) {
           expect(result.css).toContain(template.global_css);

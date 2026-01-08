@@ -130,7 +130,7 @@ describe('TemplateCompositionService', () => {
       expect(result.html).toContain('<p data-editable data-path="summary">');
       expect(result.css).toContain('@import url(...);');
       expect(result.css).toContain(':root { --colors-primary: #f59e0b; }');
-      expect(result.css).toContain('.a4-page { width: 210mm; }');
+      // A4 constraints are NOT included in composed CSS - they are preview-specific
       expect(result.css).toContain(
         '.header { font-size: var(--typography-font-size-heading); }',
       );
@@ -182,15 +182,14 @@ describe('TemplateCompositionService', () => {
       const variablesIndex = cssLines.findIndex((line) =>
         line.includes(':root'),
       );
-      const a4Index = cssLines.findIndex((line) => line.includes('.a4-page'));
       const globalIndex = cssLines.findIndex((line) =>
         line.includes('.header { font-size'),
       );
 
-      // Verify order: imports -> variables -> A4 -> global -> section
+      // Verify order: imports -> variables -> global -> section
+      // Note: A4 constraints are NOT included in composed CSS
       expect(fontImportIndex).toBeLessThan(variablesIndex);
-      expect(variablesIndex).toBeLessThan(a4Index);
-      expect(a4Index).toBeLessThan(globalIndex);
+      expect(variablesIndex).toBeLessThan(globalIndex);
     });
 
     it('should handle templates with empty layout_html', async () => {
@@ -238,10 +237,10 @@ describe('TemplateCompositionService', () => {
 
       const result = await service.composeTemplate('test-template-id');
 
-      // Should still have font imports, variables, and A4 constraints
+      // Should still have font imports and variables
+      // Note: A4 constraints are NOT included in composed CSS
       expect(result.css).toContain('@import');
       expect(result.css).toContain(':root');
-      expect(result.css).toContain('.a4-page');
     });
   });
 
