@@ -40,7 +40,7 @@ jobs:
       - name: Stop Backend Service
         run: |
           echo "Stopping backend service to close database connections..."
-          gcloud run services update curri-backend-staging \
+          gcloud run services update curri-api-staging \
             --region=${{ env.GCP_REGION }} \
             --min-instances=0 \
             --max-instances=0 \
@@ -139,7 +139,7 @@ jobs:
         if: always()
         run: |
           echo "Restarting backend service..."
-          gcloud run services update curri-backend-staging \
+          gcloud run services update curri-api-staging \
             --region=${{ env.GCP_REGION }} \
             --min-instances=1 \
             --max-instances=10 \
