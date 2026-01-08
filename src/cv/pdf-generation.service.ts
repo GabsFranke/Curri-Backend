@@ -75,16 +75,34 @@ export class PdfGenerationService {
       const layout = styleVariables.layout as Record<string, unknown>;
       const pageSettings = (layout?.page as Record<string, unknown>) || {};
       const pageMargins = {
-        top: (pageSettings.margin_top as string) || (pageSettings.marginTop as string) || '15mm',
-        right: (pageSettings.margin_right as string) || (pageSettings.marginRight as string) || '15mm',
-        bottom: (pageSettings.margin_bottom as string) || (pageSettings.marginBottom as string) || '15mm',
-        left: (pageSettings.margin_left as string) || (pageSettings.marginLeft as string) || '15mm',
+        top:
+          (pageSettings.margin_top as string) ||
+          (pageSettings.marginTop as string) ||
+          '15mm',
+        right:
+          (pageSettings.margin_right as string) ||
+          (pageSettings.marginRight as string) ||
+          '15mm',
+        bottom:
+          (pageSettings.margin_bottom as string) ||
+          (pageSettings.marginBottom as string) ||
+          '15mm',
+        left:
+          (pageSettings.margin_left as string) ||
+          (pageSettings.marginLeft as string) ||
+          '15mm',
       };
 
-      this.logger.log(`[PDF] Page margins extracted: ${JSON.stringify(pageMargins)}`);
-      this.logger.log(`[PDF] HTML content length: ${htmlContent.length} characters`);
+      this.logger.log(
+        `[PDF] Page margins extracted: ${JSON.stringify(pageMargins)}`,
+      );
+      this.logger.log(
+        `[PDF] HTML content length: ${htmlContent.length} characters`,
+      );
       this.logger.log(`[PDF] Base CSS length: ${baseCss.length} characters`);
-      this.logger.log(`[PDF] Final CSS length: ${finalCssString.length} characters`);
+      this.logger.log(
+        `[PDF] Final CSS length: ${finalCssString.length} characters`,
+      );
 
       // Construct the full HTML document with embedded styles
       const fullHtml = `
@@ -133,7 +151,9 @@ export class PdfGenerationService {
       fs.writeFileSync(debugFile, fullHtml, 'utf-8');
       this.logger.log(`[PDF] Debug HTML saved to: ${debugFile}`);
 
-      this.logger.log(`Generating PDF with margins: ${JSON.stringify(pageMargins)}...`);
+      this.logger.log(
+        `Generating PDF with margins: ${JSON.stringify(pageMargins)}...`,
+      );
       const puppeteerPdfBuffer = await page.pdf({
         format: 'A4',
         printBackground: true,
@@ -143,8 +163,10 @@ export class PdfGenerationService {
       });
 
       this.logger.log('[PDF] PDF generated successfully.');
-      this.logger.log(`[PDF] PDF buffer size: ${puppeteerPdfBuffer.length} bytes`);
-      
+      this.logger.log(
+        `[PDF] PDF buffer size: ${puppeteerPdfBuffer.length} bytes`,
+      );
+
       // Ensure it's a Node.js Buffer
       return Buffer.from(puppeteerPdfBuffer);
     } catch (error) {

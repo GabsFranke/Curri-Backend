@@ -119,4 +119,3 @@ Two boolean flags control how content flows across pages:
 
 Setting \`allow_section_breaks: false\` keeps entire sections together but may create awkward spacing. Setting \`allow_item_breaks: true\` allows items to split mid-content, which usually looks bad. Most templates use \`allow_section_breaks: true\` and \`allow_item_breaks: false\` for the best balance.
 `;
-

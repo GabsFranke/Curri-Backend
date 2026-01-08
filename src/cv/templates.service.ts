@@ -786,15 +786,15 @@ export class TemplatesService {
     try {
       const baseCss =
         await this.templateCompositionService.getBaseCss(templateId);
-      this.logger.log(`Successfully retrieved base CSS for template ${templateId}`);
+      this.logger.log(
+        `Successfully retrieved base CSS for template ${templateId}`,
+      );
       return baseCss;
     } catch (error) {
       if (error instanceof NotFoundException) {
         throw error;
       }
-      this.logger.error(
-        `Error getting base CSS: ${(error as Error).message}`,
-      );
+      this.logger.error(`Error getting base CSS: ${(error as Error).message}`);
       throw new BadRequestException('Failed to get base CSS');
     }
   }

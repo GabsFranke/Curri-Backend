@@ -25,10 +25,10 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
       name: 'set_style_variables',
       description:
         "Define the template's theme variables (typography, colors, layout). " +
-        "Layout includes page settings: margins (margin_top, margin_bottom, margin_left, margin_right) " +
-        "and page break behavior (allow_section_breaks, allow_item_breaks). " +
-        "Returns the generated CSS variable names for use in CSS.\n\n" +
-        "Provide a user_facing_msg parameter to display a clear message to the user.",
+        'Layout includes page settings: margins (margin_top, margin_bottom, margin_left, margin_right) ' +
+        'and page break behavior (allow_section_breaks, allow_item_breaks). ' +
+        'Returns the generated CSS variable names for use in CSS.\n\n' +
+        'Provide a user_facing_msg parameter to display a clear message to the user.',
       schema: SetStyleVariablesDtoSchema,
     });
 
@@ -74,7 +74,10 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
 
     // Ensure layout.page exists with defaults if not provided
     // This prevents templates from having hidden, uncontrollable page settings
-    if (!styleVariables.layout.page || typeof styleVariables.layout.page !== 'object') {
+    if (
+      !styleVariables.layout.page ||
+      typeof styleVariables.layout.page !== 'object'
+    ) {
       styleVariables.layout.page = {
         margin_top: '15mm',
         margin_bottom: '15mm',
@@ -85,13 +88,18 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
       };
     } else {
       // Ensure all required page properties exist
-      const page = styleVariables.layout.page as Record<string, string | number>;
+      const page = styleVariables.layout.page as Record<
+        string,
+        string | number
+      >;
       page.margin_top = page.margin_top ?? page.marginTop ?? '15mm';
       page.margin_bottom = page.margin_bottom ?? page.marginBottom ?? '15mm';
       page.margin_left = page.margin_left ?? page.marginLeft ?? '15mm';
       page.margin_right = page.margin_right ?? page.marginRight ?? '15mm';
-      page.allow_section_breaks = page.allow_section_breaks ?? page.allowSectionBreaks ?? 'true';
-      page.allow_item_breaks = page.allow_item_breaks ?? page.allowItemBreaks ?? 'false';
+      page.allow_section_breaks =
+        page.allow_section_breaks ?? page.allowSectionBreaks ?? 'true';
+      page.allow_item_breaks =
+        page.allow_item_breaks ?? page.allowItemBreaks ?? 'false';
     }
 
     // Set style variables using TemplateCssService (this will validate and store)

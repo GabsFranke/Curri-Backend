@@ -105,7 +105,8 @@ export class TemplateCompositionService {
       this.styleGenerationService.generateFontImports(styleVariables);
     const cssVariables =
       this.styleGenerationService.generateCssFromVariables(styleVariables);
-    const a4Constraints = this.styleGenerationService.generateA4ConstraintCSS(styleVariables);
+    const a4Constraints =
+      this.styleGenerationService.generateA4ConstraintCSS(styleVariables);
 
     // Combine all CSS layers in order
     const cssLayers = [
@@ -231,10 +232,7 @@ export class TemplateCompositionService {
 
     // Only include global CSS and section CSS
     // NO font imports, NO CSS variables, NO A4 constraints
-    const cssLayers = [
-      globalCss,
-      ...Object.values(sectionCss),
-    ];
+    const cssLayers = [globalCss, ...Object.values(sectionCss)];
 
     return cssLayers.filter((layer) => layer.trim() !== '').join('\n\n');
   }

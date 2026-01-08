@@ -262,24 +262,29 @@ export class StyleGenerationService {
    * Generate A4 page constraint CSS to match PDF output exactly
    * A4 dimensions: 210mm x 297mm (8.27" x 11.69")
    * Page margins are extracted from styleVariables.layout.page with sensible defaults
-   * 
+   *
    * @param styleVariables Style variables containing page margin configuration
    */
   generateA4ConstraintCSS(styleVariables: StyleVariables): string {
     // Extract page margins from style variables with defaults
-    const layout = styleVariables.layout as StyleVariableSection;
+    const layout = styleVariables.layout;
     const page = (layout?.page as StyleVariableSection) || {};
-    
+
     const pageMargins = {
       top: (page.marginTop as string) || (page.margin_top as string) || '15mm',
-      bottom: (page.marginBottom as string) || (page.margin_bottom as string) || '15mm',
-      left: (page.marginLeft as string) || (page.margin_left as string) || '15mm',
-      right: (page.marginRight as string) || (page.margin_right as string) || '15mm',
+      bottom:
+        (page.marginBottom as string) ||
+        (page.margin_bottom as string) ||
+        '15mm',
+      left:
+        (page.marginLeft as string) || (page.margin_left as string) || '15mm',
+      right:
+        (page.marginRight as string) || (page.margin_right as string) || '15mm',
     };
 
     // Calculate content area height based on page margins
     const a4Height = '297mm';
-    
+
     return `
       /* A4 Constraint CSS */
       body {
@@ -354,17 +359,21 @@ export class StyleGenerationService {
    * Used in both preview and PDF generation.
    */
   private generatePageBreakCSS(styleVariables: StyleVariables): string {
-    const layout = styleVariables.layout as StyleVariableSection;
+    const layout = styleVariables.layout;
     const page = (layout?.page as StyleVariableSection) || {};
-    
+
     // Extract page break behavior settings
-    const allowSectionBreaks = Boolean(page.allow_section_breaks ?? page.allowSectionBreaks ?? true);
-    const allowItemBreaks = Boolean(page.allow_item_breaks ?? page.allowItemBreaks ?? false);
-    
+    const allowSectionBreaks = Boolean(
+      page.allow_section_breaks ?? page.allowSectionBreaks ?? true,
+    );
+    const allowItemBreaks = Boolean(
+      page.allow_item_breaks ?? page.allowItemBreaks ?? false,
+    );
+
     // Build page break rules based on settings
     const sectionBreakRule = allowSectionBreaks ? 'auto' : 'avoid';
     const itemBreakRule = allowItemBreaks ? 'auto' : 'avoid';
-    
+
     return `
       /* Page break handling for sections - user configurable */
       .cv-section, section {
