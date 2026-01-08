@@ -37,6 +37,18 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
+      - name: Stop Backend Service
+        run: |
+          echo "Stopping backend service to close database connections..."
+          gcloud run services update curri-backend-staging \
+            --region=${{ env.GCP_REGION }} \
+            --min-instances=0 \
+            --max-instances=0 \
+            --project=${{ env.GCP_PROJECT_ID }}
+          echo "Waiting for connections to close..."
+          sleep 15
+          echo "✓ Backend service stopped"
+
       - name: Install Cloud SQL Proxy
         run: |
           wget https://dl.google.com/cloudsql/cloud_sql_proxy.linux.amd64 -O cloud_sql_proxy
@@ -66,6 +78,8 @@ jobs:
           PGPASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
           echo "Resetting database to fresh state..."
+          echo "Terminating existing connections..."
+          psql -h localhost -U postgres -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'curri_staging_db' AND pid <> pg_backend_pid();"
           echo "Dropping existing database..."
           psql -h localhost -U postgres -c "DROP DATABASE IF EXISTS curri_staging_db;"
           echo "Creating fresh database..."
@@ -120,3 +134,14 @@ jobs:
 
       - name: Seed Complete
         run: echo "✅ Database seeded successfully on staging with demo users and template thumbnails"
+
+      - name: Restart Backend Service
+        if: always()
+        run: |
+          echo "Restarting backend service..."
+          gcloud run services update curri-backend-staging \
+            --region=${{ env.GCP_REGION }} \
+            --min-instances=1 \
+            --max-instances=10 \
+            --project=${{ env.GCP_PROJECT_ID }}
+          echo "✓ Backend service restarted and ready to accept traffic"
