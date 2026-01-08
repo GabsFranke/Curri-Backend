@@ -31,8 +31,6 @@ const layoutHtml = `<!DOCTYPE html>
         <div class="cv-main">
             <!-- Left Column -->
             <aside class="left-column">
-                {{#> section "summary"}}{{/section}}
-
                 {{#> section "education"}}{{/section}}
 
                 {{#> section "skills"}}{{/section}}

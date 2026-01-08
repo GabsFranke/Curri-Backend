@@ -17,10 +17,10 @@
   },
   "layout": {
     "page": {
-      "margin_top": "15mm",
-      "margin_bottom": "15mm",
-      "margin_left": "15mm",
-      "margin_right": "15mm",
+      "margin_top": "0mm",
+      "margin_bottom": "0mm",
+      "margin_left": "0mm",
+      "margin_right": "0mm",
       "allow_section_breaks": true,
       "allow_item_breaks": false
     },

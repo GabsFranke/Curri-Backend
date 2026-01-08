@@ -105,14 +105,15 @@ export class TemplateCompositionService {
       this.styleGenerationService.generateFontImports(styleVariables);
     const cssVariables =
       this.styleGenerationService.generateCssFromVariables(styleVariables);
-    const a4Constraints =
-      this.styleGenerationService.generateA4ConstraintCSS(styleVariables);
 
-    // Combine all CSS layers in order
+    // NOTE: A4 constraints are NOT included in composed CSS
+    // They are preview-specific and should be added by the frontend at render time
+    // This allows for dynamic page margin adjustments without re-composing the template
+
+    // Combine all CSS layers in order (without A4 constraints)
     const cssLayers = [
       fontImports,
       cssVariables,
-      a4Constraints,
       globalCss,
       ...Object.values(sectionCss),
     ];

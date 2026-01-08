@@ -1,6 +1,4 @@
-import {
-  StyleVariables,
-} from './style-generation.service';
+import { StyleVariables } from './style-generation.service';
 
 /**
  * Page margins extracted from style variables

@@ -18,9 +18,59 @@ interface StagingDemoUser {
 // Simple demo users with fake emails and empty profiles
 const STAGING_DEMO_USERS: StagingDemoUser[] = [
   {
+    email: 'gabriel@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'Gabriel',
+  },
+  {
+    email: 'german@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'German',
+  },
+  {
+    email: 'matias@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'Matias',
+  },
+  {
+    email: 'anses@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'Anses',
+  },
+  {
+    email: 'ayleen@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'Ayleen',
+  },
+  {
+    email: 'mila@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'Mila',
+  },
+  {
+    email: 'neyen@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'Neyen',
+  },
+  {
+    email: 'blas@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'Blas',
+  },
+  {
+    email: 'barca@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'Barca',
+  },
+  {
     email: 'fabri@curri.demo',
     password: 'CurriDemo123!',
     name: 'Fabri',
+  },
+  {
+    email: 'noio@curri.demo',
+    password: 'CurriDemo123!',
+    name: 'Noio',
   },
 ];
 
@@ -126,7 +176,9 @@ async function createDatabaseUserWithCredits(
   });
 
   console.log(`  ✓ User created with ID: ${dbUser.auth0_user_id}`);
-  console.log(`  ✓ Balance: $${(Number(dbUser.balance_usd_cents) / 100).toFixed(2)}`);
+  console.log(
+    `  ✓ Balance: $${(Number(dbUser.balance_usd_cents) / 100).toFixed(2)}`,
+  );
 
   // Create transaction record for the initial credit purchase
   await prisma.transaction.create({
@@ -183,7 +235,11 @@ async function main() {
     const token = await getAuth0ManagementToken();
     console.log('✓ Token obtained\n');
 
-    const createdUsers: Array<{ name: string; email: string; password: string }> = [];
+    const createdUsers: Array<{
+      name: string;
+      email: string;
+      password: string;
+    }> = [];
 
     for (const user of STAGING_DEMO_USERS) {
       console.log(`\n📝 Creating demo user: ${user.name} (${user.email})`);
@@ -230,7 +286,7 @@ async function main() {
 
     console.log('\n\n🎉 Staging demo user creation complete!');
     console.log('\n📋 Login Credentials:');
-    console.log('=' .repeat(60));
+    console.log('='.repeat(60));
     createdUsers.forEach((user) => {
       console.log(`\n${user.name}:`);
       console.log(`  Email: ${user.email}`);
