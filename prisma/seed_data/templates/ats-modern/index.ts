@@ -85,9 +85,6 @@ body {
 
 
 .cv-container {
-    max-width: 8.5in;
-    margin: 0 auto;
-    padding: var(--layout-padding-page-vertical) var(--layout-padding-page-horizontal);
     background-color: var(--colors-background-page);
 }
 

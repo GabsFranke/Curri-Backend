@@ -33,7 +33,6 @@
     "spacing": {
       "small": "5px",
       "list_indent": "20px",
-      "page_margins": "40px",
       "between_sections": "25px"
     },
     "container": {

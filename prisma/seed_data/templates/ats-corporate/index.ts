@@ -80,7 +80,6 @@ const globalCss = `/* --- General Layout & Typography --- */
   font-size: var(--typography-font-size-body-text);
   line-height: var(--typography-line-spacing-paragraph);
   color: var(--colors-text-body);
-  padding: var(--layout-spacing-page-margins);
 }
 
 

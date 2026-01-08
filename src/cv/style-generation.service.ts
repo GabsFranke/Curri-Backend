@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AVAILABLE_FONTS } from '../common/config/fonts';
+import { extractPageMargins } from './style-utils';
 
 /**
  * Flexible style variable section that can contain nested objects or primitive values.
@@ -262,32 +263,16 @@ export class StyleGenerationService {
    * Generate A4 page constraint CSS to match PDF output exactly
    * A4 dimensions: 210mm x 297mm (8.27" x 11.69")
    * Page margins are extracted from styleVariables.layout.page with sensible defaults
-   * 
+   *
    * @param styleVariables Style variables containing page margin configuration
    */
   generateA4ConstraintCSS(styleVariables: StyleVariables): string {
     // Extract page margins from style variables with defaults
-    const layout = styleVariables.layout as StyleVariableSection;
-    const page = (layout?.page as StyleVariableSection) || {};
-    
-    const pageMargins = {
-      top: (page.marginTop as string) || (page.margin_top as string) || '15mm',
-      bottom: (page.marginBottom as string) || (page.margin_bottom as string) || '15mm',
-      left: (page.marginLeft as string) || (page.margin_left as string) || '15mm',
-      right: (page.marginRight as string) || (page.margin_right as string) || '15mm',
-    };
-
-    // Extract page break behavior settings
-    const allowSectionBreaks = Boolean(page.allow_section_breaks ?? page.allowSectionBreaks ?? true);
-    const allowItemBreaks = Boolean(page.allow_item_breaks ?? page.allowItemBreaks ?? false);
+    const pageMargins = extractPageMargins(styleVariables);
 
     // Calculate content area height based on page margins
     const a4Height = '297mm';
-    
-    // Build page break rules based on settings
-    const sectionBreakRule = allowSectionBreaks ? 'auto' : 'avoid';
-    const itemBreakRule = allowItemBreaks ? 'auto' : 'avoid';
-    
+
     return `
       /* A4 Constraint CSS */
       body {
@@ -312,16 +297,72 @@ export class StyleGenerationService {
         overflow: hidden;
       }
       
-      /* Content area with page margins applied as padding */
+      /* Content area - no padding here, margins applied to .cv-container instead */
       .a4-content {
         width: 100%;
-        min-height: calc(${a4Height} - ${pageMargins.top} - ${pageMargins.bottom});
-        padding: ${pageMargins.top} ${pageMargins.right} ${pageMargins.bottom} ${pageMargins.left};
+        min-height: ${a4Height};
         box-sizing: border-box;
         overflow-wrap: break-word;
         word-wrap: break-word;
       }
       
+      /* Apply page margins to the actual CV container */
+      /* This is the single source of truth for page margins */
+      .cv-container {
+        padding: var(--layout-page-margin-top, ${pageMargins.top}) var(--layout-page-margin-right, ${pageMargins.right}) var(--layout-page-margin-bottom, ${pageMargins.bottom}) var(--layout-page-margin-left, ${pageMargins.left}) !important;
+        box-sizing: border-box;
+      }
+      
+      ${this.generatePageBreakCSS(styleVariables)}
+    `;
+  }
+
+  /**
+   * Generate complete CSS including variables, fonts, and A4 constraints.
+   * Used for preview rendering.
+   */
+  generateCompleteCSS(styleVariables: StyleVariables, baseCss: string): string {
+    const fontImports = this.generateFontImports(styleVariables);
+    const variablesCss = this.generateCssFromVariables(styleVariables);
+    const a4Constraints = this.generateA4ConstraintCSS(styleVariables);
+
+    return `${fontImports}\n${variablesCss}\n${a4Constraints}\n${baseCss}`;
+  }
+
+  /**
+   * Generate CSS for PDF generation (without A4 constraints).
+   * PDF margins are handled by Puppeteer, not CSS.
+   * Includes page break rules based on user settings.
+   */
+  generatePdfCSS(styleVariables: StyleVariables, baseCss: string): string {
+    const fontImports = this.generateFontImports(styleVariables);
+    const variablesCss = this.generateCssFromVariables(styleVariables);
+    const pageBreakCss = this.generatePageBreakCSS(styleVariables);
+
+    return `${fontImports}\n${variablesCss}\n${pageBreakCss}\n${baseCss}`;
+  }
+
+  /**
+   * Generate page break CSS rules based on user settings.
+   * Used in both preview and PDF generation.
+   */
+  private generatePageBreakCSS(styleVariables: StyleVariables): string {
+    const layout = styleVariables.layout;
+    const page = (layout?.page as StyleVariableSection) || {};
+
+    // Extract page break behavior settings
+    const allowSectionBreaks = Boolean(
+      page.allow_section_breaks ?? page.allowSectionBreaks ?? true,
+    );
+    const allowItemBreaks = Boolean(
+      page.allow_item_breaks ?? page.allowItemBreaks ?? false,
+    );
+
+    // Build page break rules based on settings
+    const sectionBreakRule = allowSectionBreaks ? 'auto' : 'avoid';
+    const itemBreakRule = allowItemBreaks ? 'auto' : 'avoid';
+
+    return `
       /* Page break handling for sections - user configurable */
       .cv-section, section {
         page-break-inside: ${sectionBreakRule};
@@ -341,39 +382,6 @@ export class StyleGenerationService {
         page-break-after: avoid;
         break-after: avoid;
       }
-      
-      /* Print optimizations */
-      @media print {
-        /* Critical: @page rules don't support CSS custom properties, so we use computed values */
-        @page {
-          size: A4;
-          margin-top: ${pageMargins.top};
-          margin-bottom: ${pageMargins.bottom};
-          margin-left: ${pageMargins.left};
-          margin-right: ${pageMargins.right};
-        }
-
-        body {
-          background: white;
-        }
-        
-        .a4-page {
-          margin: 0;
-          box-shadow: none;
-          page-break-after: always;
-        }
-      }
     `;
-  }
-
-  /**
-   * Generate complete CSS including variables, fonts, and A4 constraints.
-   */
-  generateCompleteCSS(styleVariables: StyleVariables, baseCss: string): string {
-    const fontImports = this.generateFontImports(styleVariables);
-    const variablesCss = this.generateCssFromVariables(styleVariables);
-    const a4Constraints = this.generateA4ConstraintCSS(styleVariables);
-
-    return `${fontImports}\n${variablesCss}\n${a4Constraints}\n${baseCss}`;
   }
 }

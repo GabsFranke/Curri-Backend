@@ -1,0 +1,114 @@
+export interface LlmSimpleCost {
+  promptTokensPerDollar: number;
+  completionTokensPerDollar: number;
+}
+
+export interface LlmTieredCost {
+  upTo: number; // Max prompt tokens for this tier
+  promptTokensPerDollar: number;
+  completionTokensPerDollar: number;
+}
+
+export type LlmCost = LlmSimpleCost | LlmTieredCost[];
+
+export function isTieredCost(cost: LlmCost): cost is LlmTieredCost[] {
+  return Array.isArray(cost);
+}
+
+export interface LlmProviderCosts {
+  [modelName: string]: LlmCost;
+}
+
+export interface AllLlmProviderCosts {
+  openai?: LlmProviderCosts;
+  gemini?: LlmProviderCosts;
+  anthropic?: LlmProviderCosts;
+  chutes?: LlmProviderCosts;
+  'chutes-glm'?: LlmProviderCosts;
+  'chutes-qwen'?: LlmProviderCosts;
+  'chutes-deepseek'?: LlmProviderCosts;
+  // Add other providers as needed
+}
+
+export interface ModelMapping {
+  fast: string;
+  quality: string;
+}
+
+export interface ProviderConfig {
+  apiKey?: string;
+  models: ModelMapping;
+  baseURL?: string; // Add baseURL for Chutes provider
+}
+
+export interface FallbackPricing {
+  modelName: string;
+  promptTokensPerDollar: number;
+  completionTokensPerDollar: number;
+}
+
+export interface LlmConfiguration {
+  availableProviders: string[]; // List of providers with valid API keys
+  providers: {
+    openai?: ProviderConfig;
+    gemini?: ProviderConfig;
+    anthropic?: ProviderConfig;
+    chutes?: ProviderConfig & { baseURL: string }; // Chutes requires baseURL
+    'chutes-glm'?: ProviderConfig & { baseURL: string };
+    'chutes-qwen'?: ProviderConfig & { baseURL: string };
+    'chutes-deepseek'?: ProviderConfig & { baseURL: string };
+  };
+  costs: AllLlmProviderCosts;
+  fallbackPricing: FallbackPricing; // Configurable fallback pricing
+}
+
+// --- Default Settings Object ---
+export interface ModelMetadata {
+  name: string; // Display name
+  description: string;
+  costLabel: 'Very Cheap' | 'Cheap' | 'Moderate' | 'Expensive' | 'Premium';
+  isDefault?: boolean; // Whether this is the default model for its category
+  isRecommended?: boolean; // Whether this model is recommended
+  useFor?: string; // What this model is best suited for
+  maxContextLength: number; // Maximum context window size in tokens
+  maxOutputTokens: number; // Maximum number of tokens to generate in a response
+  supportsMedia?: boolean; // Whether this model supports image/PDF inputs (default: true for most models)
+}
+
+export interface DefaultProviderSettings {
+  providerName: string; // Display name for the provider
+  models: {
+    fast: string;
+    quality: string;
+  };
+  costs: {
+    [modelName: string]: LlmCost;
+  };
+  metadata: {
+    [modelName: string]: ModelMetadata;
+  };
+}
+
+// --- New Model-Centric Interface ---
+export interface ModelDefinition {
+  id: string;
+  cost: LlmCost;
+  metadata: ModelMetadata;
+}
+
+export interface ProviderAdapter {
+  providerId: string;
+  settings: DefaultProviderSettings;
+  /**
+   * Returns true if the provider is enabled (e.g. API key is present)
+   */
+  isEnabled(): boolean;
+  /**
+   * Returns the configuration object for this provider, or undefined if disabled.
+   */
+  getConfig(): ProviderConfig | undefined;
+  /**
+   * Returns the costs for this provider's models.
+   */
+  getCosts(): LlmProviderCosts;
+}

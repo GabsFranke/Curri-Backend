@@ -776,6 +776,29 @@ export class TemplatesService {
     }
   }
 
+  /**
+   * Get base CSS for a template (without CSS variables or A4 constraints).
+   * Used for PDF generation where variables are generated fresh from CV customizations.
+   */
+  async getBaseCss(templateId: string): Promise<string> {
+    this.logger.log(`Getting base CSS for template ${templateId}`);
+
+    try {
+      const baseCss =
+        await this.templateCompositionService.getBaseCss(templateId);
+      this.logger.log(
+        `Successfully retrieved base CSS for template ${templateId}`,
+      );
+      return baseCss;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      this.logger.error(`Error getting base CSS: ${(error as Error).message}`);
+      throw new BadRequestException('Failed to get base CSS');
+    }
+  }
+
   async generateAndUploadThumbnail(templateId: string): Promise<void> {
     this.logger.log(`Generating thumbnail for template ${templateId}`);
 

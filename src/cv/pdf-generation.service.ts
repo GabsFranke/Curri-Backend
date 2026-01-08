@@ -6,6 +6,7 @@ import {
   StyleGenerationService,
   StyleVariables,
 } from './style-generation.service';
+import { extractPageMargins } from './style-utils';
 
 @Injectable()
 export class PdfGenerationService {
@@ -56,7 +57,7 @@ export class PdfGenerationService {
       this.logger.log('Generating CSS and setting page content...');
       let finalCssString = '';
       try {
-        finalCssString = this.styleGenerationService.generateCompleteCSS(
+        finalCssString = this.styleGenerationService.generatePdfCSS(
           styleVariables,
           baseCss,
         );
@@ -70,6 +71,20 @@ export class PdfGenerationService {
         this.logger.error(errorMessage, errorStack);
         finalCssString = baseCss; // Fallback to just the base CSS
       }
+
+      // Extract page margins from style variables for Puppeteer
+      const pageMargins = extractPageMargins(styleVariables);
+
+      this.logger.log(
+        `[PDF] Page margins extracted: ${JSON.stringify(pageMargins)}`,
+      );
+      this.logger.log(
+        `[PDF] HTML content length: ${htmlContent.length} characters`,
+      );
+      this.logger.log(`[PDF] Base CSS length: ${baseCss.length} characters`);
+      this.logger.log(
+        `[PDF] Final CSS length: ${finalCssString.length} characters`,
+      );
 
       // Construct the full HTML document with embedded styles
       const fullHtml = `
@@ -86,8 +101,10 @@ export class PdfGenerationService {
               print-color-adjust: exact !important;
             }
             
-            /* Improve font rendering consistency */
+            /* Reset body margins/padding - critical for PDF */
             body {
+              margin: 0 !important;
+              padding: 0 !important;
               -webkit-font-smoothing: antialiased;
               -moz-osx-font-smoothing: grayscale;
               text-rendering: optimizeLegibility;
@@ -104,21 +121,36 @@ export class PdfGenerationService {
       await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
       await page.emulateMediaType('screen');
 
-      this.logger.log('Generating PDF...');
+      // Save HTML to file for debugging (development only)
+      if (process.env.NODE_ENV === 'development') {
+        const fs = await import('fs');
+        const path = await import('path');
+        const debugDir = path.join(process.cwd(), 'debug-pdf');
+        if (!fs.existsSync(debugDir)) {
+          fs.mkdirSync(debugDir, { recursive: true });
+        }
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const debugFile = path.join(debugDir, `pdf-${timestamp}.html`);
+        fs.writeFileSync(debugFile, fullHtml, 'utf-8');
+        this.logger.log(`[PDF] Debug HTML saved to: ${debugFile}`);
+      }
+
+      this.logger.log(
+        `Generating PDF with margins: ${JSON.stringify(pageMargins)}...`,
+      );
       const puppeteerPdfBuffer = await page.pdf({
         format: 'A4',
         printBackground: true,
         displayHeaderFooter: false,
         scale: 1,
-        margin: {
-          top: '0mm',
-          right: '0mm',
-          bottom: '0mm',
-          left: '0mm',
-        },
+        margin: pageMargins,
       });
 
-      this.logger.log('PDF generated successfully.');
+      this.logger.log('[PDF] PDF generated successfully.');
+      this.logger.log(
+        `[PDF] PDF buffer size: ${puppeteerPdfBuffer.length} bytes`,
+      );
+
       // Ensure it's a Node.js Buffer
       return Buffer.from(puppeteerPdfBuffer);
     } catch (error) {
