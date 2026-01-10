@@ -453,14 +453,26 @@ export class GraphStreamHandlerService {
       this.logger.debug(`Processing tool response...`);
 
       let toolResultContent = message.content;
+      let contextMetadata: Record<string, unknown> | undefined;
+
       try {
         const parsedResponse: {
           uiAction?: UiActionDto;
           summary?: string;
+          context_metadata?: Record<string, unknown>;
         } = JSON.parse(message.content) as {
           uiAction?: UiActionDto;
           summary?: string;
+          context_metadata?: Record<string, unknown>;
         };
+
+        // Extract context_metadata if present
+        if (parsedResponse.context_metadata) {
+          contextMetadata = parsedResponse.context_metadata;
+          this.logger.debug(
+            `Extracted context_metadata from tool result: ${JSON.stringify(contextMetadata)}`,
+          );
+        }
 
         if (parsedResponse.uiAction) {
           // Track CV creation
@@ -523,6 +535,17 @@ export class GraphStreamHandlerService {
           data: { ...toolResponseMessage, tier, agentName },
         }),
       );
+
+      // Emit context_metadata as a separate event if present
+      if (contextMetadata) {
+        subscriber.next(
+          JSON.stringify({
+            event: 'context_gathering',
+            data: contextMetadata,
+          }),
+        );
+      }
+
       await this.persistMessage(toolResponseMessage);
     }
   }

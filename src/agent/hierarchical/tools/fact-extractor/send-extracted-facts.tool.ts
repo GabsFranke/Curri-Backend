@@ -83,7 +83,7 @@ const extractedFactsDataSchema = z.object({
 });
 
 /**
- * Tool for FactExtractor to send extracted facts to ProfileCurator
+ * Tool for FactExtractor to send extracted facts to multiple specialists
  *
  * Flow:
  * 1. FactExtractor reads text and extracts ONLY metadata/facts
@@ -91,17 +91,18 @@ const extractedFactsDataSchema = z.object({
  *    - Include canonical_id if the item exists in the database (updating existing item)
  *    - Omit canonical_id if the item is new (file import, not yet created)
  *    - CRITICAL: Each object in items array = facts from ONE item (one job, one degree, etc.)
- * 3. Tool creates a message and stores it in state.specialist_messages
- * 4. ProfileCurator receives the message automatically injected in its system prompt
- * 5. ProfileCurator creates/updates items with basic fields + metadata (from FactExtractor)
+ * 3. Tool creates messages and stores them in state.specialist_messages
+ * 4. Recipients (ProfileCurator, ProfileTailor) receive the messages automatically injected in their system prompts
+ * 5. ProfileCurator creates/updates items with basic fields + metadata
+ * 6. ProfileTailor uses facts to enhance descriptions and generate highlights
  */
 export const sendExtractedFactsTool = createSendMessageTool(
   'store_extracted_facts',
   'fact_extractor',
-  'profile_curator',
+  ['profile_curator', 'profile_tailor'], // Multiple recipients
   'extracted_facts',
   extractedFactsDataSchema,
-  'Store extracted facts (skills, technologies, metrics, qualities, languages) for profile building. ' +
+  'Store extracted facts (skills, technologies, metrics, qualities, languages) for profile building and enhancement. ' +
     'Extract metadata from text and store for later use. ' +
     'CRITICAL: Each item in the array represents ONE profile item - keep facts organized by their source. ' +
     'Present the extracted facts to the user BEFORE calling this tool.',

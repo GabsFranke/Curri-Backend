@@ -43,4 +43,35 @@ export const PROFILE_CURATOR_EXAMPLES = `# Example 1: Creating Complete Experien
 **Existing Items**: "Senior Software Engineer" at TechCorp, 2020-Present
 
 **Key Recognition**: Different seniority level and non-overlapping dates suggest career progression at the same company. These are two distinct roles, so create a new entry.
+
+# Example 6: Handling tailored_profile_data with Metadata
+
+**Shared Context**: ProfileTailor sends tailored_profile_data:
+\`\`\`json
+{
+  "section_type": "about_me",
+  "items": [{
+    "enhanced_description": "Versatile full-stack developer with 5+ years building scalable applications...",
+    "metadata": [
+      { "key": "technologies", "value": ["React", "Node.js", "TypeScript"] },
+      { "key": "skills", "value": ["Full Stack Development", "Mentoring"] },
+      { "key": "qualities", "value": ["Versatile", "Collaborative", "Quick learner"] }
+    ]
+  }]
+}
+\`\`\`
+
+**Approach**: When calling update_about_me_data_tool, include BOTH the enhanced_description AND the metadata array. The metadata will merge with existing metadata (new keys added, existing keys updated, other keys preserved). This ensures facts from FactExtractor are not lost.
+
+**Tool Call**:
+\`\`\`json
+{
+  "description": "Versatile full-stack developer with 5+ years building scalable applications...",
+  "metadata": [
+    { "key": "technologies", "value": ["React", "Node.js", "TypeScript"] },
+    { "key": "skills", "value": ["Full Stack Development", "Mentoring"] },
+    { "key": "qualities", "value": ["Versatile", "Collaborative", "Quick learner"] }
+  ]
+}
+\`\`\`
 `;
