@@ -14,6 +14,7 @@
     "delete:template": "ts-node prisma/scripts/delete-template.ts",
     "extract:templates": "ts-node prisma/scripts/extract-templates.ts",
     "delete:user:templates": "ts-node prisma/scripts/delete-user-templates.ts",
+    "delete:user:profile:versions": "ts-node prisma/scripts/delete-user-profile-versions.ts",
     "delete:all:styles": "ts-node prisma/scripts/delete-all-styles.ts",
     "delete:all:templates": "ts-node prisma/scripts/delete-all-templates.ts",
     "backup:db": "ts-node prisma/scripts/backup-database.ts",

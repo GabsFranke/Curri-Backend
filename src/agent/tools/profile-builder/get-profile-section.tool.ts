@@ -4,6 +4,7 @@ import { ProfileVersionService } from '../../../profile-data/profile-version.ser
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
 import { SectionType } from '@prisma/client';
+import { getLatestDraftPerCanonicalId } from './profile-version-utils';
 
 const sectionTypeSchema = z.enum([
   'aboutMe',
@@ -28,7 +29,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
     super({
       name: 'get_profile_section',
       description:
-        'Fetches complete data for any profile section. For single-record sections (aboutMe, skillsSummary), returns the active single record or null. For multi-item sections, returns an array of all items with complete details. By default returns only active items, but can optionally include draft items to avoid creating duplicates. Use this when you need all data from a specific section.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
+        'Fetches complete data for any profile section. For single-record sections (aboutMe, skillsSummary), returns the active single record or latest draft if no active exists. For multi-item sections, returns an array of active items plus the latest draft per canonical_id (excludes superseded versions). By default returns active + latest drafts to avoid creating duplicates while keeping data clean. Use this when you need all data from a specific section.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: z.object({
         sectionType: sectionTypeSchema.describe(
           "The type of profile section to fetch. Options: 'aboutMe', 'skillsSummary', 'experience', 'education', 'projects', 'skills', 'certifications', 'awards', 'publications', 'volunteerExperience'",
@@ -37,7 +38,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
           .boolean()
           .optional()
           .describe(
-            'Whether to include draft items in addition to active items. Set to true when checking for duplicates before creating new items. Defaults to false.',
+            'Whether to include ALL draft versions (including superseded). Set to true only when you need to see the full version history. Defaults to false, which returns active items + latest draft per item.',
           ),
         user_facing_msg: z
           .string()
@@ -55,14 +56,14 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
           let sectionData: unknown;
 
           if (includeDrafts) {
-            // Get both active and draft items
+            // Get both active and ALL draft items (including superseded)
             const profileWithDrafts =
               await this.profileVersionService.getProfileWithDrafts(
                 this.auth0UserId,
                 prismaSection,
               );
 
-            // Combine active and draft items
+            // Combine active and ALL draft items
             const allItems = [
               ...profileWithDrafts.active,
               ...profileWithDrafts.drafts,
@@ -112,38 +113,49 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
               });
             }
           } else {
-            // Get only active items
-            const activeItems =
-              await this.profileVersionService.getActiveProfile(
+            // Get active items + latest draft per canonical_id (default behavior)
+            const profileWithDrafts =
+              await this.profileVersionService.getProfileWithDrafts(
                 this.auth0UserId,
                 prismaSection,
               );
 
-            if (!activeItems || activeItems.length === 0) {
+            // Combine active items with latest draft per canonical_id
+            const latestDrafts = getLatestDraftPerCanonicalId(
+              profileWithDrafts.drafts,
+            );
+            const allItems = [...profileWithDrafts.active, ...latestDrafts];
+
+            if (allItems.length === 0) {
               this.logger.log(
                 `No ${sectionType} data found for user ${this.auth0UserId}`,
               );
               return `No ${sectionType} data found for this user.`;
             }
 
-            // For single-item sections, return the first (and only) item
+            // For single-item sections, return the first item (prefer active)
             if (
               prismaSection === SectionType.ABOUT_ME ||
               prismaSection === SectionType.SKILLS_SUMMARY
             ) {
-              const data = activeItems[0].data;
+              const activeItem = allItems.find(
+                (item) => item.status === 'ACTIVE',
+              );
+              const item = activeItem || allItems[0];
+              const data = item.data;
               sectionData = {
                 ...(typeof data === 'object' && data !== null
                   ? (data as Record<string, unknown>)
                   : {}),
-                canonical_id: activeItems[0].canonical_id,
-                version: activeItems[0].version,
-                created_at: activeItems[0].created_at,
-                created_by: activeItems[0].created_by,
+                canonical_id: item.canonical_id,
+                version: item.version,
+                status: item.status,
+                created_by: item.created_by,
+                created_at: item.created_at,
               };
             } else {
               // For list sections, return all items
-              sectionData = activeItems.map((item) => {
+              sectionData = allItems.map((item) => {
                 const data = item.data;
                 return {
                   ...(typeof data === 'object' && data !== null
@@ -151,8 +163,9 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
                     : {}),
                   canonical_id: item.canonical_id,
                   version: item.version,
-                  created_at: item.created_at,
+                  status: item.status,
                   created_by: item.created_by,
+                  created_at: item.created_at,
                 };
               });
             }

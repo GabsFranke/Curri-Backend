@@ -4,9 +4,6 @@ import {
   BulkAddAboutMeMetadataTool,
   BulkUpdateAboutMeMetadataTool,
   BulkRemoveAboutMeMetadataTool,
-  BulkAddSkillsSummaryMetadataTool,
-  BulkUpdateSkillsSummaryMetadataTool,
-  BulkRemoveSkillsSummaryMetadataTool,
   BulkAddSectionMetadataTool,
   BulkUpdateSectionMetadataTool,
   BulkRemoveSectionMetadataTool,
@@ -26,11 +23,6 @@ export function createBulkMetadataToolkit(
     new BulkAddAboutMeMetadataTool(profileVersionService, auth0UserId),
     new BulkUpdateAboutMeMetadataTool(profileVersionService, auth0UserId),
     new BulkRemoveAboutMeMetadataTool(profileVersionService, auth0UserId),
-
-    // SkillsSummary bulk operations
-    new BulkAddSkillsSummaryMetadataTool(profileVersionService, auth0UserId),
-    new BulkUpdateSkillsSummaryMetadataTool(profileVersionService, auth0UserId),
-    new BulkRemoveSkillsSummaryMetadataTool(profileVersionService, auth0UserId),
 
     // Multi-item sections bulk operations
     new BulkAddSectionMetadataTool(profileVersionService, auth0UserId),

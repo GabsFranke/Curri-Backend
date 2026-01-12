@@ -1,11 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsString,
-  IsOptional,
-  MaxLength,
-  IsArray,
-  IsObject,
-} from 'class-validator';
+import { IsString, IsOptional, MaxLength, IsArray } from 'class-validator';
 
 export class UpdateSkillsSummaryDto {
   @ApiPropertyOptional({
@@ -22,18 +16,7 @@ export class UpdateSkillsSummaryDto {
 
   @ApiPropertyOptional({
     description:
-      'Optional metadata related to the skills summary, potentially AI-generated.',
-    type: 'object',
-    additionalProperties: true,
-    example: { version: '1.2', generated_by: 'ai-skill-analyzer' },
-  })
-  @IsOptional()
-  @IsObject()
-  metadata?: Record<string, unknown>;
-
-  @ApiPropertyOptional({
-    description:
-      'Optional list of AI-generated highlights for the skills summary.',
+      'Optional list of key skills and competencies as bullet points.',
     type: 'array',
     items: { type: 'string' },
     example: ['Proficient in project management.', 'Strong analytical skills.'],

@@ -4,6 +4,7 @@ import { ProfileVersionService } from '../../profile-data/profile-version.servic
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { LoggerService } from 'src/logger/logger.service';
 import { SectionType } from '@prisma/client';
+import { getLatestDraftPerCanonicalId } from './profile-builder/profile-version-utils';
 
 export class GetUserProfileTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
@@ -15,7 +16,7 @@ export class GetUserProfileTool extends DynamicStructuredTool {
     super({
       name: 'get_user_profile',
       description:
-        "Fetches the complete professional profile data for the current user, including both active items and pending drafts. This includes their 'About Me' section, all work experiences, education history, skills, projects, certifications, awards, publications, and volunteer experience. Returns both active and draft items to help avoid creating duplicates. Use this tool when you need comprehensive background information about the user to generate or significantly update a CV, especially for an initial draft. This tool takes no input parameters.\n\nProvide a user_facing_msg parameter to display a clear message to the user.",
+        "Fetches the complete professional profile data for the current user, including active items and the latest pending draft for each item (if any). This includes their 'About Me' section, all work experiences, education history, skills, projects, certifications, awards, publications, and volunteer experience. Returns active items plus the most recent draft per item to help avoid creating duplicates while keeping the data clean. Use this tool when you need comprehensive background information about the user to generate or significantly update a CV, especially for an initial draft. This tool takes no input parameters.\n\nProvide a user_facing_msg parameter to display a clear message to the user.",
       schema: z.object({
         user_facing_msg: z
           .string()
@@ -30,13 +31,13 @@ export class GetUserProfileTool extends DynamicStructuredTool {
         const userFacingMsg = args.user_facing_msg;
 
         try {
-          // Get profile with drafts to see all pending changes
+          // Get profile with drafts to see pending changes
           const profileWithDrafts =
             await this.profileVersionService.getProfileWithDrafts(
               this.auth0UserId,
             );
 
-          // Build a complete profile structure with both active and draft items
+          // Build a complete profile structure with active items + latest drafts
           const userProfile: Record<string, unknown> = {
             aboutMe: null,
             skillsSummary: null,
@@ -50,11 +51,11 @@ export class GetUserProfileTool extends DynamicStructuredTool {
             volunteerExperience: [],
           };
 
-          // Combine active and draft items for each section
-          const allItems = [
-            ...profileWithDrafts.active,
-            ...profileWithDrafts.drafts,
-          ];
+          // Combine active items with latest draft per canonical_id (exclude superseded)
+          const latestDrafts = getLatestDraftPerCanonicalId(
+            profileWithDrafts.drafts,
+          );
+          const allItems = [...profileWithDrafts.active, ...latestDrafts];
 
           // Group items by section type
           for (const item of allItems) {
@@ -81,7 +82,7 @@ export class GetUserProfileTool extends DynamicStructuredTool {
                 userProfile.skillsSummary = itemData;
               }
             } else {
-              // For list sections, include all items (both active and drafts)
+              // For list sections, include all items (both active and latest drafts)
               const sectionArray = userProfile[sectionKey];
               if (Array.isArray(sectionArray)) {
                 sectionArray.push(itemData);

@@ -10,14 +10,7 @@ import {
 import { OpenAiAdapter, OPENAI_SETTINGS } from './providers/openai';
 import { GeminiAdapter, GEMINI_SETTINGS } from './providers/gemini';
 import { AnthropicAdapter, ANTHROPIC_SETTINGS } from './providers/anthropic';
-import {
-  ChutesGlmAdapter,
-  ChutesQwenAdapter,
-  ChutesDeepseekAdapter,
-  CHUTES_GLM_SETTINGS,
-  CHUTES_QWEN_SETTINGS,
-  CHUTES_DEEPSEEK_SETTINGS,
-} from './providers/chutes';
+import { ChutesGlmAdapter, CHUTES_GLM_SETTINGS } from './providers/chutes';
 
 // Re-export types for backward compatibility
 export * from './types';
@@ -28,8 +21,6 @@ const PROVIDER_ADAPTERS: ProviderAdapter[] = [
   GeminiAdapter,
   AnthropicAdapter,
   ChutesGlmAdapter,
-  ChutesQwenAdapter,
-  ChutesDeepseekAdapter,
   // New providers can be added here easily
 ];
 
@@ -38,8 +29,6 @@ export const DEFAULT_LLM_SETTINGS = {
   gemini: GEMINI_SETTINGS,
   anthropic: ANTHROPIC_SETTINGS,
   'chutes-glm': CHUTES_GLM_SETTINGS,
-  'chutes-qwen': CHUTES_QWEN_SETTINGS,
-  'chutes-deepseek': CHUTES_DEEPSEEK_SETTINGS,
 };
 
 export default registerAs('llm', (): LlmConfiguration => {

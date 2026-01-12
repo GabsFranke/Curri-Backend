@@ -184,7 +184,6 @@ export const skillsSummarySchema = z.object({
     .array(z.string())
     .optional()
     .describe('Key skills and competencies as bullet points.'),
-  metadata: metadataSchema,
 });
 
 export const certificationSchema = z.object({

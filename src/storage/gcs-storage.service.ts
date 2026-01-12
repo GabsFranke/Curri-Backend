@@ -101,10 +101,14 @@ export class GcsStorageService implements StorageService {
   }
 
   async getDownloadUrl(filePath: string): Promise<string> {
+    // Extract filename from path for Content-Disposition header
+    const fileName = filePath.split('/').pop() || 'download.pdf';
+
     const options = {
       version: 'v4' as 'v2' | 'v4',
       action: 'read' as 'read' | 'write' | 'delete' | 'resumable',
       expires: Date.now() + 15 * 60 * 1000, // 15 minutes
+      responseDisposition: `attachment; filename="${fileName}"`,
     };
 
     try {
@@ -112,7 +116,9 @@ export class GcsStorageService implements StorageService {
         .bucket(this.bucketName)
         .file(filePath)
         .getSignedUrl(options);
-      this.logger.log(`Generated signed URL for ${filePath}`);
+      this.logger.log(
+        `Generated signed URL for ${filePath} with download disposition`,
+      );
       return url;
     } catch (e: unknown) {
       let logMessage = `Failed to generate signed URL for ${filePath}.`;

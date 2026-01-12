@@ -9,9 +9,6 @@ import {
   AddSkillsSummaryHighlightTool,
   RemoveSkillsSummaryHighlightTool,
   UpdateSkillsSummaryHighlightTool,
-  AddSkillsSummaryMetadataFieldTool,
-  UpdateSkillsSummaryMetadataFieldTool,
-  RemoveSkillsSummaryMetadataFieldTool,
 } from '../metadata';
 
 /**
@@ -28,13 +25,10 @@ export function createSingleRecordMetadataToolkit(): StructuredTool[] {
     new UpdateAboutMeMetadataFieldTool(),
     new RemoveAboutMeMetadataFieldTool(),
 
-    // SkillsSummary Tools
+    // SkillsSummary Tools (highlights only, no metadata)
     new AddSkillsSummaryHighlightTool(),
     new RemoveSkillsSummaryHighlightTool(),
     new UpdateSkillsSummaryHighlightTool(),
-    new AddSkillsSummaryMetadataFieldTool(),
-    new UpdateSkillsSummaryMetadataFieldTool(),
-    new RemoveSkillsSummaryMetadataFieldTool(),
   ];
 }
 
@@ -53,15 +47,12 @@ export function createAboutMeMetadataToolkit(): StructuredTool[] {
 }
 
 /**
- * Creates a toolkit with only SkillsSummary metadata and highlights tools
+ * Creates a toolkit with only SkillsSummary highlights tools (no metadata)
  */
 export function createSkillsSummaryMetadataToolkit(): StructuredTool[] {
   return [
     new AddSkillsSummaryHighlightTool(),
     new RemoveSkillsSummaryHighlightTool(),
     new UpdateSkillsSummaryHighlightTool(),
-    new AddSkillsSummaryMetadataFieldTool(),
-    new UpdateSkillsSummaryMetadataFieldTool(),
-    new RemoveSkillsSummaryMetadataFieldTool(),
   ];
 }

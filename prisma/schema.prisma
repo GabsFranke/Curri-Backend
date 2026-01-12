@@ -354,7 +354,6 @@ model ProfileSkillsSummary {
   auth0_user_id String   @id @map("auth0_user_id") // One-to-one with AppUser
   app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id]) // Implicit relation
   description   String?  @db.Text // Narrative summary of skills
-  metadata      Json? // AI-generated from description
   highlights    String[] // Array of string bullet points
   created_at    DateTime @default(now()) @map("created_at")
   updated_at    DateTime @updatedAt @map("updated_at")

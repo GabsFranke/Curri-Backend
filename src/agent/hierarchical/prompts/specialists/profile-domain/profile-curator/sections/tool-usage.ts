@@ -39,7 +39,7 @@ Use these tools to check for existing data before creating or updating:
 - **update_about_me_data_tool**: Update AboutMe section with description, highlights, and metadata
 
 **SkillsSummary**:
-- **update_skills_summary_data_tool**: Update SkillsSummary section with description, highlights, and metadata
+- **update_skills_summary_data_tool**: Update SkillsSummary section with description and highlights
 
 ## Multi-Item Section Tools
 

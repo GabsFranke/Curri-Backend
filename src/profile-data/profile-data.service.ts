@@ -153,11 +153,6 @@ export class ProfileDataService {
       skillsSummary: user.profile_skills_summary
         ? {
             description: user.profile_skills_summary.description ?? undefined,
-            metadata: mapPrismaJsonToDtoMetadata(
-              user.profile_skills_summary.metadata,
-              user.auth0_user_id,
-              'SkillsSummary_FullProfile',
-            ),
             highlights: user.profile_skills_summary.highlights
               ? [...user.profile_skills_summary.highlights]
               : [],
@@ -428,14 +423,10 @@ export class ProfileDataService {
           where: { auth0_user_id: auth0UserId },
           update: {
             description: skillsSummaryData.description,
-            metadata:
-              skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
             highlights: skillsSummaryData.highlights ?? [],
           },
           create: {
             description: skillsSummaryData.description,
-            metadata:
-              skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
             highlights: skillsSummaryData.highlights ?? [],
             app_user: {
               connect: { auth0_user_id: auth0UserId },
@@ -444,11 +435,6 @@ export class ProfileDataService {
         });
       return {
         description: updatedSkillsSummary.description ?? undefined,
-        metadata: mapPrismaJsonToDtoMetadata(
-          updatedSkillsSummary.metadata,
-          auth0UserId,
-          'SkillsSummary_Update',
-        ),
         highlights: updatedSkillsSummary.highlights
           ? [...updatedSkillsSummary.highlights]
           : [],
@@ -551,11 +537,6 @@ export class ProfileDataService {
         if (skillsSummary) {
           sectionData = {
             description: skillsSummary.description ?? undefined,
-            metadata: mapPrismaJsonToDtoMetadata(
-              skillsSummary.metadata,
-              auth0UserId,
-              'SkillsSummary_GetSection',
-            ),
             highlights: skillsSummary.highlights
               ? [...skillsSummary.highlights]
               : [],
@@ -848,18 +829,11 @@ export class ProfileDataService {
           data: {
             auth0_user_id: auth0UserId,
             description: skillsSummaryData.description,
-            metadata:
-              skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
             highlights: skillsSummaryData.highlights ?? [],
           },
         });
       return {
         description: createdSkillsSummary.description ?? undefined,
-        metadata: mapPrismaJsonToDtoMetadata(
-          createdSkillsSummary.metadata,
-          auth0UserId,
-          'SkillsSummary_Create',
-        ),
         highlights: createdSkillsSummary.highlights
           ? [...createdSkillsSummary.highlights]
           : [],
@@ -994,25 +968,16 @@ export class ProfileDataService {
           where: { auth0_user_id: auth0UserId },
           update: {
             description: skillsSummaryData.description,
-            metadata:
-              skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
             highlights: skillsSummaryData.highlights ?? [],
           },
           create: {
             auth0_user_id: auth0UserId,
             description: skillsSummaryData.description,
-            metadata:
-              skillsSummaryData.metadata as unknown as Prisma.InputJsonValue,
             highlights: skillsSummaryData.highlights ?? [],
           },
         });
       return {
         description: updatedSkillsSummary.description ?? undefined,
-        metadata: mapPrismaJsonToDtoMetadata(
-          updatedSkillsSummary.metadata,
-          auth0UserId,
-          'SkillsSummary_Replace',
-        ),
         highlights: updatedSkillsSummary.highlights
           ? [...updatedSkillsSummary.highlights]
           : [],
