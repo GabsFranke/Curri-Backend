@@ -63,11 +63,16 @@ export class BulkUpdateSkillsSummaryMetadataTool extends BaseMetadataTool {
         ? (currentDataRaw as Record<string, unknown>)
         : {};
 
+    // Normalize existing metadata to handle legacy array-like structure
+    const existingMetadata =
+      (currentData.metadata as Record<string, unknown>) || {};
+    const normalizedMetadata = this.normalizeMetadata(existingMetadata);
+
     // Update metadata (merge with existing)
     const newData = {
       ...currentData,
       metadata: {
-        ...((currentData.metadata as Record<string, unknown>) || {}),
+        ...normalizedMetadata,
         ...metadataRecord,
       },
     };

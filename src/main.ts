@@ -52,7 +52,11 @@ async function bootstrap() {
   app.use(
     // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
     bodyParser.json({
-      type: ['application/json', 'application/json; charset=utf-8'],
+      type: [
+        'application/json',
+        'application/json; charset=utf-8',
+        'application/json; charset=UTF-8',
+      ],
       verify: (req: Record<string, unknown>, _res: unknown, buf: Buffer) => {
         req.rawBody = buf;
       },

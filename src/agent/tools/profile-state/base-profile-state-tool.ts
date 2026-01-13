@@ -255,6 +255,42 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
   }
 
   /**
+   * Normalizes metadata from array-like structure to flat object.
+   * Handles legacy data where metadata was stored as {"0": {key: "x", value: "y"}, "1": {...}}
+   * Converts to flat structure: {"x": "y", ...}
+   *
+   * @param metadata - Metadata object that may contain array-like structure
+   * @returns Normalized flat metadata object
+   */
+  private normalizeMetadata(
+    metadata: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const normalized: Record<string, unknown> = {};
+
+    for (const key in metadata) {
+      const value = metadata[key];
+
+      // Check if this is an array-like entry with numeric key and {key, value} structure
+      if (
+        /^\d+$/.test(key) &&
+        value !== null &&
+        typeof value === 'object' &&
+        'key' in value &&
+        'value' in value
+      ) {
+        // Extract the actual key-value pair
+        const item = value as { key: string; value: unknown };
+        normalized[item.key] = item.value;
+      } else {
+        // Keep as-is (already in correct format)
+        normalized[key] = value;
+      }
+    }
+
+    return normalized;
+  }
+
+  /**
    * Deep merges two profile items, with special handling for metadata and highlights.
    * - metadata: Merges keys (new values override existing)
    * - highlights: Replaces array entirely (as intended)
@@ -281,8 +317,11 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
           (merged['metadata'] as Record<string, unknown>) || {};
         const updatedMetadata = (value as Record<string, unknown>) || {};
 
+        // Normalize existing metadata to handle legacy array-like structure
+        const normalizedExisting = this.normalizeMetadata(existingMetadata);
+
         merged['metadata'] = {
-          ...existingMetadata,
+          ...normalizedExisting,
           ...updatedMetadata,
         };
       }

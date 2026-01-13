@@ -91,14 +91,9 @@ export class GetUserProfileTool extends DynamicStructuredTool {
           }
 
           if (!allItems.length) {
-            this.logger.warn(
-              `No profile data found for user ${this.auth0UserId} in GetUserProfileTool.`,
+            this.logger.log(
+              `Empty profile for user ${this.auth0UserId} in GetUserProfileTool - returning empty structure.`,
             );
-            return JSON.stringify({
-              error:
-                'User profile not found. Please ensure your profile is complete.',
-              user_facing_msg: userFacingMsg,
-            });
           }
 
           return JSON.stringify({

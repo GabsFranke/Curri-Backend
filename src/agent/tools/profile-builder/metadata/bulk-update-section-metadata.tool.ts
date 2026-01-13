@@ -98,11 +98,16 @@ export class BulkUpdateSectionMetadataTool extends BaseMetadataTool {
       // Item doesn't exist yet, will create new one with metadata
     }
 
+    // Normalize existing metadata to handle legacy array-like structure
+    const existingMetadata =
+      (currentData.metadata as Record<string, unknown>) || {};
+    const normalizedMetadata = this.normalizeMetadata(existingMetadata);
+
     // Update metadata (merge with existing)
     const newData = {
       ...currentData,
       metadata: {
-        ...((currentData.metadata as Record<string, unknown>) || {}),
+        ...normalizedMetadata,
         ...metadataRecord,
       },
     };
