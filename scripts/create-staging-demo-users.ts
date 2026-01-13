@@ -197,31 +197,10 @@ async function createDatabaseUserWithCredits(
 
   console.log(`  ✓ Transaction record created`);
 
-  // Create empty profile structure (just the about_me record with minimal data)
-  await prisma.profileAboutMe.upsert({
-    where: { auth0_user_id: dbUser.auth0_user_id },
-    update: {
-      name: user.name.split(' ')[0] || user.name,
-      lastName: user.name.split(' ').slice(1).join(' ') || '',
-      email: user.email,
-      location: null,
-      phone: null,
-      description: null,
-      highlights: [],
-    },
-    create: {
-      auth0_user_id: dbUser.auth0_user_id,
-      name: user.name.split(' ')[0] || user.name,
-      lastName: user.name.split(' ').slice(1).join(' ') || '',
-      email: user.email,
-      location: null,
-      phone: null,
-      description: null,
-      highlights: [],
-    },
-  });
+  // Profile creation removed - now using ProfileItemVersion system
+  // Users will build their profiles through the version system
 
-  console.log(`  ✓ Empty profile created`);
+  console.log(`✓ Created user: ${user.email}`);
 
   return dbUser;
 }

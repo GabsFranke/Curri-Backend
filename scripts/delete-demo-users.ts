@@ -73,35 +73,8 @@ async function deleteDatabaseUser(email: string): Promise<void> {
   }
 
   // Delete all related data (Prisma will handle most cascading deletes based on schema)
-  // But we'll explicitly delete some to be safe
-  await prisma.profileAboutMe.deleteMany({
-    where: { auth0_user_id: user.auth0_user_id },
-  });
-
-  await prisma.profileExperience.deleteMany({
-    where: { auth0_user_id: user.auth0_user_id },
-  });
-
-  await prisma.profileEducation.deleteMany({
-    where: { auth0_user_id: user.auth0_user_id },
-  });
-
-  await prisma.profileSkill.deleteMany({
-    where: { auth0_user_id: user.auth0_user_id },
-  });
-
-  await prisma.profileProject.deleteMany({
-    where: { auth0_user_id: user.auth0_user_id },
-  });
-
-  await prisma.profileCertification.deleteMany({
-    where: { auth0_user_id: user.auth0_user_id },
-  });
-
-  await prisma.profileAward.deleteMany({
-    where: { auth0_user_id: user.auth0_user_id },
-  });
-
+  // Profile data is now in ProfileItemVersion table (will cascade delete)
+  
   await prisma.chatSession.deleteMany({
     where: { auth0_user_id: user.auth0_user_id },
   });

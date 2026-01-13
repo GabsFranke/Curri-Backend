@@ -10,7 +10,6 @@ import {
 import { Runnable } from '@langchain/core/runnables';
 import { createCompleteProfileToolkit } from '../tools/profile-state';
 import { GetUserProfileTool } from '../tools/get_user_profile_tool';
-import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { FinalizeImportTool } from '../tools/profile-importer/finalize-import.tool';
 import { END, START, StateGraph } from '@langchain/langgraph';
@@ -41,7 +40,6 @@ After processing the entire resume, call the \`finalize_import_tool\` to complet
 export class ProfileImportAgentService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
-    private readonly profileDataService: ProfileDataService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,

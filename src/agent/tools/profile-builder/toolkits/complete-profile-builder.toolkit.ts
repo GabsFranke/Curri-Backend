@@ -14,8 +14,6 @@ import {
 } from '../../profile-state/toolkits';
 import {
   // Metadata & Highlights Toolkits
-  createSingleRecordMetadataToolkit,
-  createMultiItemMetadataToolkit,
   createBulkMetadataToolkit,
 } from './index';
 
@@ -44,32 +42,21 @@ export interface ProfileBuilderToolkit {
 
   /**
    * Metadata and highlights tools for surgical updates
-   * Uses bulk operations by default for efficiency
+   * Uses bulk operations for efficiency
    */
   metadata: Array<ReturnType<typeof createBulkMetadataToolkit>[number]>;
-
-  /**
-   * Legacy single-field metadata tools (kept for backward compatibility)
-   */
-  legacyMetadata?: {
-    singleRecord: ReturnType<typeof createSingleRecordMetadataToolkit>;
-    multiItem: ReturnType<typeof createMultiItemMetadataToolkit>;
-  };
 }
 
 /**
  * Creates a complete toolkit with all Profile Builder tools
  *
- * @param profileDataService - Service for profile data operations (deprecated, kept for compatibility)
  * @param profileVersionService - Service for profile version operations
  * @param authUserId - Authenticated user ID
- * @param useBulkTools - Whether to use bulk tools (default: true for efficiency)
  * @returns Complete toolkit with reading, state, and metadata tools
  */
 export function createCompleteProfileBuilderToolkit(
   profileVersionService: ProfileVersionService,
   authUserId: string,
-  useBulkTools: boolean = true,
 ): ProfileBuilderToolkit {
   // Profile Reading Tools (Phase 1) - Now using ProfileVersionService
   const readingTools = [
@@ -88,24 +75,16 @@ export function createCompleteProfileBuilderToolkit(
   );
 
   // Metadata & Highlights Tools (Phase 3)
-  // Use bulk tools by default for efficiency (9 tools vs 18 single-field tools)
-  const metadataTools = useBulkTools
-    ? createBulkMetadataToolkit(profileVersionService, authUserId)
-    : [
-        ...createSingleRecordMetadataToolkit(),
-        ...createMultiItemMetadataToolkit(),
-      ];
+  // Use bulk tools for efficiency
+  const metadataTools = createBulkMetadataToolkit(
+    profileVersionService,
+    authUserId,
+  );
 
   return {
     reading: readingTools,
     profileState: profileStateTools,
     metadata: metadataTools,
-    ...(useBulkTools && {
-      legacyMetadata: {
-        singleRecord: createSingleRecordMetadataToolkit(),
-        multiItem: createMultiItemMetadataToolkit(),
-      },
-    }),
   };
 }
 
@@ -115,13 +94,11 @@ export function createCompleteProfileBuilderToolkit(
  *
  * @param profileVersionService - Service for profile version operations
  * @param authUserId - Authenticated user ID
- * @param useBulkTools - Whether to use bulk tools (default: true for efficiency)
  * @returns Focused toolkit for analysis and optimization
  */
 export function createProfileAnalysisToolkit(
   profileVersionService: ProfileVersionService,
   authUserId: string,
-  useBulkTools: boolean = true,
 ) {
   const readingTools = [
     new GetUserProfileTool(profileVersionService, authUserId),
@@ -132,12 +109,10 @@ export function createProfileAnalysisToolkit(
     new GetSectionItemTool(profileVersionService, authUserId),
   ];
 
-  const metadataTools = useBulkTools
-    ? createBulkMetadataToolkit(profileVersionService, authUserId)
-    : [
-        ...createSingleRecordMetadataToolkit(),
-        ...createMultiItemMetadataToolkit(),
-      ];
+  const metadataTools = createBulkMetadataToolkit(
+    profileVersionService,
+    authUserId,
+  );
 
   return [...readingTools, ...metadataTools];
 }
@@ -146,7 +121,6 @@ export function createProfileAnalysisToolkit(
  * Creates a toolkit focused on content creation workflows
  * Includes reading tools and profile state tools for adding new content
  *
- * @param profileDataService - Service for profile data operations (deprecated, kept for compatibility)
  * @param profileVersionService - Service for profile version operations
  * @param authUserId - Authenticated user ID
  * @returns Toolkit optimized for content creation

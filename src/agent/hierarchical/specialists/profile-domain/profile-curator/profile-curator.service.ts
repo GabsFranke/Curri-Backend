@@ -3,7 +3,6 @@ import { Runnable } from '@langchain/core/runnables';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
@@ -15,7 +14,6 @@ import { TodoService } from 'src/task-management/services/todo.service';
 export class ProfileCuratorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
-    private readonly profileDataService: ProfileDataService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
@@ -81,7 +79,6 @@ export function createProfileCuratorGraph(
   authUserId: string,
   sessionId: string,
   llmProxyService: LlmProxyService,
-  profileDataService: ProfileDataService,
   profileVersionService: ProfileVersionService,
   todoService: TodoService,
   logger: LoggerService,
@@ -90,7 +87,6 @@ export function createProfileCuratorGraph(
 ): Runnable {
   const service = new ProfileCuratorService(
     llmProxyService,
-    profileDataService,
     profileVersionService,
     todoService,
     logger,

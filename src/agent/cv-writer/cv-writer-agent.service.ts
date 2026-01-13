@@ -6,7 +6,6 @@ import { CvService } from 'src/cv/cv.service';
 import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import { ProfileDataService } from 'src/profile-data/profile-data.service';
 import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { TemplatesService } from 'src/cv/templates.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
@@ -70,7 +69,6 @@ export class CvWriterAgentService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly cvService: CvService,
-    private readonly profileDataService: ProfileDataService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly templatesService: TemplatesService,
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
