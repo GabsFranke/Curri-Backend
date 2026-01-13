@@ -182,10 +182,6 @@ export const ${dirName.replace(/[^a-zA-Z0-9_]/g, '_')}Data = {
   // Style variables (unchanged)
   style_variables: styleVariables,
   is_public: ${template.is_public},
-  
-  // DEPRECATED: Kept for backward compatibility during migration
-  html_template: layoutHtml, // Will be removed after full migration
-  base_css: globalCss, // Will be removed after full migration
 };
 `;
   fs.writeFileSync(indexFilePath, indexContent, 'utf-8');

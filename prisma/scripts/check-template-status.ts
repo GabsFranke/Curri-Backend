@@ -33,8 +33,6 @@ async function checkDatabaseTemplates(): Promise<TemplateStatus[]> {
     select: {
       id: true,
       name: true,
-      html_template: true,
-      base_css: true,
       layout_html: true,
       sections: true,
       global_css: true,
@@ -49,7 +47,7 @@ async function checkDatabaseTemplates(): Promise<TemplateStatus[]> {
     return {
       id: t.id,
       name: t.name,
-      hasOldFormat: (t.html_template?.length || 0) > 0 && (t.base_css?.length || 0) > 0,
+      hasOldFormat: false, // No longer applicable - all templates use new format
       hasNewFormat: (t.layout_html?.length || 0) > 0,
       layoutLength: t.layout_html?.length || 0,
       sectionCount: Object.keys(sections).length,
@@ -81,15 +79,14 @@ function checkSeedFiles(): { total: number; migrated: number; needsMigration: nu
     
     if (content.includes('layout_html:') && content.includes('sections:')) {
       migrated++;
-    } else if (content.includes('html_template:') && content.includes('base_css:')) {
-      needsMigration++;
     }
+    // Note: Old format check removed - all templates should be migrated
   }
 
   return {
     total: templateDirs.length,
     migrated,
-    needsMigration,
+    needsMigration: 0, // Always 0 after cleanup
   };
 }
 
@@ -107,9 +104,7 @@ async function main() {
   
   const dbTemplates = await checkDatabaseTemplates();
   
-  const oldFormatCount = dbTemplates.filter(t => t.hasOldFormat && !t.hasNewFormat).length;
   const newFormatCount = dbTemplates.filter(t => t.hasNewFormat).length;
-  const mixedFormatCount = dbTemplates.filter(t => t.hasOldFormat && t.hasNewFormat).length;
   const withThumbnails = dbTemplates.filter(t => t.hasThumbnail).length;
   
   if (dbTemplates.length === 0) {
@@ -117,17 +112,13 @@ async function main() {
   } else {
     console.log(`   Total templates: ${dbTemplates.length}`);
     console.log(`   ✅ New format (layout_html + sections): ${newFormatCount}`);
-    console.log(`   ⚠️  Old format only (html_template + base_css): ${oldFormatCount}`);
-    console.log(`   🔄 Mixed format (both): ${mixedFormatCount}`);
     console.log(`   🖼️  With thumbnails: ${withThumbnails}`);
     console.log('\n');
     
-    if (oldFormatCount > 0) {
-      console.log('   ⚠️  WARNING: Some templates use old format only!');
-      console.log('   This is why your frontend shows blank templates.\n');
-      console.log('   Templates using old format:');
+    if (newFormatCount < dbTemplates.length) {
+      console.log('   ⚠️  WARNING: Some templates missing new format data!');
       dbTemplates
-        .filter(t => t.hasOldFormat && !t.hasNewFormat)
+        .filter(t => !t.hasNewFormat)
         .forEach(t => {
           console.log(`      - ${t.name} (${t.id})`);
         });
@@ -174,10 +165,6 @@ async function main() {
   if (dbTemplates.length === 0) {
     console.log('   1. No templates in database');
     console.log('   2. Run: npm run reset:templates\n');
-  } else if (oldFormatCount > 0) {
-    console.log('   1. Database has templates in old format');
-    console.log('   2. This causes blank previews in frontend');
-    console.log('   3. Solution: npm run reset:templates\n');
   } else if (newFormatCount === dbTemplates.length) {
     console.log('   ✅ All database templates use new format!');
     

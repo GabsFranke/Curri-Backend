@@ -125,25 +125,6 @@ export class CreateTemplateDto {
   @IsObject()
   section_css?: Record<string, string>;
 
-  // DEPRECATED: Legacy fields kept for backward compatibility during migration
-  /** @deprecated Use layout_html and sections instead */
-  @ApiProperty({
-    example: '<div class="cv">{{#about_me}}{{full_name}}{{/about_me}}</div>',
-    deprecated: true,
-  })
-  @IsString()
-  @IsNotEmpty()
-  html_template: string;
-
-  /** @deprecated Use global_css and section_css instead */
-  @ApiProperty({
-    example: 'body { font-family: var(--font-family); }',
-    deprecated: true,
-  })
-  @IsString()
-  @IsNotEmpty()
-  base_css: string;
-
   @ApiProperty({ example: 'https://example.com/preview.png', required: false })
   @IsOptional()
   @IsString()
@@ -181,6 +162,43 @@ export class UpdateTemplateDto {
   @IsObject()
   style_variables?: StyleVariables;
 
+  @ApiProperty({
+    example:
+      '<div class="cv-container">{{#render_section "about_me"}}{{/render_section}}</div>',
+    description: 'Layout HTML with section placeholders',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  layout_html?: string;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section templates as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  sections?: Record<string, string>;
+
+  @ApiProperty({
+    example: 'body { font-family: var(--font-family); }',
+    description: 'Global CSS styles',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  global_css?: string;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section-specific CSS as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_css?: Record<string, string>;
+
   @ApiProperty({ example: 'https://example.com/preview.png', required: false })
   @IsOptional()
   @IsString()
@@ -190,27 +208,6 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsBoolean()
   is_public?: boolean;
-
-  // DEPRECATED: Legacy fields kept for backward compatibility during migration
-  /** @deprecated Use layout_html and sections via dedicated services instead */
-  @ApiProperty({
-    example: '<div class="cv">{{#about_me}}{{full_name}}{{/about_me}}</div>',
-    required: false,
-    deprecated: true,
-  })
-  @IsOptional()
-  @IsString()
-  html_template?: string;
-
-  /** @deprecated Use global_css and section_css via dedicated services instead */
-  @ApiProperty({
-    example: 'body { font-family: var(--font-family); }',
-    required: false,
-    deprecated: true,
-  })
-  @IsOptional()
-  @IsString()
-  base_css?: string;
 }
 
 export class TemplateStyleDto {

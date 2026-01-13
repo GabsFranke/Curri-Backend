@@ -1582,7 +1582,7 @@ export class CvService {
         where: { id: cvId, auth0_user_id },
         include: {
           template: {
-            select: { style_variables: true, base_css: true },
+            select: { style_variables: true },
           },
         },
       });

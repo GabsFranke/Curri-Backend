@@ -114,9 +114,7 @@ export class TemplatesService {
       id: template.id,
       name: template.name,
       description: template.description,
-      html_template: template.html_template,
       style_variables: template.style_variables as unknown as StyleVariables,
-      base_css: template.base_css,
       preview_image_url: template.preview_image_url,
       created_at: template.created_at,
       updated_at: template.updated_at,
@@ -316,11 +314,12 @@ export class TemplatesService {
       this.logger.log(`Updated template with ID: ${template.id}`);
 
       // Check if content that affects thumbnail has changed
-      // Note: html_template and base_css are deprecated but still checked for backward compatibility
       const contentChanged =
-        updateTemplateDto.html_template !== undefined ||
         updateTemplateDto.style_variables !== undefined ||
-        updateTemplateDto.base_css !== undefined;
+        updateTemplateDto.layout_html !== undefined ||
+        updateTemplateDto.sections !== undefined ||
+        updateTemplateDto.global_css !== undefined ||
+        updateTemplateDto.section_css !== undefined;
 
       if (contentChanged) {
         // Trigger thumbnail regeneration asynchronously (fire and forget)
@@ -817,29 +816,14 @@ export class TemplatesService {
       );
 
       // Determine which HTML and CSS to use based on template structure
-      let templateHtml: string;
-      let templateCss: string;
-      let styleVariables: StyleVariables;
-
-      // Check if template uses new structure (layout_html + sections)
-      if (template.layout_html && template.layout_html.trim() !== '') {
-        this.logger.log(
-          `Template ${templateId} uses new structure, composing template`,
-        );
-        // Use composition for new structure
-        const composed = await this.composeTemplate(templateId);
-        templateHtml = composed.html;
-        templateCss = composed.css;
-        styleVariables = composed.variables as unknown as StyleVariables;
-      } else {
-        this.logger.log(
-          `Template ${templateId} uses legacy structure, using html_template directly`,
-        );
-        // Use legacy structure for backward compatibility
-        templateHtml = template.html_template;
-        templateCss = template.base_css;
-        styleVariables = template.style_variables as unknown as StyleVariables;
-      }
+      // Use composition for new structure
+      this.logger.log(
+        `Template ${templateId} uses new structure, composing template`,
+      );
+      const composed = await this.composeTemplate(templateId);
+      const templateHtml = composed.html;
+      const templateCss = composed.css;
+      const styleVariables = composed.variables as unknown as StyleVariables;
 
       // Compile the template HTML with dummy data
       const compiledHtml = this.handlebarsService.compile(

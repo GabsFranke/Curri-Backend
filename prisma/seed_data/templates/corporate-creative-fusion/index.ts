@@ -217,8 +217,4 @@ export const corporate_creative_fusionData = {
   // Style variables (unchanged)
   style_variables: styleVariables,
   is_public: true,
-  
-  // DEPRECATED: Kept for backward compatibility during migration
-  html_template: layoutHtml, // Will be removed after full migration
-  base_css: globalCss, // Will be removed after full migration
 };

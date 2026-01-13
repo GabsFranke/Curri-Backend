@@ -248,22 +248,14 @@ export async function seedTemplate(
     const seedKey = templateInfo.seed_key || templateKey;
     const styleIds = templateInfo.styleIds || styleKeys;
 
-    // DEPRECATED: Fallback to old fields if new fields are empty
-    const htmlTemplate = templateInfo.html_template || '';
-    const baseCss = templateInfo.base_css || '';
-
     const updateData: any = {
       name: templateInfo.name || displayName,
       description: templateInfo.description || description,
-      // NEW ARCHITECTURE FIELDS
       layout_html: layoutHtml,
       sections: sections,
       global_css: globalCss,
       section_css: sectionCss,
       style_variables: styleVariables,
-      // DEPRECATED: Keep for backward compatibility
-      html_template: htmlTemplate,
-      base_css: baseCss,
       is_public:
         templateInfo.is_public !== undefined ? templateInfo.is_public : true,
     };
@@ -272,15 +264,11 @@ export async function seedTemplate(
       seed_key: seedKey,
       name: templateInfo.name || displayName,
       description: templateInfo.description || description,
-      // NEW ARCHITECTURE FIELDS
       layout_html: layoutHtml,
       sections: sections,
       global_css: globalCss,
       section_css: sectionCss,
       style_variables: styleVariables,
-      // DEPRECATED: Keep for backward compatibility
-      html_template: htmlTemplate,
-      base_css: baseCss,
       is_public:
         templateInfo.is_public !== undefined ? templateInfo.is_public : true,
     };

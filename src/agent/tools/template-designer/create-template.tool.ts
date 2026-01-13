@@ -154,17 +154,14 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
             colors: {},
             layout: {},
           },
-          // NEW: Initialize layout with all 11 section placeholders
+          // Initialize layout with all 11 section placeholders
           layout_html: this.generateDefaultLayout(),
-          // NEW: Initialize sections as empty object
+          // Initialize sections as empty object
           sections: {},
-          // NEW: Initialize global CSS as empty string
+          // Initialize global CSS as empty string
           global_css: '',
-          // NEW: Initialize section CSS as empty object
+          // Initialize section CSS as empty object
           section_css: {},
-          // DEPRECATED: Keep for backward compatibility during migration
-          base_css: '',
-          html_template: '',
           styleIds: styleIds,
         },
       );

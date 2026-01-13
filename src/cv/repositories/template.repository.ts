@@ -62,9 +62,6 @@ export class TemplateRepository {
       // Section CSS layer
       section_css: (createTemplateDto.section_css ||
         {}) as unknown as Prisma.JsonObject,
-      // DEPRECATED: Legacy fields for backward compatibility
-      base_css: createTemplateDto.base_css || '',
-      html_template: createTemplateDto.html_template || '',
       preview_image_url: createTemplateDto.preview_image_url || null,
       is_public: createTemplateDto.is_public || false,
     };
@@ -231,11 +228,16 @@ export class TemplateRepository {
       updateData.style_variables =
         updateTemplateDto.style_variables as unknown as Prisma.JsonObject;
     }
-    // DEPRECATED: Legacy fields for backward compatibility
-    if (updateTemplateDto.base_css !== undefined)
-      updateData.base_css = updateTemplateDto.base_css;
-    if (updateTemplateDto.html_template !== undefined)
-      updateData.html_template = updateTemplateDto.html_template;
+    if (updateTemplateDto.layout_html !== undefined)
+      updateData.layout_html = updateTemplateDto.layout_html;
+    if (updateTemplateDto.sections !== undefined)
+      updateData.sections =
+        updateTemplateDto.sections as unknown as Prisma.JsonObject;
+    if (updateTemplateDto.global_css !== undefined)
+      updateData.global_css = updateTemplateDto.global_css;
+    if (updateTemplateDto.section_css !== undefined)
+      updateData.section_css =
+        updateTemplateDto.section_css as unknown as Prisma.JsonObject;
     if (updateTemplateDto.preview_image_url !== undefined)
       updateData.preview_image_url = updateTemplateDto.preview_image_url;
     if (updateTemplateDto.is_public !== undefined)
@@ -322,9 +324,6 @@ export class TemplateRepository {
       sections: originalTemplate.sections as unknown as Prisma.JsonObject,
       global_css: originalTemplate.global_css,
       section_css: originalTemplate.section_css as unknown as Prisma.JsonObject,
-      // DEPRECATED: Legacy fields for backward compatibility
-      base_css: originalTemplate.base_css,
-      html_template: originalTemplate.html_template,
       preview_image_url: originalTemplate.preview_image_url,
       is_public: false, // Copies are private by default
     };
