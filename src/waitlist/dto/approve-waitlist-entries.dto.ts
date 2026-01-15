@@ -6,7 +6,6 @@ import {
   Min,
   Max,
   IsOptional,
-  ValidateIf,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -19,10 +18,6 @@ export class ApproveWaitlistEntriesDto {
   @IsArray()
   @IsUUID('4', { each: true })
   @IsOptional()
-  @ValidateIf(
-    (o: ApproveWaitlistEntriesDto) =>
-      !o.emails || (o.emails.length === 0 && !o.first),
-  )
   ids?: string[];
 
   @ApiProperty({
@@ -33,10 +28,6 @@ export class ApproveWaitlistEntriesDto {
   @IsArray()
   @IsEmail({}, { each: true })
   @IsOptional()
-  @ValidateIf(
-    (o: ApproveWaitlistEntriesDto) =>
-      !o.ids || (o.ids.length === 0 && !o.first),
-  )
   emails?: string[];
 
   @ApiProperty({
@@ -50,9 +41,5 @@ export class ApproveWaitlistEntriesDto {
   @Min(1)
   @Max(1000)
   @IsOptional()
-  @ValidateIf(
-    (o: ApproveWaitlistEntriesDto) =>
-      (!o.ids || o.ids.length === 0) && (!o.emails || o.emails.length === 0),
-  )
   first?: number;
 }

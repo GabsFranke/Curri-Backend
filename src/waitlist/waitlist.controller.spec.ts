@@ -2,6 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { WaitlistController } from './waitlist.controller';
 import { WaitlistService } from './waitlist.service';
 import { LoggerService } from '../logger/logger.service';
+import { ConfigService } from '@nestjs/config';
+import { Auth0ManagementService } from '../auth/auth0-management.service';
 import {
   ConflictException,
   NotFoundException,
@@ -33,14 +35,39 @@ describe('WaitlistController', () => {
     setPath: jest.fn(),
   };
 
+  const mockConfigService = {
+    get: jest.fn((key: string) => {
+      const config: Record<string, string> = {
+        API_KEY: 'test-api-key',
+      };
+      return config[key];
+    }),
+  };
+
+  const mockAuth0ManagementService = {
+    createUser: jest.fn(),
+    sendPasswordSetupEmail: jest.fn(),
+    getUserByEmail: jest.fn(),
+    updateUser: jest.fn(),
+    deleteUser: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [WaitlistController],
       providers: [
         { provide: WaitlistService, useValue: mockWaitlistService },
         { provide: LoggerService, useValue: mockLoggerService },
+        { provide: ConfigService, useValue: mockConfigService },
+        {
+          provide: Auth0ManagementService,
+          useValue: mockAuth0ManagementService,
+        },
       ],
-    }).compile();
+    })
+      .overrideGuard('ApiKeyGuard')
+      .useValue({ canActivate: jest.fn(() => true) })
+      .compile();
 
     controller = module.get<WaitlistController>(WaitlistController);
     service = module.get<WaitlistService>(WaitlistService);

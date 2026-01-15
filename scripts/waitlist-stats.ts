@@ -24,22 +24,33 @@ async function main() {
     console.log('📊 Waitlist Statistics\n');
     console.log('─'.repeat(40));
 
-    // Get counts by status
-    const [pending, approved, signedUp, rejected, total] = await Promise.all([
-      prisma.waitlistEntry.count({ where: { status: 'PENDING' } }),
-      prisma.waitlistEntry.count({ where: { status: 'APPROVED' } }),
-      prisma.waitlistEntry.count({ where: { status: 'SIGNED_UP' } }),
-      prisma.waitlistEntry.count({ where: { status: 'REJECTED' } }),
+    // Get counts by status using groupBy for efficiency (single query)
+    const [statusCounts, total] = await Promise.all([
+      prisma.waitlistEntry.groupBy({
+        by: ['status'],
+        _count: { status: true },
+      }),
       prisma.waitlistEntry.count(),
     ]);
+
+    // Extract counts from groupBy result
+    const pending = statusCounts.find((s) => s.status === 'PENDING')?._count.status ?? 0;
+    const approved = statusCounts.find((s) => s.status === 'APPROVED')?._count.status ?? 0;
+    const signedUp = statusCounts.find((s) => s.status === 'SIGNED_UP')?._count.status ?? 0;
+    const rejected = statusCounts.find((s) => s.status === 'REJECTED')?._count.status ?? 0;
+
+    // Helper function to calculate percentage safely
+    const percentage = (count: number, total: number): string => {
+      return total > 0 ? ((count / total) * 100).toFixed(1) : '0.0';
+    };
 
     // Display statistics
     console.log(`Total Entries:        ${total}`);
     console.log('─'.repeat(40));
-    console.log(`Pending:              ${pending.toString().padStart(5)} (${((pending / total) * 100).toFixed(1)}%)`);
-    console.log(`Approved:             ${approved.toString().padStart(5)} (${((approved / total) * 100).toFixed(1)}%)`);
-    console.log(`Signed Up:            ${signedUp.toString().padStart(5)} (${((signedUp / total) * 100).toFixed(1)}%)`);
-    console.log(`Rejected:             ${rejected.toString().padStart(5)} (${((rejected / total) * 100).toFixed(1)}%)`);
+    console.log(`Pending:              ${pending.toString().padStart(5)} (${percentage(pending, total)}%)`);
+    console.log(`Approved:             ${approved.toString().padStart(5)} (${percentage(approved, total)}%)`);
+    console.log(`Signed Up:            ${signedUp.toString().padStart(5)} (${percentage(signedUp, total)}%)`);
+    console.log(`Rejected:             ${rejected.toString().padStart(5)} (${percentage(rejected, total)}%)`);
     console.log('─'.repeat(40));
 
     // Calculate conversion rate (signed up / approved)

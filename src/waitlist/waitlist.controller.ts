@@ -29,7 +29,6 @@ import { Public } from '../common/decorators/public.decorator';
 import { ApiKeyAuth } from '../common/decorators/api-key-auth.decorator';
 import { AuthGuard } from '@nestjs/passport';
 import { WaitlistStatus } from '@prisma/client';
-import { Auth0ManagementService } from '../auth/auth0-management.service';
 
 @ApiTags('Waitlist')
 @Controller('waitlist')
@@ -37,7 +36,6 @@ export class WaitlistController {
   constructor(
     private readonly waitlistService: WaitlistService,
     private readonly logger: LoggerService,
-    private readonly auth0Management: Auth0ManagementService,
   ) {}
 
   // ==================== PUBLIC ENDPOINTS ====================
@@ -237,10 +235,7 @@ export class WaitlistController {
     }
 
     try {
-      const result = await this.waitlistService.activateInvite(
-        token,
-        this.auth0Management,
-      );
+      const result = await this.waitlistService.activateInvite(token);
 
       this.logger.log(`Successfully activated invite for ${result.email}`);
 

@@ -55,15 +55,8 @@ export class Auth0ManagementService {
         verify_email: false, // Don't send verification email
       });
 
-      // Log the response structure to debug
-      this.logger.debug(
-        `Auth0 create user response: ${JSON.stringify(user, null, 2)}`,
-      );
-
-      // The response structure might be user.data or just user
-      const userId =
-        (user as { data?: { user_id?: string }; user_id?: string }).data
-          ?.user_id || (user as { user_id?: string }).user_id;
+      // Extract user_id from response
+      const userId = user.user_id;
 
       if (!userId) {
         this.logger.error(
@@ -231,7 +224,7 @@ export class Auth0ManagementService {
         `Failed to check if user exists: ${email}`,
         error instanceof Error ? error.stack : String(error),
       );
-      return false;
+      throw error;
     }
   }
 }

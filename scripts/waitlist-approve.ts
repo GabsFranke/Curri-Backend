@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { WaitlistService } from '../src/waitlist/waitlist.service';
 import { LoggerService } from '../src/logger/logger.service';
 import { EmailService } from '../src/waitlist/email.service';
+import { Auth0ManagementService } from '../src/auth/auth0-management.service';
 import { ConfigService } from '@nestjs/config';
 import * as dotenv from 'dotenv';
 
@@ -117,6 +118,11 @@ async function main() {
         if (key === 'GMAIL_USER') return process.env.GMAIL_USER;
         if (key === 'GMAIL_APP_PASSWORD') return process.env.GMAIL_APP_PASSWORD;
         
+        // Auth0 Management API configuration
+        if (key === 'AUTH0_M2M_DOMAIN') return process.env.AUTH0_M2M_DOMAIN;
+        if (key === 'AUTH0_M2M_CLIENT_ID') return process.env.AUTH0_M2M_CLIENT_ID;
+        if (key === 'AUTH0_M2M_CLIENT_SECRET') return process.env.AUTH0_M2M_CLIENT_SECRET;
+        
         return defaultValue;
       },
     } as ConfigService;
@@ -126,6 +132,10 @@ async function main() {
 
     // Create email service
     const emailService = new EmailService(configService, loggerService);
+
+    // Create Auth0 management service
+    const auth0LoggerService = new LoggerService('Auth0ManagementService');
+    const auth0ManagementService = new Auth0ManagementService(configService, auth0LoggerService);
 
     // Verify email service is ready
     console.log('🔌 Verifying email service connection...');
@@ -146,6 +156,7 @@ async function main() {
       loggerService,
       emailService,
       configService,
+      auth0ManagementService,
     );
 
     // Determine which approval method to use

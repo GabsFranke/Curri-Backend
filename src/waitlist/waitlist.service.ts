@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { EmailService } from './email.service';
+import { Auth0ManagementService } from '../auth/auth0-management.service';
 import { WaitlistEntry, WaitlistStatus, Prisma } from '@prisma/client';
 import { CreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto';
 import * as crypto from 'crypto';
@@ -18,6 +19,7 @@ export class WaitlistService {
     private readonly logger: LoggerService,
     private emailService: EmailService,
     private configService: ConfigService,
+    private auth0ManagementService: Auth0ManagementService,
   ) {}
 
   /**
@@ -396,18 +398,25 @@ export class WaitlistService {
     this.logger.debug(`Getting waitlist statistics`);
 
     try {
-      const [pending, approved, signedUp, total] = await Promise.all([
-        this.prisma.waitlistEntry.count({
-          where: { status: WaitlistStatus.PENDING },
-        }),
-        this.prisma.waitlistEntry.count({
-          where: { status: WaitlistStatus.APPROVED },
-        }),
-        this.prisma.waitlistEntry.count({
-          where: { status: WaitlistStatus.SIGNED_UP },
+      // Use groupBy for efficiency (single query instead of 4)
+      const [statusCounts, total] = await Promise.all([
+        this.prisma.waitlistEntry.groupBy({
+          by: ['status'],
+          _count: { status: true },
         }),
         this.prisma.waitlistEntry.count(),
       ]);
+
+      // Extract counts from groupBy result
+      const pending =
+        statusCounts.find((s) => s.status === WaitlistStatus.PENDING)?._count
+          .status ?? 0;
+      const approved =
+        statusCounts.find((s) => s.status === WaitlistStatus.APPROVED)?._count
+          .status ?? 0;
+      const signedUp =
+        statusCounts.find((s) => s.status === WaitlistStatus.SIGNED_UP)?._count
+          .status ?? 0;
 
       const stats = {
         pending,
@@ -431,17 +440,9 @@ export class WaitlistService {
   /**
    * Activate an invite - creates Auth0 user and marks entry as signed up
    * @param token - Invite token
-   * @param auth0ManagementService - Auth0 management service
    * @returns Object with success status and auth0_user_id
    */
-  async activateInvite(
-    token: string,
-    auth0ManagementService: {
-      userExists: (email: string) => Promise<boolean>;
-      createUser: (email: string, name?: string) => Promise<string>;
-      sendPasswordResetEmail: (email: string) => Promise<string>;
-    },
-  ): Promise<{
+  async activateInvite(token: string): Promise<{
     success: boolean;
     auth0_user_id: string;
     email: string;
@@ -473,7 +474,9 @@ export class WaitlistService {
 
     try {
       // Check if user already exists in Auth0
-      const userExists = await auth0ManagementService.userExists(entry.email);
+      const userExists = await this.auth0ManagementService.userExists(
+        entry.email,
+      );
 
       if (userExists) {
         this.logger.warn(
@@ -485,7 +488,7 @@ export class WaitlistService {
       }
 
       // Create Auth0 user
-      const auth0UserId = await auth0ManagementService.createUser(
+      const auth0UserId = await this.auth0ManagementService.createUser(
         entry.email,
         entry.name || undefined,
       );
@@ -501,9 +504,8 @@ export class WaitlistService {
       });
 
       // Get password setup ticket URL from Auth0
-      const ticketUrl = await auth0ManagementService.sendPasswordResetEmail(
-        entry.email,
-      );
+      const ticketUrl =
+        await this.auth0ManagementService.sendPasswordResetEmail(entry.email);
 
       // Send our own password setup email with the ticket URL
       await this.emailService.sendPasswordSetupEmail(
