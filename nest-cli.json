@@ -4,6 +4,12 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
+    "assets": [
+      {
+        "include": "waitlist/templates/**/*",
+        "outDir": "dist/src"
+      }
+    ],
     "plugins": ["@nestjs/swagger"]
   }
 }

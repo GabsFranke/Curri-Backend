@@ -20,43 +20,33 @@ export function sanitizeFilename(filename: string): string {
     return 'unnamed_file';
   }
 
-  // Split filename and extension
-  const lastDotIndex = filename.lastIndexOf('.');
-  let name = lastDotIndex > 0 ? filename.substring(0, lastDotIndex) : filename;
-  let ext = lastDotIndex > 0 ? filename.substring(lastDotIndex) : '';
-
-  // Remove path traversal sequences and invalid filesystem characters
+  // Replace path separators and invalid filesystem characters
   // Replace: \ / ? : * " < > | and any control characters (0x00-0x1f)
-  // Also replace multiple dots to prevent path traversal
   // eslint-disable-next-line no-control-regex
-  name = name.replace(/[\\/?:*"<>|\x00-\x1f]/g, '_').replace(/\.+/g, '_');
+  let sanitized = filename.replace(/[\\/?:*"<>|\x00-\x1f]/g, '_');
 
-  // Sanitize extension (remove invalid chars but keep the dot)
-  // eslint-disable-next-line no-control-regex
-  ext = ext.replace(/[\\/?:*"<>|\x00-\x1f]/g, '_');
-
-  // Trim whitespace and underscores from name
-  name = name.trim().replace(/^_+|_+$/g, '');
+  // Trim whitespace
+  sanitized = sanitized.trim();
 
   // If name is empty after sanitization, use a default
-  if (!name) {
-    name = 'unnamed_file';
+  if (!sanitized) {
+    return 'unnamed_file';
   }
 
   // Check for Windows reserved names (case-insensitive)
   const reservedNames = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
-  if (reservedNames.test(name)) {
-    name = name + '_';
+  const nameWithoutExt = sanitized.replace(/\.[^.]*$/, '');
+  if (reservedNames.test(nameWithoutExt)) {
+    sanitized = sanitized + '_';
   }
 
   // Limit total filename length (255 bytes is common filesystem limit)
-  // Leave room for extension
-  const maxNameLength = 200;
-  if (name.length > maxNameLength) {
-    name = name.substring(0, maxNameLength);
+  const maxLength = 255;
+  if (sanitized.length > maxLength) {
+    sanitized = sanitized.substring(0, maxLength);
   }
 
-  return name + ext;
+  return sanitized;
 }
 
 /**

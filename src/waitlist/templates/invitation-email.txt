@@ -1,0 +1,30 @@
+Your invite is ready!
+
+Hi{{#if name}} {{name}}{{/if}},
+
+Great news! You've been approved to join Curri. We're thrilled to welcome you to our AI-powered CV builder platform.
+
+READY TO GET STARTED?
+
+Click the link below to create your account and start building your professional CV with the help of AI:
+
+{{inviteLink}}
+
+IMPORTANT: This invite link is unique to you and can only be used once. Please don't share it with others.
+
+Once you've created your account, you'll be able to:
+
+• Build your professional profile with AI assistance
+• Create tailored CVs for specific job applications
+• Choose from multiple professional templates
+• Generate polished PDF resumes
+
+We can't wait to see what you create!
+
+Best regards,
+The Curri Team
+
+---
+This email was sent to {{email}} because you were approved from the Curri waitlist.
+If you didn't request this invite, you can safely ignore this email.
+© 2026 Curri. All rights reserved.

@@ -1,24 +1,25 @@
 import { Module, Global } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
-import { JwtModule } from '@nestjs/jwt'; // Required for PassportModule.register
-import { ConfigModule } from '@nestjs/config'; // Import ConfigModule
+import { JwtModule } from '@nestjs/jwt';
+import { ConfigModule } from '@nestjs/config';
 import { UsersModule } from '../users/users.module';
 import { JwtStrategy } from './jwt.strategy';
-import { JwksService } from './jwks.service'; // Import JwksService
+import { JwksService } from './jwks.service';
 import { LoggerModule } from 'src/logger/logger.module';
+import { DatabaseModule } from '../database/database.module';
+import { Auth0ManagementService } from './auth0-management.service';
 
-@Global() // Make AuthModule globally available
+@Global()
 @Module({
   imports: [
-    ConfigModule, // Import ConfigModule to use ConfigService
+    ConfigModule,
     PassportModule,
-    JwtModule.register({
-      // Options can be configured here if needed, but JwtStrategy handles validation
-    }),
+    JwtModule.register({}),
     UsersModule,
     LoggerModule,
+    DatabaseModule,
   ],
-  providers: [JwtStrategy, JwksService], // Add JwksService to providers
-  exports: [PassportModule, JwtStrategy, JwksService], // Export JwksService
+  providers: [JwtStrategy, JwksService, Auth0ManagementService],
+  exports: [PassportModule, JwtStrategy, JwksService, Auth0ManagementService],
 })
 export class AuthModule {}

@@ -29,11 +29,13 @@ interface JwtPayload {
   nbf?: number;
   iat?: number;
   jti?: string;
-  [key: string]: unknown; // For custom claims like 'https://api.talentcv.ai/email'
+  [key: string]: unknown; // For custom claims like 'https://api.curri-ai.com/email'
 }
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
+  private readonly emailClaimName: string;
+
   constructor(
     private configService: ConfigService,
     private usersService: UsersService,
@@ -42,6 +44,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   ) {
     const issuerUrl = configService.get<string>('AUTH0_ISSUER_URL');
     const audience = configService.get<string>('AUTH0_AUDIENCE');
+    const apiNamespace =
+      configService.get<string>('AUTH0_API_NAMESPACE') ||
+      'https://api.curri-ai.com';
+
     const jwtFromRequestFunction: JwtFromRequestFunction =
       ExtractJwt.fromExtractors([
         ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -136,6 +142,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       issuer: issuerUrl,
       algorithms: ['RS256'],
     });
+
+    // Set the email claim name based on the API namespace
+    // Must be after super() call since we're accessing 'this'
+    this.emailClaimName = `${apiNamespace}/email`;
+
     this.logger.setPath('auth');
 
     this.logger.log('Initialized.');
@@ -145,11 +156,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: JwtPayload): Promise<AppUser> {
     const sub = payload.sub;
-    const emailClaimName = 'https://api.talentcv.ai/email';
-    const emailFromClaim = payload[emailClaimName];
+    const emailFromClaim = payload[this.emailClaimName];
 
     // this.logger.debug(
-    //   `Validating payload for sub: ${sub ?? 'N/A'}. Attempting to use email from claim: "${emailClaimName}"`,
+    //   `Validating payload for sub: ${sub ?? 'N/A'}. Attempting to use email from claim: "${this.emailClaimName}"`,
     // );
 
     if (typeof sub !== 'string' || !sub) {
@@ -163,12 +173,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (typeof emailFromClaim !== 'string' || !emailFromClaim) {
       this.logger.error(
-        `Email custom claim ("${emailClaimName}") is missing, not a string, or undefined in the access token for sub: ${sub}. ` +
+        `Email custom claim ("${this.emailClaimName}") is missing, not a string, or undefined in the access token for sub: ${sub}. ` +
           `Ensure Auth0 Action is configured correctly and deployed to the Login flow. ` +
           `Payload received: ${JSON.stringify(payload)}`,
       );
       throw new UnauthorizedException(
-        `User email not found in token via claim "${emailClaimName}". Ensure your Auth0 Action for adding custom claims is working.`,
+        `User email not found in token via claim "${this.emailClaimName}". Ensure your Auth0 Action for adding custom claims is working.`,
       );
     }
 
