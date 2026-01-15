@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { WaitlistService } from './waitlist.service';
 import { EmailService } from './email.service';
+import { Auth0ManagementService } from '../auth/auth0-management.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { WaitlistEntry, WaitlistStatus, Prisma } from '@prisma/client';
@@ -25,6 +26,13 @@ const mockEmailService = {
   sendConfirmationEmail: jest.fn().mockResolvedValue(undefined),
   sendInvitationEmail: jest.fn().mockResolvedValue(undefined),
   verifyConnection: jest.fn().mockResolvedValue(true),
+};
+
+// Mock Auth0ManagementService
+const mockAuth0ManagementService = {
+  createUser: jest.fn().mockResolvedValue('auth0|123456'),
+  userExists: jest.fn().mockResolvedValue(false),
+  sendPasswordResetEmail: jest.fn().mockResolvedValue('https://auth0.com/reset'),
 };
 
 // Mock ConfigService
@@ -69,6 +77,10 @@ describe('WaitlistService', () => {
             setContext: jest.fn(),
             setPath: jest.fn(),
           },
+        },
+        {
+          provide: Auth0ManagementService,
+          useValue: mockAuth0ManagementService,
         },
       ],
     }).compile();
