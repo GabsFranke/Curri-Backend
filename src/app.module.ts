@@ -1,12 +1,12 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config'; // Import ConfigService
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import appConfig from './config/app.config';
 import llmConfig from './models-config/llm.config';
 import paddleConfig from './config/paddle.config';
 import billingConfig from './config/billing.config';
 import subscriptionConfig from './config/subscription.config';
-import { ServeStaticModule } from '@nestjs/serve-static'; // Import ServeStaticModule
-import { join } from 'path'; // Import join
+import { ServeStaticModule } from '@nestjs/serve-static';
+import { join } from 'path';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
@@ -26,6 +26,7 @@ import { AgentStreamingModule } from './agent/agent-streaming/agent-streaming.mo
 import { ModelsConfigModule } from './models-config/models-config.module';
 import { UiActionQueueModule } from './agent/agent-streaming/services/ui-action-queue.module';
 import { TestingModule } from './agent/testing/testing.module';
+import { WaitlistModule } from './waitlist/waitlist.module';
 
 @Module({
   imports: [
@@ -37,11 +38,10 @@ import { TestingModule } from './agent/testing/testing.module';
         paddleConfig,
         billingConfig,
         subscriptionConfig,
-        // Add other custom config loaders here if you have them
       ],
     }),
     ServeStaticModule.forRootAsync({
-      imports: [ConfigModule], // ConfigModule is already global, but explicit import is fine
+      imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
         const localStoragePath = configService.get<string>(
           'LOCAL_STORAGE_PATH',
@@ -61,7 +61,7 @@ import { TestingModule } from './agent/testing/testing.module';
             rootPath: join(__dirname, '..', localStoragePath),
             serveRoot: serveRoot,
             serveStaticOptions: {
-              index: false, // Don't serve index.html by default from the uploads folder
+              index: false,
             },
           },
         ];
@@ -84,6 +84,7 @@ import { TestingModule } from './agent/testing/testing.module';
     ModelsConfigModule,
     ProfileImportAgentModule,
     TestingModule,
+    WaitlistModule,
     LoggerModule,
   ],
   controllers: [AppController],

@@ -154,6 +154,15 @@ enum TransactionType {
   @@schema("identity_billing")
 }
 
+enum WaitlistStatus {
+  PENDING
+  APPROVED
+  SIGNED_UP
+  REJECTED
+
+  @@schema("identity_billing")
+}
+
 // Schema: identity_billing
 
 model AppUser {
@@ -255,6 +264,25 @@ model Transaction {
   @@index([auth0_user_id])
   @@index([created_at])
   @@map("transactions")
+  @@schema("identity_billing")
+}
+
+model WaitlistEntry {
+  id            String          @id @default(uuid())
+  email         String          @unique
+  name          String?
+  status        WaitlistStatus  @default(PENDING)
+  invite_token  String?         @unique @map("invite_token")
+  invited_at    DateTime?       @map("invited_at")
+  signed_up_at  DateTime?       @map("signed_up_at")
+  auth0_user_id String?         @unique @map("auth0_user_id")
+  metadata      Json?
+  created_at    DateTime        @default(now()) @map("created_at")
+  updated_at    DateTime        @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([email])
+  @@map("waitlist_entries")
   @@schema("identity_billing")
 }
 
