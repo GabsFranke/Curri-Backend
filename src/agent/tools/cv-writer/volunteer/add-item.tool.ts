@@ -8,7 +8,7 @@ import {
   CvPreviewContentType,
   VolunteerExperienceItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -59,7 +59,7 @@ export class AddVolunteerExperienceItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
     const newVolunteerExperienceItem = {
       ...args.volunteer_experience_item,
-      id: uuidv4(),
+      id: randomUUID(),
     };
 
     const updatedVolunteerExperience = [
@@ -92,3 +92,4 @@ export class AddVolunteerExperienceItemTool extends BaseCvTool {
     });
   }
 }
+

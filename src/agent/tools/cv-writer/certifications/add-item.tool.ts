@@ -8,7 +8,7 @@ import {
   CertificationItemSchema,
   CvPreviewContentType,
 } from 'src/agent/schemas/cv-preview-content.schema';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -59,7 +59,7 @@ export class AddCertificationItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
     const newCertificationItem = {
       ...args.certification_item,
-      id: uuidv4(),
+      id: randomUUID(),
     };
 
     const updatedCertifications = [
@@ -95,3 +95,4 @@ export class AddCertificationItemTool extends BaseCvTool {
     });
   }
 }
+

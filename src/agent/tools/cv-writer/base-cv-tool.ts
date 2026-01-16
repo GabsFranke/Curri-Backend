@@ -5,7 +5,7 @@ import { CvOperationQueueService } from '../../services/cv-operation-queue.servi
 import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { AgentState } from '../../types/agent-state';
 import {
   setResourceArtifact,
@@ -41,7 +41,7 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
           };
         },
       ) => {
-        const operationId = `${toolConfig.name}_${uuidv4().substring(0, 8)}`;
+        const operationId = `${toolConfig.name}_${randomUUID().substring(0, 8)}`;
 
         // Extract user_facing_msg for logging/streaming
         const userFacingMsg = args.user_facing_msg as string | undefined;
@@ -234,3 +234,4 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
     return items.some((item) => item.id === id);
   }
 }
+

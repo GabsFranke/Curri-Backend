@@ -8,7 +8,7 @@ import {
   CvPreviewContentType,
   LanguageItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -57,7 +57,7 @@ export class AddLanguageItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
     const newLanguageItem = {
       ...args.language_item,
-      id: uuidv4(),
+      id: randomUUID(),
     };
 
     const updatedLanguages = [...(cvContent.languages || []), newLanguageItem];
@@ -89,3 +89,4 @@ export class AddLanguageItemTool extends BaseCvTool {
     });
   }
 }
+

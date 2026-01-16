@@ -8,7 +8,7 @@ import {
   AwardItemSchema,
   CvPreviewContentType,
 } from 'src/agent/schemas/cv-preview-content.schema';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -57,7 +57,7 @@ export class AddAwardItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
     const newAwardItem = {
       ...args.award_item,
-      id: uuidv4(),
+      id: randomUUID(),
     };
 
     const updatedAwards = [...(cvContent.awards || []), newAwardItem];
@@ -89,3 +89,4 @@ export class AddAwardItemTool extends BaseCvTool {
     });
   }
 }
+

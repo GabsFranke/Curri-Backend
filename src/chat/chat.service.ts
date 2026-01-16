@@ -20,7 +20,7 @@ import {
 } from '@langchain/core/messages';
 import { LoggerService } from 'src/logger/logger.service';
 import { LangGraphCheckpointerService } from 'src/agent/services/langgraph-checkpointer.service';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { buildContextDescription } from 'src/agent/utils/context-description.util';
 
 interface ToolCallMetadata {
@@ -513,7 +513,7 @@ export class ChatService {
 
       const checkpoint = {
         v: 1,
-        id: uuidv4(),
+        id: randomUUID(),
         ts: new Date().toISOString(),
         channel_values: {
           messages: checkpointMessages,
@@ -708,3 +708,4 @@ export class ChatService {
     }
   }
 }
+

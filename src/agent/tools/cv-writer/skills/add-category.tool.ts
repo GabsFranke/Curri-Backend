@@ -9,7 +9,7 @@ import {
   CvPreviewContentType,
   SkillCategorySchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { BaseCvTool } from '../base-cv-tool';
 
 const AddSkillCategoryToolSchema = z.object({
@@ -60,7 +60,7 @@ export class AddSkillCategoryTool extends BaseCvTool {
 
     const newSkillCategory = {
       ...args.skill_category,
-      id: uuidv4(),
+      id: randomUUID(),
     };
 
     const currentSkills = cvContent.skills || { categorized: [] };
@@ -96,3 +96,4 @@ export class AddSkillCategoryTool extends BaseCvTool {
     });
   }
 }
+

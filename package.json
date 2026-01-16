@@ -92,7 +92,6 @@
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "sharp": "^0.34.4",
-    "uuid": "13.0.0",
     "winston": "3.18.3",
     "zod": "^3.23.8",
     "zod-to-json-schema": "^3.24.6"
@@ -125,7 +124,6 @@
     "@types/pdf-parse": "^1.1.5",
     "@types/pg": "^8.16.0",
     "@types/supertest": "6.0.3",
-    "@types/uuid": "10.0.0",
     "eslint": "9.39.1",
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-prettier": "5.5.4",

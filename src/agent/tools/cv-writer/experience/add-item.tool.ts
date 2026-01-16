@@ -9,7 +9,7 @@ import {
   CvPreviewContentType,
   ExperienceItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { BaseCvTool } from '../base-cv-tool';
 
 const AddExperienceItemToolSchema = z.object({
@@ -58,7 +58,7 @@ export class AddExperienceItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
     const newExperienceItem = {
       ...args.experience_item,
-      id: uuidv4(),
+      id: randomUUID(),
     };
 
     const updatedExperience = [
@@ -93,3 +93,4 @@ export class AddExperienceItemTool extends BaseCvTool {
     });
   }
 }
+
