@@ -1,0 +1,145 @@
+version: 1.0.0
+level: 8
+lastUpdated: '2025-12-29T20:13:12.672Z'
+totalTests: 20
+totalPassed: 13
+totalFailed: 0
+entries:
+  full-hierarchy:chutes-glm:fast:
+    status: passed
+    lastTested: '2025-12-29T19:15:49.594Z'
+    lastSuccess: '2025-12-29T19:15:49.594Z'
+    duration: 62049
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      provider: chutes-glm
+      modelGroup: fast
+      success: true
+      supervisorWorks: true
+      coordinatorWorks: true
+      specialistWorks: true
+      messagePassingWorks: true
+      llmResponse: >-
+
+        I'd be happy to help test the complete hierarchy, but I need more context to understand what specific hierarchy
+        you'd like me to test. 
+
+
+        Could you please provide more details about:
+
+
+        1. What type of hierarchy you want tested? (e.g., class hierarchy in code, file system hierarchy, organizational
+        structure, etc.)
+
+        2. What specific aspects you want me to focus on?
+
+        3. Any particular input or parameters you'd like me to use for the test?
+
+
+        Once you provide this information, I can use the appropriate tool to help you test the hierarchy effectively.
+      duration: 62049
+      timestamp: '2025-12-29T19:15:49.594Z'
+  full-hierarchy:chutes-glm:quality:
+    status: passed
+    lastTested: '2025-12-29T19:20:59.556Z'
+    lastSuccess: '2025-12-29T19:20:59.556Z'
+    duration: 309958
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      provider: chutes-glm
+      modelGroup: quality
+      success: true
+      supervisorWorks: true
+      coordinatorWorks: true
+      specialistWorks: true
+      messagePassingWorks: true
+      llmResponse: >-
+        The specialist tool has processed your request to "Test the complete hierarchy." 
+
+
+        Based on this request, here are some key considerations for testing hierarchical structures:
+
+
+        ## Hierarchy Testing Fundamentals
+
+
+        1. **Structural Validation**
+           - Verify parent-child relationships are correctly defined
+           - Ensure all nodes have proper connections
+           - Check for orphaned or disconnected elements
+
+        2. **Depth Testing**
+           - Test at various depths from root to leaf nodes
+           - Verify navigation up and down the hierarchy
+           - Validate behavior at maximum depth levels
+
+        3. **Integrity Checks**
+           - Confirm no circular references exist
+           - Verify unique identification of nodes
+           - Test deletion/addition operations maintain hierarchy integrity
+
+        4. **Functional Testing**
+           - Test retrieval of parent/child/sibling nodes
+           - Verify hierarchy traversal algorithms
+           - Validate search operations within the hierarchy
+
+        ## Common Hierarchy Testing Scenarios
+
+
+        - **Simple Tree Testing**: Basic parent-child relationships
+
+        - **Complex Structure Testing**: Multiple levels and branching
+
+        - **Performance Testing**: Large hierarchies with thousands of nodes
+
+        - **Edge Cases**: Empty hierarchies, single-node hierarchies
+
+        - **Concurrent Operations**: Multiple users/operations simultaneously
+
+
+        What specific aspect of hierarchy testing would you like to explore further? Or do you have a particular type of
+        hierarchy (organizational structure, file system, data structure, etc.) that you'd like to focus on?
+      duration: 309958
+      timestamp: '2025-12-29T19:20:59.556Z'
+  full-hierarchy:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T20:11:51.806Z'
+    lastSuccess: '2025-12-29T20:11:51.806Z'
+    duration: 7917
+    testCount: 9
+    successCount: 5
+    failureCount: 4
+    result:
+      provider: gemini
+      modelGroup: fast
+      success: true
+      supervisorWorks: true
+      coordinatorWorks: true
+      specialistWorks: true
+      messagePassingWorks: true
+      llmResponse: '[object Object]'
+      duration: 7917
+      timestamp: '2025-12-29T20:11:51.806Z'
+  full-hierarchy:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T20:13:12.672Z'
+    lastSuccess: '2025-12-29T20:13:12.672Z'
+    duration: 80857
+    testCount: 9
+    successCount: 8
+    failureCount: 1
+    result:
+      provider: gemini
+      modelGroup: quality
+      success: true
+      supervisorWorks: true
+      coordinatorWorks: true
+      specialistWorks: true
+      messagePassingWorks: true
+      llmResponse: '[object Object],[object Object],[object Object],[object Object],[object Object],[object Object]'
+      duration: 80857
+      timestamp: '2025-12-29T20:13:12.672Z'

@@ -1,0 +1,65 @@
+# Prisma Scripts
+
+This directory contains utility scripts for database management and migrations.
+
+## Available Scripts
+
+### Template Migration
+
+**migrate-templates-to-sections.ts**
+- Migrates templates from monolithic format to section-based architecture
+- Usage: `npm run migrate:templates [--dry-run]`
+- See [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for detailed instructions
+
+### Database Backup
+
+**backup-database.ts**
+- Creates a PostgreSQL backup before running migrations
+- Usage: `npm run backup:db`
+- Backups are stored in `prisma/backups/`
+
+### Template Management
+
+**delete-template.ts**
+- Deletes a specific template by ID
+- Usage: `npm run delete:template`
+
+**extract-templates.ts**
+- Extracts template data for analysis
+- Usage: `npm run extract:templates`
+
+**delete-user-templates.ts**
+- Deletes all templates for a specific user
+- Usage: `npm run delete:user:templates`
+
+**delete-all-templates.ts**
+- Deletes all templates from the database
+- Usage: `npm run delete:all:templates`
+
+**delete-all-styles.ts**
+- Deletes all template styles
+- Usage: `npm run delete:all:styles`
+
+## Migration Workflow
+
+1. **Backup Database**
+   ```bash
+   npm run backup:db
+   ```
+
+2. **Test Migration (Dry Run)**
+   ```bash
+   npm run migrate:templates -- --dry-run
+   ```
+
+3. **Run Migration**
+   ```bash
+   npm run migrate:templates
+   ```
+
+4. **Verify Results**
+   - Test template composition endpoint
+   - Generate test PDFs
+   - Check frontend preview
+
+See [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for complete migration instructions.

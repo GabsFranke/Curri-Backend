@@ -1,0 +1,1543 @@
+version: 1.0.0
+level: 1
+lastUpdated: '2025-12-31T18:17:16.526Z'
+totalTests: 79
+totalPassed: 67
+totalFailed: 0
+entries:
+  create_cv_metadata:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:30:48.871Z'
+    lastSuccess: '2025-12-28T20:30:48.871Z'
+    duration: 1924
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: create_cv_metadata
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:30:46.955Z'
+      llmResponse: |-
+        Hello! I see you're starting a new session. I can help you with your CV.
+
+        To begin, what would you like to do? For example, are you looking to:
+
+        1.  **Create a new CV**?
+        2.  **Edit an existing CV**?
+        3.  **Browse CV templates**?
+        4.  **Get advice on CV writing**?
+
+        Let me know how I can assist you!
+      toolCallAttempted: false
+      duration: 1924
+  create_cv_metadata:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:30:52.118Z'
+    lastSuccess: '2025-12-28T20:30:52.118Z'
+    duration: 3241
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: create_cv_metadata
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:30:48.884Z'
+      llmResponse: >-
+        Hello! I'm here to help you build a professional CV.
+
+
+        To get started, do you have a specific job description or title in mind that you'd like to target? You can also
+        paste a job posting URL or the text directly here.
+      toolCallAttempted: false
+      duration: 3241
+  get_cv_by_id:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:30:52.866Z'
+    lastSuccess: '2025-12-28T20:30:52.866Z'
+    duration: 745
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: get_cv_by_id
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:30:52.132Z'
+      llmResponse: Hello! I'm here to help you with your CV. How can I assist you today?
+      toolCallAttempted: false
+      duration: 745
+  get_cv_by_id:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:30:55.669Z'
+    lastSuccess: '2025-12-28T20:30:55.669Z'
+    duration: 2801
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: get_cv_by_id
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:30:52.876Z'
+      llmResponse: Hi! How can I help you today?
+      toolCallAttempted: false
+      duration: 2801
+  get_user_profile:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:30:56.366Z'
+    lastSuccess: '2025-12-28T20:30:56.366Z'
+    duration: 694
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: get_user_profile
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:30:55.681Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 694
+  get_user_profile:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:30:59.968Z'
+    lastSuccess: '2025-12-28T20:30:59.968Z'
+    duration: 3599
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: get_user_profile
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:30:56.379Z'
+      llmResponse: >-
+        Hi there! I'm here to help you with your CV and professional profile. Whether you need to create a new CV from
+        scratch, update your existing one, or refine your professional summary, just let me know what you'd like to do!
+      toolCallAttempted: false
+      duration: 3599
+  list_available_cv_templates:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:00.683Z'
+    lastSuccess: '2025-12-28T20:31:00.683Z'
+    duration: 712
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: list_available_cv_templates
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:30:59.978Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"list_available_cv_templates","args":{"user_facing_msg":"Fetching
+        available CV templates..."}}}]
+      toolCallAttempted: true
+      duration: 712
+  list_available_cv_templates:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:04.369Z'
+    lastSuccess: '2025-12-28T20:31:04.369Z'
+    duration: 3682
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: list_available_cv_templates
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:00.698Z'
+      llmResponse: >-
+        Hello! How can I help you today? Are you looking to create a new CV? I can show you some templates to get
+        started.
+      toolCallAttempted: false
+      duration: 3682
+  list_user_cvs:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:05.305Z'
+    lastSuccess: '2025-12-28T20:31:05.305Z'
+    duration: 933
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: list_user_cvs
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:04.383Z'
+      llmResponse: |-
+        Hello! I see you're starting a conversation. How can I help you with your CV or resume today?
+
+        Here are some common things people do:
+        1.  **Create** a new CV from scratch.
+        2.  **Edit** an existing CV (if you have one stored).
+        3.  **Review** or **optimize** an existing CV.
+
+        What would you like to do?
+      toolCallAttempted: false
+      duration: 933
+  list_user_cvs:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:08.645Z'
+    lastSuccess: '2025-12-28T20:31:08.645Z'
+    duration: 3337
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: list_user_cvs
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:05.314Z'
+      llmResponse: Hello! How can I assist you today?
+      toolCallAttempted: false
+      duration: 3337
+  update_about_me:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:09.413Z'
+    lastSuccess: '2025-12-28T20:31:09.413Z'
+    duration: 763
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_about_me
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:08.656Z'
+      llmResponse: Hello there! I see you're working on your CV. How can I help you with it today?
+      toolCallAttempted: false
+      duration: 763
+  update_about_me:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:13.105Z'
+    lastSuccess: '2025-12-28T20:31:13.105Z'
+    duration: 3689
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_about_me
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:09.423Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 3689
+  update_summary:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:14.108Z'
+    lastSuccess: '2025-12-28T20:31:14.108Z'
+    duration: 1000
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_summary
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:13.114Z'
+      llmResponse: |-
+        Hello! I see you're interested in managing your CV. How can I help you today?
+
+        For example, you could ask me to:
+        *   **Update a section** (like your professional summary or contact details).
+        *   **Add a new job experience**.
+        *   **Generate a new CV** from existing information.
+
+        What would you like to do?
+      toolCallAttempted: false
+      duration: 1000
+  update_summary:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:17.377Z'
+    lastSuccess: '2025-12-28T20:31:17.377Z'
+    duration: 3266
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_summary
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:14.119Z'
+      llmResponse: Hello! How can I help you with your CV today? Would you like to work on your professional summary?
+      toolCallAttempted: false
+      duration: 3266
+  add_experience_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:18.329Z'
+    lastSuccess: '2025-12-28T20:31:18.329Z'
+    duration: 950
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_experience_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:17.386Z'
+      llmResponse: |-
+        Hello! I'm here to help you manage your CV.
+
+        I can:
+        1.  **View your current CV**.
+        2.  **Add a new experience item** (job, internship, etc.).
+        3.  **Perform other CV management tasks** (like adding education or skills, if I had tools for them).
+
+        What would you like to do?
+      toolCallAttempted: false
+      duration: 950
+  add_experience_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:22.197Z'
+    lastSuccess: '2025-12-28T20:31:22.197Z'
+    duration: 3865
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_experience_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:18.338Z'
+      llmResponse: Hello! How can I help you today?
+      toolCallAttempted: false
+      duration: 3865
+  update_experience_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:23.117Z'
+    lastSuccess: '2025-12-28T20:31:23.117Z'
+    duration: 918
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_experience_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:22.209Z'
+      llmResponse: |-
+        Hello! I can help you with managing your CV.
+
+        You can ask me to:
+
+        *   **View your CV** to see the current content.
+        *   **Update an experience item** (e.g., job title, company name, dates, description, or highlights).
+        *   **Add a new experience item.**
+        *   **Delete an experience item.**
+
+        What would you like to do?
+      toolCallAttempted: false
+      duration: 918
+  update_experience_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:25.988Z'
+    lastSuccess: '2025-12-28T20:31:25.988Z'
+    duration: 2868
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_experience_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:23.126Z'
+      llmResponse: Hello! How can I assist you with your CV today?
+      toolCallAttempted: false
+      duration: 2868
+  delete_experience_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:26.624Z'
+    lastSuccess: '2025-12-28T20:31:26.624Z'
+    duration: 634
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_experience_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:25.994Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 634
+  delete_experience_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:29.160Z'
+    lastSuccess: '2025-12-28T20:31:29.160Z'
+    duration: 2534
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_experience_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:26.631Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 2534
+  add_education_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:29.948Z'
+    lastSuccess: '2025-12-28T20:31:29.948Z'
+    duration: 785
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_education_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:29.167Z'
+      llmResponse: Hello! I'm here to help you with your CV. How can I assist you today?
+      toolCallAttempted: false
+      duration: 785
+  add_education_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:32.845Z'
+    lastSuccess: '2025-12-28T20:31:32.845Z'
+    duration: 2895
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_education_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:29.955Z'
+      llmResponse: Hello! How can I help you today? Are you looking to update your CV?
+      toolCallAttempted: false
+      duration: 2895
+  update_education_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:33.601Z'
+    lastSuccess: '2025-12-28T20:31:33.601Z'
+    duration: 754
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_education_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:32.851Z'
+      llmResponse: >-
+        Hello! I can help you manage your CV. What would you like to do today? For example, you can ask me to update an
+        education item.
+      toolCallAttempted: false
+      duration: 754
+  update_education_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:36.360Z'
+    lastSuccess: '2025-12-28T20:31:36.360Z'
+    duration: 2755
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_education_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:33.611Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 2755
+  delete_education_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:36.907Z'
+    lastSuccess: '2025-12-28T20:31:36.907Z'
+    duration: 545
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_education_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:36.367Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 545
+  delete_education_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:40.284Z'
+    lastSuccess: '2025-12-28T20:31:40.284Z'
+    duration: 3375
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_education_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:36.914Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 3375
+  add_skill_category:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:41.140Z'
+    lastSuccess: '2025-12-28T20:31:41.140Z'
+    duration: 854
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_skill_category
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:40.290Z'
+      llmResponse: |-
+        Hello! I can help you manage and edit your CV. How can I assist you today? 
+
+        For example, do you want to:
+        1. **View** your current CV?
+        2. **Add a new section** like "Skills" or "Work Experience"?
+        3. **Update** existing information?
+
+        Let me know what you'd like to do!
+      toolCallAttempted: false
+      duration: 854
+  add_skill_category:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:43.893Z'
+    lastSuccess: '2025-12-28T20:31:43.893Z'
+    duration: 2751
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_skill_category
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:41.147Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 2751
+  update_skill_category:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:44.601Z'
+    lastSuccess: '2025-12-28T20:31:44.601Z'
+    duration: 706
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_skill_category
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:43.900Z'
+      llmResponse: Hello! I see you're using a tool for managing CVs. How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 706
+  update_skill_category:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:47.282Z'
+    lastSuccess: '2025-12-28T20:31:47.282Z'
+    duration: 2678
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_skill_category
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:44.608Z'
+      llmResponse: Hello! How can I assist you with your CV today?
+      toolCallAttempted: false
+      duration: 2678
+  delete_skill_category:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:47.846Z'
+    lastSuccess: '2025-12-28T20:31:47.846Z'
+    duration: 561
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_skill_category
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:47.290Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 561
+  delete_skill_category:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:52.783Z'
+    lastSuccess: '2025-12-28T20:31:52.783Z'
+    duration: 4934
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_skill_category
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:47.853Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 4934
+  update_skills_summary:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:53.494Z'
+    lastSuccess: '2025-12-28T20:31:53.494Z'
+    duration: 709
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_skills_summary
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:52.789Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 709
+  update_skills_summary:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:31:56.943Z'
+    lastSuccess: '2025-12-28T20:31:56.943Z'
+    duration: 3447
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_skills_summary
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:53.500Z'
+      llmResponse: >-
+        Hello! How can I help you today? If you're looking to update the skills summary on your CV, I can certainly
+        assist with that.
+      toolCallAttempted: false
+      duration: 3447
+  add_project_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:31:57.744Z'
+    lastSuccess: '2025-12-28T20:31:57.744Z'
+    duration: 799
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_project_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:31:56.950Z'
+      llmResponse: >-
+        Hello! I can help you with your CV. What would you like to do? For example, you can add a new job, a new
+        project, or update your skills.
+      toolCallAttempted: false
+      duration: 799
+  add_project_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:39:53.145Z'
+    lastSuccess: '2025-12-28T20:39:53.145Z'
+    duration: 3783
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_project_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:39:49.362Z'
+      llmResponse: Hello! How can I help you with your CV today? Would you like to add a new project?
+      toolCallAttempted: false
+      duration: 3783
+  update_project_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:39:53.924Z'
+    lastSuccess: '2025-12-28T20:39:53.924Z'
+    duration: 773
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_project_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:39:53.151Z'
+      llmResponse: Hello! I'm here to help you with your CV. How can I assist you today?
+      toolCallAttempted: false
+      duration: 773
+  update_project_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:39:56.820Z'
+    lastSuccess: '2025-12-28T20:39:56.820Z'
+    duration: 2893
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_project_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:39:53.927Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 2893
+  delete_project_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:39:58.105Z'
+    lastSuccess: '2025-12-28T20:39:58.105Z'
+    duration: 1281
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_project_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:39:56.824Z'
+      llmResponse: |-
+        Hello! I see you're interested in updating your CV. I can help you with that.
+
+        I have access to a `CV_TOOL` that can:
+        1.  **Add** new project items.
+        2.  **Edit** existing project items.
+        3.  **Delete** project items.
+
+        To get started, please tell me:
+
+        1.  **What would you like to do?** (e.g., add a project, delete a project, etc.)
+        2.  **Which CV are you working on?** (I'll need the `cvId`)
+        3.  If you are performing an action, I will need specific details (e.g., project name, ID, etc.).
+
+        How can I assist you with your CV today?
+      toolCallAttempted: false
+      duration: 1281
+  delete_project_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:40:01.132Z'
+    lastSuccess: '2025-12-28T20:40:01.132Z'
+    duration: 3021
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_project_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:39:58.111Z'
+      llmResponse: Hello! How can I help you today?
+      toolCallAttempted: false
+      duration: 3021
+  add_certification_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:40:01.879Z'
+    lastSuccess: '2025-12-28T20:40:01.879Z'
+    duration: 742
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_certification_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-28T20:40:01.137Z'
+      llmResponse: Hello! How can I help you with your CV today? For example, I can add a new job, project, or certification.
+      toolCallAttempted: false
+      duration: 742
+  add_certification_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:23:21.533Z'
+    lastSuccess: '2025-12-29T19:23:21.533Z'
+    duration: 4286
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_certification_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-29T19:23:17.247Z'
+      llmResponse: >-
+        Hello! How can I help you with your CV today? If you need to add any certifications, just let me know the
+        details!
+      toolCallAttempted: false
+      duration: 4286
+  update_certification_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:23:22.336Z'
+    lastSuccess: '2025-12-29T19:23:22.336Z'
+    duration: 797
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_certification_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-29T19:23:21.539Z'
+      llmResponse: >-
+        Hello! I see you have access to a tool for updating certification items in a CV. How can I assist you with your
+        CV or any other task today?
+      toolCallAttempted: false
+      duration: 797
+  update_certification_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:23:25.910Z'
+    lastSuccess: '2025-12-29T19:23:25.910Z'
+    duration: 3570
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: update_certification_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-29T19:23:22.340Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      toolCallAttempted: false
+      duration: 3570
+  delete_certification_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:23:26.943Z'
+    lastSuccess: '2025-12-29T19:23:26.943Z'
+    duration: 1023
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_certification_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-29T19:23:25.920Z'
+      llmResponse: |-
+        Hello! I see you are working on your CV. I can help you with that.
+
+        What would you like to do today? For example, you can:
+        *   Add a new section (like a new job, education, or skill).
+        *   Remove an existing item.
+        *   Edit a current entry.
+        *   Get suggestions for improvement.
+
+        Let me know how I can assist you!
+      toolCallAttempted: false
+      duration: 1023
+  delete_certification_item:gemini:quality:
+    status: passed
+    lastTested: '2025-12-29T19:23:30.454Z'
+    lastSuccess: '2025-12-29T19:23:30.454Z'
+    duration: 3506
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: delete_certification_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-29T19:23:26.948Z'
+      llmResponse: Hello! How can I help you today?
+      toolCallAttempted: false
+      duration: 3506
+  add_award_item:gemini:fast:
+    status: passed
+    lastTested: '2025-12-29T19:23:31.300Z'
+    lastSuccess: '2025-12-29T19:23:31.300Z'
+    duration: 841
+    testCount: 1
+    successCount: 1
+    failureCount: 0
+    result:
+      toolName: add_award_item
+      category: cv-writer
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-29T19:23:30.459Z'
+      llmResponse: Hello! I can help you manage your CV. Do you want to add an award?
+      toolCallAttempted: false
+      duration: 841
+  todo_write:gemini:fast:
+    status: passed
+    lastTested: '2025-12-31T18:16:44.465Z'
+    lastSuccess: '2025-12-31T18:16:44.465Z'
+    duration: 1906
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolName: todo_write
+      category: hierarchical
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:16:42.558Z'
+      llmResponse: >-
+        Hello! I'm here to help you get started on any project. To begin, could you tell me a little bit about what
+        you'd like to accomplish today?
+
+
+        For example, are you looking to:
+
+        1.  **Start a new project** and need a plan?
+
+        2.  **Continue an existing task** and need to check the status?
+
+        3.  **Perform a specific action** like creating a document or analyzing data?
+
+
+        Let me know what's on your mind!
+      toolCallAttempted: false
+      duration: 1906
+  todo_write:gemini:quality:
+    status: passed
+    lastTested: '2025-12-31T18:16:46.199Z'
+    lastSuccess: '2025-12-31T18:16:46.199Z'
+    duration: 1725
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolName: todo_write
+      category: hierarchical
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:16:44.474Z'
+      llmResponse: Hello! How can I help you today?
+      toolCallAttempted: false
+      duration: 1725
+  route_to:gemini:fast:
+    status: passed
+    lastTested: '2025-12-31T18:16:48.271Z'
+    lastSuccess: '2025-12-31T18:16:48.271Z'
+    duration: 2066
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolName: route_to
+      category: hierarchical
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:16:46.205Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"route_to","args":{"user_facing_msg":"Hello! I'm here to help you
+        with your CV. What would you like to do
+        today?","task_status":"in_progress","next":"wait_for_user","reasoning":"The user initiated the conversation with
+        a greeting. I need to greet them back and prompt them to state their goal or task so I can begin assisting
+        them."}}}]
+      toolCallAttempted: true
+      duration: 2066
+  route_to:gemini:quality:
+    status: passed
+    lastTested: '2025-12-31T18:16:50.251Z'
+    lastSuccess: '2025-12-31T18:16:50.251Z'
+    duration: 1976
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolName: route_to
+      category: hierarchical
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:16:48.275Z'
+      llmResponse: >-
+        [{"type":"functionCall","functionCall":{"name":"route_to","args":{"prompt":"Hello! How can I help you
+        today?","next":"wait_for_user"}}}]
+      toolCallAttempted: true
+      duration: 1976
+  send_job_analysis:gemini:fast:
+    status: passed
+    lastTested: '2025-12-31T18:16:51.022Z'
+    lastSuccess: '2025-12-31T18:16:51.022Z'
+    duration: 766
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: send_job_analysis
+      category: hierarchical
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:16:50.256Z'
+      llmResponse: >-
+        Hello! How can I help you today?
+
+
+        I can analyze a job description for you, extract key requirements, skills, and keywords, and provide strategic
+        recommendations for tailoring your CV.
+
+
+        Please paste the job description you'd like me to analyze.
+      toolCallAttempted: false
+      duration: 766
+  send_job_analysis:gemini:quality:
+    status: passed
+    lastTested: '2025-12-31T18:16:54.048Z'
+    lastSuccess: '2025-12-31T18:16:54.048Z'
+    duration: 3022
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: send_job_analysis
+      category: hierarchical
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:16:51.026Z'
+      llmResponse: Hello! How can I help you today? Feel free to paste a job description, and I can analyze it for you.
+      toolCallAttempted: false
+      duration: 3022
+  send_tailored_content:gemini:fast:
+    status: passed
+    lastTested: '2025-12-31T18:16:55.218Z'
+    lastSuccess: '2025-12-31T18:16:55.218Z'
+    duration: 1159
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: send_tailored_content
+      category: hierarchical
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:16:54.059Z'
+      llmResponse: >-
+        Hello! I see you're ready to start.
+
+
+        To help you create a highly optimized and tailored CV, I need a couple of things:
+
+
+        1.  **Your Career Profile:** Please provide the details of your professional background (e.g., your current CV,
+        a list of your jobs, education, and skills).
+
+        2.  **The Job Description:** Please provide the job description (or a link to it) for the role you are applying
+        for.
+
+
+        Once I have both, I can analyze the requirements and match them perfectly to your experience.
+
+
+        How can I best receive your profile and the job description?
+      toolCallAttempted: false
+      duration: 1159
+  send_tailored_content:gemini:quality:
+    status: passed
+    lastTested: '2025-12-31T18:16:59.420Z'
+    lastSuccess: '2025-12-31T18:16:59.420Z'
+    duration: 4197
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: send_tailored_content
+      category: hierarchical
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:16:55.223Z'
+      llmResponse: >-
+        Hello! I'm here to help you create a CV that's perfectly tailored for your dream job.
+
+
+        To get started, you can share your existing CV with me, or paste a job description you're interested in. How can
+        I help you get started?
+      toolCallAttempted: false
+      duration: 4197
+  store_extracted_facts:gemini:fast:
+    status: passed
+    lastTested: '2025-12-31T18:17:01.148Z'
+    lastSuccess: '2025-12-31T18:17:01.148Z'
+    duration: 1722
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: store_extracted_facts
+      category: hierarchical
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:16:59.426Z'
+      llmResponse: >-
+        Hello! I see you're ready to start building your professional profile. I'm here to help you extract and organize
+        the most important details.
+
+
+        To begin, please provide me with some information about yourself. You can share things like:
+
+
+        1.  **Your professional summary or "About Me" section.**
+
+        2.  **Details about a specific work experience or project.**
+
+        3.  **A list of your key skills and technologies.**
+
+        4.  **Information about your education or certifications.**
+
+
+        What would you like to start with?
+      toolCallAttempted: false
+      duration: 1722
+  store_extracted_facts:gemini:quality:
+    status: passed
+    lastTested: '2025-12-31T18:17:03.435Z'
+    lastSuccess: '2025-12-31T18:17:03.435Z'
+    duration: 2282
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: store_extracted_facts
+      category: hierarchical
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:17:01.153Z'
+      llmResponse: Hello! How can I help you today?
+      toolCallAttempted: false
+      duration: 2282
+  submit_gathered_information:gemini:fast:
+    status: passed
+    lastTested: '2025-12-31T18:17:04.374Z'
+    lastSuccess: '2025-12-31T18:17:04.374Z'
+    duration: 934
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: submit_gathered_information
+      category: hierarchical
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:17:03.440Z'
+      llmResponse: |-
+        Hello! I see you're looking to update your profile. I can help you with that.
+
+        Which section would you like to work on first? For example, we could start with:
+
+        1.  **About Me** (a brief professional summary)
+        2.  **Experience** (your job history)
+        3.  **Skills** (list of your abilities and technologies)
+        4.  **Education**
+        5.  **Projects**
+        6.  **Certifications**
+
+        Just let me know where you'd like to begin!
+      toolCallAttempted: false
+      duration: 934
+  submit_gathered_information:gemini:quality:
+    status: passed
+    lastTested: '2025-12-31T18:17:09.015Z'
+    lastSuccess: '2025-12-31T18:17:09.015Z'
+    duration: 4637
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: submit_gathered_information
+      category: hierarchical
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:17:04.379Z'
+      llmResponse: >-
+        Hello! I can help you build a professional profile. I can assist with the following sections:
+
+
+        * About Me
+
+        * Skills Summary
+
+        * Experience
+
+        * Education
+
+        * Skills
+
+        * Projects
+
+        * Certifications
+
+        * Awards
+
+        * Publications
+
+        * Volunteer
+
+
+        To get started, tell me which section you'd like to work on. Or, you can simply paste or type in any information
+        you'd like to add, and I can figure out where it should go.
+      toolCallAttempted: false
+      duration: 4637
+  send_design_spec:gemini:fast:
+    status: passed
+    lastTested: '2025-12-31T18:17:09.972Z'
+    lastSuccess: '2025-12-31T18:17:09.972Z'
+    duration: 953
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: send_design_spec
+      category: hierarchical
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:17:09.019Z'
+      llmResponse: >-
+        Hello! I'm ready to help you create an incredible design specification for a new portfolio or webpage. What kind
+        of visual concept are you aiming for? Tell me about the mood, colors, and overall style you have in mind!
+      toolCallAttempted: false
+      duration: 953
+  send_design_spec:gemini:quality:
+    status: passed
+    lastTested: '2025-12-31T18:17:13.133Z'
+    lastSuccess: '2025-12-31T18:17:13.133Z'
+    duration: 3156
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: send_design_spec
+      category: hierarchical
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:17:09.977Z'
+      llmResponse: >-
+        Hello! I'm here to help you create a design specification. To get started, please describe the project you have
+        in mind. Tell me about its purpose, your target audience, and any initial ideas you have about the visual style,
+        colors, or overall mood you want to achieve. The more details you provide, the better I can tailor the design to
+        your needs.
+      toolCallAttempted: false
+      duration: 3156
+  send_tailored_profile_data:gemini:fast:
+    status: passed
+    lastTested: '2025-12-31T18:17:13.972Z'
+    lastSuccess: '2025-12-31T18:17:13.972Z'
+    duration: 834
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: send_tailored_profile_data
+      category: hierarchical
+      provider: gemini
+      modelGroup: fast
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:17:13.138Z'
+      llmResponse: >-
+        Hello! I'm your Profile Enhancement Assistant. I can help you refine and strengthen your professional profile
+        content, such as your 'About Me' section, job descriptions, or skills summary.
+
+
+        To get started, please share the content you'd like to work on!
+      toolCallAttempted: false
+      duration: 834
+  send_tailored_profile_data:gemini:quality:
+    status: passed
+    lastTested: '2025-12-31T18:17:16.526Z'
+    lastSuccess: '2025-12-31T18:17:16.526Z'
+    duration: 2548
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolName: send_tailored_profile_data
+      category: hierarchical
+      provider: gemini
+      modelGroup: quality
+      success: true
+      schemaValidation: true
+      bindingSuccess: true
+      invocationSuccess: true
+      timestamp: '2025-12-31T18:17:13.978Z'
+      llmResponse: Hello! How can I help you today?
+      toolCallAttempted: false
+      duration: 2548

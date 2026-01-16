@@ -1,0 +1,589 @@
+// schema.prisma
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DIRECT_URL")
+  directUrl  = env("DATABASE_URL")
+  schemas    = ["identity_billing", "user_content"] // Define the schemas to be used
+  extensions = [vector] // Declare the pgvector extension
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema", "postgresqlExtensions"] // Enable multiSchema and postgresqlExtensions features
+  binaryTargets   = ["native", "debian-openssl-3.0.x"] // Support both local dev and Debian-based Cloud Run
+}
+
+// Enums
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  TRIALING
+  PASTDUE
+  INCOMPLETE // For initial state before payment
+
+  @@schema("identity_billing")
+}
+
+enum SubscriptionTier {
+  FREE
+  BASIC
+  STANDARD
+  PREMIUM
+  PRO
+  // Add more tiers as defined by the monetization strategy
+
+  @@schema("identity_billing")
+}
+
+enum UsageActionType {
+  FAST_INTERACTION_CREDITS
+  QUALITY_INTERACTION_CREDITS
+  PDF_GENERATION
+  // Add other metered actions
+
+  @@schema("identity_billing")
+}
+
+enum ChatRole {
+  USER // Message from the human user
+  AGENT // Message from an AI agent (final response OR intermediate thought) - Replaces ASSISTANT
+  SYSTEM // System message to guide the AI (usually at the start of a session)
+  TOOL_CALL // The agent's decision to call a tool
+  TOOL_RESULT // The output/observation from a tool execution
+  ERROR // Represents an error message in the chat
+
+  @@schema("user_content")
+}
+
+enum TodoStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+
+  @@schema("user_content")
+}
+
+enum TutorialEventType {
+  STEP_STARTED
+  STEP_COMPLETED
+  STEP_SKIPPED
+  TUTORIAL_COMPLETED
+  TUTORIAL_SKIPPED
+
+  @@schema("user_content")
+}
+
+enum ProfileItemStatus {
+  ACTIVE // Current user-approved version
+  DRAFT // Pending approval (agent or user)
+  SUPERSEDED // Replaced by newer version
+  ARCHIVED // Old version, moved to archive
+
+  @@schema("user_content")
+}
+
+enum CreatorType {
+  USER // Created/edited by user
+  AGENT // Created by AI agent
+  IMPORT // Imported from external source (resume, LinkedIn, etc.)
+
+  @@schema("user_content")
+}
+
+enum SectionType {
+  ABOUT_ME // Single item section
+  EXPERIENCE // Array section
+  EDUCATION // Array section
+  SKILLS // Array section
+  SKILLS_SUMMARY // Single item section
+  CERTIFICATIONS // Array section
+  PROJECTS // Array section
+  PUBLICATIONS // Array section
+  AWARDS // Array section
+  VOLUNTEER_EXPERIENCE // Array section
+
+  @@schema("user_content")
+}
+
+enum CvStatus {
+  DRAFT // Initial state or when being actively edited by agent
+  PREVIEW_READY // Agent has produced a version for user review
+  FINALIZED // User has approved and PDF can be/is generated
+  ARCHIVED
+  ERROR // If generation or processing failed
+
+  @@schema("user_content")
+}
+
+enum CvApplicationStatus {
+  APPLIED
+  INTERVIEWING
+  OFFER
+  REJECTED
+  WITHDRAWN
+  ACCEPTED
+
+  @@schema("user_content")
+}
+
+enum CvApplicationPriority {
+  HIGH
+  MEDIUM
+  LOW
+
+  @@schema("user_content")
+}
+
+enum ProcessedEventStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+
+  @@schema("identity_billing")
+}
+
+enum TransactionType {
+  PURCHASE // One-time balance purchase
+  DEDUCTION // Usage deduction
+  REFUND // Refund from Paddle
+  SUBSCRIPTION_CREDIT // Monthly subscription credits
+  ADJUSTMENT // Manual adjustment by admin
+
+  @@schema("identity_billing")
+}
+
+enum WaitlistStatus {
+  PENDING
+  APPROVED
+  SIGNED_UP
+  REJECTED
+
+  @@schema("identity_billing")
+}
+
+// Schema: identity_billing
+
+model AppUser {
+  auth0_user_id                 String   @id @map("auth0_user_id")
+  email                         String   @unique
+  paddle_customer_id            String?  @unique @map("paddle_customer_id")
+  balance_usd_cents             Decimal  @default(0) @map("balance_usd_cents") @db.Decimal(10, 4) // Total balance (purchased + subscription)
+  purchased_balance_usd_cents   Decimal  @default(0) @map("purchased_balance_usd_cents") @db.Decimal(10, 4) // One-time purchases only
+  subscription_balance_usd_cents Decimal @default(0) @map("subscription_balance_usd_cents") @db.Decimal(10, 4) // Current subscription credits
+  preferences                   Json?    @default("{}") // User preferences including tutorial state
+  created_at                    DateTime @default(now()) @map("created_at")
+  updated_at                    DateTime @updatedAt @map("updated_at")
+
+  subscriptions          Subscription[]
+  usage_counters         UsageCounter[]
+  transactions           Transaction[]
+  chat_history           ChatHistory[]
+  cv_metadata            CvMetadata[]
+  agent_tasks            AgentTask[]
+  ChatSession            ChatSession[]
+  templates              Template[]
+  profile_item_versions  ProfileItemVersion[]
+
+  @@map("app_users")
+  @@schema("identity_billing")
+}
+
+model Subscription {
+  paddle_subscription_id        String             @id @map("paddle_subscription_id")
+  auth0_user_id                 String             @map("auth0_user_id")
+  app_user                      AppUser            @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  paddle_plan_id                String             @map("paddle_plan_id")
+  status                        SubscriptionStatus
+  tier                          SubscriptionTier
+  current_period_start          DateTime           @map("current_period_start")
+  current_period_end            DateTime           @map("current_period_end")
+  cancel_at_period_end          Boolean            @default(false) @map("cancel_at_period_end")
+  canceled_at                   DateTime?          @map("canceled_at") // When the cancellation was actioned
+  trial_ends_at                 DateTime?          @map("trial_ends_at")
+  current_period_credits_cents  Decimal            @default(0) @map("current_period_credits_cents") @db.Decimal(10, 4) // Credits allocated for current period
+  created_at                    DateTime           @default(now()) @map("created_at")
+  updated_at                    DateTime           @updatedAt @map("updated_at")
+
+  @@index([auth0_user_id])
+  @@map("subscriptions")
+  @@schema("identity_billing")
+}
+
+model UsageCounter {
+  id                  String          @id @default(uuid())
+  auth0_user_id       String          @map("auth0_user_id")
+  app_user            AppUser         @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  action_type         UsageActionType @map("action_type")
+  count               Int             @default(0)
+  period_identifier   String          @map("period_identifier") // e.g., "YYYY-MM" or subscription cycle ID
+  last_incremented_at DateTime        @updatedAt @map("last_incremented_at")
+  created_at          DateTime        @default(now()) @map("created_at")
+
+  @@unique([auth0_user_id, action_type, period_identifier])
+  @@index([auth0_user_id])
+  @@map("usage_counters")
+  @@schema("identity_billing")
+}
+
+model ProcessedPaddleEvent {
+  event_id     String               @id @map("event_id")
+  status       ProcessedEventStatus
+  received_at  DateTime             @default(now()) @map("received_at")
+  processed_at DateTime?            @map("processed_at")
+
+  @@map("processed_paddle_events")
+  @@schema("identity_billing")
+}
+
+model Transaction {
+  id            String  @id @default(uuid())
+  auth0_user_id String  @map("auth0_user_id")
+  app_user      AppUser @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+
+  // Transaction details
+  type                TransactionType
+  amount_cents        Decimal         @map("amount_cents") @db.Decimal(10, 4) // Positive for credits, negative for deductions
+  balance_after_cents Decimal         @map("balance_after_cents") @db.Decimal(10, 4)
+
+  // Metadata
+  description String? @db.Text
+  metadata    Json? // Store additional context (model, tokens, etc.)
+
+  // Paddle references (for purchases)
+  paddle_transaction_id  String? @unique @map("paddle_transaction_id")
+  paddle_subscription_id String? @map("paddle_subscription_id")
+
+  // Agent usage references (for deductions)
+  agent_task_id String? @map("agent_task_id")
+  session_id    String? @map("session_id")
+
+  created_at DateTime @default(now()) @map("created_at")
+
+  @@index([auth0_user_id])
+  @@index([created_at])
+  @@map("transactions")
+  @@schema("identity_billing")
+}
+
+model WaitlistEntry {
+  id            String          @id @default(uuid())
+  email         String          @unique
+  name          String?
+  status        WaitlistStatus  @default(PENDING)
+  invite_token  String?         @unique @map("invite_token")
+  invited_at    DateTime?       @map("invited_at")
+  signed_up_at  DateTime?       @map("signed_up_at")
+  auth0_user_id String?         @unique @map("auth0_user_id")
+  metadata      Json?
+  created_at    DateTime        @default(now()) @map("created_at")
+  updated_at    DateTime        @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([email])
+  @@map("waitlist_entries")
+  @@schema("identity_billing")
+}
+
+// Schema: user_content
+
+model ChatHistory {
+  id                String                      @id @default(uuid())
+  auth0_user_id     String                      @map("auth0_user_id")
+  app_user          AppUser                     @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  session_id        String                      @map("session_id") // Could be a CvMetadata.id or a separate session concept
+  chat_session      ChatSession                 @relation(fields: [session_id], references: [id])
+  role              ChatRole
+  content           String                      @db.Text
+  content_embedding Unsupported("vector(768)")? @map("content_embedding") // pgvector type for 768 dimensions
+  timestamp         DateTime                    @default(now())
+  agent_type        String?                     @map("agent_type") @db.Text // e.g., "orchestrator", "cv_writer", "profile_builder", "profile_importer" - Identifies the agent handling the interaction.
+  metadata          Json? // For tool calls, LLM response metadata, etc.
+  elapsed_time      Float?                      @map("elapsed_time") // Time in seconds for agent execution
+  credits_used      Decimal?                    @map("credits_used") @db.Decimal(10, 4) // Credits consumed during agent execution
+  created_at        DateTime                    @default(now()) @map("created_at") // Redundant with timestamp? Keep for consistency.
+
+  @@index([auth0_user_id])
+  @@index([session_id])
+  @@map("chat_history")
+  @@schema("user_content")
+}
+
+model TemplateStyle {
+  id          String   @id @default(uuid())
+  name        String   @unique @db.VarChar(100)
+  description String?
+  sort_order  Int      @default(0) @map("sort_order")
+  created_at  DateTime @default(now()) @map("created_at")
+  updated_at  DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  templateRelations TemplateStyleRelation[]
+
+  @@map("TemplateStyle")
+  @@schema("user_content")
+}
+
+model TemplateStyleRelation {
+  template_id String
+  style_id    String
+
+  template Template      @relation(fields: [template_id], references: [id], onDelete: Cascade)
+  style    TemplateStyle @relation(fields: [style_id], references: [id], onDelete: Cascade)
+
+  @@id([template_id, style_id])
+  @@map("template_style_relations")
+  @@schema("user_content")
+}
+
+model Template {
+  id                String   @id @default(uuid())
+  seed_key          String?  @unique @map("seed_key") // New field for unique seed identification
+  name              String   @db.Text
+  description       String?  @db.Text
+  auth0_user_id     String?  @map("auth0_user_id")
+  
+  // Layout layer
+  layout_html       String   @default("") @map("layout_html") @db.Text
+  
+  // Section layer (JSON object: { "experience": "...", "skills": "..." })
+  sections          Json     @default("{}") @map("sections")
+  
+  // Global CSS layer
+  global_css        String   @default("") @map("global_css") @db.Text
+  
+  // Section CSS layer (JSON object: { "experience": "...", "skills": "..." })
+  section_css       Json     @default("{}") @map("section_css")
+  
+  // Style variables (theme tokens)
+  style_variables   Json     @default("{}") @map("style_variables")
+  
+  preview_image_url String?  @map("preview_image_url") @db.Text
+  is_public         Boolean  @default(false) @map("is_public")
+  created_at        DateTime @default(now()) @map("created_at")
+  updated_at        DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user           AppUser?                @relation(fields: [auth0_user_id], references: [auth0_user_id])
+  styleRelations TemplateStyleRelation[]
+  cvs            CvMetadata[]
+
+  @@map("templates")
+  @@schema("user_content")
+}
+
+model ChatSession {
+  id                String        @id @default(uuid())
+  auth0_user_id     String        @map("auth0_user_id")
+  app_user          AppUser       @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  title             String?       @db.Text
+  parent_session_id String?       @map("parent_session_id")
+  parent_session    ChatSession?  @relation("SessionHierarchy", fields: [parent_session_id], references: [id])
+  child_sessions    ChatSession[] @relation("SessionHierarchy")
+  summarized_at     DateTime?     @map("summarized_at")
+
+  active_context            Json?     @map("active_context")
+  active_context_updated_at DateTime? @map("active_context_updated_at")
+
+  created_at                DateTime    @default(now()) @map("created_at")
+  updated_at                DateTime    @updatedAt @map("updated_at")
+  graph_state_thread_id     String?     @map("graph_state_thread_id")
+  graph_state_auth0_user_id String?     @map("graph_state_auth0_user_id")
+  graph_state               GraphState? @relation(fields: [graph_state_thread_id, graph_state_auth0_user_id], references: [thread_id, auth0_user_id])
+
+  chat_history ChatHistory[]
+  cv_metadata  CvMetadata[]
+  agent_tasks  AgentTask[]
+  todos        Todo[]
+
+  @@unique([graph_state_thread_id, graph_state_auth0_user_id])
+  @@index([auth0_user_id])
+  @@index([parent_session_id])
+  @@map("chat_sessions")
+  @@schema("user_content")
+}
+
+model Todo {
+  id         String     @id @default(uuid())
+  session_id String     @map("session_id")
+  todo_id    String     @map("todo_id") // Hierarchical: "1", "1.1", "1.2.1"
+  content    String     @db.Text
+  status     TodoStatus @default(PENDING)
+  owner      String?    @db.Text // Agent responsible (e.g., "profiling_coordinator")
+  details    String?    @db.Text // Additional context, constraints, or requirements
+  parent_id  String?    @map("parent_id") // Derived from todo_id
+  depth      Int        @default(0) // Calculated: 0 for "1", 1 for "1.1", 2 for "1.1.1"
+  created_at DateTime   @default(now()) @map("created_at")
+  updated_at DateTime   @updatedAt @map("updated_at")
+
+  chat_session ChatSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+
+  @@unique([session_id, todo_id])
+  @@index([session_id, status])
+  @@index([session_id, owner])
+  @@index([session_id, parent_id])
+  @@map("todos")
+  @@schema("user_content")
+}
+
+model CvMetadata {
+  id                             String                      @id @default(uuid())
+  auth0_user_id                  String                      @map("auth0_user_id")
+  app_user                       AppUser                     @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  cv_name                        String?                     @map("cv_name") @db.Text
+  chat_session_id                String?                     @map("chat_session_id") // Links to a ChatHistory session_id if applicable
+  status                         CvStatus
+  template_id                    String                      @map("template_id")
+  template                       Template                    @relation(fields: [template_id], references: [id])
+  job_description                String?                     @map("job_description") @db.Text
+  job_title                      String?                     @map("job_title")
+  company_name                   String?                     @map("company_name")
+  job_post_url                   String?                     @map("job_post_url")
+  preview_content                Json?                       @map("preview_content") // Structured JSON of the CV content for preview
+  content_embedding              Unsupported("vector(768)")? @map("content_embedding") // pgvector type for 768 dimensions, if is_favorite is true
+  pdf_storage_location_key       String?                     @map("pdf_storage_location_key") @db.Text // Key for cloud storage
+  is_favorite                    Boolean                     @default(false) @map("is_favorite")
+  style_overrides                Json?                       @default("{}") @map("style_overrides")
+  section_visibility             Json?                       @default("{}") @map("section_visibility")
+  section_metadata               Json?                       @default("{}") @map("section_metadata") // Stores metadata for each section, e.g., title
+  error_message                  String?                     @map("error_message") @db.Text
+  created_at                     DateTime                    @default(now()) @map("created_at")
+  updated_at                     DateTime                    @updatedAt @map("updated_at")
+  version                        String?                     @map("version")
+  notes                          String?                     @db.Text
+  thumbnail_storage_location_key String?                     @map("thumbnail_storage_location_key") @db.Text
+  tags                           String[]                    @default([])
+  last_downloaded_at             DateTime?                   @map("last_downloaded_at")
+  application_count              Int                         @default(0) @map("application_count")
+
+  chat_session ChatSession?    @relation(fields: [chat_session_id], references: [id])
+  applications CvApplication[]
+
+  @@index([auth0_user_id])
+  @@index([template_id])
+  @@index([chat_session_id])
+  @@index([last_downloaded_at])
+  @@map("cv_metadata")
+  @@schema("user_content")
+}
+
+model CvApplication {
+  id               String                 @id @default(uuid())
+  cv_metadata_id   String                 @map("cv_metadata_id")
+  cv_metadata      CvMetadata             @relation(fields: [cv_metadata_id], references: [id], onDelete: Cascade)
+  company_name     String                 @map("company_name")
+  job_title        String?                @map("job_title")
+  application_date DateTime               @map("application_date")
+  status           CvApplicationStatus    @default(APPLIED)
+  notes            String?                @db.Text
+  application_url  String?                @map("application_url") @db.Text
+  contact_person   String?                @map("contact_person") @db.Text
+  follow_up_date   DateTime?              @map("follow_up_date")
+  priority         CvApplicationPriority?
+  source           String?                @db.Text
+  created_at       DateTime               @default(now()) @map("created_at")
+  updated_at       DateTime               @updatedAt @map("updated_at")
+
+  @@index([cv_metadata_id])
+  @@map("cv_applications")
+  @@schema("user_content")
+}
+
+model GraphState {
+  thread_id     String
+  auth0_user_id String
+  state         Json
+  created_at    DateTime     @default(now()) @map("created_at")
+  updated_at    DateTime     @updatedAt @map("updated_at")
+  chat_session  ChatSession?
+
+  @@id([thread_id, auth0_user_id])
+  @@map("graph_states")
+  @@schema("user_content")
+}
+
+model AgentTask {
+  id            String      @id @default(uuid())
+  auth0_user_id String      @map("auth0_user_id")
+  app_user      AppUser     @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  status        String // e.g., 'pending', 'running', 'completed', 'failed', 'cancelled'
+  session_id    String      @map("session_id") // Add session_id field
+  chat_session  ChatSession @relation(fields: [session_id], references: [id])
+  payload       Json? // To store initial DTO if needed for recovery
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([auth0_user_id])
+  @@index([session_id]) // Add index for session_id
+  @@map("agent_tasks")
+  @@schema("user_content")
+}
+
+model ProfileItemVersion {
+  id            String      @id @default(uuid())
+  auth0_user_id String      @map("auth0_user_id")
+  canonical_id  String      @map("canonical_id") // Logical item ID (same across versions)
+  section_type  SectionType @map("section_type") // Enum for type safety
+  version       Int // Version number (1, 2, 3...)
+  parent_id     String?     @map("parent_id") // Previous version ID
+
+  // Status
+  status ProfileItemStatus @default(DRAFT)
+
+  // Metadata
+  created_by    CreatorType @map("created_by")
+  created_at    DateTime    @default(now()) @map("created_at")
+  user_approved Boolean     @default(false) @map("user_approved") // Track if user explicitly approved this version
+  user_edited   Boolean     @default(false) @map("user_edited") // Track if user manually edited after agent suggestion
+
+  // Data snapshot (full item at this version)
+  data Json // Stores complete item data as JSON
+
+  // Relations
+  app_user AppUser              @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  parent   ProfileItemVersion?  @relation("VersionHistory", fields: [parent_id], references: [id], onDelete: SetNull)
+  children ProfileItemVersion[] @relation("VersionHistory")
+
+  @@unique([canonical_id, version])
+  @@index([canonical_id, status, version(sort: Desc)])
+  @@index([auth0_user_id, section_type, status])
+  @@index([created_at(sort: Desc)])
+  @@index([status, created_by])
+  @@map("profile_item_versions")
+  @@schema("user_content")
+}
+
+model ProfileItemVersionArchive {
+  id            String      @id
+  auth0_user_id String      @map("auth0_user_id")
+  canonical_id  String      @map("canonical_id")
+  section_type  SectionType @map("section_type")
+  version       Int
+  data          Json
+  created_by    CreatorType @map("created_by")
+  created_at    DateTime    @map("created_at")
+  archived_at   DateTime    @default(now()) @map("archived_at")
+
+  @@index([canonical_id])
+  @@index([auth0_user_id, section_type])
+  @@index([archived_at(sort: Desc)])
+  @@map("profile_item_version_archive")
+  @@schema("user_content")
+}
+
+model TutorialEvent {
+  id            String             @id @default(uuid())
+  auth0_user_id String             @map("auth0_user_id")
+  event_type    TutorialEventType  @map("event_type")
+  step          String             @db.Text
+  metadata      Json?              // Additional context about the event
+  timestamp     DateTime           @default(now())
+
+  @@index([auth0_user_id])
+  @@index([auth0_user_id, event_type])
+  @@index([timestamp(sort: Desc)])
+  @@map("tutorial_events")
+  @@schema("user_content")
+}

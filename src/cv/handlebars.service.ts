@@ -1,0 +1,244 @@
+import { Injectable } from '@nestjs/common';
+import * as Handlebars from 'handlebars';
+import { LoggerService } from '../logger/logger.service';
+import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
+
+interface SkillCategory {
+  category_name: string;
+  skill_list: string[];
+}
+
+@Injectable()
+export class HandlebarsService {
+  private readonly logger = new LoggerService();
+
+  constructor() {
+    this.logger.setPath('cv');
+    this.registerHandlebarsHelpers();
+  }
+
+  private registerHandlebarsHelpers() {
+    Handlebars.registerHelper('formatDate', (dateString) => {
+      if (typeof dateString !== 'string' || !dateString) {
+        return '';
+      }
+
+      try {
+        // Handle special cases first
+        if (dateString.toLowerCase() === 'present') {
+          return 'Present';
+        }
+
+        // Handle year-only strings (e.g., "2023")
+        if (/^\d{4}$/.test(dateString)) {
+          const yearDateObj = new Date(`${dateString}-01-02`);
+          if (isNaN(yearDateObj.getTime())) {
+            return dateString; // Return original if it's not a valid year
+          }
+          return yearDateObj.toLocaleDateString('en-US', { year: 'numeric' });
+        }
+
+        // Handle full date strings (e.g., "2023-01-15", "2023-06")
+        const dateObj = new Date(dateString);
+        if (isNaN(dateObj.getTime())) {
+          return dateString; // Return original if it's not a valid date
+        }
+
+        return dateObj.toLocaleDateString('en-US', {
+          month: 'long',
+          year: 'numeric',
+        });
+      } catch (e) {
+        this.logger.warn(
+          `Handlebars 'formatDate' helper caught an error: ${
+            e instanceof Error ? e.message : String(e)
+          }`,
+        );
+        return dateString;
+      }
+    });
+
+    Handlebars.registerHelper('eq', (a, b) => {
+      return a === b;
+    });
+
+    Handlebars.registerHelper('or', (...args) => {
+      args.pop(); // Remove options if present
+      return args.some(Boolean);
+    });
+
+    Handlebars.registerHelper('not', (arg) => {
+      return !arg;
+    });
+
+    Handlebars.registerHelper('and', (...args) => {
+      args.pop(); // Remove options if present
+      return args.every(Boolean);
+    });
+
+    Handlebars.registerHelper('toLowerCase', (str) => {
+      return typeof str === 'string' ? str.toLowerCase() : '';
+    });
+    Handlebars.registerHelper(
+      'ifHasTechnicalSkills',
+      function (
+        this: CvPreviewContentType,
+        categorizedSkills: SkillCategory[],
+        options: Handlebars.HelperOptions,
+      ) {
+        if (!Array.isArray(categorizedSkills)) {
+          return options.inverse(this);
+        }
+        const hasTechSkills = categorizedSkills.some(
+          (category) =>
+            category &&
+            category.category_name.toLowerCase() !== 'soft skills' &&
+            category.skill_list.length > 0,
+        );
+        if (hasTechSkills) {
+          return options.fn(this);
+        } else {
+          return options.inverse(this);
+        }
+      },
+    );
+    Handlebars.registerHelper(
+      'render_section',
+      function (
+        this: { section_visibility?: Record<string, boolean> },
+        sectionKey: string,
+        options: Handlebars.HelperOptions,
+      ) {
+        const sectionVisibility = this.section_visibility;
+        const isVisible = sectionVisibility
+          ? sectionVisibility[sectionKey] === true
+          : false;
+
+        if (!isVisible) {
+          return options.inverse(this);
+        }
+
+        // Check if section has content
+        const context = this as Record<string, unknown>;
+        const sectionData = context[sectionKey];
+
+        const hasContent = (data: unknown): boolean => {
+          if (data == null) return false;
+          if (typeof data === 'string') return data.trim().length > 0;
+          if (typeof data === 'number' || typeof data === 'boolean')
+            return true;
+          if (Array.isArray(data)) {
+            return data.length > 0 && data.some((item) => hasContent(item));
+          }
+          if (typeof data === 'object') {
+            return Object.values(data).some((value) => hasContent(value));
+          }
+          return false;
+        };
+
+        if (hasContent(sectionData)) {
+          return options.fn(this);
+        } else {
+          return options.inverse(this);
+        }
+      },
+    );
+    Handlebars.registerHelper(
+      'findByProperty',
+      function (
+        array: unknown[],
+        propertyName: string,
+        valueToMatch: string,
+      ): unknown {
+        if (
+          !Array.isArray(array) ||
+          typeof propertyName !== 'string' ||
+          typeof valueToMatch !== 'string'
+        ) {
+          return undefined;
+        }
+
+        // Find the first element that matches the property value (case-insensitive)
+        for (let i = 0; i < array.length; i++) {
+          const item = array[i];
+          if (item && typeof item === 'object' && propertyName in item) {
+            const propertyValue = (item as Record<string, unknown>)[
+              propertyName
+            ];
+            if (
+              typeof propertyValue === 'string' &&
+              propertyValue.toLowerCase() === valueToMatch.toLowerCase()
+            ) {
+              return item;
+            }
+          }
+        }
+
+        return undefined;
+      },
+    );
+    Handlebars.registerHelper(
+      'joinArray',
+      (
+        array: unknown[],
+        tagName: string,
+        classNames: string,
+        separator: string,
+        basePath: string,
+      ): Handlebars.SafeString => {
+        if (!Array.isArray(array) || array.length === 0) {
+          return new Handlebars.SafeString('');
+        }
+
+        if (typeof tagName !== 'string' || !tagName) {
+          throw new Error('joinArray: tagName must be a non-empty string');
+        }
+
+        if (typeof classNames !== 'string') {
+          throw new Error('joinArray: classNames must be a string');
+        }
+
+        if (typeof separator !== 'string') {
+          throw new Error('joinArray: separator must be a string');
+        }
+
+        if (typeof basePath !== 'string') {
+          throw new Error('joinArray: basePath must be a string');
+        }
+
+        const result = array
+          .map((item, index) => {
+            const isPrimitive =
+              typeof item === 'string' ||
+              typeof item === 'number' ||
+              typeof item === 'boolean';
+            const content =
+              item != null
+                ? isPrimitive
+                  ? String(item)
+                  : JSON.stringify(item)
+                : '';
+            const escapedContent = Handlebars.escapeExpression(content);
+            const classAttr = classNames ? ` class="${classNames}"` : '';
+            const dataPath = `${basePath}.${index}`;
+
+            return `<${tagName}${classAttr} data-editable data-path="${dataPath}">${escapedContent}</${tagName}>${separator}`;
+          })
+          .join('');
+
+        // Remove final separator if it exists
+        const finalResult = separator
+          ? result.slice(0, -separator.length)
+          : result;
+
+        return new Handlebars.SafeString(finalResult);
+      },
+    );
+    this.logger.log('Handlebars helpers registered.');
+  }
+
+  compile(template: string, data: unknown): string {
+    const compiledTemplate = Handlebars.compile(template);
+    return compiledTemplate(data);
+  }
+}

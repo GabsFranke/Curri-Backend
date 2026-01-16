@@ -1,0 +1,473 @@
+import { AIMessage } from '@langchain/core/messages';
+import {
+  detectToolCalls,
+  hasAnyToolCalls,
+  extractToolCalls,
+  extractTextContent,
+  hasTextContent,
+} from './tool-call-detection.util';
+
+describe('Tool Call Detection Utility', () => {
+  describe('Standard tool_calls format (OpenAI)', () => {
+    it('should detect tool calls in standard format', () => {
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [
+          { id: 'call_123', name: 'get_profile', args: { userId: '123' } },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('get_profile');
+      expect(result.formats).toContain('tool_calls');
+    });
+
+    it('should detect text content with tool calls', () => {
+      const message = new AIMessage({
+        content: 'I will help you with that.',
+        tool_calls: [{ id: 'call_123', name: 'get_profile', args: {} }],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('I will help you with that.');
+    });
+  });
+
+  describe('additional_kwargs.tool_calls format (Anthropic)', () => {
+    it('should detect tool calls in additional_kwargs', () => {
+      const message = new AIMessage('');
+      // Manually set additional_kwargs (simulating Anthropic response)
+      (message as any).additional_kwargs = {
+        tool_calls: [
+          { id: 'toolu_123', name: 'get_profile', args: { userId: '123' } },
+        ],
+      };
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('get_profile');
+      expect(result.formats).toContain('additional_kwargs.tool_calls');
+    });
+
+    it('should avoid duplicates when tool_calls and additional_kwargs both present', () => {
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [
+          { id: 'call_123', name: 'get_profile', args: { userId: '123' } },
+        ],
+      });
+      // Manually set additional_kwargs
+      (message as any).additional_kwargs = {
+        tool_calls: [
+          { id: 'call_123', name: 'get_profile', args: { userId: '123' } },
+        ],
+      };
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(1); // No duplicates
+    });
+  });
+
+  describe('functionCall format (Gemini mixed content)', () => {
+    it('should detect functionCall in content array', () => {
+      const message = new AIMessage({
+        content: [
+          { type: 'text', text: 'I will update your profile.' },
+          {
+            type: 'functionCall',
+            functionCall: { name: 'update_profile', args: { field: 'name' } },
+          },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('update_profile');
+      expect(result.formats).toContain('content.functionCall');
+    });
+
+    it('should extract text content while filtering out functionCall', () => {
+      const message = new AIMessage({
+        content: [
+          { type: 'text', text: 'I will update your profile.' },
+          {
+            type: 'functionCall',
+            functionCall: { name: 'update_profile', args: {} },
+          },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('I will update your profile.');
+      expect(result.hasToolCalls).toBe(true);
+    });
+
+    it('should handle text before, between, and after function calls', () => {
+      const message = new AIMessage({
+        content: [
+          { type: 'text', text: 'First, ' },
+          {
+            type: 'functionCall',
+            functionCall: { name: 'tool1', args: {} },
+          },
+          { type: 'text', text: 'then ' },
+          {
+            type: 'functionCall',
+            functionCall: { name: 'tool2', args: {} },
+          },
+          { type: 'text', text: 'finally done.' },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(2);
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('First, then finally done.');
+    });
+
+    it('should handle text-tool-text pattern in double-encoded JSON', () => {
+      const message = new AIMessage({
+        content:
+          '[{"type":"text","text":"I will help you."},{"type":"functionCall","functionCall":{"name":"tool","args":{}}},{"type":"text","text":"Done."}]',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('tool');
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('I will help you.Done.');
+      expect(result.formats).toContain('content.string.functionCall');
+    });
+
+    it('should handle only functionCall with no text', () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: 'functionCall',
+            functionCall: { name: 'update_profile', args: {} },
+          },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.hasTextContent).toBe(false);
+      expect(result.textContent).toBe('');
+    });
+  });
+
+  describe('Double-encoded JSON format (GLM/Qwen)', () => {
+    it('should detect functionCall in double-encoded JSON string', () => {
+      const message = new AIMessage({
+        content:
+          '[{"type":"text","text":"Hello"},{"type":"functionCall","functionCall":{"name":"tool","args":{}}}]',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('tool');
+      expect(result.formats).toContain('content.string.functionCall');
+    });
+
+    it('should extract text from double-encoded JSON', () => {
+      const message = new AIMessage({
+        content:
+          '[{"type":"text","text":"I will help you."},{"type":"functionCall","functionCall":{"name":"tool","args":{}}}]',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('I will help you.');
+      expect(result.hasToolCalls).toBe(true);
+    });
+
+    it('should handle nested JSON in content array', () => {
+      const message = new AIMessage('');
+      // Manually set content array (simulating Gemini response)
+      (message as any).content = [
+        '[{"type":"text","text":"Nested text"}]',
+        {
+          type: 'functionCall',
+          functionCall: { name: 'tool', args: {} },
+        },
+      ];
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('Nested text');
+      expect(result.hasToolCalls).toBe(true);
+    });
+  });
+
+  describe('Plain text messages', () => {
+    it('should handle plain text string', () => {
+      const message = new AIMessage({
+        content: 'Hello, how can I help you?',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('Hello, how can I help you?');
+      expect(result.toolCalls).toHaveLength(0);
+    });
+
+    it('should handle empty content', () => {
+      const message = new AIMessage({
+        content: '',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.hasTextContent).toBe(false);
+      expect(result.textContent).toBe('');
+    });
+
+    it('should handle whitespace-only content', () => {
+      const message = new AIMessage({
+        content: '   \n  \t  ',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.hasTextContent).toBe(false);
+      expect(result.textContent).toBe('');
+    });
+  });
+
+  describe('Helper functions', () => {
+    it('hasAnyToolCalls should return true for messages with tool calls', () => {
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [{ id: 'call_123', name: 'tool', args: {} }],
+      });
+
+      expect(hasAnyToolCalls(message)).toBe(true);
+    });
+
+    it('hasAnyToolCalls should return false for messages without tool calls', () => {
+      const message = new AIMessage({
+        content: 'Hello',
+      });
+
+      expect(hasAnyToolCalls(message)).toBe(false);
+    });
+
+    it('extractToolCalls should return normalized tool calls', () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: 'functionCall',
+            functionCall: { name: 'tool', args: { key: 'value' } },
+          },
+        ],
+      });
+
+      const toolCalls = extractToolCalls(message);
+
+      expect(toolCalls).toHaveLength(1);
+      expect(toolCalls[0].name).toBe('tool');
+      expect(toolCalls[0].args).toEqual({ key: 'value' });
+      expect(toolCalls[0].id).toBeDefined();
+    });
+
+    it('extractTextContent should return clean text', () => {
+      const message = new AIMessage({
+        content: [
+          { type: 'text', text: 'Hello' },
+          {
+            type: 'functionCall',
+            functionCall: { name: 'tool', args: {} },
+          },
+          { type: 'text', text: ' World' },
+        ],
+      });
+
+      const text = extractTextContent(message);
+
+      expect(text).toBe('Hello World');
+    });
+
+    it('extractTextContent should unescape escape sequences', () => {
+      const message = new AIMessage({
+        content: 'Hello\\nWorld\\tTest',
+      });
+
+      const text = extractTextContent(message);
+
+      expect(text).toBe('Hello\nWorld\tTest');
+    });
+
+    it('extractTextContent should remove reasoning tags', () => {
+      const message = new AIMessage({
+        content: 'Hello <think>I should be nice</think> World',
+      });
+
+      const text = extractTextContent(message);
+
+      expect(text).toBe('Hello  World');
+    });
+
+    it('extractTextContent should apply all cleaning operations', () => {
+      const message = new AIMessage({
+        content:
+          '[{"type":"text","text":"Hello\\n<think>reasoning</think>World"}]',
+      });
+
+      const text = extractTextContent(message);
+
+      expect(text).toBe('Hello\nWorld');
+    });
+
+    it('hasTextContent should return true for messages with text', () => {
+      const message = new AIMessage({
+        content: 'Hello',
+      });
+
+      expect(hasTextContent(message)).toBe(true);
+    });
+
+    it('hasTextContent should return false for tool-only messages', () => {
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [{ id: 'call_123', name: 'tool', args: {} }],
+      });
+
+      expect(hasTextContent(message)).toBe(false);
+    });
+  });
+
+  describe('XML-style tool_call tags', () => {
+    it('should detect tool calls in XML format', () => {
+      const message = new AIMessage({
+        content:
+          'I will help you. <tool_call>{"name":"get_profile","args":{"userId":"123"}}</tool_call> Done.',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('get_profile');
+      expect(result.toolCalls[0].args).toEqual({ userId: '123' });
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('I will help you.  Done.');
+      expect(result.formats).toContain('content.xml.tool_call');
+    });
+
+    it('should handle multiple XML tool calls', () => {
+      const message = new AIMessage({
+        content:
+          'First <tool_call>{"name":"tool1","args":{}}</tool_call> then <tool_call>{"name":"tool2","args":{}}</tool_call> done.',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(2);
+      expect(result.toolCalls[0].name).toBe('tool1');
+      expect(result.toolCalls[1].name).toBe('tool2');
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('First  then  done.');
+    });
+
+    it('should handle XML tool calls with invalid JSON gracefully', () => {
+      const message = new AIMessage({
+        content: 'Text <tool_call>{invalid json}</tool_call> more text.',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toContain('Text');
+      expect(result.textContent).toContain('more text');
+    });
+  });
+
+  describe('Real-world edge cases', () => {
+    it('should handle Gemini mixed content with escaped quotes', () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: 'text',
+            text: 'Great, your "About Me" section has been updated!',
+          },
+          {
+            type: 'functionCall',
+            functionCall: {
+              name: 'add_new_experience_data_tool',
+              args: { newItems: [{ company_name: 'Vertex Studio' }] },
+            },
+          },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toContain('About Me');
+      expect(result.toolCalls[0].name).toBe('add_new_experience_data_tool');
+    });
+
+    it('should handle multiple tool calls in sequence', () => {
+      const message = new AIMessage({
+        content: '',
+        tool_calls: [
+          { id: 'call_1', name: 'tool1', args: {} },
+          { id: 'call_2', name: 'tool2', args: {} },
+          { id: 'call_3', name: 'tool3', args: {} },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(3);
+      expect(result.toolCalls.map((tc) => tc.name)).toEqual([
+        'tool1',
+        'tool2',
+        'tool3',
+      ]);
+    });
+
+    it('should handle invalid JSON gracefully', () => {
+      const message = new AIMessage({
+        content: '[{invalid json}]',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('[{invalid json}]');
+    });
+  });
+});

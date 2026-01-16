@@ -1,0 +1,114 @@
+import { z } from 'zod';
+import { updateAwardSchema } from '../../schemas/user-profile-for-import.schema';
+import { createUiAction } from 'src/agent/dto/ui-action.factory';
+import { BaseProfileStateTool } from './base-profile-state-tool';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { CreatorType } from '@prisma/client';
+
+const schema = z.object({
+  updatedItems: z
+    .array(updateAwardSchema)
+    .describe(
+      'An array of existing award objects to update. Each item MUST have an ID.',
+    ),
+  user_facing_msg: z
+    .string()
+    .optional()
+    .describe(
+      'User-friendly message describing what this tool call is doing. ' +
+        'Include specific context to help users understand the action. ' +
+        'Example: "Updating your Employee of the Year award"',
+    ),
+});
+
+type UpdateAwardItem = z.infer<typeof updateAwardSchema>;
+
+// Profile Item as sent to UI
+interface UiProfileItem extends UpdateAwardItem {
+  id: string;
+  canonical_id: string;
+  version: number;
+}
+
+export class UpdateAwardsDataTool extends BaseProfileStateTool {
+  constructor(
+    profileVersionService: ProfileVersionService,
+    auth0UserId: string,
+  ) {
+    super(profileVersionService, auth0UserId, {
+      name: 'update_awards_data_tool',
+      description: `Updates one or more existing awards in the user's profile. Use this tool for entries that already have an ID.`,
+      schema,
+    });
+  }
+
+  protected async executeOperation(args: Record<string, unknown>): Promise<{
+    summary: string;
+    uiAction: ReturnType<typeof createUiAction>;
+  }> {
+    const { updatedItems } = schema.parse(args);
+
+    const sectionType = this.getSectionType('awards');
+    const results = {
+      updated: [] as UiProfileItem[],
+      skipped: [] as UiProfileItem[],
+    };
+
+    for (const updatedItem of updatedItems) {
+      const canonicalId = updatedItem.id;
+
+      if (!canonicalId) {
+        this.logger.warn('Update item missing ID, skipping');
+        results.skipped.push(updatedItem as unknown as UiProfileItem);
+        continue;
+      }
+
+      try {
+        // Get existing data (draft takes priority over active)
+        const existingData = await this.getExistingData(
+          canonicalId,
+          sectionType,
+        );
+
+        // Merge updated data with existing data (metadata keys are merged, not replaced)
+        const mergedData = this.mergeProfileData(existingData, updatedItem);
+
+        const transformedData = this.transformMetadataForStorage(mergedData);
+        const draftVersion =
+          await this.profileVersionService.createDraftVersion({
+            userId: this.auth0UserId,
+            sectionType,
+            data: transformedData,
+            createdBy: CreatorType.AGENT,
+            canonicalId,
+          });
+
+        results.updated.push({
+          ...(draftVersion.data as unknown as UpdateAwardItem),
+          canonical_id: draftVersion.canonical_id,
+          version: draftVersion.version,
+          id: draftVersion.id,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Failed to create draft for canonical_id ${canonicalId}:`,
+          String(error),
+        );
+        results.skipped.push(updatedItem as unknown as UiProfileItem);
+      }
+    }
+
+    const uiAction = createUiAction('PROFILE_ITEMS_STAGED', {
+      section: 'awards',
+      updated: results.updated,
+      skipped: results.skipped,
+    });
+
+    const summary = `Updated ${results.updated.length} award item(s), skipped ${results.skipped.length} item(s).`;
+
+    return {
+      summary,
+      uiAction,
+    };
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "colors": {
+    "text": {
+      "body": "#4A5568",
+      "subtle": "#718096",
+      "headings": "#1A202C"
+    },
+    "border": {
+      "separator": "#E2E8F0"
+    },
+    "background": {
+      "page": "#FFFFFF"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "15mm",
+      "margin_bottom": "15mm",
+      "margin_left": "15mm",
+      "margin_right": "15mm",
+      "allow_section_breaks": true,
+      "allow_item_breaks": false
+    },
+    "columns": {
+      "gap": "20px",
+      "title_width": "25%",
+      "content_width": "75%"
+    },
+    "margins": {
+      "between_items": "20px",
+      "below_item_title": "4px",
+      "between_list_items": "4px",
+      "below_section_header": "16px"
+    },
+    "spacing": {
+      "list_indent": "20px",
+      "bullet_indent": "1.2em",
+      "inline_separator": "8px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body_text": "11pt",
+      "item_title": "12pt",
+      "page_title": "28pt",
+      "item_subtitle": "11pt",
+      "page_subtitle": "14pt",
+      "section_header": "12pt"
+    },
+    "font_family": {
+      "body": "'Lato', sans-serif",
+      "headings": "'Merriweather', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "emphasis": "700",
+      "headings": "900"
+    },
+    "line_spacing": {
+      "paragraph": "1.5"
+    }
+  }
+}

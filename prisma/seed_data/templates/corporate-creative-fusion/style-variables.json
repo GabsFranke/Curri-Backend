@@ -1,0 +1,63 @@
+{
+  "colors": {
+    "border": "#e9ecef",
+    "primary": "#0d7d7f",
+    "textRole": "#0d7d7f",
+    "text_body": "#343a40",
+    "background": "#ffffff",
+    "text_muted": "#6c757d",
+    "text_primary": "#212529",
+    "primary_light": "#20c997",
+    "background_subtle": "#f8f9fa"
+  },
+  "layout": {
+    "page": {
+      "margin_top": "15mm",
+      "margin_bottom": "15mm",
+      "margin_left": "15mm",
+      "margin_right": "15mm",
+      "allow_section_breaks": true,
+      "allow_item_breaks": false
+    },
+    "zero": "0px",
+    "border_radius": "4px",
+    "spacing_items": "16px",
+    "spacing_tight": "8px",
+    "circle_diameter": "12px",
+    "skill_bar_width": "120px",
+    "accent_bar_width": "3px",
+    "skill_bar_height": "6px",
+    "spacing_sections": "36px",
+    "corner_accent_size": "20px",
+    "name_divider_width": "100px",
+    "accent_bar_horizontal": "2px",
+    "accent_bar_width_container": "60px"
+  },
+  "typography": {
+    "font_size": {
+      "body": "16px",
+      "name": "44px",
+      "role": "18px",
+      "small": "14px",
+      "subheaders": "16px",
+      "section_headers": "20px"
+    },
+    "font_family": {
+      "body": "'Lato', sans-serif",
+      "name": "'Playfair Display', serif",
+      "headings": "'Montserrat', sans-serif"
+    },
+    "font_weight": {
+      "name": 500,
+      "role": 500,
+      "headings": 600
+    },
+    "line_height": {
+      "body": 1.6,
+      "headings": 1.4
+    },
+    "letter_spacing": {
+      "headings": "0.5px"
+    }
+  }
+}

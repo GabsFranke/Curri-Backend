@@ -1,0 +1,745 @@
+version: 1.0.0
+level: 2
+lastUpdated: '2025-12-28T20:50:26.796Z'
+totalTests: 68
+totalPassed: 66
+totalFailed: 1
+entries:
+  cv-writer-foundational:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:47:33.727Z'
+    lastSuccess: '2025-12-28T20:47:33.727Z'
+    duration: 1855
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-foundational
+      category: cv-writer
+      toolCount: 5
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:47:31.872Z'
+      llmResponse: |-
+        Hello! I see you're ready to create or manage your CVs.
+
+        To get started, what would you like to do?
+
+        1.  **Create a New CV** (You can start from scratch or use your existing profile data.)
+        2.  **Edit an Existing CV**
+        3.  **Browse Templates**
+
+        Let me know what you have in mind!
+      duration: 1855
+  cv-writer-foundational:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:47:36.891Z'
+    lastSuccess: '2025-12-28T20:47:36.891Z'
+    duration: 3157
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-foundational
+      category: cv-writer
+      toolCount: 5
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:47:33.734Z'
+      llmResponse: >-
+        Hi there! I'm here to help you create or edit your CV. Would you like to start a new CV from scratch, or do you
+        have an existing one you'd like to work on?
+      duration: 3157
+  cv-writer-about-me:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:47:37.596Z'
+    lastSuccess: '2025-12-28T20:47:37.596Z'
+    duration: 702
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-about-me
+      category: cv-writer
+      toolCount: 1
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:47:36.894Z'
+      llmResponse: Hello! I'm here to help you with your CV. How can I assist you today?
+      duration: 702
+  cv-writer-about-me:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:47:40.917Z'
+    lastSuccess: '2025-12-28T20:47:40.917Z'
+    duration: 3318
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-about-me
+      category: cv-writer
+      toolCount: 1
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:47:37.599Z'
+      llmResponse: Hello! How can I help you today? If you're looking to update your CV, I can assist with that.
+      duration: 3318
+  cv-writer-summary:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:47:41.684Z'
+    lastSuccess: '2025-12-28T20:47:41.684Z'
+    duration: 761
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-summary
+      category: cv-writer
+      toolCount: 1
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:47:40.923Z'
+      llmResponse: >-
+        Hello! I see you're interested in managing your CV. How can I help you today? Do you want to update your
+        summary, add experience, or something else?
+      duration: 761
+  cv-writer-summary:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:47:45.097Z'
+    lastSuccess: '2025-12-28T20:47:45.097Z'
+    duration: 3408
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-summary
+      category: cv-writer
+      toolCount: 1
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:47:41.689Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      duration: 3408
+  cv-writer-experience:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:47:45.910Z'
+    lastSuccess: '2025-12-28T20:47:45.910Z'
+    duration: 810
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-experience
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:47:45.100Z'
+      llmResponse: >-
+        Hello! I see you have a CV loaded. How can I help you with it today? I can add, update, or delete experience
+        items.
+      duration: 810
+  cv-writer-experience:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:47:48.629Z'
+    lastSuccess: '2025-12-28T20:47:48.629Z'
+    duration: 2714
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-experience
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:47:45.915Z'
+      llmResponse: Hello! How can I help you with your CV today? I can help you add, update, or remove experience items.
+      duration: 2714
+  cv-writer-education:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:47:49.370Z'
+    lastSuccess: '2025-12-28T20:47:49.370Z'
+    duration: 738
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-education
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:47:48.632Z'
+      llmResponse: Hello! I see you have tools to manage a CV's education section. How can I help you with your CV today?
+      duration: 738
+  cv-writer-education:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:47:52.034Z'
+    lastSuccess: '2025-12-28T20:47:52.034Z'
+    duration: 2660
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-education
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:47:49.374Z'
+      llmResponse: Hello! How can I assist you with your CV today?
+      duration: 2660
+  cv-writer-skills:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:47:52.929Z'
+    lastSuccess: '2025-12-28T20:47:52.929Z'
+    duration: 891
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-skills
+      category: cv-writer
+      toolCount: 4
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:47:52.038Z'
+      llmResponse: >-
+        Hello! I see you have tools to manage skills on a CV. How can I help you with your CV today? You can add,
+        update, or delete skill categories, or update the skills summary.
+      duration: 891
+  cv-writer-skills:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:47:56.146Z'
+    lastSuccess: '2025-12-28T20:47:56.146Z'
+    duration: 3214
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-skills
+      category: cv-writer
+      toolCount: 4
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:47:52.932Z'
+      llmResponse: >-
+        Hello! I'm here to help you manage the skills section of your CV. You can add new skill categories, update
+        existing ones, remove categories you no longer need, or even write a summary for your skills.
+
+
+        How would you like to proceed?
+      duration: 3214
+  cv-writer-projects:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:47:56.982Z'
+    lastSuccess: '2025-12-28T20:47:56.982Z'
+    duration: 833
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-projects
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:47:56.149Z'
+      llmResponse: >-
+        Hello! I see you have a CV loaded. How can I help you with your project experience today? You can add a new
+        project, update an existing one, or delete an old one.
+      duration: 833
+  cv-writer-projects:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:48:00.258Z'
+    lastSuccess: '2025-12-28T20:48:00.258Z'
+    duration: 3273
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-projects
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:47:56.985Z'
+      llmResponse: Hello! How can I help you with your CV today? I can assist you with adding, updating, or removing project items.
+      duration: 3273
+  cv-writer-certifications:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:48:01.095Z'
+    lastSuccess: '2025-12-28T20:48:01.095Z'
+    duration: 835
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-certifications
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:48:00.260Z'
+      llmResponse: Hello! I see you have tools to manage CV certifications. How can I help you with your CV today?
+      duration: 835
+  cv-writer-certifications:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:48:03.889Z'
+    lastSuccess: '2025-12-28T20:48:03.889Z'
+    duration: 2790
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-certifications
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:48:01.099Z'
+      llmResponse: Hello! How can I help you with your CV certifications today?
+      duration: 2790
+  cv-writer-awards:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:48:04.727Z'
+    lastSuccess: '2025-12-28T20:48:04.727Z'
+    duration: 834
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-awards
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:48:03.893Z'
+      llmResponse: >-
+        Hello! I can help you manage the awards section of your CV. What would you like to do today? For example, you
+        can ask me to:
+
+
+        *   **Add** an award
+
+        *   **Update** an existing award
+
+        *   **Delete** an award
+      duration: 834
+  cv-writer-awards:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:48:07.432Z'
+    lastSuccess: '2025-12-28T20:48:07.432Z'
+    duration: 2702
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-awards
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:48:04.730Z'
+      llmResponse: Hello! How can I help you with your CV today? I can add, update, or remove awards for you.
+      duration: 2702
+  cv-writer-publications:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:48:08.189Z'
+    lastSuccess: '2025-12-28T20:48:08.189Z'
+    duration: 754
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-publications
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:48:07.435Z'
+      llmResponse: Hi! I see you have tools to manage publication items on a CV. How can I help you with your CV today?
+      duration: 754
+  cv-writer-publications:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:48:11.705Z'
+    lastSuccess: '2025-12-28T20:48:11.705Z'
+    duration: 3513
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-publications
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:48:08.192Z'
+      llmResponse: Hello! How can I assist you with your CV today? I can help you add, update, or remove publication items.
+      duration: 3513
+  cv-writer-volunteer:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:48:12.461Z'
+    lastSuccess: '2025-12-28T20:48:12.461Z'
+    duration: 753
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-volunteer
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:48:11.708Z'
+      llmResponse: |-
+        Hello! I'm here to help you manage your CV.
+
+        I can assist you with adding, updating, or deleting **volunteer experience** items.
+
+        What would you like to do?
+      duration: 753
+  cv-writer-volunteer:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:48:15.638Z'
+    lastSuccess: '2025-12-28T20:48:15.638Z'
+    duration: 3174
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-volunteer
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:48:12.464Z'
+      llmResponse: Hello! How can I help you with your CV today? Would you like to add, update, or remove any volunteer experience?
+      duration: 3174
+  cv-writer-languages:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:48:16.509Z'
+    lastSuccess: '2025-12-28T20:48:16.509Z'
+    duration: 867
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-languages
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:48:15.642Z'
+      llmResponse: >-
+        Hello! I see you have a CV loaded. How can I help you with your CV today? For example, we can **add**,
+        **update**, or **delete** a language.
+      duration: 867
+  cv-writer-languages:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:48:19.116Z'
+    lastSuccess: '2025-12-28T20:48:19.116Z'
+    duration: 2603
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-languages
+      category: cv-writer
+      toolCount: 3
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:48:16.513Z'
+      llmResponse: Hello! How can I help you with your CV today?
+      duration: 2603
+  cv-writer-misc:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:48:19.902Z'
+    lastSuccess: '2025-12-28T20:48:19.902Z'
+    duration: 782
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: cv-writer-misc
+      category: cv-writer
+      toolCount: 2
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:48:19.120Z'
+      llmResponse: >-
+        Hello! I see you have tools available for managing a CV, such as deleting optional sections and updating section
+        titles.
+
+
+        How can I help you with your CV today?
+      duration: 782
+  cv-writer-misc:gemini:quality:
+    status: failed
+    lastTested: '2025-12-28T20:49:50.305Z'
+    lastSuccess: '2025-12-28T20:46:07.838Z'
+    errorType: RateLimitError
+    errorMessage: >-
+      Invocation failed: [GoogleGenerativeAI Error]: Error fetching from
+      https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent: [429 Too Many
+      Requests] You exceeded your current quota, please check your plan and billing details. For more information on
+      this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to:
+      https://ai.dev/usage?tab=rate-limit. 
+
+      * Quota exceeded for metric: generativelanguage.googleapis.com/generate_requests_per_model_per_day, limit: 0
+      [{"@type":"type.googleapis.com/google.rpc.Help","links":[{"description":"Learn more about Gemini API
+      quotas","url":"https://ai.google.dev/gemini-api/docs/rate-limits"}]},{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaMetric":"generativelanguage.googleapis.com/generate_requests_per_model_per_day","quotaId":"GenerateRequestsPerDayPerProjectPerModel"}]}]
+    duration: 90400
+    testCount: 2
+    successCount: 1
+    failureCount: 1
+    result:
+      toolkitName: cv-writer-misc
+      category: cv-writer
+      toolCount: 2
+      provider: gemini
+      modelGroup: quality
+      success: false
+      timestamp: '2025-12-28T20:48:19.905Z'
+      error: >-
+        Invocation failed: [GoogleGenerativeAI Error]: Error fetching from
+        https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent: [429 Too Many
+        Requests] You exceeded your current quota, please check your plan and billing details. For more information on
+        this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to:
+        https://ai.dev/usage?tab=rate-limit. 
+
+        * Quota exceeded for metric: generativelanguage.googleapis.com/generate_requests_per_model_per_day, limit: 0
+        [{"@type":"type.googleapis.com/google.rpc.Help","links":[{"description":"Learn more about Gemini API
+        quotas","url":"https://ai.google.dev/gemini-api/docs/rate-limits"}]},{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaMetric":"generativelanguage.googleapis.com/generate_requests_per_model_per_day","quotaId":"GenerateRequestsPerDayPerProjectPerModel"}]}]
+      errorType: RateLimitError
+      duration: 90400
+  profile-builder-reading:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:49:51.251Z'
+    lastSuccess: '2025-12-28T20:49:51.251Z'
+    duration: 941
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: profile-builder-reading
+      category: profile-builder
+      toolCount: 6
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:49:50.310Z'
+      llmResponse: |-
+        Hello! I can help you manage and update your professional profile.
+
+        To get started, what would you like to do? For example, you could ask me to:
+
+        1.  **View** your profile sections (like work experience or skills).
+        2.  **Edit** an existing entry.
+        3.  **Add** a new item to your profile.
+        4.  **Generate** a summary of your experience.
+
+        How can I assist you today?
+      duration: 941
+  profile-builder-reading:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:50:00.353Z'
+    lastSuccess: '2025-12-28T20:50:00.353Z'
+    duration: 9099
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: profile-builder-reading
+      category: profile-builder
+      toolCount: 6
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:49:51.254Z'
+      llmResponse: >-
+        Hi! I'm here to help you manage your professional profile and create a great CV. I can assist with updating your
+        experience, education, skills, and more.
+
+
+        How can I help you today?
+      duration: 9099
+  profile-builder-state:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:50:01.713Z'
+    lastSuccess: '2025-12-28T20:50:01.713Z'
+    duration: 1356
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: profile-builder-state
+      category: profile-builder
+      toolCount: 18
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:50:00.357Z'
+      llmResponse: |-
+        Hello! I see you're starting a new session. I can help you with your profile information.
+
+        What would you like to update or add today? For example, you can:
+
+        1.  **Update your personal details** (name, email, phone, location).
+        2.  **Add or modify a job** (work experience).
+        3.  **Add or modify an educational entry.**
+        4.  **Add, update, or summarize your skills.**
+        5.  **Add or update certifications, projects, publications, awards, or volunteer experience.**
+
+        Let me know what you have in mind!
+      duration: 1356
+  profile-builder-state:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:50:17.640Z'
+    lastSuccess: '2025-12-28T20:50:17.640Z'
+    duration: 15924
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: profile-builder-state
+      category: profile-builder
+      toolCount: 18
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:50:01.716Z'
+      llmResponse: Hello! How can I help you update your profile or resume today?
+      duration: 15924
+  profile-builder-metadata:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:50:18.767Z'
+    lastSuccess: '2025-12-28T20:50:18.767Z'
+    duration: 1122
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: profile-builder-metadata
+      category: profile-builder
+      toolCount: 9
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:50:17.645Z'
+      llmResponse: >-
+        Hello! I can help you manage the metadata on your profile. You can add, update, or remove metadata in the 'About
+        Me' section, 'Skills Summary' section, or specific items within multi-item sections like 'experience',
+        'education', and 'projects'.
+
+
+        What would you like to do? For example, you could say:
+
+        *   "Add a 'source' key with value 'LinkedIn' to my About Me metadata."
+
+        *   "Update the 'review_status' to 'approved' for my experience with canonical ID 'exp_123'."
+
+        *   "Remove the 'draft_notes' key from my Skills Summary."
+      duration: 1122
+  profile-builder-metadata:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:50:21.747Z'
+    lastSuccess: '2025-12-28T20:50:21.747Z'
+    duration: 2977
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: profile-builder-metadata
+      category: profile-builder
+      toolCount: 9
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:50:18.770Z'
+      llmResponse: Hello! How can I help you manage your profile metadata today?
+      duration: 2977
+  template-designer:gemini:fast:
+    status: passed
+    lastTested: '2025-12-28T20:50:23.184Z'
+    lastSuccess: '2025-12-28T20:50:23.184Z'
+    duration: 1434
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: template-designer
+      category: template-designer
+      toolCount: 24
+      provider: gemini
+      modelGroup: fast
+      success: true
+      timestamp: '2025-12-28T20:50:21.750Z'
+      llmResponse: >-
+        Hello! I'm here to help you manage your document templates. You can create new templates, set their style,
+        layout, and content for various sections (like "experience" or "skills").
+
+
+        What would you like to do today? For example, you can ask to:
+
+
+        1.  **Create a new template** (`create_template`).
+
+        2.  **See what styles are available** (`list_all_styles` or `get_top_styles`).
+
+        3.  **Retrieve or set the content** for a specific section (`get_section`, `set_section`).
+
+        4.  **Modify the layout or CSS** for an existing template.
+
+
+        Let me know how I can assist!
+      duration: 1434
+  template-designer:gemini:quality:
+    status: passed
+    lastTested: '2025-12-28T20:50:26.796Z'
+    lastSuccess: '2025-12-28T20:50:26.796Z'
+    duration: 3609
+    testCount: 2
+    successCount: 2
+    failureCount: 0
+    result:
+      toolkitName: template-designer
+      category: template-designer
+      toolCount: 24
+      provider: gemini
+      modelGroup: quality
+      success: true
+      timestamp: '2025-12-28T20:50:23.187Z'
+      llmResponse: >-
+        Hi! I'm here to help you manage your CV templates. I can assist you with creating new templates, updating
+        layouts and styles, or modifying specific sections like your experience or skills.
+
+
+        What would you like to work on today?
+      duration: 3609

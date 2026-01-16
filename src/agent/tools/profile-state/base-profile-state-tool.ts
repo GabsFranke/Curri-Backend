@@ -1,0 +1,336 @@
+import { DynamicStructuredTool } from '@langchain/core/tools';
+import { z } from 'zod';
+import { LoggerService } from '../../../logger/logger.service';
+import { createUiAction } from '../../dto/ui-action.factory';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { SectionType } from '@prisma/client';
+import { JsonValue } from '@prisma/client/runtime/library';
+import { AgentState } from '../../types/agent-state';
+import {
+  getResourceArtifact,
+  setResourceArtifact,
+  isValidResourceId,
+} from '../../hierarchical/utils/artifact-management.util';
+
+/**
+ * Base class for profile state management tools
+ * Uses ProfileVersionService to persist drafts to database
+ */
+export abstract class BaseProfileStateTool extends DynamicStructuredTool {
+  protected readonly logger = new LoggerService();
+
+  constructor(
+    protected readonly profileVersionService: ProfileVersionService,
+    protected readonly auth0UserId: string,
+    toolConfig: {
+      name: string;
+      description: string;
+      schema: z.ZodSchema<Record<string, unknown>>;
+    },
+  ) {
+    super({
+      name: toolConfig.name,
+      description:
+        toolConfig.description +
+        '\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
+      schema: toolConfig.schema,
+      func: async (
+        args: Record<string, unknown>,
+        _runManager?: unknown,
+        runnableConfig?: {
+          configurable?: {
+            state?: AgentState;
+          };
+        },
+      ) => {
+        // Extract user_facing_msg for logging/streaming
+        const userFacingMsg = args.user_facing_msg as string | undefined;
+
+        this.logger.debug(
+          `${toolConfig.name} called with args: ${JSON.stringify(args)}`,
+        );
+
+        if (userFacingMsg) {
+          this.logger.debug(`User-facing message: ${userFacingMsg}`);
+        }
+
+        try {
+          // Get state from config
+          const state = runnableConfig?.configurable?.state;
+
+          // Check for canonical_id in shared_artifacts if not provided in args
+          if (!args.canonical_id && state) {
+            const canonicalId = getResourceArtifact(
+              state,
+              'canonical_id',
+              this.logger,
+            );
+            if (canonicalId) {
+              this.logger.debug(
+                `Using canonical_id from shared_artifacts: ${canonicalId} for ${toolConfig.name}`,
+              );
+              args.canonical_id = canonicalId;
+            }
+          }
+
+          // Log canonical_id source if present
+          if (args.canonical_id) {
+            const source = state?.shared_artifacts?.canonical_id
+              ? 'artifacts'
+              : 'parameter';
+            const canonicalIdValue = args.canonical_id as unknown;
+            const canonicalIdStr =
+              typeof canonicalIdValue === 'string'
+                ? canonicalIdValue
+                : String(canonicalIdValue);
+            this.logger.debug(
+              `canonical_id source: ${source}, value: ${canonicalIdStr}`,
+            );
+
+            // Validate canonical_id format if provided
+            if (!isValidResourceId(canonicalIdValue)) {
+              const invalidIdStr =
+                typeof canonicalIdValue === 'string'
+                  ? canonicalIdValue
+                  : String(canonicalIdValue);
+              this.logger.warn(`Invalid canonical_id format: ${invalidIdStr}`);
+              return JSON.stringify({
+                error: 'InvalidResourceId',
+                message: `Invalid canonical_id format. Expected a valid UUID, got: ${invalidIdStr}`,
+                required_id: 'canonical_id',
+                provided_value: invalidIdStr,
+                user_facing_msg: userFacingMsg,
+              });
+            }
+          }
+
+          // Execute the tool-specific operation
+          const { summary, uiAction } = await this.executeOperation(args);
+
+          // Preserve canonical_id in shared_artifacts if it was used
+          let updatedArtifacts = state?.shared_artifacts || {};
+          if (args.canonical_id && state) {
+            updatedArtifacts = setResourceArtifact(
+              updatedArtifacts,
+              'canonical_id',
+              args.canonical_id,
+              this.logger,
+            );
+          }
+
+          return JSON.stringify({
+            summary,
+            uiAction,
+            shared_artifacts: updatedArtifacts,
+            user_facing_msg: userFacingMsg,
+          });
+        } catch (error) {
+          const errorMessage =
+            error instanceof Error ? error.message : String(error);
+          this.logger.error(`Error in ${toolConfig.name}:`, errorMessage);
+          return JSON.stringify({
+            error: 'ToolExecutionFailed',
+            message: `Failed to execute ${toolConfig.name}. Details: ${errorMessage}`,
+            tool_name: toolConfig.name,
+            user_facing_msg: userFacingMsg,
+          });
+        }
+      },
+    });
+
+    this.logger.setContext(toolConfig.name);
+    this.logger.setPath('agent/tools/profile-state');
+  }
+
+  /**
+   * Abstract method that subclasses must implement to define their specific operation
+   * @returns Object containing summary and uiAction (PROFILE_ITEMS_STAGED)
+   */
+  protected abstract executeOperation(args: Record<string, unknown>): Promise<{
+    summary: string;
+    uiAction: ReturnType<typeof createUiAction>;
+  }>;
+
+  /**
+   * Helper method to get section type enum from string
+   */
+  protected getSectionType(sectionName: string): SectionType {
+    const sectionTypeMap: Record<string, SectionType> = {
+      aboutMe: SectionType.ABOUT_ME,
+      experience: SectionType.EXPERIENCE,
+      education: SectionType.EDUCATION,
+      skills: SectionType.SKILLS,
+      skillsSummary: SectionType.SKILLS_SUMMARY,
+      certifications: SectionType.CERTIFICATIONS,
+      projects: SectionType.PROJECTS,
+      publications: SectionType.PUBLICATIONS,
+      awards: SectionType.AWARDS,
+      volunteerExperience: SectionType.VOLUNTEER_EXPERIENCE,
+    };
+
+    const sectionType = sectionTypeMap[sectionName];
+    if (!sectionType) {
+      throw new Error(`Unknown section type: ${sectionName}`);
+    }
+
+    return sectionType;
+  }
+
+  /**
+   * Helper method to get existing data for an item (draft takes priority over active)
+   * @param canonicalId - The canonical ID of the item
+   * @param sectionType - The section type
+   * @returns Existing data or empty object if not found
+   */
+  protected async getExistingData(
+    canonicalId: string,
+    sectionType: SectionType,
+  ): Promise<Record<string, unknown>> {
+    try {
+      const existingProfile =
+        await this.profileVersionService.getProfileWithDrafts(
+          this.auth0UserId,
+          sectionType,
+        );
+
+      // Find existing item (check drafts first, then active)
+      const existingDraft = existingProfile.drafts.find(
+        (d) => d.canonical_id === canonicalId,
+      );
+      const existingActive = existingProfile.active.find(
+        (a) => a.canonical_id === canonicalId,
+      );
+
+      return (
+        (existingDraft?.data as Record<string, unknown>) ||
+        (existingActive?.data as Record<string, unknown>) ||
+        {}
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not fetch existing data for ${canonicalId}:`,
+        String(error),
+      );
+      return {};
+    }
+  }
+
+  /**
+   * Transforms metadata from array format (Gemini-compatible schema) to object format (database storage).
+   * The tool schemas use array format [{key: "foo", value: "bar"}] to avoid Gemini API errors,
+   * but the database stores metadata as objects {foo: "bar"}.
+   * Values can be any JSON type (string, number, boolean, array, object).
+   *
+   * @param data - Profile item data that may contain metadata array
+   * @returns Transformed data with metadata as object, cast to JsonValue for Prisma compatibility
+   */
+  protected transformMetadataForStorage<T extends Record<string, unknown>>(
+    data: T,
+  ): JsonValue {
+    if (!data.metadata) {
+      return data as JsonValue;
+    }
+
+    // If metadata is already an object, return as-is
+    if (!Array.isArray(data.metadata)) {
+      return data as JsonValue;
+    }
+
+    // Convert array format to object format
+    // Values can be any JSON type
+    const metadataArray = data.metadata as Array<{
+      key: string;
+      value: unknown;
+    }>;
+    const metadataObject: Record<string, unknown> = {};
+
+    metadataArray.forEach((item) => {
+      metadataObject[item.key] = item.value;
+    });
+
+    return {
+      ...data,
+      metadata: metadataObject,
+    } as JsonValue;
+  }
+
+  /**
+   * Normalizes metadata from array-like structure to flat object.
+   * Handles legacy data where metadata was stored as {"0": {key: "x", value: "y"}, "1": {...}}
+   * Converts to flat structure: {"x": "y", ...}
+   *
+   * @param metadata - Metadata object that may contain array-like structure
+   * @returns Normalized flat metadata object
+   */
+  private normalizeMetadata(
+    metadata: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const normalized: Record<string, unknown> = {};
+
+    for (const key in metadata) {
+      const value = metadata[key];
+
+      // Check if this is an array-like entry with numeric key and {key, value} structure
+      if (
+        /^\d+$/.test(key) &&
+        value !== null &&
+        typeof value === 'object' &&
+        'key' in value &&
+        'value' in value
+      ) {
+        // Extract the actual key-value pair
+        const item = value as { key: string; value: unknown };
+        normalized[item.key] = item.value;
+      } else {
+        // Keep as-is (already in correct format)
+        normalized[key] = value;
+      }
+    }
+
+    return normalized;
+  }
+
+  /**
+   * Deep merges two profile items, with special handling for metadata and highlights.
+   * - metadata: Merges keys (new values override existing)
+   * - highlights: Replaces array entirely (as intended)
+   * - other fields: New values override existing
+   *
+   * @param existingData - Current data from database
+   * @param updatedData - New data from agent
+   * @returns Merged data with metadata properly combined
+   */
+  protected mergeProfileData<T extends Record<string, unknown>>(
+    existingData: T,
+    updatedData: Partial<T>,
+  ): T {
+    // Start with existing data
+    const merged: Record<string, unknown> = { ...existingData };
+
+    // Merge each field from updated data
+    for (const key in updatedData) {
+      const value = updatedData[key];
+
+      // Special handling for metadata: merge keys instead of replacing
+      if (key === 'metadata' && value !== undefined && value !== null) {
+        const existingMetadata =
+          (merged['metadata'] as Record<string, unknown>) || {};
+        const updatedMetadata = (value as Record<string, unknown>) || {};
+
+        // Normalize existing metadata to handle legacy array-like structure
+        const normalizedExisting = this.normalizeMetadata(existingMetadata);
+
+        merged['metadata'] = {
+          ...normalizedExisting,
+          ...updatedMetadata,
+        };
+      }
+      // For all other fields (including highlights), replace entirely
+      else if (value !== undefined) {
+        merged[key] = value;
+      }
+    }
+
+    return merged as T;
+  }
+}

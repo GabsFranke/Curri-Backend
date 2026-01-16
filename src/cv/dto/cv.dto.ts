@@ -1,0 +1,605 @@
+import { ApiProperty, PartialType, OmitType } from '@nestjs/swagger';
+import {
+  IsString,
+  IsOptional,
+  IsUUID,
+  IsBoolean,
+  IsEnum,
+  IsNotEmpty,
+  ValidateNested,
+  IsObject,
+  IsArray,
+  IsDateString,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  CvStatus,
+  CvApplicationStatus,
+  CvApplicationPriority,
+  Prisma,
+} from '@prisma/client';
+import { DeepPartial } from 'src/common/types/deep-partial.type';
+import { StyleVariables } from '../style-generation.service';
+
+// For representing a full CvMetadata object, often used as a response
+export class CvMetadataDto {
+  @ApiProperty({ example: 'a1b2c3d4-e5f6-7890-1234-567890abcdef' })
+  @IsUUID()
+  id: string;
+
+  @ApiProperty({ example: 'user_123abc' })
+  @IsString()
+  auth0_user_id: string;
+
+  @ApiProperty({ example: 'My Awesome CV', required: false })
+  @IsOptional()
+  @IsString()
+  cv_name?: string | null;
+
+  @ApiProperty({ example: 'session_xyz789', required: false })
+  @IsOptional()
+  @IsString()
+  chat_session_id?: string | null;
+
+  @ApiProperty({ enum: CvStatus, example: CvStatus.DRAFT })
+  @IsEnum(CvStatus)
+  status: CvStatus;
+
+  @ApiProperty({ example: 't1p2l3t4-e5f6-7890-1234-567890template' })
+  @IsUUID()
+  template_id: string;
+
+  @ApiProperty({
+    example: 'Software Engineer position at Tech Corp',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  job_description?: string | null;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string | null;
+
+  @ApiProperty({
+    example: 'Acme Corp',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  company_name?: string | null;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  job_post_url?: string | null;
+
+  @ApiProperty({
+    type: Object, // Changed from 'object' to Object
+    description: 'Structured JSON of the CV content for preview',
+    required: false,
+    // additionalProperties: true, // May not be needed with type: Object
+  })
+  @IsOptional()
+  @IsObject() // Basic validation, more specific schema validation done by agent/service
+  preview_content?: Prisma.JsonValue | null;
+
+  @ApiProperty({ example: 'users/user_123abc/cvs/my_cv.pdf', required: false })
+  @IsOptional()
+  @IsString()
+  pdf_storage_location_key?: string | null;
+
+  @ApiProperty({ example: false })
+  @IsBoolean()
+  is_favorite: boolean;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Style overrides as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  style_overrides?: Prisma.JsonValue | null;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section visibility settings as JSON object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_visibility?: Prisma.JsonValue | null;
+
+  @ApiProperty({ example: 'Error during PDF generation.', required: false })
+  @IsOptional()
+  @IsString()
+  error_message?: string | null;
+
+  @ApiProperty({ example: 'v1.2', required: false })
+  @IsOptional()
+  @IsString()
+  version?: string | null;
+
+  @ApiProperty({ example: 'Notes about this CV', required: false })
+  @IsOptional()
+  @IsString()
+  notes?: string | null;
+
+  @ApiProperty({
+    example: 'users/user_123abc/cvs/thumbnails/my_cv_thumb.png',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  thumbnail_storage_location_key?: string | null;
+
+  @ApiProperty({
+    example: 'https://storage.googleapis.com/bucket/path/thumbnail.png',
+    required: false,
+    description: 'Signed URL for thumbnail (included in list responses)',
+  })
+  @IsOptional()
+  @IsString()
+  thumbnailUrl?: string | null;
+
+  @ApiProperty({
+    example: ['backend', 'senior', 'nodejs'],
+    required: false,
+    type: [String],
+  })
+  @IsArray()
+  @IsString({ each: true })
+  tags: string[];
+
+  @ApiProperty({ example: '2025-10-26T12:00:00Z', required: false })
+  @IsOptional()
+  last_downloaded_at?: Date | null;
+
+  @ApiProperty({ example: 3 })
+  application_count: number;
+
+  @ApiProperty()
+  created_at: Date;
+
+  @ApiProperty()
+  updated_at: Date;
+}
+
+export class CreateCvDraftDto {
+  @ApiProperty({
+    example: 'My First CV',
+    description: 'A descriptive name for the new CV',
+  })
+  @IsString()
+  @IsNotEmpty()
+  cv_name: string;
+
+  @ApiProperty({
+    example: 't1p2l3t4-e5f6-7890-1234-567890template',
+    description: 'ID of the template to use',
+  })
+  @IsUUID()
+  @IsNotEmpty()
+  template_id: string;
+
+  @ApiProperty({
+    example: 'Software Engineer position at Tech Corp',
+    required: false,
+    description: 'Initial job description context if available',
+  })
+  @IsOptional()
+  @IsString()
+  job_description?: string;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+    description: 'Job title for the role',
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string;
+
+  @ApiProperty({
+    example: 'Acme Corp',
+    required: false,
+    description: 'Company name for the role',
+  })
+  @IsOptional()
+  @IsString()
+  company_name?: string;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+    description: 'Job posting URL',
+  })
+  @IsOptional()
+  @IsString()
+  job_post_url?: string;
+
+  @ApiProperty({
+    description: 'Optional initial JSON object for the CV content.',
+    type: Object,
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  initial_content?: Prisma.JsonValue;
+
+  @ApiProperty({
+    example: 'session_xyz789',
+    required: false,
+    description: 'The chat session ID if the CV is created within a chat',
+  })
+  @IsOptional()
+  @IsString()
+  chat_session_id?: string;
+}
+
+// For updating CV metadata (name, favorite status, etc., but not preview_content directly via this DTO)
+export class UpdateCvMetadataDto extends PartialType(
+  OmitType(CvMetadataDto, [
+    'id',
+    'auth0_user_id',
+    'preview_content', // preview_content is updated via a separate flow/agent
+    'pdf_storage_location_key',
+    'created_at',
+    'updated_at',
+    'chat_session_id', // Usually managed by chat/agent sessions
+    'status', // Status is usually managed by the system/agents
+    'error_message', // Usually managed by the system
+    'application_count', // Managed by the system
+    'last_downloaded_at', // Will be defined with proper validation below
+  ] as const),
+) {
+  @ApiProperty({ example: 'My Updated CV Name', required: false })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  cv_name?: string;
+
+  @ApiProperty({ example: true, required: false })
+  @IsOptional()
+  @IsBoolean()
+  is_favorite?: boolean;
+
+  @ApiProperty({
+    example: 'new_template_id_uuid',
+    required: false,
+    description: 'Change the template for this CV',
+  })
+  @IsOptional()
+  @IsUUID()
+  template_id?: string;
+
+  @ApiProperty({
+    example: ['backend', 'senior', 'nodejs'],
+    required: false,
+    description: 'Tags for organizing CVs',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @ApiProperty({
+    example: '2025-10-26T12:00:00Z',
+    required: false,
+    description: 'Last downloaded timestamp',
+  })
+  @IsOptional()
+  @IsDateString()
+  last_downloaded_at?: string;
+
+  @ApiProperty({
+    example: 'Software Engineer position at Tech Corp',
+    required: false,
+    description: 'Job description for the role',
+  })
+  @IsOptional()
+  @IsString()
+  job_description?: string;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+    description: 'Job title for the role',
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string;
+
+  @ApiProperty({
+    example: 'Acme Corp',
+    required: false,
+    description: 'Company name for the role',
+  })
+  @IsOptional()
+  @IsString()
+  company_name?: string;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+    description: 'Job posting URL',
+  })
+  @IsOptional()
+  @IsString()
+  job_post_url?: string;
+
+  @ApiProperty({
+    example: 'v1.2',
+    required: false,
+    description: 'Version number',
+  })
+  @IsOptional()
+  @IsString()
+  version?: string;
+
+  @ApiProperty({
+    example: 'Notes about this CV',
+    required: false,
+    description: 'Additional notes',
+  })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+// For updating CV content (preview_content and section_metadata)
+export class UpdateCvContentPayloadDto {
+  @ApiProperty({
+    type: Object,
+    description: 'Partial preview content updates',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  preview_content?: DeepPartial<Prisma.JsonObject>;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Partial section metadata updates',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_metadata?: DeepPartial<Prisma.JsonObject>;
+}
+
+// For paginated list response
+export class PaginatedCvMetadataListDto {
+  @ApiProperty({ type: [CvMetadataDto] })
+  @ValidateNested({ each: true })
+  @Type(() => CvMetadataDto)
+  data: CvMetadataDto[];
+
+  @ApiProperty({ example: 100 })
+  total: number;
+
+  @ApiProperty({ example: 10 })
+  limit: number;
+
+  @ApiProperty({ example: 1 })
+  page: number;
+
+  @ApiProperty({ example: 10 })
+  totalPages: number;
+}
+
+// For download URL response
+export class CvDownloadUrlDto {
+  @ApiProperty({
+    example: 'https://storage.googleapis.com/bucket/path/to/cv.pdf',
+  })
+  @IsString()
+  downloadUrl: string;
+
+  @ApiProperty({
+    example: 'my_awesome_cv_2024-05-30_a1b2c3d4.pdf',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  pdfFileName?: string;
+}
+
+// This DTO is for the template details needed for rendering
+export class DetailedTemplateDto {
+  @ApiProperty({ example: 't1p2l3t4-e5f6-7890-1234-567890template' })
+  @IsUUID()
+  id: string;
+
+  @ApiProperty({ example: 'Classic Modern' })
+  @IsString()
+  name: string;
+
+  @ApiProperty({ example: '<div>...</div>' })
+  @IsString()
+  html_structure: string;
+
+  @ApiProperty({ example: 'body { font-family: "Arial"; }' })
+  @IsString()
+  css_styles: string;
+}
+
+// This DTO combines CV metadata with its full template for rendering previews efficiently.
+export class CvWithTemplateDto extends CvMetadataDto {
+  @ApiProperty({ type: () => DetailedTemplateDto })
+  @ValidateNested()
+  @Type(() => DetailedTemplateDto)
+  template: DetailedTemplateDto;
+}
+
+// DTO for updating CV style overrides and section visibility
+export class UpdateCvCustomizationDto {
+  @ApiProperty({
+    type: Object,
+    description: 'Style overrides as partial StyleVariables object',
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  style_overrides?: DeepPartial<StyleVariables>;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section visibility settings',
+    example: {
+      experience: true,
+      education: true,
+      skills: false,
+      projects: true,
+    },
+    required: false,
+  })
+  @IsOptional()
+  @IsObject()
+  section_visibility?: Record<string, boolean>;
+
+  @ApiProperty({
+    example: 'new_template_id_uuid',
+    required: false,
+    description: 'Switch to a different template',
+  })
+  @IsOptional()
+  @IsUUID()
+  template_id?: string;
+}
+
+// DTO for merging template and CV styles
+export class MergedStylesDto {
+  @ApiProperty({ type: Object, description: 'Final merged style variables' })
+  @IsObject()
+  final_styles: Record<string, unknown>;
+
+  @ApiProperty({ example: 'body { font-family: var(--font-family); }' })
+  @IsString()
+  composed_css: string;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Section visibility configuration',
+  })
+  @IsObject()
+  section_visibility: Record<string, boolean>;
+}
+
+// DTO for updating CV status
+export class UpdateCvStatusDto {
+  @ApiProperty({
+    enum: CvStatus,
+    example: CvStatus.PREVIEW_READY,
+    description: 'The new status for the CV',
+  })
+  @IsEnum(CvStatus)
+  status: CvStatus;
+}
+
+// DTO for creating a CV application
+export class CreateCvApplicationDto {
+  @ApiProperty({
+    example: 'Acme Corp',
+    description: 'Company name (required)',
+  })
+  @IsString()
+  @IsNotEmpty()
+  company_name: string;
+
+  @ApiProperty({
+    example: 'Senior Software Engineer',
+    required: false,
+    description: 'Job title',
+  })
+  @IsOptional()
+  @IsString()
+  job_title?: string;
+
+  @ApiProperty({
+    example: '2025-10-26T00:00:00Z',
+    description: 'Application date (required)',
+  })
+  @IsDateString()
+  @IsNotEmpty()
+  application_date: string;
+
+  @ApiProperty({
+    enum: CvApplicationStatus,
+    example: CvApplicationStatus.APPLIED,
+    required: false,
+    description: 'Application status',
+  })
+  @IsOptional()
+  @IsEnum(CvApplicationStatus)
+  status?: CvApplicationStatus;
+
+  @ApiProperty({
+    example: 'Great culture fit, team of 10 engineers',
+    required: false,
+    description: 'Notes about the application',
+  })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiProperty({
+    example: 'https://example.com/jobs/123',
+    required: false,
+    description: 'Job posting URL',
+  })
+  @IsOptional()
+  @IsString()
+  application_url?: string;
+
+  @ApiProperty({
+    example: 'Jane Smith',
+    required: false,
+    description: 'Contact person or recruiter name',
+  })
+  @IsOptional()
+  @IsString()
+  contact_person?: string;
+
+  @ApiProperty({
+    example: '2025-11-15T00:00:00Z',
+    required: false,
+    description: 'Follow-up date',
+  })
+  @IsOptional()
+  @IsDateString()
+  follow_up_date?: string;
+
+  @ApiProperty({
+    enum: CvApplicationPriority,
+    example: CvApplicationPriority.HIGH,
+    required: false,
+    description: 'Priority level',
+  })
+  @IsOptional()
+  @IsEnum(CvApplicationPriority)
+  priority?: CvApplicationPriority;
+
+  @ApiProperty({
+    example: 'LinkedIn',
+    required: false,
+    description: 'Application source',
+  })
+  @IsOptional()
+  @IsString()
+  source?: string;
+}
+
+// DTO for updating a CV application
+export class UpdateCvApplicationDto extends PartialType(
+  CreateCvApplicationDto,
+) {}

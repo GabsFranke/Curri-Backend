@@ -1,0 +1,24 @@
+{{#render_section "experience"}}
+<section class="cv-section">
+  {{#each experience as |job experienceIndex|}} {{! This container has the
+  deletable attribute but is missing the data-path }}
+  <div class="experience-item" data-deletable-item>
+    <h3
+      class="job-title"
+      data-editable
+      data-path="experience.{{experienceIndex}}.job_title"
+    >
+      {{job.job_title}}
+    </h3>
+  </div>
+  {{/each}}
+</section>
+{{/render_section}} {{! All other required sections to pass initial validation
+}} {{#render_section "summary"}}{{/render_section}} {{#render_section
+"education"}}{{/render_section}} {{#render_section
+"projects"}}{{/render_section}} {{#render_section "skills"}}{{/render_section}}
+{{#render_section "certifications"}}{{/render_section}} {{#render_section
+"awards"}}{{/render_section}} {{#render_section
+"publications"}}{{/render_section}} {{#render_section
+"volunteer_experience"}}{{/render_section}} {{#render_section
+"languages"}}{{/render_section}}
