@@ -98,8 +98,9 @@ export class AzureStorageService implements StorageService {
     fileName: string,
     contentType: string,
   ): Promise<UploadedFileResponse> {
-    const containerClient =
-      this.blobServiceClient.getContainerClient(this.containerName);
+    const containerClient = this.blobServiceClient.getContainerClient(
+      this.containerName,
+    );
     const blockBlobClient = containerClient.getBlockBlobClient(fileName);
 
     try {
@@ -147,8 +148,9 @@ export class AzureStorageService implements StorageService {
     const fileName = filePath.split('/').pop() || 'download.pdf';
 
     try {
-      const containerClient =
-        this.blobServiceClient.getContainerClient(this.containerName);
+      const containerClient = this.blobServiceClient.getContainerClient(
+        this.containerName,
+      );
       const blobClient = containerClient.getBlobClient(filePath);
 
       // Check if blob exists
@@ -258,8 +260,9 @@ export class AzureStorageService implements StorageService {
 
   async delete(filePath: string): Promise<void> {
     try {
-      const containerClient =
-        this.blobServiceClient.getContainerClient(this.containerName);
+      const containerClient = this.blobServiceClient.getContainerClient(
+        this.containerName,
+      );
       const blobClient = containerClient.getBlobClient(filePath);
 
       await blobClient.delete();
@@ -344,8 +347,9 @@ export class AzureStorageService implements StorageService {
 
   async listFiles(prefix: string): Promise<string[]> {
     try {
-      const containerClient =
-        this.blobServiceClient.getContainerClient(this.containerName);
+      const containerClient = this.blobServiceClient.getContainerClient(
+        this.containerName,
+      );
       const fileUrls: string[] = [];
 
       for await (const blob of containerClient.listBlobsFlat({ prefix })) {
@@ -390,14 +394,13 @@ export class AzureStorageService implements StorageService {
     destinationPath: string,
   ): Promise<UploadedFileResponse> {
     try {
-      const containerClient =
-        this.blobServiceClient.getContainerClient(this.containerName);
+      const containerClient = this.blobServiceClient.getContainerClient(
+        this.containerName,
+      );
       const sourceBlob = containerClient.getBlobClient(sourcePath);
       const destinationBlob = containerClient.getBlobClient(destinationPath);
 
-      const copyPoller = await destinationBlob.beginCopyFromURL(
-        sourceBlob.url,
-      );
+      const copyPoller = await destinationBlob.beginCopyFromURL(sourceBlob.url);
       await copyPoller.pollUntilDone();
 
       this.logger.log(
@@ -455,9 +458,7 @@ export class AzureStorageService implements StorageService {
     }
 
     // Azure - extract path and generate SAS URL
-    this.logger.log(
-      `Generating SAS URL for Azure storage key: ${storageKey}`,
-    );
+    this.logger.log(`Generating SAS URL for Azure storage key: ${storageKey}`);
     const storagePath = this.getPathFromUrl(storageKey);
     return await this.getDownloadUrl(storagePath);
   }

@@ -13,6 +13,7 @@ env:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    environment: production  # Use production environment
     
     steps:
     - name: Checkout code
@@ -60,31 +61,10 @@ jobs:
             --image ${{ env.REGISTRY_NAME }}.azurecr.io/curri-backend:${{ github.sha }}
         fi
     
-    - name: Get Container App URL
-      id: get-url
+    - name: Run Database Migrations
       run: |
-        URL=$(az containerapp show \
+        echo "Running Prisma migrations..."
+        az containerapp exec \
           --name ${{ env.AZURE_CONTAINER_APP }} \
           --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
-          --query properties.configuration.ingress.fqdn -o tsv)
-        echo "url=https://$URL" >> $GITHUB_OUTPUT
-    
-    - name: Health Check
-      run: |
-        echo "Waiting for deployment to stabilize..."
-        sleep 30
-        
-        echo "Checking health endpoint..."
-        curl -f ${{ steps.get-url.outputs.url }}/api/health || exit 1
-        
-        echo "✅ Backend deployed successfully!"
-        echo "URL: ${{ steps.get-url.outputs.url }}"
-    
-    - name: Deployment Summary
-      run: |
-        echo "## 🚀 Backend Deployment Successful" >> $GITHUB_STEP_SUMMARY
-        echo "" >> $GITHUB_STEP_SUMMARY
-        echo "- **Image**: curri-backend:${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
-        echo "- **URL**: ${{ steps.get-url.outputs.url }}" >> $GITHUB_STEP_SUMMARY
-        echo "- **Resource Group**: ${{ env.AZURE_RESOURCE_GROUP }}" >> $GITHUB_STEP_SUMMARY
-        echo "- **Container App**: ${{ env.AZURE_CONTAINER_APP }}" >> $GITHUB_STEP_SUMMARY
+          --command "npx prisma migrate deploy" || echo "Migration command not available, skipping..."

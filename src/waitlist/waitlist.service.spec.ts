@@ -32,7 +32,9 @@ const mockEmailService = {
 const mockAuth0ManagementService = {
   createUser: jest.fn().mockResolvedValue('auth0|123456'),
   userExists: jest.fn().mockResolvedValue(false),
-  sendPasswordResetEmail: jest.fn().mockResolvedValue('https://auth0.com/reset'),
+  sendPasswordResetEmail: jest
+    .fn()
+    .mockResolvedValue('https://auth0.com/reset'),
 };
 
 // Mock ConfigService

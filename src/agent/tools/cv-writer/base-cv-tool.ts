@@ -234,4 +234,3 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
     return items.some((item) => item.id === id);
   }
 }
-

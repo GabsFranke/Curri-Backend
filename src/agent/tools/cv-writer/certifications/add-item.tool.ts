@@ -95,4 +95,3 @@ export class AddCertificationItemTool extends BaseCvTool {
     });
   }
 }
-

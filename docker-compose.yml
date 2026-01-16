@@ -29,53 +29,17 @@ services:
     restart: unless-stopped
     ports:
       - '4000:4000'
+    env_file:
+      - .env
     environment:
-      # Core
-      NODE_ENV: development
-      PORT: 4000
-      BACKEND_URL: http://localhost:4000
-      GLOBAL_PREFIX: api/v1
-      LOG_LEVEL: debug
-
-      # CORS
-      CORS_ORIGIN: https://chuck-facilities-literary-recordings.trycloudflare.com
-
-      # Database (connect to postgres_db service)
+      # Override specific values for Docker Compose environment
       DATABASE_URL: postgresql://devuser:devpassword@postgres_db:5432/curri_local_dev?schema=public
-      # Note: postgres_db:5432 is correct - it's the internal container port
-
-      # Auth0
-      AUTH0_ISSUER_URL: https://dev-2a2wsmp7lbemnnk6.us.auth0.com/
-      AUTH0_AUDIENCE: https://api.talentcv.ai
-      AUTH0_DOMAIN: dev-2a2wsmp7lbemnnk6.us.auth0.com
-      AUTH0_MANAGEMENT_CLIENT_ID: W2YYzVTcevmVtV1xjAUkpZQFXBKtVNiE
-      AUTH0_MANAGEMENT_CLIENT_SECRET: I4d_pTUSArPOGOVan1pkfi_hXHxmbGaNqnQfRWKVCwkADSlU2dkA4qUCyYd46jKb
-      AUTH0_MANAGEMENT_AUDIENCE: https://dev-2a2wsmp7lbemnnk6.us.auth0.com/api/v2/
-
-      # Paddle
-      PADDLE_API_KEY: pdl_sdbx_apikey_01k7hx2je8rhb5s8kffwrp685f_0RYeRB1dsx6hgwbDRma5zt_A4t
-      PADDLE_WEBHOOK_SECRET: pdl_ntfset_01k7mgmr7d2awr57p1h9dtw5je_NgxpIDY4lfbiQjNnACdZwL+6Vsu2Zx6x
-      PADDLE_ENVIRONMENT: sandbox
-      BILLING_MARKUP_PERCENTAGE: 50
-      PADDLE_ONETIME_PRICES: pri_01k7m2mv0byqr4nnawbqpbeywm:1000:1,pri_01kd16facn66wbv6h79y03m839:2500:2,pri_01ke7tqwtk36pr8j0xak0wj2bx:4000:3
-      PADDLE_SUBSCRIPTION_PRICES: pri_01k7hsdxxb707x9wk4fzs37s64:Basic:1000:10:1,pri_01kd16cp5j51nb1syncg7wxfdw:Pro:2500:25:2,pri_01ke7tqa5fs15m02skb3nad60g:Premium:4000:40:3
-
-      # LLM
-      GOOGLE_API_KEY: AIzaSyA6BJ84dMByTRR0z1YCNQYnAO_OiCflieg
-      CHUTES_API_KEY: cpk_654e211817f64454ac76ab8abcc0d4ad.b68156ae36e555d0b53ab3e4cff0f76c.Ri0LsdYAwkPAHRdQ2xiuoL82p5SUP1bY
-      CHUTES_BASE_URL: https://llm.chutes.ai/v1
-
-      # Storage
+      BACKEND_URL: http://localhost:4000
       STORAGE_PROVIDER: local
       LOCAL_STORAGE_PATH: /app/uploads
       LOCAL_STORAGE_PUBLIC_URL: /static
-
-      # Puppeteer (using Chrome installed in Dockerfile)
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome-stable
       PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: true
-
-      # Thumbnail
-      THUMBNAIL_FORMAT: avif
     volumes:
       # Persist uploads directory
       - backend_uploads:/app/uploads

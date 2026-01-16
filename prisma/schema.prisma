@@ -2,8 +2,7 @@
 
 datasource db {
   provider   = "postgresql"
-  url        = env("DIRECT_URL")
-  directUrl  = env("DATABASE_URL")
+  url        = env("DATABASE_URL")
   schemas    = ["identity_billing", "user_content"] // Define the schemas to be used
   extensions = [vector] // Declare the pgvector extension
 }
