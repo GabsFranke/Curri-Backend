@@ -18,6 +18,7 @@ RUN npx prisma generate
 
 # Copy only necessary source and config files to improve layer caching
 COPY src ./src
+COPY scripts ./scripts
 COPY nest-cli.json ./
 COPY tsconfig.json ./
 COPY tsconfig.build.json ./
@@ -106,6 +107,9 @@ COPY --from=builder /app/dist ./dist
 
 # Copy prisma schema (needed for migrations if run from container)
 COPY --from=builder /app/prisma ./prisma
+
+# Copy scripts for administrative tasks
+COPY --from=builder /app/scripts ./scripts
 
 # Create non-root user (Debian syntax)
 RUN groupadd --gid 1001 nodejs && \
