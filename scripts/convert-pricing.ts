@@ -46,11 +46,11 @@ interface CostConfigOutput {
 /**
  * Convert price per 1M tokens to tokens per dollar
  * @param pricePerMillion Price in USD per 1 million tokens
- * @returns Number of tokens per dollar
+ * @returns Number of tokens per dollar (Infinity for free models)
  */
 function convertToTokensPerDollar(pricePerMillion: number): number {
   if (pricePerMillion === 0) {
-    throw new Error('Price cannot be zero');
+    return Number.POSITIVE_INFINITY; // Free model
   }
   return Math.round(1000000 / pricePerMillion);
 }
@@ -104,16 +104,20 @@ function formatAsTypeScript(config: CostConfigOutput): string {
         for (const tier of cost) {
           output += '      {\n';
           output += `        upTo: ${tier.upTo === Number.POSITIVE_INFINITY ? 'Number.POSITIVE_INFINITY' : tier.upTo},\n`;
-          output += `        promptTokensPerDollar: ${tier.promptTokensPerDollar}, // $${(1000000 / tier.promptTokensPerDollar).toFixed(2)}/1M\n`;
-          output += `        completionTokensPerDollar: ${tier.completionTokensPerDollar}, // $${(1000000 / tier.completionTokensPerDollar).toFixed(2)}/1M\n`;
+          const promptPrice = tier.promptTokensPerDollar === Number.POSITIVE_INFINITY ? 'Free' : `$${(1000000 / tier.promptTokensPerDollar).toFixed(2)}/1M`;
+          const completionPrice = tier.completionTokensPerDollar === Number.POSITIVE_INFINITY ? 'Free' : `$${(1000000 / tier.completionTokensPerDollar).toFixed(2)}/1M`;
+          output += `        promptTokensPerDollar: ${tier.promptTokensPerDollar === Number.POSITIVE_INFINITY ? 'Number.POSITIVE_INFINITY' : tier.promptTokensPerDollar}, // ${promptPrice}\n`;
+          output += `        completionTokensPerDollar: ${tier.completionTokensPerDollar === Number.POSITIVE_INFINITY ? 'Number.POSITIVE_INFINITY' : tier.completionTokensPerDollar}, // ${completionPrice}\n`;
           output += '      },\n';
         }
         output += '    ],\n';
       } else {
         // Simple pricing
+        const promptPrice = cost.promptTokensPerDollar === Number.POSITIVE_INFINITY ? 'Free' : `$${(1000000 / cost.promptTokensPerDollar).toFixed(2)}/1M`;
+        const completionPrice = cost.completionTokensPerDollar === Number.POSITIVE_INFINITY ? 'Free' : `$${(1000000 / cost.completionTokensPerDollar).toFixed(2)}/1M`;
         output += '{\n';
-        output += `      promptTokensPerDollar: ${cost.promptTokensPerDollar}, // $${(1000000 / cost.promptTokensPerDollar).toFixed(2)}/1M\n`;
-        output += `      completionTokensPerDollar: ${cost.completionTokensPerDollar}, // $${(1000000 / cost.completionTokensPerDollar).toFixed(2)}/1M\n`;
+        output += `      promptTokensPerDollar: ${cost.promptTokensPerDollar === Number.POSITIVE_INFINITY ? 'Number.POSITIVE_INFINITY' : cost.promptTokensPerDollar}, // ${promptPrice}\n`;
+        output += `      completionTokensPerDollar: ${cost.completionTokensPerDollar === Number.POSITIVE_INFINITY ? 'Number.POSITIVE_INFINITY' : cost.completionTokensPerDollar}, // ${completionPrice}\n`;
         output += '    },\n';
       }
     }
@@ -151,19 +155,26 @@ function generateSummary(config: CostConfigOutput): string {
             ? 'Above threshold' 
             : `≤ ${tier.upTo.toLocaleString()} tokens`;
           
-          const promptPrice = (1000000 / tier.promptTokensPerDollar).toFixed(2);
-          const completionPrice = (1000000 / tier.completionTokensPerDollar).toFixed(2);
+          const promptPrice = tier.promptTokensPerDollar === Number.POSITIVE_INFINITY 
+            ? 'Free' 
+            : `$${(1000000 / tier.promptTokensPerDollar).toFixed(2)}/1M (${tier.promptTokensPerDollar.toLocaleString()} t/$)`;
+          const completionPrice = tier.completionTokensPerDollar === Number.POSITIVE_INFINITY 
+            ? 'Free' 
+            : `$${(1000000 / tier.completionTokensPerDollar).toFixed(2)}/1M (${tier.completionTokensPerDollar.toLocaleString()} t/$)`;
           
-          summary += `  ${tierLabel.padEnd(20)} $${promptPrice}/1M (${tier.promptTokensPerDollar.toLocaleString()} t/$)`.padEnd(46);
-          summary += ` $${completionPrice}/1M (${tier.completionTokensPerDollar.toLocaleString()} t/$)\n`;
+          summary += `  ${tierLabel.padEnd(20)} ${promptPrice.padEnd(45)} ${completionPrice}\n`;
         });
       } else {
         // Simple pricing
-        const promptPrice = (1000000 / cost.promptTokensPerDollar).toFixed(2);
-        const completionPrice = (1000000 / cost.completionTokensPerDollar).toFixed(2);
+        const promptPrice = cost.promptTokensPerDollar === Number.POSITIVE_INFINITY 
+          ? 'Free' 
+          : `$${(1000000 / cost.promptTokensPerDollar).toFixed(2)}/1M tokens → ${cost.promptTokensPerDollar.toLocaleString()} tokens per dollar`;
+        const completionPrice = cost.completionTokensPerDollar === Number.POSITIVE_INFINITY 
+          ? 'Free' 
+          : `$${(1000000 / cost.completionTokensPerDollar).toFixed(2)}/1M tokens → ${cost.completionTokensPerDollar.toLocaleString()} tokens per dollar`;
 
-        summary += `  Prompt:     $${promptPrice}/1M tokens → ${cost.promptTokensPerDollar.toLocaleString()} tokens per dollar\n`;
-        summary += `  Completion: $${completionPrice}/1M tokens → ${cost.completionTokensPerDollar.toLocaleString()} tokens per dollar\n`;
+        summary += `  Prompt:     ${promptPrice}\n`;
+        summary += `  Completion: ${completionPrice}\n`;
       }
     }
   }

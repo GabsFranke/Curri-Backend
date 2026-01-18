@@ -52,12 +52,7 @@ export const PROFILING_COORDINATOR_OUTPUT_FORMAT = `${CONVERSATIONAL_OUTPUT}
 
 ## During Work - Keep the user in the loop
 
-Provide brief, friendly progress updates:
-
-"""
-"✓ Reviewed your resume and found your key skills
-Now checking what's already in your profile..."
-"""
+Provide brief, friendly progress updates as specialists complete their work.
 
 ## When Completing Work
 
