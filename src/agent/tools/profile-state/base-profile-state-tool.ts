@@ -326,7 +326,7 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
       {},
       normalizedExisting,
       updatedData,
-      (objValue, srcValue) => {
+      (_objValue, srcValue): unknown => {
         // If the source value is an array, replace the entire array
         if (Array.isArray(srcValue)) {
           return srcValue;
