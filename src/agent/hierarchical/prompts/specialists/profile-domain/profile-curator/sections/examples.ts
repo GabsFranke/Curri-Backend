@@ -61,7 +61,7 @@ export const PROFILE_CURATOR_EXAMPLES = `# Example 1: Creating Complete Experien
 }
 \`\`\`
 
-**Approach**: When calling update_about_me_data_tool, include BOTH the enhanced_description AND the metadata array. The metadata will merge with existing metadata (new keys added, existing keys updated, other keys preserved). This ensures facts from FactExtractor are not lost.
+**Approach**: When calling update_about_me_data_tool, include BOTH the enhanced_description AND the metadata object. The metadata will be deep merged with existing metadata (new keys added, existing keys updated, nested objects merged, other keys preserved). This ensures facts from FactExtractor are not lost.
 
 **Tool Call**:
 \`\`\`json

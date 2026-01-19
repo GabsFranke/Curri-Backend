@@ -1,22 +1,14 @@
 import { z } from 'zod';
 
-// Gemini-compatible metadata schema (array instead of z.record)
-// This avoids "Proto field is not repeating" errors with Gemini API
+// Metadata schema as object (record)
 // Values can be any JSON type (string, number, boolean, array, object)
 const metadataSchema = z
-  .array(
-    z.object({
-      key: z.string().describe('Metadata key'),
-      value: z
-        .unknown()
-        .describe(
-          'Metadata value - can be any JSON value: string, number, boolean, array, or object',
-        ),
-    }),
-  )
+  .record(z.unknown())
   .optional()
   .describe(
-    'Extracted facts (skills, technologies, qualities, metrics) as key-value pairs.',
+    'Extracted facts (skills, technologies, qualities, metrics) as key-value pairs. ' +
+      'Use descriptive keys like "languages", "experience_level", "skills", "technologies", etc. ' +
+      'Values can be strings, numbers, arrays, or objects.',
   );
 
 // Define Zod schemas for each section, mirroring the DTO structure and Prisma constraints
@@ -257,21 +249,7 @@ export const projectSchema = z.object({
     .array(z.string())
     .optional()
     .describe('Key achievements and technologies used as bullet points.'),
-  metadata: z
-    .array(
-      z.object({
-        key: z.string().describe('Metadata key'),
-        value: z
-          .unknown()
-          .describe(
-            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
-          ),
-      }),
-    )
-    .optional()
-    .describe(
-      'Extracted facts (technologies, skills, metrics, team size) as key-value pairs.',
-    ),
+  metadata: metadataSchema,
   display_order: z
     .number()
     .int()
@@ -304,21 +282,7 @@ export const publicationSchema = z.object({
     .array(z.string())
     .optional()
     .describe('Key points about the publication as bullet points.'),
-  metadata: z
-    .array(
-      z.object({
-        key: z.string().describe('Metadata key'),
-        value: z
-          .unknown()
-          .describe(
-            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
-          ),
-      }),
-    )
-    .optional()
-    .describe(
-      'Extracted facts (topics, methodologies, citations, impact) as key-value pairs.',
-    ),
+  metadata: metadataSchema,
   display_order: z
     .number()
     .int()
@@ -353,21 +317,7 @@ export const awardSchema = z.object({
     .array(z.string())
     .optional()
     .describe('Key points about the award as bullet points.'),
-  metadata: z
-    .array(
-      z.object({
-        key: z.string().describe('Metadata key'),
-        value: z
-          .unknown()
-          .describe(
-            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
-          ),
-      }),
-    )
-    .optional()
-    .describe(
-      'Extracted facts (achievement type, recognition level, impact) as key-value pairs.',
-    ),
+  metadata: metadataSchema,
   display_order: z
     .number()
     .int()
@@ -410,21 +360,7 @@ export const volunteerExperienceSchema = z.object({
     .array(z.string())
     .optional()
     .describe('Key achievements and contributions as bullet points.'),
-  metadata: z
-    .array(
-      z.object({
-        key: z.string().describe('Metadata key'),
-        value: z
-          .unknown()
-          .describe(
-            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
-          ),
-      }),
-    )
-    .optional()
-    .describe(
-      'Extracted facts (skills, impact, beneficiaries, hours) as key-value pairs.',
-    ),
+  metadata: metadataSchema,
   display_order: z
     .number()
     .int()

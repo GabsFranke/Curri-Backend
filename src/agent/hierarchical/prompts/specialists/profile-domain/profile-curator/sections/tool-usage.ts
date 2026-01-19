@@ -94,20 +94,20 @@ These tools provide surgical precision for metadata-only operations. Use them wh
 - **bulk_remove_section_metadata_tool**: Remove specific metadata fields from any section item
 
 **Bulk Tool Parameters**:
-- For AboutMe/SkillsSummary: metadata array [{ key: "field_name", value: "field_value" }]
-- For multi-item sections: sectionType, canonicalId, metadata array
+- For AboutMe/SkillsSummary: metadata object { "field_name": "field_value", "another_field": [...] }
+- For multi-item sections: sectionType, canonicalId, metadata object
 - For remove operations: metadataKeys array ["key1", "key2"]
 
 **Key Advantages**:
 - Can operate on multiple metadata fields in one call
 - Explicit intent for metadata-only changes
 - Only way to remove metadata fields
-- All operations merge with existing metadata (add/update preserve other fields)
+- All operations deep merge with existing metadata (add/update preserve other fields, nested objects are merged)
 
 ## Tool Usage Principles
 - **Complete Items**: Create items with all available information in one call
 - **Surgical Updates**: Only update fields that need to change
-- **Metadata is Additive**: When updating items with metadata, new keys are ADDED to existing metadata, not replaced. Only the keys you provide will be updated/added.
+- **Metadata is Additive**: When updating items with metadata, new keys are ADDED/MERGED to existing metadata, not replaced. Only the keys you provide will be updated/added.
 - **Removing Metadata**: To remove specific metadata fields, use the bulk_remove_*_metadata_tool (e.g., bulk_remove_section_metadata_tool)
 - **Think Aloud**: Before using tools, explain what you're about to store
 - **Validate First**: Ensure data is correct before storing

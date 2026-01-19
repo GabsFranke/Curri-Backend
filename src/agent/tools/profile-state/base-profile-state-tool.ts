@@ -1,5 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { merge } from 'lodash';
 import { LoggerService } from '../../../logger/logger.service';
 import { createUiAction } from '../../dto/ui-action.factory';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
@@ -216,12 +217,10 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
   }
 
   /**
-   * Transforms metadata from array format (Gemini-compatible schema) to object format (database storage).
-   * The tool schemas use array format [{key: "foo", value: "bar"}] to avoid Gemini API errors,
-   * but the database stores metadata as objects {foo: "bar"}.
-   * Values can be any JSON type (string, number, boolean, array, object).
+   * Transforms metadata for storage. Now that metadata is always an object in the schema,
+   * this mainly handles backward compatibility with legacy array format if encountered.
    *
-   * @param data - Profile item data that may contain metadata array
+   * @param data - Profile item data that may contain metadata
    * @returns Transformed data with metadata as object, cast to JsonValue for Prisma compatibility
    */
   protected transformMetadataForStorage<T extends Record<string, unknown>>(
@@ -236,8 +235,8 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
       return data as JsonValue;
     }
 
-    // Convert array format to object format
-    // Values can be any JSON type
+    // Handle legacy array format (backward compatibility)
+    // Convert [{key: "foo", value: "bar"}] to {foo: "bar"}
     const metadataArray = data.metadata as Array<{
       key: string;
       value: unknown;
@@ -245,7 +244,9 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
     const metadataObject: Record<string, unknown> = {};
 
     metadataArray.forEach((item) => {
-      metadataObject[item.key] = item.value;
+      if (item?.key) {
+        metadataObject[item.key] = item.value;
+      }
     });
 
     return {
@@ -291,10 +292,12 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
   }
 
   /**
-   * Deep merges two profile items, with special handling for metadata and highlights.
-   * - metadata: Merges keys (new values override existing)
-   * - highlights: Replaces array entirely (as intended)
+   * Deep merges two profile items using lodash.merge.
+   * - metadata: Deep merges keys (new values override existing, nested objects are merged)
+   * - highlights: Replaces array entirely (lodash default behavior for arrays)
    * - other fields: New values override existing
+   *
+   * Normalizes legacy metadata structure before merging.
    *
    * @param existingData - Current data from database
    * @param updatedData - New data from agent
@@ -304,33 +307,21 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
     existingData: T,
     updatedData: Partial<T>,
   ): T {
-    // Start with existing data
-    const merged: Record<string, unknown> = { ...existingData };
+    // Normalize existing metadata to handle legacy array-like structure
+    const normalizedExisting: Record<string, unknown> = { ...existingData };
 
-    // Merge each field from updated data
-    for (const key in updatedData) {
-      const value = updatedData[key];
-
-      // Special handling for metadata: merge keys instead of replacing
-      if (key === 'metadata' && value !== undefined && value !== null) {
-        const existingMetadata =
-          (merged['metadata'] as Record<string, unknown>) || {};
-        const updatedMetadata = (value as Record<string, unknown>) || {};
-
-        // Normalize existing metadata to handle legacy array-like structure
-        const normalizedExisting = this.normalizeMetadata(existingMetadata);
-
-        merged['metadata'] = {
-          ...normalizedExisting,
-          ...updatedMetadata,
-        };
-      }
-      // For all other fields (including highlights), replace entirely
-      else if (value !== undefined) {
-        merged[key] = value;
-      }
+    if (
+      'metadata' in normalizedExisting &&
+      normalizedExisting.metadata &&
+      typeof normalizedExisting.metadata === 'object'
+    ) {
+      normalizedExisting.metadata = this.normalizeMetadata(
+        normalizedExisting.metadata as Record<string, unknown>,
+      );
     }
 
-    return merged as T;
+    // Use lodash.merge for deep merging
+    // This properly handles nested objects in metadata
+    return merge({}, normalizedExisting, updatedData) as T;
   }
 }
