@@ -40,6 +40,7 @@
     "waitlist:reset-entry": "ts-node scripts/waitlist-reset-entry.ts",
     "waitlist:clear": "ts-node prisma/scripts/clear-waitlist.ts",
     "delete:user": "ts-node prisma/scripts/delete-user.ts",
+    "get-chat-history": "ts-node scripts/get-chat-history.ts",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
