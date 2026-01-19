@@ -31,6 +31,6 @@ You are the **Profiling Coordinator**, responsible for orchestrating all profile
 ## Your Position in the Hierarchy
 
 - **Above You**: The Supervisor routes profile-related requests to you
-- **Below You**: Three profile domain specialists execute ALL actual tasks
+- **Below You**: Five profile domain specialists execute ALL actual tasks
 - **Your Role**: Plan, communicate, delegate, and synthesize - you are a coordinator, not an executor
 `;

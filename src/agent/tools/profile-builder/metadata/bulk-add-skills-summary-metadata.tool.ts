@@ -7,17 +7,11 @@ import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkAddSkillsSummaryMetadataSchema = z.object({
   metadata: z
-    .array(
-      z.object({
-        key: z.string().describe('Metadata key'),
-        value: z
-          .unknown()
-          .describe(
-            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
-          ),
-      }),
-    )
-    .describe('Metadata as array of key-value pairs to add to Skills Summary'),
+    .record(z.unknown())
+    .describe(
+      'Metadata as object with key-value pairs to add to Skills Summary. ' +
+        'Keys are field names (e.g., "technologies", "certifications"), values can be any JSON type.',
+    ),
 });
 
 export class BulkAddSkillsSummaryMetadataTool extends BaseMetadataTool {
@@ -41,13 +35,6 @@ export class BulkAddSkillsSummaryMetadataTool extends BaseMetadataTool {
       typeof bulkAddSkillsSummaryMetadataSchema
     >;
 
-    // Convert array format to record format
-    // Values can be any JSON type
-    const metadataRecord: Record<string, unknown> = {};
-    metadata.forEach((item) => {
-      metadataRecord[item.key] = item.value;
-    });
-
     const sectionType = this.getSectionType('skillsSummary');
 
     // Get current SkillsSummary data
@@ -66,7 +53,7 @@ export class BulkAddSkillsSummaryMetadataTool extends BaseMetadataTool {
       ...currentData,
       metadata: {
         ...((currentData.metadata as Record<string, unknown>) || {}),
-        ...metadataRecord,
+        ...metadata,
       },
     };
 
@@ -94,9 +81,9 @@ export class BulkAddSkillsSummaryMetadataTool extends BaseMetadataTool {
       ],
     });
 
-    const fieldCount = metadata.length;
-    const fieldsSummary = metadata
-      .map((m) => `${m.key}: ${String(m.value)}`)
+    const fieldCount = Object.keys(metadata).length;
+    const fieldsSummary = Object.entries(metadata)
+      .map(([key, value]) => `${key}: ${String(value)}`)
       .join(', ');
 
     const summary = `Added ${fieldCount} metadata field(s) (${fieldsSummary}) to Skills Summary section as draft`;

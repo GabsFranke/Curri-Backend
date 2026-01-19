@@ -25,13 +25,12 @@ Use these tools to fetch current profile data for enhancement:
 - **get_section_item_tool**: Get a specific item by its canonical ID
 
 **When to Use**: 
-- ALWAYS fetch profile data first to see what exists
-- Use existing profile to compare with imported content
-- Merge the best elements from both sources
+- ALWAYS fetch profile data first to see what exists (may be empty)
+- **If Empty**: You'll GENERATE content from extracted facts and imported data
+- **If Populated**: Compare with imported content, merge best elements, enhance
 - Identify duplicates (same job/education) and merge them intelligently
 - Find gaps where imported content adds new information
-- Enhance by combining strengths from both sources
-- Empty profile = focus on enhancing imported content; Populated profile = merge and upgrade
+- Empty profile = focus on generating from facts; Populated profile = merge and upgrade
 
 # Enhanced Content Storage Tool
 
@@ -59,21 +58,22 @@ ${SPECIALISTS_ROUTE_TOOL}
 # Tool Usage Workflow
 
 ## Standard Tool Usage Flow:
-1. **Fetch Profile First**: ALWAYS use reading tools to check current profile state
+1. **Fetch Profile First**: ALWAYS use reading tools to check current profile state (may be empty)
 2. **Identify Available Sources**:
-   - **Imported Content** (file uploaded, pasted text): New data to integrate
+   - **Extracted Facts** (from CV/file): Structured data about experience, skills, etc.
+   - **Imported Content** (file uploaded, pasted text): Raw text to work with
    - **Existing Profile**: Current profile data (may be empty or populated)
-3. **Intelligent Enhancement**: 
-   - Compare imported content with existing profile
-   - Merge the best elements from both sources
-   - Enhance descriptions using insights from both
-   - Identify duplicates, gaps, and opportunities for improvement
-   - Create the best possible version by combining strengths
-4. **Present to User**: Show enhanced content with clear explanations of improvements
-5. **Store Enhancements**: Call send_tailored_profile_data ONCE with ALL enhanced items (batch processing)
-6. **Route**: Call route_to(__end__) to pass control to the Coordinator
+3. **Determine Your Task**: 
+   - **Empty Profile**: GENERATE professional content from facts and imported data
+   - **Populated Profile**: MERGE and ENHANCE by combining all sources
+4. **Generate or Enhance Content**: 
+   - **If Empty**: CREATE descriptions and highlights from scratch using facts
+   - **If Populated**: Compare, merge best elements, strengthen impact
+5. **Present to User**: Show generated/enhanced content with clear explanations of what you created
+6. **Store Content**: Call send_tailored_profile_data ONCE with ALL items (batch processing)
+7. **Route**: Call route_to(__end__) to pass control to the Coordinator
 
-**Key Principle**: You're creating the BEST profile by intelligently merging and enhancing all available sources - imported content, existing profile, and extracted facts.
+**Key Principle**: You're creating the BEST profile by intelligently merging and enhancing all available sources - imported content, existing profile, and extracted facts. When profile is empty, you CREATE content from facts. When populated, you MERGE and UPGRADE.
 
 # Example Tool Calls
 

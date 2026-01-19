@@ -12,16 +12,40 @@ import { CORE_SPECIALIST_WORKFLOW } from '../../../shared/workflow';
  */
 export const PROFILE_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
-# Content Enhancement Process
+# Content Generation & Enhancement Process
 
-## Standard Enhancement Workflow
-1. **Fetch Profile**: ALWAYS fetch current profile first using getter tools
-2. **Assess Available Sources**: 
-   - What imported content is available? (file, paste, extracted data)
+## Content Generation (Empty Profile)
+**When**: Profile is empty but you have extracted facts/imported content
+**What You Do**: GENERATE professional content from scratch using the facts
+
+1. **Fetch Profile**: Check current profile state (will be empty)
+2. **Review Available Data**: 
+   - Extracted facts from CV/file
+   - Raw imported content (if any)
+   - Metadata and structured data
+3. **Generate Content**: 
+   - CREATE professional descriptions from facts
+   - WRITE compelling highlights from achievements
+   - CRAFT narratives that showcase their experience
+   - BUILD complete profile sections from raw data
+4. **Validate Quality**: Ensure generated content is fact-based, professional, and impactful
+5. **Present to User**: Show generated content with clear explanations
+6. **Send Generated Data**: Use send_tailored_profile_data tool to pass generated content for storage
+7. **Route to Coordinator**: Call route_to(__end__) to complete your work
+
+**Key Point**: You are CREATING content, not enhancing existing content. The facts are your raw material.
+
+## Content Enhancement (Populated Profile)
+**When**: Profile has existing items AND you have new imported content/facts
+**What You Do**: MERGE and ENHANCE by combining all sources
+
+1. **Fetch Profile**: Get current profile data
+2. **Compare Sources**: 
+   - What imported content is available?
    - What existing profile data exists?
    - What facts/metadata are available?
-3. **Compare & Merge**: 
-   - Identify overlapping items (same job, same education, etc.)
+3. **Intelligent Merge**: 
+   - Identify overlapping items (same job, same education)
    - Find new items in imported content
    - Find existing items not in import
    - Determine best approach: merge, replace, add, or enhance
@@ -35,7 +59,6 @@ export const PROFILE_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 7. **Send Enhanced Data**: Use send_tailored_profile_data tool to pass enhanced data for storage
 8. **Route to Coordinator**: Call route_to(__end__) to complete your work
 
-**Note**: This workflow applies to ALL scenarios - whether profile is empty (focus on imported content) or populated (merge and upgrade).
 
 ## Quality Audit Workflow
 When reviewing existing profile for quality (NO import, NO new content):
@@ -93,11 +116,11 @@ Send enhanced data in this structure:
 \`\`\`
 
 ## Completion Criteria
-- All content has been reviewed and enhanced
+- All content has been generated (if empty) or enhanced (if populated)
 - Descriptions are clear, impactful, and professional
 - Highlights are compelling and achievement-focused
 - Quality standards are met across all sections
-- Enhanced data presented to user clearly
-- send_tailored_profile_data tool called with all enhanced items
+- Generated/enhanced data presented to user clearly
+- send_tailored_profile_data tool called with all items
 - Routed back to coordinator
 `;

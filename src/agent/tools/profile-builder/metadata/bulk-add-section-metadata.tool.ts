@@ -21,17 +21,11 @@ const bulkAddSectionMetadataSchema = z.object({
     .string()
     .describe('The canonical ID of the specific item in the section'),
   metadata: z
-    .array(
-      z.object({
-        key: z.string().describe('Metadata key'),
-        value: z
-          .unknown()
-          .describe(
-            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
-          ),
-      }),
-    )
-    .describe('Metadata as array of key-value pairs to add to the item'),
+    .record(z.unknown())
+    .describe(
+      'Metadata as object with key-value pairs to add to the item. ' +
+        'Keys are field names (e.g., "technologies", "skills"), values can be any JSON type.',
+    ),
 });
 
 export class BulkAddSectionMetadataTool extends BaseMetadataTool {
@@ -54,13 +48,6 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
     const { sectionType, canonicalId, metadata } = args as z.infer<
       typeof bulkAddSectionMetadataSchema
     >;
-
-    // Convert array format to record format
-    // Values can be any JSON type
-    const metadataRecord: Record<string, unknown> = {};
-    metadata.forEach((item) => {
-      metadataRecord[item.key] = item.value;
-    });
 
     const prismaSection = this.getSectionType(sectionType);
 
@@ -103,7 +90,7 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
       ...currentData,
       metadata: {
         ...((currentData.metadata as Record<string, unknown>) || {}),
-        ...metadataRecord,
+        ...metadata,
       },
     };
 
@@ -131,9 +118,9 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
       ],
     });
 
-    const fieldCount = metadata.length;
-    const fieldsSummary = metadata
-      .map((m) => `${m.key}: ${String(m.value)}`)
+    const fieldCount = Object.keys(metadata).length;
+    const fieldsSummary = Object.entries(metadata)
+      .map(([key, value]) => `${key}: ${String(value)}`)
       .join(', ');
 
     const summary = `Added ${fieldCount} metadata field(s) (${fieldsSummary}) to ${sectionType} item as draft`;

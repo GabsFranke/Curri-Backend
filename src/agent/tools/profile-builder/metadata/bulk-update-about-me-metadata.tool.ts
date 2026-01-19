@@ -7,17 +7,11 @@ import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkUpdateAboutMeMetadataSchema = z.object({
   metadata: z
-    .array(
-      z.object({
-        key: z.string().describe('Metadata key'),
-        value: z
-          .unknown()
-          .describe(
-            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
-          ),
-      }),
-    )
-    .describe('Metadata as array of key-value pairs to update in About Me'),
+    .record(z.unknown())
+    .describe(
+      'Metadata as object with key-value pairs to update in About Me. ' +
+        'Keys are field names (e.g., "languages", "experience_level"), values can be any JSON type.',
+    ),
 });
 
 export class BulkUpdateAboutMeMetadataTool extends BaseMetadataTool {
@@ -40,13 +34,6 @@ export class BulkUpdateAboutMeMetadataTool extends BaseMetadataTool {
     const { metadata } = args as z.infer<
       typeof bulkUpdateAboutMeMetadataSchema
     >;
-
-    // Convert array format to record format
-    // Values can be any JSON type
-    const metadataRecord: Record<string, unknown> = {};
-    metadata.forEach((item) => {
-      metadataRecord[item.key] = item.value;
-    });
 
     const sectionType = this.getSectionType('aboutMe');
 
@@ -71,7 +58,7 @@ export class BulkUpdateAboutMeMetadataTool extends BaseMetadataTool {
       ...currentData,
       metadata: {
         ...normalizedMetadata,
-        ...metadataRecord,
+        ...metadata,
       },
     };
 
@@ -99,9 +86,9 @@ export class BulkUpdateAboutMeMetadataTool extends BaseMetadataTool {
       ],
     });
 
-    const fieldCount = metadata.length;
-    const fieldsSummary = metadata
-      .map((m) => `${m.key}: ${String(m.value)}`)
+    const fieldCount = Object.keys(metadata).length;
+    const fieldsSummary = Object.entries(metadata)
+      .map(([key, value]) => `${key}: ${String(value)}`)
       .join(', ');
 
     const summary = `Updated ${fieldCount} metadata field(s) (${fieldsSummary}) in About Me section as draft`;
