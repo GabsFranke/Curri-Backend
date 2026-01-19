@@ -2,7 +2,9 @@ import { inspect } from 'util';
 import { join } from 'path';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'; // Added for Swagger
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { ValidationPipe } from '@nestjs/common';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ResultInterceptor } from './common/interceptors/result.interceptor';
@@ -36,6 +38,21 @@ async function bootstrap() {
     logger.error(`Uncaught Exception thrown: ${error.stack}`);
   });
 
+  // Security: Helmet middleware for security headers
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          scriptSrc: ["'self'"],
+          imgSrc: ["'self'", 'data:', 'https:'],
+        },
+      },
+      crossOriginEmbedderPolicy: false, // Disable for SSE compatibility
+    }),
+  );
+
   // Enable CORS with support for Server-Sent Events
   app.enableCors({
     origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
@@ -46,12 +63,13 @@ async function bootstrap() {
     exposedHeaders: 'Cache-Control', // Expose cache control headers
   });
 
-  // Configure body parser to accept charset parameter
+  // Configure body parser to accept charset parameter and limit request size
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
   const bodyParser = require('body-parser');
   app.use(
     // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
     bodyParser.json({
+      limit: '10mb', // Limit request body size
       type: [
         'application/json',
         'application/json; charset=utf-8',
@@ -62,10 +80,29 @@ async function bootstrap() {
       },
     }),
   );
+  app.use(
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+    bodyParser.urlencoded({
+      limit: '10mb',
+      extended: true,
+    }),
+  );
 
   const httpAdapterHost = app.get(HttpAdapterHost);
   app.useGlobalFilters(new AllExceptionsFilter(httpAdapterHost));
   app.useGlobalInterceptors(new ResultInterceptor());
+
+  // Security: Global validation pipe
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true, // Strip properties that don't have decorators
+      forbidNonWhitelisted: true, // Throw error if non-whitelisted properties are present
+      transform: true, // Automatically transform payloads to DTO instances
+      transformOptions: {
+        enableImplicitConversion: true, // Allow implicit type conversion
+      },
+    }),
+  );
 
   const port = process.env.PORT || 3001; // Default to 3001 if not set
   const globalPrefix = process.env.GLOBAL_PREFIX || 'api/v1'; // Default global prefix
