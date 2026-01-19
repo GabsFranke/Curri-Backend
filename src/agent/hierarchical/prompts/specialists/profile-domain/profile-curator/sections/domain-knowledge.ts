@@ -57,10 +57,10 @@ Contains enhanced content ready for storage:
   - \`canonical_id\`: The item ID (for multi-item sections)
   - \`enhanced_description\`: Improved description text
   - \`highlights\`: Array of achievement bullet points
-  - \`metadata\`: Array of key-value pairs (already in correct format) - **CRITICAL: Use this metadata when updating items**
+  - \`metadata\`: Object with key-value pairs (already in correct format) - **CRITICAL: Use this metadata when updating items**
 
 **CRITICAL - Metadata Merging from ProfileTailor:**
-When ProfileTailor sends tailored_profile_data with metadata, you MUST include that metadata when calling update tools. The metadata from ProfileTailor is already in the correct format (key-value pairs) and should be passed directly to the update tools. This ensures facts extracted by FactExtractor are not lost when ProfileTailor enhances the content.
+When ProfileTailor sends tailored_profile_data with metadata, you MUST include that metadata when calling update tools. The metadata from ProfileTailor is already in the correct object format (key-value pairs) and should be passed directly to the update tools. This ensures facts extracted by FactExtractor are not lost when ProfileTailor enhances the content.
 
 You should check for both \`extracted_facts\` and \`tailored_profile_data\` in shared context and use that metadata when creating or updating items.
 

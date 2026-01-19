@@ -7,18 +7,10 @@ import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkUpdateSkillsSummaryMetadataSchema = z.object({
   metadata: z
-    .array(
-      z.object({
-        key: z.string().describe('Metadata key'),
-        value: z
-          .unknown()
-          .describe(
-            'Metadata value - can be any JSON value: string, number, boolean, array, or object',
-          ),
-      }),
-    )
+    .record(z.unknown())
     .describe(
-      'Metadata as array of key-value pairs to update in Skills Summary',
+      'Metadata as object with key-value pairs to update in Skills Summary. ' +
+        'Keys are field names (e.g., "technologies", "certifications"), values can be any JSON type.',
     ),
 });
 
@@ -43,13 +35,6 @@ export class BulkUpdateSkillsSummaryMetadataTool extends BaseMetadataTool {
       typeof bulkUpdateSkillsSummaryMetadataSchema
     >;
 
-    // Convert array format to record format
-    // Values can be any JSON type
-    const metadataRecord: Record<string, unknown> = {};
-    metadata.forEach((item) => {
-      metadataRecord[item.key] = item.value;
-    });
-
     const sectionType = this.getSectionType('skillsSummary');
 
     // Get current SkillsSummary data
@@ -73,7 +58,7 @@ export class BulkUpdateSkillsSummaryMetadataTool extends BaseMetadataTool {
       ...currentData,
       metadata: {
         ...normalizedMetadata,
-        ...metadataRecord,
+        ...metadata,
       },
     };
 
@@ -101,9 +86,9 @@ export class BulkUpdateSkillsSummaryMetadataTool extends BaseMetadataTool {
       ],
     });
 
-    const fieldCount = metadata.length;
-    const fieldsSummary = metadata
-      .map((m) => `${m.key}: ${String(m.value)}`)
+    const fieldCount = Object.keys(metadata).length;
+    const fieldsSummary = Object.entries(metadata)
+      .map(([key, value]) => `${key}: ${String(value)}`)
       .join(', ');
 
     const summary = `Updated ${fieldCount} metadata field(s) (${fieldsSummary}) in Skills Summary section as draft`;

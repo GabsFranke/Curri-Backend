@@ -50,13 +50,7 @@ export class LlmProxyService {
     }
 
     // Log individual provider status
-    const allProviders = [
-      'openai',
-      'gemini',
-      'anthropic',
-      'chutes-glm',
-      'chutes-qwen',
-    ];
+    const allProviders = ['openai', 'gemini', 'anthropic', 'chutes-glm', 'zai'];
     for (const provider of allProviders) {
       const providerConfig =
         llmFullConfig.providers[
@@ -167,10 +161,18 @@ export class LlmProxyService {
           anthropicApiKey: providerConfig.apiKey,
         });
       case 'chutes-glm':
-      case 'chutes-qwen':
-      case 'chutes-deepseek':
         // For Chutes (OpenAI-compatible endpoint)
-        // Increase timeout to 60 seconds to prevent "Request was aborted" errors
+        return new ChatOpenAI({
+          ...finalParams,
+          openAIApiKey: providerConfig.apiKey,
+          configuration: {
+            baseURL: providerConfig.baseURL,
+            apiKey: providerConfig.apiKey,
+            timeout: 300000,
+          },
+        });
+      case 'zai':
+        // For Z.AI (OpenAI-compatible endpoint)
         return new ChatOpenAI({
           ...finalParams,
           openAIApiKey: providerConfig.apiKey,
