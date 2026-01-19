@@ -108,7 +108,9 @@ These tools provide surgical precision for metadata-only operations. Use them wh
 - **Complete Items**: Create items with all available information in one call
 - **Surgical Updates**: Only update fields that need to change
 - **Metadata is Additive**: When updating items with metadata, new keys are ADDED/MERGED to existing metadata, not replaced. Only the keys you provide will be updated/added.
+- **Arrays are Replaced**: When updating items with array fields (highlights, technologies_used, etc.), the ENTIRE array is replaced. To preserve existing items, read the current data first and include them in your update.
 - **Removing Metadata**: To remove specific metadata fields, use the bulk_remove_*_metadata_tool (e.g., bulk_remove_section_metadata_tool)
+- **Read Before Update**: ALWAYS use reading tools to check current state before updating items
 - **Think Aloud**: Before using tools, explain what you're about to store
 - **Validate First**: Ensure data is correct before storing
 - **Check Duplicates**: Always check for existing items before creating new ones

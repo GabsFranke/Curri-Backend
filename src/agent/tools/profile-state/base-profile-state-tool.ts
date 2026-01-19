@@ -1,6 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { merge } from 'lodash';
+import { mergeWith } from 'lodash';
 import { LoggerService } from '../../../logger/logger.service';
 import { createUiAction } from '../../dto/ui-action.factory';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
@@ -292,9 +292,9 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
   }
 
   /**
-   * Deep merges two profile items using lodash.merge.
+   * Deep merges two profile items using lodash.mergeWith with custom array handling.
    * - metadata: Deep merges keys (new values override existing, nested objects are merged)
-   * - highlights: Replaces array entirely (lodash default behavior for arrays)
+   * - arrays (highlights, skills, etc.): Replaces array entirely instead of merging by index
    * - other fields: New values override existing
    *
    * Normalizes legacy metadata structure before merging.
@@ -320,8 +320,20 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
       );
     }
 
-    // Use lodash.merge for deep merging
-    // This properly handles nested objects in metadata
-    return merge({}, normalizedExisting, updatedData) as T;
+    // Use lodash.mergeWith with custom array handling
+    // Arrays are replaced entirely instead of merged by index
+    return mergeWith(
+      {},
+      normalizedExisting,
+      updatedData,
+      (objValue, srcValue) => {
+        // If the source value is an array, replace the entire array
+        if (Array.isArray(srcValue)) {
+          return srcValue;
+        }
+        // Otherwise, use default merge behavior
+        return undefined;
+      },
+    ) as T;
   }
 }

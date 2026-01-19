@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import appConfig from './config/app.config';
 import llmConfig from './models-config/llm.config';
@@ -29,6 +29,7 @@ import { ModelsConfigModule } from './models-config/models-config.module';
 import { UiActionQueueModule } from './agent/agent-streaming/services/ui-action-queue.module';
 import { TestingModule } from './agent/testing/testing.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
+import { CustomThrottlerGuard } from './common/guards/throttle.guard';
 
 @Module({
   imports: [
@@ -110,10 +111,10 @@ import { WaitlistModule } from './waitlist/waitlist.module';
   controllers: [AppController],
   providers: [
     AppService,
-    // Global rate limiting guard
+    // Global rate limiting guard (user-based for authenticated requests)
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: CustomThrottlerGuard,
     },
   ],
 })

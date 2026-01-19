@@ -175,7 +175,7 @@ describe('BaseProfileStateTool - Metadata Handling', () => {
       });
     });
 
-    it('should merge arrays by index (lodash.merge default behavior)', () => {
+    it('should replace arrays entirely (not merge by index)', () => {
       const existingData = {
         name: 'John',
         highlights: ['Old highlight 1', 'Old highlight 2'],
@@ -185,21 +185,16 @@ describe('BaseProfileStateTool - Metadata Handling', () => {
       };
 
       const updateData = {
-        highlights: ['New highlight 1'], // Merges by index: [0] replaced, [1] kept
+        highlights: ['New highlight 1'], // Should replace entire array
         metadata: {
-          skills: ['React', 'Python'], // Merges by index: [0] and [1] replaced
+          skills: ['React', 'Python'], // Should replace entire array
         },
       };
 
       const result = tool.testMergeProfileData(existingData, updateData);
 
-      // lodash.merge merges arrays by index, so:
-      // - highlights[0] is replaced with 'New highlight 1'
-      // - highlights[1] remains 'Old highlight 2' (no corresponding index in update)
-      expect(result.highlights).toEqual(['New highlight 1', 'Old highlight 2']);
-
-      // - skills[0] is replaced with 'React'
-      // - skills[1] is replaced with 'Python'
+      // Arrays should be replaced entirely, not merged by index
+      expect(result.highlights).toEqual(['New highlight 1']);
       expect(result.metadata.skills).toEqual(['React', 'Python']);
     });
   });
