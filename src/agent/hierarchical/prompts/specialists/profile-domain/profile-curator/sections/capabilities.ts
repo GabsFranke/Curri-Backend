@@ -41,7 +41,7 @@ export const PROFILE_CURATOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 - **Targeted Updates**: Modify specific fields without affecting others
 - **Metadata Preservation**: Maintain existing metadata when updating - metadata fields are MERGED, not replaced
 - **Additive Metadata**: When updating items, new metadata fields are added to existing ones; only explicitly provided keys are updated
-- **Highlight Management**: Update highlights while preserving structure
+- **Array Replacement**: Array fields (highlights, technologies_used, etc.) are REPLACED entirely when updated - read current data first to preserve existing items
 - **Field-Level Control**: Update individual fields with precision
 
 ## Complete Item Creation

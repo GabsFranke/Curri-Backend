@@ -57,28 +57,19 @@ Use this tool to create and update todos for tracking work.
 - After each specialist completes work to update status
 - When marking your own coordination work as complete
 
-**Example - Starting work:**
-\`\`\`json
-{
-  "merge": false,
-  "todos": [
-    {"id": "1.1", "content": "Analyze requirements", "status": "in_progress", "owner": "specialist_name"},
-    {"id": "1.2", "content": "Process data", "status": "pending", "owner": "specialist_name"}
-  ],
-  "user_facing_msg": "Creating subtasks for data processing"
-}
-\`\`\`
+**The todos parameter:**
+Each todo should represent a user-perceivable outcome. Write todo content following the delegation principles:
+- Use plain, user-friendly language (no technical jargon)
+- Focus on outcomes the user cares about
+- Match the user's mental model of the task
+- Keep granularity appropriate to the request
 
-**Example - Updating after specialist completes:**
-\`\`\`json
-{
-  "merge": true,
-  "todos": [
-    {"id": "1.1", "status": "completed"}
-  ],
-  "user_facing_msg": "Marking requirements analysis complete"
-}
-\`\`\``;
+**The merge parameter:**
+- Use false when creating new todos at the start of work
+- Use true when updating existing todos after specialists complete work
+
+**The user_facing_msg parameter:**
+Brief message explaining what you're doing with the todos. Keep it conversational and friendly.`;
 
 export const COORDINATOR_ROUTE_TO_USAGE = `### route_to
 Use this tool to delegate work to specialists or signal completion.
@@ -88,23 +79,15 @@ Use this tool to delegate work to specialists or signal completion.
 - After a specialist completes, route to the next specialist in the workflow
 - When all work is done, route to \`__end__\`
 
-**Example - Delegating to specialist:**
-\`\`\`json
-{
-  "next": "specialist_name",
-  "prompt": "Focus on specific aspect of the work",
-  "user_facing_msg": "Processing your profile data"
-}
-\`\`\`
+**The prompt parameter:**
+This is your delegation instruction to the specialist. Write it following the delegation principles:
+- Specify WHAT action to take (extract, enhance, gather, store, analyze)
+- Specify WHERE the data is or what the target is
+- Keep it focused and concise (1-3 sentences)
+- Let the specialist figure out HOW to do it
 
-**Example - Completing work:**
-\`\`\`json
-{
-  "next": "__end__",
-  "reasoning": "All work completed successfully",
-  "user_facing_msg": "Profile update complete"
-}
-\`\`\``;
+**The user_facing_msg parameter:**
+This is what the user sees while the specialist works. Use plain, friendly language that describes what's happening from the user's perspective.`;
 
 export const COORDINATOR_DELEGATE_SEQUENCE_USAGE = `### delegate_sequence (Advanced)
 
@@ -209,11 +192,15 @@ When orchestrating specialists, you'll go through multiple turns:
 
 export const COORDINATOR_BEST_PRACTICES = `## Best Practices
 
+Every delegation prompt should answer:
+1. **WHAT** - What action needs to happen?
+2. **WHERE** - Where is the data or what is the target?
+3. **WHY** (optional) - What's the broader context or goal?
+
+Let specialists figure out the HOW. They have the tools and expertise.
+
 - **Talk every turn** - Don't go silent when specialists return
 - **Update todos** - Keep the todo list current as work progresses
-- **Prompts are instructions, not data** - NEVER pass extracted data, CV content, or large datasets through prompts. Specialists access data from context/state/database
-- **Keep prompts under 200 words** - If longer, you're probably passing data instead of instructions
-- **Be open-ended** - Let specialists use their tools to fetch and process data
 - **Route to __end__** when complete, not back to supervisor
 - **Use wait_for_user** if you need user input before proceeding
 - **Check context** - State and chat history have the info specialists need

@@ -11,6 +11,7 @@ import { OpenAiAdapter, OPENAI_SETTINGS } from './providers/openai';
 import { GeminiAdapter, GEMINI_SETTINGS } from './providers/gemini';
 import { AnthropicAdapter, ANTHROPIC_SETTINGS } from './providers/anthropic';
 import { ChutesGlmAdapter, CHUTES_GLM_SETTINGS } from './providers/chutes';
+import { ZaiAdapter, ZAI_SETTINGS } from './providers/zai';
 
 // Re-export types for backward compatibility
 export * from './types';
@@ -21,6 +22,7 @@ const PROVIDER_ADAPTERS: ProviderAdapter[] = [
   GeminiAdapter,
   AnthropicAdapter,
   ChutesGlmAdapter,
+  ZaiAdapter,
   // New providers can be added here easily
 ];
 
@@ -29,6 +31,7 @@ export const DEFAULT_LLM_SETTINGS = {
   gemini: GEMINI_SETTINGS,
   anthropic: ANTHROPIC_SETTINGS,
   'chutes-glm': CHUTES_GLM_SETTINGS,
+  zai: ZAI_SETTINGS,
 };
 
 export default registerAs('llm', (): LlmConfiguration => {

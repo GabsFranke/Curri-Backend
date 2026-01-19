@@ -15,10 +15,11 @@ export const PROFILE_TAILOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
 # Specific Capabilities
 
-## Content Enhancement & Refinement
+## Content Generation & Enhancement
+- **Content Creation**: Generate professional descriptions and highlights from extracted facts when profile is empty
 - **Description Improvement**: Transform basic descriptions into compelling professional narratives
 - **Intelligent Merging**: Combine the best elements from imported content and existing profile
-- **Context-Based Enhancement**: Work with content from uploaded files, pasted text, conversation, and existing profile
+- **Context-Based Work**: Work with content from uploaded files, pasted text, extracted facts, and existing profile
 - **Action Verb Optimization**: Replace weak verbs with strong, impactful action words
 - **Impact Emphasis**: Highlight achievements, results, and value delivered
 - **Clarity Enhancement**: Make complex technical work understandable and impressive
