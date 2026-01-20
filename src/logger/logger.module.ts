@@ -1,6 +1,7 @@
 import { Module, Global, Provider, Scope } from '@nestjs/common';
 import { INQUIRER } from '@nestjs/core';
 import { LoggerService } from './logger.service';
+import { RequestContextService } from '../common/request-context/request-context.service';
 
 const loggerProvider: Provider = {
   provide: LoggerService,
@@ -10,10 +11,21 @@ const loggerProvider: Provider = {
       token: INQUIRER,
       optional: true,
     },
+    {
+      token: RequestContextService,
+      optional: true,
+    },
   ],
-  useFactory: (inquirer: object) => {
+  useFactory: (
+    inquirer: object,
+    requestContextService?: RequestContextService,
+  ) => {
     const context = inquirer ? inquirer.constructor.name : undefined;
-    return new LoggerService(context);
+    const logger = new LoggerService(context);
+    if (requestContextService) {
+      logger.setRequestContextService(requestContextService);
+    }
+    return logger;
   },
 };
 

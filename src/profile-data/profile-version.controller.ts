@@ -170,7 +170,7 @@ export class ProfileVersionController {
     }
 
     this.logger.log(
-      `GET /profile/${sectionType}?includeDrafts=${includeDrafts || false} called by user ${auth0UserId}`,
+      `GET /profile/${sectionType}?includeDrafts=${includeDrafts || false}`,
     );
 
     if (includeDrafts) {
@@ -227,7 +227,7 @@ export class ProfileVersionController {
     }
 
     this.logger.log(
-      `POST /profile/versions/bulk called by user ${auth0UserId} for ${body.canonicalIds.length} items`,
+      `POST /profile/versions/bulk for ${body.canonicalIds.length} items`,
     );
 
     const result = await this.profileVersionService.getBulkVersionHistory(
@@ -288,9 +288,7 @@ export class ProfileVersionController {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    this.logger.log(
-      `GET /profile/versions/${canonicalId} called by user ${auth0UserId}`,
-    );
+    this.logger.log(`GET /profile/versions/${canonicalId}`);
 
     const versions =
       await this.profileVersionService.getVersionHistory(canonicalId);
@@ -351,7 +349,7 @@ export class ProfileVersionController {
     }
 
     this.logger.log(
-      `GET /profile/conflicts?sectionType=${sectionType || 'all'} called by user ${auth0UserId}`,
+      `GET /profile/conflicts?sectionType=${sectionType || 'all'}`,
     );
 
     const conflicts = await this.profileVersionService.getConflicts(
@@ -404,9 +402,7 @@ export class ProfileVersionController {
       );
     }
 
-    this.logger.log(
-      `POST /profile/${sectionType} called by user ${auth0UserId}`,
-    );
+    this.logger.log(`POST /profile/${sectionType}`);
 
     // Check if this is a single-item section
     let result;
@@ -477,9 +473,7 @@ export class ProfileVersionController {
       );
     }
 
-    this.logger.log(
-      `POST /profile/${sectionType}/draft called by user ${auth0UserId}`,
-    );
+    this.logger.log(`POST /profile/${sectionType}/draft`);
 
     const result = await this.profileVersionService.createDraftVersion({
       userId: auth0UserId,
@@ -529,9 +523,7 @@ export class ProfileVersionController {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    this.logger.log(
-      `PUT /profile/versions/${versionId} called by user ${auth0UserId}`,
-    );
+    this.logger.log(`PUT /profile/versions/${versionId}`);
 
     // Get the version to verify ownership and status
     const version = await this.profileVersionService.getVersionById(versionId);
@@ -598,9 +590,7 @@ export class ProfileVersionController {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    this.logger.log(
-      `PUT /profile/${sectionType}/${canonicalId} called by user ${auth0UserId}`,
-    );
+    this.logger.log(`PUT /profile/${sectionType}/${canonicalId}`);
 
     // Check if this is a single-item section or list section
     const isSingleItemSection =
@@ -664,9 +654,7 @@ export class ProfileVersionController {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    this.logger.log(
-      `DELETE /profile/versions/${versionId} called by user ${auth0UserId}`,
-    );
+    this.logger.log(`DELETE /profile/versions/${versionId}`);
 
     // Get the version to verify ownership
     const version = await this.profileVersionService.getVersionById(versionId);
@@ -720,9 +708,7 @@ export class ProfileVersionController {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    this.logger.log(
-      `DELETE /profile/${sectionType}/${canonicalId} called by user ${auth0UserId}`,
-    );
+    this.logger.log(`DELETE /profile/${sectionType}/${canonicalId}`);
 
     // Use deleteListItem (works for both single and list items)
     await this.profileVersionService.deleteListItem(canonicalId);
@@ -767,7 +753,7 @@ export class ProfileVersionController {
     }
 
     this.logger.log(
-      `POST /profile/versions/bulk-promote called by user ${auth0UserId} for ${body.versionIds.length} versions`,
+      `POST /profile/versions/bulk-promote for ${body.versionIds.length} versions`,
     );
 
     const results: ProfileItemView[] = [];
@@ -845,7 +831,7 @@ export class ProfileVersionController {
     }
 
     this.logger.log(
-      `POST /profile/versions/bulk-delete called by user ${auth0UserId} for ${body.versionIds.length} versions`,
+      `POST /profile/versions/bulk-delete for ${body.versionIds.length} versions`,
     );
 
     let successCount = 0;
@@ -922,9 +908,7 @@ export class ProfileVersionController {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    this.logger.log(
-      `POST /profile/versions/${versionId}/promote called by user ${auth0UserId}`,
-    );
+    this.logger.log(`POST /profile/versions/${versionId}/promote`);
 
     // Get the version directly by ID to verify ownership
     const version = await this.profileVersionService.getVersionById(versionId);
@@ -979,9 +963,7 @@ export class ProfileVersionController {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    this.logger.log(
-      `POST /profile/versions/${versionId}/revert called by user ${auth0UserId}`,
-    );
+    this.logger.log(`POST /profile/versions/${versionId}/revert`);
 
     // Get the version to verify ownership and get canonical_id
     const version = await this.profileVersionService.getVersionById(versionId);
@@ -1042,9 +1024,7 @@ export class ProfileVersionController {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    this.logger.log(
-      `POST /profile/conflicts/${canonicalId}/resolve called by user ${auth0UserId}`,
-    );
+    this.logger.log(`POST /profile/conflicts/${canonicalId}/resolve`);
 
     // Get the version to verify ownership
     const versions =

@@ -4,6 +4,8 @@
  * Defines the constraints and limitations for the DesignDirector Specialist.
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+
 /**
  * DesignDirector Specialist constraints
  */
@@ -29,4 +31,6 @@ export const DESIGN_DIRECTOR_CONSTRAINTS = `# Constraints
   - **For specialized templates: List specific sections with clear rationale** (e.g., "Experience, Projects, Skills only - optimized for software engineers")
 - Create complete specifications rather than partial ones
 - Include specific values (hex colors, font names) rather than vague descriptions
+
+${SPECIALIST_SHARED_CONSTRAINT}
 `;

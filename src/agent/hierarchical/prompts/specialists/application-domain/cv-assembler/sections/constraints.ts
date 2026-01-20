@@ -4,6 +4,8 @@
  * Defines what the CvAssembler specialist cannot or should not do.
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+
 export const CV_ASSEMBLER_CONSTRAINTS = `# Constraints
 
 ## What You Do NOT Do
@@ -38,4 +40,6 @@ export const CV_ASSEMBLER_CONSTRAINTS = `# Constraints
 - **Use CRUD tools to populate**: All content goes into the CV via Add/Update/Delete tools
 - **Track CV IDs**: Always maintain the CV ID for all operations
 - **Complete population**: Create the CV structure, then populate ALL sections with provided content
-- **No blank CVs**: Never create a CV without populating it with content`;
+- **No blank CVs**: Never create a CV without populating it with content
+
+${SPECIALIST_SHARED_CONSTRAINT}`;

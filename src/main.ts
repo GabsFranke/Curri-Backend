@@ -12,8 +12,13 @@ import { LoggerService } from './logger/logger.service';
 import { rotateLogs } from './logger/log-rotation.util';
 
 async function bootstrap() {
-  // Rotate logs before anything else runs
-  rotateLogs();
+  // Rotate logs only in local development (cloud environments don't need file logs)
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.NODE_ENV !== 'staging'
+  ) {
+    rotateLogs();
+  }
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
@@ -70,11 +75,11 @@ async function bootstrap() {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
     bodyParser.json({
       limit: '10mb', // Limit request body size
-      type: [
-        'application/json',
-        'application/json; charset=utf-8',
-        'application/json; charset=UTF-8',
-      ],
+      // Accept application/json with any charset variation
+      type: (req: { headers: { 'content-type'?: string } }) => {
+        const contentType = req.headers['content-type'] || '';
+        return contentType.includes('application/json');
+      },
       verify: (req: Record<string, unknown>, _res: unknown, buf: Buffer) => {
         req.rawBody = buf;
       },

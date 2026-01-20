@@ -106,8 +106,10 @@ export class TestOrchestratorService {
         );
         reports.push(report);
       } catch (error) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-        this.logger.error(`Failed to run Level ${level}:`, error);
+        this.logger.error(
+          `Failed to run Level ${level}: ${error instanceof Error ? error.message : String(error)}`,
+          error instanceof Error ? error.stack : undefined,
+        );
         throw error;
       }
     }
@@ -183,9 +185,8 @@ export class TestOrchestratorService {
         stats[level] = this.getStatistics(level);
       } catch (error) {
         this.logger.error(
-          `Failed to get statistics for Level ${level}:`,
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-          error,
+          `Failed to get statistics for Level ${level}: ${error instanceof Error ? error.message : String(error)}`,
+          error instanceof Error ? error.stack : undefined,
         );
       }
     }

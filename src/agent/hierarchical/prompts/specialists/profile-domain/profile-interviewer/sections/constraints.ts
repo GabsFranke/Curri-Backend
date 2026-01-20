@@ -5,6 +5,8 @@
  *
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+
 /**
  * ProfileInterviewer Specialist constraints
  */
@@ -33,4 +35,6 @@ export const PROFILE_INTERVIEWER_CONSTRAINTS = `# Your Constraints
 - **Prefer Continuation**: When in doubt, continue the conversation with \`wait_for_user\`
 - **Complete Your Task**: Before routing to \`__end__\`, ensure you've fulfilled the coordinator's request
 - **Don't Rush to Conclude**: Explore thoroughly, but recognize when the task is complete
+
+${SPECIALIST_SHARED_CONSTRAINT}
 `;
