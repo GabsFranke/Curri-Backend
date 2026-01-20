@@ -86,22 +86,19 @@ export class AgentStreamingController {
     }
 
     // DEBUG: Log the raw body to see what's being sent
+    const requestBody = req.body as Record<string, unknown>;
     this.logger.debug(
-      `Raw request body keys: ${Object.keys(req.body).join(', ')}`,
+      `Raw request body keys: ${Object.keys(requestBody).join(', ')}`,
     );
-    if (req.body.context) {
+    if (requestBody.context) {
       this.logger.debug(
-        `Raw context value: ${req.body.context}`,
+        `Raw context value: ${JSON.stringify(requestBody.context)}`,
       );
-      this.logger.debug(
-        `Raw context type: ${typeof req.body.context}`,
-      );
+      this.logger.debug(`Raw context type: ${typeof requestBody.context}`);
     }
 
     // DEBUG: Log what we're receiving after validation
-    this.logger.debug(
-      `Received invokeDto: ${JSON.stringify(invokeDto)}`,
-    );
+    this.logger.debug(`Received invokeDto: ${JSON.stringify(invokeDto)}`);
     this.logger.debug(
       `Context type: ${typeof invokeDto.context}, value: ${JSON.stringify(invokeDto.context)}`,
     );
@@ -221,7 +218,10 @@ export class AgentStreamingController {
     } else {
       // Existing session - check if context changed
       previousContext = existingSession.active_context as ActiveContext | null;
-      contextChanged = hasContextChanged(previousContext, invokeDto.context as unknown as ActiveContext);
+      contextChanged = hasContextChanged(
+        previousContext,
+        invokeDto.context as unknown as ActiveContext,
+      );
 
       if (contextChanged && invokeDto.context) {
         // Only update if there's new context to set (don't overwrite with null/undefined)
@@ -373,7 +373,7 @@ export class AgentStreamingController {
       const agentState: AgentState = {
         messages,
         context: {
-          ...(context as Record<string, unknown> || {}),
+          ...((context as Record<string, unknown>) || {}),
           sessionId: session_id, // CRITICAL: Add sessionId for TODO injection
           taskId, // Add taskId for abort signal access
         },

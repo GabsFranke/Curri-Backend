@@ -5,7 +5,7 @@
  *
  */
 
-import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
 
 /**
  * ProfileCurator Specialist constraints

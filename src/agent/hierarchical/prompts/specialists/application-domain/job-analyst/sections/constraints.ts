@@ -4,7 +4,7 @@
  * Defines what the JobAnalyst specialist cannot or should not do.
  */
 
-import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
 
 export const JOB_ANALYST_CONSTRAINTS = `# Constraints
 

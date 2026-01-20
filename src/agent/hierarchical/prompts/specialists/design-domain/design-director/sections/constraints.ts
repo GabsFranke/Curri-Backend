@@ -4,7 +4,7 @@
  * Defines the constraints and limitations for the DesignDirector Specialist.
  */
 
-import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
 
 /**
  * DesignDirector Specialist constraints

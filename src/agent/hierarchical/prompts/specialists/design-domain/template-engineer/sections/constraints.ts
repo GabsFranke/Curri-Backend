@@ -4,7 +4,7 @@
  * Defines the constraints and limitations for the TemplateEngineer Specialist.
  */
 
-import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
 
 /**
  * TemplateEngineer Specialist constraints

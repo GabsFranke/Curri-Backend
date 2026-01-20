@@ -4,7 +4,7 @@
  * Defines what the ContentTailor specialist cannot or should not do.
  */
 
-import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
 
 export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 

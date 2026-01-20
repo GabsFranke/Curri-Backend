@@ -4,7 +4,7 @@
  * Defines what the CvAssembler specialist cannot or should not do.
  */
 
-import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
 
 export const CV_ASSEMBLER_CONSTRAINTS = `# Constraints
 

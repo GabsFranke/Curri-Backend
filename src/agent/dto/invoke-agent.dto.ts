@@ -1,9 +1,4 @@
-import {
-  IsNotEmpty,
-  IsString,
-  IsOptional,
-  IsIn,
-} from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsIn } from 'class-validator';
 import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
 
 export class InvokeAgentDto {
