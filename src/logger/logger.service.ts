@@ -3,18 +3,41 @@ import * as winston from 'winston';
 import { transports, format, Logform } from 'winston';
 import * as path from 'path';
 import * as fs from 'fs';
+import { RequestContextService } from '../common/request-context/request-context.service';
 
 const prettyJson = format.printf((info: Logform.TransformableInfo) => {
-  const { timestamp, level, message, context: ctx, trace, ...meta } = info;
+  const {
+    timestamp,
+    level,
+    message,
+    context: ctx,
+    trace,
+    userId,
+    requestId,
+    traceId,
+    ...meta
+  } = info;
   let log = `${String(timestamp)} [${String(level)}]`;
 
   if (ctx) {
     log += ` [${typeof ctx === 'string' ? ctx : JSON.stringify(ctx)}]`;
   }
+
+  // Add userId if available (full ID, not truncated)
+  if (userId) {
+    log += ` [user:${typeof userId === 'string' ? userId : JSON.stringify(userId)}]`;
+  }
+
   log += `: ${String(message)}`;
+
   if (trace) {
     log += `\n${typeof trace === 'string' ? trace : JSON.stringify(trace)}`;
   }
+
+  // Build metadata object with requestId and traceId
+  const contextMeta: Record<string, unknown> = {};
+  if (requestId) contextMeta.requestId = requestId;
+  if (traceId) contextMeta.traceId = traceId;
 
   const filteredMeta = Object.entries(meta).reduce<Record<string, unknown>>(
     (acc, [key, value]) => {
@@ -26,6 +49,9 @@ const prettyJson = format.printf((info: Logform.TransformableInfo) => {
           'context',
           'trace',
           'stack',
+          'userId',
+          'requestId',
+          'traceId',
         ].includes(key) &&
         value !== undefined &&
         value !== null
@@ -37,8 +63,11 @@ const prettyJson = format.printf((info: Logform.TransformableInfo) => {
     {},
   );
 
-  if (Object.keys(filteredMeta).length > 0) {
-    log += ` ${JSON.stringify(filteredMeta, null, 2)}`;
+  // Combine context metadata with other metadata
+  const allMeta = { ...contextMeta, ...filteredMeta };
+
+  if (Object.keys(allMeta).length > 0) {
+    log += ` ${JSON.stringify(allMeta)}`;
   }
 
   return log;
@@ -49,9 +78,14 @@ export class LoggerService implements NestLoggerService {
   private context: string;
   private logPath: string;
   private readonly loggers = new Map<string, winston.Logger>();
+  private requestContextService?: RequestContextService;
 
   constructor(context?: string) {
     this.context = context || 'Application';
+  }
+
+  setRequestContextService(service: RequestContextService) {
+    this.requestContextService = service;
   }
 
   setContext(context: string) {
@@ -66,45 +100,49 @@ export class LoggerService implements NestLoggerService {
   }
 
   private createLogger(context: string): winston.Logger {
-    // Sanitize context to prevent invalid filenames
-    // Control characters are intentionally matched for sanitization
-
     const sanitizedContext =
       // eslint-disable-next-line no-control-regex
       context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
 
-    const logDirectory = path.join(
-      process.cwd(),
-      'logs',
-      'current',
-      this.logPath || '',
-    );
+    const isProduction = process.env.NODE_ENV === 'production';
+    const isStaging = process.env.NODE_ENV === 'staging';
+    const isCloudEnvironment = isProduction || isStaging;
 
-    // Ensure directory path is valid before creating
-    try {
-      if (!fs.existsSync(logDirectory)) {
-        fs.mkdirSync(logDirectory, { recursive: true });
+    const loggerTransports: winston.transport[] = [];
+
+    if (isCloudEnvironment) {
+      // Cloud environments: structured JSON to stdout only
+      // Cloud platforms (Azure, GCP) capture stdout and parse JSON automatically
+      // No timestamp needed - cloud platforms add their own
+      loggerTransports.push(
+        new transports.Console({
+          format: format.combine(format.errors({ stack: true }), format.json()),
+        }),
+      );
+    } else {
+      // Local development: pretty console + file rotation
+      const logDirectory = path.join(
+        process.cwd(),
+        'logs',
+        'current',
+        this.logPath || '',
+      );
+
+      try {
+        if (!fs.existsSync(logDirectory)) {
+          fs.mkdirSync(logDirectory, { recursive: true });
+        }
+      } catch (error) {
+        console.error(`Failed to create log directory: ${logDirectory}`, error);
+        const fallbackDir = path.join(process.cwd(), 'logs', 'current');
+        if (!fs.existsSync(fallbackDir)) {
+          fs.mkdirSync(fallbackDir, { recursive: true });
+        }
       }
-    } catch (error) {
-      console.error(`Failed to create log directory: ${logDirectory}`, error);
-      // Fallback to base logs directory
-      const fallbackDir = path.join(process.cwd(), 'logs', 'current');
-      if (!fs.existsSync(fallbackDir)) {
-        fs.mkdirSync(fallbackDir, { recursive: true });
-      }
-    }
 
-    const filename = path.join(logDirectory, `${sanitizedContext}.log`);
+      const filename = path.join(logDirectory, `${sanitizedContext}.log`);
 
-    const logger = winston.createLogger({
-      level: process.env.LOG_LEVEL || 'info',
-      format: format.combine(
-        format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-        format.errors({ stack: true }),
-        format.splat(),
-        format.json(),
-      ),
-      transports: [
+      loggerTransports.push(
         new transports.Console({
           format: format.combine(format.colorize(), prettyJson),
         }),
@@ -126,7 +164,18 @@ export class LoggerService implements NestLoggerService {
           level: 'info',
           format: prettyJson,
         }),
-      ],
+      );
+    }
+
+    const logger = winston.createLogger({
+      level: process.env.LOG_LEVEL || 'info',
+      format: format.combine(
+        format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+        format.errors({ stack: true }),
+        format.splat(),
+        format.json(),
+      ),
+      transports: loggerTransports,
     });
 
     this.loggers.set(context, logger);
@@ -157,6 +206,9 @@ export class LoggerService implements NestLoggerService {
   ) {
     const loggerContext = context || this.context;
 
+    // Get request context if available
+    const requestContext = this.requestContextService?.get();
+
     if (typeof message === 'object' && message !== null) {
       const { message: msg, ...meta } = message as {
         message?: string;
@@ -164,23 +216,56 @@ export class LoggerService implements NestLoggerService {
       };
       const logObject: {
         context: string;
+        userId?: string;
+        requestId?: string;
+        traceId?: string;
         stack?: string;
         [key: string]: unknown;
       } = {
         context: loggerContext,
         ...meta,
       };
+
+      // Add request context if available
+      if (requestContext?.userId) {
+        logObject.userId = requestContext.userId;
+      }
+      if (requestContext?.requestId) {
+        logObject.requestId = requestContext.requestId;
+      }
+      if (requestContext?.traceId) {
+        logObject.traceId = requestContext.traceId;
+      }
       if (trace) {
         logObject.stack = trace;
       }
+
       this.getLogger(loggerContext)[level](msg || '', logObject);
     } else {
-      const logObject: { context: string; stack?: string } = {
+      const logObject: {
+        context: string;
+        userId?: string;
+        requestId?: string;
+        traceId?: string;
+        stack?: string;
+      } = {
         context: loggerContext,
       };
+
+      // Add request context if available
+      if (requestContext?.userId) {
+        logObject.userId = requestContext.userId;
+      }
+      if (requestContext?.requestId) {
+        logObject.requestId = requestContext.requestId;
+      }
+      if (requestContext?.traceId) {
+        logObject.traceId = requestContext.traceId;
+      }
       if (trace) {
         logObject.stack = trace;
       }
+
       this.getLogger(loggerContext)[level](message as string, logObject);
     }
   }

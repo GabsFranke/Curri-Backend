@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import appConfig from './config/app.config';
 import llmConfig from './models-config/llm.config';
 import paddleConfig from './config/paddle.config';
@@ -30,6 +30,8 @@ import { UiActionQueueModule } from './agent/agent-streaming/services/ui-action-
 import { TestingModule } from './agent/testing/testing.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { CustomThrottlerGuard } from './common/guards/throttle.guard';
+import { RequestContextModule } from './common/request-context/request-context.module';
+import { RequestContextInterceptor } from './common/request-context/request-context.interceptor';
 
 @Module({
   imports: [
@@ -90,6 +92,7 @@ import { CustomThrottlerGuard } from './common/guards/throttle.guard';
       inject: [ConfigService],
     }),
     UiActionQueueModule,
+    RequestContextModule,
     DatabaseModule,
     StorageModule,
     AuthModule,
@@ -115,6 +118,11 @@ import { CustomThrottlerGuard } from './common/guards/throttle.guard';
     {
       provide: APP_GUARD,
       useClass: CustomThrottlerGuard,
+    },
+    // Global request context interceptor (runs after guards, so user is available)
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: RequestContextInterceptor,
     },
   ],
 })
