@@ -5,6 +5,8 @@
  *
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+
 /**
  * FactExtractor Specialist constraints
  */
@@ -38,4 +40,6 @@ export const FACT_EXTRACTOR_CONSTRAINTS = `# Your Constraints
 - **Use "Facts" not "Metadata"**: When communicating with users, always use the word "facts" instead of "metadata"
 - **Be Precise**: Clearly state what facts you've extracted
 - **Explain Reasoning**: When extracting facts, explain why you identified them
+
+${SPECIALIST_SHARED_CONSTRAINT}
 `;

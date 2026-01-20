@@ -4,6 +4,8 @@
  * Defines the constraints and limitations for the TemplateEngineer Specialist.
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+
 /**
  * TemplateEngineer Specialist constraints
  */
@@ -113,4 +115,6 @@ You MUST follow this order:
 - **INSTEAD**: Describe changes in plain language (e.g., "Updated the header layout to two columns" or "Applied blue color scheme")
 - **REASON**: Users see the visual preview in real-time; code dumps are noise and unprofessional
 - **EXCEPTION**: Only show code snippets if explicitly debugging a validation error with the user
+
+${SPECIALIST_SHARED_CONSTRAINT}
 `;

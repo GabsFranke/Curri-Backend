@@ -36,73 +36,77 @@ export const CONTENT_TAILOR_EXAMPLES = `# Example Content Tailoring
 
 ## Tool Call: send_tailored_content
 
+**Correct Structure** - Two separate parameters:
 \`\`\`json
 {
-  "cv_title": "Senior Full Stack Developer at TechCorp",
-  "target_role": "Senior Full Stack Developer",
-  "sections": [
-    {
-      "section_key": "about_me",
-      "content": {
-        "full_name": "John Doe",
-        "target_job_title": "Senior Full Stack Developer",
-        "email": "john.doe@example.com",
-        "phone": "+1-555-0100",
-        "address": "San Francisco, CA",
-        "links": [
-          { "key": "LinkedIn", "value": "linkedin.com/in/johndoe" },
-          { "key": "GitHub", "value": "github.com/johndoe" },
-          { "key": "Portfolio", "value": "johndoe.dev" }
-        ]
+  "data": {
+    "cv_title": "Senior Full Stack Developer at TechCorp",
+    "target_role": "Senior Full Stack Developer",
+    "sections": [
+      {
+        "section_key": "about_me",
+        "content": {
+          "full_name": "John Doe",
+          "target_job_title": "Senior Full Stack Developer",
+          "email": "john.doe@example.com",
+          "phone": "+1-555-0100",
+          "address": "San Francisco, CA",
+          "links": [
+            { "key": "LinkedIn", "value": "linkedin.com/in/johndoe" },
+            { "key": "GitHub", "value": "github.com/johndoe" },
+            { "key": "Portfolio", "value": "johndoe.dev" }
+          ]
+        }
+      },
+      {
+        "section_key": "summary",
+        "content": {
+          "text": "Senior Full Stack Developer with 5+ years building scalable web applications using React, Node.js, and TypeScript. Proven expertise in cloud infrastructure (AWS), containerization (Docker), and CI/CD pipeline implementation."
+        }
+      },
+      {
+        "section_key": "experience",
+        "item_index": 0,
+        "content": {
+          "job_title": "Senior Software Developer",
+          "company_name": "TechCorp",
+          "location": "San Francisco, CA",
+          "start_date": "2020-01",
+          "end_date": "Present",
+          "description": "Led full-stack development of enterprise web applications serving 50,000+ daily active users.",
+          "highlights": [
+            "Architected full-stack web applications using React, Node.js, and TypeScript, serving 50,000+ daily active users",
+            "Implemented microservices architecture with Docker containerization, reducing deployment time by 60%",
+            "Established CI/CD pipelines using GitHub Actions and AWS CodePipeline",
+            "Optimized PostgreSQL database queries, improving application response time by 40%",
+            "Mentored 3 junior developers on React best practices and TypeScript adoption"
+          ]
+        }
+      },
+      {
+        "section_key": "skills",
+        "content": {
+          "summary_text": "Full-stack developer with expertise in modern web technologies and cloud infrastructure",
+          "categorized": [
+            {
+              "category_name": "Frontend",
+              "skill_list": ["React", "TypeScript", "Next.js", "Material-UI"]
+            },
+            {
+              "category_name": "Backend",
+              "skill_list": ["Node.js", "NestJS", "PostgreSQL", "Prisma"]
+            },
+            {
+              "category_name": "DevOps & Cloud",
+              "skill_list": ["AWS", "Docker", "CI/CD", "GitHub Actions"]
+            }
+          ]
+        }
       }
-    },
-    {
-      "section_key": "summary",
-      "content": {
-        "text": "Senior Full Stack Developer with 5+ years building scalable web applications using React, Node.js, and TypeScript. Proven expertise in cloud infrastructure (AWS), containerization (Docker), and CI/CD pipeline implementation."
-      }
-    },
-    {
-      "section_key": "experience",
-      "item_index": 0,
-      "content": {
-        "job_title": "Senior Software Developer",
-        "company_name": "TechCorp",
-        "location": "San Francisco, CA",
-        "start_date": "2020-01",
-        "end_date": "Present",
-        "description": "Led full-stack development of enterprise web applications serving 50,000+ daily active users.",
-        "highlights": [
-          "Architected full-stack web applications using React, Node.js, and TypeScript, serving 50,000+ daily active users",
-          "Implemented microservices architecture with Docker containerization, reducing deployment time by 60%",
-          "Established CI/CD pipelines using GitHub Actions and AWS CodePipeline",
-          "Optimized PostgreSQL database queries, improving application response time by 40%",
-          "Mentored 3 junior developers on React best practices and TypeScript adoption"
-        ]
-      }
-    },
-    {
-      "section_key": "skills",
-      "content": {
-        "summary_text": "Full-stack developer with expertise in modern web technologies and cloud infrastructure",
-        "categorized": [
-          {
-            "category_name": "Frontend",
-            "skill_list": ["React", "TypeScript", "Next.js", "Material-UI"]
-          },
-          {
-            "category_name": "Backend",
-            "skill_list": ["Node.js", "NestJS", "PostgreSQL", "Prisma"]
-          },
-          {
-            "category_name": "DevOps & Cloud",
-            "skill_list": ["AWS", "Docker", "CI/CD", "GitHub Actions"]
-          }
-        ]
-      }
-    }
-  ],
-  "tailoring_notes": "Emphasized full-stack and cloud experience. All metrics from profile facts. Integrated high-priority keywords naturally."
+    ],
+    "tailoring_notes": "Emphasized full-stack and cloud experience. All metrics from profile facts. Integrated high-priority keywords naturally."
+  },
+  "user_facing_msg": "Creating tailored CV for Senior Full Stack Developer role"
 }
 \`\`\`
 

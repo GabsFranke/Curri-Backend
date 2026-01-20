@@ -4,6 +4,8 @@
  * Defines what the ContentTailor specialist cannot or should not do.
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from "../../../shared/constraints";
+
 export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 
 ## What You Do NOT Do
@@ -70,4 +72,6 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 - All your tools are READ-only
 - You fetch data but never write it
 - You do NOT modify the user's master profile
-- All writes happen through send_tailored_content tool downstream`;
+- All writes happen through send_tailored_content tool downstream
+
+${SPECIALIST_SHARED_CONSTRAINT}`;
