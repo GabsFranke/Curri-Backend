@@ -130,7 +130,7 @@ export class TemplatesService {
     auth0_user_id: string,
     createTemplateDto: CreateTemplateDto,
   ): Promise<DetailedTemplateDto> {
-    this.logger.log(`Creating new template for user ${auth0_user_id}`);
+    this.logger.log(`Creating new template`);
 
     // Validate style variables
     if (

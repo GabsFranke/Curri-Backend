@@ -808,9 +808,7 @@ export class CvService {
     page: number,
     limit: number,
   ): Promise<PaginatedCvMetadataListDto> {
-    this.logger.log(
-      `Listing CVs for user ${auth0_user_id}, page ${page}, limit ${limit}`,
-    );
+    this.logger.log(`Listing CVs, page ${page}, limit ${limit}`);
 
     const skip = (page - 1) * limit;
     const take = limit;
@@ -894,7 +892,7 @@ export class CvService {
       HttpException
     >
   > {
-    this.logger.log(`Listing CV identifiers for user ${auth0_user_id}`);
+    this.logger.log(`Listing CV identifiers`);
     try {
       const cvs = await this.prisma.cvMetadata.findMany({
         where: { auth0_user_id },
@@ -1484,7 +1482,7 @@ export class CvService {
     auth0_user_id: string,
     cvId: string,
   ): Promise<Result<void, HttpException>> {
-    this.logger.log(`Deleting CV with ID: ${cvId} for user ${auth0_user_id}`);
+    this.logger.log(`Deleting CV with ID: ${cvId}`);
     try {
       const cvMetadata = await this.prisma.cvMetadata.findUnique({
         where: { id: cvId, auth0_user_id },
@@ -1705,7 +1703,7 @@ export class CvService {
     auth0_user_id: string,
     cvId: string,
   ): Promise<Result<CvMetadata, HttpException>> {
-    this.logger.log(`Duplicating CV ID: ${cvId} for user ${auth0_user_id}`);
+    this.logger.log(`Duplicating CV ID: ${cvId}`);
     try {
       const originalCv = await this.prisma.cvMetadata.findUnique({
         where: { id: cvId, auth0_user_id },

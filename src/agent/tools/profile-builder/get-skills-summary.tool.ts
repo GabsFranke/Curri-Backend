@@ -33,9 +33,7 @@ export class GetSkillsSummaryTool extends DynamicStructuredTool {
             );
 
           if (!skillsSummaryData || skillsSummaryData.length === 0) {
-            this.logger.log(
-              `No Skills Summary data found for user ${this.auth0UserId}`,
-            );
+            this.logger.log(`No Skills Summary data found`);
             return 'No Skills Summary data found for this user.';
           }
 
@@ -53,7 +51,7 @@ export class GetSkillsSummaryTool extends DynamicStructuredTool {
 
           return JSON.stringify(skillsSummary);
         } catch (error) {
-          const contextMessage = `Error in GetSkillsSummaryTool for user ${this.auth0UserId}`;
+          const contextMessage = `Error in GetSkillsSummaryTool`;
           const errorMessage = getErrorMessage(error, contextMessage);
           this.logger.error(
             errorMessage,

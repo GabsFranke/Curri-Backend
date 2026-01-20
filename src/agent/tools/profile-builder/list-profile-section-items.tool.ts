@@ -77,9 +77,7 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
           }
 
           if (!items || items.length === 0) {
-            this.logger.log(
-              `No ${sectionType} data found for user ${this.auth0UserId}`,
-            );
+            this.logger.log(`No ${sectionType} data found`);
             return `No ${sectionType} data found for this user.`;
           }
 
@@ -181,7 +179,7 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
 
           return JSON.stringify(responseData);
         } catch (error) {
-          const contextMessage = `Error in ListProfileSectionTool for user ${this.auth0UserId}, section ${sectionType}`;
+          const contextMessage = `Error in ListProfileSectionTool, section ${sectionType}`;
           const errorMessage = getErrorMessage(error, contextMessage);
           this.logger.error(
             errorMessage,

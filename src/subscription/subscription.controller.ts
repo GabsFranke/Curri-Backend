@@ -67,7 +67,7 @@ Action Required: Monitor for repeated failures`,
   @Get('current')
   async getCurrentSubscription(@Req() req: AuthenticatedRequest) {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Fetching current subscription for user: ${auth0UserId}`);
+    this.logger.log(`Fetching current subscription`);
 
     let subscription =
       await this.subscriptionService.getActiveSubscription(auth0UserId);
@@ -158,7 +158,7 @@ Action Required: Monitor for repeated failures`,
   @Get('history')
   async getSubscriptionHistory(@Req() req: AuthenticatedRequest) {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Fetching subscription history for user: ${auth0UserId}`);
+    this.logger.log(`Fetching subscription history`);
     return await this.subscriptionService.getUserSubscriptions(auth0UserId);
   }
 
@@ -169,7 +169,7 @@ Action Required: Monitor for repeated failures`,
   ) {
     const auth0UserId = req.user.auth0_user_id;
     const email = req.user.email;
-    this.logger.log(`Creating subscription checkout for user: ${auth0UserId}`);
+    this.logger.log(`Creating subscription checkout`);
 
     return await this.paddleService.createSubscriptionCheckout(
       auth0UserId,
@@ -181,7 +181,7 @@ Action Required: Monitor for repeated failures`,
   @Post('cancel')
   async cancelSubscription(@Req() req: AuthenticatedRequest) {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Canceling subscription for user: ${auth0UserId}`);
+    this.logger.log(`Canceling subscription`);
 
     const subscription =
       await this.subscriptionService.getActiveSubscription(auth0UserId);
@@ -237,7 +237,7 @@ Action Required: Monitor for repeated failures`,
   @Post('reactivate')
   async reactivateSubscription(@Req() req: AuthenticatedRequest) {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Reactivating subscription for user: ${auth0UserId}`);
+    this.logger.log(`Reactivating subscription`);
 
     const subscriptions =
       await this.subscriptionService.getUserSubscriptions(auth0UserId);
@@ -291,7 +291,7 @@ Action Required: Monitor for repeated failures`,
     @Body() dto: UpdateSubscriptionPlanDto,
   ) {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Updating subscription plan for user: ${auth0UserId}`);
+    this.logger.log(`Updating subscription plan`);
 
     const subscription =
       await this.subscriptionService.getActiveSubscription(auth0UserId);
@@ -348,7 +348,7 @@ Action Required: Monitor for repeated failures`,
   @Get('management-url')
   async getManagementUrl(@Req() req: AuthenticatedRequest) {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Getting management URL for user: ${auth0UserId}`);
+    this.logger.log(`Getting management URL`);
 
     const subscription =
       await this.subscriptionService.getActiveSubscription(auth0UserId);
@@ -393,7 +393,7 @@ Action Required: Monitor for repeated failures`,
   @Post('clear-scheduled-changes')
   async clearScheduledChanges(@Req() req: AuthenticatedRequest) {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Clearing scheduled changes for user: ${auth0UserId}`);
+    this.logger.log(`Clearing scheduled changes`);
 
     const subscription =
       await this.subscriptionService.getActiveSubscription(auth0UserId);

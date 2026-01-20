@@ -78,9 +78,7 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
         },
       ) => {
         this.logger.log(
-          `CreateCvMetadataTool called with args: ${JSON.stringify(args)} by user ${
-            this.auth0UserId
-          }`,
+          `CreateCvMetadataTool called with args: ${JSON.stringify(args)}`,
         );
         try {
           // Get state and context from config

@@ -32,9 +32,7 @@ export class GetAboutMeTool extends DynamicStructuredTool {
           );
 
           if (!aboutMeData || aboutMeData.length === 0) {
-            this.logger.log(
-              `No About Me data found for user ${this.auth0UserId}`,
-            );
+            this.logger.log(`No About Me data found`);
             return 'No About Me data found for this user.';
           }
 
@@ -52,7 +50,7 @@ export class GetAboutMeTool extends DynamicStructuredTool {
 
           return JSON.stringify(aboutMe);
         } catch (error) {
-          const contextMessage = `Error in GetAboutMeTool for user ${this.auth0UserId}`;
+          const contextMessage = `Error in GetAboutMeTool`;
           const errorMessage = getErrorMessage(error, contextMessage);
           this.logger.error(
             errorMessage,

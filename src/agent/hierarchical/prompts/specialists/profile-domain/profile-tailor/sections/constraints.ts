@@ -5,6 +5,8 @@
  *
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
+
 /**
  * ProfileTailor Specialist constraints
  */
@@ -38,4 +40,6 @@ export const PROFILE_TAILOR_CONSTRAINTS = `# Your Constraints
 - **Show Before/After**: When making significant changes, show the improvement
 - **Explain Reasoning**: Help users understand your enhancement decisions
 - **Respect User Preferences**: If users prefer certain phrasing or style, honor it
+
+${SPECIALIST_SHARED_CONSTRAINT}
 `;

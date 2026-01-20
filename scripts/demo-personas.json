@@ -1,7 +1,21 @@
 [
   {
-    "email": "maya.patel.demo@curri.example.com",
-    "password": "DemoPass123!",
+    "email": "empty.maya.demo@curri.demo",
+    "name": "Maya Patel",
+    "title": "",
+    "summary": "",
+    "phone": "",
+    "location": "",
+    "linkedin": "",
+    "experience": [],
+    "education": [],
+    "skills": [],
+    "projects": [],
+    "certifications": [],
+    "awards": []
+  },
+  {
+    "email": "maya.demo@curri.demo",
     "name": "Maya Patel",
     "title": "Junior Frontend Developer",
     "summary": "Enthusiastic junior frontend developer with 1.5 years of professional experience building responsive web applications. Recently completed a coding bootcamp and passionate about creating accessible, user-friendly interfaces. Quick learner with strong foundation in React, TypeScript, and modern CSS frameworks.",
@@ -187,8 +201,7 @@
     "awards": []
   },
   {
-    "email": "liam.nguyen.demo@curri.example.com",
-    "password": "DemoPass123!",
+    "email": "liam.demo@curri.demo",
     "name": "Liam Nguyen",
     "title": "Junior Backend Developer",
     "summary": "I'm a CS student who taught myself Python and Django. Been working as a backend dev for about 8 months now. I really like building APIs and figuring out how to make things work better. Still learning a lot but excited to keep growing.",
@@ -353,8 +366,7 @@
     "awards": []
   },
   {
-    "email": "rachel.kim.demo@curri.example.com",
-    "password": "DemoPass123!",
+    "email": "rachel.demo@curri.demo",
     "name": "Rachel Kim",
     "title": "Marketing Manager",
     "summary": "I've been in marketing for about 7 years now, mostly doing digital campaigns and content strategy. Started in social media management and worked my way up. I like figuring out what makes people click and how to tell a good story. Pretty comfortable with analytics and running campaigns across different channels.",

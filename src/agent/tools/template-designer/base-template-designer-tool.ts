@@ -38,7 +38,7 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
         },
       ) => {
         this.logger.log(
-          `${config.name} called with args: ${JSON.stringify(args)} by user ${this.auth0UserId}`,
+          `${config.name} called with args: ${JSON.stringify(args)}`,
         );
 
         try {

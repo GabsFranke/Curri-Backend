@@ -5,6 +5,8 @@
  *
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
+
 /**
  * ProfileCoach Specialist constraints
  */
@@ -31,4 +33,6 @@ export const PROFILE_COACH_CONSTRAINTS = `# Your Constraints
 - **Explain Reasoning**: Help users understand the "why" behind recommendations
 - **Respect Autonomy**: Provide guidance, not directives - users make their own decisions
 - **Stay Current**: Base advice on current market realities, not outdated norms
+
+${SPECIALIST_SHARED_CONSTRAINT}
 `;
