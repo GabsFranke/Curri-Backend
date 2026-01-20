@@ -72,7 +72,7 @@ export class AgentStreamingController {
   @Post()
   @UseInterceptors(FileInterceptor('file'))
   async createTask(
-    @Req() req: AuthenticatedRequest,
+    @Req() req: AuthenticatedRequest & Request,
     @Body() invokeDto: InvokeAgentDto,
     @UploadedFile()
     file?: Express.Multer.File,
@@ -84,6 +84,27 @@ export class AgentStreamingController {
         HttpStatus.UNAUTHORIZED,
       );
     }
+
+    // DEBUG: Log the raw body to see what's being sent
+    this.logger.debug(
+      `Raw request body keys: ${Object.keys(req.body).join(', ')}`,
+    );
+    if (req.body.context) {
+      this.logger.debug(
+        `Raw context value: ${req.body.context}`,
+      );
+      this.logger.debug(
+        `Raw context type: ${typeof req.body.context}`,
+      );
+    }
+
+    // DEBUG: Log what we're receiving after validation
+    this.logger.debug(
+      `Received invokeDto: ${JSON.stringify(invokeDto)}`,
+    );
+    this.logger.debug(
+      `Context type: ${typeof invokeDto.context}, value: ${JSON.stringify(invokeDto.context)}`,
+    );
 
     // Manual file validation
     if (file) {
@@ -120,6 +141,7 @@ export class AgentStreamingController {
       }
     }
 
+    // Parse context if it's a string (from FormData)
     if (invokeDto.context && typeof invokeDto.context === 'string') {
       try {
         const parsedContext = JSON.parse(invokeDto.context) as Record<
@@ -192,14 +214,14 @@ export class AgentStreamingController {
 
       // First message with context is a context change event
       contextChanged = !!invokeDto.context;
-      activeContext = invokeDto.context as ActiveContext | null;
+      activeContext = (invokeDto.context as unknown as ActiveContext) || null;
       this.logger.log(
         `New session created. contextChanged: ${contextChanged}, activeContext: ${JSON.stringify(activeContext)}`,
       );
     } else {
       // Existing session - check if context changed
       previousContext = existingSession.active_context as ActiveContext | null;
-      contextChanged = hasContextChanged(previousContext, invokeDto.context);
+      contextChanged = hasContextChanged(previousContext, invokeDto.context as unknown as ActiveContext);
 
       if (contextChanged && invokeDto.context) {
         // Only update if there's new context to set (don't overwrite with null/undefined)
@@ -351,7 +373,7 @@ export class AgentStreamingController {
       const agentState: AgentState = {
         messages,
         context: {
-          ...context,
+          ...(context as Record<string, unknown> || {}),
           sessionId: session_id, // CRITICAL: Add sessionId for TODO injection
           taskId, // Add taskId for abort signal access
         },

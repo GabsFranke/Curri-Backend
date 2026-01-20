@@ -32,7 +32,10 @@ export class RequestContextInterceptor implements NestInterceptor {
     };
 
     // Set request ID in response header for client tracking
-    response.setHeader('X-Request-Id', requestContext.requestId);
+    // Only set if headers haven't been sent yet (important for SSE streams)
+    if (!response.headersSent) {
+      response.setHeader('X-Request-Id', requestContext.requestId);
+    }
 
     // Run the handler within this context
     return new Observable((subscriber) => {

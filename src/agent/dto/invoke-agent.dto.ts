@@ -3,9 +3,7 @@ import {
   IsString,
   IsOptional,
   IsIn,
-  ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
 import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
 
 export class InvokeAgentDto {
@@ -29,8 +27,8 @@ export class InvokeAgentDto {
   @IsIn(['fast', 'quality'])
   model_group?: 'fast' | 'quality';
 
+  // Context is not validated here - it's parsed and validated manually in the controller
+  // This is because it comes as a JSON string from FormData
   @IsOptional()
-  @ValidateNested()
-  @Type(() => InvokeAgentContextDto)
-  context?: InvokeAgentContextDto;
+  context?: InvokeAgentContextDto | string | Record<string, unknown>;
 }
