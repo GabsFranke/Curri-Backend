@@ -98,8 +98,10 @@ export class ToolCollectorService {
 
       this.logger.log(`Collected ${cvWriterTools.length} CV Writer tools`);
     } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      this.logger.error('Failed to collect CV Writer tools:', error);
+      this.logger.error(
+        `Failed to collect CV Writer tools: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     // Profile Builder Tools
@@ -125,8 +127,10 @@ export class ToolCollectorService {
         `Collected ${profileBuilderTools.length} Profile Builder tools`,
       );
     } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      this.logger.error('Failed to collect Profile Builder tools:', error);
+      this.logger.error(
+        `Failed to collect Profile Builder tools: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     // Template Designer Tools
@@ -149,8 +153,10 @@ export class ToolCollectorService {
         `Collected ${templateDesignerTools.length} Template Designer tools`,
       );
     } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      this.logger.error('Failed to collect Template Designer tools:', error);
+      this.logger.error(
+        `Failed to collect Template Designer tools: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     // Profile State Tools
@@ -169,8 +175,10 @@ export class ToolCollectorService {
         `Collected ${profileStateTools.length} Profile State tools`,
       );
     } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      this.logger.error('Failed to collect Profile State tools:', error);
+      this.logger.error(
+        `Failed to collect Profile State tools: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     // Hierarchical Tools
@@ -195,8 +203,10 @@ export class ToolCollectorService {
         `Collected ${hierarchicalTools.length} Hierarchical tools`,
       );
     } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      this.logger.error('Failed to collect Hierarchical tools:', error);
+      this.logger.error(
+        `Failed to collect Hierarchical tools: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     return categories;

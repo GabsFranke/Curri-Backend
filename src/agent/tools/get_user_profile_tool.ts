@@ -92,7 +92,7 @@ export class GetUserProfileTool extends DynamicStructuredTool {
 
           if (!allItems.length) {
             this.logger.log(
-              `Empty profile for user ${this.auth0UserId} in GetUserProfileTool - returning empty structure.`,
+              `Empty profile in GetUserProfileTool - returning empty structure.`,
             );
           }
 
@@ -101,7 +101,7 @@ export class GetUserProfileTool extends DynamicStructuredTool {
             user_facing_msg: userFacingMsg,
           });
         } catch (error) {
-          const contextMessage = `Error in GetUserProfileTool for user ${this.auth0UserId}`;
+          const contextMessage = `Error in GetUserProfileTool`;
           const errorMessage = getErrorMessage(error, contextMessage);
           this.logger.error(
             errorMessage,

@@ -39,7 +39,7 @@ export class ChatController {
       );
     }
 
-    this.logger.log(`Fetching sessions for user ${auth0_user_id}`);
+    this.logger.log(`Fetching sessions`);
     const result: Result<SessionSummaryDto[], HttpException> =
       await this.chatService.getSessionsForUser(auth0_user_id);
 

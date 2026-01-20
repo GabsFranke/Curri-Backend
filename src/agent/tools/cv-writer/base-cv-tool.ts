@@ -47,7 +47,7 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
         const userFacingMsg = args.user_facing_msg as string | undefined;
 
         this.logger.log(
-          `${toolConfig.name} called with args: ${JSON.stringify(args)} by user ${this.auth0UserId}`,
+          `${toolConfig.name} called with args: ${JSON.stringify(args)}`,
         );
 
         if (userFacingMsg) {

@@ -204,7 +204,10 @@ export class LoggerService implements NestLoggerService {
     context?: string,
     trace?: string,
   ) {
-    const loggerContext = context || this.context;
+    // Only use context if it's actually a string, otherwise use default
+    // This prevents objects/errors passed as second param from creating new log files
+    const loggerContext =
+      (typeof context === 'string' ? context : null) || this.context;
 
     // Get request context if available
     const requestContext = this.requestContextService?.get();

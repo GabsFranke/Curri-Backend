@@ -118,9 +118,7 @@ export class BillingController {
   ): Promise<{ transactionId: string; checkoutUrl: string }> {
     const auth0UserId = req.user.auth0_user_id;
     const email = req.user.email;
-    this.logger.log(
-      `Creating one-time purchase checkout for user: ${auth0UserId}`,
-    );
+    this.logger.log(`Creating one-time purchase checkout`);
 
     return await this.paddleService.createTransaction(
       auth0UserId,
