@@ -1,12 +1,13 @@
 [
   {
     "email": "empty.maya.demo@curri.demo",
-    "name": "Maya Patel",
+    "name": "Maya",
+    "lastName": "Patel",
     "title": "",
     "summary": "",
     "phone": "",
     "location": "",
-    "linkedin": "",
+    "links": [],
     "experience": [],
     "education": [],
     "skills": [],
@@ -16,7 +17,8 @@
   },
   {
     "email": "maya.demo@curri.demo",
-    "name": "Maya Patel",
+    "name": "Maya",
+    "lastName": "Patel",
     "title": "Junior Frontend Developer",
     "summary": "Enthusiastic junior frontend developer with 1.5 years of professional experience building responsive web applications. Recently completed a coding bootcamp and passionate about creating accessible, user-friendly interfaces. Quick learner with strong foundation in React, TypeScript, and modern CSS frameworks.",
     "phone": "+1 (555) 987-6543",
@@ -28,14 +30,13 @@
     ],
     "experience": [
       {
-        "company": "Digital Studio Co",
-        "position": "Junior Frontend Developer",
+        "company_name": "Digital Studio Co",
+        "job_title": "Junior Frontend Developer",
         "location": "Brooklyn, NY",
-        "startDate": "2023-08-01",
-        "endDate": null,
-        "current": true,
+        "start_date": "2023-08-01",
+        "end_date": null,
         "description": "Building responsive web applications for small business clients using React and TypeScript",
-        "achievements": [
+        "highlights": [
           "Developed 5+ client websites from Figma designs, maintaining 95% design accuracy",
           "Improved website load times by 30% through image optimization and lazy loading",
           "Implemented accessibility features achieving WCAG 2.1 AA compliance",
@@ -44,14 +45,13 @@
         ]
       },
       {
-        "company": "TechStart Bootcamp",
-        "position": "Frontend Development Intern",
+        "company_name": "TechStart Bootcamp",
+        "job_title": "Frontend Development Intern",
         "location": "Remote",
-        "startDate": "2023-03-01",
-        "endDate": "2023-07-31",
-        "current": false,
+        "start_date": "2023-03-01",
+        "end_date": "2023-07-31",
         "description": "Completed intensive 16-week frontend development bootcamp with hands-on projects",
-        "achievements": [
+        "highlights": [
           "Built 8 portfolio projects including e-commerce site, weather app, and task manager",
           "Graduated top 10% of cohort with 98% assignment completion rate",
           "Collaborated with team of 4 on capstone project using Agile methodology",
@@ -61,28 +61,25 @@
     ],
     "education": [
       {
-        "institution": "TechStart Coding Bootcamp",
-        "degree": "Certificate",
-        "fieldOfStudy": "Full Stack Web Development",
-        "location": "Remote",
-        "startDate": "2023-03-01",
-        "endDate": "2023-07-31",
-        "gpa": null,
-        "achievements": [
+        "institution_name": "TechStart Coding Bootcamp",
+        "degree_name": "Certificate",
+        "field_of_study": "Full Stack Web Development",
+        "start_date": "2023-03-01",
+        "end_date": "2023-07-31",
+        "highlights": [
           "Graduated with Honors",
           "Capstone project: Built social media platform for local artists",
           "Completed 500+ hours of coding instruction and practice"
         ]
       },
       {
-        "institution": "New York University",
-        "degree": "Bachelor of Arts",
-        "fieldOfStudy": "Graphic Design",
-        "location": "New York, NY",
-        "startDate": "2018-09-01",
-        "endDate": "2022-05-31",
-        "gpa": "3.5",
-        "achievements": [
+        "institution_name": "New York University",
+        "degree_name": "Bachelor of Arts",
+        "field_of_study": "Graphic Design",
+        "start_date": "2018-09-01",
+        "end_date": "2022-05-31",
+        "description": "Minor in Digital Media. Dean's List (4 semesters). President of Design Club (2021-2022)",
+        "highlights": [
           "Minor in Digital Media",
           "Dean's List (4 semesters)",
           "President of Design Club (2021-2022)"
@@ -91,120 +88,115 @@
     ],
     "skills": [
       {
-        "name": "JavaScript",
+        "skill_name": "JavaScript",
         "category": "Programming",
         "proficiency": "Intermediate"
       },
       {
-        "name": "TypeScript",
+        "skill_name": "TypeScript",
         "category": "Programming",
         "proficiency": "Intermediate"
       },
       {
-        "name": "React",
+        "skill_name": "React",
         "category": "Frontend",
         "proficiency": "Intermediate"
       },
       {
-        "name": "HTML5",
+        "skill_name": "HTML5",
         "category": "Frontend",
         "proficiency": "Advanced"
       },
       {
-        "name": "CSS3",
+        "skill_name": "CSS3",
         "category": "Frontend",
         "proficiency": "Advanced"
       },
       {
-        "name": "Tailwind CSS",
+        "skill_name": "Tailwind CSS",
         "category": "Frontend",
         "proficiency": "Intermediate"
       },
       {
-        "name": "Sass/SCSS",
+        "skill_name": "Sass/SCSS",
         "category": "Frontend",
         "proficiency": "Intermediate"
       },
       {
-        "name": "Git",
+        "skill_name": "Git",
         "category": "Tools",
         "proficiency": "Intermediate"
       },
       {
-        "name": "Figma",
+        "skill_name": "Figma",
         "category": "Design Tools",
         "proficiency": "Advanced"
       },
       {
-        "name": "Responsive Design",
+        "skill_name": "Responsive Design",
         "category": "Design",
         "proficiency": "Advanced"
       },
       {
-        "name": "Web Accessibility",
+        "skill_name": "Web Accessibility",
         "category": "Frontend",
         "proficiency": "Intermediate"
       },
       {
-        "name": "REST APIs",
+        "skill_name": "REST APIs",
         "category": "Technical",
         "proficiency": "Beginner"
       }
     ],
     "projects": [
       {
-        "name": "ArtConnect",
+        "project_name": "ArtConnect",
         "description": "Social platform connecting local artists with galleries and buyers",
         "role": "Frontend Developer",
-        "startDate": "2023-05-01",
-        "endDate": "2023-07-31",
-        "current": false,
-        "url": "github.com/mayapatel/artconnect",
-        "technologies": ["React", "TypeScript", "Tailwind CSS", "Firebase"],
-        "achievements": [
+        "project_url": "github.com/mayapatel/artconnect",
+        "highlights": [
           "Bootcamp capstone project with team of 4 developers",
           "Implemented responsive gallery view with infinite scroll",
           "Built user authentication and profile management features",
-          "Achieved 95+ Lighthouse performance score"
+          "Achieved 95+ Lighthouse performance score",
+          "Technologies: React, TypeScript, Tailwind CSS, Firebase"
         ]
       },
       {
-        "name": "Personal Portfolio",
+        "project_name": "Personal Portfolio",
         "description": "Interactive portfolio website showcasing design and development work",
         "role": "Creator",
-        "startDate": "2023-01-01",
-        "endDate": null,
-        "current": true,
-        "url": "mayapatel.dev",
-        "technologies": ["React", "Next.js", "Framer Motion", "CSS Modules"],
-        "achievements": [
+        "project_url": "mayapatel.dev",
+        "highlights": [
           "Featured on CSS Design Awards",
           "1000+ monthly visitors",
-          "Fully accessible (WCAG 2.1 AA compliant)"
+          "Fully accessible (WCAG 2.1 AA compliant)",
+          "Technologies: React, Next.js, Framer Motion, CSS Modules"
         ]
       }
     ],
     "certifications": [
       {
         "name": "Responsive Web Design Certification",
-        "issuer": "freeCodeCamp",
-        "issueDate": "2023-02-01",
-        "expiryDate": null,
-        "credentialId": "FCC-RWD-2023-MP789"
+        "issuing_organization": "freeCodeCamp",
+        "issue_date": "2023-02-01",
+        "expiration_date": null,
+        "credential_id": "FCC-RWD-2023-MP789"
       },
       {
         "name": "JavaScript Algorithms and Data Structures",
-        "issuer": "freeCodeCamp",
-        "issueDate": "2023-04-01",
-        "expiryDate": null,
-        "credentialId": "FCC-JS-2023-MP456"
+        "issuing_organization": "freeCodeCamp",
+        "issue_date": "2023-04-01",
+        "expiration_date": null,
+        "credential_id": "FCC-JS-2023-MP456"
       }
     ],
     "awards": []
   },
   {
     "email": "liam.demo@curri.demo",
-    "name": "Liam Nguyen",
+    "name": "Liam",
+    "lastName": "Nguyen",
     "title": "Junior Backend Developer",
     "summary": "I'm a CS student who taught myself Python and Django. Been working as a backend dev for about 8 months now. I really like building APIs and figuring out how to make things work better. Still learning a lot but excited to keep growing.",
     "phone": "+1 (555) 456-7890",
@@ -215,14 +207,13 @@
     ],
     "experience": [
       {
-        "company": "StartupHub",
-        "position": "Junior Backend Developer",
+        "company_name": "StartupHub",
+        "job_title": "Junior Backend Developer",
         "location": "Seattle, WA",
-        "startDate": "2024-03-01",
-        "endDate": null,
-        "current": true,
+        "start_date": "2024-03-01",
+        "end_date": null,
         "description": "Working on the backend for a startup incubator platform. Mostly building APIs with Python and Django.",
-        "achievements": [
+        "highlights": [
           "Made about 10 different API endpoints that handle user requests",
           "Set up JWT authentication so users can log in securely",
           "Found some slow database queries and made them faster",
@@ -233,14 +224,13 @@
     ],
     "education": [
       {
-        "institution": "University of Washington",
-        "degree": "Bachelor of Science (In Progress)",
-        "fieldOfStudy": "Computer Science",
-        "location": "Seattle, WA",
-        "startDate": "2021-09-01",
-        "endDate": "2025-06-30",
-        "gpa": "3.4",
-        "achievements": [
+        "institution_name": "University of Washington",
+        "degree_name": "Bachelor of Science (In Progress)",
+        "field_of_study": "Computer Science",
+        "start_date": "2021-09-01",
+        "end_date": "2025-06-30",
+        "description": "Expected graduation June 2025. Coursework in data structures, algorithms, databases, and operating systems.",
+        "highlights": [
           "Graduating in June 2025",
           "Took classes in data structures, algorithms, databases, and operating systems",
           "Part of the CS student group on campus"
@@ -249,129 +239,116 @@
     ],
     "skills": [
       {
-        "name": "Python",
+        "skill_name": "Python",
         "category": "Programming",
         "proficiency": "Advanced"
       },
       {
-        "name": "Django",
+        "skill_name": "Django",
         "category": "Backend",
         "proficiency": "Intermediate"
       },
       {
-        "name": "Django REST Framework",
+        "skill_name": "Django REST Framework",
         "category": "Backend",
         "proficiency": "Intermediate"
       },
       {
-        "name": "PostgreSQL",
+        "skill_name": "PostgreSQL",
         "category": "Database",
         "proficiency": "Intermediate"
       },
       {
-        "name": "SQLite",
+        "skill_name": "SQLite",
         "category": "Database",
         "proficiency": "Intermediate"
       },
       {
-        "name": "REST APIs",
+        "skill_name": "REST APIs",
         "category": "Backend",
         "proficiency": "Intermediate"
       },
       {
-        "name": "Git",
+        "skill_name": "Git",
         "category": "Tools",
         "proficiency": "Intermediate"
       },
       {
-        "name": "Linux",
+        "skill_name": "Linux",
         "category": "Tools",
         "proficiency": "Beginner"
       },
       {
-        "name": "Docker",
+        "skill_name": "Docker",
         "category": "DevOps",
         "proficiency": "Beginner"
       },
       {
-        "name": "Pytest",
+        "skill_name": "Pytest",
         "category": "Testing",
         "proficiency": "Beginner"
       },
       {
-        "name": "JavaScript",
+        "skill_name": "JavaScript",
         "category": "Programming",
         "proficiency": "Beginner"
       }
     ],
     "projects": [
       {
-        "name": "BookSwap API",
+        "project_name": "BookSwap API",
         "description": "API for a book exchange app where students can trade textbooks",
         "role": "Solo Developer",
-        "startDate": "2023-09-01",
-        "endDate": "2023-12-31",
-        "current": false,
-        "url": "github.com/liamnguyen/bookswap-api",
-        "technologies": [
-          "Python",
-          "Django",
-          "Django REST Framework",
-          "PostgreSQL"
-        ],
-        "achievements": [
+        "project_url": "github.com/liamnguyen/bookswap-api",
+        "highlights": [
           "Built the whole API myself with user login and permissions",
           "Added search so people can find books they need",
           "Got it running on Heroku",
-          "Got some stars on GitHub which was cool"
+          "Got some stars on GitHub which was cool",
+          "Technologies: Python, Django, Django REST Framework, PostgreSQL"
         ]
       },
       {
-        "name": "Task Manager CLI",
+        "project_name": "Task Manager CLI",
         "description": "Command line tool for managing tasks and to-dos",
         "role": "Creator",
-        "startDate": "2023-06-01",
-        "endDate": "2023-08-31",
-        "current": false,
-        "url": "github.com/liamnguyen/task-cli",
-        "technologies": ["Python", "SQLite", "Click"],
-        "achievements": [
+        "project_url": "github.com/liamnguyen/task-cli",
+        "highlights": [
           "Made a CLI with different commands for adding, editing, and viewing tasks",
           "Added priorities and due dates",
           "Put it on PyPI so people can install it",
-          "Python Weekly mentioned it which was awesome"
+          "Python Weekly mentioned it which was awesome",
+          "Technologies: Python, SQLite, Click"
         ]
       },
       {
-        "name": "Weather Data Scraper",
+        "project_name": "Weather Data Scraper",
         "description": "Script that grabs weather data from websites and saves it",
         "role": "Developer",
-        "startDate": "2023-03-01",
-        "endDate": "2023-05-31",
-        "current": false,
-        "url": "github.com/liamnguyen/weather-scraper",
-        "technologies": ["Python", "BeautifulSoup", "Pandas", "SQLite"],
-        "achievements": [
+        "project_url": "github.com/liamnguyen/weather-scraper",
+        "highlights": [
           "Collected a ton of weather data over a few months",
           "Made some charts to visualize the data",
-          "Set it up to run automatically every day"
+          "Set it up to run automatically every day",
+          "Technologies: Python, BeautifulSoup, Pandas, SQLite"
         ]
       }
     ],
     "certifications": [
       {
         "name": "Python for Everybody Specialization",
-        "issuer": "University of Michigan (Coursera)",
-        "issueDate": "2023-05-01",
-        "expiryDate": null,
-        "credentialId": "COURSERA-PY4E-2023-LN123"
+        "issuing_organization": "University of Michigan (Coursera)",
+        "issue_date": "2023-05-01",
+        "expiration_date": null,
+        "credential_id": "COURSERA-PY4E-2023-LN123"
       }
     ],
     "awards": []
   },
   {
     "email": "rachel.demo@curri.demo",
-    "name": "Rachel Kim",
+    "name": "Rachel",
+    "lastName": "Kim",
     "title": "Marketing Manager",
     "summary": "I've been in marketing for about 7 years now, mostly doing digital campaigns and content strategy. Started in social media management and worked my way up. I like figuring out what makes people click and how to tell a good story. Pretty comfortable with analytics and running campaigns across different channels.",
     "phone": "+1 (555) 234-8901",
@@ -381,14 +358,13 @@
     ],
     "experience": [
       {
-        "company": "BrightPath Solutions",
-        "position": "Marketing Manager",
+        "company_name": "BrightPath Solutions",
+        "job_title": "Marketing Manager",
         "location": "Chicago, IL",
-        "startDate": "2021-06-01",
-        "endDate": null,
-        "current": true,
+        "start_date": "2021-06-01",
+        "end_date": null,
         "description": "Running marketing for a B2B SaaS company. Handle everything from campaigns to content to events.",
-        "achievements": [
+        "highlights": [
           "Grew our email list from 5k to 25k subscribers in two years",
           "Launched a content hub that gets about 15k visits a month now",
           "Managed a rebrand project with our design team and agency",
@@ -397,14 +373,13 @@
         ]
       },
       {
-        "company": "TrendyBox",
-        "position": "Digital Marketing Specialist",
+        "company_name": "TrendyBox",
+        "job_title": "Digital Marketing Specialist",
         "location": "Chicago, IL",
-        "startDate": "2019-03-01",
-        "endDate": "2021-05-31",
-        "current": false,
+        "start_date": "2019-03-01",
+        "end_date": "2021-05-31",
         "description": "Worked on digital campaigns for an e-commerce startup selling subscription boxes.",
-        "achievements": [
+        "highlights": [
           "Ran Facebook and Instagram ads, managed about $50k monthly budget",
           "Started their email marketing program from scratch",
           "Worked with influencers on campaigns - some did really well",
@@ -413,14 +388,13 @@
         ]
       },
       {
-        "company": "MediaWorks Agency",
-        "position": "Social Media Coordinator",
+        "company_name": "MediaWorks Agency",
+        "job_title": "Social Media Coordinator",
         "location": "Chicago, IL",
-        "startDate": "2017-08-01",
-        "endDate": "2019-02-28",
-        "current": false,
+        "start_date": "2017-08-01",
+        "end_date": "2019-02-28",
         "description": "Managed social media for multiple clients at a marketing agency.",
-        "achievements": [
+        "highlights": [
           "Handled 8 different client accounts at once",
           "Created content calendars and posted daily",
           "Responded to comments and messages",
@@ -431,14 +405,13 @@
     ],
     "education": [
       {
-        "institution": "DePaul University",
-        "degree": "Bachelor of Arts",
-        "fieldOfStudy": "Communications",
-        "location": "Chicago, IL",
-        "startDate": "2013-09-01",
-        "endDate": "2017-05-31",
-        "gpa": "3.6",
-        "achievements": [
+        "institution_name": "DePaul University",
+        "degree_name": "Bachelor of Arts",
+        "field_of_study": "Communications",
+        "start_date": "2013-09-01",
+        "end_date": "2017-05-31",
+        "description": "Concentration in Digital Media. Wrote for the student newspaper. Did an internship at a PR firm junior year.",
+        "highlights": [
           "Concentration in Digital Media",
           "Wrote for the student newspaper",
           "Did an internship at a PR firm junior year"
@@ -447,62 +420,62 @@
     ],
     "skills": [
       {
-        "name": "Content Marketing",
+        "skill_name": "Content Marketing",
         "category": "Marketing",
         "proficiency": "Advanced"
       },
       {
-        "name": "Email Marketing",
+        "skill_name": "Email Marketing",
         "category": "Marketing",
         "proficiency": "Advanced"
       },
       {
-        "name": "Social Media Marketing",
+        "skill_name": "Social Media Marketing",
         "category": "Marketing",
         "proficiency": "Advanced"
       },
       {
-        "name": "Google Analytics",
+        "skill_name": "Google Analytics",
         "category": "Analytics",
         "proficiency": "Intermediate"
       },
       {
-        "name": "SEO",
+        "skill_name": "SEO",
         "category": "Marketing",
         "proficiency": "Intermediate"
       },
       {
-        "name": "Facebook Ads",
+        "skill_name": "Facebook Ads",
         "category": "Advertising",
         "proficiency": "Advanced"
       },
       {
-        "name": "Google Ads",
+        "skill_name": "Google Ads",
         "category": "Advertising",
         "proficiency": "Intermediate"
       },
       {
-        "name": "HubSpot",
+        "skill_name": "HubSpot",
         "category": "Tools",
         "proficiency": "Advanced"
       },
       {
-        "name": "Mailchimp",
+        "skill_name": "Mailchimp",
         "category": "Tools",
         "proficiency": "Advanced"
       },
       {
-        "name": "Canva",
+        "skill_name": "Canva",
         "category": "Design Tools",
         "proficiency": "Intermediate"
       },
       {
-        "name": "WordPress",
+        "skill_name": "WordPress",
         "category": "Tools",
         "proficiency": "Intermediate"
       },
       {
-        "name": "Copywriting",
+        "skill_name": "Copywriting",
         "category": "Marketing",
         "proficiency": "Advanced"
       }
@@ -511,17 +484,17 @@
     "certifications": [
       {
         "name": "Google Analytics Individual Qualification",
-        "issuer": "Google",
-        "issueDate": "2020-03-01",
-        "expiryDate": "2026-03-01",
-        "credentialId": "GAIQ-2020-RK456"
+        "issuing_organization": "Google",
+        "issue_date": "2020-03-01",
+        "expiration_date": "2026-03-01",
+        "credential_id": "GAIQ-2020-RK456"
       },
       {
         "name": "HubSpot Content Marketing Certification",
-        "issuer": "HubSpot Academy",
-        "issueDate": "2021-01-01",
-        "expiryDate": null,
-        "credentialId": "HUB-CM-2021-789"
+        "issuing_organization": "HubSpot Academy",
+        "issue_date": "2021-01-01",
+        "expiration_date": null,
+        "credential_id": "HUB-CM-2021-789"
       }
     ],
     "awards": []
