@@ -255,6 +255,9 @@ async function main() {
         });
 
         console.log(`\n✅ ${user.name} processed successfully!`);
+        
+        // Add delay to avoid Auth0 rate limits (2 seconds between user creations)
+        await new Promise(resolve => setTimeout(resolve, 2000));
       } catch (error: any) {
         console.error(`  ❌ Error processing ${user.email}:`, error.message);
         if (error.response?.data) {

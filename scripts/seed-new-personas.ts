@@ -24,9 +24,7 @@ interface DemoPersona {
   summary: string;
   phone: string;
   location: string;
-  linkedin: string;
-  github?: string;
-  website?: string;
+  links: { key: string; value: string }[];
   experience: any[];
   education: any[];
   skills: any[];
@@ -121,16 +119,14 @@ async function createProfileData(auth0UserId: string, persona: DemoPersona) {
   };
 
   // Create About Me section if data exists
-  if (persona.title || persona.summary || persona.phone || persona.location || persona.linkedin) {
+  if (persona.title || persona.summary || persona.phone || persona.location || persona.links?.length) {
     const aboutMeData = {
       full_name: persona.name,
       professional_title: persona.title || '',
       professional_summary: persona.summary || '',
       phone: persona.phone || '',
       location: persona.location || '',
-      linkedin_url: persona.linkedin || '',
-      github_url: persona.github || '',
-      website_url: persona.website || '',
+      links: persona.links || [],
     };
 
     await prisma.profileItemVersion.create({
