@@ -21,9 +21,11 @@
     "summary": "Enthusiastic junior frontend developer with 1.5 years of professional experience building responsive web applications. Recently completed a coding bootcamp and passionate about creating accessible, user-friendly interfaces. Quick learner with strong foundation in React, TypeScript, and modern CSS frameworks.",
     "phone": "+1 (555) 987-6543",
     "location": "Brooklyn, NY",
-    "linkedin": "linkedin.com/in/mayapatel",
-    "github": "github.com/mayapatel",
-    "website": "mayapatel.dev",
+    "links": [
+      { "key": "LinkedIn", "value": "linkedin.com/in/mayapatel" },
+      { "key": "GitHub", "value": "github.com/mayapatel" },
+      { "key": "Portfolio", "value": "mayapatel.dev" }
+    ],
     "experience": [
       {
         "company": "Digital Studio Co",
@@ -207,8 +209,10 @@
     "summary": "I'm a CS student who taught myself Python and Django. Been working as a backend dev for about 8 months now. I really like building APIs and figuring out how to make things work better. Still learning a lot but excited to keep growing.",
     "phone": "+1 (555) 456-7890",
     "location": "Seattle, WA",
-    "linkedin": "linkedin.com/in/liamnguyen",
-    "github": "github.com/liamnguyen",
+    "links": [
+      { "key": "LinkedIn", "value": "linkedin.com/in/liamnguyen" },
+      { "key": "GitHub", "value": "github.com/liamnguyen" }
+    ],
     "experience": [
       {
         "company": "StartupHub",
@@ -372,7 +376,9 @@
     "summary": "I've been in marketing for about 7 years now, mostly doing digital campaigns and content strategy. Started in social media management and worked my way up. I like figuring out what makes people click and how to tell a good story. Pretty comfortable with analytics and running campaigns across different channels.",
     "phone": "+1 (555) 234-8901",
     "location": "Chicago, IL",
-    "linkedin": "linkedin.com/in/rachelkim",
+    "links": [
+      { "key": "LinkedIn", "value": "linkedin.com/in/rachelkim" }
+    ],
     "experience": [
       {
         "company": "BrightPath Solutions",

@@ -8,6 +8,11 @@
       {
         "include": "waitlist/templates/**/*",
         "outDir": "dist/src"
+      },
+      {
+        "include": "../scripts/*.json",
+        "outDir": "dist/scripts",
+        "watchAssets": true
       }
     ],
     "plugins": ["@nestjs/swagger"]
