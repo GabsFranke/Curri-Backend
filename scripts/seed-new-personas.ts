@@ -20,6 +20,7 @@ interface Auth0User {
 interface DemoPersona {
   email: string;
   name: string;
+  lastName: string;
   title: string;
   summary: string;
   phone: string;
@@ -119,13 +120,14 @@ async function createProfileData(auth0UserId: string, persona: DemoPersona) {
   };
 
   // Create About Me section if data exists
-  if (persona.title || persona.summary || persona.phone || persona.location || persona.links?.length) {
+  if (persona.name || persona.lastName || persona.title || persona.summary || persona.phone || persona.location || persona.links?.length) {
     const aboutMeData = {
-      full_name: persona.name,
-      professional_title: persona.title || '',
-      professional_summary: persona.summary || '',
+      name: persona.name || '',
+      lastName: persona.lastName || '',
+      email: persona.email || '',
       phone: persona.phone || '',
       location: persona.location || '',
+      description: persona.summary || '',
       links: persona.links || [],
     };
 
