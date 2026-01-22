@@ -9,6 +9,7 @@ import billingConfig from './config/billing.config';
 import subscriptionConfig from './config/subscription.config';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
+import { Response } from 'express';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
@@ -85,6 +86,13 @@ import { RequestContextInterceptor } from './common/request-context/request-cont
             serveRoot: serveRoot,
             serveStaticOptions: {
               index: false,
+              maxAge: '1d', // Cache static files for 1 day
+              etag: true, // Enable ETag for conditional requests
+              lastModified: true, // Enable Last-Modified header
+              setHeaders: (res: Response) => {
+                // Ensure proper cache control
+                res.setHeader('Cache-Control', 'public, max-age=86400');
+              },
             },
           },
         ];
