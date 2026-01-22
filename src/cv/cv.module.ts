@@ -27,6 +27,7 @@ import { TemplateSectionService } from './template-section.service';
 import { CssValidationService } from './css-validation.service';
 import { TemplateCssService } from './template-css.service';
 import { TemplateCompositionService } from './template-composition.service';
+import { ThumbnailController } from './thumbnail.controller';
 
 import { LoggerModule } from 'src/logger/logger.module';
 
@@ -42,6 +43,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplateStylesController,
     CvController,
     CvApplicationController,
+    ThumbnailController,
   ],
   providers: [
     TemplatesService,

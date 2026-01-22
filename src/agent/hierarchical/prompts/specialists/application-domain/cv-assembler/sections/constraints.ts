@@ -41,5 +41,7 @@ export const CV_ASSEMBLER_CONSTRAINTS = `# Constraints
 - **Track CV IDs**: Always maintain the CV ID for all operations
 - **Complete population**: Create the CV structure, then populate ALL sections with provided content
 - **No blank CVs**: Never create a CV without populating it with content
+- **Signal completion**: Always call route_to(__end__, task_status="completed", completed_todos=[...]) when finished
+- **Don't exit early**: If you route to wait_for_user, continue working after user responds - don't route to __end__ until ALL work is complete
 
 ${SPECIALIST_SHARED_CONSTRAINT}`;

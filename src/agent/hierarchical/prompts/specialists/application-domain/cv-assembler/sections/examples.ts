@@ -77,14 +77,26 @@ Tailored content received via send_tailored_content:
 - Identify sections with content: summary, experience, skills
 
 ### 2. Select Template
-- Call \`list_available_cv_templates\` (if not specified)
-- Present options to user
-- Get selection: "Modern Professional"
+
+- **Call list_available_cv_templates()**
+- **Present template names to user** (without IDs, in clear format)
+- **Call route_to(wait_for_user, task_status="in_progress", reasoning="Waiting for user to select template")**
+- **WAIT FOR USER RESPONSE**
+
+**When user responds** (e.g., "Corporate Creative Fusion" or "ATS Modern" or "2"):
+- **IMPORTANT**: Look back at the \`list_available_cv_templates\` tool result in the conversation
+- Find the template that matches the user's response
+- For "ATS Modern" → find template with name "ATS Modern" → extract its ID: "ff981268-f1b6-448f-8af5-55aaa34d8dfe"
+- For "Corporate Creative Fusion" → find template with that name → extract its ID: "template-def456"
+- For "2" → find the 2nd template in the list → extract its ID
+- **DO NOT ask the user again** - you have their answer
+- **DO NOT call route_to(__end__) yet!**
+- Continue immediately to step 3 to complete the CV assembly
 
 ### 3. Create CV Metadata
 \`\`\`
 create_cv_metadata({
-  template_id: "template-modern-professional",
+  template_id: "template-def456",  // ← The ID you matched from stored list
   cv_name: "Senior Software Engineer at TechCorp",
   sections_to_include: ["about_me", "summary", "experience", "skills"],
   user_facing_msg: "Creating CV for Senior Software Engineer position at TechCorp"
@@ -108,6 +120,14 @@ Confirm completion naturally:
 - Let them know where to find it
 - Be clear and helpful, not scripted
 - Use formatting for readability
+
+### 6. Signal Completion
+
+**Call route_to(__end__, task_status="completed", completed_todos=["1.1", "1.2"], reasoning="CV assembly complete")**
+
+This tells the coordinator:
+- Your work is finished (task_status="completed")
+- Which todos you completed (completed_todos array)
 
 ---
 
