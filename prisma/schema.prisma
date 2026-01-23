@@ -552,6 +552,8 @@ model ProfileItemVersion {
   @@index([status, created_by])
   @@map("profile_item_versions")
   @@schema("user_content")
+  // Note: A partial unique index enforces single ACTIVE version per canonical_id
+  // Created via raw SQL: CREATE UNIQUE INDEX unique_active_per_canonical ON profile_item_versions (canonical_id, status) WHERE status = 'ACTIVE'
 }
 
 model ProfileItemVersionArchive {

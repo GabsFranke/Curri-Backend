@@ -79,7 +79,7 @@ export class LoggerService implements NestLoggerService {
   private logPath: string;
   private readonly loggers = new Map<string, winston.Logger>();
   private requestContextService?: RequestContextService;
-  
+
   // Shared transports created once and reused across all loggers
   private static sharedTransports: {
     console?: winston.transport;
@@ -122,7 +122,7 @@ export class LoggerService implements NestLoggerService {
       // Cloud environments: structured JSON to stdout only
       // Cloud platforms (Azure, GCP) capture stdout and parse JSON automatically
       // No timestamp needed - cloud platforms add their own
-      
+
       // Reuse shared console transport
       if (!LoggerService.sharedTransports.console) {
         LoggerService.sharedTransports.console = new transports.Console({
@@ -159,7 +159,7 @@ export class LoggerService implements NestLoggerService {
           format: format.combine(format.colorize(), prettyJson),
         });
       }
-      
+
       if (!LoggerService.sharedTransports.error) {
         LoggerService.sharedTransports.error = new transports.File({
           filename: 'logs/current/error.log',
@@ -167,14 +167,14 @@ export class LoggerService implements NestLoggerService {
           format: prettyJson,
         });
       }
-      
+
       if (!LoggerService.sharedTransports.combined) {
         LoggerService.sharedTransports.combined = new transports.File({
           filename: 'logs/current/combined.log',
           format: prettyJson,
         });
       }
-      
+
       if (!LoggerService.sharedTransports.info) {
         LoggerService.sharedTransports.info = new transports.File({
           filename: 'logs/current/info.log',
@@ -190,7 +190,7 @@ export class LoggerService implements NestLoggerService {
         LoggerService.sharedTransports.combined,
         LoggerService.sharedTransports.info,
       );
-      
+
       // Add context-specific file transport (unique per logger)
       loggerTransports.push(
         new transports.File({

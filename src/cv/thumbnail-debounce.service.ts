@@ -1,4 +1,9 @@
-import { Injectable, Inject, forwardRef, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Inject,
+  forwardRef,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { LoggerService } from '../logger/logger.service';
 import { CvService } from './cv.service';
 import { TemplatesService } from './templates.service';
@@ -23,13 +28,13 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('cv/thumbnail-debounce');
-    
+
     // Diagnostic: Log pending generations every 30 seconds
     this.diagnosticInterval = setInterval(() => {
       if (this.debounceMap.size > 0) {
         const pending = this.getPendingGenerations();
         this.logger.debug(
-          `[DIAGNOSTIC] ${pending.length} pending thumbnail generations: ${JSON.stringify(pending.map(p => ({ id: p.resourceId.substring(0, 8), type: p.resourceType, remaining: Math.floor(p.timeRemaining / 1000) + 's' })))}`,
+          `[DIAGNOSTIC] ${pending.length} pending thumbnail generations: ${JSON.stringify(pending.map((p) => ({ id: p.resourceId.substring(0, 8), type: p.resourceType, remaining: Math.floor(p.timeRemaining / 1000) + 's' })))}`,
         );
       }
     }, 30000);
@@ -171,11 +176,11 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
         ),
       }),
     );
-    
+
     this.logger.debug(
       `getPendingGenerations called: ${pending.length} pending, map size: ${this.debounceMap.size}`,
     );
-    
+
     return pending;
   }
 
