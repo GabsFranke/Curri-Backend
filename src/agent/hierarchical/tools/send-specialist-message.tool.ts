@@ -197,6 +197,9 @@ export function createSendMessageTool<T extends ZodSchema>(
       }));
 
       // Generate context metadata for UI rendering (use first recipient for display)
+      // Note: raw_data is included for UI display purposes, creating intentional duplication
+      // with specialist_messages. This allows the frontend to render context without parsing
+      // the full message structure.
       const contextMetadata: ContextMetadata = {
         type: 'context_gathering',
         agent: fromSpecialist,

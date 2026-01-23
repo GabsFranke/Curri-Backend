@@ -1,4 +1,4 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Inject, forwardRef, OnModuleDestroy } from '@nestjs/common';
 import { LoggerService } from '../logger/logger.service';
 import { CvService } from './cv.service';
 import { TemplatesService } from './templates.service';
@@ -10,9 +10,10 @@ interface DebounceEntry {
 }
 
 @Injectable()
-export class ThumbnailDebounceService {
+export class ThumbnailDebounceService implements OnModuleDestroy {
   private readonly debounceMap = new Map<string, DebounceEntry>();
   private readonly DEBOUNCE_DELAY_MS = 2 * 60 * 1000; // 2 minutes
+  private diagnosticInterval: NodeJS.Timeout;
 
   constructor(
     @Inject(forwardRef(() => CvService))
@@ -22,6 +23,24 @@ export class ThumbnailDebounceService {
     private readonly logger: LoggerService,
   ) {
     this.logger.setPath('cv/thumbnail-debounce');
+    
+    // Diagnostic: Log pending generations every 30 seconds
+    this.diagnosticInterval = setInterval(() => {
+      if (this.debounceMap.size > 0) {
+        const pending = this.getPendingGenerations();
+        this.logger.debug(
+          `[DIAGNOSTIC] ${pending.length} pending thumbnail generations: ${JSON.stringify(pending.map(p => ({ id: p.resourceId.substring(0, 8), type: p.resourceType, remaining: Math.floor(p.timeRemaining / 1000) + 's' })))}`,
+        );
+      }
+    }, 30000);
+  }
+
+  onModuleDestroy() {
+    // Clean up interval on module destruction
+    if (this.diagnosticInterval) {
+      clearInterval(this.diagnosticInterval);
+    }
+    this.clearAll();
   }
 
   /**
@@ -69,29 +88,40 @@ export class ThumbnailDebounceService {
 
     // Schedule new generation
     const timeoutHandle = setTimeout(() => {
-      this.logger.log(
-        `Debounce period elapsed for ${resourceType} ${resourceId}, generating thumbnail...`,
-      );
+      try {
+        this.logger.log(
+          `Debounce period elapsed for ${resourceType} ${resourceId}, generating thumbnail...`,
+        );
 
-      // Execute generation (fire and forget)
-      generationFn()
-        .then(() => {
-          this.logger.log(
-            `Successfully generated thumbnail for ${resourceType} ${resourceId}`,
-          );
-        })
-        .catch((error) => {
-          this.logger.error(
-            `Failed to generate thumbnail for ${resourceType} ${resourceId}: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-            error instanceof Error ? error.stack : undefined,
-          );
-        })
-        .finally(() => {
-          // Clean up from map after generation completes
-          this.debounceMap.delete(resourceId);
-        });
+        // Execute generation (fire and forget)
+        generationFn()
+          .then(() => {
+            this.logger.log(
+              `Successfully generated thumbnail for ${resourceType} ${resourceId}`,
+            );
+          })
+          .catch((error) => {
+            this.logger.error(
+              `Failed to generate thumbnail for ${resourceType} ${resourceId}: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+              error instanceof Error ? error.stack : undefined,
+            );
+          })
+          .finally(() => {
+            // Clean up from map after generation completes
+            this.debounceMap.delete(resourceId);
+          });
+      } catch (error) {
+        this.logger.error(
+          `Timeout callback error for ${resourceType} ${resourceId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          error instanceof Error ? error.stack : undefined,
+        );
+        // Clean up on error
+        this.debounceMap.delete(resourceId);
+      }
     }, this.DEBOUNCE_DELAY_MS);
 
     // Store the new timeout
@@ -130,7 +160,7 @@ export class ThumbnailDebounceService {
     timeRemaining: number;
   }> {
     const now = Date.now();
-    return Array.from(this.debounceMap.entries()).map(
+    const pending = Array.from(this.debounceMap.entries()).map(
       ([resourceId, entry]) => ({
         resourceId,
         resourceType: entry.resourceType,
@@ -141,6 +171,12 @@ export class ThumbnailDebounceService {
         ),
       }),
     );
+    
+    this.logger.debug(
+      `getPendingGenerations called: ${pending.length} pending, map size: ${this.debounceMap.size}`,
+    );
+    
+    return pending;
   }
 
   /**

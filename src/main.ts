@@ -55,6 +55,7 @@ async function bootstrap() {
         },
       },
       crossOriginEmbedderPolicy: false, // Disable for SSE compatibility
+      crossOriginResourcePolicy: { policy: 'cross-origin' }, // Allow cross-origin resource loading
     }),
   );
 
