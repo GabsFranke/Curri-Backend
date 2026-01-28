@@ -60,54 +60,13 @@ jobs:
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
             --image ${{ env.REGISTRY_NAME }}.azurecr.io/curri-backend-staging:${{ github.sha }}
         fi
-    
-    - name: Configure Health Probes
-      run: |
-        echo "Configuring health probes..."
         
-        # Export current config
-        az containerapp show \
+        # Configure health probes using --set
+        echo "Configuring health probes..."
+        az containerapp update \
           --name ${{ env.AZURE_CONTAINER_APP }} \
           --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
-          -o json > current-config.json
-        
-        # Strip read-only properties and add health probes
-        jq 'del(.id, .systemData, .type) | 
-            del(.properties.provisioningState, .properties.latestRevisionName, .properties.latestRevisionFqdn, .properties.latestReadyRevisionName, .properties.customDomainVerificationId, .properties.outboundIpAddresses, .properties.eventStreamEndpoint, .properties.delegatedIdentities) |
-            del(.properties.configuration.ingress.fqdn, .properties.configuration.ingress.additionalPortMappings) |
-            del(.properties.template.revisionSuffix) |
-            .properties.template.containers[0].probes = [
-              {
-                "type": "Liveness",
-                "httpGet": {
-                  "path": "/api/v1",
-                  "port": 3001,
-                  "scheme": "HTTP"
-                },
-                "initialDelaySeconds": 10,
-                "periodSeconds": 30,
-                "timeoutSeconds": 5,
-                "failureThreshold": 3
-              },
-              {
-                "type": "Readiness",
-                "httpGet": {
-                  "path": "/api/v1",
-                  "port": 3001,
-                  "scheme": "HTTP"
-                },
-                "initialDelaySeconds": 5,
-                "periodSeconds": 10,
-                "timeoutSeconds": 3,
-                "failureThreshold": 3
-              }
-            ]' current-config.json > updated-config.json
-        
-        # Apply the updated configuration
-        az rest \
-          --method PUT \
-          --uri "https://management.azure.com/subscriptions/061bd4a9-2b2a-4995-ab33-d24b6e2ad3b5/resourceGroups/${{ env.AZURE_RESOURCE_GROUP }}/providers/Microsoft.App/containerApps/${{ env.AZURE_CONTAINER_APP }}?api-version=2023-05-01" \
-          --body @updated-config.json
+          --set properties.template.containers[0].probes='[{"type":"Liveness","httpGet":{"path":"/api/v1","port":3001,"scheme":"HTTP"},"initialDelaySeconds":10,"periodSeconds":30,"timeoutSeconds":5,"failureThreshold":3},{"type":"Readiness","httpGet":{"path":"/api/v1","port":3001,"scheme":"HTTP"},"initialDelaySeconds":5,"periodSeconds":10,"timeoutSeconds":3,"failureThreshold":3}]'
     
     - name: Run Database Migrations
       run: |
