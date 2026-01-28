@@ -70,9 +70,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
             ];
 
             if (allItems.length === 0) {
-              this.logger.log(
-                `No ${sectionType} data found for user ${this.auth0UserId}`,
-              );
+              this.logger.log(`No ${sectionType} data found`);
               return `No ${sectionType} data found for this user.`;
             }
 
@@ -127,9 +125,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
             const allItems = [...profileWithDrafts.active, ...latestDrafts];
 
             if (allItems.length === 0) {
-              this.logger.log(
-                `No ${sectionType} data found for user ${this.auth0UserId}`,
-              );
+              this.logger.log(`No ${sectionType} data found`);
               return `No ${sectionType} data found for this user.`;
             }
 
@@ -181,7 +177,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
 
           return JSON.stringify(responseData);
         } catch (error) {
-          const contextMessage = `Error in GetProfileSectionTool for user ${this.auth0UserId}, section ${sectionType}`;
+          const contextMessage = `Error in GetProfileSectionTool, section ${sectionType}`;
           const errorMessage = getErrorMessage(error, contextMessage);
           this.logger.error(
             errorMessage,

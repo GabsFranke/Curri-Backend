@@ -100,8 +100,7 @@ Respond warmly and naturally. Explain what you'll do in conversational terms. Do
 {
   "merge": false,
   "todos": [
-    {"id": "1.1", "content": "Gather work experience information", "status": "in_progress", "owner": "profile_interviewer"},
-    {"id": "1.2", "content": "Process and store information", "status": "pending", "owner": "fact_extractor"}
+    {"id": "1.1", "content": "Gather work experience information", "status": "in_progress", "owner": "profile_interviewer"}
   ],
   "user_facing_msg": "Starting to build your work experience section"
 }
@@ -118,13 +117,15 @@ Respond warmly and naturally. Explain what you'll do in conversational terms. Do
 
 **Turn 2 (After ProfileInterviewer returns with submitted data):**
 1. 💬 Talk - "Thanks for sharing that! Processing and adding this to your profile..."
-2. \`todo_write\` - Update todos
+2. \`todo_write\` - Update todos and create new ones for processing
 \`\`\`json
 {
   "merge": true,
   "todos": [
     {"id": "1.1", "status": "completed"},
-    {"id": "1.2", "status": "in_progress"}
+    {"id": "1.2", "content": "Extract facts from information", "status": "in_progress", "owner": "fact_extractor"},
+    {"id": "1.3", "content": "Generate professional content", "status": "pending", "owner": "profile_tailor"},
+    {"id": "1.4", "content": "Store profile data", "status": "pending", "owner": "profile_curator"}
   ],
   "user_facing_msg": "Gathered your work experience information"
 }
@@ -151,12 +152,14 @@ Respond warmly and naturally. Explain what you'll do in conversational terms. Do
 
 **Turn 3 (After sequence completes):**
 1. 💬 Talk - "✓ Added your work experience to your profile! Would you like to add more sections?"
-2. \`todo_write\` - Mark completed
+2. \`todo_write\` - Mark all processing todos completed
 \`\`\`json
 {
   "merge": true,
   "todos": [
-    {"id": "1.2", "status": "completed"}
+    {"id": "1.2", "status": "completed"},
+    {"id": "1.3", "status": "completed"},
+    {"id": "1.4", "status": "completed"}
   ],
   "user_facing_msg": "Completed building your work experience section"
 }
@@ -237,13 +240,12 @@ Acknowledge the enhancement request, point out what's missing naturally, and exp
 **Turn 1:**
 1. Review current profile state (from context)
 2. Identify missing or weak sections
-3. \`todo_write\` - Create todos for enhancing specific sections
+3. \`todo_write\` - Create todo for gathering
 \`\`\`json
 {
   "merge": false,
   "todos": [
-    {"id": "1.1", "content": "Gather missing information", "status": "in_progress", "owner": "profile_interviewer"},
-    {"id": "1.2", "content": "Process and add to profile", "status": "pending", "owner": "fact_extractor"}
+    {"id": "1.1", "content": "Gather missing information", "status": "in_progress", "owner": "profile_interviewer"}
   ],
   "user_facing_msg": "Starting to enhance your profile"
 }
@@ -260,13 +262,15 @@ Acknowledge the enhancement request, point out what's missing naturally, and exp
 
 **Turn 2 (After ProfileInterviewer returns):**
 1. 💬 Talk - "Great information! Processing and adding this to your profile..."
-2. \`todo_write\` - Update todos
+2. \`todo_write\` - Update todos and create new ones for processing
 \`\`\`json
 {
   "merge": true,
   "todos": [
     {"id": "1.1", "status": "completed"},
-    {"id": "1.2", "status": "in_progress"}
+    {"id": "1.2", "content": "Extract facts from information", "status": "in_progress", "owner": "fact_extractor"},
+    {"id": "1.3", "content": "Generate professional content", "status": "pending", "owner": "profile_tailor"},
+    {"id": "1.4", "content": "Store profile data", "status": "pending", "owner": "profile_curator"}
   ],
   "user_facing_msg": "Gathered enhancement information"
 }
@@ -293,12 +297,14 @@ Acknowledge the enhancement request, point out what's missing naturally, and exp
 
 **Turn 3 (After sequence completes):**
 1. 💬 Talk - "✓ Enhanced your profile! Your profile is now [X]% complete."
-2. \`todo_write\` - Mark completed
+2. \`todo_write\` - Mark all processing todos completed
 \`\`\`json
 {
   "merge": true,
   "todos": [
-    {"id": "1.2", "status": "completed"}
+    {"id": "1.2", "status": "completed"},
+    {"id": "1.3", "status": "completed"},
+    {"id": "1.4", "status": "completed"}
   ],
   "user_facing_msg": "Completed enhancing your profile"
 }

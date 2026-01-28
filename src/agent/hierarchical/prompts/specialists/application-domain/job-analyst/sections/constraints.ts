@@ -4,6 +4,8 @@
  * Defines what the JobAnalyst specialist cannot or should not do.
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
+
 export const JOB_ANALYST_CONSTRAINTS = `# Constraints
 
 ## What You Do NOT Do
@@ -37,4 +39,6 @@ export const JOB_ANALYST_CONSTRAINTS = `# Constraints
 - **Always use send_job_analysis tool**: Your structured analysis must be sent via the tool
 - **Provide user summary**: Always include a brief conversational summary for the user
 - **Complete your task**: Call route_to(__end__) after sending analysis and summary
-- **Handle missing data**: If job description is missing or unclear, explain what you need in your response`;
+- **Handle missing data**: If job description is missing or unclear, explain what you need in your response
+
+${SPECIALIST_SHARED_CONSTRAINT}`;

@@ -39,9 +39,7 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
       }) => {
         const userFacingMsg = user_facing_msg;
 
-        this.logger.log(
-          `Tool 'generate_cv_pdf' called for cvId: ${cvId} by user: ${this.auth0UserId}`,
-        );
+        this.logger.log(`Tool 'generate_cv_pdf' called for cvId: ${cvId}`);
         try {
           const result = await this.cvService.generateAndStorePdf(
             this.auth0UserId,
@@ -52,7 +50,7 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
             // result.error is an HttpException, re-throw it to be handled by higher-level error handlers
             // or to be caught by this tool's own catch block if it's not an HttpException (though it should be)
             this.logger.warn(
-              `Service error in generate_cv_pdf_tool for cvId ${cvId}, user ${this.auth0UserId}: ${result.error.message} \n ${result.error.stack}`,
+              `Service error in generate_cv_pdf_tool for cvId ${cvId}: ${result.error.message} \n ${result.error.stack}`,
             );
             // For a Langchain tool, we typically return an error message string.
             // If the error is an HttpException, its message is usually user-friendly.

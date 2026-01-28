@@ -6,6 +6,16 @@ export class AppController {
   constructor(private readonly appService: AppService) {}
 
   @Get()
+  getHealth() {
+    return {
+      status: 'ok',
+      service: 'Curri API',
+      timestamp: new Date().toISOString(),
+      version: '1.0.0',
+    };
+  }
+
+  @Get('hello')
   getHello(): string {
     return this.appService.getHello();
   }

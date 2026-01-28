@@ -51,7 +51,7 @@ export class GetSectionItemTool extends DynamicStructuredTool {
 
           if (!versions || versions.length === 0) {
             this.logger.log(
-              `Item ${canonicalId} not found in ${sectionType} section for user ${this.auth0UserId}`,
+              `Item ${canonicalId} not found in ${sectionType} section`,
             );
             return `Item with canonical_id ${canonicalId} not found in ${sectionType} section for this user.`;
           }
@@ -83,7 +83,7 @@ export class GetSectionItemTool extends DynamicStructuredTool {
 
           return JSON.stringify(responseData);
         } catch (error) {
-          const contextMessage = `Error in GetSectionItemTool for user ${this.auth0UserId}, section ${sectionType}, item ${canonicalId}`;
+          const contextMessage = `Error in GetSectionItemTool, section ${sectionType}, item ${canonicalId}`;
           const errorMessage = getErrorMessage(error, contextMessage);
           this.logger.error(
             errorMessage,

@@ -99,11 +99,28 @@ export class AgentStreamingService {
             const { Command } = await import('@langchain/langgraph');
 
             // Extract user message from initialState
-            const userMessage =
-              (initialState.messages as Array<{ content: string }>)?.[0]
-                ?.content ||
-              initialState.userMessage ||
-              '';
+            // Content can be either a string or an array of content parts
+            const messageContent = (
+              initialState.messages as Array<{
+                content: string | Array<{ type: string; text?: string }>;
+              }>
+            )?.[0]?.content;
+
+            let userMessage = '';
+            if (typeof messageContent === 'string') {
+              userMessage = messageContent;
+            } else if (Array.isArray(messageContent)) {
+              // Extract text from content array (format: [{type: 'text', text: '...'}])
+              const textPart = messageContent.find(
+                (part) => part.type === 'text',
+              );
+              userMessage = textPart?.text || '';
+            } else {
+              userMessage =
+                (initialState as { userMessage?: string }).userMessage || '';
+            }
+
+            this.logger.debug(`Resuming with user message: "${userMessage}"`);
 
             streamInput = new Command({ resume: userMessage }) as unknown;
           }

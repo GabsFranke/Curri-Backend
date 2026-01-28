@@ -161,8 +161,10 @@ export class ToolkitCollectorService {
         `Collected ${toolkits.filter((t) => t.category === 'cv-writer').length} CV Writer toolkits (${totalCvTools} tools)`,
       );
     } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      this.logger.error('Failed to collect CV Writer toolkits:', error);
+      this.logger.error(
+        `Failed to collect CV Writer toolkits: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     // Profile Builder Toolkits
@@ -201,8 +203,10 @@ export class ToolkitCollectorService {
         `Collected ${toolkits.filter((t) => t.category === 'profile-builder').length} Profile Builder toolkits (${totalProfileTools} tools)`,
       );
     } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      this.logger.error('Failed to collect Profile Builder toolkits:', error);
+      this.logger.error(
+        `Failed to collect Profile Builder toolkits: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     // Template Designer Toolkit
@@ -227,8 +231,10 @@ export class ToolkitCollectorService {
         `Collected 1 Template Designer toolkit (${templateDesignerTools.length} tools)`,
       );
     } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      this.logger.error('Failed to collect Template Designer toolkit:', error);
+      this.logger.error(
+        `Failed to collect Template Designer toolkit: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     return toolkits;

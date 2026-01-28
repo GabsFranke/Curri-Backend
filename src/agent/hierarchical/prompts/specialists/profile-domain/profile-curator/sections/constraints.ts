@@ -5,6 +5,8 @@
  *
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
+
 /**
  * ProfileCurator Specialist constraints
  */
@@ -29,4 +31,6 @@ export const PROFILE_CURATOR_CONSTRAINTS = `# Your Constraints
 - **Use "Facts" not "Metadata"**: When communicating with users, always use the word "facts" instead of "metadata"
 - **Be Clear**: Explicitly state what you're creating or updating
 - **Confirm Actions**: Summarize what was stored after operations
+
+${SPECIALIST_SHARED_CONSTRAINT}
 `;

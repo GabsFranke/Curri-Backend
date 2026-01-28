@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import appConfig from './config/app.config';
 import llmConfig from './models-config/llm.config';
 import paddleConfig from './config/paddle.config';
@@ -9,6 +9,7 @@ import billingConfig from './config/billing.config';
 import subscriptionConfig from './config/subscription.config';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
+import { Response } from 'express';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
@@ -30,6 +31,8 @@ import { UiActionQueueModule } from './agent/agent-streaming/services/ui-action-
 import { TestingModule } from './agent/testing/testing.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { CustomThrottlerGuard } from './common/guards/throttle.guard';
+import { RequestContextModule } from './common/request-context/request-context.module';
+import { RequestContextInterceptor } from './common/request-context/request-context.interceptor';
 
 @Module({
   imports: [
@@ -83,6 +86,13 @@ import { CustomThrottlerGuard } from './common/guards/throttle.guard';
             serveRoot: serveRoot,
             serveStaticOptions: {
               index: false,
+              maxAge: '1d', // Cache static files for 1 day
+              etag: true, // Enable ETag for conditional requests
+              lastModified: true, // Enable Last-Modified header
+              setHeaders: (res: Response) => {
+                // Ensure proper cache control
+                res.setHeader('Cache-Control', 'public, max-age=86400');
+              },
             },
           },
         ];
@@ -90,6 +100,7 @@ import { CustomThrottlerGuard } from './common/guards/throttle.guard';
       inject: [ConfigService],
     }),
     UiActionQueueModule,
+    RequestContextModule,
     DatabaseModule,
     StorageModule,
     AuthModule,
@@ -115,6 +126,11 @@ import { CustomThrottlerGuard } from './common/guards/throttle.guard';
     {
       provide: APP_GUARD,
       useClass: CustomThrottlerGuard,
+    },
+    // Global request context interceptor (runs after guards, so user is available)
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: RequestContextInterceptor,
     },
   ],
 })

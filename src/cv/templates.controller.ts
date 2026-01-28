@@ -69,7 +69,7 @@ export class TemplatesController {
     @Req() req: AuthenticatedRequest,
   ): Promise<DetailedTemplateDto> {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Request to create template by user: ${auth0UserId}`);
+    this.logger.log(`Request to create template`);
     return this.templatesService.createTemplate(auth0UserId, createTemplateDto);
   }
 
@@ -121,9 +121,7 @@ export class TemplatesController {
     @Query('isPublic', new DefaultValuePipe(undefined)) isPublic?: boolean,
   ): Promise<PaginatedTemplatesDto> {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(
-      `Request to get templates for user: ${auth0UserId}, page: ${page}, limit: ${limit}`,
-    );
+    this.logger.log(`Request to get templates, page: ${page}, limit: ${limit}`);
     // Normalize styleIds to always be an array
     const normalizedStyleIds = Array.isArray(styleIds)
       ? styleIds
@@ -204,9 +202,7 @@ export class TemplatesController {
     @Req() req: AuthenticatedRequest,
   ): Promise<DetailedTemplateDto> {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(
-      `Request to update template ${templateId} by user: ${auth0UserId}`,
-    );
+    this.logger.log(`Request to update template ${templateId}`);
     return this.templatesService.updateTemplate(
       templateId,
       auth0UserId,
@@ -249,9 +245,7 @@ export class TemplatesController {
     @Req() req: AuthenticatedRequest,
   ): Promise<void> {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(
-      `Request to delete template ${templateId} by user: ${auth0UserId}`,
-    );
+    this.logger.log(`Request to delete template ${templateId}`);
     await this.templatesService.deleteTemplate(templateId, auth0UserId);
   }
 
@@ -297,9 +291,7 @@ export class TemplatesController {
     @Req() req: AuthenticatedRequest,
   ): Promise<DetailedTemplateDto> {
     const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(
-      `Request to duplicate template ${templateId} by user: ${auth0UserId}`,
-    );
+    this.logger.log(`Request to duplicate template ${templateId}`);
     const newName =
       body && typeof body.name === 'string' ? body.name : undefined;
     return this.templatesService.duplicateTemplate(

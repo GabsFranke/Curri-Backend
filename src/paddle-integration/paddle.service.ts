@@ -76,8 +76,8 @@ export class PaddleService {
       return newCustomer.id;
     } catch (error) {
       this.logger.error(
-        `Failed to create/get Paddle customer for user ${auth0UserId}:`,
-        error,
+        `Failed to create/get Paddle customer for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }
@@ -141,8 +141,8 @@ export class PaddleService {
       };
     } catch (error) {
       this.logger.error(
-        `Failed to create Paddle transaction for user ${auth0UserId}:`,
-        error,
+        `Failed to create Paddle transaction for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }
@@ -180,7 +180,10 @@ export class PaddleService {
       );
       return true;
     } catch (error) {
-      this.logger.error('Webhook signature verification failed:', error);
+      this.logger.error(
+        `Webhook signature verification failed: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
       this.logger.warn(
         'Potential security issue: Invalid webhook signature received',
       );
@@ -210,7 +213,10 @@ export class PaddleService {
       );
       return event;
     } catch (error) {
-      this.logger.error('Failed to unmarshal webhook:', error);
+      this.logger.error(
+        `Failed to unmarshal webhook: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
       throw error;
     }
   }
@@ -263,8 +269,8 @@ export class PaddleService {
       };
     } catch (error) {
       this.logger.error(
-        `Failed to create subscription checkout for user ${auth0UserId}:`,
-        error,
+        `Failed to create subscription checkout for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }
@@ -293,8 +299,8 @@ export class PaddleService {
       return updatedSubscription;
     } catch (error) {
       this.logger.error(
-        `Failed to cancel subscription ${subscriptionId}:`,
-        error,
+        `Failed to cancel subscription ${subscriptionId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }
@@ -323,8 +329,8 @@ export class PaddleService {
       return updatedSubscription;
     } catch (error) {
       this.logger.error(
-        `Failed to reactivate subscription ${subscriptionId}:`,
-        error,
+        `Failed to reactivate subscription ${subscriptionId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }
@@ -360,8 +366,8 @@ export class PaddleService {
       return updatedSubscription;
     } catch (error) {
       this.logger.error(
-        `Failed to update subscription ${subscriptionId}:`,
-        error,
+        `Failed to update subscription ${subscriptionId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }
@@ -389,8 +395,8 @@ export class PaddleService {
       return managementUrl;
     } catch (error) {
       this.logger.error(
-        `Failed to get management URL for subscription ${subscriptionId}:`,
-        error,
+        `Failed to get management URL for subscription ${subscriptionId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }
@@ -410,8 +416,8 @@ export class PaddleService {
       return subscription;
     } catch (error) {
       this.logger.error(
-        `Failed to get subscription details for ${subscriptionId}:`,
-        error,
+        `Failed to get subscription details for ${subscriptionId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }
@@ -459,8 +465,8 @@ export class PaddleService {
       };
     } catch (error) {
       this.logger.error(
-        `Failed to get sync data for ${subscriptionId}:`,
-        error,
+        `Failed to get sync data for ${subscriptionId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }
@@ -502,8 +508,8 @@ export class PaddleService {
       return updatedSubscription;
     } catch (error) {
       this.logger.error(
-        `Failed to clear scheduled changes for subscription ${subscriptionId}:`,
-        error,
+        `Failed to clear scheduled changes for subscription ${subscriptionId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }

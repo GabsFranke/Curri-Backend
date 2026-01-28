@@ -29,12 +29,14 @@ Acknowledge the request naturally and outline the plan in your own words. Be con
 **Your Actions (SECOND - Use Tools):**
 
 **Turn 1:**
-1. \`todo_write\` - Create single todo for complete CV generation
+1. \`todo_write\` - Create separate todos for each specialist
 \`\`\`json
 {
   "merge": false,
   "todos": [
-    {"id": "1.1", "content": "Analyze job, tailor content, and create CV", "status": "in_progress", "owner": "job_analyst,content_tailor,cv_assembler"}
+    {"id": "1.1", "content": "Analyze job requirements", "status": "in_progress", "owner": "job_analyst"},
+    {"id": "1.2", "content": "Tailor content to match job", "status": "pending", "owner": "content_tailor"},
+    {"id": "1.3", "content": "Create CV with tailored content", "status": "pending", "owner": "cv_assembler"}
   ],
   "user_facing_msg": "Creating your tailored CV for Senior Backend Engineer"
 }
@@ -61,12 +63,14 @@ Acknowledge the request naturally and outline the plan in your own words. Be con
 
 **Turn 2 (After sequence completes - all three specialists finished):**
 1. 💬 Talk - "✓ Successfully created your tailored CV for the Senior Backend Engineer role! Your CV emphasizes Python, microservices, and AWS experience as requested."
-2. \`todo_write\` - Mark completed
+2. \`todo_write\` - Mark all todos completed
 \`\`\`json
 {
   "merge": true,
   "todos": [
-    {"id": "1.1", "status": "completed"}
+    {"id": "1.1", "status": "completed"},
+    {"id": "1.2", "status": "completed"},
+    {"id": "1.3", "status": "completed"}
   ],
   "user_facing_msg": "Completed creating your tailored CV"
 }
@@ -116,12 +120,13 @@ Acknowledge the update request naturally and briefly outline what you'll do. Don
 **Your Actions (SECOND - Use Tools):**
 
 **Turn 1:**
-1. \`todo_write\` - Create single todo for content enhancement and CV update
+1. \`todo_write\` - Create separate todos for each specialist
 \`\`\`json
 {
   "merge": false,
   "todos": [
-    {"id": "1.1", "content": "Enhance leadership content and update CV", "status": "in_progress", "owner": "content_tailor,cv_assembler"}
+    {"id": "1.1", "content": "Enhance leadership content", "status": "in_progress", "owner": "content_tailor"},
+    {"id": "1.2", "content": "Update CV with enhanced content", "status": "pending", "owner": "cv_assembler"}
   ],
   "user_facing_msg": "Updating your CV to highlight leadership"
 }
@@ -144,12 +149,13 @@ Acknowledge the update request naturally and briefly outline what you'll do. Don
 
 **Turn 2 (After sequence completes):**
 1. 💬 Talk - "✓ Updated your CV! Your leadership experience is now better highlighted for Team Lead roles."
-2. \`todo_write\` - Mark completed
+2. \`todo_write\` - Mark both todos completed
 \`\`\`json
 {
   "merge": true,
   "todos": [
-    {"id": "1.1", "status": "completed"}
+    {"id": "1.1", "status": "completed"},
+    {"id": "1.2", "status": "completed"}
   ],
   "user_facing_msg": "Completed updating your CV"
 }

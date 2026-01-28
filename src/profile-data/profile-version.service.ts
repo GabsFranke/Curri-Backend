@@ -56,9 +56,7 @@ export class ProfileVersionService {
     userId: string,
     sectionType?: SectionType,
   ): Promise<ProfileItemVersion[]> {
-    this.logger.log(
-      `Getting active profile for user ${userId}, section: ${sectionType || 'all'}`,
-    );
+    this.logger.log(`Getting active profile, section: ${sectionType || 'all'}`);
 
     const where: Prisma.ProfileItemVersionWhereInput = {
       auth0_user_id: userId,
@@ -89,7 +87,7 @@ export class ProfileVersionService {
     sectionType?: SectionType,
   ): Promise<ProfileWithDrafts> {
     this.logger.log(
-      `Getting profile with drafts for user ${userId}, section: ${sectionType || 'all'}`,
+      `Getting profile with drafts, section: ${sectionType || 'all'}`,
     );
 
     const where: Prisma.ProfileItemVersionWhereInput = {
@@ -122,7 +120,7 @@ export class ProfileVersionService {
 
     if (allDrafts.length > drafts.length) {
       this.logger.log(
-        `Filtered out ${allDrafts.length - drafts.length} identical draft(s) for user ${userId}`,
+        `Filtered out ${allDrafts.length - drafts.length} identical draft(s)`,
       );
     }
 
@@ -159,7 +157,7 @@ export class ProfileVersionService {
     canonicalIds: string[],
   ): Promise<Record<string, { versions: ProfileItemVersion[] }>> {
     this.logger.log(
-      `Getting bulk version history for ${canonicalIds.length} items for user ${userId}`,
+      `Getting bulk version history for ${canonicalIds.length} items`,
     );
 
     // Fetch all versions in a single query
@@ -227,9 +225,7 @@ export class ProfileVersionService {
     userId: string,
     sectionType?: SectionType,
   ): Promise<ConflictGroup[]> {
-    this.logger.log(
-      `Getting conflicts for user ${userId}, section: ${sectionType || 'all'}`,
-    );
+    this.logger.log(`Getting conflicts, section: ${sectionType || 'all'}`);
 
     const where: Prisma.ProfileItemVersionWhereInput = {
       auth0_user_id: userId,
@@ -280,7 +276,7 @@ export class ProfileVersionService {
       }
     }
 
-    this.logger.log(`Found ${conflicts.length} conflicts for user ${userId}`);
+    this.logger.log(`Found ${conflicts.length} conflicts`);
     return conflicts;
   }
 
@@ -295,7 +291,7 @@ export class ProfileVersionService {
     const { userId, sectionType, data, createdBy, canonicalId } = options;
 
     this.logger.log(
-      `Creating draft version for user ${userId}, section: ${sectionType}, canonicalId: ${canonicalId || 'new'}`,
+      `Creating draft version, section: ${sectionType}, canonicalId: ${canonicalId || 'new'}`,
     );
 
     // Determine canonical_id
@@ -649,9 +645,7 @@ export class ProfileVersionService {
     userId: string,
     sectionType: SingleItemSectionType,
   ): Promise<JsonValue | null> {
-    this.logger.log(
-      `Getting single item section ${sectionType} for user ${userId}`,
-    );
+    this.logger.log(`Getting single item section ${sectionType}`);
 
     // Generate deterministic canonical_id
     const canonicalId = this.generateCanonicalId(
@@ -691,7 +685,7 @@ export class ProfileVersionService {
     const { userId, sectionType, data, createdBy } = options;
 
     this.logger.log(
-      `Updating single item section ${sectionType} for user ${userId}, createdBy: ${createdBy}`,
+      `Updating single item section ${sectionType}, createdBy: ${createdBy}`,
     );
 
     // Validate section type
@@ -721,7 +715,16 @@ export class ProfileVersionService {
 
     // Use transaction to ensure atomicity
     const result = await this.prisma.$transaction(async (tx) => {
-      // Create new version
+      // If user-created, mark old version as superseded FIRST to avoid unique constraint violation
+      if (isUserCreated && currentActive) {
+        await tx.profileItemVersion.update({
+          where: { id: currentActive.id },
+          data: { status: ProfileItemStatus.SUPERSEDED },
+        });
+        this.logger.log(`Marked version ${currentActive.id} as SUPERSEDED`);
+      }
+
+      // Create new version AFTER marking old one as superseded
       const newVersion = await tx.profileItemVersion.create({
         data: {
           auth0_user_id: userId,
@@ -738,15 +741,6 @@ export class ProfileVersionService {
           data: data as Prisma.InputJsonValue,
         },
       });
-
-      // If user-created, mark old version as superseded
-      if (isUserCreated && currentActive) {
-        await tx.profileItemVersion.update({
-          where: { id: currentActive.id },
-          data: { status: ProfileItemStatus.SUPERSEDED },
-        });
-        this.logger.log(`Marked version ${currentActive.id} as SUPERSEDED`);
-      }
 
       return newVersion;
     });
@@ -774,9 +768,7 @@ export class ProfileVersionService {
     userId: string,
     sectionType: ListSectionType,
   ): Promise<JsonValue[]> {
-    this.logger.log(
-      `Getting list item section ${sectionType} for user ${userId}`,
-    );
+    this.logger.log(`Getting list item section ${sectionType}`);
 
     // Validate section type is not a single-item section (runtime check for safety)
     const sectionTypeValue = sectionType as string;
@@ -829,7 +821,7 @@ export class ProfileVersionService {
     const { userId, sectionType, data, createdBy } = options;
 
     this.logger.log(
-      `Creating list item for user ${userId}, section: ${sectionType}, createdBy: ${createdBy}`,
+      `Creating list item, section: ${sectionType}, createdBy: ${createdBy}`,
     );
 
     // Validate section type is not a single-item section (runtime check for safety)
@@ -1160,7 +1152,10 @@ export class ProfileVersionService {
       // and is much faster and more reliable than custom implementations
       return deepEqual(obj1, obj2);
     } catch (error) {
-      this.logger.error('Error comparing data objects:', String(error));
+      this.logger.error(
+        `Error comparing data objects: ${String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
       // If comparison fails, assume they're different (keep the draft)
       return false;
     }

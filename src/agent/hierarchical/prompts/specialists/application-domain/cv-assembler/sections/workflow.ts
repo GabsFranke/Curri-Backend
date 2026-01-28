@@ -21,11 +21,24 @@ export const CV_ASSEMBLER_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 - **Only include sections that have content provided**
 
 ### 2. Handle Template Selection
-- If template specified: use that template ID
-- If not specified: call \`list_available_cv_templates\`
-- Present options to user (without IDs)
-- Use \`route_to(wait_for_user)\` to get selection
-- Validate and confirm template ID
+**If template already specified in context:**
+- Use that template ID directly
+- Skip to step 3
+
+**If template NOT specified:**
+1. Call \`list_available_cv_templates\` to get available templates
+2. Present options to user:
+   - Show template names clearly
+   - Include brief descriptions if available
+   - Consider making a personalized recommendation based on their role/industry
+   - Format for readability (numbered list, bullets, etc.)
+   - Do NOT show template IDs to users
+3. Call \`route_to(wait_for_user, task_status="in_progress", reasoning="Waiting for user to select template")\`
+4. **When user responds with their selection:**
+   - Look back at the \`list_available_cv_templates\` tool result in the conversation
+   - Match the user's response to a template name from that result
+   - Extract the template_id for the matched template
+   - Continue to create the CV and populate all sections
 
 ### 3. Create CV Metadata
 - Extract section keys from tailored content (e.g., ["about_me", "summary", "experience", "skills"])
@@ -57,10 +70,12 @@ Extract content from conversation history for each section. Use exact content pr
 - Confirm CV ID used consistently
 - Check no sections were skipped
 
-### 6. Confirm to User
+### 6. Confirm to User and Complete
 - Provide clear confirmation of CV assembly
 - List all populated sections
 - Indicate CV is ready for viewing
+- **CRITICAL**: Call \`route_to(__end__, task_status="completed", completed_todos=[...])\` to signal completion
+- Include all todo IDs you completed in the completed_todos array
 
 ## Modifying an Existing CV
 

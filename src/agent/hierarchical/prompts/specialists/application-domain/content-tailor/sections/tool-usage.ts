@@ -16,7 +16,29 @@ export const CONTENT_TAILOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
 
 **When to Use**: After generating all tailored content from profile data and job analysis
 
-**Required Fields**:
+**CRITICAL: Correct Tool Call Structure**
+
+Use this exact JSON structure with TWO separate parameters:
+\`\`\`json
+{
+  "data": {
+    "cv_title": "Senior Software Engineer at TechCorp",
+    "target_role": "Senior Software Engineer",
+    "sections": [...]
+  },
+  "user_facing_msg": "Creating tailored CV for Full Stack Engineer role"
+}
+\`\`\`
+
+**❌ NEVER use malformed parameter names with XML-like tags:**
+\`\`\`json
+// WRONG - DO NOT DO THIS
+{
+  "user_facing_msg<arg_value>text</arg_value><arg_key>data": "{...}"
+}
+\`\`\`
+
+**Required Fields in \`data\` object**:
 - \`cv_title\`: Title for the CV (e.g., "Senior Software Engineer at TechCorp")
 - \`target_role\`: The job title being applied for
 - \`job_description_reference\`: Job posting URL or reference (optional)

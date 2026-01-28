@@ -24,13 +24,14 @@ export type SectionMetadataRecord = z.infer<typeof SectionMetadataRecordSchema>;
 
 export const AboutMeSchema = z.object({
   full_name: z.string(),
-  target_job_title: z.string().optional(),
-  email: z.string().optional(),
-  phone: z.string().optional(),
-  address: z.string().optional(),
+  target_job_title: z.string().optional().nullable(),
+  email: z.string().optional().nullable(),
+  phone: z.string().optional().nullable(),
+  address: z.string().optional().nullable(),
   links: z
     .array(z.object({ key: z.string(), value: z.string() }))
     .optional()
+    .nullable()
     .describe('A list of social or professional links.'),
 });
 
@@ -38,35 +39,35 @@ export const ExperienceItemSchema = z.object({
   id: z.string().optional(),
   job_title: z.string(),
   company_name: z.string(),
-  location: z.string().optional(),
+  location: z.string().optional().nullable(),
   start_date: z.string(), // Consider more specific date validation if needed
   end_date: z.string(), // e.g., "YYYY-MM", "Month YYYY", or "Present"
   description: z.string(),
-  highlights: z.array(z.string()).optional(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
 
 export const EducationItemSchema = z.object({
   id: z.string().optional(),
   institution_name: z.string(),
   degree_name: z.string(),
-  field_of_study: z.string().optional(),
-  start_date: z.string().optional(),
-  end_date: z.string().optional(),
-  gpa: z.string().optional(),
-  description: z.string().optional(),
+  field_of_study: z.string().optional().nullable(),
+  start_date: z.string().optional().nullable(),
+  end_date: z.string().optional().nullable(),
+  gpa: z.string().optional().nullable(),
+  description: z.string().optional().nullable(),
 });
 
 export const ProjectItemSchema = z.object({
   id: z.string().optional(),
   project_name: z.string(),
-  role: z.string().optional(),
-  project_url: z.string().optional(),
-  repository_url: z.string().optional(),
-  start_date: z.string().optional(),
-  end_date: z.string().optional(),
+  role: z.string().optional().nullable(),
+  project_url: z.string().optional().nullable(),
+  repository_url: z.string().optional().nullable(),
+  start_date: z.string().optional().nullable(),
+  end_date: z.string().optional().nullable(),
   description: z.string(),
-  technologies_used: z.array(z.string()).optional(),
-  highlights: z.array(z.string()).optional(),
+  technologies_used: z.array(z.string()).optional().nullable(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
 
 export const SkillCategorySchema = z.object({
@@ -76,26 +77,26 @@ export const SkillCategorySchema = z.object({
 });
 
 export const SkillsSchema = z.object({
-  summary_text: z.string().optional(),
-  categorized: z.array(SkillCategorySchema).optional(),
+  summary_text: z.string().optional().nullable(),
+  categorized: z.array(SkillCategorySchema).optional().nullable(),
 });
 
 export const CertificationItemSchema = z.object({
   id: z.string().optional(),
   name: z.string(),
   issuing_organization: z.string(),
-  credential_id: z.string().optional(),
-  credential_url: z.string().optional(),
-  date_obtained: z.string().optional(),
-  expiration_date: z.string().optional(),
+  credential_id: z.string().optional().nullable(),
+  credential_url: z.string().optional().nullable(),
+  date_obtained: z.string().optional().nullable(),
+  expiration_date: z.string().optional().nullable(),
 });
 
 export const AwardItemSchema = z.object({
   id: z.string().optional(),
   name: z.string(),
   awarding_body: z.string(),
-  date_awarded: z.string().optional(),
-  description: z.string().optional(),
+  date_awarded: z.string().optional().nullable(),
+  description: z.string().optional().nullable(),
 });
 
 export const PublicationItemSchema = z.object({
@@ -103,19 +104,19 @@ export const PublicationItemSchema = z.object({
   title: z.string(),
   publisher_or_conference: z.string(),
   publication_date: z.string(),
-  url: z.string().optional(),
-  description: z.string().optional(),
+  url: z.string().optional().nullable(),
+  description: z.string().optional().nullable(),
 });
 
 export const VolunteerExperienceItemSchema = z.object({
   id: z.string().optional(),
   organization_name: z.string(),
   role: z.string(),
-  cause: z.string().optional(),
-  start_date: z.string().optional(),
-  end_date: z.string().optional(),
+  cause: z.string().optional().nullable(),
+  start_date: z.string().optional().nullable(),
+  end_date: z.string().optional().nullable(),
   description: z.string(),
-  highlights: z.array(z.string()).optional(),
+  highlights: z.array(z.string()).optional().nullable(),
 });
 
 export const LanguageItemSchema = z.object({

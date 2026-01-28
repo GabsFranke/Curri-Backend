@@ -58,12 +58,33 @@ export class AddSkillCategoryTool extends BaseCvTool {
     const cvContent =
       (cvResult.data as z.infer<typeof CvPreviewContentSchema>) || {};
 
+    const currentSkills = cvContent.skills || { categorized: [] };
+
+    // Check for duplicate category name
+    const categoryName = args.skill_category.category_name;
+    const existingCategory = currentSkills.categorized?.find(
+      (cat) => cat.category_name === categoryName,
+    );
+
+    if (existingCategory) {
+      this.logger.warn(
+        `Duplicate skill category detected: "${categoryName}" already exists in CV ${args.cvId}`,
+      );
+
+      return JSON.stringify({
+        summary: `Skill category "${categoryName}" already exists in this CV. Use update_skill_category to modify it instead.`,
+        duplicate_detected: true,
+        existing_category_id: existingCategory.id,
+        suggestion:
+          'Use update_skill_category tool to modify existing categories',
+      });
+    }
+
     const newSkillCategory = {
       ...args.skill_category,
       id: randomUUID(),
     };
 
-    const currentSkills = cvContent.skills || { categorized: [] };
     const updatedSkills = {
       ...currentSkills,
       categorized: [...(currentSkills.categorized || []), newSkillCategory],

@@ -82,7 +82,7 @@ export class BillingService {
    * @returns The balance in cents (as Decimal for precision)
    */
   async getBalance(auth0UserId: string): Promise<Decimal> {
-    this.logger.debug(`Getting balance for user: ${auth0UserId}`);
+    this.logger.debug(`Getting balance`);
 
     try {
       const user = await this.prisma.appUser.findUnique({
@@ -96,13 +96,11 @@ export class BillingService {
         );
       }
 
-      this.logger.debug(
-        `Balance for user ${auth0UserId}: ${user.balance_usd_cents.toString()} cents`,
-      );
+      this.logger.debug(`Balance: ${user.balance_usd_cents.toString()} cents`);
       return user.balance_usd_cents;
     } catch (error) {
       this.logger.error(
-        `Error getting balance for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error getting balance: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
@@ -119,7 +117,7 @@ export class BillingService {
     purchased: Decimal;
     subscription: Decimal;
   }> {
-    this.logger.debug(`Getting balance breakdown for user: ${auth0UserId}`);
+    this.logger.debug(`Getting balance breakdown`);
 
     try {
       const user = await this.prisma.appUser.findUnique({
@@ -255,7 +253,7 @@ export class BillingService {
       });
     } catch (error) {
       this.logger.error(
-        `Error adding balance for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error adding balance: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
@@ -381,7 +379,7 @@ export class BillingService {
       });
     } catch (error) {
       this.logger.error(
-        `Error deducting balance for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error deducting balance: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
@@ -488,7 +486,7 @@ export class BillingService {
     const amount = new Decimal(amountCents);
 
     this.logger.debug(
-      `Checking if user ${auth0UserId} has sufficient balance for ${amount.toString()} cents`,
+      `Checking if sufficient balance for ${amount.toString()} cents`,
     );
 
     try {
@@ -502,7 +500,7 @@ export class BillingService {
       return hasSufficientBalance;
     } catch (error) {
       this.logger.error(
-        `Error checking sufficient balance for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error checking sufficient balance: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;

@@ -36,6 +36,8 @@ function getValidPaths(): string[] {
         'about_me.phone',
         'about_me.address',
         'about_me.links',
+        'about_me.links.*.key',
+        'about_me.links.*.value',
         'summary',
         'experience.*.job_title',
         'experience.*.company_name',

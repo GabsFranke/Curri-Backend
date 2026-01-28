@@ -4,6 +4,8 @@
  * Defines what the CvAssembler specialist cannot or should not do.
  */
 
+import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
+
 export const CV_ASSEMBLER_CONSTRAINTS = `# Constraints
 
 ## What You Do NOT Do
@@ -35,7 +37,13 @@ export const CV_ASSEMBLER_CONSTRAINTS = `# Constraints
 ## Critical Rules
 
 - **Extract content from conversation history**: Look for tailored content provided by upstream processes
+- **About Me is MANDATORY**: ALWAYS call add_about_me_item - this is non-negotiable
 - **Use CRUD tools to populate**: All content goes into the CV via Add/Update/Delete tools
 - **Track CV IDs**: Always maintain the CV ID for all operations
 - **Complete population**: Create the CV structure, then populate ALL sections with provided content
-- **No blank CVs**: Never create a CV without populating it with content`;
+- **No blank CVs**: Never create a CV without populating it with content
+- **Verify before completing**: Check that you actually called all required tools before signaling completion
+- **Signal completion**: Always call route_to(__end__, task_status="completed", completed_todos=[...]) when finished
+- **Don't exit early**: If you route to wait_for_user, continue working after user responds - don't route to __end__ until ALL work is complete
+
+${SPECIALIST_SHARED_CONSTRAINT}`;
