@@ -64,6 +64,7 @@ export class ThumbnailController {
     res.set({
       'Content-Type': 'image/jpeg',
       'Cache-Control': 'public, max-age=86400', // Cache for 1 day
+      'Cross-Origin-Resource-Policy': 'cross-origin',
       ETag: `"${cvId}"`,
     });
 
@@ -117,6 +118,7 @@ export class ThumbnailController {
     res.set({
       'Content-Type': 'image/jpeg',
       'Cache-Control': 'public, max-age=86400',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
       ETag: `"${templateId}"`,
     });
 

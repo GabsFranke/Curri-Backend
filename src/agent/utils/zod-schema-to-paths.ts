@@ -17,6 +17,12 @@ function isOptional(
   return schema instanceof z.ZodOptional;
 }
 
+function isNullable(
+  schema: z.ZodTypeAny,
+): schema is z.ZodNullable<z.ZodTypeAny> {
+  return schema instanceof z.ZodNullable;
+}
+
 /**
  * Recursively traverses a Zod schema and extracts all possible data paths.
  *
@@ -26,7 +32,12 @@ function isOptional(
  */
 function zodSchemaToPathsRecursive(schema: z.ZodTypeAny, path = ''): string[] {
   const paths: string[] = [];
-  const underlyingSchema = isOptional(schema) ? schema.unwrap() : schema;
+  
+  // Unwrap optional and nullable wrappers
+  let underlyingSchema = schema;
+  while (isOptional(underlyingSchema) || isNullable(underlyingSchema)) {
+    underlyingSchema = underlyingSchema.unwrap();
+  }
 
   if (isZodObject(underlyingSchema)) {
     const shape = underlyingSchema.shape;

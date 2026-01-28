@@ -69,7 +69,25 @@ Each todo should represent a user-perceivable outcome. Write todo content follow
 - Use true when updating existing todos after specialists complete work
 
 **The user_facing_msg parameter:**
-Brief message explaining what you're doing with the todos. Keep it conversational and friendly.`;
+Brief message explaining what you're doing with the todos. Keep it conversational and friendly.
+
+**Task Structure Rules:**
+
+**For delegate_sequence (multiple specialists):**
+- Create **separate todos** for each specialist in the sequence
+- Each todo has a single owner (the specialist responsible)
+- Mark ALL todos as completed when the sequence finishes
+- Example: \`{"id": "1.1", "owner": "specialist_1"}\`, \`{"id": "1.2", "owner": "specialist_2"}\`, \`{"id": "1.3", "owner": "specialist_3"}\`
+
+**For single specialist:**
+- Create **one todo** for that specialist
+- Example: \`{"id": "1.1", "owner": "specialist_name"}\`
+
+**For conversational gathering followed by processing (profiling coordinator):**
+- Create **one todo** for the interviewer initially
+- After interviewer returns, create **separate todos** for each processing specialist
+- Example Turn 1: \`{"id": "1.1", "owner": "profile_interviewer"}\`
+- Example Turn 2: \`{"id": "1.2", "owner": "fact_extractor"}\`, \`{"id": "1.3", "owner": "profile_tailor"}\`, \`{"id": "1.4", "owner": "profile_curator"}\``;
 
 export const COORDINATOR_ROUTE_TO_USAGE = `### route_to
 Use this tool to delegate work to specialists or signal completion.

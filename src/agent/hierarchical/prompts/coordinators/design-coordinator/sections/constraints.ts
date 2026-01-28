@@ -87,20 +87,4 @@ export const DESIGN_COORDINATOR_CONSTRAINTS = `${SHARED_CONSTRAINTS}
 - "Completely redesign my template to look creative" → Planning might help
 
 **Use your judgment for modifications.** But for creating new templates, always involve the designer.
-
-### Task Structure Constraints
-
-**For delegate_sequence (multiple specialists):**
-- Create **separate todos** for each specialist in the sequence
-- Example: \`{"id": "1.1", "owner": "design_director"}\` and \`{"id": "1.2", "owner": "template_engineer"}\`
-- Mark ALL todos as completed when the sequence finishes
-
-**For single specialist:**
-- Create **one todo** for that specialist
-- Example: \`{"id": "1.1", "owner": "template_engineer"}\`
-
-**Never:**
-- Create a single todo with multiple owners (e.g., \`"owner": "design_director,template_engineer"\`)
-- Create multiple todos for the same specialist in one request
-- Leave todos in "in_progress" state after specialists complete their work
 `;
