@@ -27,7 +27,9 @@ describe('AddSkillCategoryTool', () => {
         {
           provide: CvOperationQueueService,
           useValue: {
-            queueOperation: jest.fn((cvId, operationId, operation) => operation()),
+            queueOperation: jest.fn((cvId, operationId, operation) =>
+              operation(),
+            ),
           },
         },
         {
@@ -39,13 +41,9 @@ describe('AddSkillCategoryTool', () => {
       ],
     }).compile();
 
-    cvService = module.get(CvService) as jest.Mocked<CvService>;
-    cvOperationQueue = module.get(
-      CvOperationQueueService,
-    ) as jest.Mocked<CvOperationQueueService>;
-    thumbnailDebounceService = module.get(
-      ThumbnailDebounceService,
-    ) as jest.Mocked<ThumbnailDebounceService>;
+    cvService = module.get(CvService);
+    cvOperationQueue = module.get(CvOperationQueueService);
+    thumbnailDebounceService = module.get(ThumbnailDebounceService);
 
     tool = new AddSkillCategoryTool(
       cvService,
