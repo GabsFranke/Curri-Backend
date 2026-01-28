@@ -65,39 +65,43 @@ jobs:
       run: |
         echo "Configuring health probes..."
         
-        # Export current config, modify it, and reapply
+        # Export current config
         az containerapp show \
           --name ${{ env.AZURE_CONTAINER_APP }} \
           --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
           -o json > current-config.json
         
-        # Use jq to add health probes to the configuration
-        jq '.properties.template.containers[0].probes = [
-          {
-            "type": "Liveness",
-            "httpGet": {
-              "path": "/api/v1",
-              "port": 3001,
-              "scheme": "HTTP"
-            },
-            "initialDelaySeconds": 10,
-            "periodSeconds": 30,
-            "timeoutSeconds": 5,
-            "failureThreshold": 3
-          },
-          {
-            "type": "Readiness",
-            "httpGet": {
-              "path": "/api/v1",
-              "port": 3001,
-              "scheme": "HTTP"
-            },
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-            "timeoutSeconds": 3,
-            "failureThreshold": 3
-          }
-        ]' current-config.json > updated-config.json
+        # Strip read-only properties and add health probes
+        jq 'del(.id, .systemData, .type) | 
+            del(.properties.provisioningState, .properties.latestRevisionName, .properties.latestRevisionFqdn, .properties.latestReadyRevisionName, .properties.customDomainVerificationId, .properties.outboundIpAddresses, .properties.eventStreamEndpoint, .properties.delegatedIdentities) |
+            del(.properties.configuration.ingress.fqdn, .properties.configuration.ingress.additionalPortMappings) |
+            del(.properties.template.revisionSuffix) |
+            .properties.template.containers[0].probes = [
+              {
+                "type": "Liveness",
+                "httpGet": {
+                  "path": "/api/v1",
+                  "port": 3001,
+                  "scheme": "HTTP"
+                },
+                "initialDelaySeconds": 10,
+                "periodSeconds": 30,
+                "timeoutSeconds": 5,
+                "failureThreshold": 3
+              },
+              {
+                "type": "Readiness",
+                "httpGet": {
+                  "path": "/api/v1",
+                  "port": 3001,
+                  "scheme": "HTTP"
+                },
+                "initialDelaySeconds": 5,
+                "periodSeconds": 10,
+                "timeoutSeconds": 3,
+                "failureThreshold": 3
+              }
+            ]' current-config.json > updated-config.json
         
         # Apply the updated configuration
         az rest \
