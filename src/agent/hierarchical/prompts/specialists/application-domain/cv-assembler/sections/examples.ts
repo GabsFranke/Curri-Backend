@@ -74,7 +74,8 @@ Tailored content received via send_tailored_content:
 
 ### 1. Extract Content
 - Review conversation history
-- Identify sections with content: summary, experience, skills
+- Identify sections with content: **about_me, summary, experience, skills**
+- **CRITICAL**: about_me is ALWAYS required - never skip it
 
 ### 2. Select Template
 
@@ -111,6 +112,12 @@ add_summary_item(cv_id: "cv-abc123", content: {...})
 add_experience_item(cv_id: "cv-abc123", content: {...})
 add_skills_item(cv_id: "cv-abc123", content: {...})
 \`\`\`
+
+**Verification Checklist** - Confirm you called ALL tools:
+- ✓ add_about_me_item called
+- ✓ add_summary_item called
+- ✓ add_experience_item called
+- ✓ add_skills_item called
 
 ### 5. Confirm to User
 

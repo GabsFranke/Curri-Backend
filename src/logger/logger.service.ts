@@ -80,6 +80,14 @@ export class LoggerService implements NestLoggerService {
   private readonly loggers = new Map<string, winston.Logger>();
   private requestContextService?: RequestContextService;
 
+  // Shared transports created once and reused across all loggers
+  private static sharedTransports: {
+    console?: winston.transport;
+    error?: winston.transport;
+    combined?: winston.transport;
+    info?: winston.transport;
+  } = {};
+
   constructor(context?: string) {
     this.context = context || 'Application';
   }
@@ -114,11 +122,16 @@ export class LoggerService implements NestLoggerService {
       // Cloud environments: structured JSON to stdout only
       // Cloud platforms (Azure, GCP) capture stdout and parse JSON automatically
       // No timestamp needed - cloud platforms add their own
-      loggerTransports.push(
-        new transports.Console({
+
+      // Reuse shared console transport
+      if (!LoggerService.sharedTransports.console) {
+        LoggerService.sharedTransports.console = new transports.Console({
           format: format.combine(format.errors({ stack: true }), format.json()),
-        }),
-      );
+        });
+        // Increase max listeners since this transport is shared across many loggers
+        LoggerService.sharedTransports.console.setMaxListeners(50);
+      }
+      loggerTransports.push(LoggerService.sharedTransports.console);
     } else {
       // Local development: pretty console + file rotation
       const logDirectory = path.join(
@@ -142,26 +155,53 @@ export class LoggerService implements NestLoggerService {
 
       const filename = path.join(logDirectory, `${sanitizedContext}.log`);
 
-      loggerTransports.push(
-        new transports.Console({
+      // Create shared transports once (reused across all loggers)
+      if (!LoggerService.sharedTransports.console) {
+        LoggerService.sharedTransports.console = new transports.Console({
           format: format.combine(format.colorize(), prettyJson),
-        }),
-        new transports.File({
-          filename,
-          format: prettyJson,
-        }),
-        new transports.File({
+        });
+        // Increase max listeners since this transport is shared across many loggers
+        LoggerService.sharedTransports.console.setMaxListeners(50);
+      }
+
+      if (!LoggerService.sharedTransports.error) {
+        LoggerService.sharedTransports.error = new transports.File({
           filename: 'logs/current/error.log',
           level: 'error',
           format: prettyJson,
-        }),
-        new transports.File({
+        });
+        LoggerService.sharedTransports.error.setMaxListeners(50);
+      }
+
+      if (!LoggerService.sharedTransports.combined) {
+        LoggerService.sharedTransports.combined = new transports.File({
           filename: 'logs/current/combined.log',
           format: prettyJson,
-        }),
-        new transports.File({
+        });
+        LoggerService.sharedTransports.combined.setMaxListeners(50);
+      }
+
+      if (!LoggerService.sharedTransports.info) {
+        LoggerService.sharedTransports.info = new transports.File({
           filename: 'logs/current/info.log',
           level: 'info',
+          format: prettyJson,
+        });
+        LoggerService.sharedTransports.info.setMaxListeners(50);
+      }
+
+      // Add shared transports
+      loggerTransports.push(
+        LoggerService.sharedTransports.console,
+        LoggerService.sharedTransports.error,
+        LoggerService.sharedTransports.combined,
+        LoggerService.sharedTransports.info,
+      );
+
+      // Add context-specific file transport (unique per logger)
+      loggerTransports.push(
+        new transports.File({
+          filename,
           format: prettyJson,
         }),
       );

@@ -715,7 +715,16 @@ export class ProfileVersionService {
 
     // Use transaction to ensure atomicity
     const result = await this.prisma.$transaction(async (tx) => {
-      // Create new version
+      // If user-created, mark old version as superseded FIRST to avoid unique constraint violation
+      if (isUserCreated && currentActive) {
+        await tx.profileItemVersion.update({
+          where: { id: currentActive.id },
+          data: { status: ProfileItemStatus.SUPERSEDED },
+        });
+        this.logger.log(`Marked version ${currentActive.id} as SUPERSEDED`);
+      }
+
+      // Create new version AFTER marking old one as superseded
       const newVersion = await tx.profileItemVersion.create({
         data: {
           auth0_user_id: userId,
@@ -732,15 +741,6 @@ export class ProfileVersionService {
           data: data as Prisma.InputJsonValue,
         },
       });
-
-      // If user-created, mark old version as superseded
-      if (isUserCreated && currentActive) {
-        await tx.profileItemVersion.update({
-          where: { id: currentActive.id },
-          data: { status: ProfileItemStatus.SUPERSEDED },
-        });
-        this.logger.log(`Marked version ${currentActive.id} as SUPERSEDED`);
-      }
 
       return newVersion;
     });

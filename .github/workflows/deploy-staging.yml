@@ -53,12 +53,31 @@ jobs:
             --memory 2.0Gi \
             --min-replicas 0 \
             --max-replicas 2
+          
+          # Configure health probe
+          az containerapp update \
+            --name ${{ env.AZURE_CONTAINER_APP }} \
+            --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
+            --set-env-vars "GLOBAL_PREFIX=api/v1" \
+            --health-probe-type liveness \
+            --health-probe-path /api/v1 \
+            --health-probe-interval 30 \
+            --health-probe-timeout 5
         else
           echo "Updating existing container app..."
           az containerapp update \
             --name ${{ env.AZURE_CONTAINER_APP }} \
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
             --image ${{ env.REGISTRY_NAME }}.azurecr.io/curri-backend-staging:${{ github.sha }}
+          
+          # Configure health probe
+          az containerapp update \
+            --name ${{ env.AZURE_CONTAINER_APP }} \
+            --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
+            --health-probe-type liveness \
+            --health-probe-path /api/v1 \
+            --health-probe-interval 30 \
+            --health-probe-timeout 5
         fi
     
     - name: Run Database Migrations

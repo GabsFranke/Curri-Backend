@@ -34,7 +34,7 @@ export const CV_ASSEMBLER_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
    - Format for readability (numbered list, bullets, etc.)
    - Do NOT show template IDs to users
 3. Call \`route_to(wait_for_user, task_status="in_progress", reasoning="Waiting for user to select template")\`
-4. **CRITICAL - When user responds with their selection:**
+4. **When user responds with their selection:**
    - Look back at the \`list_available_cv_templates\` tool result in the conversation
    - Match the user's response to a template name from that result
    - Extract the template_id for the matched template
