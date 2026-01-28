@@ -61,13 +61,14 @@ jobs:
             --image ${{ env.REGISTRY_NAME }}.azurecr.io/curri-backend-staging:${{ github.sha }}
         fi
         
-        # Configure health probes using YAML
+        # Configure health probes using YAML with full container spec
         echo "Configuring health probes..."
-        cat > probes.yaml << 'EOF'
+        cat > probes.yaml << EOF
         properties:
           template:
             containers:
             - name: curri-backend-staging
+              image: ${{ env.REGISTRY_NAME }}.azurecr.io/curri-backend-staging:${{ github.sha }}
               probes:
               - type: Liveness
                 httpGet:
