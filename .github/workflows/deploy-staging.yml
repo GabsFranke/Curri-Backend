@@ -61,12 +61,38 @@ jobs:
             --image ${{ env.REGISTRY_NAME }}.azurecr.io/curri-backend-staging:${{ github.sha }}
         fi
         
-        # Configure health probes using --set
+        # Configure health probes using YAML
         echo "Configuring health probes..."
+        cat > probes.yaml << 'EOF'
+        properties:
+          template:
+            containers:
+            - name: curri-backend-staging
+              probes:
+              - type: Liveness
+                httpGet:
+                  path: /api/v1
+                  port: 3001
+                  scheme: HTTP
+                initialDelaySeconds: 10
+                periodSeconds: 30
+                timeoutSeconds: 5
+                failureThreshold: 3
+              - type: Readiness
+                httpGet:
+                  path: /api/v1
+                  port: 3001
+                  scheme: HTTP
+                initialDelaySeconds: 5
+                periodSeconds: 10
+                timeoutSeconds: 3
+                failureThreshold: 3
+        EOF
+        
         az containerapp update \
           --name ${{ env.AZURE_CONTAINER_APP }} \
           --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
-          --set properties.template.containers[0].probes='[{"type":"Liveness","httpGet":{"path":"/api/v1","port":3001,"scheme":"HTTP"},"initialDelaySeconds":10,"periodSeconds":30,"timeoutSeconds":5,"failureThreshold":3},{"type":"Readiness","httpGet":{"path":"/api/v1","port":3001,"scheme":"HTTP"},"initialDelaySeconds":5,"periodSeconds":10,"timeoutSeconds":3,"failureThreshold":3}]'
+          --yaml probes.yaml
     
     - name: Run Database Migrations
       run: |
