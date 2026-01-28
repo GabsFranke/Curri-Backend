@@ -22,8 +22,8 @@ export class TaskManagementService implements OnModuleInit {
   }
 
   async onModuleInit() {
-    // Cleanup interval
-    setInterval(() => void this.cleanupTasks(), 1000 * 60 * 5); // Every 5 minutes
+    // Cleanup interval - check every 30 minutes for tasks older than 30 minutes
+    setInterval(() => void this.cleanupTasks(), 1000 * 60 * 30); // Every 30 minutes
     await this.recoverStaleTasks();
   }
 
