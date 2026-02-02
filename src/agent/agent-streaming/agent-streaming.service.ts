@@ -19,9 +19,7 @@ export class AgentStreamingService {
     private readonly fileAttachmentHandler: FileAttachmentHandlerService,
     private readonly cvThumbnailTrigger: CvThumbnailTriggerService,
     private readonly uiActionQueue: UiActionQueueService,
-  ) {
-    this.logger.setPath('agent/agent-streaming');
-  }
+  ) {}
 
   async executeAndStream(
     subscriber: ReplaySubject<string>,

@@ -132,9 +132,6 @@ describe('RoutingTool', () => {
       const tool = new RoutingTool(['__end__'], mockLogger);
 
       expect(mockLogger.setContext).toHaveBeenCalledWith('RoutingTool');
-      expect(mockLogger.setPath).toHaveBeenCalledWith(
-        'agent/hierarchical/tools',
-      );
     });
 
     it('should create default logger if none provided', () => {

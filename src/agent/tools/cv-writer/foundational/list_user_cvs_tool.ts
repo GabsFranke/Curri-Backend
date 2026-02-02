@@ -60,6 +60,5 @@ export class ListUserCvsTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(ListUserCvsTool.name);
-    this.logger.setPath('agent/cv-writer/tools');
   }
 }

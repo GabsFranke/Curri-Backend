@@ -24,11 +24,7 @@ export class FactExtractorService {
     private readonly profileVersionService: ProfileVersionService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/profile-domain/fact-extractor',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,

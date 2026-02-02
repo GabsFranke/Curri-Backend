@@ -42,7 +42,6 @@ export class ProfileVersionService {
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('profile-data/profile-version');
     this.logger.log('ProfileVersionService initialized');
   }
 

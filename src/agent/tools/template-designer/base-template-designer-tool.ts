@@ -176,7 +176,6 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
     });
 
     this.logger.setContext(config.name);
-    this.logger.setPath('agent/template-designer/tools');
   }
 
   /**

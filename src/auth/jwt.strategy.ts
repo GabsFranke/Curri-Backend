@@ -147,8 +147,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // Must be after super() call since we're accessing 'this'
     this.emailClaimName = `${apiNamespace}/email`;
 
-    this.logger.setPath('auth');
-
     this.logger.log('Initialized.');
     // this.logger.debug(`Configured Issuer URL: ${issuerUrl}`);
     // this.logger.debug(`Configured Audience: ${audience}`);

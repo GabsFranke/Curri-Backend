@@ -36,9 +36,7 @@ export class GraphStreamHandlerService {
     private readonly uiActionQueue: UiActionQueueService,
     @Inject(forwardRef(() => CvService))
     private readonly cvService: CvService,
-  ) {
-    this.logger.setPath('agent/graph-stream-handler');
-  }
+  ) {}
 
   /**
    * Process a single chunk from the LangGraph stream.

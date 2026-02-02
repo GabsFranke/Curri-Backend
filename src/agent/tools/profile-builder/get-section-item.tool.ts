@@ -94,6 +94,5 @@ export class GetSectionItemTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(GetSectionItemTool.name);
-    this.logger.setPath('agent/tools/profile-builder');
   }
 }

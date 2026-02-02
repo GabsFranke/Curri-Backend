@@ -32,7 +32,7 @@ function isNullable(
  */
 function zodSchemaToPathsRecursive(schema: z.ZodTypeAny, path = ''): string[] {
   const paths: string[] = [];
-  
+
   // Unwrap optional and nullable wrappers
   let underlyingSchema = schema;
   while (isOptional(underlyingSchema) || isNullable(underlyingSchema)) {

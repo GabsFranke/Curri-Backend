@@ -24,9 +24,7 @@ export class UiActionQueueService {
 
   private readonly EMIT_DELAY_MS = 100; // Delay between emissions
 
-  constructor(private readonly logger: LoggerService) {
-    this.logger.setPath('agent/ui-action-queue');
-  }
+  constructor(private readonly logger: LoggerService) {}
 
   /**
    * Queue a UI action with smart deduplication and continuous processing

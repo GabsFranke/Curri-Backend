@@ -243,6 +243,5 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(CreateCvMetadataTool.name);
-    this.logger.setPath('agent/cv-writer/tools');
   }
 }

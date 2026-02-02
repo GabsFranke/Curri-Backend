@@ -90,6 +90,5 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(GenerateCvPdfTool.name);
-    this.logger.setPath('agent/tools');
   }
 }

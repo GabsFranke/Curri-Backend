@@ -14,11 +14,7 @@ export class ProfileInterviewerService {
     private readonly llmProxyService: LlmProxyService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/profile-domain/profile-interviewer',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,

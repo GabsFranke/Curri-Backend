@@ -77,9 +77,7 @@ export class TemplateSectionService {
     private readonly autoFixService: AutoFixService,
     private readonly sectionValidationService: SectionValidationService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('cv/TemplateSectionService');
-  }
+  ) {}
 
   /**
    * Get the HTML content for a specific section.

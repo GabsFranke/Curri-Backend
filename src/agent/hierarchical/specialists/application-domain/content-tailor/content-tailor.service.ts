@@ -35,11 +35,7 @@ export class ContentTailorService {
     private readonly cvService: CvService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/application-domain/content-tailor',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,

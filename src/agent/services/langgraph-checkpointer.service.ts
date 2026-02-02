@@ -16,9 +16,7 @@ export class LangGraphCheckpointerService implements OnModuleDestroy {
   constructor(
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/services/langgraph-checkpointer');
-  }
+  ) {}
 
   private async initializeCheckpointer(): Promise<void> {
     if (this.initializationPromise) {

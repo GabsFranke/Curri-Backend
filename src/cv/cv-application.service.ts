@@ -13,9 +13,7 @@ export class CvApplicationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('cv-application');
-  }
+  ) {}
 
   /**
    * Verify CV ownership before any operation

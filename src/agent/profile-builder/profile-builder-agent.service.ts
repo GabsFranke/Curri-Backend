@@ -217,9 +217,7 @@ export class ProfileBuilderAgentService {
     private readonly profileVersionService: ProfileVersionService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/profile-builder-agent');
-  }
+  ) {}
 
   async getCheckpointer() {
     return await this.langGraphCheckpointerService.getCheckpointer();

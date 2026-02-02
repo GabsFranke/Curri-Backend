@@ -15,9 +15,7 @@ export class FileAttachmentHandlerService {
     @Inject(STORAGE_SERVICE)
     private readonly storageService: StorageService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/file-attachment-handler');
-  }
+  ) {}
 
   /**
    * Upload a file to cloud storage for chat attachments

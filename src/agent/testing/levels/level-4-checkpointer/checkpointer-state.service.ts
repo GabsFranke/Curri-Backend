@@ -22,8 +22,6 @@ export class CheckpointerStateService extends BaseStateService<CheckpointerTestR
       },
       logger,
     );
-
-    this.logger.setPath('agent/testing/level-4/state');
   }
 
   protected getEntryKey(result: CheckpointerTestResult): string {

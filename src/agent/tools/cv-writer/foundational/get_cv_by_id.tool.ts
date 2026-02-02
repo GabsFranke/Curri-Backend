@@ -126,6 +126,5 @@ export class GetCvByIdTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(GetCvByIdTool.name);
-    this.logger.setPath('agent/cv-writer/tools');
   }
 }

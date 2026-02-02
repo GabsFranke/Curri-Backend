@@ -7,9 +7,7 @@ export class ContentFactory {
   constructor(
     private readonly pdfProcessingService: PdfProcessingService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('content-factory');
-  }
+  ) {}
 
   async createContent(
     provider: string,

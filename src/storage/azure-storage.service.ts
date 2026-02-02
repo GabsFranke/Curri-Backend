@@ -28,7 +28,6 @@ export class AzureStorageService implements StorageService {
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('storage');
     const storageProvider = this.configService.get<string>('STORAGE_PROVIDER');
     const containerNameFromConfig = this.configService.get<string>(
       'AZURE_STORAGE_CONTAINER_NAME',

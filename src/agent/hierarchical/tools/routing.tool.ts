@@ -152,7 +152,6 @@ export class RoutingTool extends DynamicStructuredTool {
 
     this.logger = logger || new LoggerService();
     this.logger.setContext(RoutingTool.name);
-    this.logger.setPath('agent/hierarchical/tools');
   }
 
   /**

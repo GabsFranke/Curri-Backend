@@ -62,6 +62,5 @@ export class GetSkillsSummaryTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(GetSkillsSummaryTool.name);
-    this.logger.setPath('agent/tools/profile-builder');
   }
 }

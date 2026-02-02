@@ -140,7 +140,6 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
     });
 
     this.logger.setContext(toolConfig.name);
-    this.logger.setPath('agent/tools/profile-state');
   }
 
   /**

@@ -71,9 +71,7 @@ export class ProfileVersionController {
   constructor(
     private readonly profileVersionService: ProfileVersionService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('profile-data/profile-version-controller');
-  }
+  ) {}
 
   /**
    * Transform backend version to frontend ProfileItem structure

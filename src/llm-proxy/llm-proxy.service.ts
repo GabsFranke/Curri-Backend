@@ -29,7 +29,6 @@ export class LlmProxyService {
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('llm-proxy');
     const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
 
     if (!llmFullConfig) {

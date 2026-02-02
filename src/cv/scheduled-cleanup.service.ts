@@ -8,9 +8,7 @@ export class ScheduledCleanupService implements OnModuleInit {
   constructor(
     private readonly thumbnailCleanupService: ThumbnailCleanupService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('cv');
-  }
+  ) {}
 
   onModuleInit() {
     // Run thumbnail cleanup every Sunday at 2 AM

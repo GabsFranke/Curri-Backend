@@ -59,7 +59,6 @@ export class SupervisorTesterService extends BaseTesterService<
     logger: LoggerService,
   ) {
     super(llmProxy, stateService, logger);
-    this.logger.setPath('agent/testing/level-5');
   }
 
   getTestName(): string {

@@ -42,7 +42,6 @@ export class HierarchyTesterService extends BaseTesterService<
     logger: LoggerService,
   ) {
     super(llmProxy, stateService, logger);
-    this.logger.setPath('agent/testing/level-8/tester');
   }
 
   getTestName(): string {

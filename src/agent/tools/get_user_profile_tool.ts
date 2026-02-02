@@ -116,7 +116,6 @@ export class GetUserProfileTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(GetUserProfileTool.name);
-    this.logger.setPath('agent/tools');
   }
 
   private getSectionKey(sectionType: SectionType): string {

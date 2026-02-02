@@ -23,11 +23,7 @@ export class JobAnalystService {
     private readonly llmProxyService: LlmProxyService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/application-domain/job-analyst',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,

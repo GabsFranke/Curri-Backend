@@ -600,7 +600,6 @@ export class TemplateDesignerAgentService {
     private readonly templateSectionService: TemplateSectionService,
     private readonly templateCssService: TemplateCssService,
   ) {
-    this.logger.setPath('agent/template-designer');
     this.logger.log('TemplateDesignerAgentService initialized');
   }
 

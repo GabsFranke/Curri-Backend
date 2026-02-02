@@ -16,9 +16,7 @@ export class CvOperationQueueService {
   private readonly processing = new Set<string>();
   private readonly logger = new LoggerService();
 
-  constructor() {
-    this.logger.setPath('agent/services/cv-operation-queue');
-  }
+  constructor() {}
 
   /**
    * Queue an operation for a specific CV to ensure sequential execution

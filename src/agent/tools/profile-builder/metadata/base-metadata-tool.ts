@@ -135,7 +135,6 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
     this.profileVersionService = profileVersionService;
     this.auth0UserId = auth0UserId;
     this.logger.setContext(config.name);
-    this.logger.setPath('agent/tools/profile-builder/metadata');
   }
 
   /**

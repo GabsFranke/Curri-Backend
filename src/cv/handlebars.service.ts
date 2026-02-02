@@ -13,7 +13,6 @@ export class HandlebarsService {
   private readonly logger = new LoggerService();
 
   constructor() {
-    this.logger.setPath('cv');
     this.registerHandlebarsHelpers();
   }
 

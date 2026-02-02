@@ -4,9 +4,7 @@ import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 
 @Injectable()
 export class TokenUsageExtractorService {
-  constructor(private readonly logger: LoggerService) {
-    this.logger.setPath('agent/token-usage-extractor');
-  }
+  constructor(private readonly logger: LoggerService) {}
 
   /**
    * Extracts token usage from a stream chunk.

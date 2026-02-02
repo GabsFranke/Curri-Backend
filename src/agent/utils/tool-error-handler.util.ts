@@ -1,6 +1,6 @@
 /**
  * Utility for detecting and handling malformed tool names with actionable error messages.
- * 
+ *
  * This utility provides centralized error detection and messaging for tool execution failures,
  * particularly when agents make malformed tool calls (e.g., XML syntax, JSON syntax, or
  * excessively long names).
@@ -17,15 +17,15 @@ export interface ToolErrorResult {
 
 /**
  * Detects malformed tool names and generates actionable error messages.
- * 
+ *
  * Checks for common malformation patterns:
  * - XML/HTML syntax (< > </ />)
  * - JSON syntax ({ } [ ])
  * - Excessively long names (> 100 characters)
- * 
+ *
  * @param toolName - The tool name to validate
  * @returns ToolErrorResult with detection status, sanitized name, and error message
- * 
+ *
  * @example
  * ```typescript
  * const result = detectMalformedToolName('data</arg_key><arg_value>{...}');
@@ -97,13 +97,13 @@ export function detectMalformedToolName(toolName: string): ToolErrorResult {
 
 /**
  * Creates a standardized "tool not found" error message.
- * 
+ *
  * Automatically detects malformed tool names and provides actionable guidance.
  * Use this function whenever a tool lookup fails to ensure consistent error messaging.
- * 
+ *
  * @param toolName - The tool name that was not found
  * @returns Object with sanitized name and error message
- * 
+ *
  * @example
  * ```typescript
  * const tool = tools.find(t => t.name === toolCall.name);

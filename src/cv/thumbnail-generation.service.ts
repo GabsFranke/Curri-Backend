@@ -14,9 +14,7 @@ export class ThumbnailGenerationService {
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
     private readonly styleGenerationService: StyleGenerationService,
-  ) {
-    this.logger.setPath('cv');
-  }
+  ) {}
 
   async generateThumbnail(
     htmlContent: string,

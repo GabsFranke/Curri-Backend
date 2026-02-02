@@ -38,9 +38,7 @@ export class ToolkitCollectorService {
     private readonly templateSectionService: TemplateSectionService,
     private readonly templateCssService: TemplateCssService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/toolkit-collector');
-  }
+  ) {}
 
   /**
    * Get all toolkits organized by category

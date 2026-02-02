@@ -19,7 +19,6 @@ export class ResultInterceptor<T, E extends Error = HttpException>
   private readonly logger = new LoggerService();
 
   constructor() {
-    this.logger.setPath('common/interceptors');
     this.logger.setContext(ResultInterceptor.name);
   }
 

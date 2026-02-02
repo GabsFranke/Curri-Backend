@@ -24,9 +24,7 @@ export class AgentBillingService {
   constructor(
     private readonly billingService: BillingService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/services/agent-billing');
-  }
+  ) {}
 
   /**
    * Check if user has sufficient balance before agent invocation

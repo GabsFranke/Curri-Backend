@@ -65,9 +65,7 @@ export class AgentStreamingController {
     private readonly agentBillingService: AgentBillingService,
     private readonly configService: ConfigService,
     private readonly summarizationAgentService: SummarizationAgentService,
-  ) {
-    this.logger.setPath('agent/agent-streaming');
-  }
+  ) {}
 
   @Post()
   @UseInterceptors(FileInterceptor('file'))

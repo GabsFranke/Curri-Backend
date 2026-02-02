@@ -22,8 +22,6 @@ export class HierarchyStateService extends BaseStateService<HierarchyTestResult>
       },
       logger,
     );
-
-    this.logger.setPath('agent/testing/level-8/state');
   }
 
   protected getEntryKey(result: HierarchyTestResult): string {

@@ -214,7 +214,6 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
     });
 
     this.logger.setContext(toolConfig.name);
-    this.logger.setPath('agent/cv-writer/tools');
   }
 
   /**

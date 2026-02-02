@@ -38,7 +38,6 @@ export class StateGraphTesterService extends BaseTesterService<
     logger: LoggerService,
   ) {
     super(llmProxy, stateService, logger);
-    this.logger.setPath('agent/testing/level-3');
   }
 
   getTestName(): string {

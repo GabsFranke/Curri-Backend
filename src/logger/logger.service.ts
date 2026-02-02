@@ -76,17 +76,8 @@ const prettyJson = format.printf((info: Logform.TransformableInfo) => {
 @Injectable()
 export class LoggerService implements NestLoggerService {
   private context: string;
-  private logPath: string;
-  private readonly loggers = new Map<string, winston.Logger>();
   private requestContextService?: RequestContextService;
-
-  // Shared transports created once and reused across all loggers
-  private static sharedTransports: {
-    console?: winston.transport;
-    error?: winston.transport;
-    combined?: winston.transport;
-    info?: winston.transport;
-  } = {};
+  private static logger?: winston.Logger;
 
   constructor(context?: string) {
     this.context = context || 'Application';
@@ -100,17 +91,10 @@ export class LoggerService implements NestLoggerService {
     this.context = context;
   }
 
-  setPath(logPath: string) {
-    // Sanitize path to prevent invalid directory names
-    // Control characters are intentionally matched for sanitization
-    // eslint-disable-next-line no-control-regex
-    this.logPath = logPath?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || '';
-  }
-
-  private createLogger(context: string): winston.Logger {
-    const sanitizedContext =
-      // eslint-disable-next-line no-control-regex
-      context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
+  private getLogger(): winston.Logger {
+    if (LoggerService.logger) {
+      return LoggerService.logger;
+    }
 
     const isProduction = process.env.NODE_ENV === 'production';
     const isStaging = process.env.NODE_ENV === 'staging';
@@ -120,26 +104,14 @@ export class LoggerService implements NestLoggerService {
 
     if (isCloudEnvironment) {
       // Cloud environments: structured JSON to stdout only
-      // Cloud platforms (Azure, GCP) capture stdout and parse JSON automatically
-      // No timestamp needed - cloud platforms add their own
-
-      // Reuse shared console transport
-      if (!LoggerService.sharedTransports.console) {
-        LoggerService.sharedTransports.console = new transports.Console({
+      loggerTransports.push(
+        new transports.Console({
           format: format.combine(format.errors({ stack: true }), format.json()),
-        });
-        // Increase max listeners to unlimited (0) since this transport is shared across many loggers
-        LoggerService.sharedTransports.console.setMaxListeners(0);
-      }
-      loggerTransports.push(LoggerService.sharedTransports.console);
-    } else {
-      // Local development: pretty console + file rotation
-      const logDirectory = path.join(
-        process.cwd(),
-        'logs',
-        'current',
-        this.logPath || '',
+        }),
       );
+    } else {
+      // Local development: pretty console + combined log file only
+      const logDirectory = path.join(process.cwd(), 'logs', 'current');
 
       try {
         if (!fs.existsSync(logDirectory)) {
@@ -147,67 +119,25 @@ export class LoggerService implements NestLoggerService {
         }
       } catch (error) {
         console.error(`Failed to create log directory: ${logDirectory}`, error);
-        const fallbackDir = path.join(process.cwd(), 'logs', 'current');
-        if (!fs.existsSync(fallbackDir)) {
-          fs.mkdirSync(fallbackDir, { recursive: true });
-        }
       }
 
-      const filename = path.join(logDirectory, `${sanitizedContext}.log`);
-
-      // Create shared transports once (reused across all loggers)
-      if (!LoggerService.sharedTransports.console) {
-        LoggerService.sharedTransports.console = new transports.Console({
+      loggerTransports.push(
+        new transports.Console({
           format: format.combine(format.colorize(), prettyJson),
-        });
-        // Increase max listeners to unlimited (0) since this transport is shared across many loggers
-        LoggerService.sharedTransports.console.setMaxListeners(0);
-      }
-
-      if (!LoggerService.sharedTransports.error) {
-        LoggerService.sharedTransports.error = new transports.File({
-          filename: 'logs/current/error.log',
+        }),
+        new transports.File({
+          filename: path.join(logDirectory, 'error.log'),
           level: 'error',
           format: prettyJson,
-        });
-        LoggerService.sharedTransports.error.setMaxListeners(0);
-      }
-
-      if (!LoggerService.sharedTransports.combined) {
-        LoggerService.sharedTransports.combined = new transports.File({
-          filename: 'logs/current/combined.log',
-          format: prettyJson,
-        });
-        LoggerService.sharedTransports.combined.setMaxListeners(0);
-      }
-
-      if (!LoggerService.sharedTransports.info) {
-        LoggerService.sharedTransports.info = new transports.File({
-          filename: 'logs/current/info.log',
-          level: 'info',
-          format: prettyJson,
-        });
-        LoggerService.sharedTransports.info.setMaxListeners(0);
-      }
-
-      // Add shared transports
-      loggerTransports.push(
-        LoggerService.sharedTransports.console,
-        LoggerService.sharedTransports.error,
-        LoggerService.sharedTransports.combined,
-        LoggerService.sharedTransports.info,
-      );
-
-      // Add context-specific file transport (unique per logger)
-      loggerTransports.push(
+        }),
         new transports.File({
-          filename,
+          filename: path.join(logDirectory, 'combined.log'),
           format: prettyJson,
         }),
       );
     }
 
-    const logger = winston.createLogger({
+    LoggerService.logger = winston.createLogger({
       level: process.env.LOG_LEVEL || 'info',
       format: format.combine(
         format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
@@ -218,24 +148,7 @@ export class LoggerService implements NestLoggerService {
       transports: loggerTransports,
     });
 
-    this.loggers.set(context, logger);
-    return logger;
-  }
-
-  private getLogger(context: string): winston.Logger {
-    // Sanitize context before using it
-    // Control characters are intentionally matched for sanitization
-
-    const sanitizedContext =
-      // eslint-disable-next-line no-control-regex
-      context?.replace(/[<>:"|?*\x00-\x1F]/g, '_') || 'default';
-    const loggerKey = this.logPath
-      ? `${this.logPath}/${sanitizedContext}`
-      : sanitizedContext;
-    if (!this.loggers.has(loggerKey)) {
-      return this.createLogger(sanitizedContext);
-    }
-    return this.loggers.get(loggerKey)!;
+    return LoggerService.logger;
   }
 
   private logMessage(
@@ -244,8 +157,6 @@ export class LoggerService implements NestLoggerService {
     context?: string,
     trace?: string,
   ) {
-    // Only use context if it's actually a string, otherwise use default
-    // This prevents objects/errors passed as second param from creating new log files
     const loggerContext =
       (typeof context === 'string' ? context : null) || this.context;
 
@@ -283,7 +194,7 @@ export class LoggerService implements NestLoggerService {
         logObject.stack = trace;
       }
 
-      this.getLogger(loggerContext)[level](msg || '', logObject);
+      this.getLogger()[level](msg || '', logObject);
     } else {
       const logObject: {
         context: string;
@@ -309,7 +220,7 @@ export class LoggerService implements NestLoggerService {
         logObject.stack = trace;
       }
 
-      this.getLogger(loggerContext)[level](message as string, logObject);
+      this.getLogger()[level](message as string, logObject);
     }
   }
 

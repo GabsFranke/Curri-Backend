@@ -17,11 +17,7 @@ export class ProfileCuratorService {
     private readonly profileVersionService: ProfileVersionService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/profile-domain/profile-curator',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,

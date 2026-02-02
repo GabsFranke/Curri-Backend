@@ -17,9 +17,7 @@ export class TaskManagementService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('task-management');
-  }
+  ) {}
 
   async onModuleInit() {
     // Cleanup interval - check every 30 minutes for tasks older than 30 minutes

@@ -21,7 +21,6 @@ export class GcsStorageService implements StorageService {
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('storage');
     const storageProvider = this.configService.get<string>('STORAGE_PROVIDER');
     const bucketNameFromConfig =
       this.configService.get<string>('GCS_BUCKET_NAME');

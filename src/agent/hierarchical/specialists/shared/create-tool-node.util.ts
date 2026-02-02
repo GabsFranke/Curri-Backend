@@ -220,8 +220,9 @@ async function executeToolCalls(
     toolCalls.map(async (toolCall) => {
       const tool = tools.find((t) => t.name === toolCall.name);
       if (!tool) {
-        const { sanitizedName, errorMessage } =
-          createToolNotFoundError(toolCall.name);
+        const { sanitizedName, errorMessage } = createToolNotFoundError(
+          toolCall.name,
+        );
         errorDetails.push({ toolName: sanitizedName, error: errorMessage });
         return new ToolMessage({
           content: `Error: ${errorMessage}`,

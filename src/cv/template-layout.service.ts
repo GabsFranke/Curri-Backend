@@ -40,9 +40,7 @@ export class TemplateLayoutService {
     private readonly prisma: PrismaService,
     private readonly layoutValidationService: LayoutValidationService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('cv/TemplateLayoutService');
-  }
+  ) {}
 
   /**
    * Get the layout HTML for a template.

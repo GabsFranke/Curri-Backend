@@ -29,11 +29,7 @@ export class ProfilingCoordinatorService {
     private readonly profileCuratorService: ProfileCuratorService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/coordinators/profiling-coordinator',
-    );
-  }
+  ) {}
 
   /**
    * Creates the Profiling Coordinator graph

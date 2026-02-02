@@ -44,7 +44,6 @@ export class ProfileImportAgentService {
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('agent/profile-importer');
     this.logger.log('ProfileImportAgentService initialized');
   }
 

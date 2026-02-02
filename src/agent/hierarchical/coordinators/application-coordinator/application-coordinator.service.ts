@@ -25,11 +25,7 @@ export class ApplicationCoordinatorService {
     private readonly cvAssemblerService: CvAssemblerService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/coordinators/application-coordinator',
-    );
-  }
+  ) {}
 
   /**
    * Creates the Application Coordinator graph

@@ -70,9 +70,7 @@ export class SupervisorAgentService {
     private readonly todoService: TodoService,
     private readonly taskManagementService: TaskManagementService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/hierarchical/supervisor');
-  }
+  ) {}
 
   /**
    * Creates the Supervisor Agent graph

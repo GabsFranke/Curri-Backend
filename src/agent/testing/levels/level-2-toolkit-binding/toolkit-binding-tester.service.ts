@@ -30,7 +30,6 @@ export class ToolkitBindingTesterService extends BaseTesterService<
     logger: LoggerService,
   ) {
     super(llmProxy, stateService, logger);
-    this.logger.setPath('agent/testing/level-2');
   }
 
   getTestName(): string {

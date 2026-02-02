@@ -25,9 +25,7 @@ export class ThumbnailController {
   constructor(
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('cv');
-  }
+  ) {}
 
   @Get('cvs/:id')
   @ApiOperation({ summary: 'Get CV thumbnail image' })

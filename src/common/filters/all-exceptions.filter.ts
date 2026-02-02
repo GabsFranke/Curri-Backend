@@ -15,7 +15,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new LoggerService();
 
   constructor(private readonly httpAdapterHost: HttpAdapterHost) {
-    this.logger.setPath('common/filters');
     this.logger.setContext(AllExceptionsFilter.name);
   }
 
