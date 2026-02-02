@@ -8,6 +8,7 @@ import {
   CvPreviewContentType,
   ProjectItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
+import { randomUUID } from 'crypto';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -56,6 +57,7 @@ export class AddProjectItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
     const newProjectItem = {
       ...args.project_item,
+      id: randomUUID(),
     };
 
     const updatedProjects = [...(cvContent.projects || []), newProjectItem];

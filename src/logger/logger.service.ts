@@ -128,8 +128,8 @@ export class LoggerService implements NestLoggerService {
         LoggerService.sharedTransports.console = new transports.Console({
           format: format.combine(format.errors({ stack: true }), format.json()),
         });
-        // Increase max listeners since this transport is shared across many loggers
-        LoggerService.sharedTransports.console.setMaxListeners(50);
+        // Increase max listeners to unlimited (0) since this transport is shared across many loggers
+        LoggerService.sharedTransports.console.setMaxListeners(0);
       }
       loggerTransports.push(LoggerService.sharedTransports.console);
     } else {
@@ -160,8 +160,8 @@ export class LoggerService implements NestLoggerService {
         LoggerService.sharedTransports.console = new transports.Console({
           format: format.combine(format.colorize(), prettyJson),
         });
-        // Increase max listeners since this transport is shared across many loggers
-        LoggerService.sharedTransports.console.setMaxListeners(50);
+        // Increase max listeners to unlimited (0) since this transport is shared across many loggers
+        LoggerService.sharedTransports.console.setMaxListeners(0);
       }
 
       if (!LoggerService.sharedTransports.error) {
@@ -170,7 +170,7 @@ export class LoggerService implements NestLoggerService {
           level: 'error',
           format: prettyJson,
         });
-        LoggerService.sharedTransports.error.setMaxListeners(50);
+        LoggerService.sharedTransports.error.setMaxListeners(0);
       }
 
       if (!LoggerService.sharedTransports.combined) {
@@ -178,7 +178,7 @@ export class LoggerService implements NestLoggerService {
           filename: 'logs/current/combined.log',
           format: prettyJson,
         });
-        LoggerService.sharedTransports.combined.setMaxListeners(50);
+        LoggerService.sharedTransports.combined.setMaxListeners(0);
       }
 
       if (!LoggerService.sharedTransports.info) {
@@ -187,7 +187,7 @@ export class LoggerService implements NestLoggerService {
           level: 'info',
           format: prettyJson,
         });
-        LoggerService.sharedTransports.info.setMaxListeners(50);
+        LoggerService.sharedTransports.info.setMaxListeners(0);
       }
 
       // Add shared transports

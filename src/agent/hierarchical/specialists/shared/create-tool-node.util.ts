@@ -3,6 +3,7 @@ import { AgentState, SpecialistMessage } from '../../../types/agent-state';
 import { extractToolCalls } from '../../utils/extract-tool-calls.util';
 import { LoggerService } from 'src/logger/logger.service';
 import { ToolMessage, BaseMessage } from '@langchain/core/messages';
+import { createToolNotFoundError } from '../../../utils/tool-error-handler.util';
 
 interface RoutingContext {
   task_status?: string;
@@ -219,11 +220,12 @@ async function executeToolCalls(
     toolCalls.map(async (toolCall) => {
       const tool = tools.find((t) => t.name === toolCall.name);
       if (!tool) {
-        const errorMsg = `Tool ${toolCall.name} not found`;
-        errorDetails.push({ toolName: toolCall.name, error: errorMsg });
+        const { sanitizedName, errorMessage } =
+          createToolNotFoundError(toolCall.name);
+        errorDetails.push({ toolName: sanitizedName, error: errorMessage });
         return new ToolMessage({
-          content: `Error: ${errorMsg}`,
-          name: toolCall.name,
+          content: `Error: ${errorMessage}`,
+          name: sanitizedName,
           tool_call_id: toolCall.id,
         });
       }
