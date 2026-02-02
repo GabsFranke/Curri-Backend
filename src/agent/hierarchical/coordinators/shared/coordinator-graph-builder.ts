@@ -76,8 +76,13 @@ export function buildCoordinatorGraph(
   // Define allowed routing targets (specialists + wait_for_user + __end__)
   const allowedNodes = [...specialistNames, 'wait_for_user', '__end__'];
 
-  // Create RoutingTool with allowed targets
-  const routingTool = new RoutingTool(allowedNodes, logger);
+  // Create RoutingTool with allowed targets and TodoService for auto-completion
+  const routingTool = new RoutingTool(
+    allowedNodes,
+    logger,
+    todoService,
+    sessionId,
+  );
 
   const tools = [todoWriteTool, routingTool];
 

@@ -193,7 +193,7 @@ When orchestrating specialists, you'll go through multiple turns:
 **Turn 2+ (After each specialist returns) - Alternative:**
 1. 💬 Talk - Progress update
 2. 📝 \`todo_write\` - Update status (merge: true)
-3. � \`lroute_to\` - Next specialist or \`__end__\` (without talking again)
+3. 🔀 \`route_to\` - Next specialist or \`__end__\` (without talking again)
 
 **⚠️ KEY RULE:** Never talk to the user in two consecutive turns. Either call both tools together, or call route_to silently after todo_write.
 

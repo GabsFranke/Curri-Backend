@@ -85,6 +85,7 @@ export class ContentTailorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       provider,
     });
   }

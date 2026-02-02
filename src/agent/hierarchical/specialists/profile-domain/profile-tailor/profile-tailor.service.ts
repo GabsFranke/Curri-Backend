@@ -71,6 +71,7 @@ export class ProfileTailorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       interactive: true, // Can present enhancements and wait for user confirmation
       provider,
     });

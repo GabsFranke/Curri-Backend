@@ -44,6 +44,10 @@ export interface SpecialistGraphConfig {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   todoService?: any; // Using any to avoid circular dependency
+  /**
+   * Optional sessionId for todo auto-completion via route_to tool
+   */
+  sessionId?: string;
 }
 
 /**
@@ -63,12 +67,20 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     interactive = true,
     routingTargets = ['wait_for_user', '__end__'],
     provider,
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    todoService,
+    sessionId,
   } = config;
 
   // Only add route_to tool for interactive specialists
   let allTools = [...tools];
   if (interactive) {
-    const routingTool = new RoutingTool(routingTargets, logger);
+    const routingTool = new RoutingTool(
+      routingTargets,
+      logger,
+      todoService,
+      sessionId,
+    );
     allTools = [...tools, routingTool];
   }
 

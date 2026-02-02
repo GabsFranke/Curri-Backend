@@ -63,6 +63,7 @@ export class JobAnalystService {
       interactive: true,
       routingTargets: ['__end__'], // Job analyst only needs to route to end, no user interaction
       todoService: this.todoService,
+      sessionId,
       provider,
     });
   }

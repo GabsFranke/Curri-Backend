@@ -22,6 +22,8 @@ export class RoutingTool extends DynamicStructuredTool {
   constructor(
     private readonly allowedTargets: string[],
     logger?: LoggerService,
+    private readonly todoService?: unknown, // Optional TodoService for auto-completing todos
+    private readonly sessionId?: string, // Optional sessionId for todo updates
   ) {
     // Create dynamic Zod enum from allowed targets
     const targetEnum = z.enum(allowedTargets as [string, ...string[]]);
@@ -94,7 +96,7 @@ export class RoutingTool extends DynamicStructuredTool {
               'If you completed multiple todos, list them all.',
           ),
       }),
-      func: ({
+      func: async ({
         next,
         reasoning,
         prompt,
@@ -118,6 +120,47 @@ export class RoutingTool extends DynamicStructuredTool {
 
           if (user_facing_msg) {
             this.logger.debug(`User-facing message: ${user_facing_msg}`);
+          }
+
+          // Auto-complete todos if provided and TodoService is available
+          if (
+            completed_todos &&
+            completed_todos.length > 0 &&
+            this.todoService &&
+            this.sessionId
+          ) {
+            try {
+              this.logger.debug(
+                `Auto-completing ${completed_todos.length} todo(s): ${completed_todos.join(', ')}`,
+              );
+
+              // Mark each todo as completed
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment
+              const service = this.todoService as any;
+              for (const todoId of completed_todos) {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+                await service.writeTodos(
+                  this.sessionId,
+                  [
+                    {
+                      id: todoId,
+                      status: 'completed' as const,
+                      // content: undefined - omit to preserve existing content
+                    },
+                  ],
+                  true, // merge mode - only update status
+                );
+              }
+
+              this.logger.debug(
+                `Successfully marked ${completed_todos.length} todo(s) as completed`,
+              );
+            } catch (todoError) {
+              // Log error but don't fail routing - coordinator can still see completed_todos in context
+              this.logger.error(
+                `Failed to auto-complete todos: ${getErrorMessage(todoError)}`,
+              );
+            }
           }
 
           // Return structured result as JSON string that will be parsed by tool node

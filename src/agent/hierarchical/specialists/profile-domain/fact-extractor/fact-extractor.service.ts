@@ -71,6 +71,7 @@ export class FactExtractorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       interactive: true, // Can present facts and wait for user confirmation
       provider,
     });

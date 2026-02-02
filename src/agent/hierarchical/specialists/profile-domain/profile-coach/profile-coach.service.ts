@@ -70,6 +70,7 @@ export class ProfileCoachService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       interactive: true, // Conversational coaching sessions
       provider,
     });

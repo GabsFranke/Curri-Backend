@@ -51,6 +51,7 @@ export class ProfileInterviewerService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       interactive: true, // Asks questions and waits for user responses
       provider,
     });

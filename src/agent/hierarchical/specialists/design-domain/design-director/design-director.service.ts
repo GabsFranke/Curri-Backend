@@ -87,6 +87,7 @@ export class DesignDirectorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       provider,
     });
   }

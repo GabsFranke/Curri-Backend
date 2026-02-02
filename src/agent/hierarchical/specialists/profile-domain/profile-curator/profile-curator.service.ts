@@ -62,6 +62,7 @@ export class ProfileCuratorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       interactive: true, // Can present changes and wait for user confirmation
       provider,
     });

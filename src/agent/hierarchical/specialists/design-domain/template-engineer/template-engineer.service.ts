@@ -77,6 +77,7 @@ export class TemplateEngineerService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       provider,
     });
   }

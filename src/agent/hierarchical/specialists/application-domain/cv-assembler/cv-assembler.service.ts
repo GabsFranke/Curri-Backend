@@ -94,6 +94,7 @@ export class CvAssemblerService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       provider,
     });
   }
