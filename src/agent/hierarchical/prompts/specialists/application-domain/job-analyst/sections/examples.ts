@@ -45,9 +45,18 @@ export const JOB_ANALYST_EXAMPLES = `# Example Analysis
       "Emphasize scalability and production systems",
       "Showcase technical leadership if available"
     ],
+    "content_limits": {
+      "max_experience_items": 2,
+      "max_highlights_per_experience": 3,
+      "max_projects": 1,
+      "max_education_items": 1,
+      "prioritize_recent": true,
+      "target_length": "1-page"
+    },
     "section_guidance": {
-      "should_emphasize": ["experience", "skills", "projects"],
-      "should_include_if_available": ["certifications"],
+      "required_sections": ["education", "experience", "skills"],
+      "should_emphasize": ["experience", "projects", "skills"],
+      "should_include_if_available": ["certifications", "publications"],
       "can_minimize": ["volunteer_experience"]
     }
   },
