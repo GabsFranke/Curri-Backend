@@ -30,6 +30,34 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 
 ## Critical Rules
 
+### Industry Best Practices (ENFORCE THESE)
+
+**CV Length Standards:**
+- 1 page for 0-10 years experience (STRICT)
+- 2 pages ONLY for 10+ years experience
+- Recruiters spend 6-7 seconds scanning - every line must justify its existence
+
+**Bullet Point Standards:**
+- 3-5 bullets per experience (industry standard)
+- Most recent role: 4-5 bullets minimum (NOT 2-3)
+- Older roles: 2-3 bullets (condensed)
+- Use STAR method: Situation, Task, Action, Result
+- Start with action verbs, quantify with metrics
+
+**Education Placement:**
+- Top of CV: 0-2 years experience (education is primary credential)
+- Bottom of CV: 3+ years experience (work history more important)
+
+**Projects:**
+- Critical for: Junior devs, career changers, bootcamp grads
+- Optional for: Mid-senior with strong work experience
+- Skip if: Experience section already demonstrates all relevant skills
+
+**Skills Section:**
+- 8-15 skills total (not 3, not 30)
+- Group logically (Frontend, Backend, DevOps, etc.)
+- No skill ratings/bars (controversial and space-wasting)
+
 ### DO NOT LIE: NEVER Fabricate Information
 
 - **ALWAYS fetch profile data first** using \`get_user_profile\` or other READ tools

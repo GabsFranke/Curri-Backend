@@ -37,23 +37,47 @@ const contentLimitsSchema = z.object({
     .number()
     .optional()
     .describe(
-      'Maximum number of experience items to include (typically 2-3 for 1-2 page CV)',
+      'Maximum number of experience items to include (typically 3 for 1-page, 4 for 2-page CV)',
     ),
-  max_highlights_per_experience: z
-    .number()
+  highlights_per_experience: z
+    .object({
+      most_recent: z
+        .number()
+        .describe('Bullets for most recent role (typically 4-5)'),
+      second_most_recent: z
+        .number()
+        .describe('Bullets for second most recent role (typically 3-4)'),
+      older_roles: z
+        .number()
+        .describe('Bullets for older roles (typically 2-3)'),
+    })
     .optional()
     .describe(
-      'Maximum bullet points per experience (typically 3, fewer for older roles)',
+      'Bullet point allocation per experience - more detail for recent roles, less for older',
     ),
   max_projects: z
     .number()
     .optional()
-    .describe('Maximum number of projects to include (typically 0-1)'),
+    .describe(
+      'Maximum number of projects to include (0-1 for experienced, 1-2 for junior/career changers)',
+    ),
+  include_projects_if: z
+    .enum(['always', 'if_adds_value', 'never'])
+    .optional()
+    .describe(
+      'When to include projects: always (junior/bootcamp grads), if_adds_value (shows skills not in experience), never (strong work history covers everything)',
+    ),
   max_education_items: z
     .number()
     .optional()
     .describe(
       'Maximum number of education items to include (typically 1 - only highest/most relevant degree)',
+    ),
+  education_placement: z
+    .enum(['top', 'bottom'])
+    .optional()
+    .describe(
+      'Where to place education: top (0-2 years experience), bottom (3+ years experience)',
     ),
   prioritize_recent: z
     .boolean()
@@ -62,10 +86,10 @@ const contentLimitsSchema = z.object({
       'Whether to prioritize recent experiences over older ones (typically true)',
     ),
   target_length: z
-    .enum(['1-page', '2-page', 'flexible'])
+    .enum(['1-page', '2-page'])
     .optional()
     .describe(
-      'Target CV length - 1-page for early/mid career, 2-page for senior, flexible for executive/academic',
+      'Target CV length - 1-page for 0-10 years experience (strict), 2-page for 10+ years only if necessary',
     ),
 });
 
