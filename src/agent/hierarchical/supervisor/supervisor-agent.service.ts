@@ -98,6 +98,11 @@ export class SupervisorAgentService {
       );
     }
 
+    // Get fallback LLM for quota errors
+    const fallbackLlm = this.llmProxyService.getFallbackChatModel(modelGroup, {
+      streaming: true,
+    });
+
     // Create coordinator subgraphs using the service's createGraph method
     const applicationCoordinatorGraph =
       this.applicationCoordinatorService.createGraph(
@@ -171,6 +176,8 @@ export class SupervisorAgentService {
             todoService: this.todoService,
             taskManagementService: this.taskManagementService,
             provider,
+            llmProxyService: this.llmProxyService,
+            fallbackLlm: fallbackLlm || undefined,
           },
         );
 

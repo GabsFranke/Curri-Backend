@@ -9,16 +9,14 @@ import { getErrorMessage } from '../../common/utils/error.utils';
 import { AgentState } from '../types/agent-state';
 import { detectToolCalls } from './tool-call-detection.util';
 
-/**
- * Custom error for when LLM returns empty responses after initial retries
- * This signals that we should remind the agent to use route_to tool
- */
-export class EmptyLLMResponseError extends Error {
-  constructor(attempts: number) {
-    super(
-      `LLM returned empty responses after ${attempts} attempts - needs routing reminder`,
-    );
-    this.name = 'EmptyLLMResponseError';
+export class QuotaExceededError extends Error {
+  constructor(
+    public provider: string,
+    public fallbackProvider: string | null,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'QuotaExceededError';
   }
 }
 
@@ -30,11 +28,9 @@ export async function invokeWithRetry(
   stateOrMessages: AgentState | BaseMessage[],
   logger: LoggerService,
   maxAttempts = 5,
-  maxGeminiReduceRetries = 25, // Separate limit for Gemini bug retries
-  signal?: AbortSignal, // Optional abort signal to check if abort is from our controller
-): Promise<AIMessage | AIMessageChunk> {
-  let geminiReduceErrorCount = 0;
-
+  signal?: AbortSignal,
+  onQuotaError?: (error: QuotaExceededError) => void,
+): Promise<AIMessage | AIMessageChunk | null> {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     // Check if abort signal is triggered before attempting LLM call
     if (signal?.aborted) {
@@ -61,21 +57,15 @@ export async function invokeWithRetry(
         })
         .invoke(stateOrMessages, {
           timeout: 120_000,
-          ...(signal && { signal }), // Pass abort signal if available
+          ...(signal && { signal }),
         });
 
-      // Use unified detection to check all formats (OpenAI, Anthropic, Gemini, Chutes)
+      // Use unified detection to check all formats (OpenAI, Anthropic, Chutes)
       const detection = detectToolCalls(response);
       const hasContent = detection.hasTextContent;
       const hasToolCalls = detection.hasToolCalls;
 
       if (hasContent || hasToolCalls) {
-        // Log if we had to retry due to Gemini bug
-        if (geminiReduceErrorCount > 0) {
-          logger.warn(
-            `✓ LLM invocation succeeded after ${geminiReduceErrorCount} Gemini reduce error(s)`,
-          );
-        }
         return response;
       }
 
@@ -85,6 +75,33 @@ export async function invokeWithRetry(
     } catch (error: unknown) {
       const errorMessage = getErrorMessage(error);
 
+      // Check if this is a quota error that should trigger fallback
+      // This will be caught by the agent node and handled there
+      if (
+        errorMessage.includes('ThrottlingException') ||
+        errorMessage.includes('ServiceQuotaExceededException') ||
+        errorMessage.includes('TooManyRequestsException') ||
+        errorMessage.includes('rate_limit_exceeded') ||
+        errorMessage.includes('insufficient_quota')
+      ) {
+        logger.warn(
+          `Quota/rate limit error detected on attempt ${attempt}: ${errorMessage}`,
+        );
+
+        // If callback provided, notify about quota error
+        if (onQuotaError) {
+          const quotaError = new QuotaExceededError(
+            'unknown', // Provider will be determined by caller
+            null,
+            errorMessage,
+          );
+          onQuotaError(quotaError);
+        }
+
+        // Don't retry quota errors - let them bubble up for fallback handling
+        throw error;
+      }
+
       // Check if this is an abort error
       const isAbortErrorByName =
         error !== null &&
@@ -93,20 +110,17 @@ export async function invokeWithRetry(
         (error as { name: string }).name === 'AbortError';
 
       // Check if error message indicates user cancellation
-      const errorMsg = getErrorMessage(error);
       const isUserCancellation =
-        errorMsg.includes('USER_CANCELLED') ||
-        errorMsg.includes('Agent stream failed: USER_CANCELLED');
+        errorMessage.includes('USER_CANCELLED') ||
+        errorMessage.includes('Agent stream failed: USER_CANCELLED');
 
-      // If we have an AbortError, check if it's from our controller or a network issue
+      // Handle abort errors
       if (isAbortErrorByName || isUserCancellation) {
-        // Check if our abort controller's signal is aborted
-        // This is the most reliable way to detect intentional aborts
         const isIntentionalAbort =
           signal?.aborted === true || isUserCancellation;
 
         if (isIntentionalAbort) {
-          // This is an intentional abort from our controller - stop immediately
+          // Intentional abort from our controller - stop immediately
           const abortReason =
             signal && typeof signal.reason === 'string'
               ? signal.reason
@@ -131,96 +145,32 @@ export async function invokeWithRetry(
               `LLM invocation aborted (reason: ${abortReason}) - stopping retry attempts`,
             );
           }
-          throw error; // Propagate abort error immediately without retry logs
+          throw error;
         } else if (isAbortErrorByName) {
           // AbortError but signal is not aborted - likely a network/LLM provider error
-          // This can happen when the LLM provider's connection is interrupted
           logger.warn(
             `LLM provider returned AbortError (likely network issue), will retry. Attempt ${attempt} of ${maxAttempts}`,
           );
-          logger.warn(
-            `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
-          );
-          // Continue to next attempt
-          continue;
         }
       }
 
-      // Check if this is the Gemini "reading 'reduce'" bug
-      const isGeminiReduceBug =
-        errorMessage.includes("reading 'reduce'") ||
-        errorMessage.includes('Cannot read properties of undefined');
-
-      if (isGeminiReduceBug) {
-        geminiReduceErrorCount++;
-
-        // CRITICAL: Check if abort signal is set before retrying Gemini bug
-        // This prevents retrying when user has cancelled
-        if (signal?.aborted) {
-          const abortReason =
-            typeof signal.reason === 'string' ? signal.reason : 'UNKNOWN';
-          logger.debug(
-            `LLM invocation cancelled during Gemini bug - not retrying (reason: ${abortReason})`,
-          );
-          throw new Error(`Agent stream failed: ${abortReason}`);
-        }
-
-        if (geminiReduceErrorCount > maxGeminiReduceRetries) {
-          logger.error(
-            `❌ Gemini reduce bug persisted after ${maxGeminiReduceRetries} retries. Giving up.`,
-          );
-          throw new Error(
-            `Gemini reduce bug persisted after ${maxGeminiReduceRetries} retries: ${errorMessage}`,
-          );
-        }
-
+      // For all other errors, log and continue to next attempt
+      if (attempt < maxAttempts) {
         logger.warn(
-          `⚠️ Gemini reduce bug detected (occurrence #${geminiReduceErrorCount}/${maxGeminiReduceRetries}). Retrying with backoff...`,
+          `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
         );
-
-        // Exponential backoff: 50ms, 100ms, 150ms, 200ms, etc.
-        const backoffMs = Math.min(50 * geminiReduceErrorCount, 500);
-
-        // Check for cancellation during backoff
-        if (signal?.aborted) {
-          const abortReason =
-            typeof signal.reason === 'string' ? signal.reason : 'UNKNOWN';
-          logger.debug(
-            `LLM invocation cancelled during Gemini retry backoff (reason: ${abortReason})`,
-          );
-          throw new Error(`Agent stream failed: ${abortReason}`);
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, backoffMs));
-
-        // Check again after backoff
-        if (signal?.aborted) {
-          const abortReason =
-            typeof signal.reason === 'string' ? signal.reason : 'UNKNOWN';
-          logger.debug(
-            `LLM invocation cancelled after Gemini retry backoff (reason: ${abortReason})`,
-          );
-          throw new Error(`Agent stream failed: ${abortReason}`);
-        }
-
-        // Don't count this against maxAttempts - keep retrying
-        attempt--;
-        continue;
+      } else {
+        logger.error(
+          `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. No more retries.`,
+        );
+        throw error;
       }
-
-      // For other errors, log and retry normally
-      logger.warn(
-        `LLM invocation attempt ${attempt} of ${maxAttempts} failed: ${errorMessage}. Retrying...`,
-      );
     }
-
-    // If we get here, the attempt failed but wasn't an abort - continue to next attempt
   }
 
-  // All attempts exhausted with empty responses - throw recoverable error
-  // This will trigger a routing reminder in the agent node
+  // All attempts exhausted with empty responses - return null to signal end
   logger.warn(
-    `LLM returned empty responses after ${maxAttempts} attempts - will remind agent to use route_to`,
+    `LLM returned empty responses after ${maxAttempts} attempts - will route to __end__`,
   );
-  throw new EmptyLLMResponseError(maxAttempts);
+  return null;
 }

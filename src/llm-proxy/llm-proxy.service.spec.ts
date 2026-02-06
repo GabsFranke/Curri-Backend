@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InternalServerErrorException } from '@nestjs/common';
 import { LlmProxyService } from './llm-proxy.service';
 import { LoggerService } from '../logger/logger.service';
+import { NotificationService } from './notification.service';
 import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatAnthropic } from '@langchain/anthropic';
@@ -72,6 +73,14 @@ describe('LlmProxyService', () => {
             verbose: jest.fn(),
             setContext: jest.fn(),
             setPath: jest.fn(),
+          },
+        },
+        {
+          provide: NotificationService,
+          useValue: {
+            notifyQuotaError: jest.fn(),
+            getRecentNotifications: jest.fn().mockReturnValue([]),
+            getQuotaErrorStats: jest.fn().mockReturnValue({}),
           },
         },
       ],

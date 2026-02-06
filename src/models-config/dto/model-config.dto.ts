@@ -5,7 +5,7 @@ export class ModelConfigDto {
   providerName: string; // Provider display name
   description: string;
   costLabel: 'Very Cheap' | 'Cheap' | 'Moderate' | 'Expensive' | 'Premium';
-  category: 'fast' | 'quality';
+  category: 'fast' | 'quality' | 'other'; // 'other' for additional models beyond fast/quality
   isDefault?: boolean; // Whether this is the default model for its category
   isRecommended?: boolean; // Whether this model is recommended
   useFor?: string; // What this model is best suited for

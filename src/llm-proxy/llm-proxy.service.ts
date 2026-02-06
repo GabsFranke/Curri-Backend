@@ -4,12 +4,15 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatAnthropic } from '@langchain/anthropic';
+import { ChatBedrockConverse } from '@langchain/aws';
 import {
   DEFAULT_LLM_SETTINGS,
   LlmConfiguration,
   ModelMetadata,
 } from '../models-config/llm.config';
 import { LoggerService } from '../logger/logger.service';
+import { detectQuotaError } from './quota-detection.util';
+import { NotificationService } from './notification.service';
 
 export interface LlmModelConfig {
   temperature?: number;
@@ -25,9 +28,13 @@ export interface LlmModelConfig {
 
 @Injectable()
 export class LlmProxyService {
+  private fallbackProvider: string | null = null;
+  private primaryProvider: string | null = null;
+
   constructor(
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
+    private readonly notificationService: NotificationService,
   ) {
     const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
 
@@ -36,6 +43,19 @@ export class LlmProxyService {
         'LLM configuration (llm) not found. LlmProxyService may not function.',
       );
       return;
+    }
+
+    // Set primary and fallback providers
+    this.primaryProvider = llmFullConfig.availableProviders[0] || null;
+    this.fallbackProvider = this.determineFallbackProvider(llmFullConfig);
+
+    if (this.primaryProvider) {
+      this.logger.log(`Primary LLM provider: ${this.primaryProvider}`);
+    }
+    if (this.fallbackProvider) {
+      this.logger.log(`Fallback LLM provider: ${this.fallbackProvider}`);
+    } else {
+      this.logger.warn('No fallback provider configured');
     }
 
     // Log available providers
@@ -49,7 +69,14 @@ export class LlmProxyService {
     }
 
     // Log individual provider status
-    const allProviders = ['openai', 'gemini', 'anthropic', 'chutes-glm', 'zai'];
+    const allProviders = [
+      'openai',
+      'gemini',
+      'anthropic',
+      'bedrock',
+      'chutes-glm',
+      'zai',
+    ];
     for (const provider of allProviders) {
       const providerConfig =
         llmFullConfig.providers[
@@ -57,6 +84,11 @@ export class LlmProxyService {
         ];
       if (!providerConfig) {
         this.logger.debug(`${provider}: Not configured`);
+      } else if (provider === 'bedrock') {
+        // Bedrock uses AWS credentials, not API key
+        this.logger.log(
+          `${provider}: Configured with models [${providerConfig.models.fast}, ${providerConfig.models.quality}]`,
+        );
       } else if (!providerConfig.apiKey) {
         this.logger.warn(`${provider}: Missing API key`);
       } else if (
@@ -70,6 +102,62 @@ export class LlmProxyService {
         );
       }
     }
+  }
+
+  /**
+   * Determine fallback provider based on configuration
+   * Priority: zai > gemini > anthropic > openai
+   */
+  private determineFallbackProvider(
+    llmConfig: LlmConfiguration,
+  ): string | null {
+    const availableProviders = llmConfig.availableProviders;
+
+    // If only one provider, no fallback
+    if (availableProviders.length <= 1) {
+      return null;
+    }
+
+    // Preferred fallback order (excluding primary)
+    const fallbackPriority = ['zai', 'gemini', 'anthropic', 'openai'];
+    const primary = availableProviders[0];
+
+    for (const provider of fallbackPriority) {
+      if (provider !== primary && availableProviders.includes(provider)) {
+        return provider;
+      }
+    }
+
+    // If no preferred fallback, use second available provider
+    return availableProviders[1] || null;
+  }
+
+  /**
+   * Check if an error is a quota error and handle fallback
+   */
+  handleQuotaError(
+    error: unknown,
+    provider: string,
+    context?: { userId?: string; taskId?: string },
+  ): { shouldFallback: boolean; fallbackProvider: string | null } {
+    const quotaError = detectQuotaError(error, provider);
+
+    if (!quotaError.isQuotaError) {
+      return { shouldFallback: false, fallbackProvider: null };
+    }
+
+    // Log and notify about quota error
+    this.notificationService.notifyQuotaError(
+      quotaError,
+      this.fallbackProvider || undefined,
+      context,
+    );
+
+    // Return fallback decision
+    return {
+      shouldFallback: !!this.fallbackProvider,
+      fallbackProvider: this.fallbackProvider,
+    };
   }
 
   getChatModel(
@@ -97,7 +185,15 @@ export class LlmProxyService {
         providerName as keyof typeof llmFullConfig.providers
       ];
 
-    if (!providerConfig || !providerConfig.apiKey) {
+    if (!providerConfig) {
+      this.logger.error(`Provider ${providerName} is not configured.`);
+      throw new InternalServerErrorException(
+        `Provider ${providerName} is not configured.`,
+      );
+    }
+
+    // Bedrock doesn't use apiKey, it uses AWS credentials
+    if (providerName !== 'bedrock' && !providerConfig.apiKey) {
       this.logger.error(
         `API key for provider ${providerName} is not configured.`,
       );
@@ -159,6 +255,35 @@ export class LlmProxyService {
           ...finalParams,
           anthropicApiKey: providerConfig.apiKey,
         });
+      case 'bedrock': {
+        // AWS Bedrock uses ChatBedrockConverse
+        const { modelName: bedrockModelName, ...bedrockRestParams } =
+          finalParams;
+        this.logger.log(
+          `Using ChatBedrockConverse for ${providerName} with model: ${bedrockModelName}`,
+        );
+
+        // Build configuration based on available credentials
+        const bedrockConfig: Record<string, unknown> = {
+          ...bedrockRestParams,
+          model: bedrockModelName,
+          region: process.env.AWS_REGION || 'us-east-1',
+        };
+
+        // If bearer token is provided, use it
+        if (process.env.AWS_BEARER_TOKEN_BEDROCK) {
+          // Bearer token authentication
+          bedrockConfig.credentials = {
+            accessKeyId: 'BEARER_TOKEN',
+            secretAccessKey: 'BEARER_TOKEN',
+            sessionToken: process.env.AWS_BEARER_TOKEN_BEDROCK,
+          };
+        }
+        // Otherwise, AWS SDK will automatically use credentials from environment
+        // (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, or AWS_PROFILE)
+
+        return new ChatBedrockConverse(bedrockConfig);
+      }
       case 'chutes-glm':
         // For Chutes (OpenAI-compatible endpoint)
         return new ChatOpenAI({
@@ -186,6 +311,32 @@ export class LlmProxyService {
         throw new InternalServerErrorException(
           `Unsupported LLM provider: ${providerName}`,
         );
+    }
+  }
+
+  /**
+   * Get fallback chat model for quota errors
+   * Returns null if no fallback is available
+   */
+  getFallbackChatModel(
+    modelGroup: 'fast' | 'quality',
+    overrideParams?: Partial<LlmModelConfig>,
+  ): BaseChatModel | null {
+    if (!this.fallbackProvider) {
+      return null;
+    }
+
+    try {
+      return this.getChatModel(
+        modelGroup,
+        this.fallbackProvider,
+        overrideParams,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to get fallback chat model: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+      return null;
     }
   }
 

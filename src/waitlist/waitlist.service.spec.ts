@@ -1,13 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { WaitlistService } from './waitlist.service';
-import { EmailService } from './email.service';
 import { Auth0ManagementService } from '../auth/auth0-management.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { WaitlistEntry, WaitlistStatus, Prisma } from '@prisma/client';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import * as fc from 'fast-check';
+import { EmailService } from 'src/email/email.service';
 
 // Mock PrismaService
 const mockPrismaService = {
