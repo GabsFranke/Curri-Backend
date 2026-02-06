@@ -96,6 +96,8 @@ export class CvAssemblerService {
       todoService: this.todoService,
       sessionId,
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

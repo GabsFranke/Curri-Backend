@@ -133,6 +133,13 @@ export class LlmProxyService {
   }
 
   /**
+   * Get the configured fallback provider name
+   */
+  getFallbackProvider(): string | null {
+    return this.fallbackProvider;
+  }
+
+  /**
    * Check if an error is a quota error and handle fallback
    */
   handleQuotaError(

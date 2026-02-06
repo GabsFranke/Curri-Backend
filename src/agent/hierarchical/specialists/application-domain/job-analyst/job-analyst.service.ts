@@ -65,6 +65,8 @@ export class JobAnalystService {
       todoService: this.todoService,
       sessionId,
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

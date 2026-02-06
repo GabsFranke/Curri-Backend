@@ -31,6 +31,9 @@ export async function invokeWithRetry(
   signal?: AbortSignal,
   onQuotaError?: (error: QuotaExceededError) => void,
 ): Promise<AIMessage | AIMessageChunk | null> {
+  let quotaErrorCount = 0;
+  const maxQuotaRetries = 3; // Try 3 times with backoff before triggering fallback
+  
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     // Check if abort signal is triggered before attempting LLM call
     if (signal?.aborted) {
@@ -74,18 +77,47 @@ export async function invokeWithRetry(
       );
     } catch (error: unknown) {
       const errorMessage = getErrorMessage(error);
+      
+      // Extract error name/type for better detection
+      const errorName = 
+        error instanceof Error ? error.name :
+        (error && typeof error === 'object' && 'name' in error && typeof error.name === 'string') ? error.name :
+        '';
 
       // Check if this is a quota error that should trigger fallback
-      // This will be caught by the agent node and handled there
-      if (
+      // Check both error name/type AND message for comprehensive detection
+      const isQuotaError =
+        errorName.includes('ThrottlingException') ||
+        errorName.includes('ServiceQuotaExceededException') ||
+        errorName.includes('TooManyRequestsException') ||
         errorMessage.includes('ThrottlingException') ||
         errorMessage.includes('ServiceQuotaExceededException') ||
         errorMessage.includes('TooManyRequestsException') ||
+        errorMessage.includes('Too many requests') || // AWS Bedrock throttling message
         errorMessage.includes('rate_limit_exceeded') ||
-        errorMessage.includes('insufficient_quota')
-      ) {
+        errorMessage.includes('insufficient_quota');
+
+      if (isQuotaError) {
+        quotaErrorCount++;
+        
+        // If we haven't exceeded quota retry limit, wait and retry with backoff
+        if (quotaErrorCount <= maxQuotaRetries && attempt < maxAttempts) {
+          // Linear backoff for rate limits: 15s, 30s, 45s
+          // With 2 RPM limit, we need ~30s between requests
+          const backoffMs = 15000 * quotaErrorCount;
+          
+          logger.warn(
+            `Quota/rate limit error detected on attempt ${attempt} (quota error ${quotaErrorCount}/${maxQuotaRetries}): ${errorMessage}. Retrying with ${backoffMs / 1000}s backoff...`,
+          );
+          
+          // Wait before retrying
+          await new Promise(resolve => setTimeout(resolve, backoffMs));
+          continue; // Retry with same provider
+        }
+        
+        // Exceeded quota retry limit - trigger fallback
         logger.warn(
-          `Quota/rate limit error detected on attempt ${attempt}: ${errorMessage}`,
+          `Quota/rate limit error persists after ${quotaErrorCount} attempts: ${errorMessage}. Triggering fallback...`,
         );
 
         // If callback provided, notify about quota error

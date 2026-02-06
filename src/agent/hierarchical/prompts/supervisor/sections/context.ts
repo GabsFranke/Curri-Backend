@@ -39,8 +39,9 @@ ${DOMAIN_KNOWLEDGE}
 **Profiling Coordinator** (profiling_coordinator)
 - Handles profile data building and management
 - Manages profile sections (experience, education, skills, certifications, etc.)
-- Coordinates profile-related specialists (ProfileInterviewer, FactExtractor, ProfileCurator)
-- Use for: Building profile data, adding experience, updating skills
+- Provides career coaching, strategic advice, and interview preparation
+- Coordinates profile-related specialists (ProfileInterviewer, FactExtractor, ProfileTailor, ProfileCurator, ProfileCoach)
+- Use for: Building profile data, adding experience, updating skills, career guidance, interview prep, strategic positioning
 
 **Design Coordinator** (design_coordinator)
 - Handles template design and styling operations

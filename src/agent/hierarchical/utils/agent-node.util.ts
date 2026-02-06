@@ -191,10 +191,22 @@ export async function executeAgentNode(
     } catch (error: unknown) {
       // Check if this is a quota error and we have a fallback
       const errorMessage = getErrorMessage(error);
+      
+      // Extract error name/type for better detection
+      const errorName = 
+        error instanceof Error ? error.name :
+        (error && typeof error === 'object' && 'name' in error && typeof error.name === 'string') ? error.name :
+        '';
+      
+      // Check both error name/type AND message for comprehensive detection
       const isQuotaError =
+        errorName.includes('ThrottlingException') ||
+        errorName.includes('ServiceQuotaExceededException') ||
+        errorName.includes('TooManyRequestsException') ||
         errorMessage.includes('ThrottlingException') ||
         errorMessage.includes('ServiceQuotaExceededException') ||
         errorMessage.includes('TooManyRequestsException') ||
+        errorMessage.includes('Too many requests') || // AWS Bedrock throttling message
         errorMessage.includes('rate_limit_exceeded') ||
         errorMessage.includes('insufficient_quota');
 

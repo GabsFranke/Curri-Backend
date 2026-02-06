@@ -73,6 +73,8 @@ export class ProfileCoachService {
       sessionId,
       interactive: true, // Conversational coaching sessions
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

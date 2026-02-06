@@ -65,6 +65,8 @@ export class ProfileCuratorService {
       sessionId,
       interactive: true, // Can present changes and wait for user confirmation
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

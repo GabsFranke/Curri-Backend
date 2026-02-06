@@ -48,6 +48,15 @@ export interface SpecialistGraphConfig {
    * Optional sessionId for todo auto-completion via route_to tool
    */
   sessionId?: string;
+  /**
+   * Optional LlmProxyService for fallback handling
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  llmProxyService?: any; // Using any to avoid circular dependency
+  /**
+   * Optional model group for fallback model selection
+   */
+  modelGroup?: 'quality' | 'fast';
 }
 
 /**
@@ -70,6 +79,8 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     todoService,
     sessionId,
+    llmProxyService,
+    modelGroup,
   } = config;
 
   // Only add route_to tool for interactive specialists
@@ -169,6 +180,28 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         );
       }
 
+      // Get fallback LLM if llmProxyService is available
+      let fallbackLlm: BaseChatModel | undefined;
+      if (llmProxyService && modelGroup) {
+        try {
+          // Use getFallbackChatModel which handles provider selection internally
+          const fallbackModel = (
+            llmProxyService as {
+              getFallbackChatModel: (
+                group: string,
+                options?: { streaming?: boolean },
+              ) => BaseChatModel | null;
+            }
+          ).getFallbackChatModel(modelGroup, { streaming: true });
+          
+          fallbackLlm = fallbackModel || undefined;
+        } catch (error) {
+          logger.warn(
+            `Could not get fallback LLM for ${specialistName}: ${getErrorMessage(error)}`,
+          );
+        }
+      }
+
       return await executeAgentNode(state, typedLlm, logger, {
         agentType: 'specialist',
         agentName: specialistName,
@@ -179,6 +212,8 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         todoService: config.todoService, // Pass todoService for TODO injection
         provider,
+        llmProxyService,
+        fallbackLlm,
       });
     })
     .addNode('tools', toolNode)

@@ -114,8 +114,10 @@ export class ApplicationCoordinatorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      llmProxyService: this.llmProxyService,
       sessionId,
       provider,
+      modelGroup,
     });
   }
 }

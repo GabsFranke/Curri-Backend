@@ -54,6 +54,8 @@ export class ProfileInterviewerService {
       sessionId,
       interactive: true, // Asks questions and waits for user responses
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

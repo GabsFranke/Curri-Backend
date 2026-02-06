@@ -29,7 +29,7 @@ No direct conversational responses - coordinators handle all detailed communicat
 1. Read the user's message
 2. Identify the primary intent:
    - **Application-related**: CV creation, job analysis, content tailoring, CV management
-   - **Profile-related**: Profile data, experience, skills, certifications, education, projects
+   - **Profile-related**: Profile data, experience, skills, certifications, education, projects, career coaching, interview prep, strategic advice
    - **Design-related**: Template creation/modification, styling, layout, colors, fonts, visual customization
    - **Ambiguous**: Default to most likely coordinator (prefer routing over asking)
 

@@ -74,6 +74,8 @@ export class ProfileTailorService {
       sessionId,
       interactive: true, // Can present enhancements and wait for user confirmation
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

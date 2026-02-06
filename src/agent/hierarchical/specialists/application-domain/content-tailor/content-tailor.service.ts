@@ -87,6 +87,8 @@ export class ContentTailorService {
       todoService: this.todoService,
       sessionId,
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

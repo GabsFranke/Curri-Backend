@@ -25,7 +25,7 @@ export const BEDROCK_CLAUDE_HAIKU: ModelDefinition = {
 };
 
 export const BEDROCK_CLAUDE_SONNET: ModelDefinition = {
-  id: 'us.anthropic.claude-4-sonnet-20250514-v1:0', // Cross-region inference profile
+  id: 'us.anthropic.claude-sonnet-4-20250514-v1:0', // Cross-region inference profile
   cost: {
     promptTokensPerDollar: 333333, // $3 / 1M
     completionTokensPerDollar: 66667, // $15 / 1M

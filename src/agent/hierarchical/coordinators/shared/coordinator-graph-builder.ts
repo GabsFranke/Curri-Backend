@@ -36,8 +36,10 @@ export interface CoordinatorGraphConfig {
   logger: LoggerService;
   todoService: TodoService;
   taskManagementService?: unknown; // Optional for abort signal access
+  llmProxyService?: unknown; // Optional for fallback handling
   sessionId: string;
   provider?: string;
+  modelGroup?: 'quality' | 'fast'; // Optional for fallback model selection
 }
 
 /**
@@ -63,8 +65,10 @@ export function buildCoordinatorGraph(
     logger,
     todoService,
     taskManagementService,
+    llmProxyService,
     sessionId,
     provider,
+    modelGroup,
   } = config;
 
   // Get specialist names from the specialists object
@@ -145,6 +149,28 @@ export function buildCoordinatorGraph(
       };
     })
     .addNode('agent', async (state: AgentState) => {
+      // Get fallback LLM if llmProxyService is available
+      let fallbackLlm: BaseChatModel | undefined;
+      if (llmProxyService && modelGroup) {
+        try {
+          // Use getFallbackChatModel which handles provider selection internally
+          const fallbackModel = (
+            llmProxyService as {
+              getFallbackChatModel: (
+                group: string,
+                options?: { streaming?: boolean },
+              ) => BaseChatModel | null;
+            }
+          ).getFallbackChatModel(modelGroup, { streaming: true });
+          
+          fallbackLlm = fallbackModel || undefined;
+        } catch (error) {
+          logger.warn(
+            `Could not get fallback LLM for ${coordinatorName}: ${getErrorMessage(error)}`,
+          );
+        }
+      }
+
       const update = await executeAgentNode(state, typedLlm, logger, {
         agentType: 'coordinator',
         agentName: coordinatorName,
@@ -155,6 +181,8 @@ export function buildCoordinatorGraph(
         todoService,
         taskManagementService,
         provider,
+        llmProxyService,
+        fallbackLlm,
       });
 
       return new Command({ update });

@@ -148,8 +148,10 @@ export class ProfilingCoordinatorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      llmProxyService: this.llmProxyService,
       sessionId,
       provider,
+      modelGroup,
     });
   }
 }

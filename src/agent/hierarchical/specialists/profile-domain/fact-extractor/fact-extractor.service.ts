@@ -74,6 +74,8 @@ export class FactExtractorService {
       sessionId,
       interactive: true, // Can present facts and wait for user confirmation
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

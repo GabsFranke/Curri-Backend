@@ -79,6 +79,8 @@ export class TemplateEngineerService {
       todoService: this.todoService,
       sessionId,
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }
