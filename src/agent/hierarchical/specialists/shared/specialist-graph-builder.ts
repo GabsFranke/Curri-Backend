@@ -76,12 +76,13 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     interactive = true,
     routingTargets = ['wait_for_user', '__end__'],
     provider,
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    todoService,
     sessionId,
-    llmProxyService,
-    modelGroup,
   } = config;
+  
+  // Extract services separately to avoid unsafe destructuring
+  const todoService = config.todoService;
+  const llmProxyService = config.llmProxyService;
+  const modelGroup = config.modelGroup;
 
   // Only add route_to tool for interactive specialists
   let allTools = [...tools];
@@ -193,7 +194,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
               ) => BaseChatModel | null;
             }
           ).getFallbackChatModel(modelGroup, { streaming: true });
-          
+
           fallbackLlm = fallbackModel || undefined;
         } catch (error) {
           logger.warn(
@@ -209,8 +210,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         allowedNodes: ['wait_for_user', '__end__'],
         enableLoopPrevention: false,
         tools: allTools,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        todoService: config.todoService, // Pass todoService for TODO injection
+        todoService, // Pass todoService for TODO injection
         provider,
         llmProxyService,
         fallbackLlm,

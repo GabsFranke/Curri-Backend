@@ -162,7 +162,7 @@ export function buildCoordinatorGraph(
               ) => BaseChatModel | null;
             }
           ).getFallbackChatModel(modelGroup, { streaming: true });
-          
+
           fallbackLlm = fallbackModel || undefined;
         } catch (error) {
           logger.warn(

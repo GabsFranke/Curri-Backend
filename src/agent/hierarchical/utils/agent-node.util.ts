@@ -13,6 +13,7 @@ import {
 } from '../../utils/invoke-with-retry.util';
 import { hasAnyToolCalls } from '../../utils/tool-call-detection.util';
 import { filterMessagesForProvider } from './filter-messages-for-provider.util';
+import { quotaEventEmitter } from '../../utils/quota-event-emitter';
 
 /**
  * Extracts text content from LLM response
@@ -187,17 +188,25 @@ export async function executeAgentNode(
             `Quota error detected in ${config.agentName}: ${quotaError.message}`,
           );
         },
+        config.agentName, // Pass agent name for UI notifications
+        state.context?.sessionId as string | undefined, // Pass session ID
+        state.context?.taskId as string | undefined, // Pass task ID
       )) as AIMessage | null;
     } catch (error: unknown) {
       // Check if this is a quota error and we have a fallback
       const errorMessage = getErrorMessage(error);
-      
+
       // Extract error name/type for better detection
-      const errorName = 
-        error instanceof Error ? error.name :
-        (error && typeof error === 'object' && 'name' in error && typeof error.name === 'string') ? error.name :
-        '';
-      
+      const errorName =
+        error instanceof Error
+          ? error.name
+          : error &&
+              typeof error === 'object' &&
+              'name' in error &&
+              typeof error.name === 'string'
+            ? error.name
+            : '';
+
       // Check both error name/type AND message for comprehensive detection
       const isQuotaError =
         errorName.includes('ThrottlingException') ||
@@ -231,6 +240,17 @@ export async function executeAgentNode(
           });
 
           if (quotaResult.shouldFallback) {
+            // Emit FALLBACK_ACTIVE event
+            quotaEventEmitter.emitQuotaEvent({
+              type: 'FALLBACK_ACTIVE',
+              agentName: config.agentName,
+              provider: config.provider,
+              fallbackProvider: quotaResult.fallbackProvider || undefined,
+              message: `Service issue detected. Switching to backup system...`,
+              sessionId: state.context?.sessionId as string | undefined,
+              taskId: state.context?.taskId as string | undefined,
+            });
+            
             // Bind tools to fallback LLM if needed
             const fallbackLlmToUse =
               config.tools && config.tools.length > 0
@@ -249,12 +269,26 @@ export async function executeAgentNode(
               logger,
               3, // Fewer attempts for fallback
               abortSignal,
+              undefined, // No quota callback for fallback
+              config.agentName, // Pass agent name for UI notifications
+              state.context?.sessionId as string | undefined, // Pass session ID
+              state.context?.taskId as string | undefined, // Pass task ID
             )) as AIMessage | null;
 
             usedFallback = true;
             logger.log(
               `${config.agentName} successfully used fallback provider: ${quotaResult.fallbackProvider || 'unknown'}`,
             );
+            
+            // Emit FALLBACK_SUCCESS event
+            quotaEventEmitter.emitQuotaEvent({
+              type: 'FALLBACK_SUCCESS',
+              agentName: config.agentName,
+              fallbackProvider: quotaResult.fallbackProvider || undefined,
+              message: 'Connected successfully. Processing your request...',
+              sessionId: state.context?.sessionId as string | undefined,
+              taskId: state.context?.taskId as string | undefined,
+            });
           } else {
             throw error; // No fallback available
           }

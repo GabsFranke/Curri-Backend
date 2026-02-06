@@ -8,6 +8,7 @@ import { LoggerService } from '../../logger/logger.service';
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { AgentState } from '../types/agent-state';
 import { detectToolCalls } from './tool-call-detection.util';
+import { quotaEventEmitter } from './quota-event-emitter';
 
 export class QuotaExceededError extends Error {
   constructor(
@@ -30,10 +31,13 @@ export async function invokeWithRetry(
   maxAttempts = 5,
   signal?: AbortSignal,
   onQuotaError?: (error: QuotaExceededError) => void,
+  agentName?: string, // Optional agent name for UI notifications
+  sessionId?: string, // Optional session ID for event filtering
+  taskId?: string, // Optional task ID for event filtering
 ): Promise<AIMessage | AIMessageChunk | null> {
   let quotaErrorCount = 0;
   const maxQuotaRetries = 3; // Try 3 times with backoff before triggering fallback
-  
+
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     // Check if abort signal is triggered before attempting LLM call
     if (signal?.aborted) {
@@ -77,12 +81,17 @@ export async function invokeWithRetry(
       );
     } catch (error: unknown) {
       const errorMessage = getErrorMessage(error);
-      
+
       // Extract error name/type for better detection
-      const errorName = 
-        error instanceof Error ? error.name :
-        (error && typeof error === 'object' && 'name' in error && typeof error.name === 'string') ? error.name :
-        '';
+      const errorName =
+        error instanceof Error
+          ? error.name
+          : error &&
+              typeof error === 'object' &&
+              'name' in error &&
+              typeof error.name === 'string'
+            ? error.name
+            : '';
 
       // Check if this is a quota error that should trigger fallback
       // Check both error name/type AND message for comprehensive detection
@@ -100,21 +109,46 @@ export async function invokeWithRetry(
       if (isQuotaError) {
         quotaErrorCount++;
         
+        // Extract session and task IDs from parameters (preferred) or state
+        const extractedSessionId = sessionId || 
+          (Array.isArray(stateOrMessages) 
+            ? undefined 
+            : (stateOrMessages as AgentState).context?.sessionId as string | undefined);
+        const extractedTaskId = taskId ||
+          (Array.isArray(stateOrMessages)
+            ? undefined
+            : (stateOrMessages as AgentState).context?.taskId as string | undefined);
+
         // If we haven't exceeded quota retry limit, wait and retry with backoff
         if (quotaErrorCount <= maxQuotaRetries && attempt < maxAttempts) {
           // Linear backoff for rate limits: 15s, 30s, 45s
           // With 2 RPM limit, we need ~30s between requests
           const backoffMs = 15000 * quotaErrorCount;
-          
+
           logger.warn(
             `Quota/rate limit error detected on attempt ${attempt} (quota error ${quotaErrorCount}/${maxQuotaRetries}): ${errorMessage}. Retrying with ${backoffMs / 1000}s backoff...`,
           );
           
+          // Emit QUOTA_WARNING event
+          if (agentName) {
+            logger.debug(
+              `Emitting QUOTA_WARNING event for ${agentName} (session: ${extractedSessionId}, task: ${extractedTaskId})`,
+            );
+            quotaEventEmitter.emitQuotaEvent({
+              type: 'QUOTA_WARNING',
+              agentName,
+              message: `Experiencing high demand. Please wait...`,
+              retryDelay: backoffMs,
+              sessionId: extractedSessionId,
+              taskId: extractedTaskId,
+            });
+          }
+
           // Wait before retrying
-          await new Promise(resolve => setTimeout(resolve, backoffMs));
+          await new Promise((resolve) => setTimeout(resolve, backoffMs));
           continue; // Retry with same provider
         }
-        
+
         // Exceeded quota retry limit - trigger fallback
         logger.warn(
           `Quota/rate limit error persists after ${quotaErrorCount} attempts: ${errorMessage}. Triggering fallback...`,
