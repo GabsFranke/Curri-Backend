@@ -87,6 +87,7 @@ export class UsageStatsService {
       uniqueUsers.add(message.auth0_user_id);
 
       // Extract token usage from metadata
+      // Tokens can be in metadata.usage or directly in metadata
       const metadata = message.metadata as {
         usage?: {
           promptTokens?: number;
@@ -94,13 +95,24 @@ export class UsageStatsService {
           input_tokens?: number;
           output_tokens?: number;
         };
+        promptTokens?: number;
+        completionTokens?: number;
+        input_tokens?: number;
+        output_tokens?: number;
       } | null;
 
       if (metadata?.usage) {
+        // Check nested usage object first
         totalInputTokens +=
           metadata.usage.promptTokens || metadata.usage.input_tokens || 0;
         totalOutputTokens +=
           metadata.usage.completionTokens || metadata.usage.output_tokens || 0;
+      } else if (metadata) {
+        // Check direct metadata fields
+        totalInputTokens +=
+          metadata.promptTokens || metadata.input_tokens || 0;
+        totalOutputTokens +=
+          metadata.completionTokens || metadata.output_tokens || 0;
       }
     }
 
