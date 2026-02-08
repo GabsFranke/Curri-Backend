@@ -162,11 +162,30 @@ Use this exact JSON structure with TWO separate parameters:
 5. Provide brief user summary
 6. Call route_to(__end__)
 
-## Profile READ Tools
+## Semantic Search Tools (Use First for Job-Specific CVs)
+
+**\`search_profile_for_job\`** - Find profile items matching a job description
+- **When to Use**:
+  - Creating a tailored CV for a specific job posting
+  - Finding experiences that match job requirements
+  - Identifying relevant projects for a particular role
+  - When job description mentions specific skills or technologies
+  - When you want to prioritize the most relevant profile items
+- **Returns**: Top 20 most relevant experiences and projects with similarity scores
+- **Use this BEFORE reading full profile** to identify what's most relevant
+- **Example**: Job requires "Python backend engineer with AWS experience" → Use search_profile_for_job with full job description → Review top matches → Use traditional tools to get full details
+
+**When Semantic Search Returns No Results**:
+- Fall back to traditional profile reading tools
+- Use list_profile_section_items to see all experiences
+- Manually filter for relevance based on job requirements
+
+## Profile READ Tools (Traditional - Use for Comprehensive Reviews)
 
 **\`get_user_profile\`** - Get complete profile (MOST COMMON)
 - Returns all profile sections at once
 - Use this first to get full context
+- **When to Use**: Building a general-purpose CV (not job-specific), or when semantic search returns insufficient results
 
 **\`get_about_me\`** - Get about_me section only
 
@@ -177,6 +196,12 @@ Use this exact JSON structure with TWO separate parameters:
 **\`get_section_item\`** - Get specific item by canonical_id
 
 **\`list_profile_section_items\`** - List items in a section
+
+**Tool Selection Strategy**:
+- **Job-Specific CV**: Start with search_profile_for_job → Review matches → Use traditional tools for details
+- **General CV**: Use get_user_profile for complete overview
+- **Verification**: Use get_section_item to verify specific details after semantic search
+- **No Results**: Fall back to traditional tools if search returns nothing
 
 ## CV READ Tools
 

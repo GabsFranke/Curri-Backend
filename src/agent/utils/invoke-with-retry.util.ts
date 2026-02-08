@@ -76,9 +76,11 @@ export async function invokeWithRetry(
         return response;
       }
 
+      // Empty response detected - return null immediately to signal end
       logger.warn(
-        `LLM invocation attempt ${attempt} of ${maxAttempts} returned an empty response. Retrying...`,
+        `LLM invocation returned an empty response on attempt ${attempt} - routing to __end__`,
       );
+      return null;
     } catch (error: unknown) {
       const errorMessage = getErrorMessage(error);
 
@@ -108,16 +110,18 @@ export async function invokeWithRetry(
 
       if (isQuotaError) {
         quotaErrorCount++;
-        
+
         // Extract session and task IDs from parameters (preferred) or state
-        const extractedSessionId = sessionId || 
-          (Array.isArray(stateOrMessages) 
-            ? undefined 
-            : (stateOrMessages as AgentState).context?.sessionId as string | undefined);
-        const extractedTaskId = taskId ||
+        const extractedSessionId =
+          sessionId ||
           (Array.isArray(stateOrMessages)
             ? undefined
-            : (stateOrMessages as AgentState).context?.taskId as string | undefined);
+            : (stateOrMessages.context?.sessionId as string | undefined));
+        const extractedTaskId =
+          taskId ||
+          (Array.isArray(stateOrMessages)
+            ? undefined
+            : (stateOrMessages.context?.taskId as string | undefined));
 
         // If we haven't exceeded quota retry limit, wait and retry with backoff
         if (quotaErrorCount <= maxQuotaRetries && attempt < maxAttempts) {
@@ -128,7 +132,7 @@ export async function invokeWithRetry(
           logger.warn(
             `Quota/rate limit error detected on attempt ${attempt} (quota error ${quotaErrorCount}/${maxQuotaRetries}): ${errorMessage}. Retrying with ${backoffMs / 1000}s backoff...`,
           );
-          
+
           // Emit QUOTA_WARNING event
           if (agentName) {
             logger.debug(

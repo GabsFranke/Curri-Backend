@@ -15,8 +15,10 @@ import { ListProfileSectionItemsTool } from 'src/agent/tools/profile-builder';
 import { GetProfileSectionTool } from 'src/agent/tools/profile-builder';
 import { GetSkillsSummaryTool } from 'src/agent/tools/profile-builder';
 import { GetAboutMeTool } from 'src/agent/tools/profile-builder';
+import { SearchProfileForJobTool } from 'src/agent/tools/profile-builder/search-profile-for-job.tool';
 import { sendTailoredContentTool } from 'src/agent/hierarchical/tools/content-tailor/send-tailored-content.tool';
 import { TodoService } from 'src/task-management/services/todo.service';
+import { ProfileSemanticSearchService } from 'src/profile-data/services/profile-semantic-search.service';
 
 /**
  * ContentTailor Specialist Service
@@ -34,6 +36,7 @@ export class ContentTailorService {
     private readonly profileVersionService: ProfileVersionService,
     private readonly cvService: CvService,
     private readonly todoService: TodoService,
+    private readonly profileSemanticSearchService: ProfileSemanticSearchService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -66,11 +69,19 @@ export class ContentTailorService {
       new ListUserCvsTool(this.cvService, authUserId),
     ];
 
+    // Semantic search tool - find relevant profile items for job matching
+    const searchTools = [
+      new SearchProfileForJobTool(
+        this.profileSemanticSearchService,
+        authUserId,
+      ),
+    ];
+
     // Send tailored content tool - sends complete CV content to CvAssembler via message passing
-    const tools = [...readingTools, sendTailoredContentTool];
+    const tools = [...readingTools, ...searchTools, sendTailoredContentTool];
 
     this.logger.debug(
-      `ContentTailor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, 1 send)`,
+      `ContentTailor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, ${searchTools.length} search, 1 send)`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -103,6 +114,7 @@ export function createContentTailorGraph(
   profileVersionService: ProfileVersionService,
   cvService: CvService,
   todoService: TodoService,
+  profileSemanticSearchService: ProfileSemanticSearchService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -112,6 +124,7 @@ export function createContentTailorGraph(
     profileVersionService,
     cvService,
     todoService,
+    profileSemanticSearchService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

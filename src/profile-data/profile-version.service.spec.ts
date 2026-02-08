@@ -2,8 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ProfileVersionService } from './profile-version.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
+import { ProfileEmbeddingService } from './services/profile-embedding.service';
 import { ProfileItemStatus, CreatorType, SectionType } from '@prisma/client';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
+import * as fc from 'fast-check';
 
 describe('ProfileVersionService', () => {
   let service: ProfileVersionService;
@@ -34,6 +36,10 @@ describe('ProfileVersionService', () => {
     debug: jest.fn(),
   };
 
+  const mockEmbeddingService = {
+    generateEmbeddingAsync: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -46,6 +52,10 @@ describe('ProfileVersionService', () => {
           provide: LoggerService,
           useValue: mockLoggerService,
         },
+        {
+          provide: ProfileEmbeddingService,
+          useValue: mockEmbeddingService,
+        },
       ],
     }).compile();
 
@@ -54,6 +64,9 @@ describe('ProfileVersionService', () => {
 
     // Reset mocks
     jest.clearAllMocks();
+
+    // Setup default mock for generateEmbeddingAsync to return resolved promise
+    mockEmbeddingService.generateEmbeddingAsync.mockResolvedValue(undefined);
   });
 
   it('should be defined', () => {
@@ -1029,6 +1042,361 @@ describe('ProfileVersionService', () => {
           createdBy: CreatorType.USER,
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  /**
+   * Property-Based Tests
+   * Using fast-check library with minimum 100 iterations per test
+   */
+  describe('Property 1: ACTIVE Items Trigger Embedding Generation', () => {
+    /**
+     * Property: When a profile operation creates or promotes an ACTIVE version,
+     * the embedding service MUST be called to generate an embedding.
+     *
+     * Validates Requirements: 2.1, 2.2, 2.3, 2.4
+     */
+
+    const listSectionTypes = [
+      SectionType.EXPERIENCE,
+      SectionType.EDUCATION,
+      SectionType.PROJECTS,
+      SectionType.SKILLS,
+      SectionType.CERTIFICATIONS,
+      SectionType.AWARDS,
+      SectionType.PUBLICATIONS,
+      SectionType.VOLUNTEER_EXPERIENCE,
+    ];
+
+    const singleItemSectionTypes = [
+      SectionType.ABOUT_ME,
+      SectionType.SKILLS_SUMMARY,
+    ];
+
+    it('should trigger embedding generation when promoting draft to active', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.record({
+            userId: fc.string({ minLength: 10, maxLength: 30 }),
+            canonicalId: fc.uuid(),
+            sectionType: fc.constantFrom(...listSectionTypes),
+            data: fc.record({
+              title: fc.string({ minLength: 1, maxLength: 100 }),
+              description: fc.string({ minLength: 1, maxLength: 500 }),
+            }),
+            versionId: fc.uuid(),
+          }),
+          async ({ userId, canonicalId, sectionType, data, versionId }) => {
+            // Setup: Create a draft version
+            const draftVersion = {
+              id: versionId,
+              auth0_user_id: userId,
+              canonical_id: canonicalId,
+              section_type: sectionType,
+              version: 1,
+              parent_id: null,
+              status: ProfileItemStatus.DRAFT,
+              created_by: CreatorType.AGENT,
+              created_at: new Date(),
+              user_approved: false,
+              user_edited: false,
+              data,
+            };
+
+            const promotedVersion = {
+              ...draftVersion,
+              status: ProfileItemStatus.ACTIVE,
+              user_approved: true,
+            };
+
+            mockPrismaService.profileItemVersion.findUnique.mockResolvedValue(
+              draftVersion,
+            );
+            mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(
+              null,
+            );
+            mockPrismaService.$transaction.mockImplementation(
+              async (callback) => {
+                return callback({
+                  profileItemVersion: {
+                    findFirst: jest.fn().mockResolvedValue(null),
+                    update: jest.fn().mockResolvedValue(promotedVersion),
+                    deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+                  },
+                });
+              },
+            );
+            mockPrismaService.profileItemVersion.findMany.mockResolvedValue([]);
+
+            // Execute: Promote draft to active
+            await service.promoteDraftToActive({ versionId });
+
+            // Wait for async embedding generation to be called
+            await new Promise((resolve) => setTimeout(resolve, 10));
+
+            // Verify: Embedding generation was triggered
+            expect(
+              mockEmbeddingService.generateEmbeddingAsync,
+            ).toHaveBeenCalledWith(versionId);
+          },
+        ),
+        { numRuns: 100 },
+      );
+    });
+
+    it('should trigger embedding generation when creating ACTIVE list item', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.record({
+            userId: fc.string({ minLength: 10, maxLength: 30 }),
+            sectionType: fc.constantFrom(...listSectionTypes),
+            data: fc.record({
+              title: fc.string({ minLength: 1, maxLength: 100 }),
+              description: fc.string({ minLength: 1, maxLength: 500 }),
+            }),
+          }),
+          async ({ userId, sectionType, data }) => {
+            const newVersionId = fc.sample(fc.uuid(), 1)[0];
+            const newVersion = {
+              id: newVersionId,
+              auth0_user_id: userId,
+              canonical_id: `${sectionType.toLowerCase()}-${fc.sample(fc.uuid(), 1)[0]}`,
+              section_type: sectionType,
+              version: 1,
+              parent_id: null,
+              status: ProfileItemStatus.ACTIVE,
+              created_by: CreatorType.USER,
+              created_at: new Date(),
+              user_approved: true,
+              user_edited: true,
+              data,
+            };
+
+            mockPrismaService.profileItemVersion.create.mockResolvedValue(
+              newVersion,
+            );
+
+            // Execute: Create list item as USER (creates ACTIVE)
+            await service.createListItem({
+              userId,
+              sectionType,
+              data,
+              createdBy: CreatorType.USER,
+            });
+
+            // Wait for async embedding generation to be called
+            await new Promise((resolve) => setTimeout(resolve, 10));
+
+            // Verify: Embedding generation was triggered
+            expect(
+              mockEmbeddingService.generateEmbeddingAsync,
+            ).toHaveBeenCalledWith(newVersionId);
+          },
+        ),
+        { numRuns: 100 },
+      );
+    });
+
+    it('should trigger embedding generation when updating ACTIVE list item', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.record({
+            userId: fc.string({ minLength: 10, maxLength: 30 }),
+            canonicalId: fc.uuid(),
+            sectionType: fc.constantFrom(...listSectionTypes),
+            data: fc.record({
+              title: fc.string({ minLength: 1, maxLength: 100 }),
+              description: fc.string({ minLength: 1, maxLength: 500 }),
+            }),
+          }),
+          async ({ userId, canonicalId, sectionType, data }) => {
+            const existingVersion = {
+              id: fc.sample(fc.uuid(), 1)[0],
+              auth0_user_id: userId,
+              canonical_id: canonicalId,
+              section_type: sectionType,
+              version: 1,
+              parent_id: null,
+              status: ProfileItemStatus.ACTIVE,
+              created_by: CreatorType.USER,
+              created_at: new Date(),
+              user_approved: true,
+              user_edited: true,
+              data: { title: 'Old Title' },
+            };
+
+            const newVersionId = fc.sample(fc.uuid(), 1)[0];
+            const newVersion = {
+              ...existingVersion,
+              id: newVersionId,
+              version: 2,
+              parent_id: existingVersion.id,
+              data,
+            };
+
+            mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(
+              existingVersion,
+            );
+            mockPrismaService.$transaction.mockImplementation(
+              async (callback) => {
+                return callback({
+                  profileItemVersion: {
+                    update: jest.fn().mockResolvedValue({
+                      ...existingVersion,
+                      status: ProfileItemStatus.SUPERSEDED,
+                    }),
+                    create: jest.fn().mockResolvedValue(newVersion),
+                  },
+                });
+              },
+            );
+            mockPrismaService.profileItemVersion.findMany.mockResolvedValue([]);
+
+            // Execute: Update list item as USER (creates ACTIVE)
+            await service.updateListItem({
+              canonicalId,
+              data,
+              createdBy: CreatorType.USER,
+            });
+
+            // Wait for async embedding generation to be called
+            await new Promise((resolve) => setTimeout(resolve, 10));
+
+            // Verify: Embedding generation was triggered
+            expect(
+              mockEmbeddingService.generateEmbeddingAsync,
+            ).toHaveBeenCalledWith(newVersionId);
+          },
+        ),
+        { numRuns: 100 },
+      );
+    });
+
+    it('should trigger embedding generation when updating ACTIVE single-item section', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.record({
+            userId: fc.string({ minLength: 10, maxLength: 30 }),
+            sectionType: fc.constantFrom(...singleItemSectionTypes),
+            data: fc.record({
+              content: fc.string({ minLength: 1, maxLength: 500 }),
+            }),
+          }),
+          async ({ userId, sectionType, data }) => {
+            const canonicalId = `${sectionType.toLowerCase()}-${userId}`;
+            const existingVersion = {
+              id: fc.sample(fc.uuid(), 1)[0],
+              auth0_user_id: userId,
+              canonical_id: canonicalId,
+              section_type: sectionType,
+              version: 1,
+              parent_id: null,
+              status: ProfileItemStatus.ACTIVE,
+              created_by: CreatorType.USER,
+              created_at: new Date(),
+              user_approved: true,
+              user_edited: true,
+              data: { content: 'Old content' },
+            };
+
+            const newVersionId = fc.sample(fc.uuid(), 1)[0];
+            const newVersion = {
+              ...existingVersion,
+              id: newVersionId,
+              version: 2,
+              parent_id: existingVersion.id,
+              data,
+            };
+
+            mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(
+              existingVersion,
+            );
+            mockPrismaService.$transaction.mockImplementation(
+              async (callback) => {
+                return callback({
+                  profileItemVersion: {
+                    update: jest.fn().mockResolvedValue({
+                      ...existingVersion,
+                      status: ProfileItemStatus.SUPERSEDED,
+                    }),
+                    create: jest.fn().mockResolvedValue(newVersion),
+                  },
+                });
+              },
+            );
+            mockPrismaService.profileItemVersion.findMany.mockResolvedValue([]);
+
+            // Execute: Update single-item section as USER (creates ACTIVE)
+            await service.updateSingleItemSection({
+              userId,
+              sectionType,
+              data,
+              createdBy: CreatorType.USER,
+            });
+
+            // Wait for async embedding generation to be called
+            await new Promise((resolve) => setTimeout(resolve, 10));
+
+            // Verify: Embedding generation was triggered
+            expect(
+              mockEmbeddingService.generateEmbeddingAsync,
+            ).toHaveBeenCalledWith(newVersionId);
+          },
+        ),
+        { numRuns: 100 },
+      );
+    });
+
+    it('should NOT trigger embedding generation when creating DRAFT items', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.record({
+            userId: fc.string({ minLength: 10, maxLength: 30 }),
+            sectionType: fc.constantFrom(...listSectionTypes),
+            data: fc.record({
+              title: fc.string({ minLength: 1, maxLength: 100 }),
+            }),
+          }),
+          async ({ userId, sectionType, data }) => {
+            const newVersionId = fc.sample(fc.uuid(), 1)[0];
+            const newVersion = {
+              id: newVersionId,
+              auth0_user_id: userId,
+              canonical_id: `${sectionType.toLowerCase()}-${fc.sample(fc.uuid(), 1)[0]}`,
+              section_type: sectionType,
+              version: 1,
+              parent_id: null,
+              status: ProfileItemStatus.DRAFT,
+              created_by: CreatorType.AGENT,
+              created_at: new Date(),
+              user_approved: false,
+              user_edited: false,
+              data,
+            };
+
+            mockPrismaService.profileItemVersion.create.mockResolvedValue(
+              newVersion,
+            );
+
+            // Execute: Create list item as AGENT (creates DRAFT)
+            await service.createListItem({
+              userId,
+              sectionType,
+              data,
+              createdBy: CreatorType.AGENT,
+            });
+
+            // Wait to ensure no async call happens
+            await new Promise((resolve) => setTimeout(resolve, 10));
+
+            // Verify: Embedding generation was NOT triggered
+            expect(
+              mockEmbeddingService.generateEmbeddingAsync,
+            ).not.toHaveBeenCalled();
+          },
+        ),
+        { numRuns: 100 },
+      );
     });
   });
 });

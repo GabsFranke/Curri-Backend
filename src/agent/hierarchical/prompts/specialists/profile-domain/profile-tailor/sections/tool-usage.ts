@@ -13,7 +13,32 @@ import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-me
  */
 export const PROFILE_TAILOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
 
-# Profile Reading Tools
+# Semantic Search Tools (Use for Quick Lookups)
+
+**\`search_profile\`** - Search profile items by semantic meaning
+- **When to Use**:
+  - Finding experiences/projects relevant to specific job requirements
+  - Locating skills or technologies mentioned in job description
+  - Quick lookups for specific competencies without loading entire sections
+  - Identifying what content to prioritize for tailoring
+- **Returns**: List of matching profile items with similarity scores
+- **Examples**:
+  - "Find leadership experience" → search_profile
+  - "Find cloud infrastructure projects" → search_profile
+  - "Show me Python backend work" → search_profile
+
+**When Semantic Search Returns No Results**:
+- Fall back to traditional profile reading tools
+- Use list_profile_section_items_tool to see all items in a section
+- Manually search through profile data
+- Inform user that no matching items were found
+
+**Fallback Strategy**:
+- If search fails or returns errors, use traditional profile reading tools
+- Use get_profile_section_tool to manually check
+- Don't let search failures block your workflow
+
+# Profile Reading Tools (Traditional)
 
 Use these tools to fetch current profile data for enhancement:
 
@@ -31,6 +56,11 @@ Use these tools to fetch current profile data for enhancement:
 - Identify duplicates (same job/education) and merge them intelligently
 - Find gaps where imported content adds new information
 - Empty profile = focus on generating from facts; Populated profile = merge and upgrade
+
+**Tool Selection Strategy**:
+- **Finding Relevant Content**: Start with search_profile for job-specific requirements
+- **Comprehensive Review**: Use get_user_profile_tool or get_profile_section_tool
+- **No Search Results**: Fall back to traditional tools
 
 # Enhanced Content Storage Tool
 

@@ -8,7 +8,7 @@ export const CONTENT_TAILOR_EXAMPLES = `# Example Content Tailoring
 
 ## Input Data
 
-### Profile Data (from get_user_profile):
+### Profile Data (from search_profile_for_job or get_user_profile):
 \`\`\`json
 {
   "experience": [{

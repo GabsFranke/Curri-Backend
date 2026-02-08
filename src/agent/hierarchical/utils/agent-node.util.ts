@@ -250,7 +250,7 @@ export async function executeAgentNode(
               sessionId: state.context?.sessionId as string | undefined,
               taskId: state.context?.taskId as string | undefined,
             });
-            
+
             // Bind tools to fallback LLM if needed
             const fallbackLlmToUse =
               config.tools && config.tools.length > 0
@@ -279,7 +279,7 @@ export async function executeAgentNode(
             logger.log(
               `${config.agentName} successfully used fallback provider: ${quotaResult.fallbackProvider || 'unknown'}`,
             );
-            
+
             // Emit FALLBACK_SUCCESS event
             quotaEventEmitter.emitQuotaEvent({
               type: 'FALLBACK_SUCCESS',

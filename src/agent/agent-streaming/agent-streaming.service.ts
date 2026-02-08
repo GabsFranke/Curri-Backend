@@ -50,17 +50,17 @@ export class AgentStreamingService {
     // Track cumulative execution time and credits
     const startTime = Date.now();
     let cumulativeCreditsUsed = 0;
-    
+
     // Set up quota event listener for this execution
     const quotaEventHandler = (event: QuotaEvent) => {
       this.logger.debug(
         `Quota event received: ${event.type} for ${event.agentName} (event session: ${event.sessionId}, event task: ${event.taskId}, current session: ${sessionId}, current task: ${taskId})`,
       );
-      
+
       // Only handle events for this session/task
       if (event.sessionId === sessionId || event.taskId === taskId) {
         this.logger.debug(`Quota event matched - processing UI action`);
-        
+
         // Emit UI action for quota event
         const uiAction = {
           id: randomUUID(),
@@ -73,7 +73,7 @@ export class AgentStreamingService {
             retryDelay: event.retryDelay,
           },
         };
-        
+
         this.uiActionQueue.queueAction(
           sessionId,
           uiAction,
@@ -85,7 +85,7 @@ export class AgentStreamingService {
         this.logger.debug(`Quota event ignored - session/task mismatch`);
       }
     };
-    
+
     // Register quota event listener
     quotaEventEmitter.onQuotaEvent(quotaEventHandler);
 
@@ -319,7 +319,7 @@ export class AgentStreamingService {
       }
     } finally {
       this.logger.log('Stream finished.');
-      
+
       // Remove quota event listener
       quotaEventEmitter.removeQuotaEventHandler(quotaEventHandler);
 

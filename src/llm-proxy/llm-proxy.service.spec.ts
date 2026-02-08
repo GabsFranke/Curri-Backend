@@ -8,6 +8,7 @@ import { ChatOpenAI } from '@langchain/openai';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import * as fc from 'fast-check';
 
 // Mock the Langchain classes
 jest.mock('@langchain/openai');
@@ -370,6 +371,685 @@ describe('LlmProxyService', () => {
           stream: expect.anything(),
         }),
       );
+    });
+  });
+
+  describe('generateEmbedding', () => {
+    let mockBedrockClient: {
+      send: jest.Mock;
+    };
+
+    beforeEach(() => {
+      // Mock the BedrockRuntimeClient
+      mockBedrockClient = {
+        send: jest.fn(),
+      };
+      // Replace the bedrockClient instance
+      (service as any).bedrockClient = mockBedrockClient;
+    });
+
+    it('should generate 1024-dimensional embedding successfully', async () => {
+      const mockEmbedding = new Array(1024).fill(0).map(() => Math.random());
+      mockBedrockClient.send.mockResolvedValue({
+        body: new TextEncoder().encode(
+          JSON.stringify({ embedding: mockEmbedding }),
+        ),
+      });
+
+      const result = await service.generateEmbedding('test text');
+
+      expect(result).toEqual(mockEmbedding);
+      expect(result.length).toBe(1024);
+      expect(mockBedrockClient.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('should throw error for invalid embedding dimensions', async () => {
+      const mockEmbedding = new Array(768).fill(0.1); // Wrong dimension
+      mockBedrockClient.send.mockResolvedValue({
+        body: new TextEncoder().encode(
+          JSON.stringify({ embedding: mockEmbedding }),
+        ),
+      });
+
+      await expect(service.generateEmbedding('test text')).rejects.toThrow(
+        'Invalid embedding dimension: 768, expected 1024',
+      );
+    });
+
+    it('should throw error for empty response body', async () => {
+      mockBedrockClient.send.mockResolvedValue({
+        body: undefined,
+      });
+
+      await expect(service.generateEmbedding('test text')).rejects.toThrow(
+        'Empty response body from Bedrock',
+      );
+    });
+
+    it('should throw error for invalid embedding format', async () => {
+      mockBedrockClient.send.mockResolvedValue({
+        body: new TextEncoder().encode(
+          JSON.stringify({ embedding: 'invalid' }),
+        ),
+      });
+
+      await expect(service.generateEmbedding('test text')).rejects.toThrow(
+        'Invalid embedding format in response',
+      );
+    });
+
+    it('should retry on throttling exception', async () => {
+      const mockEmbedding = new Array(1024).fill(0).map(() => Math.random());
+      const throttlingError = new Error('ThrottlingException');
+      throttlingError.name = 'ThrottlingException';
+
+      mockBedrockClient.send
+        .mockRejectedValueOnce(throttlingError)
+        .mockResolvedValueOnce({
+          body: new TextEncoder().encode(
+            JSON.stringify({ embedding: mockEmbedding }),
+          ),
+        });
+
+      const result = await service.generateEmbedding('test text');
+
+      expect(result).toEqual(mockEmbedding);
+      expect(mockBedrockClient.send).toHaveBeenCalledTimes(2);
+    });
+
+    it('should retry on service unavailable exception', async () => {
+      const mockEmbedding = new Array(1024).fill(0).map(() => Math.random());
+      const serviceError = new Error('ServiceUnavailableException');
+      serviceError.name = 'ServiceUnavailableException';
+
+      mockBedrockClient.send
+        .mockRejectedValueOnce(serviceError)
+        .mockResolvedValueOnce({
+          body: new TextEncoder().encode(
+            JSON.stringify({ embedding: mockEmbedding }),
+          ),
+        });
+
+      const result = await service.generateEmbedding('test text');
+
+      expect(result).toEqual(mockEmbedding);
+      expect(mockBedrockClient.send).toHaveBeenCalledTimes(2);
+    });
+
+    it('should fail after max retries on persistent errors', async () => {
+      const throttlingError = new Error('ThrottlingException');
+      throttlingError.name = 'ThrottlingException';
+
+      mockBedrockClient.send.mockRejectedValue(throttlingError);
+
+      await expect(service.generateEmbedding('test text')).rejects.toThrow(
+        'Embedding generation failed: ThrottlingException',
+      );
+
+      expect(mockBedrockClient.send).toHaveBeenCalledTimes(3); // maxRetries = 3
+    });
+
+    it('should not retry on non-retryable errors', async () => {
+      const validationError = new Error('ValidationException');
+      validationError.name = 'ValidationException';
+
+      mockBedrockClient.send.mockRejectedValue(validationError);
+
+      await expect(service.generateEmbedding('test text')).rejects.toThrow(
+        'Embedding generation failed: ValidationException',
+      );
+
+      expect(mockBedrockClient.send).toHaveBeenCalledTimes(1); // No retries
+    });
+
+    it('should handle timeout errors with retry', async () => {
+      const mockEmbedding = new Array(1024).fill(0).map(() => Math.random());
+      const timeoutError = new Error('Request timeout');
+
+      mockBedrockClient.send
+        .mockRejectedValueOnce(timeoutError)
+        .mockResolvedValueOnce({
+          body: new TextEncoder().encode(
+            JSON.stringify({ embedding: mockEmbedding }),
+          ),
+        });
+
+      const result = await service.generateEmbedding('test text');
+
+      expect(result).toEqual(mockEmbedding);
+      expect(mockBedrockClient.send).toHaveBeenCalledTimes(2);
+    });
+
+    it('should track usage with estimated token count', async () => {
+      const mockEmbedding = new Array(1024).fill(0).map(() => Math.random());
+      const testText = 'This is a test text for embedding generation';
+      const expectedTokens = Math.ceil(testText.length / 4);
+
+      mockBedrockClient.send.mockResolvedValue({
+        body: new TextEncoder().encode(
+          JSON.stringify({ embedding: mockEmbedding }),
+        ),
+      });
+
+      const loggerService = (service as any).logger;
+      const logSpy = jest.spyOn(loggerService, 'log');
+
+      await service.generateEmbedding(testText);
+
+      // Verify usage tracking was logged
+      expect(logSpy).toHaveBeenCalledWith({
+        message: 'Embedding generation usage tracked',
+        model: 'amazon.titan-embed-text-v2:0',
+        estimatedInputTokens: expectedTokens,
+        textLength: testText.length,
+        dimensions: 1024,
+        context: 'EmbeddingUsage',
+      });
+    });
+
+    it('should estimate tokens correctly for various text lengths', async () => {
+      const mockEmbedding = new Array(1024).fill(0).map(() => Math.random());
+      mockBedrockClient.send.mockResolvedValue({
+        body: new TextEncoder().encode(
+          JSON.stringify({ embedding: mockEmbedding }),
+        ),
+      });
+
+      const loggerService = (service as any).logger;
+      const logSpy = jest.spyOn(loggerService, 'log');
+
+      // Test with different text lengths
+      const testCases = [
+        { text: '', expectedTokens: 0 },
+        { text: 'a', expectedTokens: 1 },
+        { text: 'abcd', expectedTokens: 1 },
+        { text: 'abcde', expectedTokens: 2 },
+        { text: 'a'.repeat(100), expectedTokens: 25 },
+        { text: 'a'.repeat(1000), expectedTokens: 250 },
+      ];
+
+      for (const testCase of testCases) {
+        logSpy.mockClear();
+        await service.generateEmbedding(testCase.text);
+
+        expect(logSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            estimatedInputTokens: testCase.expectedTokens,
+            textLength: testCase.text.length,
+          }),
+        );
+      }
+    });
+
+    describe('Error Handling', () => {
+      describe('API Error Scenarios', () => {
+        it('should throw descriptive error for AccessDeniedException', async () => {
+          const accessDeniedError = new Error('Access denied to model');
+          accessDeniedError.name = 'AccessDeniedException';
+
+          mockBedrockClient.send.mockRejectedValue(accessDeniedError);
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Embedding generation failed: Access denied to model',
+          );
+          expect(mockBedrockClient.send).toHaveBeenCalledTimes(1); // No retries for access errors
+        });
+
+        it('should throw descriptive error for ResourceNotFoundException', async () => {
+          const notFoundError = new Error('Model not found');
+          notFoundError.name = 'ResourceNotFoundException';
+
+          mockBedrockClient.send.mockRejectedValue(notFoundError);
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Embedding generation failed: Model not found',
+          );
+          expect(mockBedrockClient.send).toHaveBeenCalledTimes(1); // No retries
+        });
+
+        it('should throw descriptive error for ModelNotReadyException', async () => {
+          const modelNotReadyError = new Error('Model is not ready');
+          modelNotReadyError.name = 'ModelNotReadyException';
+
+          mockBedrockClient.send.mockRejectedValue(modelNotReadyError);
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Embedding generation failed: Model is not ready',
+          );
+          expect(mockBedrockClient.send).toHaveBeenCalledTimes(1); // No retries
+        });
+
+        it('should retry on InternalServerException', async () => {
+          const mockEmbedding = new Array(1024)
+            .fill(0)
+            .map(() => Math.random());
+          const internalError = new Error('Internal server error');
+          internalError.name = 'InternalServerException';
+
+          mockBedrockClient.send
+            .mockRejectedValueOnce(internalError)
+            .mockResolvedValueOnce({
+              body: new TextEncoder().encode(
+                JSON.stringify({ embedding: mockEmbedding }),
+              ),
+            });
+
+          const result = await service.generateEmbedding('test text');
+
+          expect(result).toEqual(mockEmbedding);
+          expect(mockBedrockClient.send).toHaveBeenCalledTimes(2);
+        });
+
+        it('should retry on ECONNRESET network error', async () => {
+          const mockEmbedding = new Array(1024)
+            .fill(0)
+            .map(() => Math.random());
+          const networkError = new Error('socket hang up - ECONNRESET');
+
+          mockBedrockClient.send
+            .mockRejectedValueOnce(networkError)
+            .mockResolvedValueOnce({
+              body: new TextEncoder().encode(
+                JSON.stringify({ embedding: mockEmbedding }),
+              ),
+            });
+
+          const result = await service.generateEmbedding('test text');
+
+          expect(result).toEqual(mockEmbedding);
+          expect(mockBedrockClient.send).toHaveBeenCalledTimes(2);
+        });
+
+        it('should throw descriptive error for malformed JSON response', async () => {
+          mockBedrockClient.send.mockResolvedValue({
+            body: new TextEncoder().encode('invalid json'),
+          });
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            /Embedding generation failed/,
+          );
+        });
+
+        it('should throw descriptive error for missing embedding field', async () => {
+          mockBedrockClient.send.mockResolvedValue({
+            body: new TextEncoder().encode(
+              JSON.stringify({ data: 'no embedding' }),
+            ),
+          });
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Invalid embedding format in response',
+          );
+        });
+
+        it('should throw descriptive error for non-array embedding', async () => {
+          mockBedrockClient.send.mockResolvedValue({
+            body: new TextEncoder().encode(
+              JSON.stringify({ embedding: 'not an array' }),
+            ),
+          });
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Invalid embedding format in response',
+          );
+        });
+      });
+
+      describe('Retry Behavior', () => {
+        it('should retry exactly 3 times before failing', async () => {
+          const throttlingError = new Error('ThrottlingException');
+          throttlingError.name = 'ThrottlingException';
+
+          mockBedrockClient.send.mockRejectedValue(throttlingError);
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Embedding generation failed: ThrottlingException',
+          );
+
+          expect(mockBedrockClient.send).toHaveBeenCalledTimes(3);
+        });
+
+        it('should implement exponential backoff (1s, 2s, 4s)', async () => {
+          jest.useFakeTimers();
+
+          try {
+            const mockEmbedding = new Array(1024)
+              .fill(0)
+              .map(() => Math.random());
+            const throttlingError = new Error('ThrottlingException');
+            throttlingError.name = 'ThrottlingException';
+
+            mockBedrockClient.send
+              .mockRejectedValueOnce(throttlingError)
+              .mockRejectedValueOnce(throttlingError)
+              .mockResolvedValueOnce({
+                body: new TextEncoder().encode(
+                  JSON.stringify({ embedding: mockEmbedding }),
+                ),
+              });
+
+            const promise = service.generateEmbedding('test text');
+
+            // First attempt fails immediately
+            await jest.advanceTimersByTimeAsync(0);
+
+            // Wait for first retry delay (1000ms)
+            await jest.advanceTimersByTimeAsync(1000);
+
+            // Wait for second retry delay (2000ms)
+            await jest.advanceTimersByTimeAsync(2000);
+
+            const result = await promise;
+
+            expect(result).toEqual(mockEmbedding);
+            expect(mockBedrockClient.send).toHaveBeenCalledTimes(3);
+          } finally {
+            jest.useRealTimers();
+          }
+        });
+
+        it('should not retry non-retryable errors', async () => {
+          const validationError = new Error('Invalid input');
+          validationError.name = 'ValidationException';
+
+          mockBedrockClient.send.mockRejectedValue(validationError);
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Embedding generation failed: Invalid input',
+          );
+
+          expect(mockBedrockClient.send).toHaveBeenCalledTimes(1);
+        });
+
+        it('should retry all retryable error types', async () => {
+          jest.useFakeTimers();
+
+          try {
+            const mockEmbedding = new Array(1024)
+              .fill(0)
+              .map(() => Math.random());
+
+            const retryableErrors = [
+              { name: 'ThrottlingException', message: 'Rate limit exceeded' },
+              {
+                name: 'ServiceUnavailableException',
+                message: 'Service unavailable',
+              },
+              { name: 'InternalServerException', message: 'Internal error' },
+              { message: 'Request timeout' }, // timeout error
+              { message: 'Connection reset - ECONNRESET' }, // network error
+            ];
+
+            for (const errorConfig of retryableErrors) {
+              mockBedrockClient.send.mockClear();
+
+              const error = new Error(errorConfig.message);
+              if (errorConfig.name) {
+                error.name = errorConfig.name;
+              }
+
+              mockBedrockClient.send
+                .mockRejectedValueOnce(error)
+                .mockResolvedValueOnce({
+                  body: new TextEncoder().encode(
+                    JSON.stringify({ embedding: mockEmbedding }),
+                  ),
+                });
+
+              const promise = service.generateEmbedding('test text');
+              await jest.advanceTimersByTimeAsync(1000);
+              const result = await promise;
+
+              expect(result).toEqual(mockEmbedding);
+              expect(mockBedrockClient.send).toHaveBeenCalledTimes(2);
+            }
+          } finally {
+            jest.useRealTimers();
+          }
+        });
+
+        it('should succeed on first retry after transient error', async () => {
+          jest.useFakeTimers();
+
+          try {
+            const mockEmbedding = new Array(1024)
+              .fill(0)
+              .map(() => Math.random());
+            const serviceError = new Error('ServiceUnavailableException');
+            serviceError.name = 'ServiceUnavailableException';
+
+            mockBedrockClient.send
+              .mockRejectedValueOnce(serviceError)
+              .mockResolvedValueOnce({
+                body: new TextEncoder().encode(
+                  JSON.stringify({ embedding: mockEmbedding }),
+                ),
+              });
+
+            const promise = service.generateEmbedding('test text');
+            await jest.advanceTimersByTimeAsync(1000);
+            const result = await promise;
+
+            expect(result).toEqual(mockEmbedding);
+            expect(mockBedrockClient.send).toHaveBeenCalledTimes(2);
+          } finally {
+            jest.useRealTimers();
+          }
+        });
+
+        it('should succeed on second retry after multiple transient errors', async () => {
+          jest.useFakeTimers();
+
+          try {
+            const mockEmbedding = new Array(1024)
+              .fill(0)
+              .map(() => Math.random());
+            const throttlingError = new Error('ThrottlingException');
+            throttlingError.name = 'ThrottlingException';
+
+            mockBedrockClient.send
+              .mockRejectedValueOnce(throttlingError)
+              .mockRejectedValueOnce(throttlingError)
+              .mockResolvedValueOnce({
+                body: new TextEncoder().encode(
+                  JSON.stringify({ embedding: mockEmbedding }),
+                ),
+              });
+
+            const promise = service.generateEmbedding('test text');
+            await jest.advanceTimersByTimeAsync(1000); // First retry
+            await jest.advanceTimersByTimeAsync(2000); // Second retry
+            const result = await promise;
+
+            expect(result).toEqual(mockEmbedding);
+            expect(mockBedrockClient.send).toHaveBeenCalledTimes(3);
+          } finally {
+            jest.useRealTimers();
+          }
+        });
+      });
+
+      describe('Descriptive Error Messages', () => {
+        it('should include original error message in thrown error', async () => {
+          const customError = new Error('Custom error message from AWS');
+          customError.name = 'CustomException';
+
+          mockBedrockClient.send.mockRejectedValue(customError);
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Embedding generation failed: Custom error message from AWS',
+          );
+        });
+
+        it('should provide clear error for dimension mismatch', async () => {
+          const wrongDimensionEmbedding = new Array(512).fill(0.1);
+          mockBedrockClient.send.mockResolvedValue({
+            body: new TextEncoder().encode(
+              JSON.stringify({ embedding: wrongDimensionEmbedding }),
+            ),
+          });
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Invalid embedding dimension: 512, expected 1024',
+          );
+        });
+
+        it('should provide clear error for empty response', async () => {
+          mockBedrockClient.send.mockResolvedValue({
+            body: undefined,
+          });
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Empty response body from Bedrock',
+          );
+        });
+
+        it('should provide clear error for invalid format', async () => {
+          mockBedrockClient.send.mockResolvedValue({
+            body: new TextEncoder().encode(JSON.stringify({ embedding: null })),
+          });
+
+          await expect(service.generateEmbedding('test text')).rejects.toThrow(
+            'Invalid embedding format in response',
+          );
+        });
+
+        it('should log errors with full context', async () => {
+          const loggerService = (service as any).logger;
+          const errorSpy = jest.spyOn(loggerService, 'error');
+
+          const testError = new Error('Test error');
+          testError.name = 'TestException';
+          mockBedrockClient.send.mockRejectedValue(testError);
+
+          await expect(
+            service.generateEmbedding('test text'),
+          ).rejects.toThrow();
+
+          expect(errorSpy).toHaveBeenCalledWith(
+            'Failed to generate embedding after 1 attempts',
+            expect.any(String), // Stack trace
+          );
+        });
+
+        it('should log retry warnings with delay information', async () => {
+          jest.useFakeTimers();
+
+          const loggerService = (service as any).logger;
+          const warnSpy = jest.spyOn(loggerService, 'warn');
+
+          const mockEmbedding = new Array(1024)
+            .fill(0)
+            .map(() => Math.random());
+          const throttlingError = new Error('ThrottlingException');
+          throttlingError.name = 'ThrottlingException';
+
+          mockBedrockClient.send
+            .mockRejectedValueOnce(throttlingError)
+            .mockResolvedValueOnce({
+              body: new TextEncoder().encode(
+                JSON.stringify({ embedding: mockEmbedding }),
+              ),
+            });
+
+          const promise = service.generateEmbedding('test text');
+          await jest.advanceTimersByTimeAsync(1000);
+          await promise;
+
+          expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringContaining('Retryable error generating embedding'),
+          );
+          expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringContaining('Retrying in 1000ms'),
+          );
+
+          jest.useRealTimers();
+        });
+      });
+    });
+
+    /**
+     * Property 3: Embedding Dimension Consistency
+     *
+     * **Validates: Requirements 2.7, 4.3**
+     *
+     * For any text input to LlmProxyService.generateEmbedding(),
+     * the returned vector should always be exactly 1024 dimensions.
+     *
+     * This property test generates random text inputs of varying lengths
+     * and verifies that the embedding dimension is always consistent.
+     */
+    describe('Property Test: Embedding Dimension Consistency', () => {
+      it('should always return exactly 1024 dimensions for any text input', async () => {
+        await fc.assert(
+          fc.asyncProperty(
+            // Generate random text inputs of varying lengths (0 to 10000 characters)
+            fc.string({ minLength: 0, maxLength: 10000 }),
+            async (text) => {
+              // Mock Bedrock to return a valid 1024-dimensional embedding
+              const mockEmbedding = new Array(1024)
+                .fill(0)
+                .map(() => Math.random());
+              mockBedrockClient.send.mockResolvedValueOnce({
+                body: new TextEncoder().encode(
+                  JSON.stringify({ embedding: mockEmbedding }),
+                ),
+              });
+
+              // Call generateEmbedding with the random text
+              const result = await service.generateEmbedding(text);
+
+              // Verify the result is always exactly 1024 dimensions
+              expect(result).toHaveLength(1024);
+              expect(Array.isArray(result)).toBe(true);
+              expect(result.every((val) => typeof val === 'number')).toBe(true);
+            },
+          ),
+          {
+            numRuns: 100, // Minimum 100 iterations as per requirements
+            verbose: false,
+          },
+        );
+      });
+
+      it('should handle various text patterns consistently', async () => {
+        await fc.assert(
+          fc.asyncProperty(
+            // Generate different types of text patterns
+            fc.oneof(
+              fc.string(), // Random strings
+              fc.lorem(), // Lorem ipsum text
+              fc.constant(''), // Empty string
+              fc.string({ minLength: 1, maxLength: 1 }), // Single character
+              fc.string({ minLength: 5000, maxLength: 10000 }), // Very long text
+            ),
+            async (text) => {
+              // Mock Bedrock to return a valid 1024-dimensional embedding
+              const mockEmbedding = new Array(1024)
+                .fill(0)
+                .map(() => Math.random());
+              mockBedrockClient.send.mockResolvedValueOnce({
+                body: new TextEncoder().encode(
+                  JSON.stringify({ embedding: mockEmbedding }),
+                ),
+              });
+
+              // Call generateEmbedding
+              const result = await service.generateEmbedding(text);
+
+              // Verify dimension consistency
+              expect(result).toHaveLength(1024);
+              expect(
+                result.every((val) => typeof val === 'number' && !isNaN(val)),
+              ).toBe(true);
+            },
+          ),
+          {
+            numRuns: 100, // Minimum 100 iterations
+            verbose: false,
+          },
+        );
+      });
     });
   });
 });

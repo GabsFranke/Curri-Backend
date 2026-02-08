@@ -22,7 +22,8 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ## 2. Fetch Profile Data (MANDATORY)
 
-- **ALWAYS call \`get_user_profile\` first** to get complete profile
+- **For job-specific CVs**: Start with \`search_profile_for_job\` to find most relevant items, then use \`get_user_profile\` for complete context
+- **For general CVs**: Use \`get_user_profile\` to get complete profile
 - Review all sections: experience, education, skills, projects, etc.
 - **Examine the \`metadata\` field (facts) in each item** - this is your source of truth
 - Identify most relevant experiences and skills
