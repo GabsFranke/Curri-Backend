@@ -542,19 +542,53 @@ export class AgentStreamingController {
       const modelObj = model as Record<string, unknown>;
 
       // Try common property names used by different LangChain providers
-      if (typeof modelObj.modelName === 'string') {
+      // OpenAI, Anthropic (native), Gemini
+      if (typeof modelObj.modelName === 'string' && modelObj.modelName !== '') {
+        this.logger.debug(`Extracted model name from modelName: ${modelObj.modelName}`);
         return modelObj.modelName;
       }
-      if (typeof modelObj.model === 'string') {
+      
+      // Gemini uses 'model' property
+      if (typeof modelObj.model === 'string' && modelObj.model !== '') {
+        this.logger.debug(`Extracted model name from model: ${modelObj.model}`);
         return modelObj.model;
       }
+
+      // Bedrock stores model in nested properties
+      // Try to access internal configuration
+      if (modelObj.model && typeof modelObj.model === 'string') {
+        this.logger.debug(`Extracted model name from nested model: ${modelObj.model}`);
+        return modelObj.model;
+      }
+
+      // For ChatBedrockConverse, the model is in the constructor params
+      // Try to access via kwargs or other internal properties
+      const kwargs = modelObj.kwargs as Record<string, unknown> | undefined;
+      if (kwargs && typeof kwargs.model === 'string' && kwargs.model !== '') {
+        this.logger.debug(`Extracted model name from kwargs.model: ${kwargs.model}`);
+        return kwargs.model;
+      }
+
+      // Try lc_kwargs (Langchain internal)
+      const lcKwargs = modelObj.lc_kwargs as Record<string, unknown> | undefined;
+      if (lcKwargs && typeof lcKwargs.model === 'string' && lcKwargs.model !== '') {
+        this.logger.debug(`Extracted model name from lc_kwargs.model: ${lcKwargs.model}`);
+        return lcKwargs.model;
+      }
+
+      // Log warning if we couldn't extract the model name
+      this.logger.warn(
+        `Could not extract model name from LangChain model object. Available properties: ${Object.keys(modelObj).join(', ')}`,
+      );
     }
 
     // Use configured fallback model from llm.config.ts
     const llmConfig = this.configService.get<{
       fallbackPricing: { modelName: string };
     }>('llm');
-    return llmConfig?.fallbackPricing?.modelName || 'gpt-4o';
+    const fallback = llmConfig?.fallbackPricing?.modelName || 'gpt-4o';
+    this.logger.warn(`Using fallback model name: ${fallback}`);
+    return fallback;
   }
 
   /**
