@@ -150,6 +150,7 @@ enum TransactionType {
   REFUND // Refund from Paddle
   SUBSCRIPTION_CREDIT // Monthly subscription credits
   ADJUSTMENT // Manual adjustment by admin
+  PROMOTIONAL_CREDIT // Promotional credit (e.g., waitlist bonus)
 
   @@schema("identity_billing")
 }
@@ -268,17 +269,19 @@ model Transaction {
 }
 
 model WaitlistEntry {
-  id            String          @id @default(uuid())
-  email         String          @unique
-  name          String?
-  status        WaitlistStatus  @default(PENDING)
-  invite_token  String?         @unique @map("invite_token")
-  invited_at    DateTime?       @map("invited_at")
-  signed_up_at  DateTime?       @map("signed_up_at")
-  auth0_user_id String?         @unique @map("auth0_user_id")
-  metadata      Json?
-  created_at    DateTime        @default(now()) @map("created_at")
-  updated_at    DateTime        @updatedAt @map("updated_at")
+  id                         String          @id @default(uuid())
+  email                      String          @unique
+  name                       String?
+  status                     WaitlistStatus  @default(PENDING)
+  invite_token               String?         @unique @map("invite_token")
+  invited_at                 DateTime?       @map("invited_at")
+  signed_up_at               DateTime?       @map("signed_up_at")
+  auth0_user_id              String?         @unique @map("auth0_user_id")
+  promotional_credit_cents   Int             @default(500) @map("promotional_credit_cents") // Default $5.00 for early users
+  promotional_credit_granted Boolean         @default(false) @map("promotional_credit_granted")
+  metadata                   Json?
+  created_at                 DateTime        @default(now()) @map("created_at")
+  updated_at                 DateTime        @updatedAt @map("updated_at")
 
   @@index([status])
   @@index([email])

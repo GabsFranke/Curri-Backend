@@ -797,6 +797,9 @@ export class BillingService {
   private determineTransactionType(
     metadata?: TransactionMetadata,
   ): TransactionType {
+    if (metadata?.isPromotional) {
+      return TransactionType.PROMOTIONAL_CREDIT;
+    }
     if (metadata?.paddleSubscriptionId) {
       return TransactionType.SUBSCRIPTION_CREDIT;
     }

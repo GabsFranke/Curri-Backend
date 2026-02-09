@@ -4,6 +4,10 @@ Hi{{#if name}} {{name}}{{/if}},
 
 Thank you for your interest in Curri! We're excited to have you join our waitlist.
 
+EARLY USER BONUS: $5 IN FREE CREDITS! 🎁
+
+When you get your invite, you'll receive $5 in credits to explore all of Curri's features. That's on us!
+
 WHAT HAPPENS NEXT?
 
 We're currently in our invite-only phase. You'll receive an email with your personal invite link as soon as we're ready to welcome you to the platform. This typically takes a few days to a couple of weeks, depending on our onboarding capacity.

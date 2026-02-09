@@ -4,6 +4,10 @@ Hi{{#if name}} {{name}}{{/if}},
 
 Great news! You've been approved to join Curri. We're thrilled to welcome you to our AI-powered CV builder platform.
 
+WELCOME BONUS: $5 IN FREE CREDITS! 🎁
+
+As an early user, you'll receive $5 in credits to explore all of Curri's features. Start creating your perfect CV right away!
+
 READY TO GET STARTED?
 
 Click the link below to create your account and start building your professional CV with the help of AI:

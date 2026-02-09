@@ -48,6 +48,24 @@ const mockConfigService = {
 };
 
 describe('WaitlistService', () => {
+  // Helper function to create mock WaitlistEntry with all required fields
+  const createMockEntry = (overrides: Partial<WaitlistEntry> = {}): WaitlistEntry => ({
+    id: 'test-uuid',
+    email: 'test@example.com',
+    name: null,
+    status: WaitlistStatus.PENDING,
+    invite_token: null,
+    invited_at: null,
+    signed_up_at: null,
+    auth0_user_id: null,
+    promotional_credit_cents: 500,
+    promotional_credit_granted: false,
+    metadata: null,
+    created_at: new Date(),
+    updated_at: new Date(),
+    ...overrides,
+  });
+
   let service: WaitlistService;
   let prisma: typeof mockPrismaService;
   let emailService: typeof mockEmailService;
@@ -138,6 +156,8 @@ describe('WaitlistService', () => {
               metadata: (normalizedMetadata as Prisma.JsonValue) || null,
               created_at: new Date(),
               updated_at: new Date(),
+              promotional_credit_cents: 500,
+              promotional_credit_granted: false,
             };
 
             prisma.waitlistEntry.create.mockResolvedValueOnce(mockEntry);
@@ -267,6 +287,8 @@ describe('WaitlistService', () => {
               metadata: null,
               created_at: new Date(),
               updated_at: new Date(),
+              promotional_credit_cents: 500,
+              promotional_credit_granted: false,
             };
 
             prisma.waitlistEntry.create.mockResolvedValueOnce(mockEntry);
@@ -327,6 +349,8 @@ describe('WaitlistService', () => {
               metadata: null,
               created_at: new Date(),
               updated_at: new Date(),
+              promotional_credit_cents: 500,
+              promotional_credit_granted: false,
             };
 
             // Mock the token that will be generated
@@ -392,7 +416,9 @@ describe('WaitlistService', () => {
         metadata: null,
         created_at: new Date(),
         updated_at: new Date(),
-      };
+              promotional_credit_cents: 500,
+              promotional_credit_granted: false,
+            };
 
       prisma.waitlistEntry.findUnique.mockResolvedValue(mockEntry);
 
@@ -428,7 +454,9 @@ describe('WaitlistService', () => {
         metadata: null,
         created_at: new Date(),
         updated_at: new Date(),
-      };
+              promotional_credit_cents: 500,
+              promotional_credit_granted: false,
+            };
 
       prisma.waitlistEntry.findUnique.mockResolvedValue(mockEntry);
 
@@ -475,6 +503,8 @@ describe('WaitlistService', () => {
           invited_at: null,
           signed_up_at: null,
           auth0_user_id: null,
+          promotional_credit_cents: 500,
+          promotional_credit_granted: false,
           metadata: null,
           created_at: new Date(),
           updated_at: new Date(),
@@ -552,6 +582,8 @@ describe('WaitlistService', () => {
               metadata: null,
               created_at: new Date(),
               updated_at: new Date(),
+              promotional_credit_cents: 500,
+              promotional_credit_granted: false,
             };
 
             prisma.waitlistEntry.findUnique.mockResolvedValueOnce(mockEntry);
@@ -598,6 +630,8 @@ describe('WaitlistService', () => {
           invited_at: null,
           signed_up_at: null,
           auth0_user_id: null,
+          promotional_credit_cents: 500,
+          promotional_credit_granted: false,
           metadata: null,
           created_at: new Date(),
           updated_at: new Date(),
@@ -632,6 +666,8 @@ describe('WaitlistService', () => {
           invited_at: null,
           signed_up_at: null,
           auth0_user_id: null,
+          promotional_credit_cents: 500,
+          promotional_credit_granted: false,
           metadata: null,
           created_at: new Date(),
           updated_at: new Date(),
@@ -645,6 +681,8 @@ describe('WaitlistService', () => {
           invited_at: null,
           signed_up_at: null,
           auth0_user_id: null,
+          promotional_credit_cents: 500,
+          promotional_credit_granted: false,
           metadata: null,
           created_at: new Date(),
           updated_at: new Date(),
@@ -701,6 +739,8 @@ describe('WaitlistService', () => {
               metadata: null,
               created_at: new Date(),
               updated_at: new Date(),
+              promotional_credit_cents: 500,
+              promotional_credit_granted: false,
             };
 
             // Second use: token is now marked as used
@@ -763,7 +803,9 @@ describe('WaitlistService', () => {
         metadata: null,
         created_at: new Date(),
         updated_at: new Date(),
-      };
+              promotional_credit_cents: 500,
+              promotional_credit_granted: false,
+            };
 
       prisma.waitlistEntry.findUnique.mockResolvedValue(mockEntry);
       prisma.waitlistEntry.update.mockResolvedValue({
@@ -806,7 +848,9 @@ describe('WaitlistService', () => {
         metadata: null,
         created_at: new Date(),
         updated_at: new Date(),
-      };
+              promotional_credit_cents: 500,
+              promotional_credit_granted: false,
+            };
 
       prisma.waitlistEntry.findUnique.mockResolvedValue(mockEntry);
 
@@ -853,6 +897,8 @@ describe('WaitlistService', () => {
                 invited_at: null,
                 signed_up_at: null,
                 auth0_user_id: null,
+                promotional_credit_cents: 500,
+                promotional_credit_granted: false,
                 metadata: null,
                 created_at: new Date(Date.now() - i * 1000),
                 updated_at: new Date(),
@@ -905,6 +951,8 @@ describe('WaitlistService', () => {
           invited_at: null,
           signed_up_at: null,
           auth0_user_id: null,
+          promotional_credit_cents: 500,
+          promotional_credit_granted: false,
           metadata: null,
           created_at: new Date(),
           updated_at: new Date(),
@@ -918,6 +966,8 @@ describe('WaitlistService', () => {
           invited_at: new Date(),
           signed_up_at: null,
           auth0_user_id: null,
+          promotional_credit_cents: 500,
+          promotional_credit_granted: false,
           metadata: null,
           created_at: new Date(),
           updated_at: new Date(),
@@ -950,6 +1000,8 @@ describe('WaitlistService', () => {
           invited_at: null,
           signed_up_at: null,
           auth0_user_id: null,
+          promotional_credit_cents: 500,
+          promotional_credit_granted: false,
           metadata: null,
           created_at: new Date(),
           updated_at: new Date(),
@@ -1001,6 +1053,8 @@ describe('WaitlistService', () => {
                 invited_at: null,
                 signed_up_at: null,
                 auth0_user_id: null,
+                promotional_credit_cents: 500,
+                promotional_credit_granted: false,
                 metadata: null,
                 created_at: new Date(Date.now() - (totalPending - i) * 1000), // Oldest first
                 updated_at: new Date(),
@@ -1083,6 +1137,8 @@ describe('WaitlistService', () => {
                 invited_at: null,
                 signed_up_at: null,
                 auth0_user_id: null,
+                promotional_credit_cents: 500,
+                promotional_credit_granted: false,
                 metadata: null,
                 created_at: new Date(Date.now() - i * 1000),
                 updated_at: new Date(),
@@ -1241,3 +1297,4 @@ describe('WaitlistService', () => {
     });
   });
 });
+

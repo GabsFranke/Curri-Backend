@@ -22,6 +22,7 @@ export class UsersService {
    * Finds a user by their Auth0 ID. If the user doesn't exist, it creates a new one.
    * This method is typically called during the JWT validation process after a user logs in via Auth0.
    * Handles race conditions where multiple requests try to create the same user simultaneously.
+   * Also grants promotional credit if user came from waitlist.
    * @param auth0UserId The unique identifier for the user from Auth0.
    * @param email The email address of the user, typically obtained from Auth0 claims.
    * @returns The found or newly created AppUser.
@@ -44,6 +45,43 @@ export class UsersService {
       this.logger.debug(
         `Successfully found or created user with Auth0 ID: ${user.auth0_user_id}`,
       );
+
+      // Check if user came from waitlist and hasn't received promotional credit yet
+      const waitlistEntry = await this.prisma.waitlistEntry.findUnique({
+        where: { 
+          auth0_user_id: auth0UserId,
+        },
+      });
+
+      if (
+        waitlistEntry && 
+        !waitlistEntry.promotional_credit_granted && 
+        waitlistEntry.promotional_credit_cents > 0
+      ) {
+        this.logger.log(
+          `Granting ${waitlistEntry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
+        );
+
+        // Grant promotional credit
+        await this.billingService.addBalance(
+          auth0UserId,
+          waitlistEntry.promotional_credit_cents,
+          {
+            description: `Welcome bonus - Early waitlist user`,
+            isPromotional: true,
+          }
+        );
+
+        // Mark as granted to prevent double-crediting
+        await this.prisma.waitlistEntry.update({
+          where: { id: waitlistEntry.id },
+          data: { promotional_credit_granted: true },
+        });
+
+        this.logger.log(
+          `Successfully granted ${waitlistEntry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
+        );
+      }
 
       return user;
     } catch (error) {
