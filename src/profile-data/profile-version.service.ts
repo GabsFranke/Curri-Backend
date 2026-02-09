@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
+import { ProfileEmbeddingService } from './services/profile-embedding.service';
 import {
   ProfileItemStatus,
   CreatorType,
@@ -41,6 +42,7 @@ export class ProfileVersionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
+    private readonly embeddingService: ProfileEmbeddingService,
   ) {
     this.logger.log('ProfileVersionService initialized');
   }
@@ -444,6 +446,16 @@ export class ProfileVersionService {
     // Archive old versions if needed
     await this.archiveOldVersions(draftVersion.canonical_id);
 
+    // Generate embedding asynchronously (fire-and-forget)
+    this.embeddingService
+      .generateEmbeddingAsync(result.id)
+      .catch((err: unknown) =>
+        this.logger.error(
+          `Embedding generation failed for version ${result.id}`,
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
     this.logger.log(`Promoted version ${versionId} to ACTIVE`);
     return this.mapPrismaToVersion(result);
   }
@@ -519,6 +531,28 @@ export class ProfileVersionService {
 
     // Archive old versions if needed
     await this.archiveOldVersions(canonicalId);
+
+    // Generate embedding if missing (old versions may not have embeddings)
+    // Check using raw query since content_embedding is Unsupported type
+    // Fire-and-forget pattern
+    const hasEmbedding = await this.prisma.$queryRaw<
+      Array<{ has_embedding: boolean }>
+    >`
+      SELECT content_embedding IS NOT NULL as has_embedding
+      FROM user_content.profile_item_versions
+      WHERE id = ${versionId}
+    `;
+
+    if (!hasEmbedding[0]?.has_embedding) {
+      this.embeddingService
+        .generateEmbeddingAsync(result.id)
+        .catch((err: unknown) =>
+          this.logger.error(
+            `Embedding generation failed for reverted version ${result.id}`,
+            err instanceof Error ? err.stack : String(err),
+          ),
+        );
+    }
 
     this.logger.log(
       `Reverted canonical_id ${canonicalId} to version ${versionId}, created new version ${result.id}`,
@@ -753,6 +787,18 @@ export class ProfileVersionService {
       `${isUserCreated ? 'Updated' : 'Created draft for'} single item section ${sectionType}, version ${result.id} (v${nextVersion})`,
     );
 
+    // Generate embedding asynchronously if ACTIVE (fire-and-forget)
+    if (result.status === ProfileItemStatus.ACTIVE) {
+      this.embeddingService
+        .generateEmbeddingAsync(result.id)
+        .catch((err: unknown) =>
+          this.logger.error(
+            `Embedding generation failed for version ${result.id}`,
+            err instanceof Error ? err.stack : String(err),
+          ),
+        );
+    }
+
     return this.mapPrismaToVersion(result);
   }
 
@@ -864,6 +910,18 @@ export class ProfileVersionService {
       `Created list item ${newVersion.id} (v1) with canonical_id: ${canonicalId}, status: ${newVersion.status}`,
     );
 
+    // Generate embedding asynchronously if ACTIVE (fire-and-forget)
+    if (newVersion.status === ProfileItemStatus.ACTIVE) {
+      this.embeddingService
+        .generateEmbeddingAsync(newVersion.id)
+        .catch((err: unknown) =>
+          this.logger.error(
+            `Embedding generation failed for version ${newVersion.id}`,
+            err instanceof Error ? err.stack : String(err),
+          ),
+        );
+    }
+
     return this.mapPrismaToVersion(newVersion);
   }
 
@@ -950,6 +1008,18 @@ export class ProfileVersionService {
     this.logger.log(
       `${isUserCreated ? 'Updated' : 'Created draft for'} list item ${canonicalId}, version ${result.id} (v${nextVersion})`,
     );
+
+    // Generate embedding asynchronously if ACTIVE (fire-and-forget)
+    if (result.status === ProfileItemStatus.ACTIVE) {
+      this.embeddingService
+        .generateEmbeddingAsync(result.id)
+        .catch((err: unknown) =>
+          this.logger.error(
+            `Embedding generation failed for version ${result.id}`,
+            err instanceof Error ? err.stack : String(err),
+          ),
+        );
+    }
 
     return this.mapPrismaToVersion(result);
   }

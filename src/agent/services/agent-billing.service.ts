@@ -89,7 +89,7 @@ export class AgentBillingService {
 
       // Deduct cost from user balance
       await this.billingService.deductBalance(auth0UserId, costCents, {
-        description: `AI agent usage - ${metadata.agentType}`,
+        description: `AI agent usage`,
         sessionId: metadata.sessionId,
         agentTaskId: metadata.agentTaskId,
         modelName: usage.model,

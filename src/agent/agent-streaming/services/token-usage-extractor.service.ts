@@ -59,10 +59,19 @@ export class TokenUsageExtractorService {
       const usage = lastMessage.response_metadata.tokenUsage;
       promptTokens = usage.promptTokens || 0;
       completionTokens = usage.completionTokens || 0;
+
+      // Try multiple places for model name in response_metadata
+      const responseMetadata = lastMessage.response_metadata as Record<
+        string,
+        unknown
+      >;
       modelName =
-        lastMessage.response_metadata.model_name ||
+        (responseMetadata.model_name as string) ||
+        (responseMetadata.model as string) ||
+        (responseMetadata.modelName as string) ||
         fallbackModelName ||
         'unknown';
+
       this.logger.debug(
         `Extracted token usage (response_metadata): prompt=${promptTokens}, completion=${completionTokens}, model=${modelName}`,
       );
@@ -72,6 +81,11 @@ export class TokenUsageExtractorService {
       const usage = lastMessage.usage_metadata;
       promptTokens = usage.input_tokens || 0;
       completionTokens = usage.output_tokens || 0;
+
+      // For Anthropic/Bedrock, model name is usually not in usage_metadata
+      // Use fallback which should come from the controller
+      modelName = fallbackModelName || 'unknown';
+
       this.logger.debug(
         `Extracted token usage (usage_metadata): input=${promptTokens}, output=${completionTokens}, model=${modelName}`,
       );
@@ -81,6 +95,15 @@ export class TokenUsageExtractorService {
       const usage = lastMessage.additional_kwargs.usage;
       promptTokens = usage.prompt_tokens || 0;
       completionTokens = usage.completion_tokens || 0;
+
+      // Try to get model from additional_kwargs
+      const additionalKwargs = lastMessage.additional_kwargs as Record<
+        string,
+        unknown
+      >;
+      modelName =
+        (additionalKwargs.model as string) || fallbackModelName || 'unknown';
+
       this.logger.debug(
         `Extracted token usage (additional_kwargs): prompt=${promptTokens}, completion=${completionTokens}, model=${modelName}`,
       );

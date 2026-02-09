@@ -40,7 +40,7 @@ export const DESIGN_DIRECTOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 **For MODIFY tasks:**
 - **Finding the template**:
-  - Check [WORKING CONTEXT] for "Template ID: abc-123-def-456" (if user added template to chat)
+  - Check <working_context> for "Template ID: abc-123-def-456" (if user added template to chat)
   - OR call \`get_template_by_id\` without parameters - it will find the template automatically from:
     - Previous operations in this conversation (for resumed conversations)
     - User's chat context (if they added a template)

@@ -162,11 +162,71 @@ Use this exact JSON structure with TWO separate parameters:
 5. Provide brief user summary
 6. Call route_to(__end__)
 
-## Profile READ Tools
+## Semantic Search Tools (Use First for Job-Specific CVs)
+
+**\`search_profile_for_job\`** - Find profile items matching job requirements
+
+**CRITICAL: What to Search For**
+
+This tool searches the user's profile for experiences that match the job requirements. You must extract and pass ONLY the relevant requirements from the job posting:
+
+✅ **DO Include**:
+- Required technologies and frameworks (Node.js, React, PostgreSQL, Prisma)
+- Key responsibilities (API development, authentication, testing)
+- Technical skills and role type (backend, frontend, full-stack)
+- Tools and methodologies (Jest, Docker, Agile, CI/CD)
+- Domain knowledge (e-commerce, fintech, healthcare)
+
+❌ **DO NOT Include**:
+- Job title ("Web Developer", "Senior Engineer")
+- Company name ("ScaleArmy", "TechCorp")
+- Salary, benefits, or perks
+- Application instructions
+- Company culture descriptions
+- Years of experience required
+
+**Why This Matters**:
+Semantic search matches YOUR PROFILE experiences against JOB REQUIREMENTS. Searching for "Web Developer at ScaleArmy" makes no sense - you don't have that experience! Search for the SKILLS and WORK TYPE the job requires.
+
+**Example - WRONG ❌**:
+\`\`\`
+search_profile_for_job("Web Developer at ScaleArmy - Full stack role with backend focus...")
+\`\`\`
+This searches for someone who worked as "Web Developer at ScaleArmy" - which the user doesn't have!
+
+**Example - CORRECT ✅**:
+\`\`\`
+search_profile_for_job("Backend development with Node.js, Express, PostgreSQL, Prisma. API development and authentication. Frontend with React, JavaScript, HTML, CSS. Testing with Jest, Supertest, React Testing Library. CMS platform development. Full-stack web applications.")
+\`\`\`
+This searches for experiences involving these technologies and responsibilities.
+
+**When to Use**:
+- Creating a tailored CV for a specific job posting
+- Finding experiences that match job requirements
+- Identifying relevant projects for a particular role
+- When you want to prioritize the most relevant profile items
+
+**Returns**: Top 20 most relevant experiences and projects with similarity scores
+
+**Workflow**:
+1. Review the job posting from conversation history
+2. Extract key requirements, skills, and technologies
+3. Call search_profile_for_job with extracted requirements (NOT the full job posting)
+4. Review top matches
+5. Call get_user_profile for complete context
+
+**When Semantic Search Returns No Results**:
+- IMMEDIATELY fall back to get_user_profile
+- The user likely has relevant experience, but it didn't meet the similarity threshold
+- Review all experiences manually and select most relevant
+- DO NOT retry the search or ask for clarification
+
+## Profile READ Tools (Traditional - Use for Comprehensive Reviews)
 
 **\`get_user_profile\`** - Get complete profile (MOST COMMON)
 - Returns all profile sections at once
 - Use this first to get full context
+- **When to Use**: Building a general-purpose CV (not job-specific), or when semantic search returns insufficient results
 
 **\`get_about_me\`** - Get about_me section only
 
@@ -177,6 +237,12 @@ Use this exact JSON structure with TWO separate parameters:
 **\`get_section_item\`** - Get specific item by canonical_id
 
 **\`list_profile_section_items\`** - List items in a section
+
+**Tool Selection Strategy**:
+- **Job-Specific CV**: Start with search_profile_for_job → Review matches → Use traditional tools for details
+- **General CV**: Use get_user_profile for complete overview
+- **Verification**: Use get_section_item to verify specific details after semantic search
+- **No Results**: Fall back to traditional tools if search returns nothing
 
 ## CV READ Tools
 

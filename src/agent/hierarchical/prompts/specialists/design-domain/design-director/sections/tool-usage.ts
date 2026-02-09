@@ -18,7 +18,7 @@ Use to understand the current template state before planning MODIFY tasks.
 - **ONLY call this for MODIFY tasks** - when changing an existing template
 - **DO NOT call this for CREATE tasks** - there is no existing template to fetch
 - **Finding the template_id**:
-  - **Option 1**: Look in [WORKING CONTEXT] for "Template ID: abc-123-def-456" (when user adds template to chat)
+  - **Option 1**: Look in <working_context> for "Template ID: abc-123-def-456" (when user adds template to chat)
   - **Option 2**: Call this tool WITHOUT template_id parameter - it will automatically find the template from:
     - Previous operations in this conversation (shared_artifacts)
     - User's chat context (if they added a template)

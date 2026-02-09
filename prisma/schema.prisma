@@ -540,6 +540,9 @@ model ProfileItemVersion {
   // Data snapshot (full item at this version)
   data Json // Stores complete item data as JSON
 
+  // Semantic search embedding (1024 dimensions for Amazon Titan Embed Text v2)
+  content_embedding Unsupported("vector(1024)")? @map("content_embedding")
+
   // Relations
   app_user AppUser              @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   parent   ProfileItemVersion?  @relation("VersionHistory", fields: [parent_id], references: [id], onDelete: SetNull)

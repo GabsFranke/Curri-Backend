@@ -42,8 +42,14 @@ export interface SpecialistGraphConfig {
   /**
    * Optional TodoService for fetching and displaying todos in system prompt
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  todoService?: any; // Using any to avoid circular dependency
+  todoService?: {
+    getTodos: (sessionId: string) => Promise<unknown[]>;
+    writeTodos: (
+      sessionId: string,
+      todos: Array<{ id: string; status: string }>,
+      merge: boolean,
+    ) => Promise<unknown>;
+  };
   /**
    * Optional sessionId for todo auto-completion via route_to tool
    */
@@ -51,8 +57,12 @@ export interface SpecialistGraphConfig {
   /**
    * Optional LlmProxyService for fallback handling
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  llmProxyService?: any; // Using any to avoid circular dependency
+  llmProxyService?: {
+    getFallbackChatModel: (
+      group: string,
+      options?: { streaming?: boolean },
+    ) => BaseChatModel | null;
+  };
   /**
    * Optional model group for fallback model selection
    */
@@ -78,7 +88,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     provider,
     sessionId,
   } = config;
-  
+
   // Extract services separately to avoid unsafe destructuring
   const todoService = config.todoService;
   const llmProxyService = config.llmProxyService;
@@ -97,8 +107,10 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
   }
 
   // Create tool node with all tools (including routing tool if interactive)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-  const toolNode = createToolNode(allTools as any, logger);
+  const toolNode = createToolNode(
+    allTools as Parameters<typeof createToolNode>[0],
+    logger,
+  );
 
   const workflow = new StateGraph(SpecialistStateAnnotation);
 
@@ -122,8 +134,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         });
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const userInput = interrupt('waiting_for_user_input');
+      const userInput: unknown = interrupt('waiting_for_user_input');
       const userInputStr =
         typeof userInput === 'string' ? userInput : String(userInput);
 
@@ -186,14 +197,10 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
       if (llmProxyService && modelGroup) {
         try {
           // Use getFallbackChatModel which handles provider selection internally
-          const fallbackModel = (
-            llmProxyService as {
-              getFallbackChatModel: (
-                group: string,
-                options?: { streaming?: boolean },
-              ) => BaseChatModel | null;
-            }
-          ).getFallbackChatModel(modelGroup, { streaming: true });
+          const fallbackModel = llmProxyService.getFallbackChatModel(
+            modelGroup,
+            { streaming: true },
+          );
 
           fallbackLlm = fallbackModel || undefined;
         } catch (error) {

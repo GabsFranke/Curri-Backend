@@ -109,8 +109,7 @@ export class UsageStatsService {
           metadata.usage.completionTokens || metadata.usage.output_tokens || 0;
       } else if (metadata) {
         // Check direct metadata fields
-        totalInputTokens +=
-          metadata.promptTokens || metadata.input_tokens || 0;
+        totalInputTokens += metadata.promptTokens || metadata.input_tokens || 0;
         totalOutputTokens +=
           metadata.completionTokens || metadata.output_tokens || 0;
       }
