@@ -12,6 +12,10 @@ const mockPrismaService = {
     create: jest.fn(),
     upsert: jest.fn(),
   },
+  waitlistEntry: {
+    findUnique: jest.fn(),
+    update: jest.fn(),
+  },
 };
 
 // Mock BillingService
@@ -83,6 +87,7 @@ describe('UsersService', () => {
 
     it('should create a new user if one does not exist', async () => {
       prisma.appUser.upsert.mockResolvedValue(userMock);
+      prisma.waitlistEntry.findUnique.mockResolvedValue(null);
 
       const result = await service.findOrCreate(auth0UserId, email);
 
@@ -99,6 +104,7 @@ describe('UsersService', () => {
 
     it('should return an existing user if one is found', async () => {
       prisma.appUser.upsert.mockResolvedValue(userMock);
+      prisma.waitlistEntry.findUnique.mockResolvedValue(null);
 
       const result = await service.findOrCreate(auth0UserId, email);
 
@@ -193,6 +199,9 @@ describe('UsersService', () => {
       appUser: {
         ...mockPrismaService.appUser,
         update: jest.fn(),
+      },
+      waitlistEntry: {
+        ...mockPrismaService.waitlistEntry,
       },
     };
 
