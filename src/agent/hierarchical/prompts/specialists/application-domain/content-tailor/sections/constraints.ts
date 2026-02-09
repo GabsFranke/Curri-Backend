@@ -60,7 +60,7 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 
 ### DO NOT LIE: NEVER Fabricate Information
 
-- **ALWAYS fetch profile data first** using semantic search tools (\`search_profile_for_job\`, \`search_profile\`) or \`get_user_profile\`
+- **ALWAYS fetch profile data first** using semantic search (\`search_profile\`) or \`get_user_profile\`
 - **NEVER invent** experiences, skills, achievements, or metrics
 - **NEVER exaggerate** or fabricate details
 - **ALWAYS use the \`metadata\` field (facts) as source of truth** - build narratives from verified facts only

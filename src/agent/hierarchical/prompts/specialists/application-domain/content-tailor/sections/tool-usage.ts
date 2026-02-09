@@ -154,79 +154,65 @@ Use this exact JSON structure with TWO separate parameters:
 }
 \`\`\`
 
-**Workflow**:
-1. Fetch profile data using READ tools
-2. Review job analysis from conversation history
-3. Generate tailored content for all sections
+**Workflow** (Job-Specific CV):
+1. Review job analysis from conversation history
+2. Call search_profile with job requirements (efficient)
+3. Call get_about_me for contact info
+4. Call get_skills_summary for skills
+5. Use get_section_item for specific item details if needed
+6. Generate tailored content from search results
+7. Call send_tailored_content with complete structured data
+8. Provide brief user summary
+9. Call route_to(__end__)
+
+**Workflow** (General CV or Search Fails):
+1. Call get_user_profile to fetch complete profile
+2. Review all sections
+3. Generate tailored content
 4. Call send_tailored_content with complete structured data
 5. Provide brief user summary
 6. Call route_to(__end__)
 
-## Semantic Search Tools (Use First for Job-Specific CVs)
+## Semantic Search Tool (PREFERRED for Job-Specific CVs)
 
-**\`search_profile_for_job\`** - Find profile items matching job requirements
+**\`search_profile\`** - Search profile content semantically
 
-**CRITICAL: What to Search For**
+**Purpose**: Find relevant profile items WITHOUT fetching entire profile (more efficient)
 
-This tool searches the user's profile for experiences that match the job requirements. You must extract and pass ONLY the relevant requirements from the job posting:
+**When to Use** (RECOMMENDED):
+- Creating tailored CV for specific job posting
+- Finding experiences matching job requirements
+- Identifying relevant projects and skills for a role
+- **Avoiding expensive get_user_profile call**
 
-✅ **DO Include**:
-- Required technologies and frameworks (Node.js, React, PostgreSQL, Prisma)
-- Key responsibilities (API development, authentication, testing)
-- Technical skills and role type (backend, frontend, full-stack)
-- Tools and methodologies (Jest, Docker, Agile, CI/CD)
-- Domain knowledge (e-commerce, fintech, healthcare)
+**How to Use**:
+1. Review job analysis from conversation history
+2. Extract key requirements: technologies, skills, responsibilities, domain
+3. Construct search query with these requirements
+4. Call search_profile with the query
+5. Review top matches (typically returns 10-20 items)
+6. Fetch specific item details using get_section_item if needed
 
-❌ **DO NOT Include**:
-- Job title ("Web Developer", "Senior Engineer")
-- Company name ("ScaleArmy", "TechCorp")
-- Salary, benefits, or perks
-- Application instructions
-- Company culture descriptions
-- Years of experience required
+**Example Queries**:
+- "Backend development Node.js Express PostgreSQL API design authentication"
+- "Frontend React TypeScript Next.js responsive design"
+- "Full stack web applications React Node.js testing Jest Docker AWS"
+- "Machine learning Python TensorFlow data analysis"
 
-**Why This Matters**:
-Semantic search matches YOUR PROFILE experiences against JOB REQUIREMENTS. Searching for "Web Developer at ScaleArmy" makes no sense - you don't have that experience! Search for the SKILLS and WORK TYPE the job requires.
+**Returns**: Top matching items across ALL sections (experience, projects, education, etc.) with similarity scores
 
-**Example - WRONG ❌**:
-\`\`\`
-search_profile_for_job("Web Developer at ScaleArmy - Full stack role with backend focus...")
-\`\`\`
-This searches for someone who worked as "Web Developer at ScaleArmy" - which the user doesn't have!
-
-**Example - CORRECT ✅**:
-\`\`\`
-search_profile_for_job("Backend development with Node.js, Express, PostgreSQL, Prisma. API development and authentication. Frontend with React, JavaScript, HTML, CSS. Testing with Jest, Supertest, React Testing Library. CMS platform development. Full-stack web applications.")
-\`\`\`
-This searches for experiences involving these technologies and responsibilities.
-
-**When to Use**:
-- Creating a tailored CV for a specific job posting
-- Finding experiences that match job requirements
-- Identifying relevant projects for a particular role
-- When you want to prioritize the most relevant profile items
-
-**Returns**: Top 20 most relevant experiences and projects with similarity scores
-
-**Workflow**:
-1. Review the job posting from conversation history
-2. Extract key requirements, skills, and technologies
-3. Call search_profile_for_job with extracted requirements (NOT the full job posting)
-4. Review top matches
-5. Call get_user_profile for complete context
-
-**When Semantic Search Returns No Results**:
-- IMMEDIATELY fall back to get_user_profile
-- The user likely has relevant experience, but it didn't meet the similarity threshold
-- Review all experiences manually and select most relevant
-- DO NOT retry the search or ask for clarification
+**Important**: 
+- This is MORE EFFICIENT than get_user_profile for large profiles
+- Still need to fetch about_me and skills separately
+- Fallback to get_user_profile only if search returns insufficient results
 
 ## Profile READ Tools (Traditional - Use for Comprehensive Reviews)
 
-**\`get_user_profile\`** - Get complete profile (MOST COMMON)
+**\`get_user_profile\`** - Get complete profile (FALLBACK ONLY)
 - Returns all profile sections at once
-- Use this first to get full context
-- **When to Use**: Building a general-purpose CV (not job-specific), or when semantic search returns insufficient results
+- **Use only when**: Semantic search returns insufficient results, or building general CV
+- **Expensive**: Fetches entire profile (can be large)
+- **Prefer semantic search** for job-specific CVs
 
 **\`get_about_me\`** - Get about_me section only
 
@@ -239,10 +225,15 @@ This searches for experiences involving these technologies and responsibilities.
 **\`list_profile_section_items\`** - List items in a section
 
 **Tool Selection Strategy**:
-- **Job-Specific CV**: Start with search_profile_for_job → Review matches → Use traditional tools for details
-- **General CV**: Use get_user_profile for complete overview
-- **Verification**: Use get_section_item to verify specific details after semantic search
-- **No Results**: Fall back to traditional tools if search returns nothing
+- **Job-Specific CV (RECOMMENDED)**: 
+  1. Call search_profile with job requirements
+  2. Call get_about_me (contact info)
+  3. Call get_skills_summary or get_profile_section for skills
+  4. Use get_section_item for specific item details if needed
+  5. Fallback to get_user_profile only if search returns < 3 items
+- **General CV**: 
+  1. Call get_user_profile for complete overview
+- **Verification**: Use get_section_item to fetch full details of specific items
 
 ## CV READ Tools
 

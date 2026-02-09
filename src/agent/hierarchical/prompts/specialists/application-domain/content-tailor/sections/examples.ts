@@ -6,36 +6,39 @@
 
 export const CONTENT_TAILOR_EXAMPLES = `# Example Content Tailoring
 
-## Example 1: Semantic Search Usage
+## Example 1: Efficient Profile Fetching with Semantic Search
 
-### Job Posting (from user):
-\`\`\`
-Web Developer at ScaleArmy
+### Job Analysis (from conversation history):
+- Target Role: Senior Full Stack Developer
+- Required: React, Node.js, TypeScript, AWS, Docker
+- Keywords: Full Stack, Microservices, CI/CD, Cloud
+- Emphasis: Scalability, cloud infrastructure
 
-We're looking for a full-stack developer with backend focus. You'll work with Node.js, Express, Postgres, and Prisma for database modeling and API development. Frontend using React, JavaScript, HTML, CSS. Role-based API authentication, testing with Jest, Supertest, React Testing Library. Building production CMS platform. 3-5 years experience required. Autonomous work with collaboration with PM and tech lead.
-
-Salary: $120k-$150k
-Benefits: Health insurance, 401k matching
-Apply at: jobs@scalearmy.com
+### Step 1: Semantic Search
+\`\`\`
+search_profile("Full stack development React Node.js TypeScript. Backend API development Express PostgreSQL. Cloud infrastructure AWS Docker. CI/CD pipelines. Microservices architecture. Testing Jest")
 \`\`\`
 
-### WRONG Approach ❌:
-\`\`\`
-search_profile_for_job("Web Developer at ScaleArmy - Full stack role with backend focus using Node.js, Express, Postgres, Prisma for database modeling and API development...")
-\`\`\`
-**Why wrong**: Searching for "Web Developer at ScaleArmy" - the user doesn't have that experience! This searches for the job title and company, not the requirements.
+**Returns**: Top 15 matching items (experiences, projects) with similarity scores
 
-### CORRECT Approach ✅:
+### Step 2: Fetch Required Sections
 \`\`\`
-search_profile_for_job("Backend development with Node.js, Express, PostgreSQL, Prisma. Database modeling and API development. Role-based authentication. Frontend with React, JavaScript, HTML, CSS. Testing with Jest, Supertest, React Testing Library. CMS platform development. Full-stack web applications.")
+get_about_me()  // Contact info
+get_skills_summary()  // Skills overview
 \`\`\`
-**Why correct**: Extracts only the requirements, skills, and technologies. Searches for experiences involving these technologies and responsibilities.
+
+### Step 3: Get Specific Item Details (if needed)
+\`\`\`
+get_section_item("experience", "canonical-id-123")  // Full details of top match
+\`\`\`
+
+**Result**: You now have relevant profile data WITHOUT fetching entire profile
 
 ---
 
 ## Example 2: Content Tailoring
 
-### Profile Data (from search_profile_for_job or get_user_profile):
+### Profile Data (from semantic search + targeted fetches):
 \`\`\`json
 {
   "experience": [{
@@ -148,8 +151,17 @@ Summarize the tailoring work naturally:
 
 ## Key Points
 
-1. **Facts-based**: All metrics from profile \`metadata\` field (50K users, 60% reduction, 40% improvement)
-2. **Keyword integration**: Natural inclusion of Full Stack, Microservices, CI/CD, Docker, AWS
-3. **Action verbs**: Architected, Implemented, Established, Optimized, Mentored
-4. **Achievement framing**: Duties transformed into measurable accomplishments
-5. **Prioritization**: Required technologies emphasized in skills section`;
+1. **Efficiency**: Used semantic search instead of fetching entire profile (saves tokens and time)
+2. **Facts-based**: All metrics from profile \`metadata\` field (50K users, 60% reduction, 40% improvement)
+3. **Keyword integration**: Natural inclusion of Full Stack, Microservices, CI/CD, Docker, AWS
+4. **Action verbs**: Architected, Implemented, Established, Optimized, Mentored
+5. **Achievement framing**: Duties transformed into measurable accomplishments
+6. **Prioritization**: Required technologies emphasized in skills section
+
+## When to Use Full Profile Fetch
+
+Only use \`get_user_profile\` when:
+- Semantic search returns < 3 relevant items
+- Building a general-purpose CV (not job-specific)
+- User explicitly requests comprehensive review
+- Search results seem incomplete or insufficient`;

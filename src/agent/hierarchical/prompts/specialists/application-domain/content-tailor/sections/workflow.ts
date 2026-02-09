@@ -22,36 +22,34 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ## 2. Fetch Profile Data (MANDATORY)
 
-**For job-specific CVs** (RECOMMENDED APPROACH):
+**For job-specific CVs** (RECOMMENDED - More Efficient):
 
-1. **Try semantic search with job requirements**: 
-   - Extract requirements from job analysis in <working_context> (required technologies, responsibilities, skills, tools, domain knowledge)
-   - Call \`search_profile_for_job\` with ONLY these requirements
-   - ✅ CORRECT: "Backend with Node.js, Express, PostgreSQL. API development. React frontend. Jest testing."
-   - ❌ WRONG: "Web Developer at ScaleArmy - Full stack role with backend focus..."
-   - **Remember**: Search for skills/technologies that match the job, NOT the job title or company name!
-   
-2. **Check the result**:
-   - If returns relevant items → Great! Review the top matches
-   - If returns "No matching profile items found" → **IMMEDIATELY proceed to step 3**
-   
-3. **Get complete profile**: Call \`get_user_profile\` to get ALL profile data
-   - This is MANDATORY regardless of search results
-   - Provides complete context for tailoring decisions
-   - Ensures you don't miss relevant experiences
-   
-4. **Review all sections**: experience, education, skills, projects, etc.
-   - Examine the \`metadata\` field (facts) in each item
-   - Identify most relevant experiences and skills
-   - Note any gaps or areas needing emphasis
+1. **Use semantic search to find relevant items**:
+   - Call \`search_profile\` with a query describing the job requirements
+   - Extract key technologies, skills, and responsibilities from job analysis
+   - Example query: "Backend development Node.js Express PostgreSQL API design. Frontend React TypeScript. Testing Jest. Cloud AWS Docker"
+   - Returns top matching experiences, projects, and other items
+   - **This avoids fetching the entire profile** - more efficient for large profiles
 
-**For general CVs**: 
-- Skip semantic search, go directly to \`get_user_profile\`
+2. **Get specific sections as needed**:
+   - Always call \`get_about_me\` (needed for contact info)
+   - Always call \`get_skills_summary\` or \`get_profile_section\` for skills
+   - Use \`get_section_item\` to fetch full details of specific items from search results
+   - Use \`get_profile_section\` for education if needed
 
-**CRITICAL RULE**: 
-- **NEVER generate content without fetching complete profile**
-- Semantic search is an optimization, not a replacement for full profile review
-- If search returns nothing, it doesn't mean profile is empty or irrelevant
+3. **Fallback if search returns insufficient results**:
+   - If search returns < 3 relevant items, call \`get_user_profile\` for complete context
+   - Review all sections manually
+
+**For general CVs** (or when semantic search fails):
+- Call \`get_user_profile\` to get complete profile
+- Review all sections: experience, education, skills, projects, etc.
+
+**CRITICAL RULES**: 
+- **Prefer semantic search over full profile fetch** - it's more efficient
+- **Always fetch about_me and skills** separately (not included in search results)
+- **Never generate content without fetching profile data**
+- Examine the \`metadata\` field (facts) in each item for accurate details
 
 ## 3. Plan Tailoring Approach
 
