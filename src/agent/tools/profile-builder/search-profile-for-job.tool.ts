@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { ProfileSemanticSearchService } from '../../../profile-data/services/profile-semantic-search.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
-import { ProfileItemFormatter } from './profile-item-formatter.util';
 
 export class SearchProfileForJobTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();

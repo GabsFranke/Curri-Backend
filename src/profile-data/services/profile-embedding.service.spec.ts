@@ -719,9 +719,12 @@ describe('ProfileEmbeddingService', () => {
 
     const certificationArb = fc.record({
       name: fc.string({ minLength: 1, maxLength: 100 }),
-      issuing_organization: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
-        nil: undefined,
-      }),
+      issuing_organization: fc.option(
+        fc.string({ minLength: 1, maxLength: 100 }),
+        {
+          nil: undefined,
+        },
+      ),
       issue_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
@@ -944,7 +947,10 @@ describe('ProfileEmbeddingService', () => {
           if (data.description) {
             expect(embeddingText).toContain(data.description);
           }
-          if (data.metadata?.technologies && data.metadata.technologies.length > 0) {
+          if (
+            data.metadata?.technologies &&
+            data.metadata.technologies.length > 0
+          ) {
             data.metadata.technologies.forEach((tech) => {
               expect(embeddingText).toContain(tech);
             });

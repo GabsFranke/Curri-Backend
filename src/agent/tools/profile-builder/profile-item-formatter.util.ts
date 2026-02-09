@@ -160,8 +160,7 @@ export class ProfileItemFormatter {
   static formatPublication(data: Record<string, unknown>): string {
     const title =
       typeof data.title === 'string' ? data.title : 'Unknown Publication';
-    const publisher =
-      typeof data.publisher === 'string' ? data.publisher : '';
+    const publisher = typeof data.publisher === 'string' ? data.publisher : '';
     const date =
       typeof data.publication_date === 'string' ? data.publication_date : '';
 

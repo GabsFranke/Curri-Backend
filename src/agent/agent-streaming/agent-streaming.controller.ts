@@ -544,10 +544,12 @@ export class AgentStreamingController {
       // Try common property names used by different LangChain providers
       // OpenAI, Anthropic (native), Gemini
       if (typeof modelObj.modelName === 'string' && modelObj.modelName !== '') {
-        this.logger.debug(`Extracted model name from modelName: ${modelObj.modelName}`);
+        this.logger.debug(
+          `Extracted model name from modelName: ${modelObj.modelName}`,
+        );
         return modelObj.modelName;
       }
-      
+
       // Gemini uses 'model' property
       if (typeof modelObj.model === 'string' && modelObj.model !== '') {
         this.logger.debug(`Extracted model name from model: ${modelObj.model}`);
@@ -557,7 +559,9 @@ export class AgentStreamingController {
       // Bedrock stores model in nested properties
       // Try to access internal configuration
       if (modelObj.model && typeof modelObj.model === 'string') {
-        this.logger.debug(`Extracted model name from nested model: ${modelObj.model}`);
+        this.logger.debug(
+          `Extracted model name from nested model: ${modelObj.model}`,
+        );
         return modelObj.model;
       }
 
@@ -565,14 +569,24 @@ export class AgentStreamingController {
       // Try to access via kwargs or other internal properties
       const kwargs = modelObj.kwargs as Record<string, unknown> | undefined;
       if (kwargs && typeof kwargs.model === 'string' && kwargs.model !== '') {
-        this.logger.debug(`Extracted model name from kwargs.model: ${kwargs.model}`);
+        this.logger.debug(
+          `Extracted model name from kwargs.model: ${kwargs.model}`,
+        );
         return kwargs.model;
       }
 
       // Try lc_kwargs (Langchain internal)
-      const lcKwargs = modelObj.lc_kwargs as Record<string, unknown> | undefined;
-      if (lcKwargs && typeof lcKwargs.model === 'string' && lcKwargs.model !== '') {
-        this.logger.debug(`Extracted model name from lc_kwargs.model: ${lcKwargs.model}`);
+      const lcKwargs = modelObj.lc_kwargs as
+        | Record<string, unknown>
+        | undefined;
+      if (
+        lcKwargs &&
+        typeof lcKwargs.model === 'string' &&
+        lcKwargs.model !== ''
+      ) {
+        this.logger.debug(
+          `Extracted model name from lc_kwargs.model: ${lcKwargs.model}`,
+        );
         return lcKwargs.model;
       }
 

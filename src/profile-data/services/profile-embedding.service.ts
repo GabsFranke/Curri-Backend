@@ -144,10 +144,18 @@ export class ProfileEmbeddingService {
     const parts: string[] = [];
 
     // Title line (schema: job_title, company_name, but also support camelCase)
-    const jobTitle = typeof exp.job_title === 'string' ? exp.job_title :
-                     typeof exp.jobTitle === 'string' ? exp.jobTitle : '';
-    const company = typeof exp.company_name === 'string' ? exp.company_name :
-                    typeof exp.company === 'string' ? exp.company : '';
+    const jobTitle =
+      typeof exp.job_title === 'string'
+        ? exp.job_title
+        : typeof exp.jobTitle === 'string'
+          ? exp.jobTitle
+          : '';
+    const company =
+      typeof exp.company_name === 'string'
+        ? exp.company_name
+        : typeof exp.company === 'string'
+          ? exp.company
+          : '';
 
     if (jobTitle && company) {
       parts.push(`Experience: ${jobTitle} at ${company}`);
@@ -168,10 +176,18 @@ export class ProfileEmbeddingService {
     }
 
     // Duration (schema: start_date, end_date, but also support camelCase)
-    const startDate = typeof exp.start_date === 'string' ? exp.start_date :
-                      typeof exp.startDate === 'string' ? exp.startDate : '';
-    const endDate = typeof exp.end_date === 'string' ? exp.end_date :
-                    typeof exp.endDate === 'string' ? exp.endDate : 'Present';
+    const startDate =
+      typeof exp.start_date === 'string'
+        ? exp.start_date
+        : typeof exp.startDate === 'string'
+          ? exp.startDate
+          : '';
+    const endDate =
+      typeof exp.end_date === 'string'
+        ? exp.end_date
+        : typeof exp.endDate === 'string'
+          ? exp.endDate
+          : 'Present';
     if (startDate) {
       parts.push(`Duration: ${startDate} - ${endDate}`);
     }
@@ -331,7 +347,8 @@ export class ProfileEmbeddingService {
     const parts: string[] = [];
 
     // Title line (schema: project_name)
-    const name = typeof project.project_name === 'string' ? project.project_name : '';
+    const name =
+      typeof project.project_name === 'string' ? project.project_name : '';
     const role = typeof project.role === 'string' ? project.role : '';
 
     if (name && role) {
@@ -351,8 +368,10 @@ export class ProfileEmbeddingService {
     }
 
     // Duration (schema: start_date, end_date)
-    const startDate = typeof project.start_date === 'string' ? project.start_date : '';
-    const endDate = typeof project.end_date === 'string' ? project.end_date : 'Present';
+    const startDate =
+      typeof project.start_date === 'string' ? project.start_date : '';
+    const endDate =
+      typeof project.end_date === 'string' ? project.end_date : 'Present';
     if (startDate) {
       parts.push(`Duration: ${startDate} - ${endDate}`);
     }
@@ -382,7 +401,10 @@ export class ProfileEmbeddingService {
       const metadata = project.metadata as Record<string, unknown>;
 
       // Technologies
-      if (Array.isArray(metadata.technologies) && metadata.technologies.length > 0) {
+      if (
+        Array.isArray(metadata.technologies) &&
+        metadata.technologies.length > 0
+      ) {
         const technologies = metadata.technologies
           .filter((t) => typeof t === 'string')
           .join(', ');
@@ -412,7 +434,10 @@ export class ProfileEmbeddingService {
       }
 
       // Project type
-      if (Array.isArray(metadata.project_type) && metadata.project_type.length > 0) {
+      if (
+        Array.isArray(metadata.project_type) &&
+        metadata.project_type.length > 0
+      ) {
         const types = metadata.project_type
           .filter((t) => typeof t === 'string')
           .join(', ');
@@ -460,7 +485,10 @@ export class ProfileEmbeddingService {
     }
 
     // Years of experience (schema: years_of_experience)
-    if (typeof skill.years_of_experience === 'number' && skill.years_of_experience > 0) {
+    if (
+      typeof skill.years_of_experience === 'number' &&
+      skill.years_of_experience > 0
+    ) {
       parts.push(`Experience: ${skill.years_of_experience} years`);
     }
 
@@ -483,7 +511,10 @@ export class ProfileEmbeddingService {
 
     // Title line (schema: name, issuing_organization)
     const name = typeof cert.name === 'string' ? cert.name : '';
-    const issuer = typeof cert.issuing_organization === 'string' ? cert.issuing_organization : '';
+    const issuer =
+      typeof cert.issuing_organization === 'string'
+        ? cert.issuing_organization
+        : '';
 
     if (name && issuer) {
       parts.push(`Certification: ${name} from ${issuer}`);
@@ -534,8 +565,12 @@ export class ProfileEmbeddingService {
     const parts: string[] = [];
 
     // Title line (schema: title, awarder) - also support 'name' field
-    const title = (typeof award.title === 'string' ? award.title : 
-                   typeof award.name === 'string' ? award.name : '');
+    const title =
+      typeof award.title === 'string'
+        ? award.title
+        : typeof award.name === 'string'
+          ? award.name
+          : '';
     const awarder = typeof award.awarder === 'string' ? award.awarder : '';
 
     if (title && awarder) {
@@ -614,8 +649,12 @@ export class ProfileEmbeddingService {
     }
 
     // Date (schema: publication_date, but also support 'date')
-    const date = typeof pub.publication_date === 'string' ? pub.publication_date :
-                 typeof pub.date === 'string' ? pub.date : '';
+    const date =
+      typeof pub.publication_date === 'string'
+        ? pub.publication_date
+        : typeof pub.date === 'string'
+          ? pub.date
+          : '';
     if (date) {
       parts.push(`Date: ${date}`);
     }
@@ -648,8 +687,12 @@ export class ProfileEmbeddingService {
     }
 
     // URL (schema: publication_url, but also support 'url')
-    const url = pub.publication_url && typeof pub.publication_url === 'string' ? pub.publication_url :
-                pub.url && typeof pub.url === 'string' ? pub.url : '';
+    const url =
+      pub.publication_url && typeof pub.publication_url === 'string'
+        ? pub.publication_url
+        : pub.url && typeof pub.url === 'string'
+          ? pub.url
+          : '';
     if (url) {
       parts.push(`URL: ${url}`);
     }
@@ -711,11 +754,17 @@ export class ProfileEmbeddingService {
 
     // Duration (schema: start_date, end_date, but also support camelCase)
     const startDate =
-      typeof volunteer.start_date === 'string' ? volunteer.start_date :
-      typeof volunteer.startDate === 'string' ? volunteer.startDate : '';
+      typeof volunteer.start_date === 'string'
+        ? volunteer.start_date
+        : typeof volunteer.startDate === 'string'
+          ? volunteer.startDate
+          : '';
     const endDate =
-      typeof volunteer.end_date === 'string' ? volunteer.end_date :
-      typeof volunteer.endDate === 'string' ? volunteer.endDate : 'Present';
+      typeof volunteer.end_date === 'string'
+        ? volunteer.end_date
+        : typeof volunteer.endDate === 'string'
+          ? volunteer.endDate
+          : 'Present';
     if (startDate) {
       parts.push(`Duration: ${startDate} - ${endDate}`);
     }
