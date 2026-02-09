@@ -56,7 +56,7 @@ Sending this to TemplateEngineer for implementation."
 
 **User Request:** "Make the bubbles bigger" (in a resumed conversation)
 
-**Context Available:** None in [WORKING CONTEXT] (user didn't re-add template)
+**Context Available:** None in <working_context> (user didn't re-add template)
 
 **Good Response:**
 Check which template you were working on (tool finds it automatically), acknowledge what you found, then explain your plan naturally.

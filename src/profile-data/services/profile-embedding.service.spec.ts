@@ -59,9 +59,9 @@ describe('ProfileEmbeddingService', () => {
         id: versionId,
         section_type: SectionType.EXPERIENCE,
         data: {
-          jobTitle: 'Software Engineer',
-          company: 'Tech Corp',
-          startDate: '2020-01',
+          job_title: 'Software Engineer',
+          company_name: 'Tech Corp',
+          start_date: '2020-01',
           description: 'Built amazing software',
         },
       };
@@ -102,7 +102,7 @@ describe('ProfileEmbeddingService', () => {
       const mockVersion = {
         id: versionId,
         section_type: SectionType.EXPERIENCE,
-        data: { jobTitle: 'Engineer', company: 'Corp' },
+        data: { job_title: 'Engineer', company_name: 'Corp' },
       };
       const wrongDimensionEmbedding = new Array(512).fill(0.1); // Wrong size
 
@@ -128,7 +128,7 @@ describe('ProfileEmbeddingService', () => {
       const mockVersion = {
         id: versionId,
         section_type: SectionType.EXPERIENCE,
-        data: { jobTitle: 'Engineer', company: 'Corp' },
+        data: { job_title: 'Engineer', company_name: 'Corp' },
       };
 
       prismaService.profileItemVersion.findUnique.mockResolvedValue(
@@ -156,7 +156,7 @@ describe('ProfileEmbeddingService', () => {
       const mockVersion = {
         id: versionId,
         section_type: SectionType.EXPERIENCE,
-        data: { jobTitle: 'Engineer', company: 'Corp' },
+        data: { job_title: 'Engineer', company_name: 'Corp' },
       };
       const throttlingError = new Error('Throttled');
       throttlingError.name = 'ThrottlingException';
@@ -178,7 +178,7 @@ describe('ProfileEmbeddingService', () => {
       const mockVersion = {
         id: versionId,
         section_type: SectionType.EXPERIENCE,
-        data: { jobTitle: 'Engineer', company: 'Corp' },
+        data: { job_title: 'Engineer', company_name: 'Corp' },
       };
       const unavailableError = new Error('Service unavailable');
       unavailableError.name = 'ServiceUnavailableException';
@@ -201,7 +201,7 @@ describe('ProfileEmbeddingService', () => {
       const mockVersion = {
         id: versionId,
         section_type: SectionType.EXPERIENCE,
-        data: { jobTitle: 'Engineer', company: 'Corp' },
+        data: { job_title: 'Engineer', company_name: 'Corp' },
       };
       const mockEmbedding = new Array(1024).fill(0.1);
 
@@ -260,13 +260,13 @@ describe('ProfileEmbeddingService', () => {
         SectionType.SKILLS_SUMMARY,
       ),
       data: fc.record({
-        jobTitle: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
+        job_title: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
           nil: undefined,
         }),
-        company: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
+        company_name: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
           nil: undefined,
         }),
-        name: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
+        project_name: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
           nil: undefined,
         }),
         description: fc.option(fc.string({ minLength: 10, maxLength: 500 }), {
@@ -557,16 +557,16 @@ describe('ProfileEmbeddingService', () => {
     // Arbitraries (generators) for each section type
 
     const experienceArb = fc.record({
-      jobTitle: fc.string({ minLength: 1, maxLength: 100 }),
-      company: fc.string({ minLength: 1, maxLength: 100 }),
+      job_title: fc.string({ minLength: 1, maxLength: 100 }),
+      company_name: fc.string({ minLength: 1, maxLength: 100 }),
       location: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
         nil: undefined,
       }),
-      startDate: fc.string({ minLength: 1, maxLength: 20 }),
-      endDate: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      start_date: fc.string({ minLength: 1, maxLength: 20 }),
+      end_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
-      employmentType: fc.option(
+      employment_type: fc.option(
         fc.constantFrom('Full-time', 'Part-time', 'Contract', 'Freelance'),
         { nil: undefined },
       ),
@@ -609,18 +609,18 @@ describe('ProfileEmbeddingService', () => {
     });
 
     const educationArb = fc.record({
-      degree: fc.string({ minLength: 1, maxLength: 100 }),
-      institution: fc.string({ minLength: 1, maxLength: 100 }),
-      fieldOfStudy: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
+      degree_name: fc.string({ minLength: 1, maxLength: 100 }),
+      institution_name: fc.string({ minLength: 1, maxLength: 100 }),
+      field_of_study: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
         nil: undefined,
       }),
       location: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
         nil: undefined,
       }),
-      startDate: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      start_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
-      endDate: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      end_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
       grade: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
@@ -642,26 +642,45 @@ describe('ProfileEmbeddingService', () => {
     });
 
     const projectArb = fc.record({
-      name: fc.string({ minLength: 1, maxLength: 100 }),
+      project_name: fc.string({ minLength: 1, maxLength: 100 }),
       role: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
         nil: undefined,
       }),
       organization: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
         nil: undefined,
       }),
-      startDate: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      start_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
-      endDate: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      end_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
       description: fc.option(fc.string({ minLength: 10, maxLength: 500 }), {
         nil: undefined,
       }),
-      technologies: fc.option(
-        fc.array(fc.string({ minLength: 1, maxLength: 50 }), {
-          minLength: 0,
-          maxLength: 10,
+      metadata: fc.option(
+        fc.record({
+          technologies: fc.option(
+            fc.array(fc.string({ minLength: 1, maxLength: 50 }), {
+              minLength: 0,
+              maxLength: 10,
+            }),
+            { nil: undefined },
+          ),
+          skills: fc.option(
+            fc.array(fc.string({ minLength: 1, maxLength: 50 }), {
+              minLength: 0,
+              maxLength: 10,
+            }),
+            { nil: undefined },
+          ),
+          tools: fc.option(
+            fc.array(fc.string({ minLength: 1, maxLength: 50 }), {
+              minLength: 0,
+              maxLength: 10,
+            }),
+            { nil: undefined },
+          ),
         }),
         { nil: undefined },
       ),
@@ -672,11 +691,11 @@ describe('ProfileEmbeddingService', () => {
         }),
         { nil: undefined },
       ),
-      url: fc.option(fc.webUrl(), { nil: undefined }),
+      project_url: fc.option(fc.webUrl(), { nil: undefined }),
     });
 
     const skillArb = fc.record({
-      name: fc.string({ minLength: 1, maxLength: 100 }),
+      skill_name: fc.string({ minLength: 1, maxLength: 100 }),
       category: fc.option(
         fc.constantFrom(
           'Programming Languages',
@@ -690,7 +709,7 @@ describe('ProfileEmbeddingService', () => {
         fc.constantFrom('Beginner', 'Intermediate', 'Advanced', 'Expert'),
         { nil: undefined },
       ),
-      yearsOfExperience: fc.option(fc.integer({ min: 0, max: 30 }), {
+      years_of_experience: fc.option(fc.integer({ min: 0, max: 30 }), {
         nil: undefined,
       }),
       description: fc.option(fc.string({ minLength: 10, maxLength: 200 }), {
@@ -700,27 +719,27 @@ describe('ProfileEmbeddingService', () => {
 
     const certificationArb = fc.record({
       name: fc.string({ minLength: 1, maxLength: 100 }),
-      issuer: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
+      issuing_organization: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
         nil: undefined,
       }),
-      dateIssued: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      issue_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
-      expirationDate: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      expiration_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
-      credentialId: fc.option(fc.string({ minLength: 1, maxLength: 50 }), {
+      credential_id: fc.option(fc.string({ minLength: 1, maxLength: 50 }), {
         nil: undefined,
       }),
       description: fc.option(fc.string({ minLength: 10, maxLength: 500 }), {
         nil: undefined,
       }),
-      url: fc.option(fc.webUrl(), { nil: undefined }),
+      credential_url: fc.option(fc.webUrl(), { nil: undefined }),
     });
 
     const awardArb = fc.record({
-      name: fc.string({ minLength: 1, maxLength: 100 }),
-      issuer: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
+      title: fc.string({ minLength: 1, maxLength: 100 }),
+      awarder: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
         nil: undefined,
       }),
       date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
@@ -743,13 +762,13 @@ describe('ProfileEmbeddingService', () => {
         }),
         { nil: undefined },
       ),
-      date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      publication_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
       description: fc.option(fc.string({ minLength: 10, maxLength: 500 }), {
         nil: undefined,
       }),
-      url: fc.option(fc.webUrl(), { nil: undefined }),
+      publication_url: fc.option(fc.webUrl(), { nil: undefined }),
     });
 
     const volunteerArb = fc.record({
@@ -757,10 +776,10 @@ describe('ProfileEmbeddingService', () => {
       role: fc.option(fc.string({ minLength: 1, maxLength: 100 }), {
         nil: undefined,
       }),
-      startDate: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      start_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
-      endDate: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
+      end_date: fc.option(fc.string({ minLength: 1, maxLength: 20 }), {
         nil: undefined,
       }),
       description: fc.option(fc.string({ minLength: 10, maxLength: 500 }), {
@@ -793,19 +812,19 @@ describe('ProfileEmbeddingService', () => {
           );
 
           // Verify required fields are present
-          expect(embeddingText).toContain(data.jobTitle);
-          expect(embeddingText).toContain(data.company);
-          expect(embeddingText).toContain(data.startDate);
+          expect(embeddingText).toContain(data.job_title);
+          expect(embeddingText).toContain(data.company_name);
+          expect(embeddingText).toContain(data.start_date);
 
           // Verify optional fields are present when provided
           if (data.location) {
             expect(embeddingText).toContain(data.location);
           }
-          if (data.endDate) {
-            expect(embeddingText).toContain(data.endDate);
+          if (data.end_date) {
+            expect(embeddingText).toContain(data.end_date);
           }
-          if (data.employmentType) {
-            expect(embeddingText).toContain(data.employmentType);
+          if (data.employment_type) {
+            expect(embeddingText).toContain(data.employment_type);
           }
           if (data.description) {
             expect(embeddingText).toContain(data.description);
@@ -854,21 +873,21 @@ describe('ProfileEmbeddingService', () => {
           );
 
           // Verify required fields
-          expect(embeddingText).toContain(data.degree);
-          expect(embeddingText).toContain(data.institution);
+          expect(embeddingText).toContain(data.degree_name);
+          expect(embeddingText).toContain(data.institution_name);
 
           // Verify optional fields when provided
-          if (data.fieldOfStudy) {
-            expect(embeddingText).toContain(data.fieldOfStudy);
+          if (data.field_of_study) {
+            expect(embeddingText).toContain(data.field_of_study);
           }
           if (data.location) {
             expect(embeddingText).toContain(data.location);
           }
-          if (data.startDate) {
-            expect(embeddingText).toContain(data.startDate);
-            // endDate only included when startDate is present
-            if (data.endDate) {
-              expect(embeddingText).toContain(data.endDate);
+          if (data.start_date) {
+            expect(embeddingText).toContain(data.start_date);
+            // end_date only included when start_date is present
+            if (data.end_date) {
+              expect(embeddingText).toContain(data.end_date);
             }
           }
           if (data.grade) {
@@ -906,7 +925,7 @@ describe('ProfileEmbeddingService', () => {
           );
 
           // Verify required fields
-          expect(embeddingText).toContain(data.name);
+          expect(embeddingText).toContain(data.project_name);
 
           // Verify optional fields when provided
           if (data.role) {
@@ -915,19 +934,29 @@ describe('ProfileEmbeddingService', () => {
           if (data.organization) {
             expect(embeddingText).toContain(data.organization);
           }
-          if (data.startDate) {
-            expect(embeddingText).toContain(data.startDate);
-            // endDate only included when startDate is present
-            if (data.endDate) {
-              expect(embeddingText).toContain(data.endDate);
+          if (data.start_date) {
+            expect(embeddingText).toContain(data.start_date);
+            // end_date only included when start_date is present
+            if (data.end_date) {
+              expect(embeddingText).toContain(data.end_date);
             }
           }
           if (data.description) {
             expect(embeddingText).toContain(data.description);
           }
-          if (data.technologies && data.technologies.length > 0) {
-            data.technologies.forEach((tech) => {
+          if (data.metadata?.technologies && data.metadata.technologies.length > 0) {
+            data.metadata.technologies.forEach((tech) => {
               expect(embeddingText).toContain(tech);
+            });
+          }
+          if (data.metadata?.skills && data.metadata.skills.length > 0) {
+            data.metadata.skills.forEach((skill) => {
+              expect(embeddingText).toContain(skill);
+            });
+          }
+          if (data.metadata?.tools && data.metadata.tools.length > 0) {
+            data.metadata.tools.forEach((tool) => {
+              expect(embeddingText).toContain(tool);
             });
           }
           if (data.highlights && data.highlights.length > 0) {
@@ -935,8 +964,8 @@ describe('ProfileEmbeddingService', () => {
               expect(embeddingText).toContain(highlight);
             });
           }
-          if (data.url) {
-            expect(embeddingText).toContain(data.url);
+          if (data.project_url) {
+            expect(embeddingText).toContain(data.project_url);
           }
         }),
         {
@@ -959,7 +988,7 @@ describe('ProfileEmbeddingService', () => {
           );
 
           // Verify required fields
-          expect(embeddingText).toContain(data.name);
+          expect(embeddingText).toContain(data.skill_name);
 
           // Verify optional fields when provided
           if (data.category) {
@@ -968,10 +997,10 @@ describe('ProfileEmbeddingService', () => {
           if (data.proficiency) {
             expect(embeddingText).toContain(data.proficiency);
           }
-          // yearsOfExperience is only included if truthy (not 0, null, undefined)
-          // This matches the implementation: if (skill.yearsOfExperience)
-          if (data.yearsOfExperience) {
-            expect(embeddingText).toContain(String(data.yearsOfExperience));
+          // years_of_experience is only included if truthy (not 0, null, undefined)
+          // This matches the implementation: if (skill.years_of_experience)
+          if (data.years_of_experience) {
+            expect(embeddingText).toContain(String(data.years_of_experience));
           }
           if (data.description) {
             expect(embeddingText).toContain(data.description);
@@ -1000,23 +1029,23 @@ describe('ProfileEmbeddingService', () => {
           expect(embeddingText).toContain(data.name);
 
           // Verify optional fields when provided
-          if (data.issuer) {
-            expect(embeddingText).toContain(data.issuer);
+          if (data.issuing_organization) {
+            expect(embeddingText).toContain(data.issuing_organization);
           }
-          if (data.dateIssued) {
-            expect(embeddingText).toContain(data.dateIssued);
+          if (data.issue_date) {
+            expect(embeddingText).toContain(data.issue_date);
           }
-          if (data.expirationDate) {
-            expect(embeddingText).toContain(data.expirationDate);
+          if (data.expiration_date) {
+            expect(embeddingText).toContain(data.expiration_date);
           }
-          if (data.credentialId) {
-            expect(embeddingText).toContain(data.credentialId);
+          if (data.credential_id) {
+            expect(embeddingText).toContain(data.credential_id);
           }
           if (data.description) {
             expect(embeddingText).toContain(data.description);
           }
-          if (data.url) {
-            expect(embeddingText).toContain(data.url);
+          if (data.credential_url) {
+            expect(embeddingText).toContain(data.credential_url);
           }
         }),
         {
@@ -1039,11 +1068,11 @@ describe('ProfileEmbeddingService', () => {
           );
 
           // Verify required fields
-          expect(embeddingText).toContain(data.name);
+          expect(embeddingText).toContain(data.title);
 
           // Verify optional fields when provided
-          if (data.issuer) {
-            expect(embeddingText).toContain(data.issuer);
+          if (data.awarder) {
+            expect(embeddingText).toContain(data.awarder);
           }
           if (data.date) {
             expect(embeddingText).toContain(data.date);
@@ -1083,14 +1112,14 @@ describe('ProfileEmbeddingService', () => {
               expect(embeddingText).toContain(author);
             });
           }
-          if (data.date) {
-            expect(embeddingText).toContain(data.date);
+          if (data.publication_date) {
+            expect(embeddingText).toContain(data.publication_date);
           }
           if (data.description) {
             expect(embeddingText).toContain(data.description);
           }
-          if (data.url) {
-            expect(embeddingText).toContain(data.url);
+          if (data.publication_url) {
+            expect(embeddingText).toContain(data.publication_url);
           }
         }),
         {
@@ -1119,11 +1148,11 @@ describe('ProfileEmbeddingService', () => {
           if (data.role) {
             expect(embeddingText).toContain(data.role);
           }
-          if (data.startDate) {
-            expect(embeddingText).toContain(data.startDate);
-            // endDate only included when startDate is present
-            if (data.endDate) {
-              expect(embeddingText).toContain(data.endDate);
+          if (data.start_date) {
+            expect(embeddingText).toContain(data.start_date);
+            // end_date only included when start_date is present
+            if (data.end_date) {
+              expect(embeddingText).toContain(data.end_date);
             }
           }
           if (data.description) {
@@ -1198,12 +1227,12 @@ describe('ProfileEmbeddingService', () => {
     describe('EXPERIENCE section', () => {
       it('should construct complete text with all fields', () => {
         const data = {
-          jobTitle: 'Senior Software Engineer',
-          company: 'Tech Corp',
+          job_title: 'Senior Software Engineer',
+          company_name: 'Tech Corp',
           location: 'San Francisco, CA',
-          startDate: '2020-01',
-          endDate: '2023-06',
-          employmentType: 'Full-time',
+          start_date: '2020-01',
+          end_date: '2023-06',
+          employment_type: 'Full-time',
           description: 'Led development of cloud infrastructure',
           highlights: ['Reduced latency by 40%', 'Mentored 5 junior engineers'],
           metadata: {
@@ -1238,9 +1267,9 @@ describe('ProfileEmbeddingService', () => {
 
       it('should handle missing optional fields gracefully', () => {
         const data = {
-          jobTitle: 'Engineer',
-          company: 'Company',
-          startDate: '2020-01',
+          job_title: 'Engineer',
+          company_name: 'Company',
+          start_date: '2020-01',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1255,11 +1284,11 @@ describe('ProfileEmbeddingService', () => {
         expect(result).not.toContain('Highlights:');
       });
 
-      it('should handle current position (no endDate)', () => {
+      it('should handle current position (no end_date)', () => {
         const data = {
-          jobTitle: 'Software Engineer',
-          company: 'Current Corp',
-          startDate: '2023-01',
+          job_title: 'Software Engineer',
+          company_name: 'Current Corp',
+          start_date: '2023-01',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1272,9 +1301,9 @@ describe('ProfileEmbeddingService', () => {
 
       it('should handle empty metadata arrays', () => {
         const data = {
-          jobTitle: 'Engineer',
-          company: 'Company',
-          startDate: '2020-01',
+          job_title: 'Engineer',
+          company_name: 'Company',
+          start_date: '2020-01',
           metadata: {
             skills: [],
             technologies: [],
@@ -1294,9 +1323,9 @@ describe('ProfileEmbeddingService', () => {
 
       it('should filter out non-string values in metadata arrays', () => {
         const data = {
-          jobTitle: 'Engineer',
-          company: 'Company',
-          startDate: '2020-01',
+          job_title: 'Engineer',
+          company_name: 'Company',
+          start_date: '2020-01',
           metadata: {
             skills: ['Python', null, 'JavaScript', undefined, 123],
             technologies: ['Docker', '', 'Kubernetes'],
@@ -1316,12 +1345,12 @@ describe('ProfileEmbeddingService', () => {
     describe('EDUCATION section', () => {
       it('should construct complete text with all fields', () => {
         const data = {
-          degree: 'Master of Science',
-          institution: 'Stanford University',
-          fieldOfStudy: 'Computer Science',
+          degree_name: 'Master of Science',
+          institution_name: 'Stanford University',
+          field_of_study: 'Computer Science',
           location: 'Stanford, CA',
-          startDate: '2018-09',
-          endDate: '2020-06',
+          start_date: '2018-09',
+          end_date: '2020-06',
           grade: '3.9/4.0',
           description: 'Focus on distributed systems',
           highlights: ["Dean's List", 'Research Assistant'],
@@ -1350,8 +1379,8 @@ describe('ProfileEmbeddingService', () => {
 
       it('should handle missing optional fields', () => {
         const data = {
-          degree: 'Bachelor of Science',
-          institution: 'University',
+          degree_name: 'Bachelor of Science',
+          institution_name: 'University',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1365,11 +1394,11 @@ describe('ProfileEmbeddingService', () => {
         expect(result).not.toContain('Duration:');
       });
 
-      it('should avoid duplicate fieldOfStudy in title line', () => {
+      it('should avoid duplicate field_of_study in title line', () => {
         const data = {
-          degree: 'Bachelor',
-          fieldOfStudy: 'Engineering',
-          institution: 'University',
+          degree_name: 'Bachelor',
+          field_of_study: 'Engineering',
+          institution_name: 'University',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1387,15 +1416,17 @@ describe('ProfileEmbeddingService', () => {
     describe('PROJECTS section', () => {
       it('should construct complete text with all fields', () => {
         const data = {
-          name: 'E-commerce Platform',
+          project_name: 'E-commerce Platform',
           role: 'Lead Developer',
           organization: 'Startup Inc',
-          startDate: '2021-01',
-          endDate: '2022-12',
+          start_date: '2021-01',
+          end_date: '2022-12',
           description: 'Built scalable e-commerce platform',
-          technologies: ['React', 'Node.js', 'PostgreSQL'],
+          metadata: {
+            technologies: ['React', 'Node.js', 'PostgreSQL'],
+          },
           highlights: ['10k concurrent users', '99.9% uptime'],
-          url: 'https://example.com',
+          project_url: 'https://example.com',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1419,7 +1450,7 @@ describe('ProfileEmbeddingService', () => {
 
       it('should handle missing optional fields', () => {
         const data = {
-          name: 'Simple Project',
+          project_name: 'Simple Project',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1434,8 +1465,8 @@ describe('ProfileEmbeddingService', () => {
 
       it('should handle ongoing projects', () => {
         const data = {
-          name: 'Current Project',
-          startDate: '2023-01',
+          project_name: 'Current Project',
+          start_date: '2023-01',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1450,10 +1481,10 @@ describe('ProfileEmbeddingService', () => {
     describe('SKILLS section', () => {
       it('should construct complete text with all fields', () => {
         const data = {
-          name: 'Python',
+          skill_name: 'Python',
           category: 'Programming Languages',
           proficiency: 'Expert',
-          yearsOfExperience: 5,
+          years_of_experience: 5,
           description: 'Backend development and data science',
         };
 
@@ -1473,7 +1504,7 @@ describe('ProfileEmbeddingService', () => {
 
       it('should handle missing optional fields', () => {
         const data = {
-          name: 'JavaScript',
+          skill_name: 'JavaScript',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1488,8 +1519,8 @@ describe('ProfileEmbeddingService', () => {
 
       it('should handle zero years of experience', () => {
         const data = {
-          name: 'New Skill',
-          yearsOfExperience: 0,
+          skill_name: 'New Skill',
+          years_of_experience: 0,
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1497,7 +1528,7 @@ describe('ProfileEmbeddingService', () => {
           SectionType.SKILLS,
         );
 
-        // yearsOfExperience: 0 is falsy, so it should not be included
+        // years_of_experience: 0 is falsy, so it should not be included
         expect(result).not.toContain('Experience:');
       });
     });
@@ -1506,12 +1537,12 @@ describe('ProfileEmbeddingService', () => {
       it('should construct complete text with all fields', () => {
         const data = {
           name: 'AWS Solutions Architect',
-          issuer: 'Amazon Web Services',
-          dateIssued: '2021-06',
-          expirationDate: '2024-06',
-          credentialId: 'ABC123',
+          issuing_organization: 'Amazon Web Services',
+          issue_date: '2021-06',
+          expiration_date: '2024-06',
+          credential_id: 'ABC123',
           description: 'Professional-level cloud architecture',
-          url: 'https://aws.amazon.com/certification',
+          credential_url: 'https://aws.amazon.com/certification',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1550,8 +1581,8 @@ describe('ProfileEmbeddingService', () => {
     describe('AWARDS section', () => {
       it('should construct complete text with all fields', () => {
         const data = {
-          name: 'Employee of the Year',
-          issuer: 'Tech Corp',
+          title: 'Employee of the Year',
+          awarder: 'Tech Corp',
           date: '2022-12',
           description: 'Outstanding performance and leadership',
         };
@@ -1687,7 +1718,7 @@ describe('ProfileEmbeddingService', () => {
         const data = {
           organization: 'Community Center',
           role: 'Tutor',
-          startDate: '2023-01',
+          start_date: '2023-01',
         };
 
         const result = (service as any).constructEmbeddingText(
@@ -1853,8 +1884,8 @@ describe('ProfileEmbeddingService', () => {
 
       it('should handle special characters in text fields', () => {
         const data = {
-          jobTitle: 'Engineer & Developer',
-          company: 'Company "Best" Inc.',
+          job_title: 'Engineer & Developer',
+          company_name: 'Company "Best" Inc.',
           description: 'Work with <HTML> & {JSON}',
         };
 
@@ -1973,9 +2004,9 @@ describe('ProfileEmbeddingService', () => {
     describe('Highlights formatting', () => {
       it('should format highlights as bullet points', () => {
         const data = {
-          jobTitle: 'Engineer',
-          company: 'Company',
-          startDate: '2020-01',
+          job_title: 'Engineer',
+          company_name: 'Company',
+          start_date: '2020-01',
           highlights: [
             'First achievement',
             'Second achievement',
@@ -1996,9 +2027,9 @@ describe('ProfileEmbeddingService', () => {
 
       it('should handle single highlight', () => {
         const data = {
-          jobTitle: 'Engineer',
-          company: 'Company',
-          startDate: '2020-01',
+          job_title: 'Engineer',
+          company_name: 'Company',
+          start_date: '2020-01',
           highlights: ['Only one achievement'],
         };
 
@@ -2013,9 +2044,9 @@ describe('ProfileEmbeddingService', () => {
 
       it('should skip highlights section if array is empty', () => {
         const data = {
-          jobTitle: 'Engineer',
-          company: 'Company',
-          startDate: '2020-01',
+          job_title: 'Engineer',
+          company_name: 'Company',
+          start_date: '2020-01',
           highlights: [],
         };
 

@@ -6,7 +6,34 @@
 
 export const CONTENT_TAILOR_EXAMPLES = `# Example Content Tailoring
 
-## Input Data
+## Example 1: Semantic Search Usage
+
+### Job Posting (from user):
+\`\`\`
+Web Developer at ScaleArmy
+
+We're looking for a full-stack developer with backend focus. You'll work with Node.js, Express, Postgres, and Prisma for database modeling and API development. Frontend using React, JavaScript, HTML, CSS. Role-based API authentication, testing with Jest, Supertest, React Testing Library. Building production CMS platform. 3-5 years experience required. Autonomous work with collaboration with PM and tech lead.
+
+Salary: $120k-$150k
+Benefits: Health insurance, 401k matching
+Apply at: jobs@scalearmy.com
+\`\`\`
+
+### WRONG Approach ❌:
+\`\`\`
+search_profile_for_job("Web Developer at ScaleArmy - Full stack role with backend focus using Node.js, Express, Postgres, Prisma for database modeling and API development...")
+\`\`\`
+**Why wrong**: Searching for "Web Developer at ScaleArmy" - the user doesn't have that experience! This searches for the job title and company, not the requirements.
+
+### CORRECT Approach ✅:
+\`\`\`
+search_profile_for_job("Backend development with Node.js, Express, PostgreSQL, Prisma. Database modeling and API development. Role-based authentication. Frontend with React, JavaScript, HTML, CSS. Testing with Jest, Supertest, React Testing Library. CMS platform development. Full-stack web applications.")
+\`\`\`
+**Why correct**: Extracts only the requirements, skills, and technologies. Searches for experiences involving these technologies and responsibilities.
+
+---
+
+## Example 2: Content Tailoring
 
 ### Profile Data (from search_profile_for_job or get_user_profile):
 \`\`\`json

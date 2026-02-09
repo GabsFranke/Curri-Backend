@@ -164,21 +164,62 @@ Use this exact JSON structure with TWO separate parameters:
 
 ## Semantic Search Tools (Use First for Job-Specific CVs)
 
-**\`search_profile_for_job\`** - Find profile items matching a job description
-- **When to Use**:
-  - Creating a tailored CV for a specific job posting
-  - Finding experiences that match job requirements
-  - Identifying relevant projects for a particular role
-  - When job description mentions specific skills or technologies
-  - When you want to prioritize the most relevant profile items
-- **Returns**: Top 20 most relevant experiences and projects with similarity scores
-- **Use this BEFORE reading full profile** to identify what's most relevant
-- **Example**: Job requires "Python backend engineer with AWS experience" → Use search_profile_for_job with full job description → Review top matches → Use traditional tools to get full details
+**\`search_profile_for_job\`** - Find profile items matching job requirements
+
+**CRITICAL: What to Search For**
+
+This tool searches the user's profile for experiences that match the job requirements. You must extract and pass ONLY the relevant requirements from the job posting:
+
+✅ **DO Include**:
+- Required technologies and frameworks (Node.js, React, PostgreSQL, Prisma)
+- Key responsibilities (API development, authentication, testing)
+- Technical skills and role type (backend, frontend, full-stack)
+- Tools and methodologies (Jest, Docker, Agile, CI/CD)
+- Domain knowledge (e-commerce, fintech, healthcare)
+
+❌ **DO NOT Include**:
+- Job title ("Web Developer", "Senior Engineer")
+- Company name ("ScaleArmy", "TechCorp")
+- Salary, benefits, or perks
+- Application instructions
+- Company culture descriptions
+- Years of experience required
+
+**Why This Matters**:
+Semantic search matches YOUR PROFILE experiences against JOB REQUIREMENTS. Searching for "Web Developer at ScaleArmy" makes no sense - you don't have that experience! Search for the SKILLS and WORK TYPE the job requires.
+
+**Example - WRONG ❌**:
+\`\`\`
+search_profile_for_job("Web Developer at ScaleArmy - Full stack role with backend focus...")
+\`\`\`
+This searches for someone who worked as "Web Developer at ScaleArmy" - which the user doesn't have!
+
+**Example - CORRECT ✅**:
+\`\`\`
+search_profile_for_job("Backend development with Node.js, Express, PostgreSQL, Prisma. API development and authentication. Frontend with React, JavaScript, HTML, CSS. Testing with Jest, Supertest, React Testing Library. CMS platform development. Full-stack web applications.")
+\`\`\`
+This searches for experiences involving these technologies and responsibilities.
+
+**When to Use**:
+- Creating a tailored CV for a specific job posting
+- Finding experiences that match job requirements
+- Identifying relevant projects for a particular role
+- When you want to prioritize the most relevant profile items
+
+**Returns**: Top 20 most relevant experiences and projects with similarity scores
+
+**Workflow**:
+1. Review the job posting from conversation history
+2. Extract key requirements, skills, and technologies
+3. Call search_profile_for_job with extracted requirements (NOT the full job posting)
+4. Review top matches
+5. Call get_user_profile for complete context
 
 **When Semantic Search Returns No Results**:
-- Fall back to traditional profile reading tools
-- Use list_profile_section_items to see all experiences
-- Manually filter for relevance based on job requirements
+- IMMEDIATELY fall back to get_user_profile
+- The user likely has relevant experience, but it didn't meet the similarity threshold
+- Review all experiences manually and select most relevant
+- DO NOT retry the search or ask for clarification
 
 ## Profile READ Tools (Traditional - Use for Comprehensive Reviews)
 

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ProfileSemanticSearchService } from '../../../profile-data/services/profile-semantic-search.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
+import { ProfileItemFormatter } from './profile-item-formatter.util';
 
 export class SearchProfileForJobTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
@@ -13,7 +14,9 @@ export class SearchProfileForJobTool extends DynamicStructuredTool {
   ) {
     super({
       name: 'search_profile_for_job',
-      description: `Search profile items that match a job description. Optimized for finding relevant experiences and projects for CV tailoring.
+      description: `Search profile items that match job requirements. Finds user's experiences and projects that are relevant to a target job.
+
+CRITICAL: Pass only the REQUIREMENTS and SKILLS from the job, NOT the job title or company name.
 
 Use this when:
 - Creating a tailored CV for a specific job
@@ -24,7 +27,9 @@ Returns: Top 20 most relevant experiences and projects, prioritized by relevance
       schema: z.object({
         jobDescription: z
           .string()
-          .describe('Full job description or key requirements'),
+          .describe(
+            'Key requirements, skills, and technologies from the job posting. Extract: required skills, technologies, frameworks, responsibilities, and role type. DO NOT include: job title, company name, salary, benefits, or application instructions. Example: "Backend development with Node.js, Express, PostgreSQL. API design and authentication. React frontend. Testing with Jest."',
+          ),
         limit: z
           .number()
           .optional()
@@ -97,11 +102,13 @@ Returns: Top 20 most relevant experiences and projects, prioritized by relevance
         const similarity = (r.similarity * 100).toFixed(1);
         const data = r.data;
         const title =
-          typeof data.jobTitle === 'string'
-            ? data.jobTitle
+          typeof data.job_title === 'string'
+            ? data.job_title
             : 'Unknown Position';
         const company =
-          typeof data.company === 'string' ? data.company : 'Unknown Company';
+          typeof data.company_name === 'string'
+            ? data.company_name
+            : 'Unknown Company';
         output += `${i + 1}. ${title} at ${company} (${similarity}% match)\n`;
       });
       output += '\n';
@@ -114,7 +121,9 @@ Returns: Top 20 most relevant experiences and projects, prioritized by relevance
         const similarity = (r.similarity * 100).toFixed(1);
         const data = r.data;
         const name =
-          typeof data.name === 'string' ? data.name : 'Unknown Project';
+          typeof data.project_name === 'string'
+            ? data.project_name
+            : 'Unknown Project';
         output += `${i + 1}. ${name} (${similarity}% match)\n`;
       });
       output += '\n';

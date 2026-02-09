@@ -46,10 +46,10 @@ describe('SearchProfileTool', () => {
           canonical_id: 'item-1',
           section_type: 'EXPERIENCE',
           data: {
-            jobTitle: 'Senior Backend Engineer',
-            company: 'Google',
-            startDate: '2020-01',
-            endDate: 'Present',
+            job_title: 'Senior Backend Engineer',
+            company_name: 'Google',
+            start_date: '2020-01',
+            end_date: 'Present',
             description: 'Led backend development team',
           },
           version: 1,
@@ -60,7 +60,7 @@ describe('SearchProfileTool', () => {
           canonical_id: 'item-2',
           section_type: 'PROJECTS',
           data: {
-            name: 'E-commerce Platform',
+            project_name: 'E-commerce Platform',
             role: 'Lead Developer',
             description: 'Built scalable platform',
           },
@@ -91,9 +91,9 @@ describe('SearchProfileTool', () => {
           canonical_id: 'i1',
           section_type: 'EDUCATION',
           data: {
-            degree: 'Master of Science',
-            fieldOfStudy: 'Computer Science',
-            institution: 'Stanford University',
+            degree_name: 'Master of Science',
+            field_of_study: 'Computer Science',
+            institution_name: 'Stanford University',
           },
           version: 1,
           similarity: 0.9,
@@ -103,7 +103,7 @@ describe('SearchProfileTool', () => {
           canonical_id: 'i2',
           section_type: 'SKILLS',
           data: {
-            name: 'Python',
+            skill_name: 'Python',
             category: 'Programming Languages',
             proficiency: 'Expert',
           },
@@ -116,8 +116,8 @@ describe('SearchProfileTool', () => {
           section_type: 'CERTIFICATIONS',
           data: {
             name: 'AWS Solutions Architect',
-            issuer: 'Amazon Web Services',
-            date: '2021-06',
+            issuing_organization: 'Amazon Web Services',
+            issue_date: '2021-06',
           },
           version: 1,
           similarity: 0.85,
@@ -147,9 +147,9 @@ describe('SearchProfileTool', () => {
           canonical_id: 'i1',
           section_type: 'EXPERIENCE',
           data: {
-            jobTitle: 'Engineer',
-            company: 'Acme Corp',
-            // Missing startDate, endDate, description
+            job_title: 'Engineer',
+            company_name: 'Acme Corp',
+            // Missing start_date, end_date, description
           },
           version: 1,
           similarity: 0.8,
@@ -221,7 +221,7 @@ describe('SearchProfileTool', () => {
           id: 'v1',
           canonical_id: 'i1',
           section_type: 'EXPERIENCE',
-          data: { jobTitle: 'Engineer' },
+          data: { job_title: 'Engineer' },
           version: 1,
           similarity: 0.9,
         },
@@ -249,9 +249,9 @@ describe('SearchProfileTool', () => {
 
     it('should have descriptive description', () => {
       expect(tool.description).toContain(
-        'Search profile items by semantic meaning',
+        "Search the user's profile items by semantic meaning",
       );
-      expect(tool.description).toContain('Examples:');
+      expect(tool.description).toContain('Use this when you need to:');
     });
 
     it('should have correct schema with required fields', () => {
@@ -270,8 +270,8 @@ describe('SearchProfileTool', () => {
           canonical_id: 'i1',
           section_type: 'AWARDS',
           data: {
-            name: 'Employee of the Year',
-            issuer: 'Acme Corp',
+            title: 'Employee of the Year',
+            awarder: 'Acme Corp',
             date: '2022-12',
           },
           version: 1,
@@ -295,7 +295,7 @@ describe('SearchProfileTool', () => {
           data: {
             title: 'Machine Learning in Production',
             publisher: 'IEEE',
-            date: '2023-03',
+            publication_date: '2023-03',
           },
           version: 1,
           similarity: 0.9,

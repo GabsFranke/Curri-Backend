@@ -137,14 +137,17 @@ export class ProfileEmbeddingService {
   /**
    * Construct embedding text for EXPERIENCE section
    * Format: Job title, company, duration, description, highlights, and metadata
+   * Uses snake_case field names per schema definition, but also supports camelCase
    */
   private constructExperienceText(data: unknown): string {
     const exp = data as Record<string, unknown>;
     const parts: string[] = [];
 
-    // Title line
-    const jobTitle = typeof exp.jobTitle === 'string' ? exp.jobTitle : '';
-    const company = typeof exp.company === 'string' ? exp.company : '';
+    // Title line (schema: job_title, company_name, but also support camelCase)
+    const jobTitle = typeof exp.job_title === 'string' ? exp.job_title :
+                     typeof exp.jobTitle === 'string' ? exp.jobTitle : '';
+    const company = typeof exp.company_name === 'string' ? exp.company_name :
+                    typeof exp.company === 'string' ? exp.company : '';
 
     if (jobTitle && company) {
       parts.push(`Experience: ${jobTitle} at ${company}`);
@@ -164,16 +167,18 @@ export class ProfileEmbeddingService {
       parts.push(`Location: ${exp.location}`);
     }
 
-    // Duration
-    const startDate = typeof exp.startDate === 'string' ? exp.startDate : '';
-    const endDate = typeof exp.endDate === 'string' ? exp.endDate : 'Present';
+    // Duration (schema: start_date, end_date, but also support camelCase)
+    const startDate = typeof exp.start_date === 'string' ? exp.start_date :
+                      typeof exp.startDate === 'string' ? exp.startDate : '';
+    const endDate = typeof exp.end_date === 'string' ? exp.end_date :
+                    typeof exp.endDate === 'string' ? exp.endDate : 'Present';
     if (startDate) {
       parts.push(`Duration: ${startDate} - ${endDate}`);
     }
 
-    // Employment type
-    if (typeof exp.employmentType === 'string') {
-      parts.push(`Type: ${exp.employmentType}`);
+    // Employment type (schema: employment_type)
+    if (typeof exp.employment_type === 'string') {
+      parts.push(`Type: ${exp.employment_type}`);
     }
 
     // Description
@@ -232,15 +237,16 @@ export class ProfileEmbeddingService {
   /**
    * Construct embedding text for EDUCATION section
    * Format: Degree, institution, field of study, duration, and highlights
+   * Uses snake_case field names per schema definition
    */
   private constructEducationText(data: unknown): string {
     const edu = data as Record<string, unknown>;
     const parts: string[] = [];
 
-    // Title line
-    const degree = typeof edu.degree === 'string' ? edu.degree : '';
+    // Title line (schema: degree_name, field_of_study)
+    const degree = typeof edu.degree_name === 'string' ? edu.degree_name : '';
     const fieldOfStudy =
-      typeof edu.fieldOfStudy === 'string' ? edu.fieldOfStudy : '';
+      typeof edu.field_of_study === 'string' ? edu.field_of_study : '';
 
     if (degree && fieldOfStudy) {
       parts.push(`Education: ${degree} in ${fieldOfStudy}`);
@@ -248,14 +254,9 @@ export class ProfileEmbeddingService {
       parts.push(`Education: ${degree}`);
     }
 
-    // Institution
-    if (typeof edu.institution === 'string') {
-      parts.push(`Institution: ${edu.institution}`);
-    }
-
-    // Field of study
-    if (fieldOfStudy && !parts[0]?.includes(fieldOfStudy)) {
-      parts.push(`Field: ${fieldOfStudy}`);
+    // Institution (schema: institution_name)
+    if (typeof edu.institution_name === 'string') {
+      parts.push(`Institution: ${edu.institution_name}`);
     }
 
     // Location
@@ -263,14 +264,19 @@ export class ProfileEmbeddingService {
       parts.push(`Location: ${edu.location}`);
     }
 
-    // Duration
-    const startDate = typeof edu.startDate === 'string' ? edu.startDate : '';
-    const endDate = typeof edu.endDate === 'string' ? edu.endDate : 'Present';
+    // Field of study
+    if (fieldOfStudy && !parts[0]?.includes(fieldOfStudy)) {
+      parts.push(`Field: ${fieldOfStudy}`);
+    }
+
+    // Duration (schema: start_date, end_date)
+    const startDate = typeof edu.start_date === 'string' ? edu.start_date : '';
+    const endDate = typeof edu.end_date === 'string' ? edu.end_date : 'Present';
     if (startDate) {
       parts.push(`Duration: ${startDate} - ${endDate}`);
     }
 
-    // Grade/GPA
+    // Grade
     if (typeof edu.grade === 'string') {
       parts.push(`Grade: ${edu.grade}`);
     }
@@ -291,8 +297,25 @@ export class ProfileEmbeddingService {
     }
 
     // Activities
-    if (edu.activities && typeof edu.activities === 'string') {
+    if (typeof edu.activities === 'string' && edu.activities.trim()) {
       parts.push(`Activities: ${edu.activities}`);
+    }
+
+    // Metadata
+    if (edu.metadata && typeof edu.metadata === 'object') {
+      const metadata = edu.metadata as Record<string, unknown>;
+
+      // Extract any relevant metadata fields
+      Object.entries(metadata).forEach(([key, value]) => {
+        if (Array.isArray(value) && value.length > 0) {
+          const items = value.filter((v) => typeof v === 'string').join(', ');
+          if (items) {
+            parts.push(`${key}: ${items}`);
+          }
+        } else if (typeof value === 'string' && value) {
+          parts.push(`${key}: ${value}`);
+        }
+      });
     }
 
     return parts.filter(Boolean).join('\n');
@@ -301,13 +324,14 @@ export class ProfileEmbeddingService {
   /**
    * Construct embedding text for PROJECTS section
    * Format: Project name, role, description, technologies, and highlights
+   * Uses snake_case field names per schema definition
    */
   private constructProjectText(data: unknown): string {
     const project = data as Record<string, unknown>;
     const parts: string[] = [];
 
-    // Title line
-    const name = typeof project.name === 'string' ? project.name : '';
+    // Title line (schema: project_name)
+    const name = typeof project.project_name === 'string' ? project.project_name : '';
     const role = typeof project.role === 'string' ? project.role : '';
 
     if (name && role) {
@@ -321,16 +345,14 @@ export class ProfileEmbeddingService {
       parts.push(`Role: ${role}`);
     }
 
-    // Organization/Company
+    // Organization
     if (typeof project.organization === 'string') {
       parts.push(`Organization: ${project.organization}`);
     }
 
-    // Duration
-    const startDate =
-      typeof project.startDate === 'string' ? project.startDate : '';
-    const endDate =
-      typeof project.endDate === 'string' ? project.endDate : 'Present';
+    // Duration (schema: start_date, end_date)
+    const startDate = typeof project.start_date === 'string' ? project.start_date : '';
+    const endDate = typeof project.end_date === 'string' ? project.end_date : 'Present';
     if (startDate) {
       parts.push(`Duration: ${startDate} - ${endDate}`);
     }
@@ -338,19 +360,6 @@ export class ProfileEmbeddingService {
     // Description
     if (project.description && typeof project.description === 'string') {
       parts.push(`Description: ${project.description}`);
-    }
-
-    // Technologies
-    if (
-      Array.isArray(project.technologies) &&
-      project.technologies.length > 0
-    ) {
-      const technologies = project.technologies
-        .filter((t) => typeof t === 'string')
-        .join(', ');
-      if (technologies) {
-        parts.push(`Technologies: ${technologies}`);
-      }
     }
 
     // Highlights
@@ -363,9 +372,64 @@ export class ProfileEmbeddingService {
       });
     }
 
-    // URL
-    if (project.url && typeof project.url === 'string') {
-      parts.push(`URL: ${project.url}`);
+    // URL (schema: project_url)
+    if (project.project_url && typeof project.project_url === 'string') {
+      parts.push(`URL: ${project.project_url}`);
+    }
+
+    // Metadata (technologies, skills, and other extracted facts)
+    if (project.metadata && typeof project.metadata === 'object') {
+      const metadata = project.metadata as Record<string, unknown>;
+
+      // Technologies
+      if (Array.isArray(metadata.technologies) && metadata.technologies.length > 0) {
+        const technologies = metadata.technologies
+          .filter((t) => typeof t === 'string')
+          .join(', ');
+        if (technologies) {
+          parts.push(`Technologies: ${technologies}`);
+        }
+      }
+
+      // Skills
+      if (Array.isArray(metadata.skills) && metadata.skills.length > 0) {
+        const skills = metadata.skills
+          .filter((s) => typeof s === 'string')
+          .join(', ');
+        if (skills) {
+          parts.push(`Skills: ${skills}`);
+        }
+      }
+
+      // Tools
+      if (Array.isArray(metadata.tools) && metadata.tools.length > 0) {
+        const tools = metadata.tools
+          .filter((t) => typeof t === 'string')
+          .join(', ');
+        if (tools) {
+          parts.push(`Tools: ${tools}`);
+        }
+      }
+
+      // Project type
+      if (Array.isArray(metadata.project_type) && metadata.project_type.length > 0) {
+        const types = metadata.project_type
+          .filter((t) => typeof t === 'string')
+          .join(', ');
+        if (types) {
+          parts.push(`Type: ${types}`);
+        }
+      }
+
+      // Qualities
+      if (Array.isArray(metadata.qualities) && metadata.qualities.length > 0) {
+        const qualities = metadata.qualities
+          .filter((q) => typeof q === 'string')
+          .join(', ');
+        if (qualities) {
+          parts.push(`Qualities: ${qualities}`);
+        }
+      }
     }
 
     return parts.filter(Boolean).join('\n');
@@ -373,15 +437,16 @@ export class ProfileEmbeddingService {
 
   /**
    * Construct embedding text for SKILLS section
-   * Format: Skill name, category, proficiency level, and years of experience
+   * Format: Skill name, category, proficiency level
+   * Uses snake_case field names per schema definition
    */
   private constructSkillText(data: unknown): string {
     const skill = data as Record<string, unknown>;
     const parts: string[] = [];
 
-    // Skill name
-    if (typeof skill.name === 'string') {
-      parts.push(`Skill: ${skill.name}`);
+    // Skill name (schema: skill_name)
+    if (typeof skill.skill_name === 'string') {
+      parts.push(`Skill: ${skill.skill_name}`);
     }
 
     // Category
@@ -394,11 +459,9 @@ export class ProfileEmbeddingService {
       parts.push(`Proficiency: ${skill.proficiency}`);
     }
 
-    // Years of experience
-    if (typeof skill.yearsOfExperience === 'number') {
-      parts.push(`Experience: ${skill.yearsOfExperience} years`);
-    } else if (typeof skill.yearsOfExperience === 'string') {
-      parts.push(`Experience: ${skill.yearsOfExperience} years`);
+    // Years of experience (schema: years_of_experience)
+    if (typeof skill.years_of_experience === 'number' && skill.years_of_experience > 0) {
+      parts.push(`Experience: ${skill.years_of_experience} years`);
     }
 
     // Description
@@ -412,14 +475,15 @@ export class ProfileEmbeddingService {
   /**
    * Construct embedding text for CERTIFICATIONS section
    * Format: Certification name, issuer, date, and description
+   * Uses snake_case field names per schema definition
    */
   private constructCertificationText(data: unknown): string {
     const cert = data as Record<string, unknown>;
     const parts: string[] = [];
 
-    // Title line
+    // Title line (schema: name, issuing_organization)
     const name = typeof cert.name === 'string' ? cert.name : '';
-    const issuer = typeof cert.issuer === 'string' ? cert.issuer : '';
+    const issuer = typeof cert.issuing_organization === 'string' ? cert.issuing_organization : '';
 
     if (name && issuer) {
       parts.push(`Certification: ${name} from ${issuer}`);
@@ -432,19 +496,19 @@ export class ProfileEmbeddingService {
       parts.push(`Issuer: ${issuer}`);
     }
 
-    // Date issued
-    if (typeof cert.dateIssued === 'string') {
-      parts.push(`Date Issued: ${cert.dateIssued}`);
+    // Date issued (schema: issue_date)
+    if (typeof cert.issue_date === 'string') {
+      parts.push(`Date Issued: ${cert.issue_date}`);
     }
 
-    // Expiration date
-    if (typeof cert.expirationDate === 'string') {
-      parts.push(`Expires: ${cert.expirationDate}`);
+    // Expiration date (schema: expiration_date)
+    if (typeof cert.expiration_date === 'string') {
+      parts.push(`Expires: ${cert.expiration_date}`);
     }
 
-    // Credential ID
-    if (typeof cert.credentialId === 'string') {
-      parts.push(`Credential ID: ${cert.credentialId}`);
+    // Credential ID (schema: credential_id)
+    if (typeof cert.credential_id === 'string') {
+      parts.push(`Credential ID: ${cert.credential_id}`);
     }
 
     // Description
@@ -452,9 +516,9 @@ export class ProfileEmbeddingService {
       parts.push(`Description: ${cert.description}`);
     }
 
-    // URL
-    if (cert.url && typeof cert.url === 'string') {
-      parts.push(`URL: ${cert.url}`);
+    // URL (schema: credential_url)
+    if (cert.credential_url && typeof cert.credential_url === 'string') {
+      parts.push(`URL: ${cert.credential_url}`);
     }
 
     return parts.filter(Boolean).join('\n');
@@ -462,25 +526,29 @@ export class ProfileEmbeddingService {
 
   /**
    * Construct embedding text for AWARDS section
-   * Format: Award name, issuer, date, and description
+   * Format: Award name, awarder, date, and description
+   * Uses snake_case field names per schema definition, but also supports camelCase
    */
   private constructAwardText(data: unknown): string {
     const award = data as Record<string, unknown>;
     const parts: string[] = [];
 
-    // Title line
-    const name = typeof award.name === 'string' ? award.name : '';
-    const issuer = typeof award.issuer === 'string' ? award.issuer : '';
+    // Title line (schema: title, awarder) - also support 'name' field
+    const title = (typeof award.title === 'string' ? award.title : 
+                   typeof award.name === 'string' ? award.name : '');
+    const awarder = typeof award.awarder === 'string' ? award.awarder : '';
 
-    if (name && issuer) {
-      parts.push(`Award: ${name} from ${issuer}`);
-    } else if (name) {
-      parts.push(`Award: ${name}`);
+    if (title && awarder) {
+      parts.push(`Award: ${title} from ${awarder}`);
+    } else if (title) {
+      parts.push(`Award: ${title}`);
+    } else if (awarder) {
+      parts.push(`Award from ${awarder}`);
     }
 
-    // Issuer
-    if (issuer && !parts[0]?.includes(issuer)) {
-      parts.push(`Issuer: ${issuer}`);
+    // Awarder
+    if (awarder && !parts[0]?.includes(awarder)) {
+      parts.push(`Awarder: ${awarder}`);
     }
 
     // Date
@@ -493,18 +561,44 @@ export class ProfileEmbeddingService {
       parts.push(`Description: ${award.description}`);
     }
 
+    // Highlights
+    if (Array.isArray(award.highlights) && award.highlights.length > 0) {
+      parts.push('Highlights:');
+      award.highlights.forEach((highlight) => {
+        if (typeof highlight === 'string') {
+          parts.push(`- ${highlight}`);
+        }
+      });
+    }
+
+    // Metadata
+    if (award.metadata && typeof award.metadata === 'object') {
+      const metadata = award.metadata as Record<string, unknown>;
+      Object.entries(metadata).forEach(([key, value]) => {
+        if (Array.isArray(value) && value.length > 0) {
+          const items = value.filter((v) => typeof v === 'string').join(', ');
+          if (items) {
+            parts.push(`${key}: ${items}`);
+          }
+        } else if (typeof value === 'string' && value) {
+          parts.push(`${key}: ${value}`);
+        }
+      });
+    }
+
     return parts.filter(Boolean).join('\n');
   }
 
   /**
    * Construct embedding text for PUBLICATIONS section
    * Format: Title, publisher, date, and description
+   * Uses snake_case field names per schema definition, but also supports camelCase
    */
   private constructPublicationText(data: unknown): string {
     const pub = data as Record<string, unknown>;
     const parts: string[] = [];
 
-    // Title line
+    // Title line (schema: title, publisher)
     const title = typeof pub.title === 'string' ? pub.title : '';
     const publisher = typeof pub.publisher === 'string' ? pub.publisher : '';
 
@@ -519,8 +613,22 @@ export class ProfileEmbeddingService {
       parts.push(`Publisher: ${publisher}`);
     }
 
-    // Authors
-    if (Array.isArray(pub.authors) && pub.authors.length > 0) {
+    // Date (schema: publication_date, but also support 'date')
+    const date = typeof pub.publication_date === 'string' ? pub.publication_date :
+                 typeof pub.date === 'string' ? pub.date : '';
+    if (date) {
+      parts.push(`Date: ${date}`);
+    }
+
+    // Description
+    if (pub.description && typeof pub.description === 'string') {
+      parts.push(`Description: ${pub.description}`);
+    }
+
+    // Authors (schema: authors) - can be string or array
+    if (typeof pub.authors === 'string' && pub.authors) {
+      parts.push(`Authors: ${pub.authors}`);
+    } else if (Array.isArray(pub.authors) && pub.authors.length > 0) {
       const authors = pub.authors
         .filter((a) => typeof a === 'string')
         .join(', ');
@@ -529,19 +637,36 @@ export class ProfileEmbeddingService {
       }
     }
 
-    // Date
-    if (typeof pub.date === 'string') {
-      parts.push(`Date: ${pub.date}`);
+    // Highlights
+    if (Array.isArray(pub.highlights) && pub.highlights.length > 0) {
+      parts.push('Highlights:');
+      pub.highlights.forEach((highlight) => {
+        if (typeof highlight === 'string') {
+          parts.push(`- ${highlight}`);
+        }
+      });
     }
 
-    // Description
-    if (pub.description && typeof pub.description === 'string') {
-      parts.push(`Description: ${pub.description}`);
+    // URL (schema: publication_url, but also support 'url')
+    const url = pub.publication_url && typeof pub.publication_url === 'string' ? pub.publication_url :
+                pub.url && typeof pub.url === 'string' ? pub.url : '';
+    if (url) {
+      parts.push(`URL: ${url}`);
     }
 
-    // URL
-    if (pub.url && typeof pub.url === 'string') {
-      parts.push(`URL: ${pub.url}`);
+    // Metadata
+    if (pub.metadata && typeof pub.metadata === 'object') {
+      const metadata = pub.metadata as Record<string, unknown>;
+      Object.entries(metadata).forEach(([key, value]) => {
+        if (Array.isArray(value) && value.length > 0) {
+          const items = value.filter((v) => typeof v === 'string').join(', ');
+          if (items) {
+            parts.push(`${key}: ${items}`);
+          }
+        } else if (typeof value === 'string' && value) {
+          parts.push(`${key}: ${value}`);
+        }
+      });
     }
 
     return parts.filter(Boolean).join('\n');
@@ -550,12 +675,13 @@ export class ProfileEmbeddingService {
   /**
    * Construct embedding text for VOLUNTEER_EXPERIENCE section
    * Format: Organization, role, duration, and description
+   * Uses snake_case field names per schema definition, but also supports camelCase
    */
   private constructVolunteerText(data: unknown): string {
     const volunteer = data as Record<string, unknown>;
     const parts: string[] = [];
 
-    // Title line
+    // Title line (schema: role, organization)
     const role = typeof volunteer.role === 'string' ? volunteer.role : '';
     const organization =
       typeof volunteer.organization === 'string' ? volunteer.organization : '';
@@ -578,10 +704,17 @@ export class ProfileEmbeddingService {
       parts.push(`Role: ${role}`);
     }
 
-    // Duration
+    // Cause
+    if (typeof volunteer.cause === 'string') {
+      parts.push(`Cause: ${volunteer.cause}`);
+    }
+
+    // Duration (schema: start_date, end_date, but also support camelCase)
     const startDate =
+      typeof volunteer.start_date === 'string' ? volunteer.start_date :
       typeof volunteer.startDate === 'string' ? volunteer.startDate : '';
     const endDate =
+      typeof volunteer.end_date === 'string' ? volunteer.end_date :
       typeof volunteer.endDate === 'string' ? volunteer.endDate : 'Present';
     if (startDate) {
       parts.push(`Duration: ${startDate} - ${endDate}`);
@@ -601,6 +734,21 @@ export class ProfileEmbeddingService {
       volunteer.highlights.forEach((highlight) => {
         if (typeof highlight === 'string') {
           parts.push(`- ${highlight}`);
+        }
+      });
+    }
+
+    // Metadata
+    if (volunteer.metadata && typeof volunteer.metadata === 'object') {
+      const metadata = volunteer.metadata as Record<string, unknown>;
+      Object.entries(metadata).forEach(([key, value]) => {
+        if (Array.isArray(value) && value.length > 0) {
+          const items = value.filter((v) => typeof v === 'string').join(', ');
+          if (items) {
+            parts.push(`${key}: ${items}`);
+          }
+        } else if (typeof value === 'string' && value) {
+          parts.push(`${key}: ${value}`);
         }
       });
     }

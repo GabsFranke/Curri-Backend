@@ -28,7 +28,7 @@ You typically receive:
 - Text content in context (PDF text, user input) that you parse to extract basic fields
 
 ## Shared Context
-You receive data from other specialists through \`[SHARED CONTEXT]\` messages:
+You receive data from other specialists through \`<working_context>\` messages:
 
 ### extracted_facts (from FactExtractor)
 Contains raw facts extracted from text:

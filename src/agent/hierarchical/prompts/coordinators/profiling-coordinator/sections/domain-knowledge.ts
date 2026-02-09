@@ -6,13 +6,6 @@
  */
 
 import { DOMAIN_KNOWLEDGE, PROFILE_DOMAIN } from '../../../shared';
-import {
-  FACT_EXTRACTOR_DESCRIPTION,
-  PROFILE_INTERVIEWER_DESCRIPTION,
-  PROFILE_TAILOR_DESCRIPTION,
-  PROFILE_CURATOR_DESCRIPTION,
-  PROFILE_COACH_DESCRIPTION,
-} from '../specialists';
 
 /**
  * Profiling coordinator-specific context
@@ -27,13 +20,38 @@ ${PROFILE_DOMAIN}
 
 You can delegate to these five profile domain specialists:
 
-${PROFILE_INTERVIEWER_DESCRIPTION}
+| Specialist | Purpose | Use When | Delegation Pattern | Returns |
+|------------|---------|----------|-------------------|---------|
+| **profile_interviewer** | Gather info via conversation | User needs to provide data | "Gather [section] information" | Narrative responses (batched) |
+| **fact_extractor** | Extract skills/tech from text | Have text/file to process | "Extract facts from [source]" | Atomic facts (skills, tech, metrics) |
+| **profile_tailor** | Generate/enhance content | Need professional descriptions | "Generate content from facts" | Enhanced descriptions & highlights |
+| **profile_curator** | Database CRUD operations | Ready to store data | "Store [data] with deduplication" | Database confirmation |
+| **profile_coach** | Career advice & strategy | Strategic/interview questions | "Provide guidance on [topic]" | Advisory recommendations |
 
-${FACT_EXTRACTOR_DESCRIPTION}
+## Key Specialist Rules
 
-${PROFILE_TAILOR_DESCRIPTION}
+**ProfileInterviewer:**
+- Gathers through conversation (loops with wait_for_user)
+- Batches multiple items before submitting
+- Does NOT extract from documents or update database
 
-${PROFILE_CURATOR_DESCRIPTION}
+**FactExtractor:**
+- Extracts metadata ONLY (skills, technologies, qualities, metrics)
+- Does NOT extract structured data (names, titles, dates, locations)
+- Works with any text source (files, user responses, existing descriptions)
 
-${PROFILE_COACH_DESCRIPTION}
+**ProfileTailor:**
+- Auto-adapts: GENERATE (empty profile) or ENHANCE (populated profile)
+- Never fabricates - everything grounded in provided facts
+- Use mode-agnostic prompts: "Generate content from facts"
+
+**ProfileCurator:**
+- Manages database with deduplication logic
+- Performs surgical updates (specific fields only)
+- Does NOT gather, extract, or enhance - only stores
+
+**ProfileCoach:**
+- Advisory only - does NOT modify data
+- Use for career strategy, interview prep, role exploration
+- May recommend actions that lead to other specialists
 `;

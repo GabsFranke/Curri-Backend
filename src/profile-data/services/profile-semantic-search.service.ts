@@ -126,7 +126,7 @@ export class ProfileSemanticSearchService {
       const embeddingVector = `[${queryEmbedding.join(',')}]`;
 
       // Execute pgvector similarity search with job-specific optimizations:
-      // 1. Filter by similarity threshold (>= 0.7)
+      // 1. Filter by similarity threshold (>= 0.5)
       // 2. Prioritize EXPERIENCE and PROJECTS sections
       // 3. Order by section priority, then similarity
       const results = await this.prisma.$queryRaw<
@@ -151,7 +151,7 @@ export class ProfileSemanticSearchService {
           auth0_user_id = ${userId}
           AND status = 'ACTIVE'
           AND content_embedding IS NOT NULL
-          AND (1 - (content_embedding <=> ${embeddingVector}::vector)) >= 0.7
+          AND (1 - (content_embedding <=> ${embeddingVector}::vector)) >= 0.5
         ORDER BY 
           CASE section_type
             WHEN 'EXPERIENCE' THEN 1
@@ -163,7 +163,7 @@ export class ProfileSemanticSearchService {
       `;
 
       this.logger.debug(
-        `Found ${results.length} relevant profile items for job (threshold >= 0.7)`,
+        `Found ${results.length} relevant profile items for job (threshold >= 0.5)`,
       );
 
       // Map results to ensure data is typed as Record<string, unknown>

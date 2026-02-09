@@ -46,8 +46,8 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i1',
           section_type: 'EXPERIENCE',
           data: {
-            jobTitle: 'Senior Backend Engineer',
-            company: 'Google',
+            job_title: 'Senior Backend Engineer',
+            company_name: 'Google',
           },
           version: 1,
           similarity: 0.95,
@@ -57,7 +57,7 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i2',
           section_type: 'PROJECTS',
           data: {
-            name: 'E-commerce Platform',
+            project_name: 'E-commerce Platform',
           },
           version: 1,
           similarity: 0.88,
@@ -67,8 +67,8 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i3',
           section_type: 'EDUCATION',
           data: {
-            degree: 'Master of Science',
-            institution: 'Stanford',
+            degree_name: 'Master of Science',
+            institution_name: 'Stanford',
           },
           version: 1,
           similarity: 0.82,
@@ -95,8 +95,8 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i1',
           section_type: 'EXPERIENCE',
           data: {
-            jobTitle: 'Senior Backend Engineer',
-            company: 'Google',
+            job_title: 'Senior Backend Engineer',
+            company_name: 'Google',
           },
           version: 1,
           similarity: 0.95,
@@ -106,8 +106,8 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i2',
           section_type: 'EXPERIENCE',
           data: {
-            jobTitle: 'Software Engineer',
-            company: 'Microsoft',
+            job_title: 'Software Engineer',
+            company_name: 'Microsoft',
           },
           version: 1,
           similarity: 0.88,
@@ -136,7 +136,7 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i1',
           section_type: 'PROJECTS',
           data: {
-            name: 'E-commerce Platform',
+            project_name: 'E-commerce Platform',
           },
           version: 1,
           similarity: 0.92,
@@ -146,7 +146,7 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i2',
           section_type: 'PROJECTS',
           data: {
-            name: 'Mobile App Development',
+            project_name: 'Mobile App Development',
           },
           version: 1,
           similarity: 0.85,
@@ -171,7 +171,7 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i1',
           section_type: 'EDUCATION',
           data: {
-            degree: 'Master of Science',
+            degree_name: 'Master of Science',
           },
           version: 1,
           similarity: 0.8,
@@ -258,8 +258,8 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i1',
           section_type: 'EXPERIENCE',
           data: {
-            jobTitle: 'Engineer',
-            company: 'Acme',
+            job_title: 'Engineer',
+            company_name: 'Acme',
           },
           version: 1,
           similarity: 0.9,
@@ -331,7 +331,7 @@ describe('SearchProfileForJobTool', () => {
           id: 'v1',
           canonical_id: 'i1',
           section_type: 'EXPERIENCE',
-          data: { jobTitle: 'Engineer' },
+          data: { job_title: 'Engineer' },
           version: 1,
           similarity: 0.9,
         },
@@ -374,7 +374,7 @@ describe('SearchProfileForJobTool', () => {
 
     it('should have descriptive description', () => {
       expect(tool.description).toContain(
-        'Search profile items that match a job description',
+        'Search profile items that match job requirements',
       );
       expect(tool.description).toContain('Use this when:');
       expect(tool.description).toContain('Creating a tailored CV');
@@ -396,8 +396,8 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i1',
           section_type: 'EXPERIENCE',
           data: {
-            jobTitle: 'Engineer',
-            company: 'Acme',
+            job_title: 'Engineer',
+            company_name: 'Acme',
           },
           version: 1,
           similarity: 0.9567, // Should be formatted as 95.7%
@@ -421,8 +421,8 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i1',
           section_type: 'EXPERIENCE',
           data: {
-            jobTitle: 'Engineer',
-            company: 'Acme',
+            job_title: 'Engineer',
+            company_name: 'Acme',
           },
           version: 1,
           similarity: 1.0, // Perfect match
@@ -432,8 +432,8 @@ describe('SearchProfileForJobTool', () => {
           canonical_id: 'i2',
           section_type: 'EXPERIENCE',
           data: {
-            jobTitle: 'Developer',
-            company: 'Beta',
+            job_title: 'Developer',
+            company_name: 'Beta',
           },
           version: 1,
           similarity: 0.7, // Minimum threshold

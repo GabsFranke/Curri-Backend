@@ -61,7 +61,11 @@ export class ProfileTailorService {
     ];
 
     // Send tailored data tool - sends enhanced content to ProfileCurator via message passing
-    const tools = [...readingTools, ...searchTools, sendTailoredProfileDataTool];
+    const tools = [
+      ...readingTools,
+      ...searchTools,
+      sendTailoredProfileDataTool,
+    ];
 
     this.logger.debug(
       `ProfileTailor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, ${searchTools.length} search, 1 storage)`,

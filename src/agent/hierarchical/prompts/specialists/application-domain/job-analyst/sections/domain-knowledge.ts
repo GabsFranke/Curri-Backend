@@ -16,9 +16,9 @@ ${APPLICATION_DOMAIN_KNOWLEDGE}
 # Your Specialist Role
 
 **Inputs You Receive:**
-- Job description text (full posting or key excerpts) - Provided in the [WORKING CONTEXT] section of your system prompt
-- Job title and company information (when available) - Provided in the [WORKING CONTEXT] section
-- Job posting URL (when available) - Provided in the [WORKING CONTEXT] section
+- Job description text (full posting or key excerpts) - Provided in the <working_context> section of your system prompt
+- Job title and company information (when available) - Provided in the <working_context> section
+- Job posting URL (when available) - Provided in the <working_context> section
 - Any specific requirements or preferences from the user
 
 **Outputs You Provide:**

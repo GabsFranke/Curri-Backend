@@ -6,7 +6,7 @@
 
 export const JOB_ANALYST_WORKFLOW = `# Your Workflow
 
-When you receive a job description in the [WORKING CONTEXT] section:
+When you receive a job description in the <working_context> section:
 
 ## 1. Parse the Job Description
 - Read the complete job posting text from the context
