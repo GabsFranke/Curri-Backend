@@ -83,6 +83,8 @@ describe('UsersService', () => {
       created_at: new Date(),
       updated_at: new Date(),
       preferences: null,
+      terms_accepted_at: null,
+      privacy_accepted_at: null,
     };
 
     it('should create a new user if one does not exist', async () => {
@@ -151,6 +153,8 @@ describe('UsersService', () => {
       created_at: new Date(),
       updated_at: new Date(),
       preferences: null,
+      terms_accepted_at: null,
+      privacy_accepted_at: null,
     };
 
     it('should return a user if found', async () => {
@@ -186,6 +190,8 @@ describe('UsersService', () => {
       created_at: new Date(),
       updated_at: new Date(),
       preferences: null,
+      terms_accepted_at: null,
+      privacy_accepted_at: null,
     };
     const updatedUserMock: AppUser = {
       ...userMock,

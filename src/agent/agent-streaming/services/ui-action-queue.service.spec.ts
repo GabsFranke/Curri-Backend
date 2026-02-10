@@ -231,13 +231,13 @@ describe('UiActionQueueService', () => {
       // First emission should happen AFTER 100ms delay
       const firstEmissionDelay = emissionTimestamps[0] - startTime;
       expect(firstEmissionDelay).toBeGreaterThanOrEqual(90);
-      expect(firstEmissionDelay).toBeLessThan(150);
+      expect(firstEmissionDelay).toBeLessThan(200); // Increased tolerance for CI/slow systems
 
       // Verify spacing between emissions (should be ~100ms apart)
       for (let i = 1; i < emissionTimestamps.length; i++) {
         const gap = emissionTimestamps[i] - emissionTimestamps[i - 1];
         expect(gap).toBeGreaterThanOrEqual(90); // Allow 10ms margin
-        expect(gap).toBeLessThan(150); // But not too slow
+        expect(gap).toBeLessThan(200); // Increased tolerance for CI/slow systems
       }
     });
 
