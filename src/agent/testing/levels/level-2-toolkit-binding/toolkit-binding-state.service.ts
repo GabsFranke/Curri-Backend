@@ -22,8 +22,6 @@ export class ToolkitBindingStateService extends BaseStateService<ToolkitTestResu
       },
       logger,
     );
-
-    this.logger.setPath('agent/testing/level-2/state');
   }
 
   protected getEntryKey(result: ToolkitTestResult): string {

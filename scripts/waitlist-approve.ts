@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { WaitlistService } from '../src/waitlist/waitlist.service';
 import { LoggerService } from '../src/logger/logger.service';
-import { EmailService } from '../src/waitlist/email.service';
+import { EmailService } from '../src/email/email.service';
 import { Auth0ManagementService } from '../src/auth/auth0-management.service';
 import { ConfigService } from '@nestjs/config';
 import * as dotenv from 'dotenv';

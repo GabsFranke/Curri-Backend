@@ -9,8 +9,9 @@ export interface OneTimePriceConfig {
 export interface SubscriptionPriceConfig {
   priceId: string;
   tier: string;
-  monthlyCreditsCents: number;
-  pricePerMonth: number;
+  creditsCents: number; // Total credits per billing cycle
+  price: number; // Price per billing cycle
+  billingIntervalMonths: number; // 1 = monthly, 3 = quarterly, 12 = yearly
   displayOrder: number;
 }
 
@@ -48,8 +49,8 @@ function parseOneTimePrices(envValue?: string): OneTimePriceConfig[] {
 
 /**
  * Parse subscription price configuration from environment variables
- * Format: PADDLE_SUBSCRIPTION_PRICES=priceId:tierName:monthlyCreditsCents:pricePerMonth:displayOrder
- * Example: pri_01abc:Premium:1000:10:1,pri_01def:Pro:2500:25:2
+ * Format: PADDLE_SUBSCRIPTION_PRICES=priceId:tierName:creditsCents:price:billingIntervalMonths:displayOrder
+ * Example: pri_01abc:Monthly:1100:10:1:1,pri_01def:Quarterly:3450:30:3:2,pri_01ghi:Yearly:14400:120:12:3
  */
 function parseSubscriptionPrices(envValue?: string): SubscriptionPriceConfig[] {
   if (!envValue) return [];
@@ -57,22 +58,30 @@ function parseSubscriptionPrices(envValue?: string): SubscriptionPriceConfig[] {
   return envValue
     .split(',')
     .map((entry) => {
-      const [priceId, tier, monthlyCreditsCents, pricePerMonth, displayOrder] =
-        entry.trim().split(':');
+      const [
+        priceId,
+        tier,
+        creditsCents,
+        price,
+        billingIntervalMonths,
+        displayOrder,
+      ] = entry.trim().split(':');
       if (
         !priceId ||
         !tier ||
-        !monthlyCreditsCents ||
-        !pricePerMonth ||
+        !creditsCents ||
+        !price ||
+        !billingIntervalMonths ||
         !displayOrder
       )
         return null;
 
       return {
         priceId: priceId.trim(),
-        tier: tier.trim().toUpperCase(),
-        monthlyCreditsCents: parseInt(monthlyCreditsCents, 10),
-        pricePerMonth: parseFloat(pricePerMonth),
+        tier: tier.trim(),
+        creditsCents: parseInt(creditsCents, 10),
+        price: parseFloat(price),
+        billingIntervalMonths: parseInt(billingIntervalMonths, 10),
         displayOrder: parseInt(displayOrder, 10),
       };
     })

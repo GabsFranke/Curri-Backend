@@ -129,6 +129,5 @@ export class FinalizeImportTool extends DynamicStructuredTool {
     });
 
     this.logger.setContext('FinalizeImportTool');
-    this.logger.setPath('agent/tools/profile-importer');
   }
 }

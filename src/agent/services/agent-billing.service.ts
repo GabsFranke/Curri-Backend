@@ -24,9 +24,7 @@ export class AgentBillingService {
   constructor(
     private readonly billingService: BillingService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/services/agent-billing');
-  }
+  ) {}
 
   /**
    * Check if user has sufficient balance before agent invocation
@@ -91,7 +89,7 @@ export class AgentBillingService {
 
       // Deduct cost from user balance
       await this.billingService.deductBalance(auth0UserId, costCents, {
-        description: `AI agent usage - ${metadata.agentType}`,
+        description: `AI agent usage`,
         sessionId: metadata.sessionId,
         agentTaskId: metadata.agentTaskId,
         modelName: usage.model,

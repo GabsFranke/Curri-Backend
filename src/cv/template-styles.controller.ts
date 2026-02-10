@@ -32,9 +32,7 @@ export class TemplateStylesController {
   constructor(
     private readonly templatesService: TemplatesService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('cv');
-  }
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Create a new template style' })

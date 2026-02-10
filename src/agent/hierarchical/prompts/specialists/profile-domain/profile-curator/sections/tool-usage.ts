@@ -15,7 +15,32 @@ export const PROFILE_CURATOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
 
 # Your Tools
 
-## Profile Reading Tools
+## Semantic Search Tools (Use for Quick Lookups)
+
+**\`search_profile\`** - Search profile items by semantic meaning
+- **When to Use**:
+  - User asks questions about their profile ("Do I have Python experience?")
+  - Finding specific experiences, skills, or projects matching a query
+  - Quick lookups without loading entire profile sections
+  - Checking for similar items before creating new ones
+- **Returns**: List of matching profile items with similarity scores
+- **Examples**:
+  - "Find my machine learning projects" → search_profile
+  - "Do I have AWS certifications?" → search_profile
+  - "Show me my Python backend experience" → search_profile
+
+**When Semantic Search Returns No Results**:
+- Fall back to traditional profile reading tools
+- Use list_profile_section_items_tool to see all items in a section
+- Manually search through profile data
+- Inform user that no matching items were found
+
+**Fallback Strategy**:
+- If search fails or returns errors, use traditional profile reading tools
+- Use get_profile_section_tool to manually check
+- Don't let search failures block your workflow
+
+## Profile Reading Tools (Traditional)
 Use these tools to check for existing data before creating or updating:
 
 - **get_user_profile_tool**: Get complete profile overview with all sections
@@ -26,13 +51,21 @@ Use these tools to check for existing data before creating or updating:
 - **get_section_item_tool**: Get detailed information about a specific item by ID
 
 **When to Use Reading Tools:**
-- Before creating new items → Check if similar item already exists
+- Before creating new items → Check if similar item already exists (use search_profile first)
 - Before updating → Verify current state and get item IDs
 - For duplicate detection → Compare new data with existing entries
   - **Cross-Language Duplicates**: Check if the same role/entry exists in another language
   - **Title Variations**: Look for similar titles (abbreviations, synonyms, translations)
   - **Date Overlap**: Items at the same company/organization with overlapping dates are likely duplicates
   - **Context Matching**: Compare responsibilities, technologies, and achievements to identify duplicates
+- When semantic search is not applicable or returns no results
+
+**Tool Selection Strategy**:
+- **User Questions**: Start with search_profile for quick answers
+- **Duplicate Detection**: Use search_profile first, then traditional tools if needed
+- **Creating/Updating**: Use search_profile to check for duplicates, then traditional tools for details
+- **Comprehensive Review**: Use get_user_profile_tool or get_profile_section_tool
+- **No Search Results**: Fall back to traditional tools
 
 ## Single-Record Section Tools
 **AboutMe**:

@@ -61,6 +61,5 @@ export class GetAboutMeTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(GetAboutMeTool.name);
-    this.logger.setPath('agent/tools/profile-builder');
   }
 }

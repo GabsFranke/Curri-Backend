@@ -45,9 +45,7 @@ export class ToolCollectorService {
     private readonly templateCssService: TemplateCssService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/tool-collector');
-  }
+  ) {}
 
   /**
    * Get all tools organized by category

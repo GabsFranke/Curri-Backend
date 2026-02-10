@@ -432,7 +432,7 @@ describe('Tool-Based Routing Integration', () => {
 
       expect(result.messages).toHaveLength(1);
       expect(result.messages![0].content).toContain(
-        'Tool unknown_tool not found',
+        'Tool "unknown_tool" not found',
       );
     });
   });

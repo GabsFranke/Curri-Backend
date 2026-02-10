@@ -50,6 +50,5 @@ export class ListAvailableCvTemplatesTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(ListAvailableCvTemplatesTool.name);
-    this.logger.setPath('agent/cv-writer/tools');
   }
 }

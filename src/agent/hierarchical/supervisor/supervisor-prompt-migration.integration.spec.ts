@@ -192,6 +192,10 @@ describe('Supervisor Prompt Migration Integration Tests', () => {
           bindTools: jest.fn().mockReturnThis(),
           invoke: jest.fn(),
         }),
+        getFallbackChatModel: jest.fn().mockReturnValue({
+          bindTools: jest.fn().mockReturnThis(),
+          invoke: jest.fn(),
+        }),
       } as any;
 
       mockDocumentCoordinatorService = {

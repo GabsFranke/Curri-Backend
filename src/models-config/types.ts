@@ -23,6 +23,7 @@ export interface AllLlmProviderCosts {
   openai?: LlmProviderCosts;
   gemini?: LlmProviderCosts;
   anthropic?: LlmProviderCosts;
+  bedrock?: LlmProviderCosts;
   chutes?: LlmProviderCosts;
   'chutes-glm'?: LlmProviderCosts;
   'chutes-qwen'?: LlmProviderCosts;
@@ -54,6 +55,7 @@ export interface LlmConfiguration {
     openai?: ProviderConfig;
     gemini?: ProviderConfig;
     anthropic?: ProviderConfig;
+    bedrock?: ProviderConfig;
     chutes?: ProviderConfig & { baseURL: string }; // Chutes requires baseURL
     'chutes-glm'?: ProviderConfig & { baseURL: string };
     'chutes-qwen'?: ProviderConfig & { baseURL: string };

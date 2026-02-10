@@ -9,6 +9,8 @@ import { ExecutorStreamHandlerService } from './services/executor-stream-handler
 import { FileAttachmentHandlerService } from './services/file-attachment-handler.service';
 import { CvThumbnailTriggerService } from './services/cv-thumbnail-trigger.service';
 import { UiActionQueueService } from './services/ui-action-queue.service';
+import { quotaEventEmitter, QuotaEvent } from '../utils/quota-event-emitter';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class AgentStreamingService {
@@ -19,9 +21,7 @@ export class AgentStreamingService {
     private readonly fileAttachmentHandler: FileAttachmentHandlerService,
     private readonly cvThumbnailTrigger: CvThumbnailTriggerService,
     private readonly uiActionQueue: UiActionQueueService,
-  ) {
-    this.logger.setPath('agent/agent-streaming');
-  }
+  ) {}
 
   async executeAndStream(
     subscriber: ReplaySubject<string>,
@@ -50,6 +50,44 @@ export class AgentStreamingService {
     // Track cumulative execution time and credits
     const startTime = Date.now();
     let cumulativeCreditsUsed = 0;
+
+    // Set up quota event listener for this execution
+    const quotaEventHandler = (event: QuotaEvent) => {
+      this.logger.debug(
+        `Quota event received: ${event.type} for ${event.agentName} (event session: ${event.sessionId}, event task: ${event.taskId}, current session: ${sessionId}, current task: ${taskId})`,
+      );
+
+      // Only handle events for this session/task
+      if (event.sessionId === sessionId || event.taskId === taskId) {
+        this.logger.debug(`Quota event matched - processing UI action`);
+
+        // Emit UI action for quota event
+        const uiAction = {
+          id: randomUUID(),
+          type: event.type,
+          payload: {
+            agentName: event.agentName,
+            provider: event.provider,
+            fallbackProvider: event.fallbackProvider,
+            message: event.message,
+            retryDelay: event.retryDelay,
+          },
+        };
+
+        this.uiActionQueue.queueAction(
+          sessionId,
+          uiAction,
+          subscriber,
+          'agent', // tier
+          event.agentName,
+        );
+      } else {
+        this.logger.debug(`Quota event ignored - session/task mismatch`);
+      }
+    };
+
+    // Register quota event listener
+    quotaEventEmitter.onQuotaEvent(quotaEventHandler);
 
     // Track if we've sent the first agent message (for context metadata)
     let firstAgentMessageSent = false;
@@ -281,6 +319,9 @@ export class AgentStreamingService {
       }
     } finally {
       this.logger.log('Stream finished.');
+
+      // Remove quota event listener
+      quotaEventEmitter.removeQuotaEventHandler(quotaEventHandler);
 
       // Force flush any pending UI actions before completing (with rate limiting)
       await this.uiActionQueue.forceFlush(sessionId, subscriber);

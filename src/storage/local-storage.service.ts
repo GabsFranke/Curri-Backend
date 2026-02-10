@@ -23,7 +23,6 @@ export class LocalStorageService implements StorageService {
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('storage');
     this.baseStoragePath = this.configService.get<string>(
       'LOCAL_STORAGE_PATH',
       'uploads',

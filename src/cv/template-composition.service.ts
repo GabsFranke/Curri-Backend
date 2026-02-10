@@ -31,9 +31,7 @@ export class TemplateCompositionService {
     private readonly prisma: PrismaService,
     private readonly handlebarsService: HandlebarsService,
     private readonly styleGenerationService: StyleGenerationService,
-  ) {
-    this.logger.setPath('cv');
-  }
+  ) {}
 
   /**
    * Compose a template by combining layout, sections, and CSS layers

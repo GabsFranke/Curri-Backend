@@ -21,9 +21,7 @@ export class TemplatePreviewService {
     private readonly styleGenerationService: StyleGenerationService,
     private readonly templatesService: TemplatesService,
     private readonly handlebarsService: HandlebarsService,
-  ) {
-    this.logger.setPath('cv');
-  }
+  ) {}
 
   /**
    * Generates a preview image for a template

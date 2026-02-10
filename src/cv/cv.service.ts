@@ -52,9 +52,7 @@ export class CvService {
     private readonly thumbnailGenerationService: ThumbnailGenerationService,
     @Inject(forwardRef(() => ThumbnailDebounceService))
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
-  ) {
-    this.logger.setPath('cv');
-  }
+  ) {}
 
   compileHtmlWithData(
     templateHtml: string,

@@ -22,8 +22,6 @@ export class SupervisorStateService extends BaseStateService<SupervisorTestResul
       },
       logger,
     );
-
-    this.logger.setPath('agent/testing/level-5/state');
   }
 
   protected getEntryKey(result: SupervisorTestResult): string {

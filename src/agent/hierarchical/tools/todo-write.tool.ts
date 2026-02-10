@@ -154,7 +154,6 @@ Status values:
     });
 
     this.logger.setContext('TodoWriteTool');
-    this.logger.setPath('task-management/tools');
   }
 
   /**

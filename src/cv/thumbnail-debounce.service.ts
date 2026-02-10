@@ -27,8 +27,6 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     private readonly templatesService: TemplatesService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('cv/thumbnail-debounce');
-
     // Diagnostic: Log pending generations every 30 seconds
     this.diagnosticInterval = setInterval(() => {
       if (this.debounceMap.size > 0) {

@@ -6,7 +6,7 @@
     "deleteOutDir": true,
     "assets": [
       {
-        "include": "waitlist/templates/**/*",
+        "include": "email/templates/**/*",
         "outDir": "dist/src"
       },
       {

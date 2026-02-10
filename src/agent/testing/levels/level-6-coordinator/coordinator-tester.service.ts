@@ -65,7 +65,6 @@ export class CoordinatorTesterService extends BaseTesterService<
     logger: LoggerService,
   ) {
     super(llmProxy, stateService, logger);
-    this.logger.setPath('agent/testing/level-6');
   }
 
   getTestName(): string {

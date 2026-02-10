@@ -22,8 +22,6 @@ export class CoordinatorStateService extends BaseStateService<CoordinatorTestRes
       },
       logger,
     );
-
-    this.logger.setPath('agent/testing/level-6/state');
   }
 
   protected getEntryKey(result: CoordinatorTestResult): string {

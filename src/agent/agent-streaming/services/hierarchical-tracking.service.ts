@@ -7,9 +7,7 @@ import { formatNamespaceForLogging } from '../../utils/stream-helpers';
 
 @Injectable()
 export class HierarchicalTrackingService {
-  constructor(private readonly logger: LoggerService) {
-    this.logger.setPath('agent/hierarchical-tracking');
-  }
+  constructor(private readonly logger: LoggerService) {}
 
   /**
    * Track hierarchical agent execution using namespace for subgraph tracking

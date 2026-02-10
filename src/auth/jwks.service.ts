@@ -16,7 +16,6 @@ export class JwksService implements OnModuleInit {
     private configService: ConfigService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('auth');
     const issuerUrl = this.configService.get<string>('AUTH0_ISSUER_URL');
     if (!issuerUrl) {
       const errorMessage =

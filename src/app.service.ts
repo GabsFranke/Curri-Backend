@@ -11,7 +11,6 @@ export class AppService {
     private prisma: PrismaService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('app');
     this.logger.log('PrismaService injected into AppService.');
     if (this.prisma) {
       this.logger.log('PrismaClient instance is available in AppService.');

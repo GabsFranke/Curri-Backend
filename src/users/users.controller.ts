@@ -3,10 +3,13 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   UseGuards,
   Request,
   Query,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import {
@@ -127,5 +130,70 @@ export class UsersController {
     );
 
     return events;
+  }
+
+  @Post('accept-consent')
+  @ApiOperation({ summary: 'Record user consent to Terms and Privacy Policy' })
+  @ApiResponse({
+    status: 200,
+    description: 'Consent recorded successfully',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async acceptConsent(@Request() req: AuthenticatedRequest) {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(`Recording consent for Auth0 ID: ${auth0UserId}`);
+
+    await this.usersService.recordConsent(auth0UserId);
+
+    return { success: true, message: 'Consent recorded successfully' };
+  }
+
+  @Get('consent-status')
+  @ApiOperation({ summary: 'Check if user has accepted consent' })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns consent status',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async getConsentStatus(@Request() req: AuthenticatedRequest) {
+    const auth0UserId = req.user.auth0_user_id;
+
+    const hasAcceptedConsent =
+      await this.usersService.hasAcceptedConsent(auth0UserId);
+
+    return { hasAcceptedConsent };
+  }
+
+  @Get('export-data')
+  @ApiOperation({ summary: 'Export all user data (GDPR compliance)' })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns all user data as JSON',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async exportData(@Request() req: AuthenticatedRequest) {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(`Exporting data for Auth0 ID: ${auth0UserId}`);
+
+    const data = await this.usersService.exportUserData(auth0UserId);
+
+    return data;
+  }
+
+  @Delete()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Delete user account permanently (GDPR compliance)',
+  })
+  @ApiResponse({
+    status: 204,
+    description: 'Account deleted successfully',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async deleteAccount(@Request() req: AuthenticatedRequest) {
+    const auth0UserId = req.user.auth0_user_id;
+    this.logger.log(`Deleting account for Auth0 ID: ${auth0UserId}`);
+
+    await this.usersService.deleteUser(auth0UserId);
   }
 }

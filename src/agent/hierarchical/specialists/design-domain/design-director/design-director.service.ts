@@ -21,11 +21,7 @@ export class DesignDirectorService {
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/design-domain/design-director',
-    );
-  }
+  ) {}
 
   /**
    * Creates the DesignDirector specialist graph.
@@ -91,7 +87,10 @@ export class DesignDirectorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

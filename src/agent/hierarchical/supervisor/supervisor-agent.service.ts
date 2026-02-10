@@ -70,9 +70,7 @@ export class SupervisorAgentService {
     private readonly todoService: TodoService,
     private readonly taskManagementService: TaskManagementService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/hierarchical/supervisor');
-  }
+  ) {}
 
   /**
    * Creates the Supervisor Agent graph
@@ -99,6 +97,11 @@ export class SupervisorAgentService {
         `Could not find model for group: ${modelGroup}`,
       );
     }
+
+    // Get fallback LLM for quota errors
+    const fallbackLlm = this.llmProxyService.getFallbackChatModel(modelGroup, {
+      streaming: true,
+    });
 
     // Create coordinator subgraphs using the service's createGraph method
     const applicationCoordinatorGraph =
@@ -173,6 +176,8 @@ export class SupervisorAgentService {
             todoService: this.todoService,
             taskManagementService: this.taskManagementService,
             provider,
+            llmProxyService: this.llmProxyService,
+            fallbackLlm: fallbackLlm || undefined,
           },
         );
 

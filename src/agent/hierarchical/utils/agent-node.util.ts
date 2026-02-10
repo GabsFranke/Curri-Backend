@@ -9,10 +9,11 @@ import { AgentState } from '../../types/agent-state';
 import { buildAgentMessages } from '../../utils/build-agent-messages.util';
 import {
   invokeWithRetry,
-  EmptyLLMResponseError,
+  QuotaExceededError,
 } from '../../utils/invoke-with-retry.util';
 import { hasAnyToolCalls } from '../../utils/tool-call-detection.util';
 import { filterMessagesForProvider } from './filter-messages-for-provider.util';
+import { quotaEventEmitter } from '../../utils/quota-event-emitter';
 
 /**
  * Extracts text content from LLM response
@@ -76,6 +77,11 @@ export interface AgentNodeConfig {
   /** Optional TaskManagementService for accessing abort signals */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   taskManagementService?: any; // Using any to avoid circular dependency
+  /** Optional LlmProxyService for fallback handling */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  llmProxyService?: any; // Using any to avoid circular dependency
+  /** Optional fallback LLM for quota errors */
+  fallbackLlm?: BaseChatModel;
 }
 
 /**
@@ -164,75 +170,159 @@ export async function executeAgentNode(
 
     // Invoke LLM with retry logic - response may include tool calls
     // Pass abort signal for cancellation checks during retries
-    let response: AIMessage | undefined;
-    let emptyResponseRetries = 0;
-    const maxEmptyResponseRetries = 2; // Allow 2 retries with routing reminder
+    // Returns null if all retries result in empty responses
+    let response: AIMessage | null = null;
+    let usedFallback = false;
 
-    while (emptyResponseRetries <= maxEmptyResponseRetries) {
-      try {
-        response = (await invokeWithRetry(
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-          llmToUse as unknown as Runnable,
-          filteredMessages,
-          logger,
-          5, // maxAttempts
-          25, // maxGeminiReduceRetries
-          abortSignal, // Pass abort signal for cancellation checks
-        )) as AIMessage;
-        break; // Success - exit retry loop
-      } catch (error) {
-        // Handle empty LLM responses by reminding agent to use route_to
-        if (error instanceof EmptyLLMResponseError) {
-          emptyResponseRetries++;
-
-          if (emptyResponseRetries > maxEmptyResponseRetries) {
-            // Exhausted retries - default to __end__ to prevent infinite loop
-            logger.error(
-              `${config.agentName} received empty responses after ${maxEmptyResponseRetries} routing reminders - forcing route to __end__`,
-            );
-            return {
-              messages: [],
-              routing: {
-                ...state.routing,
-                next_agent: '__end__',
-                reasoning:
-                  'LLM returned empty responses despite routing reminders',
-              },
-            };
-          }
-
-          // Inject routing reminder message and retry
+    try {
+      response = (await invokeWithRetry(
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        llmToUse as unknown as Runnable,
+        filteredMessages,
+        logger,
+        5, // maxAttempts
+        abortSignal, // Pass abort signal for cancellation checks
+        (quotaError: QuotaExceededError) => {
+          // Quota error callback - log for now
           logger.warn(
-            `${config.agentName} received empty responses - injecting routing reminder (attempt ${emptyResponseRetries}/${maxEmptyResponseRetries})`,
+            `Quota error detected in ${config.agentName}: ${quotaError.message}`,
           );
+        },
+        config.agentName, // Pass agent name for UI notifications
+        state.context?.sessionId as string | undefined, // Pass session ID
+        state.context?.taskId as string | undefined, // Pass task ID
+      )) as AIMessage | null;
+    } catch (error: unknown) {
+      // Check if this is a quota error and we have a fallback
+      const errorMessage = getErrorMessage(error);
 
-          const routingReminder = `IMPORTANT: You must use the route_to tool to indicate your next action. You returned an empty response, which is not valid. Please:
+      // Extract error name/type for better detection
+      const errorName =
+        error instanceof Error
+          ? error.name
+          : error &&
+              typeof error === 'object' &&
+              'name' in error &&
+              typeof error.name === 'string'
+            ? error.name
+            : '';
 
-1. If you need user input: route_to(wait_for_user, task_status="in_progress" or "blocked")
-2. If your task is complete: route_to(__end__, task_status="completed", completed_todos=[...])
-3. If your task failed: route_to(__end__, task_status="failed")
+      // Check both error name/type AND message for comprehensive detection
+      const isQuotaError =
+        errorName.includes('ThrottlingException') ||
+        errorName.includes('ServiceQuotaExceededException') ||
+        errorName.includes('TooManyRequestsException') ||
+        errorMessage.includes('ThrottlingException') ||
+        errorMessage.includes('ServiceQuotaExceededException') ||
+        errorMessage.includes('TooManyRequestsException') ||
+        errorMessage.includes('Too many requests') || // AWS Bedrock throttling message
+        errorMessage.includes('rate_limit_exceeded') ||
+        errorMessage.includes('insufficient_quota');
 
-Always include task_status and completed_todos when routing. Review your available tools and choose the appropriate routing action now.`;
+      if (isQuotaError && config.fallbackLlm && config.llmProxyService) {
+        logger.warn(
+          `${config.agentName} quota exceeded, attempting fallback provider...`,
+        );
 
-          // Add reminder to messages and retry
-          filteredMessages.push(
-            new AIMessage({
-              content: routingReminder,
-              name: 'system',
-            }),
+        try {
+          // Notify about quota error and get fallback decision
+          const quotaResult = (
+            config.llmProxyService as {
+              handleQuotaError: (
+                error: unknown,
+                provider: string,
+                context?: { userId?: string; taskId?: string },
+              ) => { shouldFallback: boolean; fallbackProvider: string | null };
+            }
+          ).handleQuotaError(error, config.provider || 'unknown', {
+            userId: state.context?.userId as string | undefined,
+            taskId: state.context?.taskId as string | undefined,
+          });
+
+          if (quotaResult.shouldFallback) {
+            // Emit FALLBACK_ACTIVE event
+            quotaEventEmitter.emitQuotaEvent({
+              type: 'FALLBACK_ACTIVE',
+              agentName: config.agentName,
+              provider: config.provider,
+              fallbackProvider: quotaResult.fallbackProvider || undefined,
+              message: `Service issue detected. Switching to backup system...`,
+              sessionId: state.context?.sessionId as string | undefined,
+              taskId: state.context?.taskId as string | undefined,
+            });
+
+            // Bind tools to fallback LLM if needed
+            const fallbackLlmToUse =
+              config.tools && config.tools.length > 0
+                ? (
+                    config.fallbackLlm as BaseChatModel & {
+                      bindTools: (tools: unknown[]) => BaseChatModel;
+                    }
+                  ).bindTools(config.tools)
+                : config.fallbackLlm;
+
+            // Retry with fallback LLM
+            response = (await invokeWithRetry(
+              // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+              fallbackLlmToUse as unknown as Runnable,
+              filteredMessages,
+              logger,
+              3, // Fewer attempts for fallback
+              abortSignal,
+              undefined, // No quota callback for fallback
+              config.agentName, // Pass agent name for UI notifications
+              state.context?.sessionId as string | undefined, // Pass session ID
+              state.context?.taskId as string | undefined, // Pass task ID
+            )) as AIMessage | null;
+
+            usedFallback = true;
+            logger.log(
+              `${config.agentName} successfully used fallback provider: ${quotaResult.fallbackProvider || 'unknown'}`,
+            );
+
+            // Emit FALLBACK_SUCCESS event
+            quotaEventEmitter.emitQuotaEvent({
+              type: 'FALLBACK_SUCCESS',
+              agentName: config.agentName,
+              fallbackProvider: quotaResult.fallbackProvider || undefined,
+              message: 'Connected successfully. Processing your request...',
+              sessionId: state.context?.sessionId as string | undefined,
+              taskId: state.context?.taskId as string | undefined,
+            });
+          } else {
+            throw error; // No fallback available
+          }
+        } catch (fallbackError: unknown) {
+          logger.error(
+            `${config.agentName} fallback also failed: ${getErrorMessage(fallbackError)}`,
           );
-
-          continue; // Retry with reminder
+          throw fallbackError;
         }
-        // Re-throw other errors
+      } else {
+        // Not a quota error or no fallback available
         throw error;
       }
     }
 
-    // Should never reach here, but TypeScript needs this
+    // Handle empty responses by routing to __end__
     if (!response) {
-      throw new InternalServerErrorException(
-        'Failed to get LLM response after retries',
+      logger.warn(
+        `${config.agentName} received empty response - routing to __end__`,
+      );
+      return {
+        messages: [],
+        routing: {
+          ...state.routing,
+          next_agent: '__end__',
+          reasoning: 'LLM returned empty response',
+        },
+      };
+    }
+
+    // Log if fallback was used
+    if (usedFallback) {
+      logger.log(
+        `${config.agentName} completed request using fallback provider`,
       );
     }
 

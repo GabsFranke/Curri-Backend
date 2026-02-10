@@ -23,11 +23,7 @@ export class JobAnalystService {
     private readonly llmProxyService: LlmProxyService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/application-domain/job-analyst',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,
@@ -67,7 +63,10 @@ export class JobAnalystService {
       interactive: true,
       routingTargets: ['__end__'], // Job analyst only needs to route to end, no user interaction
       todoService: this.todoService,
+      sessionId,
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

@@ -8,9 +8,7 @@ export class StateManagementService {
   constructor(
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/services/state-management');
-  }
+  ) {}
 
   /**
    * Reset corrupted state for a specific thread

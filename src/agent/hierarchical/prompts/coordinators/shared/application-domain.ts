@@ -59,80 +59,17 @@ section_metadata: [
 
 ## Profile Data Schema
 
-Profile data is the source material for CV content:
+Profile data is the source material for CV content.
 
-### About Me
-\`\`\`
-{
-  full_name: string
-  target_job_title: string (optional)
-  email: string (optional)
-  phone: string (optional)
-  address: string (optional)
-  links: Array<{ key: string, value: string }> (optional)
-}
-\`\`\`
+**Core Sections:** about_me, experience, education, skills, projects, certifications, awards, publications, volunteer_experience, languages
 
-### Experience Items
-\`\`\`
-{
-  job_title: string
-  company_name: string
-  location: string (optional)
-  start_date: string  // "YYYY-MM" or "Month YYYY"
-  end_date: string    // "YYYY-MM", "Month YYYY", or "Present"
-  description: string
-  highlights: string[]  // Achievement bullets
-  metadata: {
-    facts: Record<string, any>  // SOURCE OF TRUTH - verified metrics
-  }
-}
-\`\`\`
+**Key Fields:**
+- **Experience**: job_title, company_name, dates, description, highlights, metadata.facts
+- **Education**: institution_name, degree_name, dates, description, metadata.facts
+- **Skills**: summary_text, categorized (category_name, skill_list)
+- **Projects**: project_name, role, dates, description, technologies_used, highlights, metadata.facts
 
-### Education Items
-\`\`\`
-{
-  institution_name: string
-  degree_name: string
-  field_of_study: string (optional)
-  start_date: string (optional)
-  end_date: string (optional)
-  gpa: string (optional)
-  description: string (optional)
-  metadata: {
-    facts: Record<string, any>  // Academic achievements
-  }
-}
-\`\`\`
-
-### Skills
-\`\`\`
-{
-  summary_text: string (optional)
-  categorized: Array<{
-    category_name: string
-    skill_list: string[]
-  }> (optional)
-}
-\`\`\`
-
-### Projects
-\`\`\`
-{
-  project_name: string
-  role: string (optional)
-  project_url: string (optional)
-  repository_url: string (optional)
-  start_date: string (optional)
-  end_date: string (optional)
-  description: string
-  technologies_used: string[] (optional)
-  highlights: string[] (optional)
-  metadata: {
-    facts: Record<string, any>  // Specific achievements
-  }
-}
-\`\`\`
+**Critical:** \`metadata.facts\` = SOURCE OF TRUTH for all quantifiable metrics
 
 ## Job Analysis Taxonomy
 

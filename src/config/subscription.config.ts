@@ -27,7 +27,7 @@ export default registerAs(
         tier: 'FREE',
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
-        description: 'Pay as you go - Purchase credits when needed',
+        description: 'Purchase credits or subscribe to get started',
       },
       // Paid tiers are now configured via PADDLE_SUBSCRIPTION_PRICES env variable
       // This provides better flexibility and consistency with one-time purchases

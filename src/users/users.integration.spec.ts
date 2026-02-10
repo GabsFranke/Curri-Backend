@@ -63,6 +63,8 @@ describe('Users Integration Tests', () => {
     preferences: {},
     created_at: new Date(),
     updated_at: new Date(),
+    terms_accepted_at: null,
+    privacy_accepted_at: null,
   };
 
   beforeEach(async () => {

@@ -42,8 +42,31 @@ export interface SpecialistGraphConfig {
   /**
    * Optional TodoService for fetching and displaying todos in system prompt
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  todoService?: any; // Using any to avoid circular dependency
+  todoService?: {
+    getTodos: (sessionId: string) => Promise<unknown[]>;
+    writeTodos: (
+      sessionId: string,
+      todos: Array<{ id: string; status: string }>,
+      merge: boolean,
+    ) => Promise<unknown>;
+  };
+  /**
+   * Optional sessionId for todo auto-completion via route_to tool
+   */
+  sessionId?: string;
+  /**
+   * Optional LlmProxyService for fallback handling
+   */
+  llmProxyService?: {
+    getFallbackChatModel: (
+      group: string,
+      options?: { streaming?: boolean },
+    ) => BaseChatModel | null;
+  };
+  /**
+   * Optional model group for fallback model selection
+   */
+  modelGroup?: 'quality' | 'fast';
 }
 
 /**
@@ -63,18 +86,31 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     interactive = true,
     routingTargets = ['wait_for_user', '__end__'],
     provider,
+    sessionId,
   } = config;
+
+  // Extract services separately to avoid unsafe destructuring
+  const todoService = config.todoService;
+  const llmProxyService = config.llmProxyService;
+  const modelGroup = config.modelGroup;
 
   // Only add route_to tool for interactive specialists
   let allTools = [...tools];
   if (interactive) {
-    const routingTool = new RoutingTool(routingTargets, logger);
+    const routingTool = new RoutingTool(
+      routingTargets,
+      logger,
+      todoService,
+      sessionId,
+    );
     allTools = [...tools, routingTool];
   }
 
   // Create tool node with all tools (including routing tool if interactive)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-  const toolNode = createToolNode(allTools as any, logger);
+  const toolNode = createToolNode(
+    allTools as Parameters<typeof createToolNode>[0],
+    logger,
+  );
 
   const workflow = new StateGraph(SpecialistStateAnnotation);
 
@@ -98,8 +134,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         });
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const userInput = interrupt('waiting_for_user_input');
+      const userInput: unknown = interrupt('waiting_for_user_input');
       const userInputStr =
         typeof userInput === 'string' ? userInput : String(userInput);
 
@@ -157,6 +192,24 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         );
       }
 
+      // Get fallback LLM if llmProxyService is available
+      let fallbackLlm: BaseChatModel | undefined;
+      if (llmProxyService && modelGroup) {
+        try {
+          // Use getFallbackChatModel which handles provider selection internally
+          const fallbackModel = llmProxyService.getFallbackChatModel(
+            modelGroup,
+            { streaming: true },
+          );
+
+          fallbackLlm = fallbackModel || undefined;
+        } catch (error) {
+          logger.warn(
+            `Could not get fallback LLM for ${specialistName}: ${getErrorMessage(error)}`,
+          );
+        }
+      }
+
       return await executeAgentNode(state, typedLlm, logger, {
         agentType: 'specialist',
         agentName: specialistName,
@@ -164,9 +217,10 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         allowedNodes: ['wait_for_user', '__end__'],
         enableLoopPrevention: false,
         tools: allTools,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        todoService: config.todoService, // Pass todoService for TODO injection
+        todoService, // Pass todoService for TODO injection
         provider,
+        llmProxyService,
+        fallbackLlm,
       });
     })
     .addNode('tools', toolNode)

@@ -190,7 +190,6 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
       },
     });
     this.logger.setContext(ListProfileSectionItemsTool.name);
-    this.logger.setPath('agent/tools/profile-builder');
   }
 
   private mapSectionTypeToPrisma(sectionType: string): SectionType {

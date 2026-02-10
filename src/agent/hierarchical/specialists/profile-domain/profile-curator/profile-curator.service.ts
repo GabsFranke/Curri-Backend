@@ -8,7 +8,9 @@ import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
 import { buildPrompt } from '../../../prompts';
 import { createProfileCreationToolkit } from 'src/agent/tools/profile-builder/toolkits/complete-profile-builder.toolkit';
 import { createBulkMetadataToolkit } from 'src/agent/tools/profile-builder/toolkits';
+import { SearchProfileTool } from 'src/agent/tools/profile-builder/search-profile.tool';
 import { TodoService } from 'src/task-management/services/todo.service';
+import { ProfileSemanticSearchService } from 'src/profile-data/services/profile-semantic-search.service';
 
 @Injectable()
 export class ProfileCuratorService {
@@ -16,12 +18,9 @@ export class ProfileCuratorService {
     private readonly llmProxyService: LlmProxyService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly todoService: TodoService,
+    private readonly profileSemanticSearchService: ProfileSemanticSearchService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/profile-domain/profile-curator',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,
@@ -48,10 +47,12 @@ export class ProfileCuratorService {
     const tools = [
       ...createProfileCreationToolkit(this.profileVersionService, authUserId),
       ...createBulkMetadataToolkit(this.profileVersionService, authUserId),
+      // Semantic search tool - find relevant profile items
+      new SearchProfileTool(this.profileSemanticSearchService, authUserId),
     ];
 
     this.logger.debug(
-      `ProfileCurator Specialist initialized with ${tools.length} tools (read + CRUD + metadata)`,
+      `ProfileCurator Specialist initialized with ${tools.length} tools (read + CRUD + metadata + search)`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -66,8 +67,11 @@ export class ProfileCuratorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       interactive: true, // Can present changes and wait for user confirmation
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }
@@ -81,6 +85,7 @@ export function createProfileCuratorGraph(
   llmProxyService: LlmProxyService,
   profileVersionService: ProfileVersionService,
   todoService: TodoService,
+  profileSemanticSearchService: ProfileSemanticSearchService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -89,6 +94,7 @@ export function createProfileCuratorGraph(
     llmProxyService,
     profileVersionService,
     todoService,
+    profileSemanticSearchService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

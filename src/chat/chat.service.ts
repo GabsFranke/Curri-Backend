@@ -69,9 +69,7 @@ export class ChatService {
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
     private readonly checkpointerService: LangGraphCheckpointerService,
-  ) {
-    this.logger.setPath('chat');
-  }
+  ) {}
 
   async addMessage(
     data: AddChatMessageDto,

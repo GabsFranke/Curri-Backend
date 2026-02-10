@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { Subscription, SubscriptionTier } from '@prisma/client';
-import { PaddleConfiguration } from '../config/paddle.config';
+import {
+  PaddleConfiguration,
+  SubscriptionPriceConfig,
+} from '../config/paddle.config';
 
 @Injectable()
 export class SubscriptionService {
@@ -94,16 +97,42 @@ export class SubscriptionService {
         tier: 'FREE' as SubscriptionTier,
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
-        description: 'Pay as you go - Purchase credits when needed',
+        description: 'Subscribe or Purchase credits to unlock all the features',
       };
     }
 
+    // Calculate monthly equivalent for backwards compatibility
+    const monthlyCreditsCents = Math.round(
+      config.creditsCents / config.billingIntervalMonths,
+    );
+    const pricePerMonth = config.price / config.billingIntervalMonths;
+
     return {
       tier: config.tier as SubscriptionTier,
-      monthlyCreditsCents: config.monthlyCreditsCents,
-      pricePerMonth: config.pricePerMonth,
-      description: `$${config.pricePerMonth}/month - Get $${(config.monthlyCreditsCents / 100).toFixed(0)} in credits monthly`,
+      monthlyCreditsCents,
+      pricePerMonth,
+      description: this.formatSubscriptionDescription(config),
     };
+  }
+
+  /**
+   * Format subscription description based on billing interval
+   */
+  private formatSubscriptionDescription(
+    config: SubscriptionPriceConfig,
+  ): string {
+    const creditsAmount = (config.creditsCents / 100).toFixed(2);
+    const priceAmount = config.price.toFixed(2);
+
+    if (config.billingIntervalMonths === 1) {
+      return `$${priceAmount}/month - Get $${creditsAmount} in credits monthly`;
+    } else if (config.billingIntervalMonths === 3) {
+      return `$${priceAmount}/quarter - Get $${creditsAmount} in credits quarterly`;
+    } else if (config.billingIntervalMonths === 12) {
+      return `$${priceAmount}/year - Get $${creditsAmount} in credits yearly`;
+    } else {
+      return `$${priceAmount} every ${config.billingIntervalMonths} months - Get $${creditsAmount} in credits`;
+    }
   }
 
   /**
@@ -116,6 +145,9 @@ export class SubscriptionService {
     pricePerMonth: number;
     description: string;
     priceId: string;
+    totalCreditsCents: number; // Total credits per billing cycle
+    billingIntervalMonths: number; // Billing interval
+    totalPrice: number; // Total price per billing cycle
   }> {
     const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
 
@@ -124,13 +156,23 @@ export class SubscriptionService {
     }
 
     // Return subscription prices directly from Paddle config
-    return paddleConfig.subscriptionPrices.map((price) => ({
-      tier: price.tier as SubscriptionTier,
-      monthlyCreditsCents: price.monthlyCreditsCents,
-      pricePerMonth: price.pricePerMonth,
-      description: `$${price.pricePerMonth}/month - Get $${(price.monthlyCreditsCents / 100).toFixed(0)} in credits monthly`,
-      priceId: price.priceId,
-    }));
+    return paddleConfig.subscriptionPrices.map((price) => {
+      const monthlyCreditsCents = Math.round(
+        price.creditsCents / price.billingIntervalMonths,
+      );
+      const pricePerMonth = price.price / price.billingIntervalMonths;
+
+      return {
+        tier: price.tier as SubscriptionTier,
+        monthlyCreditsCents,
+        pricePerMonth,
+        description: this.formatSubscriptionDescription(price),
+        priceId: price.priceId,
+        totalCreditsCents: price.creditsCents, // Total credits for the billing cycle
+        billingIntervalMonths: price.billingIntervalMonths,
+        totalPrice: price.price, // Total price for the billing cycle
+      };
+    });
   }
 
   /**

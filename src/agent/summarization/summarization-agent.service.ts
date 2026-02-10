@@ -29,9 +29,7 @@ export class SummarizationAgentService {
     private readonly chatService: ChatService,
     private readonly logger: LoggerService,
     private readonly modelsConfigService: ModelsConfigService,
-  ) {
-    this.logger.setPath('agent/summarization');
-  }
+  ) {}
 
   /**
    * Summarize a chat session into a concise summary

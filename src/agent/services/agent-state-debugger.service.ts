@@ -46,9 +46,7 @@ export class AgentStateDebuggerService {
   constructor(
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/services/agent-state-debugger');
-  }
+  ) {}
 
   /**
    * Capture a state snapshot for debugging

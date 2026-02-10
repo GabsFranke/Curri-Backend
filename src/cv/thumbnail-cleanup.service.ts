@@ -20,9 +20,7 @@ export class ThumbnailCleanupService {
     private readonly prisma: PrismaService,
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('cv');
-  }
+  ) {}
 
   /**
    * Find orphaned thumbnail files in storage

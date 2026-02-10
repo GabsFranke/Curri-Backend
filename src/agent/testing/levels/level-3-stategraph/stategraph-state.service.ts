@@ -22,8 +22,6 @@ export class StateGraphStateService extends BaseStateService<StateGraphTestResul
       },
       logger,
     );
-
-    this.logger.setPath('agent/testing/level-3/state');
   }
 
   protected getEntryKey(result: StateGraphTestResult): string {

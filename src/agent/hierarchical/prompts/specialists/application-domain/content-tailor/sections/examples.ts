@@ -6,9 +6,39 @@
 
 export const CONTENT_TAILOR_EXAMPLES = `# Example Content Tailoring
 
-## Input Data
+## Example 1: Efficient Profile Fetching with Semantic Search
 
-### Profile Data (from get_user_profile):
+### Job Analysis (from conversation history):
+- Target Role: Senior Full Stack Developer
+- Required: React, Node.js, TypeScript, AWS, Docker
+- Keywords: Full Stack, Microservices, CI/CD, Cloud
+- Emphasis: Scalability, cloud infrastructure
+
+### Step 1: Semantic Search
+\`\`\`
+search_profile("Full stack development React Node.js TypeScript. Backend API development Express PostgreSQL. Cloud infrastructure AWS Docker. CI/CD pipelines. Microservices architecture. Testing Jest")
+\`\`\`
+
+**Returns**: Top 15 matching items (experiences, projects) with similarity scores
+
+### Step 2: Fetch Required Sections
+\`\`\`
+get_about_me()  // Contact info
+get_skills_summary()  // Skills overview
+\`\`\`
+
+### Step 3: Get Specific Item Details (if needed)
+\`\`\`
+get_section_item("experience", "canonical-id-123")  // Full details of top match
+\`\`\`
+
+**Result**: You now have relevant profile data WITHOUT fetching entire profile
+
+---
+
+## Example 2: Content Tailoring
+
+### Profile Data (from semantic search + targeted fetches):
 \`\`\`json
 {
   "experience": [{
@@ -121,8 +151,17 @@ Summarize the tailoring work naturally:
 
 ## Key Points
 
-1. **Facts-based**: All metrics from profile \`metadata\` field (50K users, 60% reduction, 40% improvement)
-2. **Keyword integration**: Natural inclusion of Full Stack, Microservices, CI/CD, Docker, AWS
-3. **Action verbs**: Architected, Implemented, Established, Optimized, Mentored
-4. **Achievement framing**: Duties transformed into measurable accomplishments
-5. **Prioritization**: Required technologies emphasized in skills section`;
+1. **Efficiency**: Used semantic search instead of fetching entire profile (saves tokens and time)
+2. **Facts-based**: All metrics from profile \`metadata\` field (50K users, 60% reduction, 40% improvement)
+3. **Keyword integration**: Natural inclusion of Full Stack, Microservices, CI/CD, Docker, AWS
+4. **Action verbs**: Architected, Implemented, Established, Optimized, Mentored
+5. **Achievement framing**: Duties transformed into measurable accomplishments
+6. **Prioritization**: Required technologies emphasized in skills section
+
+## When to Use Full Profile Fetch
+
+Only use \`get_user_profile\` when:
+- Semantic search returns < 3 relevant items
+- Building a general-purpose CV (not job-specific)
+- User explicitly requests comprehensive review
+- Search results seem incomplete or insufficient`;

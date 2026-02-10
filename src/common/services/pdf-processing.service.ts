@@ -26,9 +26,7 @@ export class PdfProcessingService {
   constructor(
     private readonly logger: LoggerService,
     private readonly configService: ConfigService,
-  ) {
-    this.logger.setPath('pdf-processing-service');
-  }
+  ) {}
 
   private async processPdfWithPuppeteer<T>(
     buffer: Buffer,

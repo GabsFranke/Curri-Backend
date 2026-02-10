@@ -14,9 +14,7 @@ export class ExecutorStreamHandlerService {
     private readonly logger: LoggerService,
     private readonly messageFactory: MessageFactoryService,
     private readonly uiActionQueue: UiActionQueueService,
-  ) {
-    this.logger.setPath('agent/executor-stream-handler');
-  }
+  ) {}
 
   async handleExecutorStreamChunk(
     chunk: StreamChunk,

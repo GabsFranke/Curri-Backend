@@ -22,9 +22,7 @@ export class ChatController {
   constructor(
     private readonly chatService: ChatService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('chat');
-  }
+  ) {}
 
   @Get('sessions')
   async getUserSessions(

@@ -38,7 +38,8 @@ You extract facts from text and organize them by logical items:
 ### Fact Extraction Process
 
 1. **Fetch Current Profile**: ALWAYS fetch current profile first using your reading tools
-   - Use get_user_profile for complete overview
+   - Use search_profile for targeted queries to find similar existing items (preferred for duplicate detection)
+   - Use get_user_profile for complete overview (comprehensive review)
    - Or use section-specific tools (get_profile_section_tool, etc.)
    - This gives you canonical_ids for existing items
 

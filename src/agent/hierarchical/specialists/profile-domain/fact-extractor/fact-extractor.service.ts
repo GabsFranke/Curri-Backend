@@ -14,8 +14,10 @@ import {
   ListProfileSectionItemsTool,
   GetSectionItemTool,
 } from 'src/agent/tools/profile-builder';
+import { SearchProfileTool } from 'src/agent/tools/profile-builder/search-profile.tool';
 import { GetUserProfileTool } from 'src/agent/tools/get_user_profile_tool';
 import { TodoService } from 'src/task-management/services/todo.service';
+import { ProfileSemanticSearchService } from 'src/profile-data/services/profile-semantic-search.service';
 
 @Injectable()
 export class FactExtractorService {
@@ -23,12 +25,9 @@ export class FactExtractorService {
     private readonly llmProxyService: LlmProxyService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly todoService: TodoService,
+    private readonly profileSemanticSearchService: ProfileSemanticSearchService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/profile-domain/fact-extractor',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,
@@ -56,11 +55,16 @@ export class FactExtractorService {
       new GetSectionItemTool(this.profileVersionService, authUserId),
     ];
 
+    // Semantic search tool - find relevant profile items
+    const searchTools = [
+      new SearchProfileTool(this.profileSemanticSearchService, authUserId),
+    ];
+
     // Send extracted facts tool - sends data to ProfileCurator via message passing
-    const tools = [...readingTools, sendExtractedFactsTool];
+    const tools = [...readingTools, ...searchTools, sendExtractedFactsTool];
 
     this.logger.debug(
-      `FactExtractor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, 1 storage)`,
+      `FactExtractor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, ${searchTools.length} search, 1 storage)`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -75,8 +79,11 @@ export class FactExtractorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       interactive: true, // Can present facts and wait for user confirmation
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }
@@ -90,6 +97,7 @@ export function createFactExtractorGraph(
   llmProxyService: LlmProxyService,
   profileVersionService: ProfileVersionService,
   todoService: TodoService,
+  profileSemanticSearchService: ProfileSemanticSearchService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -98,6 +106,7 @@ export function createFactExtractorGraph(
     llmProxyService,
     profileVersionService,
     todoService,
+    profileSemanticSearchService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

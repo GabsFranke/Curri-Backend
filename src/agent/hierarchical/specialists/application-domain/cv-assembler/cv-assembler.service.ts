@@ -33,11 +33,7 @@ export class CvAssemblerService {
     private readonly cvOperationQueue: CvOperationQueueService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/application-domain/cv-assembler',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,
@@ -98,7 +94,10 @@ export class CvAssemblerService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

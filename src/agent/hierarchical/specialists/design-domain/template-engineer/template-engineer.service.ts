@@ -24,11 +24,7 @@ export class TemplateEngineerService {
     private readonly templateCssService: TemplateCssService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/design-domain/template-engineer',
-    );
-  }
+  ) {}
 
   /**
    * Creates the TemplateEngineer specialist graph.
@@ -81,7 +77,10 @@ export class TemplateEngineerService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }

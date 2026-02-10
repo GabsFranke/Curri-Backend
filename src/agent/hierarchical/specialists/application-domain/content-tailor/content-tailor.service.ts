@@ -10,13 +10,17 @@ import { buildPrompt } from '../../../prompts';
 import { GetUserProfileTool } from 'src/agent/tools/get_user_profile_tool';
 import { GetCvByIdTool } from 'src/agent/tools/cv-writer/foundational/get_cv_by_id.tool';
 import { ListUserCvsTool } from 'src/agent/tools/cv-writer/foundational/list_user_cvs_tool';
-import { GetSectionItemTool } from 'src/agent/tools/profile-builder';
+import {
+  GetSectionItemTool,
+  SearchProfileTool,
+} from 'src/agent/tools/profile-builder';
 import { ListProfileSectionItemsTool } from 'src/agent/tools/profile-builder';
 import { GetProfileSectionTool } from 'src/agent/tools/profile-builder';
 import { GetSkillsSummaryTool } from 'src/agent/tools/profile-builder';
 import { GetAboutMeTool } from 'src/agent/tools/profile-builder';
 import { sendTailoredContentTool } from 'src/agent/hierarchical/tools/content-tailor/send-tailored-content.tool';
 import { TodoService } from 'src/task-management/services/todo.service';
+import { ProfileSemanticSearchService } from 'src/profile-data/services/profile-semantic-search.service';
 
 /**
  * ContentTailor Specialist Service
@@ -34,12 +38,9 @@ export class ContentTailorService {
     private readonly profileVersionService: ProfileVersionService,
     private readonly cvService: CvService,
     private readonly todoService: TodoService,
+    private readonly profileSemanticSearchService: ProfileSemanticSearchService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/application-domain/content-tailor',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,
@@ -70,11 +71,16 @@ export class ContentTailorService {
       new ListUserCvsTool(this.cvService, authUserId),
     ];
 
+    // Semantic search tool - find relevant profile items for job matching
+    const searchTools = [
+      new SearchProfileTool(this.profileSemanticSearchService, authUserId),
+    ];
+
     // Send tailored content tool - sends complete CV content to CvAssembler via message passing
-    const tools = [...readingTools, sendTailoredContentTool];
+    const tools = [...readingTools, ...searchTools, sendTailoredContentTool];
 
     this.logger.debug(
-      `ContentTailor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, 1 send)`,
+      `ContentTailor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, ${searchTools.length} search, 1 send)`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -89,7 +95,10 @@ export class ContentTailorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }
@@ -104,6 +113,7 @@ export function createContentTailorGraph(
   profileVersionService: ProfileVersionService,
   cvService: CvService,
   todoService: TodoService,
+  profileSemanticSearchService: ProfileSemanticSearchService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -113,6 +123,7 @@ export function createContentTailorGraph(
     profileVersionService,
     cvService,
     todoService,
+    profileSemanticSearchService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

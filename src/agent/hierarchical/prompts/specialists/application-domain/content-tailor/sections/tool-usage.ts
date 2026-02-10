@@ -154,19 +154,65 @@ Use this exact JSON structure with TWO separate parameters:
 }
 \`\`\`
 
-**Workflow**:
-1. Fetch profile data using READ tools
-2. Review job analysis from conversation history
-3. Generate tailored content for all sections
+**Workflow** (Job-Specific CV):
+1. Review job analysis from conversation history
+2. Call search_profile with job requirements (efficient)
+3. Call get_about_me for contact info
+4. Call get_skills_summary for skills
+5. Use get_section_item for specific item details if needed
+6. Generate tailored content from search results
+7. Call send_tailored_content with complete structured data
+8. Provide brief user summary
+9. Call route_to(__end__)
+
+**Workflow** (General CV or Search Fails):
+1. Call get_user_profile to fetch complete profile
+2. Review all sections
+3. Generate tailored content
 4. Call send_tailored_content with complete structured data
 5. Provide brief user summary
 6. Call route_to(__end__)
 
-## Profile READ Tools
+## Semantic Search Tool (PREFERRED for Job-Specific CVs)
 
-**\`get_user_profile\`** - Get complete profile (MOST COMMON)
+**\`search_profile\`** - Search profile content semantically
+
+**Purpose**: Find relevant profile items WITHOUT fetching entire profile (more efficient)
+
+**When to Use** (RECOMMENDED):
+- Creating tailored CV for specific job posting
+- Finding experiences matching job requirements
+- Identifying relevant projects and skills for a role
+- **Avoiding expensive get_user_profile call**
+
+**How to Use**:
+1. Review job analysis from conversation history
+2. Extract key requirements: technologies, skills, responsibilities, domain
+3. Construct search query with these requirements
+4. Call search_profile with the query
+5. Review top matches (typically returns 10-20 items)
+6. Fetch specific item details using get_section_item if needed
+
+**Example Queries**:
+- "Backend development Node.js Express PostgreSQL API design authentication"
+- "Frontend React TypeScript Next.js responsive design"
+- "Full stack web applications React Node.js testing Jest Docker AWS"
+- "Machine learning Python TensorFlow data analysis"
+
+**Returns**: Top matching items across ALL sections (experience, projects, education, etc.) with similarity scores
+
+**Important**: 
+- This is MORE EFFICIENT than get_user_profile for large profiles
+- Still need to fetch about_me and skills separately
+- Fallback to get_user_profile only if search returns insufficient results
+
+## Profile READ Tools (Traditional - Use for Comprehensive Reviews)
+
+**\`get_user_profile\`** - Get complete profile (FALLBACK ONLY)
 - Returns all profile sections at once
-- Use this first to get full context
+- **Use only when**: Semantic search returns insufficient results, or building general CV
+- **Expensive**: Fetches entire profile (can be large)
+- **Prefer semantic search** for job-specific CVs
 
 **\`get_about_me\`** - Get about_me section only
 
@@ -177,6 +223,17 @@ Use this exact JSON structure with TWO separate parameters:
 **\`get_section_item\`** - Get specific item by canonical_id
 
 **\`list_profile_section_items\`** - List items in a section
+
+**Tool Selection Strategy**:
+- **Job-Specific CV (RECOMMENDED)**: 
+  1. Call search_profile with job requirements
+  2. Call get_about_me (contact info)
+  3. Call get_skills_summary or get_profile_section for skills
+  4. Use get_section_item for specific item details if needed
+  5. Fallback to get_user_profile only if search returns < 3 items
+- **General CV**: 
+  1. Call get_user_profile for complete overview
+- **Verification**: Use get_section_item to fetch full details of specific items
 
 ## CV READ Tools
 

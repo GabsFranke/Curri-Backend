@@ -13,8 +13,10 @@ import {
   ListProfileSectionItemsTool,
   GetSectionItemTool,
 } from 'src/agent/tools/profile-builder';
+import { SearchProfileTool } from 'src/agent/tools/profile-builder/search-profile.tool';
 import { GetUserProfileTool } from 'src/agent/tools/get_user_profile_tool';
 import { TodoService } from 'src/task-management/services/todo.service';
+import { ProfileSemanticSearchService } from 'src/profile-data/services/profile-semantic-search.service';
 
 @Injectable()
 export class ProfileCoachService {
@@ -22,12 +24,9 @@ export class ProfileCoachService {
     private readonly llmProxyService: LlmProxyService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly todoService: TodoService,
+    private readonly profileSemanticSearchService: ProfileSemanticSearchService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/profile-domain/profile-coach',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,
@@ -55,11 +54,16 @@ export class ProfileCoachService {
       new GetSectionItemTool(this.profileVersionService, authUserId),
     ];
 
+    // Semantic search tool - find relevant profile items for coaching context
+    const searchTools = [
+      new SearchProfileTool(this.profileSemanticSearchService, authUserId),
+    ];
+
     // ProfileCoach only needs reading tools - it provides guidance, doesn't modify data
-    const tools = [...readingTools];
+    const tools = [...readingTools, ...searchTools];
 
     this.logger.debug(
-      `ProfileCoach Specialist initialized with ${tools.length} tools (${readingTools.length} reading)`,
+      `ProfileCoach Specialist initialized with ${tools.length} tools (${readingTools.length} reading, ${searchTools.length} search)`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -74,8 +78,11 @@ export class ProfileCoachService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       interactive: true, // Conversational coaching sessions
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }
@@ -89,6 +96,7 @@ export function createProfileCoachGraph(
   llmProxyService: LlmProxyService,
   profileVersionService: ProfileVersionService,
   todoService: TodoService,
+  profileSemanticSearchService: ProfileSemanticSearchService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -97,6 +105,7 @@ export function createProfileCoachGraph(
     llmProxyService,
     profileVersionService,
     todoService,
+    profileSemanticSearchService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

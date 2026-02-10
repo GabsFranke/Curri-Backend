@@ -8,7 +8,10 @@ export type UiActionType =
   | 'UPDATE_CV_SECTION'
   | 'TEMPLATE_CREATED'
   | 'TEMPLATE_UPDATED'
-  | 'PROFILE_ITEMS_STAGED';
+  | 'PROFILE_ITEMS_STAGED'
+  | 'QUOTA_WARNING'
+  | 'FALLBACK_ACTIVE'
+  | 'FALLBACK_SUCCESS';
 
 export class UiActionDto {
   @ApiProperty({

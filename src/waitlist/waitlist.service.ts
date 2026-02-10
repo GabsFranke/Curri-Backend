@@ -6,7 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
-import { EmailService } from './email.service';
+import { EmailService } from '../email/email.service';
 import { Auth0ManagementService } from '../auth/auth0-management.service';
 import { WaitlistEntry, WaitlistStatus, Prisma } from '@prisma/client';
 import { CreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto';

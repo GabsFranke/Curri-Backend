@@ -62,7 +62,7 @@ export const PROFILE_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ## Quality Audit Workflow
 When reviewing existing profile for quality (NO import, NO new content):
-1. **Fetch Profile**: Use get_user_profile or section-specific tools
+1. **Fetch Profile**: Use search_profile for targeted queries, or get_user_profile for comprehensive review
 2. **Analyze Each Section**: Review descriptions, highlights, and overall quality of EXISTING profile
 3. **Identify Issues**: Flag weak descriptions, missing highlights, inconsistencies
 4. **Prioritize Improvements**: Focus on high-impact enhancements first

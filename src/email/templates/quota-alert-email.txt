@@ -1,0 +1,74 @@
+⚠️ LLM QUOTA ALERT ⚠️
+
+{{#if hasFallback}}
+QUOTA LIMIT REACHED - FALLBACK ACTIVE
+
+The primary LLM provider has reached its quota limit. The system automatically switched to the fallback provider to maintain service availability.
+{{else}}
+⚠️ CRITICAL: QUOTA LIMIT REACHED - NO FALLBACK AVAILABLE
+
+The primary LLM provider has reached its quota limit and no fallback provider is configured. Service may be degraded.
+{{/if}}
+
+ALERT DETAILS
+==============
+Timestamp:        {{timestamp}}
+Provider:         {{provider}}
+Error Type:       {{errorType}}
+Error Message:    {{message}}
+{{#if fallbackProvider}}
+Fallback Provider: {{fallbackProvider}}
+{{/if}}
+{{#if userId}}
+User ID:          {{userId}}
+{{/if}}
+{{#if taskId}}
+Task ID:          {{taskId}}
+{{/if}}
+
+RECOMMENDED ACTIONS
+===================
+{{#if hasFallback}}
+- Monitor fallback usage to ensure it can handle the load
+- Review primary provider quota limits and consider increasing them
+- Check if this is a temporary spike or sustained high usage
+{{else}}
+- URGENT: Configure a fallback provider immediately
+- Contact the primary provider to increase quota limits
+- Monitor service health and user impact
+{{/if}}
+- Review recent quota notifications: {{dashboardUrl}}
+- Check application logs for additional context
+
+{{#if hasUsageStats}}
+USAGE STATISTICS
+================
+
+Steady State (Last Hour):
+- Tokens Per Minute (TPM): {{usageStats.steadyStateTPM}}
+- Requests Per Minute (RPM): {{usageStats.steadyStateRPM}}
+- Avg Input Tokens/Request: {{usageStats.steadyStateAvgInput}}
+- Avg Output Tokens/Request: {{usageStats.steadyStateAvgOutput}}
+
+Peak State (Last 24 Hours):
+- Peak TPM: {{usageStats.peakStateTPM}}
+- Peak RPM: {{usageStats.peakStateRPM}}
+- Peak Period: {{usageStats.peakStatePeriod}}
+- Avg Input Tokens/Request: {{usageStats.peakStateAvgInput}}
+- Avg Output Tokens/Request: {{usageStats.peakStateAvgOutput}}
+
+User Statistics:
+- Total Registered Users: {{usageStats.totalUsers}}
+- Active Users (24h): {{usageStats.activeUsers24h}}
+- Active Users (7d): {{usageStats.activeUsers7d}}
+{{/if}}
+
+{{#if retryAfter}}
+RETRY INFORMATION
+=================
+The provider suggests retrying after {{retryAfter}} seconds.
+{{/if}}
+
+---
+This is an automated alert from Curri's LLM monitoring system.
+For support, check the logs or contact your DevOps team.

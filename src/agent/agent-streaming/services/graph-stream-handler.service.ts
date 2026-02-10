@@ -36,9 +36,7 @@ export class GraphStreamHandlerService {
     private readonly uiActionQueue: UiActionQueueService,
     @Inject(forwardRef(() => CvService))
     private readonly cvService: CvService,
-  ) {
-    this.logger.setPath('agent/graph-stream-handler');
-  }
+  ) {}
 
   /**
    * Process a single chunk from the LangGraph stream.
@@ -641,16 +639,18 @@ export class GraphStreamHandlerService {
 
       processedCount++;
 
-      // CRITICAL FIX: Detect coordinator state bubble-ups
-      // When a coordinator completes, LangGraph merges its state back to supervisor.
-      // These messages appear at supervisor level with:
-      // - node: "application_coordinator" or "design_coordinator" (coordinator name)
-      // - tier: "supervisor" (parent tier)
-      // - namespace: [] (empty)
+      // CRITICAL FIX: Detect state bubble-ups from completed subgraphs
+      // When a subgraph (coordinator or specialist) completes, LangGraph merges its state back to parent.
+      // These messages appear at parent level with:
+      // - node: child agent name (e.g., "application_coordinator", "cv_assembler")
+      // - tier: parent tier (e.g., "supervisor" for coordinator, "coordinator" for specialist)
+      // - namespace: parent namespace (e.g., [] for supervisor, ["application_coordinator"] for coordinator)
       // - NEW message IDs (different from original)
       //
-      // We detect these by checking if we're at supervisor tier processing a coordinator node.
+      // We detect these by checking if the node name doesn't match the expected tier.
       // These are state merges, not new messages, so we should skip them.
+
+      // Case 1: Coordinator → Supervisor bubble-up
       const isCoordinatorNode = nodeName?.includes('_coordinator');
       const isSupervisorTier = tier === 'supervisor';
       const hasEmptyNamespace = !namespace || namespace.length === 0;
@@ -658,7 +658,44 @@ export class GraphStreamHandlerService {
       if (isCoordinatorNode && isSupervisorTier && hasEmptyNamespace) {
         // This is a coordinator state bubble-up - skip it
         this.logger.debug(
-          `Skipping coordinator state bubble-up (node: ${nodeName}, tier: ${tier}, message ID: ${message.id})`,
+          `Skipping coordinator→supervisor state bubble-up (node: ${nodeName}, tier: ${tier}, message ID: ${message.id})`,
+        );
+        skippedCount++;
+        processedCount--; // Undo the increment
+        continue;
+      }
+
+      // Case 2: Specialist → Coordinator bubble-up
+      // When a specialist completes (especially in delegate_sequence), its state merges back to coordinator.
+      // The event shows:
+      // - node: specialist name (e.g., "cv_assembler", "job_analyst", "content_tailor")
+      // - tier: "coordinator" (parent tier)
+      // - namespace: ["application_coordinator"] or ["design_coordinator"] (parent namespace)
+      //
+      // Detect by checking if we're at coordinator tier but processing a specialist node name.
+      // Specialist nodes don't include "_coordinator" or "_specialist" suffix in node names.
+      const isCoordinatorTier = tier === 'coordinator';
+      const hasCoordinatorNamespace =
+        namespace &&
+        namespace.length === 1 &&
+        namespace[0].includes('_coordinator');
+      const isNotCoordinatorNodeName =
+        nodeName && !nodeName.includes('_coordinator');
+      const isNotToolsOrSpecialNode =
+        nodeName !== 'tools' &&
+        nodeName !== 'agent' &&
+        nodeName !== 'sequence_router' &&
+        nodeName !== 'wait_for_user';
+
+      if (
+        isCoordinatorTier &&
+        hasCoordinatorNamespace &&
+        isNotCoordinatorNodeName &&
+        isNotToolsOrSpecialNode
+      ) {
+        // This is likely a specialist state bubble-up - skip it
+        this.logger.debug(
+          `Skipping specialist→coordinator state bubble-up (node: ${nodeName}, tier: ${tier}, namespace: ${namespace?.join(' > ')}, message ID: ${message.id})`,
         );
         skippedCount++;
         processedCount--; // Undo the increment

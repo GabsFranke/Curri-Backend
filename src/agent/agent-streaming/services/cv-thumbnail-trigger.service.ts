@@ -7,9 +7,7 @@ export class CvThumbnailTriggerService {
   constructor(
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/cv-thumbnail-trigger');
-  }
+  ) {}
 
   /**
    * Trigger CV thumbnail generation after agent completes

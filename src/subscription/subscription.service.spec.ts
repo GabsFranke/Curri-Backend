@@ -15,7 +15,7 @@ describe('SubscriptionService', () => {
         tier: 'FREE',
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
-        description: 'Pay as you go - Purchase credits when needed',
+        description: 'Subscribe or Purchase credits to unlock all the features',
       },
       {
         tier: 'BASIC',
@@ -62,29 +62,33 @@ describe('SubscriptionService', () => {
       {
         priceId: 'pri_sub_basic',
         tier: 'BASIC',
-        monthlyCreditsCents: 300,
-        pricePerMonth: 3,
+        creditsCents: 300,
+        price: 3,
+        billingIntervalMonths: 1,
         displayOrder: 1,
       },
       {
         priceId: 'pri_sub_standard',
         tier: 'STANDARD',
-        monthlyCreditsCents: 600,
-        pricePerMonth: 6,
+        creditsCents: 600,
+        price: 6,
+        billingIntervalMonths: 1,
         displayOrder: 2,
       },
       {
         priceId: 'pri_sub_premium',
         tier: 'PREMIUM',
-        monthlyCreditsCents: 1000,
-        pricePerMonth: 10,
+        creditsCents: 1000,
+        price: 10,
+        billingIntervalMonths: 1,
         displayOrder: 3,
       },
       {
         priceId: 'pri_sub_pro',
         tier: 'PRO',
-        monthlyCreditsCents: 2500,
-        pricePerMonth: 25,
+        creditsCents: 2500,
+        price: 25,
+        billingIntervalMonths: 1,
         displayOrder: 4,
       },
     ],
@@ -149,7 +153,7 @@ describe('SubscriptionService', () => {
         tier: 'FREE',
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
-        description: 'Pay as you go - Purchase credits when needed',
+        description: 'Subscribe or Purchase credits to unlock all the features',
       });
     });
 
@@ -162,7 +166,7 @@ describe('SubscriptionService', () => {
         tier: 'BASIC',
         monthlyCreditsCents: 300,
         pricePerMonth: 3,
-        description: '$3/month - Get $3 in credits monthly',
+        description: '$3.00/month - Get $3.00 in credits monthly',
       });
     });
 
@@ -175,7 +179,7 @@ describe('SubscriptionService', () => {
         tier: 'PREMIUM',
         monthlyCreditsCents: 1000,
         pricePerMonth: 10,
-        description: '$10/month - Get $10 in credits monthly',
+        description: '$10.00/month - Get $10.00 in credits monthly',
       });
     });
 
@@ -197,8 +201,11 @@ describe('SubscriptionService', () => {
         tier: 'BASIC',
         monthlyCreditsCents: 300,
         pricePerMonth: 3,
-        description: '$3/month - Get $3 in credits monthly',
+        description: '$3.00/month - Get $3.00 in credits monthly',
         priceId: 'pri_sub_basic',
+        totalCreditsCents: 300,
+        billingIntervalMonths: 1,
+        totalPrice: 3,
       });
     });
 

@@ -1,98 +1,167 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# TalentCV Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+An intelligent backend for an AI-powered CV and career management platform. This project leverages a sophisticated hierarchical agent system to help users build, tailor, and design professional CVs.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## ✨ Core Features
 
-## Description
+-   **Hierarchical AI Agent System**: A multi-agent system with a supervisor, coordinators, and specialists that guide users through profile creation, CV writing, and design.
+-   **Comprehensive Profile Management**: Manage all aspects of a professional profile, including experience, education, skills, projects, and more.
+-   **Dynamic CV Generation**: Create and render beautiful CVs from dynamic templates using Handlebars.
+-   **PDF Export**: Generate high-quality PDF versions of user CVs.
+-   **Template & Style System**: A flexible system for defining and applying different visual styles and layouts to CVs.
+-   **Subscription & Billing**: Integrated with Paddle for managing user subscriptions and billing.
+-   **Semantic Search**: Utilizes `pgvector` for intelligent searching and matching of profile and job-related content.
+-   **Secure Authentication**: User authentication and management handled via Auth0.
+-   **Task & Workflow Management**: Robust system for handling asynchronous agent tasks and user workflows.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## 🚀 Tech Stack
 
-## Project setup
+-   **Framework**: [NestJS](https://nestjs.com/)
+-   **Language**: [TypeScript](https://www.typescriptlang.org/)
+-   **ORM**: [Prisma](https://www.prisma.io/)
+-   **Database**: [PostgreSQL](https://www.postgresql.org/) with the [pgvector](https://github.com/pgvector/pgvector) extension
+-   **Authentication**: [Auth0](https://auth0.com/)
+-   **Billing**: [Paddle](https://www.paddle.com/)
+-   **API Documentation**: [Swagger (OpenAPI)](https://swagger.io/)
+-   **Testing**: [Jest](https://jestjs.io/)
+-   **Containerization**: [Docker](https://www.docker.com/)
+
+## 🏁 Getting Started
+
+### Prerequisites
+
+-   [Node.js](https://nodejs.org/en/) (v20 or higher recommended)
+-   [Docker](https://www.docker.com/) and [Docker Compose](https://docs.docker.com/compose/)
+-   A running PostgreSQL instance (can be started via the provided `docker-compose.yml`)
+
+### Installation
+
+1.  **Clone the repository:**
+    ```bash
+    git clone <repository-url>
+    cd backend
+    ```
+
+2.  **Install dependencies:**
+    ```bash
+    npm install
+    ```
+
+3.  **Set up environment variables:**
+
+    Create a `.env` file in the root of the backend directory. You can copy the example structure below.
+    ```env
+    # Application
+    PORT=8080
+    NODE_ENV=development
+
+    # Database
+    DATABASE_URL="postgresql://USER:PASSWORD@HOST:PORT/DATABASE?schema=user_content"
+
+    # Auth0
+    AUTH0_ISSUER_URL=
+    AUTH0_AUDIENCE=
+    AUTH0_CLIENT_ID=
+    AUTH0_CLIENT_SECRET=
+    AUTH0_DOMAIN=
+
+    # Paddle
+    PADDLE_API_KEY=
+    PADDLE_WEBHOOK_SECRET=
+    PADDLE_CLIENT_TOKEN=
+
+    # Storage (Example for local storage)
+    STORAGE_PROVIDER=local
+    LOCAL_STORAGE_PATH=./uploads
+
+    # LLM Provider API Keys (example)
+    OPENAI_API_KEY=
+    ANTHROPIC_API_KEY=
+    ```
+
+4.  **Start the database:**
+
+    The `docker-compose.yml` file includes a service for a PostgreSQL database.
+    ```bash
+    docker-compose up -d db
+    ```
+
+5.  **Run database migrations:**
+
+    Apply the database schema using Prisma Migrate.
+    ```bash
+    npx prisma migrate deploy
+    ```
+
+6.  **Seed the database (Optional):**
+
+    The project contains seed data for templates and styles.
+    ```bash
+    npx prisma db seed
+    ```
+
+### Running the Application
 
 ```bash
-$ npm install
+# Development mode with watch
+npm run start:dev
+
+# Production mode
+npm run start:prod
 ```
 
-## Compile and run the project
+The application will be running on the port specified in your `.env` file (default: `8080`).
+
+## 🧪 Testing
+
+The project uses Jest for unit, integration, and E2E tests.
 
 ```bash
-# development
-$ npm run start
+# Run all unit and integration tests
+npm test
 
-# watch mode
-$ npm run start:dev
+# Run tests in watch mode
+npm run test:watch
 
-# production mode
-$ npm run start:prod
+# Generate a test coverage report
+npm run test:cov
+
+# Run end-to-end tests
+npm run test:e2e
 ```
 
-## Run tests
+## 📚 API Documentation
 
-```bash
-# unit tests
-$ npm run test
+Once the application is running, you can access the Swagger UI for API documentation and testing at:
 
-# e2e tests
-$ npm run test:e2e
+`http://localhost:8080/api-docs`
 
-# test coverage
-$ npm run test:cov
+## 🏗️ Project Structure
+
+```
+.
+├── prisma/      # Prisma schema, migrations, and seed scripts
+├── scripts/     # Standalone utility scripts for project maintenance
+├── src/         # Main application source code
+│   ├── agent/       # Core hierarchical AI agent system
+│   ├── auth/        # Authentication (Auth0, JWT)
+│   ├── billing/     # Billing logic (separate from Paddle integration)
+│   ├── chat/        # Chat session and history management
+│   ├── common/      # Shared utilities, filters, decorators
+│   ├── config/      # Application configuration management
+│   ├── cv/          # CV creation, templating, and PDF generation
+│   ├── database/    # Prisma service module
+│   ├── llm-proxy/   # Proxy service for communicating with LLM providers
+│   ├── paddle-integration/ # Webhooks and services for Paddle
+│   ├── profile-data/ # User profile data management
+│   ├── storage/     # Abstracted file storage (local, GCS, Azure)
+│   ├── subscription/# Subscription status management
+│   ├── users/       # User management
+│   └── waitlist/    # Waitlist management for new users
+├── test/        # End-to-end tests
+...
 ```
 
-## Deployment
+## 🤝 Contributing
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Contributions are welcome! Please open an issue or submit a pull request for any changes.

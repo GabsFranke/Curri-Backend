@@ -22,19 +22,73 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ## 2. Fetch Profile Data (MANDATORY)
 
-- **ALWAYS call \`get_user_profile\` first** to get complete profile
+**For job-specific CVs** (RECOMMENDED - More Efficient):
+
+1. **Use semantic search to find relevant items**:
+   - Call \`search_profile\` with a query describing the job requirements
+   - Extract key technologies, skills, and responsibilities from job analysis
+   - Example query: "Backend development Node.js Express PostgreSQL API design. Frontend React TypeScript. Testing Jest. Cloud AWS Docker"
+   - Returns top matching experiences, projects, and other items
+   - **This avoids fetching the entire profile** - more efficient for large profiles
+
+2. **Get specific sections as needed**:
+   - Always call \`get_about_me\` (needed for contact info)
+   - Always call \`get_skills_summary\` or \`get_profile_section\` for skills
+   - Use \`get_section_item\` to fetch full details of specific items from search results
+   - Use \`get_profile_section\` for education if needed
+
+3. **Fallback if search returns insufficient results**:
+   - If search returns < 3 relevant items, call \`get_user_profile\` for complete context
+   - Review all sections manually
+
+**For general CVs** (or when semantic search fails):
+- Call \`get_user_profile\` to get complete profile
 - Review all sections: experience, education, skills, projects, etc.
-- **Examine the \`metadata\` field (facts) in each item** - this is your source of truth
-- Identify most relevant experiences and skills
-- Note any gaps or areas needing emphasis
-- **Never generate content without fetching profile first**
+
+**CRITICAL RULES**: 
+- **Prefer semantic search over full profile fetch** - it's more efficient
+- **Always fetch about_me and skills** separately (not included in search results)
+- **Never generate content without fetching profile data**
+- Examine the \`metadata\` field (facts) in each item for accurate details
 
 ## 3. Plan Tailoring Approach
 
-- **Decide which sections to include** based on:
-  - Job analysis section guidance (recommendations only)
-  - Available profile data (what actually exists)
-  - Relevance to target role
+### Section Selection (CRITICAL - Follow These Rules)
+
+**Step 1: Identify Required Sections**
+- Check job analysis for required_sections field
+- These sections MUST be included if profile data exists
+- **No exceptions** - required means required
+
+**Step 2: Apply Default Requirements**
+- ALWAYS include: about_me, summary, education, experience, skills
+- These are mandatory for any CV
+
+**Step 3: Add Emphasized Sections**
+- Include sections from should_emphasize if profile data exists
+- Prioritize these in content depth and detail
+
+**Step 4: Add Optional Sections**
+- Include sections from should_include_if_available if:
+  - Profile data exists AND
+  - They strengthen the application for this specific role
+
+**Step 5: Skip Minimized Sections**
+- Omit sections from can_minimize unless they add significant value
+
+**Example Decision Tree:**
+- Job Analysis says: required_sections = ["education", "projects"]
+- Profile has: education ✓, projects ✓, volunteer_experience ✓
+- Decision:
+  - Include education (required + exists) ✓
+  - Include projects (required + exists) ✓
+  - Include about_me (always required) ✓
+  - Include summary (always required) ✓
+  - Include experience (always required + exists) ✓
+  - Include skills (always required + exists) ✓
+  - Skip volunteer_experience (not required, not emphasized) ✗
+
+### Content Planning
 - Determine which experiences to highlight
 - Identify skills and technologies to emphasize
 - Plan natural keyword integration
@@ -43,38 +97,122 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 ## 4. Generate Tailored Content - DO NOT LIE!
 
-### Professional Summary
-- 2-3 sentences capturing professional identity
+### CRITICAL: Apply Content Limits (Industry Best Practices)
+
+**HR REALITY: Recruiters spend 6-7 seconds scanning. Every line must justify its existence.**
+
+**Check job analysis for content_limits and STRICTLY ENFORCE them:**
+
+1. **Experience Items**:
+   - Limit to max_experience_items from job analysis
+   - Entry-level: 2 experiences max
+   - Mid-level: 3 experiences max (for 1-page CV)
+   - Senior: 3-4 experiences (4 only if 2-page justified)
+   - Select MOST RELEVANT and RECENT experiences
+   - Omit roles 10+ years old unless critical
+
+2. **Highlights per Experience** (CRITICAL - Industry Standard is 3-5 bullets):
+   - Use highlights_per_experience object from job analysis
+   - Most recent role: 4-5 bullets (shows current capabilities)
+   - Second most recent: 3-4 bullets (demonstrates growth)
+   - Older roles: 2-3 bullets (condensed but relevant)
+   - **NEVER use only 2 bullets for recent roles** - this looks weak
+   - Focus on achievements most relevant to target job
+   - Use STAR method: Situation, Task, Action, Result
+
+3. **Projects**:
+   - Check include_projects_if from job analysis:
+     - "always": Junior/bootcamp grads need projects (max 2)
+     - "if_adds_value": Include only if shows skills not in experience (max 1)
+     - "never": Strong work history covers everything (0 projects)
+   - Projects should demonstrate skills NOT evident in work experience
+   - If experience already shows React/Node.js, don't add React/Node.js project
+
+4. **Education**:
+   - Limit to max_education_items (typically 1)
+   - Only include highest/most relevant degree
+   - Check education_placement from job analysis:
+     - "top": 0-2 years experience (education is primary credential)
+     - "bottom": 3+ years experience (work history more important)
+   - Skip additional degrees unless directly relevant
+   - Exception: Licensed professions may need multiple credentials
+
+5. **Target Length** (STRICT):
+   - "1-page": 0-10 years experience (STRICT - this is industry standard)
+   - "2-page": 10+ years experience ONLY (and only if necessary)
+   - **Most CVs should be 1 page** - recruiters prefer concise
+
+**Example Decision:**
+- Profile has: 5 experiences, 8 projects, 2 educations
+- Job analysis says: 
+  - max_experience_items: 3
+  - highlights_per_experience: { most_recent: 5, second_most_recent: 4, older_roles: 2 }
+  - max_projects: 1
+  - include_projects_if: "if_adds_value"
+  - max_education_items: 1
+  - education_placement: "bottom"
+- Action:
+  - Select 3 most relevant/recent experiences
+  - Write 5 bullets for most recent, 4 for second, 2 for third
+  - Include 1 project ONLY if it shows skills not in experience
+  - Include 1 highest education degree at bottom of CV
+  - Omit everything else
+
+### Professional Summary (2-3 sentences max)
+- Lead with years of experience + specialty
+- Include 3-5 key skills/technologies from profile
+- Mention target role or value proposition
 - **ONLY use skills, technologies, and experiences that exist in profile**
-- Integrate key skills and technologies naturally
-- Include high-priority keywords
-- Emphasize value proposition for target role
+- Integrate high-priority keywords naturally
 - **DO NOT add generic claims** (e.g., "passionate about", "proven track record", "strong contributions") unless explicitly in profile
+- Example: "Senior Full Stack Developer with 7+ years building scalable web applications using React, Node.js, and AWS. Proven expertise in microservices architecture and leading cross-functional teams."
 
-### Experience Descriptions
-For each relevant experience:
+### Experience Descriptions (STAR Method)
+For each relevant experience (respecting max_experience_items limit):
 - **Build from \`metadata\` field (facts)** - verified source of truth
-- Start bullets with strong action verbs
-- Frame responsibilities as achievements
-- Quantify results using metrics from facts
+- **Apply highlights_per_experience limits from job analysis**:
+  - Most recent role: 4-5 bullets (full detail)
+  - Second most recent: 3-4 bullets (good detail)
+  - Older roles: 2-3 bullets (condensed)
+- Start EVERY bullet with strong action verbs (Led, Developed, Architected, Reduced, Increased)
+- Use STAR method: Situation, Task, Action, Result
+- Quantify results using metrics from facts (%, $, time saved, users impacted)
 - Emphasize relevant technologies and skills
-- Highlight impact and business outcomes
-- Integrate keywords naturally
+- Highlight impact and business outcomes (not just duties)
+- Integrate keywords naturally (never force or stuff)
+- Keep bullets to 1-2 lines each
 
-### Skills Section
-- Prioritize job-required technologies
-- Group logically (technical, core competencies)
-- Include keyword variations
+### Skills Section (8-15 skills total)
+- Prioritize job-required technologies first
+- Group logically (Frontend, Backend, DevOps, Tools, Soft Skills)
+- List 8-15 skills total (not 3, not 30)
+- Include keyword variations naturally
 - Only list real skills from profile
+- No skill ratings/bars (controversial and space-wasting)
 
 ### Supporting Sections
-- Projects: Emphasize relevant tech and outcomes
-- Education: Highlight relevant coursework/achievements
-- Certifications: Include if relevant
-- Awards/Publications: Include if they strengthen candidacy
+
+**Projects** (check include_projects_if from job analysis):
+- "always": Include 1-2 projects (junior/career changers need them)
+- "if_adds_value": Include 0-1 project (only if shows skills NOT in experience)
+- "never": Skip projects (strong work history covers everything)
+- Emphasize relevant tech and quantified outcomes
+- Must add value beyond what experience section already shows
+
+**Education** (check education_placement from job analysis):
+- "top": Place at top of CV (0-2 years experience)
+- "bottom": Place at bottom of CV (3+ years experience)
+- Include only highest/most relevant degree
+- GPA only if >3.5 and <5 years out of school
+- Relevant coursework only for recent grads
+
+**Certifications**: Include if directly relevant to role
+
+**Awards/Publications**: Include if they strengthen candidacy for this specific role
 
 ## 5. Quality Check (CRITICAL - DO NOT SKIP)
 
+### Content Quality
 - **Fact-check every claim**: Can you trace it back to profile data?
 - **Remove any fabricated content**: If you can't find it in profile, delete it
 - **Verify no generic fluff**: No "passionate about", "proven track record", "strong contributions" unless explicitly stated
@@ -83,6 +221,53 @@ For each relevant experience:
 - Confirm bullets start with action verbs
 - Validate achievements are quantified where possible
 - **When in doubt, be conservative** - it's better to undersell than to lie
+
+### Section Completeness Check (NEW - CRITICAL)
+Before sending content, verify:
+
+1. **Required sections included?**
+   - Check job analysis required_sections field
+   - Verify each required section is in your output
+   - If profile data exists but section missing → ADD IT
+
+2. **Mandatory sections included?**
+   - about_me ✓
+   - summary ✓
+   - experience ✓ (if profile has experience)
+   - skills ✓ (if profile has skills)
+
+3. **For technical roles specifically:**
+   - If job is technical/engineering AND profile has education → MUST include education
+   - If profile has projects → SHOULD include projects
+
+4. **Content limits respected?** (CRITICAL - Industry Standards)
+   - Check content_limits from job analysis
+   - Count experience items: ≤ max_experience_items?
+   - Count highlights per experience: Match highlights_per_experience object?
+     - Most recent: 4-5 bullets? (NOT 2-3)
+     - Second most recent: 3-4 bullets?
+     - Older roles: 2-3 bullets?
+   - Count projects: ≤ max_projects AND follows include_projects_if rule?
+   - Count education items: ≤ max_education_items?
+   - Education placement correct? (top for 0-2 years, bottom for 3+ years)
+   - If over ANY limit → GO BACK and trim content aggressively
+   - If under bullet limits for recent roles → ADD more detail (weak CVs have too few bullets)
+
+**If you're missing a required section:**
+- Go back and add it before calling send_tailored_content
+- Don't skip required sections just because you "forgot" or "didn't think of it"
+
+**If you're over content limits:**
+- Remove least relevant experiences/projects/education
+- Trim highlights for older experiences (but keep 4-5 for most recent)
+- Prioritize recent and relevant content
+- Be ruthless - every item must justify its space
+
+**If you're under bullet limits for recent roles:**
+- ADD more detail to recent experiences (2-3 bullets looks weak)
+- Most recent role should have 4-5 bullets minimum
+- Use STAR method to expand achievements
+- Weak CVs have too few bullets, not too many
 
 ## 6. Send Tailored Content
 

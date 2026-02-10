@@ -52,7 +52,6 @@ export class SpecialistTesterService extends BaseTesterService<
     logger: LoggerService,
   ) {
     super(llmProxy, stateService, logger);
-    this.logger.setPath('agent/testing/level-7');
   }
 
   getTestName(): string {

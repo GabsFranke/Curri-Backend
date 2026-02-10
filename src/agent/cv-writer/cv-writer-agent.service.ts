@@ -74,9 +74,7 @@ export class CvWriterAgentService {
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/cv-writer-agent');
-  }
+  ) {}
 
   async getCheckpointer() {
     return await this.langGraphCheckpointerService.getCheckpointer();

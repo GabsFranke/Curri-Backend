@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      line-height: 1.6;
+      color: #333;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .header {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: white;
+      padding: 30px;
+      border-radius: 8px 8px 0 0;
+      text-align: center;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+    }
+    .content {
+      background: #ffffff;
+      padding: 30px;
+      border: 1px solid #e5e7eb;
+      border-top: none;
+    }
+    .alert-box {
+      background: #fef3c7;
+      border-left: 4px solid #f59e0b;
+      padding: 15px;
+      margin: 20px 0;
+      border-radius: 4px;
+    }
+    .error-box {
+      background: #fee2e2;
+      border-left: 4px solid #ef4444;
+      padding: 15px;
+      margin: 20px 0;
+      border-radius: 4px;
+    }
+    .info-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 20px 0;
+    }
+    .info-table td {
+      padding: 10px;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .info-table td:first-child {
+      font-weight: 600;
+      width: 150px;
+      color: #6b7280;
+    }
+    .footer {
+      background: #f9fafb;
+      padding: 20px;
+      border-radius: 0 0 8px 8px;
+      text-align: center;
+      font-size: 14px;
+      color: #6b7280;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .badge-warning {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .badge-error {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .badge-success {
+      background: #d1fae5;
+      color: #065f46;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>⚠️ LLM Quota Alert</h1>
+  </div>
+  
+  <div class="content">
+    {{#if hasFallback}}
+    <div class="alert-box">
+      <strong>Quota Limit Reached - Fallback Active</strong>
+      <p>The primary LLM provider has reached its quota limit. The system automatically switched to the fallback provider to maintain service availability.</p>
+    </div>
+    {{else}}
+    <div class="error-box">
+      <strong>⚠️ Critical: Quota Limit Reached - No Fallback Available</strong>
+      <p>The primary LLM provider has reached its quota limit and no fallback provider is configured. Service may be degraded.</p>
+    </div>
+    {{/if}}
+    
+    <h2>Alert Details</h2>
+    <table class="info-table">
+      <tr>
+        <td>Timestamp</td>
+        <td>{{timestamp}}</td>
+      </tr>
+      <tr>
+        <td>Provider</td>
+        <td><strong>{{provider}}</strong></td>
+      </tr>
+      <tr>
+        <td>Error Type</td>
+        <td>
+          {{#if isThrottling}}
+          <span class="badge badge-warning">Throttling</span>
+          {{else if isRateLimit}}
+          <span class="badge badge-warning">Rate Limit</span>
+          {{else}}
+          <span class="badge badge-error">Quota Exceeded</span>
+          {{/if}}
+        </td>
+      </tr>
+      <tr>
+        <td>Error Message</td>
+        <td>{{message}}</td>
+      </tr>
+      {{#if fallbackProvider}}
+      <tr>
+        <td>Fallback Provider</td>
+        <td><span class="badge badge-success">{{fallbackProvider}}</span></td>
+      </tr>
+      {{/if}}
+      {{#if userId}}
+      <tr>
+        <td>User ID</td>
+        <td><code>{{userId}}</code></td>
+      </tr>
+      {{/if}}
+      {{#if taskId}}
+      <tr>
+        <td>Task ID</td>
+        <td><code>{{taskId}}</code></td>
+      </tr>
+      {{/if}}
+    </table>
+    
+    <h2>Recommended Actions</h2>
+    <ul>
+      {{#if hasFallback}}
+      <li>Monitor fallback usage to ensure it can handle the load</li>
+      <li>Review primary provider quota limits and consider increasing them</li>
+      <li>Check if this is a temporary spike or sustained high usage</li>
+      {{else}}
+      <li><strong>Urgent:</strong> Configure a fallback provider immediately</li>
+      <li>Contact the primary provider to increase quota limits</li>
+      <li>Monitor service health and user impact</li>
+      {{/if}}
+      <li>Review recent quota notifications: <a href="{{dashboardUrl}}">View Dashboard</a></li>
+      <li>Check application logs for additional context</li>
+    </ul>
+    
+    {{#if hasUsageStats}}
+    <h2>Usage Statistics</h2>
+    
+    <h3>Steady State (Last Hour)</h3>
+    <table class="info-table">
+      <tr>
+        <td>Tokens Per Minute (TPM)</td>
+        <td><strong>{{usageStats.steadyStateTPM}}</strong></td>
+      </tr>
+      <tr>
+        <td>Requests Per Minute (RPM)</td>
+        <td><strong>{{usageStats.steadyStateRPM}}</strong></td>
+      </tr>
+      <tr>
+        <td>Avg Input Tokens/Request</td>
+        <td>{{usageStats.steadyStateAvgInput}}</td>
+      </tr>
+      <tr>
+        <td>Avg Output Tokens/Request</td>
+        <td>{{usageStats.steadyStateAvgOutput}}</td>
+      </tr>
+    </table>
+    
+    <h3>Peak State (Last 24 Hours)</h3>
+    <table class="info-table">
+      <tr>
+        <td>Peak TPM</td>
+        <td><strong>{{usageStats.peakStateTPM}}</strong></td>
+      </tr>
+      <tr>
+        <td>Peak RPM</td>
+        <td><strong>{{usageStats.peakStateRPM}}</strong></td>
+      </tr>
+      <tr>
+        <td>Peak Period</td>
+        <td>{{usageStats.peakStatePeriod}}</td>
+      </tr>
+      <tr>
+        <td>Avg Input Tokens/Request</td>
+        <td>{{usageStats.peakStateAvgInput}}</td>
+      </tr>
+      <tr>
+        <td>Avg Output Tokens/Request</td>
+        <td>{{usageStats.peakStateAvgOutput}}</td>
+      </tr>
+    </table>
+    
+    <h3>User Statistics</h3>
+    <table class="info-table">
+      <tr>
+        <td>Total Registered Users</td>
+        <td><strong>{{usageStats.totalUsers}}</strong></td>
+      </tr>
+      <tr>
+        <td>Active Users (24h)</td>
+        <td><strong>{{usageStats.activeUsers24h}}</strong></td>
+      </tr>
+      <tr>
+        <td>Active Users (7d)</td>
+        <td><strong>{{usageStats.activeUsers7d}}</strong></td>
+      </tr>
+    </table>
+    {{/if}}
+    
+    {{#if retryAfter}}
+    <div class="alert-box">
+      <strong>Retry Information</strong>
+      <p>The provider suggests retrying after <strong>{{retryAfter}} seconds</strong>.</p>
+    </div>
+    {{/if}}
+  </div>
+  
+  <div class="footer">
+    <p>This is an automated alert from Curri's LLM monitoring system.</p>
+    <p>For support, check the logs or contact your DevOps team.</p>
+  </div>
+</body>
+</html>

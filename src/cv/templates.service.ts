@@ -53,9 +53,7 @@ export class TemplatesService {
     private readonly handlebarsService: HandlebarsService,
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly templateCompositionService: TemplateCompositionService,
-  ) {
-    this.logger.setPath('cv');
-  }
+  ) {}
 
   async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
     this.logger.log(`Fetching template with ID: ${templateId}`);

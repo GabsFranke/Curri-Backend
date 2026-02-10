@@ -150,6 +150,7 @@ enum TransactionType {
   REFUND // Refund from Paddle
   SUBSCRIPTION_CREDIT // Monthly subscription credits
   ADJUSTMENT // Manual adjustment by admin
+  PROMOTIONAL_CREDIT // Promotional credit (e.g., waitlist bonus)
 
   @@schema("identity_billing")
 }
@@ -173,6 +174,8 @@ model AppUser {
   purchased_balance_usd_cents   Decimal  @default(0) @map("purchased_balance_usd_cents") @db.Decimal(10, 4) // One-time purchases only
   subscription_balance_usd_cents Decimal @default(0) @map("subscription_balance_usd_cents") @db.Decimal(10, 4) // Current subscription credits
   preferences                   Json?    @default("{}") // User preferences including tutorial state
+  terms_accepted_at             DateTime? @map("terms_accepted_at") // GDPR: When user accepted Terms of Service
+  privacy_accepted_at           DateTime? @map("privacy_accepted_at") // GDPR: When user accepted Privacy Policy
   created_at                    DateTime @default(now()) @map("created_at")
   updated_at                    DateTime @updatedAt @map("updated_at")
 
@@ -268,17 +271,19 @@ model Transaction {
 }
 
 model WaitlistEntry {
-  id            String          @id @default(uuid())
-  email         String          @unique
-  name          String?
-  status        WaitlistStatus  @default(PENDING)
-  invite_token  String?         @unique @map("invite_token")
-  invited_at    DateTime?       @map("invited_at")
-  signed_up_at  DateTime?       @map("signed_up_at")
-  auth0_user_id String?         @unique @map("auth0_user_id")
-  metadata      Json?
-  created_at    DateTime        @default(now()) @map("created_at")
-  updated_at    DateTime        @updatedAt @map("updated_at")
+  id                         String          @id @default(uuid())
+  email                      String          @unique
+  name                       String?
+  status                     WaitlistStatus  @default(PENDING)
+  invite_token               String?         @unique @map("invite_token")
+  invited_at                 DateTime?       @map("invited_at")
+  signed_up_at               DateTime?       @map("signed_up_at")
+  auth0_user_id              String?         @unique @map("auth0_user_id")
+  promotional_credit_cents   Int             @default(500) @map("promotional_credit_cents") // Default $5.00 for early users
+  promotional_credit_granted Boolean         @default(false) @map("promotional_credit_granted")
+  metadata                   Json?
+  created_at                 DateTime        @default(now()) @map("created_at")
+  updated_at                 DateTime        @updatedAt @map("updated_at")
 
   @@index([status])
   @@index([email])
@@ -539,6 +544,9 @@ model ProfileItemVersion {
 
   // Data snapshot (full item at this version)
   data Json // Stores complete item data as JSON
+
+  // Semantic search embedding (1024 dimensions for Amazon Titan Embed Text v2)
+  content_embedding Unsupported("vector(1024)")? @map("content_embedding")
 
   // Relations
   app_user AppUser              @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)

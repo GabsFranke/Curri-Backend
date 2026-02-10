@@ -12,8 +12,6 @@ export class Auth0ManagementService {
     private configService: ConfigService,
     private logger: LoggerService,
   ) {
-    this.logger.setPath('Auth0ManagementService');
-
     const domain = this.configService.get<string>('AUTH0_M2M_DOMAIN');
     const clientId = this.configService.get<string>('AUTH0_M2M_CLIENT_ID');
     const clientSecret = this.configService.get<string>(

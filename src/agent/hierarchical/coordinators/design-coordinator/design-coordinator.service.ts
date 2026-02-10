@@ -21,9 +21,7 @@ export class DesignCoordinatorService {
     private readonly templateEngineerService: TemplateEngineerService,
     private readonly todoService: TodoService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath('agent/hierarchical/coordinators/design-coordinator');
-  }
+  ) {}
 
   /**
    * Creates the Design Coordinator graph
@@ -101,8 +99,10 @@ export class DesignCoordinatorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      llmProxyService: this.llmProxyService,
       sessionId,
       provider,
+      modelGroup,
     });
   }
 }

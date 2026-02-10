@@ -13,7 +13,28 @@ import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-me
 
 export const FACT_EXTRACTOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
 
-# Profile Reading Tools
+# Semantic Search Tools (Use for Duplicate Detection)
+
+**\`search_profile\`** - Search profile items by semantic meaning
+- **When to Use**:
+  - Checking if similar experiences already exist in profile
+  - Looking for existing skills or technologies to avoid duplicates
+  - Verifying if extracted facts are already captured elsewhere
+  - Finding related items before extracting new facts
+- **Returns**: List of matching profile items with similarity scores
+- **Example**: Before extracting facts from "Python backend developer" → Search for "Python backend experience" → Check if similar role exists → Avoid duplicate extraction
+
+**When Semantic Search Returns No Results**:
+- Proceed with fact extraction (no duplicates found)
+- Use traditional profile reading tools to verify
+- Continue with normal workflow
+
+**Fallback Strategy**:
+- If search fails or returns errors, use traditional profile reading tools
+- Use get_profile_section_tool to manually check for duplicates
+- Don't let search failures block your workflow
+
+# Profile Reading Tools (Traditional)
 
 Use these tools to check the current profile state and get canonical IDs:
 
@@ -24,7 +45,13 @@ Use these tools to check the current profile state and get canonical IDs:
 - **list_profile_section_items_tool**: List all items in a section with their canonical IDs
 - **get_section_item_tool**: Get a specific item by its canonical ID
 
-**When to Use**: Check existing profile state to get canonical IDs for items you're extracting facts for.
+**When to Use**: Check existing profile state to get canonical IDs for items you're extracting facts for, or when semantic search is not applicable.
+
+**Tool Selection Strategy**:
+- **Duplicate Detection**: Start with search_profile → Check matches → Use traditional tools if needed
+- **Getting Canonical IDs**: Use list_profile_section_items_tool or get_profile_section_tool
+- **Verification**: Use get_section_item_tool to verify specific item details
+- **No Search Results**: Use traditional tools to manually check for duplicates
 
 # Fact Storage Tool
 
@@ -61,7 +88,8 @@ ${SPECIALISTS_ROUTE_TOOL}
 # Tool Usage Workflow
 
 1. **Fetch Current Profile**: Use reading tools to check what exists
-   - get_user_profile: Get complete profile overview
+   - search_profile: Quick check for similar items (preferred for duplicate detection)
+   - get_user_profile: Get complete profile overview (for comprehensive review)
    - get_profile_section_tool: Get all items from a specific section
    - This reveals which items have canonical_ids (exist in database)
 

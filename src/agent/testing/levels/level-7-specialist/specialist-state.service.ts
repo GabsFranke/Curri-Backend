@@ -22,8 +22,6 @@ export class SpecialistStateService extends BaseStateService<SpecialistTestResul
       },
       logger,
     );
-
-    this.logger.setPath('agent/testing/level-7/state');
   }
 
   protected getEntryKey(result: SpecialistTestResult): string {

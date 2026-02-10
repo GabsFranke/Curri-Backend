@@ -22,6 +22,7 @@ export class UsersService {
    * Finds a user by their Auth0 ID. If the user doesn't exist, it creates a new one.
    * This method is typically called during the JWT validation process after a user logs in via Auth0.
    * Handles race conditions where multiple requests try to create the same user simultaneously.
+   * Also grants promotional credit if user came from waitlist.
    * @param auth0UserId The unique identifier for the user from Auth0.
    * @param email The email address of the user, typically obtained from Auth0 claims.
    * @returns The found or newly created AppUser.
@@ -44,6 +45,43 @@ export class UsersService {
       this.logger.debug(
         `Successfully found or created user with Auth0 ID: ${user.auth0_user_id}`,
       );
+
+      // Check if user came from waitlist and hasn't received promotional credit yet
+      const waitlistEntry = await this.prisma.waitlistEntry.findUnique({
+        where: {
+          auth0_user_id: auth0UserId,
+        },
+      });
+
+      if (
+        waitlistEntry &&
+        !waitlistEntry.promotional_credit_granted &&
+        waitlistEntry.promotional_credit_cents > 0
+      ) {
+        this.logger.log(
+          `Granting ${waitlistEntry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
+        );
+
+        // Grant promotional credit
+        await this.billingService.addBalance(
+          auth0UserId,
+          waitlistEntry.promotional_credit_cents,
+          {
+            description: `Welcome bonus - Early waitlist user`,
+            isPromotional: true,
+          },
+        );
+
+        // Mark as granted to prevent double-crediting
+        await this.prisma.waitlistEntry.update({
+          where: { id: waitlistEntry.id },
+          data: { promotional_credit_granted: true },
+        });
+
+        this.logger.log(
+          `Successfully granted ${waitlistEntry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
+        );
+      }
 
       return user;
     } catch (error) {
@@ -312,5 +350,216 @@ export class UsersService {
       throw error;
     }
   }
-  // TODO: Add other necessary user management methods (e.g., delete) later
+
+  /**
+   * Records user consent to Terms and Privacy Policy (GDPR compliance).
+   * @param auth0UserId The Auth0 ID of the user.
+   */
+  async recordConsent(auth0UserId: string): Promise<void> {
+    this.logger.log(`Recording consent for Auth0 User ID: ${auth0UserId}`);
+    try {
+      await this.prisma.appUser.update({
+        where: { auth0_user_id: auth0UserId },
+        data: {
+          terms_accepted_at: new Date(),
+          privacy_accepted_at: new Date(),
+        },
+      });
+      this.logger.log(`Consent recorded for Auth0 User ID: ${auth0UserId}`);
+    } catch (error) {
+      this.logger.error(
+        `Error recording consent for Auth0 User ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Checks if user has accepted consent.
+   * @param auth0UserId The Auth0 ID of the user.
+   * @returns True if user has accepted both terms and privacy policy.
+   */
+  async hasAcceptedConsent(auth0UserId: string): Promise<boolean> {
+    try {
+      const user = await this.prisma.appUser.findUnique({
+        where: { auth0_user_id: auth0UserId },
+        select: {
+          terms_accepted_at: true,
+          privacy_accepted_at: true,
+        },
+      });
+
+      return !!(user?.terms_accepted_at && user?.privacy_accepted_at);
+    } catch (error) {
+      this.logger.error(
+        `Error checking consent for Auth0 User ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Exports all user data (GDPR compliance).
+   * @param auth0UserId The Auth0 ID of the user.
+   * @returns Object containing all user data.
+   */
+  async exportUserData(auth0UserId: string): Promise<Record<string, unknown>> {
+    this.logger.log(`Exporting data for Auth0 User ID: ${auth0UserId}`);
+    try {
+      // Get user info
+      const user = await this.prisma.appUser.findUnique({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      if (!user) {
+        throw new NotFoundException(`User not found: ${auth0UserId}`);
+      }
+
+      // Get all profile data
+      const profileVersions = await this.prisma.profileItemVersion.findMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Get all CVs
+      const cvs = await this.prisma.cvMetadata.findMany({
+        where: { auth0_user_id: auth0UserId },
+        include: {
+          applications: true,
+        },
+      });
+
+      // Get chat history
+      const chatSessions = await this.prisma.chatSession.findMany({
+        where: { auth0_user_id: auth0UserId },
+        include: {
+          chat_history: {
+            orderBy: { timestamp: 'asc' },
+          },
+        },
+      });
+
+      // Get subscription info
+      const subscription = await this.prisma.subscription.findFirst({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Get billing transactions
+      const transactions = await this.prisma.transaction.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { created_at: 'desc' },
+      });
+
+      // Get usage counters
+      const usageCounters = await this.prisma.usageCounter.findMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      return {
+        exportDate: new Date().toISOString(),
+        user: {
+          auth0UserId: user.auth0_user_id,
+          email: user.email,
+          createdAt: user.created_at,
+          preferences: user.preferences,
+          termsAcceptedAt: user.terms_accepted_at,
+          privacyAcceptedAt: user.privacy_accepted_at,
+        },
+        profile: profileVersions,
+        cvs: cvs,
+        chatHistory: chatSessions,
+        subscription: subscription,
+        transactions: transactions,
+        usage: usageCounters,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Error exporting data for Auth0 User ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Deletes a user account permanently (GDPR compliance).
+   * This will delete all user data including profile, CVs, chat history, etc.
+   * Billing records are anonymized but kept for legal compliance.
+   * @param auth0UserId The Auth0 ID of the user.
+   */
+  async deleteUser(auth0UserId: string): Promise<void> {
+    this.logger.log(`Deleting account for Auth0 User ID: ${auth0UserId}`);
+    try {
+      // Delete in order to respect foreign key constraints
+
+      // Delete chat history
+      await this.prisma.chatHistory.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Delete chat sessions
+      await this.prisma.chatSession.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Delete CV applications
+      await this.prisma.cvApplication.deleteMany({
+        where: { cv_metadata: { auth0_user_id: auth0UserId } },
+      });
+
+      // Delete CVs
+      await this.prisma.cvMetadata.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Delete profile versions
+      await this.prisma.profileItemVersion.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Delete templates (user-created ones)
+      await this.prisma.template.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Delete tutorial events
+      await this.prisma.tutorialEvent.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Delete usage counters
+      await this.prisma.usageCounter.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Anonymize transactions (keep for legal compliance)
+      await this.prisma.transaction.updateMany({
+        where: { auth0_user_id: auth0UserId },
+        data: {
+          auth0_user_id: `deleted_${Date.now()}`,
+        },
+      });
+
+      // Delete subscription
+      await this.prisma.subscription.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Finally, delete the user
+      await this.prisma.appUser.delete({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      this.logger.log(
+        `Successfully deleted account for Auth0 User ID: ${auth0UserId}`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Error deleting account for Auth0 User ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
+  }
 }

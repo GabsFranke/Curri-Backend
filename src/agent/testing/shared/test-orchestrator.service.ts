@@ -49,8 +49,6 @@ export class TestOrchestratorService {
     private readonly level8State: HierarchyStateService,
     private readonly logger: LoggerService,
   ) {
-    this.logger.setPath('agent/testing/orchestrator');
-
     // Register all level testers
     this.testers = new Map<number, BaseTesterService<unknown, BaseTestResult>>([
       [1, level1Tester],

@@ -50,7 +50,7 @@ export class PaddleWebhookController {
 
     // Subscription price IDs (amounts come from paddle config now)
     paddleConfig?.subscriptionPrices.forEach((price) => {
-      this.priceIdToAmountMap.set(price.priceId, price.monthlyCreditsCents);
+      this.priceIdToAmountMap.set(price.priceId, price.creditsCents);
     });
 
     this.logger.log(

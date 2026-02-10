@@ -14,8 +14,10 @@ import {
   ListProfileSectionItemsTool,
   GetSectionItemTool,
 } from 'src/agent/tools/profile-builder';
+import { SearchProfileTool } from 'src/agent/tools/profile-builder/search-profile.tool';
 import { GetUserProfileTool } from 'src/agent/tools/get_user_profile_tool';
 import { TodoService } from 'src/task-management/services/todo.service';
+import { ProfileSemanticSearchService } from 'src/profile-data/services/profile-semantic-search.service';
 
 @Injectable()
 export class ProfileTailorService {
@@ -23,12 +25,9 @@ export class ProfileTailorService {
     private readonly llmProxyService: LlmProxyService,
     private readonly profileVersionService: ProfileVersionService,
     private readonly todoService: TodoService,
+    private readonly profileSemanticSearchService: ProfileSemanticSearchService,
     private readonly logger: LoggerService,
-  ) {
-    this.logger.setPath(
-      'agent/hierarchical/specialists/profile-domain/profile-tailor',
-    );
-  }
+  ) {}
 
   createGraph(
     authUserId: string,
@@ -56,11 +55,20 @@ export class ProfileTailorService {
       new GetSectionItemTool(this.profileVersionService, authUserId),
     ];
 
+    // Semantic search tool - find relevant profile items
+    const searchTools = [
+      new SearchProfileTool(this.profileSemanticSearchService, authUserId),
+    ];
+
     // Send tailored data tool - sends enhanced content to ProfileCurator via message passing
-    const tools = [...readingTools, sendTailoredProfileDataTool];
+    const tools = [
+      ...readingTools,
+      ...searchTools,
+      sendTailoredProfileDataTool,
+    ];
 
     this.logger.debug(
-      `ProfileTailor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, 1 storage)`,
+      `ProfileTailor Specialist initialized with ${tools.length} tools (${readingTools.length} reading, ${searchTools.length} search, 1 storage)`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -75,8 +83,11 @@ export class ProfileTailorService {
       typedLlm,
       logger: this.logger,
       todoService: this.todoService,
+      sessionId,
       interactive: true, // Can present enhancements and wait for user confirmation
       provider,
+      llmProxyService: this.llmProxyService,
+      modelGroup,
     });
   }
 }
@@ -90,6 +101,7 @@ export function createProfileTailorGraph(
   llmProxyService: LlmProxyService,
   profileVersionService: ProfileVersionService,
   todoService: TodoService,
+  profileSemanticSearchService: ProfileSemanticSearchService,
   logger: LoggerService,
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
@@ -98,6 +110,7 @@ export function createProfileTailorGraph(
     llmProxyService,
     profileVersionService,
     todoService,
+    profileSemanticSearchService,
     logger,
   );
   return service.createGraph(authUserId, sessionId, modelGroup, provider);

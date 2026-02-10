@@ -14,7 +14,7 @@ export const ZAI_GLM_4_7: ModelDefinition = {
     completionTokensPerDollar: 454545, // $2.20/1M
   },
   metadata: {
-    name: 'GLM-4.7',
+    name: 'GLM',
     description: 'High-quality model with competitive pricing',
     costLabel: 'Cheap',
     isDefault: false,
@@ -27,13 +27,13 @@ export const ZAI_GLM_4_7: ModelDefinition = {
 };
 
 export const ZAI_GLM_4_5_FLASH: ModelDefinition = {
-  id: 'GLM-4.5-Flash',
+  id: 'GLM-4.7-Flash',
   cost: {
     promptTokensPerDollar: Number.POSITIVE_INFINITY, // Free
     completionTokensPerDollar: Number.POSITIVE_INFINITY, // Free
   },
   metadata: {
-    name: 'GLM-4.5-Flash',
+    name: 'GLM Flash',
     description: 'Free fast model for rapid responses',
     costLabel: 'Very Cheap',
     isDefault: true,

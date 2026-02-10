@@ -8,6 +8,7 @@ import {
   CvPreviewContentType,
   PublicationItemSchema,
 } from 'src/agent/schemas/cv-preview-content.schema';
+import { randomUUID } from 'crypto';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
 
@@ -56,7 +57,7 @@ export class AddPublicationItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
     const newPublicationItem = {
       ...args.publication_item,
-      id: createUiAction('UPDATE_CV_SECTION').id,
+      id: randomUUID(),
     };
 
     const updatedPublications = [

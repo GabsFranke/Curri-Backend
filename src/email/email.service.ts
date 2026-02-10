@@ -301,4 +301,48 @@ export class EmailService {
       return false;
     }
   }
+
+  /**
+   * Send a generic email (for system notifications, alerts, etc.)
+   * @param to - Recipient email address
+   * @param subject - Email subject
+   * @param text - Plain text content
+   * @param html - HTML content
+   */
+  async sendGenericEmail(
+    to: string,
+    subject: string,
+    text: string,
+    html: string,
+  ): Promise<void> {
+    try {
+      const info = (await this.transporter.sendMail({
+        from: `"${this.fromName}" <${this.fromEmail}>`,
+        to,
+        subject,
+        text,
+        html,
+      })) as { messageId: string };
+
+      this.logger.log(
+        `Generic email sent to ${to}. Subject: "${subject}". Message ID: ${String(info.messageId)}`,
+      );
+
+      // Log preview URL for development
+      if (process.env.NODE_ENV === 'development') {
+        const previewUrl = nodemailer.getTestMessageUrl(
+          info as nodemailer.SentMessageInfo,
+        );
+        if (previewUrl) {
+          this.logger.log(`Preview URL: ${String(previewUrl)}`);
+        }
+      }
+    } catch (error) {
+      this.logger.error(
+        `Failed to send generic email to ${to}: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
+  }
 }

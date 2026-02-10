@@ -35,7 +35,7 @@ export const JOB_ANALYST_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
 - Include context for skills when relevant
 
 **Workflow**:
-1. Analyze the job description from [WORKING CONTEXT]
+1. Analyze the job description from <working_context>
 2. Extract and structure all data
 3. Call send_job_analysis with complete structured data
 4. Provide brief user summary
