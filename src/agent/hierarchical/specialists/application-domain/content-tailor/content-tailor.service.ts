@@ -10,7 +10,10 @@ import { buildPrompt } from '../../../prompts';
 import { GetUserProfileTool } from 'src/agent/tools/get_user_profile_tool';
 import { GetCvByIdTool } from 'src/agent/tools/cv-writer/foundational/get_cv_by_id.tool';
 import { ListUserCvsTool } from 'src/agent/tools/cv-writer/foundational/list_user_cvs_tool';
-import { GetSectionItemTool, SearchProfileTool } from 'src/agent/tools/profile-builder';
+import {
+  GetSectionItemTool,
+  SearchProfileTool,
+} from 'src/agent/tools/profile-builder';
 import { ListProfileSectionItemsTool } from 'src/agent/tools/profile-builder';
 import { GetProfileSectionTool } from 'src/agent/tools/profile-builder';
 import { GetSkillsSummaryTool } from 'src/agent/tools/profile-builder';
@@ -70,10 +73,7 @@ export class ContentTailorService {
 
     // Semantic search tool - find relevant profile items for job matching
     const searchTools = [
-      new SearchProfileTool(
-        this.profileSemanticSearchService,
-        authUserId,
-      ),
+      new SearchProfileTool(this.profileSemanticSearchService, authUserId),
     ];
 
     // Send tailored content tool - sends complete CV content to CvAssembler via message passing

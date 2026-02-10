@@ -49,7 +49,9 @@ const mockConfigService = {
 
 describe('WaitlistService', () => {
   // Helper function to create mock WaitlistEntry with all required fields
-  const createMockEntry = (overrides: Partial<WaitlistEntry> = {}): WaitlistEntry => ({
+  const createMockEntry = (
+    overrides: Partial<WaitlistEntry> = {},
+  ): WaitlistEntry => ({
     id: 'test-uuid',
     email: 'test@example.com',
     name: null,
@@ -416,9 +418,9 @@ describe('WaitlistService', () => {
         metadata: null,
         created_at: new Date(),
         updated_at: new Date(),
-              promotional_credit_cents: 500,
-              promotional_credit_granted: false,
-            };
+        promotional_credit_cents: 500,
+        promotional_credit_granted: false,
+      };
 
       prisma.waitlistEntry.findUnique.mockResolvedValue(mockEntry);
 
@@ -454,9 +456,9 @@ describe('WaitlistService', () => {
         metadata: null,
         created_at: new Date(),
         updated_at: new Date(),
-              promotional_credit_cents: 500,
-              promotional_credit_granted: false,
-            };
+        promotional_credit_cents: 500,
+        promotional_credit_granted: false,
+      };
 
       prisma.waitlistEntry.findUnique.mockResolvedValue(mockEntry);
 
@@ -803,9 +805,9 @@ describe('WaitlistService', () => {
         metadata: null,
         created_at: new Date(),
         updated_at: new Date(),
-              promotional_credit_cents: 500,
-              promotional_credit_granted: false,
-            };
+        promotional_credit_cents: 500,
+        promotional_credit_granted: false,
+      };
 
       prisma.waitlistEntry.findUnique.mockResolvedValue(mockEntry);
       prisma.waitlistEntry.update.mockResolvedValue({
@@ -848,9 +850,9 @@ describe('WaitlistService', () => {
         metadata: null,
         created_at: new Date(),
         updated_at: new Date(),
-              promotional_credit_cents: 500,
-              promotional_credit_granted: false,
-            };
+        promotional_credit_cents: 500,
+        promotional_credit_granted: false,
+      };
 
       prisma.waitlistEntry.findUnique.mockResolvedValue(mockEntry);
 
@@ -1297,4 +1299,3 @@ describe('WaitlistService', () => {
     });
   });
 });
-

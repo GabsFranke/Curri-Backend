@@ -48,14 +48,14 @@ export class UsersService {
 
       // Check if user came from waitlist and hasn't received promotional credit yet
       const waitlistEntry = await this.prisma.waitlistEntry.findUnique({
-        where: { 
+        where: {
           auth0_user_id: auth0UserId,
         },
       });
 
       if (
-        waitlistEntry && 
-        !waitlistEntry.promotional_credit_granted && 
+        waitlistEntry &&
+        !waitlistEntry.promotional_credit_granted &&
         waitlistEntry.promotional_credit_cents > 0
       ) {
         this.logger.log(
@@ -69,7 +69,7 @@ export class UsersService {
           {
             description: `Welcome bonus - Early waitlist user`,
             isPromotional: true,
-          }
+          },
         );
 
         // Mark as granted to prevent double-crediting
