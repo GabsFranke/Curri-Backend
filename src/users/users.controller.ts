@@ -157,8 +157,9 @@ export class UsersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getConsentStatus(@Request() req: AuthenticatedRequest) {
     const auth0UserId = req.user.auth0_user_id;
-    
-    const hasAcceptedConsent = await this.usersService.hasAcceptedConsent(auth0UserId);
+
+    const hasAcceptedConsent =
+      await this.usersService.hasAcceptedConsent(auth0UserId);
 
     return { hasAcceptedConsent };
   }
@@ -181,7 +182,9 @@ export class UsersController {
 
   @Delete()
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete user account permanently (GDPR compliance)' })
+  @ApiOperation({
+    summary: 'Delete user account permanently (GDPR compliance)',
+  })
   @ApiResponse({
     status: 204,
     description: 'Account deleted successfully',

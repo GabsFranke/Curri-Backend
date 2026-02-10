@@ -492,7 +492,7 @@ export class UsersService {
     this.logger.log(`Deleting account for Auth0 User ID: ${auth0UserId}`);
     try {
       // Delete in order to respect foreign key constraints
-      
+
       // Delete chat history
       await this.prisma.chatHistory.deleteMany({
         where: { auth0_user_id: auth0UserId },
@@ -551,7 +551,9 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
-      this.logger.log(`Successfully deleted account for Auth0 User ID: ${auth0UserId}`);
+      this.logger.log(
+        `Successfully deleted account for Auth0 User ID: ${auth0UserId}`,
+      );
     } catch (error) {
       this.logger.error(
         `Error deleting account for Auth0 User ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
