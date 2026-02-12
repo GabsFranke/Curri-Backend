@@ -40,13 +40,37 @@ export const SUPERVISOR_EXAMPLES = `
 
 ---
 
-### Example 2: Profile Update Request
+### Example 2: CV Content Editing (NOT Profile Update)
 
 **User Input:**
-"I want to add my recent certification in AWS Solutions Architect"
+"Remove the Frontend Developer experience and add my Founder & Developer experience to this CV"
 
 **Supervisor Reasoning:**
-- Clear profile data update
+- User is editing an EXISTING CV (mentions "this CV")
+- This is CV content management, NOT profile data update
+- Route to application_coordinator for CV editing
+- No direct response
+
+**Supervisor Actions (SILENT - No direct response):**
+1. write_todo({
+     content: "Edit CV: remove Frontend Developer experience, add Founder & Developer experience",
+     user_facing_msg: "Planning CV content updates"
+   })
+2. route_to({
+     next: 'application_coordinator',
+     user_facing_msg: "Routing to application coordinator"
+   })
+
+---
+
+### Example 3: Profile Update Request
+
+**User Input:**
+"I want to add my recent certification in AWS Solutions Architect to my profile"
+
+**Supervisor Reasoning:**
+- Clear profile data update (mentions "my profile")
+- This updates the master profile, not a specific CV
 - Create todo with progress message
 - Route to profiling_coordinator with progress message
 - No direct response
@@ -63,7 +87,7 @@ export const SUPERVISOR_EXAMPLES = `
 
 ---
 
-### Example 3: Design Request - Styling
+### Example 4: Design Request - Styling
 
 **User Input:**
 "Can you change the font in my CV template to something more modern?"
@@ -86,7 +110,7 @@ export const SUPERVISOR_EXAMPLES = `
 
 ---
 
-### Example 4: Design Request - Template Creation
+### Example 5: Design Request - Template Creation
 
 **User Input:**
 "Create a professional corporate template with some creative elements"
@@ -109,7 +133,7 @@ export const SUPERVISOR_EXAMPLES = `
 
 ---
 
-### Example 5: Ambiguous Request
+### Example 6: Ambiguous Request
 
 **User Input:**
 "Can you help me with my resume?"
@@ -132,7 +156,7 @@ export const SUPERVISOR_EXAMPLES = `
 
 ---
 
-### Example 6: Simple Question
+### Example 7: Simple Question
 
 **User Input:**
 "What's the difference between the Basic and Premium plans?"
@@ -154,7 +178,7 @@ export const SUPERVISOR_EXAMPLES = `
 
 ---
 
-### Example 7: Multi-Step Workflow
+### Example 8: Multi-Step Workflow
 
 **User Input:**
 "I just got a new job and need to update my profile and create a CV"
@@ -193,7 +217,7 @@ export const SUPERVISOR_EXAMPLES = `
 
 ---
 
-### Example 8: Ending Conversation
+### Example 9: Ending Conversation
 
 **User Input:**
 "Thanks, that's all I needed!"

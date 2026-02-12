@@ -21,7 +21,7 @@ import { executeAgentNode } from '../../utils/agent-node.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { TodoService } from 'src/task-management/services';
 import { TodoWriteTool } from '../../tools';
-import { RoutingTool } from '../../tools/routing.tool';
+import { CoordinatorRoutingTool } from '../../tools/coordinator-routing.tool';
 import { hasAnyToolCalls } from '../../../utils/tool-call-detection.util';
 import { createToolNode } from '../../specialists/shared/create-tool-node.util';
 
@@ -77,18 +77,16 @@ export function buildCoordinatorGraph(
   // Create TodoWriteTool for coordinator
   const todoWriteTool = new TodoWriteTool(todoService, sessionId);
 
-  // Define allowed routing targets (specialists + wait_for_user + __end__)
-  const allowedNodes = [...specialistNames, 'wait_for_user', '__end__'];
-
-  // Create RoutingTool with allowed targets and TodoService for auto-completion
-  const routingTool = new RoutingTool(
-    allowedNodes,
+  // Create CoordinatorRoutingTool with allowed specialist targets + __end__
+  const routingTool = new CoordinatorRoutingTool(
+    [...specialistNames, '__end__'],
     logger,
-    todoService,
-    sessionId,
   );
 
   const tools = [todoWriteTool, routingTool];
+
+  // Define allowed routing targets for validation (specialists + wait_for_user + __end__)
+  const allowedNodes = [...specialistNames, 'wait_for_user', '__end__'];
 
   logger.debug(
     `${coordinatorName} initialized with ${specialistNames.length} specialist(s) and ${tools.length} tool(s)`,
@@ -292,6 +290,12 @@ export function buildCoordinatorGraph(
   // Otherwise, return to agent for next decision
   workflow.addConditionalEdges('tools', (state: AgentState) => {
     try {
+      // DEBUG: Log routing state
+      logger.debug(
+        `Tools conditional edge - routing state: ${JSON.stringify(state.routing)}`,
+      );
+
+      // Check for direct routing decision (includes sequence_router)
       const nextNode = state.routing?.next_agent;
       if (nextNode) {
         const target = nextNode === '__end__' ? END : nextNode;

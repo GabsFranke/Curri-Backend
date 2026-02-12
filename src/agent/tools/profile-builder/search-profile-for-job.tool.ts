@@ -22,7 +22,7 @@ Use this when:
 - Finding experiences matching job requirements
 - Identifying relevant projects for a role
 
-Returns: Top 20 most relevant experiences and projects, prioritized by relevance.`,
+Returns: Top 10 most relevant experiences and projects, prioritized by relevance.`,
       schema: z.object({
         jobDescription: z
           .string()
@@ -32,8 +32,8 @@ Returns: Top 20 most relevant experiences and projects, prioritized by relevance
         limit: z
           .number()
           .optional()
-          .default(20)
-          .describe('Maximum results (default 20)'),
+          .default(10)
+          .describe('Maximum results (default 10, max 20)'),
         user_facing_msg: z
           .string()
           .optional()
@@ -41,17 +41,17 @@ Returns: Top 20 most relevant experiences and projects, prioritized by relevance
             'User-friendly message describing what this tool call is doing. Example: "Finding relevant experiences for this job posting"',
           ),
       }),
-      func: async ({ jobDescription, limit = 20 }) => {
+      func: async ({ jobDescription, limit = 10 }) => {
         try {
           // Ensure types are correct
           const jobDescStr = String(jobDescription);
-          const limitNum = Number(limit);
+          const limitNum = Math.min(Number(limit), 20);
 
           this.logger.debug(
             `SearchProfileForJobTool: Searching for job match (limit: ${limitNum})`,
           );
 
-          const results = await this.searchService.searchForJob(
+          const results = await this.searchService.searchForJobChunked(
             this.userId,
             jobDescStr,
             limitNum,

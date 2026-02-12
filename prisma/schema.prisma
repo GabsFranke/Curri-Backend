@@ -84,6 +84,22 @@ enum ProfileItemStatus {
   @@schema("user_content")
 }
 
+enum ChunkType {
+  TITLE_ROLE       // "Senior Developer at Acme" or "Project Name - Role"
+  DESCRIPTION      // Main description field
+  HIGHLIGHT        // Individual highlight (ONE per chunk)
+  DEGREE_INST      // "Degree at Institution"
+  CERT_FULL        // "Certification from Issuer"
+  AWARD_TITLE      // "Award from Awarder"
+  PUB_TITLE        // "Publication in Publisher"
+  ROLE_ORG         // "Role at Organization" (volunteer)
+  CAUSE            // Volunteer cause
+  SKILL_FULL       // "Skill Category Proficiency"
+  METADATA         // Metadata arrays (recursively extracted)
+
+  @@schema("user_content")
+}
+
 enum CreatorType {
   USER // Created/edited by user
   AGENT // Created by AI agent
@@ -545,13 +561,11 @@ model ProfileItemVersion {
   // Data snapshot (full item at this version)
   data Json // Stores complete item data as JSON
 
-  // Semantic search embedding (1024 dimensions for Amazon Titan Embed Text v2)
-  content_embedding Unsupported("vector(1024)")? @map("content_embedding")
-
   // Relations
   app_user AppUser              @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   parent   ProfileItemVersion?  @relation("VersionHistory", fields: [parent_id], references: [id], onDelete: SetNull)
   children ProfileItemVersion[] @relation("VersionHistory")
+  chunks   ProfileItemChunk[]   // Relation to chunks
 
   @@unique([canonical_id, version])
   @@index([canonical_id, status, version(sort: Desc)])
@@ -562,6 +576,30 @@ model ProfileItemVersion {
   @@schema("user_content")
   // Note: A partial unique index enforces single ACTIVE version per canonical_id
   // Created via raw SQL: CREATE UNIQUE INDEX unique_active_per_canonical ON profile_item_versions (canonical_id, status) WHERE status = 'ACTIVE'
+}
+
+model ProfileItemChunk {
+  id                String      @id @default(uuid())
+  version_id        String      @map("version_id") // FK to profile_item_versions.id
+  canonical_id      String      @map("canonical_id") // Denormalized from parent for faster queries
+  auth0_user_id     String      @map("auth0_user_id") // Denormalized from parent for faster queries
+  section_type      SectionType @map("section_type") // Denormalized from parent
+  
+  chunk_type        ChunkType   @map("chunk_type") // TITLE_ROLE, DESCRIPTION, HIGHLIGHT, METADATA, etc.
+  chunk_index       Int         @map("chunk_index") // Order within parent (0, 1, 2...)
+  chunk_text        String      @map("chunk_text") @db.Text // The actual text that was embedded
+  content_embedding Unsupported("vector(1024)")? @map("content_embedding") // pgvector embedding
+  
+  created_at        DateTime    @default(now()) @map("created_at")
+  
+  // Relations
+  version           ProfileItemVersion @relation(fields: [version_id], references: [id], onDelete: Cascade)
+  
+  @@index([auth0_user_id, section_type])
+  @@index([canonical_id])
+  @@index([version_id])
+  @@map("profile_item_chunks")
+  @@schema("user_content")
 }
 
 model ProfileItemVersionArchive {

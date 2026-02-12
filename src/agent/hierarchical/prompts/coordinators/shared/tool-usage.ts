@@ -11,7 +11,12 @@ export const COORDINATOR_TOOL_USAGE_HEADER = `## Critical Rules
 - ✅ Acceptable: Talk + todo_write, then route_to (no talk)
 - ❌ Never: Tools before talking, or talk twice in a row
 
-**Why:** Users need progress updates; talking twice causes duplicate messages.`;
+**Why:** Users need progress updates; talking twice causes duplicate messages.
+
+**route_to Structure:**
+- Use \`single: { agent, reasoning, prompt }\` for one specialist
+- Use \`delegate_sequence: [{ agent, reasoning, prompt }, ...]\` for multiple specialists
+- Never use both \`single\` and \`delegate_sequence\` in the same call`;
 
 export const COORDINATOR_TODO_WRITE_USAGE = `### todo_write
 Create and update todos for tracking work.
@@ -26,16 +31,55 @@ Create and update todos for tracking work.
 - Single specialist: One todo
 - Interviewer pattern: One todo initially, add processing todos after return`;
 
-export const COORDINATOR_ROUTE_TO_USAGE = `### route_to
-Delegate work to specialists or signal completion.
+export const COORDINATOR_ROUTE_TO_USAGE = `### route_to Tool
 
-**Parameters:**
-- \`prompt\`: WHAT to do + WHERE data is (1-3 sentences, let specialist figure out HOW)
-- \`user_facing_msg\`: User-friendly progress description
-- \`next\`: Specialist name or \`__end__\``;
+Delegate work to specialists or signal completion. You MUST use either \`single\` OR \`delegate_sequence\`, never both.
 
-export const COORDINATOR_DELEGATE_SEQUENCE_USAGE = `### delegate_sequence (Advanced)
+**Single Delegation:**
+\`\`\`
+route_to({
+  single: {
+    agent: "specialist_name",  // Required: specialist name or "__end__"
+    reasoning: "...",           // Optional: why delegating
+    prompt: "..."               // Optional: instruction for specialist
+  },
+  user_facing_msg: "..."        // Optional: user-friendly progress message
+})
+\`\`\`
+
+**When to use \`__end__\`:**
+- All work is complete and you're returning control to supervisor
+- Use \`todo_write\` to mark todos as completed BEFORE routing to \`__end__\`
+
+**Example:**
+\`\`\`
+// First mark todos complete
+todo_write({
+  todos: [{ id: "1.1", status: "completed" }, { id: "1.2", status: "completed" }],
+  merge: true
+})
+
+// Then route to end
+route_to({
+  single: { agent: "__end__" },
+  user_facing_msg: "Profile updated successfully"
+})
+\`\`\``;
+
+export const COORDINATOR_DELEGATE_SEQUENCE_USAGE = `### Sequence Delegation
+
 Chain specialists without returning to coordinator between steps.
+
+**Structure:**
+\`\`\`
+route_to({
+  delegate_sequence: [
+    { agent: "specialist1", reasoning: "...", prompt: "..." },
+    { agent: "specialist2", reasoning: "...", prompt: "..." }
+  ],
+  user_facing_msg: "..."
+})
+\`\`\`
 
 **Use when:** Predictable sequential pattern where you don't need to review between steps
 
@@ -43,7 +87,18 @@ Chain specialists without returning to coordinator between steps.
 - ❌ Don't pass data through prompts
 - ✅ Pass concise instructions (specialists access data from shared context)
 
-**When NOT to use:** Need to review between steps, workflow might branch, pattern unpredictable`;
+**When NOT to use:** Need to review between steps, workflow might branch, pattern unpredictable
+
+**Example:**
+\`\`\`
+route_to({
+  delegate_sequence: [
+    { agent: "fact_extractor", prompt: "Extract work experience from resume" },
+    { agent: "profile_curator", prompt: "Store extracted facts in database" }
+  ],
+  user_facing_msg: "Processing your resume"
+})
+\`\`\``;
 
 export const COORDINATOR_MULTI_TURN_PATTERN = `## Multi-Turn Pattern
 

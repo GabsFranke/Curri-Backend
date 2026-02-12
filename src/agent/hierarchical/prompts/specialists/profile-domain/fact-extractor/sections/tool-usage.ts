@@ -21,6 +21,9 @@ export const FACT_EXTRACTOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
   - Looking for existing skills or technologies to avoid duplicates
   - Verifying if extracted facts are already captured elsewhere
   - Finding related items before extracting new facts
+- **Best Practice**: Use focused searches for duplicate detection
+  - ✓ GOOD: "Python backend developer", "AWS certifications", "React projects"
+  - ✗ BAD: "Python backend AWS certifications React projects..." (too broad)
 - **Returns**: List of matching profile items with similarity scores
 - **Example**: Before extracting facts from "Python backend developer" → Search for "Python backend experience" → Check if similar role exists → Avoid duplicate extraction
 

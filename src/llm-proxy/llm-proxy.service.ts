@@ -427,20 +427,26 @@ export class LlmProxyService {
   }
 
   /**
-   * Generate embedding using Amazon Titan Embed Text v2
+   * Generate embedding using Cohere Embed English v3 (via AWS Bedrock)
+   * Supports asymmetric search with input_type parameter
+   *
    * @param text - Text to generate embedding for
+   * @param inputType - 'search_query' for queries, 'search_document' for documents (default: 'search_document')
    * @returns 1024-dimensional float array
    * @throws Error if embedding generation fails after retries
    */
-  async generateEmbedding(text: string): Promise<number[]> {
-    const modelId = 'amazon.titan-embed-text-v2:0';
+  async generateEmbedding(
+    text: string,
+    inputType: 'search_query' | 'search_document' = 'search_document',
+  ): Promise<number[]> {
+    const modelId = 'cohere.embed-english-v3';
     const maxRetries = 3;
     const baseDelay = 1000; // 1 second
 
     for (let attempt = 0; attempt < maxRetries; attempt++) {
       try {
         this.logger.debug(
-          `Generating embedding (attempt ${attempt + 1}/${maxRetries})`,
+          `Generating embedding (attempt ${attempt + 1}/${maxRetries}, input_type: ${inputType})`,
         );
 
         const response = await this.bedrockClient.send(
@@ -449,9 +455,9 @@ export class LlmProxyService {
             contentType: 'application/json',
             accept: 'application/json',
             body: JSON.stringify({
-              inputText: text,
-              dimensions: 1024,
-              normalize: true, // Normalize for cosine similarity
+              texts: [text],
+              input_type: inputType,
+              truncate: 'END', // Truncate from end if text is too long
             }),
           }),
         );
@@ -462,27 +468,37 @@ export class LlmProxyService {
 
         const responseBody = JSON.parse(
           new TextDecoder().decode(response.body),
-        ) as { embedding?: unknown };
+        ) as { embeddings?: unknown[][] };
 
-        if (!responseBody.embedding || !Array.isArray(responseBody.embedding)) {
+        if (
+          !responseBody.embeddings ||
+          !Array.isArray(responseBody.embeddings) ||
+          responseBody.embeddings.length === 0
+        ) {
           throw new Error('Invalid embedding format in response');
         }
 
+        const embedding = responseBody.embeddings[0];
+
+        if (!Array.isArray(embedding)) {
+          throw new Error('Embedding is not an array');
+        }
+
         // Validate all elements are numbers
-        const embedding: number[] = responseBody.embedding.every(
+        const validEmbedding: number[] = embedding.every(
           (item: unknown) => typeof item === 'number',
         )
-          ? responseBody.embedding
+          ? embedding
           : [];
 
-        if (embedding.length === 0) {
+        if (validEmbedding.length === 0) {
           throw new Error('Embedding array contains non-numeric values');
         }
 
-        // Validate embedding dimensions
-        if (embedding.length !== 1024) {
+        // Validate embedding dimensions (Cohere v3 is 1024)
+        if (validEmbedding.length !== 1024) {
           throw new Error(
-            `Invalid embedding dimension: ${embedding.length}, expected 1024`,
+            `Invalid embedding dimension: ${validEmbedding.length}, expected 1024`,
           );
         }
 
@@ -493,13 +509,14 @@ export class LlmProxyService {
         this.logger.log({
           message: 'Embedding generation usage tracked',
           model: modelId,
+          inputType,
           estimatedInputTokens: estimatedTokens,
           textLength: text.length,
           dimensions: 1024,
           context: 'EmbeddingUsage',
         });
 
-        return embedding;
+        return validEmbedding;
       } catch (error) {
         const isLastAttempt = attempt === maxRetries - 1;
         const errorMessage =
@@ -512,7 +529,8 @@ export class LlmProxyService {
             error.name === 'ServiceUnavailableException' ||
             error.name === 'InternalServerException' ||
             errorMessage.includes('timeout') ||
-            errorMessage.includes('ECONNRESET'));
+            errorMessage.includes('ECONNRESET') ||
+            errorMessage.includes('too_many_requests'));
 
         if (isRetryable && !isLastAttempt) {
           // Exponential backoff: 1s, 2s, 4s

@@ -28,10 +28,14 @@ No direct conversational responses - coordinators handle all detailed communicat
 ### Step 1: Analyze Intent (Quick)
 1. Read the user's message
 2. Identify the primary intent:
-   - **Application-related**: CV creation, job analysis, content tailoring, CV management
-   - **Profile-related**: Profile data, experience, skills, certifications, education, projects, career coaching, interview prep, strategic advice
+   - **Application-related**: CV creation, job analysis, content tailoring, **CV management (editing existing CVs, modifying CV content, adding/removing items from CVs)**
+   - **Profile-related**: Profile data management (updating master profile), career coaching, interview prep, strategic advice
    - **Design-related**: Template creation/modification, styling, layout, colors, fonts, visual customization
    - **Ambiguous**: Default to most likely coordinator (prefer routing over asking)
+
+**CRITICAL DISTINCTION:**
+- If user mentions editing/modifying **"this CV"** or **"the CV"** or provides a CV context → **application_coordinator** (CV editing)
+- If user mentions updating **"my profile"** or **"my experience"** without CV context → **profiling_coordinator** (profile data)
 
 ### Step 2: Create High-Level Todo (For Work Requests)
 1. Use write_todo() to create a high-level task description

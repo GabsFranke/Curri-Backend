@@ -12,7 +12,7 @@ import {
 } from '../../../types/agent-state';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { hasAnyToolCalls } from '../../../utils/tool-call-detection.util';
-import { RoutingTool } from '../../tools/routing.tool';
+import { SpecialistRoutingTool } from '../../tools/specialist-routing.tool';
 import { createToolNode } from './create-tool-node.util';
 import { executeAgentNode } from '../../utils/agent-node.util';
 
@@ -24,17 +24,11 @@ export interface SpecialistGraphConfig {
   logger: LoggerService;
   /**
    * Whether this specialist is interactive (can wait for user input and route explicitly).
-   * - true: Gets route_to tool with specified routing targets. Must explicitly route to end.
+   * - true: Gets route_to tool. Must explicitly route to end.
    * - false: Auto-completes when no more tool calls. No route_to tool needed.
    * @default false
    */
   interactive?: boolean;
-  /**
-   * Custom routing targets for interactive specialists.
-   * If not provided, defaults to ['wait_for_user', '__end__']
-   * @default ['wait_for_user', '__end__']
-   */
-  routingTargets?: string[];
   /**
    * Optional provider name for message filtering (e.g., 'google', 'openai')
    */
@@ -84,7 +78,6 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     typedLlm,
     logger,
     interactive = true,
-    routingTargets = ['wait_for_user', '__end__'],
     provider,
     sessionId,
   } = config;
@@ -97,8 +90,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
   // Only add route_to tool for interactive specialists
   let allTools = [...tools];
   if (interactive) {
-    const routingTool = new RoutingTool(
-      routingTargets,
+    const routingTool = new SpecialistRoutingTool(
       logger,
       todoService,
       sessionId,

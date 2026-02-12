@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { ProfileSemanticSearchService } from '../../../profile-data/services/profile-semantic-search.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
-import { ProfileItemFormatter } from './profile-item-formatter.util';
 
 export class SearchProfileTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
@@ -16,6 +15,11 @@ export class SearchProfileTool extends DynamicStructuredTool {
       name: 'search_profile',
       description: `Search the user's profile items by semantic meaning. Finds experiences, skills, projects, and other profile data matching your query.
 
+BEST PRACTICE: Use multiple focused searches instead of one broad search
+- ✓ GOOD: 3-5 targeted searches for different aspects ("Backend Node.js PostgreSQL", "Frontend React TypeScript", "Cloud AWS Docker")
+- ✗ BAD: Single broad search with all requirements ("Backend Node.js PostgreSQL Frontend React TypeScript Cloud AWS Docker...")
+- Multiple focused searches return more relevant results with higher precision
+
 Use this when you need to:
 - Find specific experiences or skills ("Python backend experience")
 - Locate projects or certifications ("machine learning projects", "AWS certifications")
@@ -24,18 +28,18 @@ Use this when you need to:
 
 Search for concepts, skills, and technologies - not job titles or company names.
 
-Returns: List of matching profile items with similarity scores.`,
+Returns: Top 5 most relevant profile items with similarity scores.`,
       schema: z.object({
         query: z
           .string()
           .describe(
-            'Natural language search query describing what to find. Examples: "Python backend experience", "machine learning projects", "AWS certifications". Focus on skills, technologies, and work types.',
+            'Focused search query for ONE specific aspect. Examples: "Backend Node.js PostgreSQL API", "Frontend React TypeScript", "Cloud AWS Docker". BEST PRACTICE: Make multiple focused searches instead of one broad search with all requirements.',
           ),
         limit: z
           .number()
           .optional()
-          .default(10)
-          .describe('Maximum results (default 10, max 50)'),
+          .default(5)
+          .describe('Maximum results (default 5, max 20)'),
         user_facing_msg: z
           .string()
           .optional()
@@ -43,17 +47,17 @@ Returns: List of matching profile items with similarity scores.`,
             'User-friendly message describing what this tool call is doing. Example: "Searching for Python backend experience in your profile"',
           ),
       }),
-      func: async ({ query, limit = 10 }) => {
+      func: async ({ query, limit = 5 }) => {
         try {
           // Ensure types are correct
           const queryStr = String(query);
-          const limitNum = Math.min(Number(limit), 50);
+          const limitNum = Math.min(Number(limit), 20);
 
           this.logger.debug(
             `SearchProfileTool: Searching for "${queryStr}" (limit: ${limitNum})`,
           );
 
-          const results = await this.searchService.searchProfile(
+          const results = await this.searchService.searchProfileChunked(
             this.userId,
             queryStr,
             limitNum,
@@ -82,6 +86,7 @@ Returns: List of matching profile items with similarity scores.`,
 
   private formatResults(
     results: Array<{
+      canonical_id: string;
       similarity: number;
       section_type: string;
       data: Record<string, unknown>;
@@ -90,13 +95,10 @@ Returns: List of matching profile items with similarity scores.`,
     const formatted = results
       .map((r, i) => {
         const similarity = (r.similarity * 100).toFixed(1);
-        const itemSummary = ProfileItemFormatter.formatItemData(
-          r.data,
-          r.section_type,
-        );
 
         return `${i + 1}. [${r.section_type}] (${similarity}% match)
-${itemSummary}
+Canonical ID: ${r.canonical_id}
+Data: ${JSON.stringify(r.data, null, 2)}
 ---`;
       })
       .join('\n');

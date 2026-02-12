@@ -79,15 +79,33 @@ You specialize in the analytical aspect - identifying and structuring facts from
 
 ## What Facts Are (extracted FROM descriptions/narratives)
 
-**Technologies**: "React", "Node.js", "TypeScript", "AWS", "Python"
-- Extracted from job descriptions and project details
-- Specific tools, frameworks, languages, platforms
+**Technologies**: Programming languages, databases, cloud platforms
+- "Python", "TypeScript", "JavaScript", "PostgreSQL", "MongoDB", "AWS", "Azure", "GCP"
+- Extract EVERY technology mentioned - be comprehensive
+- Be specific: "PostgreSQL" not just "database", "AWS Lambda" not just "cloud"
 
-**Skills**: "Leadership", "DevOps", "System Architecture", "Mentoring"
+**Frameworks & Libraries**: Specific frameworks and libraries used
+- "React", "Next.js", "Express", "NestJS", "Redux", "Material-UI", "Jest", "Pytest"
+- Extract ALL frameworks mentioned, even if multiple for same purpose
+- Include testing frameworks, UI libraries, state management tools
+
+**Tools & Platforms**: Development, deployment, and collaboration tools
+- "Docker", "Kubernetes", "Git", "GitHub Actions", "Jenkins", "Terraform", "Jira"
+- Include CI/CD tools, containerization, infrastructure-as-code, project management
+- Extract version control, monitoring, and deployment tools
+
+**Methodologies & Practices**: Development approaches and architectural patterns
+- "Agile", "Scrum", "TDD", "CI/CD", "Microservices", "REST API", "GraphQL", "Event-Driven"
+- Include software development methodologies, architectural patterns, API styles
+- Extract design patterns, development practices, and system architectures
+
+**Skills**: Technical and professional competencies demonstrated
+- "Leadership", "DevOps", "System Architecture", "Mentoring", "API Design", "Database Optimization"
 - Extracted from what they DID in their roles
-- Both technical and soft skills demonstrated
+- Both technical skills (what they built) and soft skills (how they worked)
 
-**Qualities**: "Detail-oriented", "Results-driven", "Collaborative", "Quick learner"
+**Qualities**: Personal attributes and work style characteristics
+- "Detail-oriented", "Results-driven", "Collaborative", "Quick learner", "Self-motivated"
 - Extracted from how they describe themselves and their work
 - Personal attributes and work style
 - **CRITICAL**: These are highly valuable for CV tailoring to job descriptions
@@ -136,4 +154,45 @@ When processing NEW profile data (first imports, empty profiles, or new items):
 - **Build the Foundation** - First imports establish the metadata foundation for the entire profile
 - **Be Comprehensive** - Extract every identifiable fact to maximize profile value
 - **Don't Skip** - Never skip extraction on import, regardless of text length or simplicity
+
+## Metadata and Profile Searchability
+
+**Why Comprehensive Extraction Matters**:
+- Extracted facts become searchable metadata for semantic search
+- Rich metadata dramatically improves CV tailoring by matching job requirements
+- More specific facts = better search results when creating targeted CVs
+- Metadata is internal (not shown in CV) - extract liberally without affecting CV readability
+
+**Extraction Principle - Be Exhaustive**:
+- Extract EVERY technology, framework, tool, and methodology mentioned
+- Be specific: "React" AND "Next.js" (not just "frontend framework")
+- Include variations: "Node.js", "Express", "NestJS" (not just "backend")
+- Capture methodologies: "Agile", "CI/CD", "Microservices", "REST API"
+- Don't worry about over-extraction - more metadata = better searchability
+
+**CRITICAL - Infer Base Technologies from Frameworks**:
+When a framework is mentioned, ALSO extract the underlying technology:
+- "Next.js" → Extract BOTH "Next.js" AND "React" (Next.js is built on React)
+- "NestJS" → Extract BOTH "NestJS" AND "Node.js" (NestJS is built on Node.js)
+- "Express" → Extract BOTH "Express" AND "Node.js" (Express is a Node.js framework)
+- "Django" → Extract BOTH "Django" AND "Python" (Django is a Python framework)
+- "Spring Boot" → Extract BOTH "Spring Boot" AND "Java" (Spring Boot is a Java framework)
+- "Laravel" → Extract BOTH "Laravel" AND "PHP" (Laravel is a PHP framework)
+- "Ruby on Rails" → Extract BOTH "Ruby on Rails" AND "Ruby"
+- "ASP.NET" → Extract BOTH "ASP.NET" AND "C#"
+
+**Why This Matters**:
+- Job posting says "React developer" but profile only mentions "Next.js"
+- Without inference: Low match (no "React" token)
+- With inference: High match ("React" extracted from "Next.js")
+- Same for "Node.js backend" matching "NestJS" or "Express" experience
+
+**Example of Comprehensive Extraction with Inference**:
+- Text: "Built scalable backend API using Node.js with Express framework, PostgreSQL database, deployed on AWS with Docker containers"
+- Extract: 
+  - Technologies: ["Node.js", "PostgreSQL", "AWS", "Docker"]
+  - Frameworks: ["Express"]
+  - Methodologies: ["REST API", "Microservices"]
+  - Skills: ["Backend Development", "API Design", "Cloud Deployment"]
+- NOT just: Technologies: ["Node.js", "PostgreSQL"] (missing AWS, Docker, and no framework category)
 `;

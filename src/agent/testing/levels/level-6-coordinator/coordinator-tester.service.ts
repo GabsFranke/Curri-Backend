@@ -19,7 +19,7 @@ import {
   Command,
   interrupt,
 } from '@langchain/langgraph';
-import { RoutingTool } from '../../../hierarchical/tools/routing.tool';
+import { CoordinatorRoutingTool } from '../../../hierarchical/tools/coordinator-routing.tool';
 import { TodoWriteTool } from '../../../hierarchical/tools/todo-write.tool';
 import { TodoService } from '../../../../task-management/services/todo.service';
 
@@ -155,8 +155,8 @@ export class CoordinatorTesterService extends BaseTesterService<
       }
 
       // Step 2: Create tools
-      const routingTool = new RoutingTool(
-        ['specialist_a', 'specialist_b', 'wait_for_user', '__end__'],
+      const routingTool = new CoordinatorRoutingTool(
+        ['specialist_a', 'specialist_b'],
         this.logger,
       );
       const todoWriteTool = new TodoWriteTool(

@@ -182,6 +182,31 @@ describe('SearchProfileTool', () => {
         'No matching profile items found. Try a different query or use traditional profile reading tools.',
       );
     });
+
+    it('should return helpful message when no results meet min_similarity threshold', async () => {
+      const mockResults = [
+        {
+          id: 'v1',
+          canonical_id: 'i1',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Engineer' },
+          version: 1,
+          similarity: 0.4, // Below 0.6 threshold
+        },
+      ];
+
+      searchService.searchProfile.mockResolvedValue(mockResults);
+
+      const result = await tool.invoke({
+        query: 'test',
+        limit: 10,
+        min_similarity: 0.6,
+      });
+
+      expect(result).toBe(
+        'No profile items found with similarity >= 60%. Try lowering min_similarity or using traditional profile reading tools.',
+      );
+    });
   });
 
   describe('error handling', () => {
@@ -240,6 +265,41 @@ describe('SearchProfileTool', () => {
         50, // Should be capped
       );
     });
+
+    it('should clamp min_similarity between 0 and 1', async () => {
+      const mockResults = [
+        {
+          id: 'v1',
+          canonical_id: 'i1',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Engineer' },
+          version: 1,
+          similarity: 0.9,
+        },
+      ];
+
+      searchService.searchProfile.mockResolvedValue(mockResults);
+
+      // Test with value > 1
+      await tool.invoke({
+        query: 'test',
+        limit: 10,
+        min_similarity: 1.5,
+      });
+
+      // Should still work (clamped to 1.0)
+      expect(searchService.searchProfile).toHaveBeenCalled();
+
+      // Test with negative value
+      await tool.invoke({
+        query: 'test',
+        limit: 10,
+        min_similarity: -0.5,
+      });
+
+      // Should still work (clamped to 0.0)
+      expect(searchService.searchProfile).toHaveBeenCalled();
+    });
   });
 
   describe('tool metadata', () => {
@@ -259,6 +319,149 @@ describe('SearchProfileTool', () => {
       expect(schema).toBeDefined();
       // Schema is a Zod object, we can't directly access shape in tests
       // Just verify it exists
+    });
+  });
+
+  describe('min_similarity filtering', () => {
+    it('should filter results by min_similarity threshold', async () => {
+      const mockResults = [
+        {
+          id: 'v1',
+          canonical_id: 'i1',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Senior Engineer' },
+          version: 1,
+          similarity: 0.9, // Above threshold
+        },
+        {
+          id: 'v2',
+          canonical_id: 'i2',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Junior Engineer' },
+          version: 1,
+          similarity: 0.5, // Below threshold
+        },
+        {
+          id: 'v3',
+          canonical_id: 'i3',
+          section_type: 'PROJECTS',
+          data: { project_name: 'Web App' },
+          version: 1,
+          similarity: 0.7, // Above threshold
+        },
+      ];
+
+      searchService.searchProfile.mockResolvedValue(mockResults);
+
+      const result = await tool.invoke({
+        query: 'engineering',
+        limit: 10,
+        min_similarity: 0.6,
+      });
+
+      expect(result).toContain('Found 2 matching items');
+      expect(result).toContain('Senior Engineer');
+      expect(result).toContain('Web App');
+      expect(result).not.toContain('Junior Engineer');
+    });
+
+    it('should return all results when min_similarity is 0 (default)', async () => {
+      const mockResults = [
+        {
+          id: 'v1',
+          canonical_id: 'i1',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Engineer' },
+          version: 1,
+          similarity: 0.9,
+        },
+        {
+          id: 'v2',
+          canonical_id: 'i2',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Developer' },
+          version: 1,
+          similarity: 0.3,
+        },
+      ];
+
+      searchService.searchProfile.mockResolvedValue(mockResults);
+
+      const result = await tool.invoke({
+        query: 'tech',
+        limit: 10,
+        // min_similarity not specified, defaults to 0.0
+      });
+
+      expect(result).toContain('Found 2 matching items');
+      expect(result).toContain('Engineer');
+      expect(result).toContain('Developer');
+    });
+
+    it('should handle edge case where all results are filtered out', async () => {
+      const mockResults = [
+        {
+          id: 'v1',
+          canonical_id: 'i1',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Engineer' },
+          version: 1,
+          similarity: 0.4,
+        },
+        {
+          id: 'v2',
+          canonical_id: 'i2',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Developer' },
+          version: 1,
+          similarity: 0.3,
+        },
+      ];
+
+      searchService.searchProfile.mockResolvedValue(mockResults);
+
+      const result = await tool.invoke({
+        query: 'tech',
+        limit: 10,
+        min_similarity: 0.8,
+      });
+
+      expect(result).toBe(
+        'No profile items found with similarity >= 80%. Try lowering min_similarity or using traditional profile reading tools.',
+      );
+    });
+
+    it('should work with min_similarity of 1.0 (exact match only)', async () => {
+      const mockResults = [
+        {
+          id: 'v1',
+          canonical_id: 'i1',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Perfect Match' },
+          version: 1,
+          similarity: 1.0,
+        },
+        {
+          id: 'v2',
+          canonical_id: 'i2',
+          section_type: 'EXPERIENCE',
+          data: { job_title: 'Close Match' },
+          version: 1,
+          similarity: 0.99,
+        },
+      ];
+
+      searchService.searchProfile.mockResolvedValue(mockResults);
+
+      const result = await tool.invoke({
+        query: 'exact',
+        limit: 10,
+        min_similarity: 1.0,
+      });
+
+      expect(result).toContain('Found 1 matching items');
+      expect(result).toContain('Perfect Match');
+      expect(result).not.toContain('Close Match');
     });
   });
 

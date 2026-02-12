@@ -24,12 +24,19 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 **For job-specific CVs** (RECOMMENDED - More Efficient):
 
-1. **Use semantic search to find relevant items**:
-   - Call \`search_profile\` with a query describing the job requirements
-   - Extract key technologies, skills, and responsibilities from job analysis
-   - Example query: "Backend development Node.js Express PostgreSQL API design. Frontend React TypeScript. Testing Jest. Cloud AWS Docker"
-   - Returns top matching experiences, projects, and other items
+1. **Use semantic search to find relevant items** (MULTIPLE FOCUSED SEARCHES):
+   - **DO NOT use a single broad search** - this returns too many irrelevant results
+   - **INSTEAD: Make 3-5 targeted searches** for different aspects of the job
+   - Extract key requirements from job analysis and search for each separately
+   - **Example approach for Full Stack role**:
+     - Search 1: "Backend API development Node.js Express PostgreSQL microservices"
+     - Search 2: "Frontend React TypeScript responsive design"
+     - Search 3: "Cloud infrastructure AWS Docker Kubernetes deployment"
+     - Search 4: "Testing Jest unit tests integration tests"
+     - Search 5: "CI/CD pipelines automation DevOps"
+   - Each search returns 5-10 focused results (better than 50 mixed results)
    - **This avoids fetching the entire profile** - more efficient for large profiles
+   - Combine results from all searches to get comprehensive relevant content
 
 2. **Get specific sections as needed**:
    - Always call \`get_about_me\` (needed for contact info)
