@@ -34,6 +34,14 @@ export class ProfileSemanticSearchService {
     limit: number = 10,
   ): Promise<ProfileSearchResult[]> {
     try {
+      // Validate query is not empty or whitespace-only
+      if (!query || query.trim().length === 0) {
+        this.logger.warn(
+          `Empty or whitespace-only query provided for user ${userId}`,
+        );
+        return [];
+      }
+
       // Validate and cap limit
       const effectiveLimit = Math.min(Math.max(1, limit), 50);
 
@@ -115,6 +123,14 @@ export class ProfileSemanticSearchService {
     limit: number = 20,
   ): Promise<ProfileSearchResult[]> {
     try {
+      // Validate job description is not empty or whitespace-only
+      if (!jobDescription || jobDescription.trim().length === 0) {
+        this.logger.warn(
+          `Empty or whitespace-only job description provided for user ${userId}`,
+        );
+        return [];
+      }
+
       // Validate and cap limit
       const effectiveLimit = Math.min(Math.max(1, limit), 50);
 
@@ -204,6 +220,14 @@ export class ProfileSemanticSearchService {
     limit: number = 10,
   ): Promise<ProfileSearchResult[]> {
     try {
+      // Validate query is not empty or whitespace-only
+      if (!query || query.trim().length === 0) {
+        this.logger.warn(
+          `Empty or whitespace-only query provided for user ${userId}`,
+        );
+        return [];
+      }
+
       // Validate and cap limit
       const effectiveLimit = Math.min(Math.max(1, limit), 50);
 
@@ -318,6 +342,14 @@ export class ProfileSemanticSearchService {
     limit: number = 20,
   ): Promise<ProfileSearchResult[]> {
     try {
+      // Validate job description is not empty or whitespace-only
+      if (!jobDescription || jobDescription.trim().length === 0) {
+        this.logger.warn(
+          `Empty or whitespace-only job description provided for user ${userId}`,
+        );
+        return [];
+      }
+
       // Validate and cap limit
       const effectiveLimit = Math.min(Math.max(1, limit), 50);
 

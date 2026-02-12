@@ -439,6 +439,12 @@ export class LlmProxyService {
     text: string,
     inputType: 'search_query' | 'search_document' = 'search_document',
   ): Promise<number[]> {
+    // Validate text is not empty or whitespace-only
+    if (!text || text.trim().length === 0) {
+      this.logger.warn('Empty or whitespace-only text provided for embedding');
+      throw new Error('Embedding generation failed: Text cannot be empty');
+    }
+
     const modelId = 'cohere.embed-english-v3';
     const maxRetries = 3;
     const baseDelay = 1000; // 1 second
