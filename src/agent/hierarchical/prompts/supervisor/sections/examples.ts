@@ -217,7 +217,47 @@ export const SUPERVISOR_EXAMPLES = `
 
 ---
 
-### Example 9: Ending Conversation
+### Example 9: Handling Coordinator Completion (CRITICAL)
+
+**System Context:**
+\`\`\`
+<routing_context>
+Task Status: completed
+Completed Todos: ["1", "1.1", "1.2", "1.3"]
+Reasoning: CV generation complete. All sections populated with tailored content.
+</routing_context>
+
+<todo>
+✓ 1: Generate tailored CV for Desarrollador Junior position at IVCISA [application_coordinator]
+  ✓ 1.1: Analyze job requirements [job_analyst]
+  ✓ 1.2: Optimize content for key skills [content_tailor]
+  ✓ 1.3: Create CV with personalized content [cv_assembler]
+</todo>
+\`\`\`
+
+**Supervisor Reasoning:**
+- I see \`<routing_context>\` with task_status="completed"
+- All todos are marked complete (✓)
+- The coordinator has finished and communicated with the user
+- **This is NOT a new user request**
+- **DO NOT restart the task**
+- **DO NOT create new todos**
+- Simply route to __end__
+
+**Supervisor Actions (SILENT - No direct response):**
+route_to({ 
+  next: '__end__',
+  user_facing_msg: "CV generation completed successfully"
+})
+
+**WRONG BEHAVIOR (DO NOT DO THIS):**
+❌ Creating new todos when routing_context shows "completed"
+❌ Routing back to application_coordinator after it just finished
+❌ Treating a coordinator return as a new user request
+
+---
+
+### Example 10: Ending Conversation
 
 **User Input:**
 "Thanks, that's all I needed!"

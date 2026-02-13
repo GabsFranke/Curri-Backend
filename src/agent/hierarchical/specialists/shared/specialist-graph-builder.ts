@@ -15,6 +15,7 @@ import { hasAnyToolCalls } from '../../../utils/tool-call-detection.util';
 import { SpecialistRoutingTool } from '../../tools/specialist-routing.tool';
 import { createToolNode } from './create-tool-node.util';
 import { executeAgentNode } from '../../utils/agent-node.util';
+import { calculateSimilarity } from '../../utils/calculateSimilarity';
 
 export interface SpecialistGraphConfig {
   specialistName: string;
@@ -241,11 +242,79 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
             return target as string;
           }
 
+          // LOOP DETECTION: Detect when agent is stuck in a loop
+          // This prevents infinite loops when agent forgets to call route_to
+          
+          // Collect last 2 agent responses without tool calls for comparison
+          const recentResponses: string[] = [];
+          for (let i = state.messages.length - 1; i >= 0; i--) {
+            const msg = state.messages[i];
+            if (
+              (msg instanceof AIMessage || msg instanceof AIMessageChunk) &&
+              msg.name === specialistName &&
+              !hasAnyToolCalls(msg)
+            ) {
+              // Extract text content for comparison
+              const content = typeof msg.content === 'string' 
+                ? msg.content 
+                : Array.isArray(msg.content)
+                  ? msg.content.map(c => typeof c === 'string' ? c : (c as { text?: string })?.text || '').join('')
+                  : String(msg.content);
+              recentResponses.push(content);
+              
+              // Only need last 2 responses for comparison
+              if (recentResponses.length >= 2) break;
+            } else if (
+              (msg instanceof AIMessage || msg instanceof AIMessageChunk) &&
+              msg.name === specialistName &&
+              hasAnyToolCalls(msg)
+            ) {
+              // Stop when we hit a tool call - agent was working properly before this
+              break;
+            } else if (msg.name !== specialistName) {
+              // Stop when we hit a message from another agent or user
+              break;
+            }
+          }
+
+          // Check for loops if we have at least 2 consecutive responses
+          if (recentResponses.length >= 2) {
+            const lastResponse = recentResponses[0];
+            const previousResponse = recentResponses[1];
+            
+            // Strategy 1: Exact duplicate detection
+            if (lastResponse === previousResponse) {
+              logger.warn(
+                `${specialistName} loop detected: Identical responses generated. Forcing completion.`,
+              );
+              return END;
+            }
+            
+            // Strategy 2: High similarity detection (>90% similar)
+            const similarity = calculateSimilarity(lastResponse, previousResponse);
+            if (similarity > 0.9) {
+              logger.warn(
+                `${specialistName} loop detected: Highly similar responses (${(similarity * 100).toFixed(1)}% match). Forcing completion.`,
+              );
+              return END;
+            }
+          }
+
           // No routing decision and no tool calls - stay in specialist loop
           // Interactive specialist must explicitly call route_to(__end__) to exit
           logger.debug(
             `No routing decision - staying in ${specialistName} loop (waiting for explicit route_to)`,
           );
+          
+          // Inject a system hint to remind the agent to call route_to if done
+          // This helps prevent loops when the agent forgets to route
+          const systemHint = new HumanMessage({
+            content: `[SYSTEM REMINDER] Your previous response didn't include a routing decision. If your task is complete, call route_to(__end__). If you need user input, call route_to(wait_for_user). If you're still working on the task, you may continue without routing.`,
+          });
+          
+          // Add hint to state and route back to agent
+          state.messages.push(systemHint);
+          
           return 'agent';
         } else {
           // NON-INTERACTIVE MODE: Auto-complete when no tool calls
