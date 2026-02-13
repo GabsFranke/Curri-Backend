@@ -21,6 +21,9 @@ export const PROFILE_TAILOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
   - Locating skills or technologies mentioned in job description
   - Quick lookups for specific competencies without loading entire sections
   - Identifying what content to prioritize for tailoring
+- **Best Practice**: Use multiple focused searches for complex requirements
+  - ✓ GOOD: Separate searches for "Backend Node.js", "Frontend React", "Cloud AWS"
+  - ✗ BAD: Single search "Backend Node.js Frontend React Cloud AWS..."
 - **Returns**: List of matching profile items with similarity scores
 - **Examples**:
   - "Find leadership experience" → search_profile

@@ -12,7 +12,7 @@ import {
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { StateGraph, Annotation, START, END } from '@langchain/langgraph';
-import { RoutingTool } from '../../../hierarchical/tools/routing.tool';
+import { SupervisorRoutingTool } from '../../../hierarchical/tools/supervisor-routing.tool';
 import { TodoWriteTool } from '../../../hierarchical/tools/todo-write.tool';
 import { TodoService } from '../../../../task-management/services/todo.service';
 
@@ -160,7 +160,7 @@ export class SupervisorTesterService extends BaseTesterService<
       const tools: unknown[] = [];
 
       if (config.hasRoutingTool) {
-        const routingTool = new RoutingTool(
+        const routingTool = new SupervisorRoutingTool(
           [
             'profiling_coordinator',
             'application_coordinator',
@@ -170,7 +170,9 @@ export class SupervisorTesterService extends BaseTesterService<
           this.logger,
         );
         tools.push(routingTool);
-        this.logger.debug(`  ✓ RoutingTool created for ${config.name}`);
+        this.logger.debug(
+          `  ✓ SupervisorRoutingTool created for ${config.name}`,
+        );
       }
 
       if (config.hasTodoTool) {

@@ -32,7 +32,7 @@ export const DESIGN_COORDINATOR_WORKFLOW = `${COORDINATOR_WORKFLOW}
 
 **Flow with delegate_sequence:**
 1. Create separate todos for design_director and template_engineer
-2. Route to \`design_director\` with delegate_sequence: [\`template_engineer\`]
+2. Route with delegate_sequence: [{ agent: "design_director", ... }, { agent: "template_engineer", ... }]
 3. Both specialists execute automatically
 4. When control returns to you: Talk to user, mark todos completed, route to \`__end__\`
 

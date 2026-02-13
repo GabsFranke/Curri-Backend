@@ -15,6 +15,7 @@ describe('SearchProfileForJobTool', () => {
           provide: ProfileSemanticSearchService,
           useValue: {
             searchForJob: jest.fn(),
+            searchForJobChunked: jest.fn(),
           },
         },
         {
@@ -75,7 +76,7 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         jobDescription: 'Backend engineer with Python experience',
@@ -114,7 +115,7 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         jobDescription: 'Backend engineer position',
@@ -153,7 +154,7 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         jobDescription: 'Full-stack developer',
@@ -188,7 +189,7 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         jobDescription: 'Cloud engineer',
@@ -213,7 +214,7 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         jobDescription: 'Test job',
@@ -239,7 +240,7 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         jobDescription: 'Test job',
@@ -266,7 +267,7 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         jobDescription: 'Test job',
@@ -281,7 +282,7 @@ describe('SearchProfileForJobTool', () => {
 
   describe('empty results handling', () => {
     it('should return helpful message when no results found', async () => {
-      searchService.searchForJob.mockResolvedValue([]);
+      searchService.searchForJobChunked.mockResolvedValue([]);
 
       const result = await tool.invoke({
         jobDescription: 'Completely unrelated job description',
@@ -297,7 +298,7 @@ describe('SearchProfileForJobTool', () => {
   describe('error handling', () => {
     it('should handle search service errors gracefully', async () => {
       const error = new Error('Embedding generation failed');
-      searchService.searchForJob.mockRejectedValue(error);
+      searchService.searchForJobChunked.mockRejectedValue(error);
 
       const result = await tool.invoke({
         jobDescription: 'Test job',
@@ -312,7 +313,7 @@ describe('SearchProfileForJobTool', () => {
     });
 
     it('should handle unknown errors gracefully', async () => {
-      searchService.searchForJob.mockRejectedValue('Unknown error');
+      searchService.searchForJobChunked.mockRejectedValue('Unknown error');
 
       const result = await tool.invoke({
         jobDescription: 'Test job',
@@ -337,32 +338,32 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       await tool.invoke({
         jobDescription: 'Test job',
         limit: 15,
       });
 
-      expect(searchService.searchForJob).toHaveBeenCalledWith(
+      expect(searchService.searchForJobChunked).toHaveBeenCalledWith(
         userId,
         'Test job',
         15,
       );
     });
 
-    it('should use default limit of 20 when not specified', async () => {
+    it('should use default limit of 10 when not specified', async () => {
       const mockResults: any[] = [];
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       await tool.invoke({
         jobDescription: 'Test job',
       });
 
-      expect(searchService.searchForJob).toHaveBeenCalledWith(
+      expect(searchService.searchForJobChunked).toHaveBeenCalledWith(
         userId,
         'Test job',
-        20,
+        10,
       );
     });
   });
@@ -404,7 +405,7 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         jobDescription: 'Test job',
@@ -440,7 +441,7 @@ describe('SearchProfileForJobTool', () => {
         },
       ];
 
-      searchService.searchForJob.mockResolvedValue(mockResults);
+      searchService.searchForJobChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         jobDescription: 'Test job',

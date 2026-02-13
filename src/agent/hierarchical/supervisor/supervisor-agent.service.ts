@@ -14,7 +14,7 @@ import { buildPrompt } from '../prompts';
 import { TodoService } from 'src/task-management/services';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { TodoWriteTool } from 'src/agent/hierarchical/tools';
-import { RoutingTool } from '../tools/routing.tool';
+import { SupervisorRoutingTool } from '../tools/supervisor-routing.tool';
 import { hasAnyToolCalls } from '../utils/extract-tool-calls.util';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import { createToolNode } from '../specialists/shared/create-tool-node.util';
@@ -134,8 +134,8 @@ export class SupervisorAgentService {
     // Create TodoWriteTool for supervisor
     const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
 
-    // Create RoutingTool with allowed targets for supervisor
-    const routingTool = new RoutingTool(
+    // Create SupervisorRoutingTool with allowed coordinator targets
+    const routingTool = new SupervisorRoutingTool(
       [
         'application_coordinator',
         'profiling_coordinator',

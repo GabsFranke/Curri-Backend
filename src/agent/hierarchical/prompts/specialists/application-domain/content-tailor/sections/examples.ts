@@ -14,12 +14,23 @@ export const CONTENT_TAILOR_EXAMPLES = `# Example Content Tailoring
 - Keywords: Full Stack, Microservices, CI/CD, Cloud
 - Emphasis: Scalability, cloud infrastructure
 
-### Step 1: Semantic Search
+### Step 1: Semantic Search (Multiple Focused Queries)
 \`\`\`
-search_profile("Full stack development React Node.js TypeScript. Backend API development Express PostgreSQL. Cloud infrastructure AWS Docker. CI/CD pipelines. Microservices architecture. Testing Jest")
+// Search 1: Backend experience
+search_profile("Backend API development Node.js Express PostgreSQL microservices")
+
+// Search 2: Frontend experience  
+search_profile("Frontend React TypeScript responsive design user interface")
+
+// Search 3: Cloud infrastructure
+search_profile("Cloud infrastructure AWS Docker Kubernetes deployment")
+
+// Search 4: Testing and quality
+search_profile("Testing Jest unit tests integration tests quality assurance")
 \`\`\`
 
-**Returns**: Top 15 matching items (experiences, projects) with similarity scores
+**Returns**: 5-10 focused results per search (20-40 total highly relevant items)
+**Why multiple searches?** Single broad queries return too many mixed results with lower relevance scores. Focused searches find the most relevant items for each requirement.
 
 ### Step 2: Fetch Required Sections
 \`\`\`

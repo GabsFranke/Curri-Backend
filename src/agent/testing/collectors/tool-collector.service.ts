@@ -11,7 +11,7 @@ import { createCompleteProfileToolkit } from '../../tools/profile-state';
 import { TemplateDesignerToolkit } from '../../tools/template-designer/template-designer.toolkit';
 import { GetUserProfileTool } from '../../tools/get_user_profile_tool';
 import { TodoWriteTool } from '../../hierarchical/tools/todo-write.tool';
-import { RoutingTool } from '../../hierarchical/tools/routing.tool';
+import { SpecialistRoutingTool } from '../../hierarchical/tools/specialist-routing.tool';
 import {
   sendJobAnalysisTool,
   sendTailoredContentTool,
@@ -183,7 +183,7 @@ export class ToolCollectorService {
     try {
       const hierarchicalTools: StructuredTool[] = [
         new TodoWriteTool(this.todoService, this.MOCK_SESSION_ID),
-        new RoutingTool(['wait_for_user', '__end__'], this.logger),
+        new SpecialistRoutingTool(this.logger),
         sendJobAnalysisTool,
         sendTailoredContentTool,
         sendExtractedFactsTool,

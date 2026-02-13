@@ -47,7 +47,7 @@ export const PROFILING_COORDINATOR_WORKFLOW = `${COORDINATOR_WORKFLOW}
 ## Step 3: Execute
 
 1. **Create todos** - One per specialist in chain
-2. **Route with delegate_sequence** - If applicable
-3. **Mark all completed** - When chain finishes
-4. **Route to __end__** - Don't loop back to specialists
+2. **Route with delegate_sequence** - Use proper schema: { delegate_sequence: [{ agent, reasoning, prompt }, ...] }
+3. **Mark all completed** - Use todo_write with merge: true when chain finishes
+4. **Route to __end__** - Use { single: { agent: "__end__" }, user_facing_msg: "..." }
 `;

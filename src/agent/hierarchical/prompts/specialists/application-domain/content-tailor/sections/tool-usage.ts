@@ -185,19 +185,24 @@ Use this exact JSON structure with TWO separate parameters:
 - Identifying relevant projects and skills for a role
 - **Avoiding expensive get_user_profile call**
 
-**How to Use**:
+**How to Use** (CRITICAL - Multiple Focused Searches):
 1. Review job analysis from conversation history
 2. Extract key requirements: technologies, skills, responsibilities, domain
-3. Construct search query with these requirements
-4. Call search_profile with the query
-5. Review top matches (typically returns 10-20 items)
+3. **Break requirements into 3-5 focused areas** (backend, frontend, cloud, testing, etc.)
+4. **Call search_profile multiple times** - once for each focused area
+5. Review matches from all searches (5-10 per search = 15-50 total highly relevant items)
 6. Fetch specific item details using get_section_item if needed
 
-**Example Queries**:
-- "Backend development Node.js Express PostgreSQL API design authentication"
-- "Frontend React TypeScript Next.js responsive design"
-- "Full stack web applications React Node.js testing Jest Docker AWS"
-- "Machine learning Python TensorFlow data analysis"
+**Example Multi-Search Approach** (Full Stack Role):
+- Search 1: "Backend API development Node.js Express PostgreSQL microservices"
+- Search 2: "Frontend React TypeScript responsive design user interface"
+- Search 3: "Cloud infrastructure AWS Docker Kubernetes deployment"
+- Search 4: "Testing Jest unit tests integration tests"
+
+**Why Multiple Searches?**
+- Single broad query: Returns 50 mixed results with many irrelevant items
+- Multiple focused queries: Returns 5-10 highly relevant items per search
+- Better precision = easier to identify best experiences for CV
 
 **Returns**: Top matching items across ALL sections (experience, projects, education, etc.) with similarity scores
 

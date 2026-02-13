@@ -9,6 +9,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ProfileVersionService } from './profile-version.service';
 import { ProfileEmbeddingService } from './services/profile-embedding.service';
 import { ProfileSemanticSearchService } from './services/profile-semantic-search.service';
+import { ProfileChunkGeneratorService } from './services/profile-chunk-generator.service';
 import { PrismaService } from '../database/prisma.service';
 import { LlmProxyService } from '../llm-proxy/llm-proxy.service';
 import { DatabaseModule } from '../database/database.module';
@@ -16,13 +17,6 @@ import { LlmProxyModule } from '../llm-proxy/llm-proxy.module';
 import { ConfigModule } from '@nestjs/config';
 import { ProfileItemStatus, CreatorType, SectionType } from '@prisma/client';
 import { LoggerModule } from '../logger/logger.module';
-
-// Mock PaddleService to avoid requiring PADDLE_API_KEY in tests
-const mockPaddleService = {
-  getSubscription: jest.fn(),
-  updateSubscription: jest.fn(),
-  cancelSubscription: jest.fn(),
-};
 
 describe('Semantic Search E2E Tests', () => {
   let module: TestingModule;
@@ -45,6 +39,7 @@ describe('Semantic Search E2E Tests', () => {
         ProfileVersionService,
         ProfileEmbeddingService,
         ProfileSemanticSearchService,
+        ProfileChunkGeneratorService,
       ],
     }).compile();
 

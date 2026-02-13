@@ -26,13 +26,19 @@ export const FACT_EXTRACTOR_EXAMPLES = `# Example 1: File Import (NO canonical_i
 **Facts Extracted**:
 
 **Job 1** (no canonical_id - item doesn't exist yet):
-- Technologies: Python, Docker, Microservices
-- Skills: Leadership, System Architecture, DevOps
+- Technologies: Python, Docker
+- Frameworks: (extract if mentioned in full text)
+- Tools: (extract if mentioned)
+- Methodologies: Microservices
+- Skills: Leadership, System Architecture, DevOps, Migration Planning
 - Qualities: Technical leadership, Results-driven
 
 **Job 2** (no canonical_id - item doesn't exist yet):
 - Technologies: React, WebSockets
-- Skills: Frontend Development, Real-time Systems
+- Frameworks: (extract if mentioned)
+- Tools: (extract if mentioned)
+- Methodologies: Real-time Systems
+- Skills: Frontend Development, Real-time Communication
 - Qualities: Performance-focused
 
 **Education 1** (no canonical_id - item doesn't exist yet):
@@ -53,17 +59,36 @@ export const FACT_EXTRACTOR_EXAMPLES = `# Example 1: File Import (NO canonical_i
 **Item 1** (canonical_id: "experience-abc123")
 - Job: Senior Software Engineer at TechCorp
 - Description: "Led development of microservices architecture using Python and Docker. Managed team of 3 developers. Reduced deployment time by 60% and achieved 99.9% uptime serving 1M+ users."
-- **Facts Extracted**: Technologies (Python, Docker, Microservices), Skills (Leadership, Team Management, DevOps, System Architecture), Metrics (team size: 3, deployment reduction: 60%, uptime: 99.9%, scale: 1M+ users), Qualities (Technical leadership, Results-driven)
+- **Facts Extracted**: 
+  - Technologies: Python, Docker
+  - Frameworks: (extract if mentioned - e.g., FastAPI, Flask)
+  - Tools: (extract if mentioned - e.g., Kubernetes, Jenkins, GitHub Actions)
+  - Methodologies: Microservices, CI/CD (if deployment mentioned)
+  - Skills: Leadership, Team Management, DevOps, System Architecture, Performance Optimization
+  - Metrics: team size: 3, deployment reduction: 60%, uptime: 99.9%, scale: 1M+ users
+  - Qualities: Technical leadership, Results-driven, Reliability-focused
 
 **Item 2** (canonical_id: "experience-def456")
 - Job: Frontend Developer at StartupCo
 - Description: "Built real-time analytics dashboard using React and WebSockets processing 10,000 events/second. Implemented Redis caching improving response time by 80%. Used by 500+ internal users daily."
-- **Facts Extracted**: Technologies (React, WebSockets, Redis), Skills (Real-time Systems, Performance Optimization, Caching Strategies), Metrics (processing: 10K events/sec, performance gain: 80%, users: 500+), Qualities (Performance-focused, Detail-oriented)
+- **Facts Extracted**: 
+  - Technologies: React, WebSockets, Redis
+  - Frameworks: (extract if mentioned - e.g., Redux, Material-UI)
+  - Tools: (extract if mentioned)
+  - Methodologies: Real-time Systems, Caching Strategies, Event-Driven Architecture
+  - Skills: Frontend Development, Performance Optimization, Real-time Communication, Caching
+  - Metrics: processing: 10K events/sec, performance gain: 80%, users: 500+
+  - Qualities: Performance-focused, Detail-oriented, Scalability-minded
 
 **Item 3** (canonical_id: "experience-ghi789")
 - Job: IT Support Specialist at HelpDesk Inc
 - Description: "Resolved 300+ technical issues including Windows optimization and virus removal. Provided hardware replacement, software installation, and user training."
-- **Facts Extracted**: Technologies (Windows), Skills (Technical Support, Troubleshooting, User Training, Hardware Support), Qualities (Patient, Problem-solver, Detail-oriented, Customer-focused, Teaching ability), Metrics (issues resolved: 300+)
+- **Facts Extracted**: 
+  - Technologies: Windows
+  - Tools: (extract if mentioned - e.g., Active Directory, Remote Desktop)
+  - Skills: Technical Support, Troubleshooting, User Training, Hardware Support, Software Installation, System Optimization
+  - Qualities: Patient, Problem-solver, Detail-oriented, Customer-focused, Teaching ability
+  - Metrics: issues resolved: 300+
 
 **Step 3 - Store Facts**: Call store_extracted_facts ONCE with all three items, each WITH its canonical_id.
 
@@ -83,9 +108,11 @@ export const FACT_EXTRACTOR_EXAMPLES = `# Example 1: File Import (NO canonical_i
 - "proven track record of quality code" → Quality-focused, Attention to detail
 - "scalable solutions" → Strategic thinking, Forward-thinking
 
-**Technologies Extracted**: React, Node.js, Cloud technologies
+**Technologies Extracted**: React, Node.js, Cloud technologies (be more specific if mentioned - AWS, Azure, GCP)
 
-**Skills Extracted**: Full Stack Development, Scalable Architecture, Mentoring
+**Frameworks Extracted**: (extract if mentioned - e.g., Express, Next.js)
+
+**Skills Extracted**: Full Stack Development, Scalable Architecture, Mentoring, Code Quality
 
 **Key Point**: Look beyond explicit statements. How someone describes their work reveals soft skills and qualities.
 
@@ -114,4 +141,47 @@ Extract ONLY facts:
 - **Soft Skills Matter**: Pay special attention to qualities and soft skills - they're highly valuable for CV tailoring
 - **Batch Processing**: Store all facts in one tool call, but keep them organized by item
 - **Read Between the Lines**: Extract implicit qualities from how they describe their work
+- **Be Exhaustive**: Extract every technology, framework, tool, and methodology - more metadata = better searchability
+
+# Example 5: Comprehensive Metadata Extraction for Searchability
+
+**Scenario**: Extracting facts from a detailed job description to maximize searchability.
+
+**Item Text**: "Architected and developed a scalable e-commerce platform using Next.js with TypeScript for the frontend and Node.js with Express for the backend API. Implemented PostgreSQL database with Prisma ORM, deployed on AWS using Docker containers orchestrated by Kubernetes. Set up CI/CD pipeline with GitHub Actions, achieving 99.9% uptime. Led team of 5 developers using Agile methodology with 2-week sprints. Integrated Stripe payment processing and implemented Redis caching to handle 10,000 requests/second."
+
+**Comprehensive Facts Extraction**:
+
+**Technologies**: 
+- React (inferred from Next.js), TypeScript, Node.js (inferred from Express), PostgreSQL, Docker, AWS, Kubernetes, Redis
+
+**Frameworks & Libraries**:
+- Next.js (implies React), Express (implies Node.js), Prisma, Stripe (payment SDK)
+
+**Tools & Platforms**:
+- GitHub Actions, Docker, Kubernetes
+
+**Methodologies & Practices**:
+- Microservices (implied by architecture), REST API (implied by backend API), CI/CD, Agile, Scrum (2-week sprints), Containerization, Orchestration, Caching Strategies
+
+**Skills**:
+- Full Stack Development, System Architecture, Database Design, Cloud Deployment, DevOps, Team Leadership, Payment Integration, Performance Optimization, API Design
+
+**Qualities**:
+- Technical leadership, Scalability-focused, Reliability-minded (99.9% uptime), Results-driven
+
+**Metrics**:
+- Team size: 5, Uptime: 99.9%, Performance: 10K requests/sec
+
+**Why This Matters**:
+- Query "React TypeScript e-commerce" → Matches "React" (inferred from Next.js) + "TypeScript" → High similarity score
+- Query "Next.js TypeScript frontend" → Matches "Next.js" + "TypeScript" directly → High similarity score
+- Query "Node.js Express PostgreSQL API" → Matches "Node.js" (inferred from Express) + "Express" + "PostgreSQL" → High similarity score
+- Query "AWS Docker Kubernetes deployment" → Matches infrastructure stack → High similarity score  
+- Query "Agile team leadership" → Matches methodology + skills → High similarity score
+
+**Key Insight**: 
+1. Rich metadata creates multiple "entry points" for semantic search
+2. Inferring base technologies from frameworks ensures matches even when job postings use generic terms
+3. "React developer" job posting will match "Next.js" experience because we extracted both "Next.js" AND "React"
+4. "Node.js backend" job posting will match "Express" or "NestJS" experience because we extracted the base technology
 `;

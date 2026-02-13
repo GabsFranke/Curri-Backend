@@ -392,7 +392,7 @@ describe('LlmProxyService', () => {
       const mockEmbedding = new Array(1024).fill(0).map(() => Math.random());
       mockBedrockClient.send.mockResolvedValue({
         body: new TextEncoder().encode(
-          JSON.stringify({ embedding: mockEmbedding }),
+          JSON.stringify({ embeddings: [mockEmbedding] }),
         ),
       });
 
@@ -403,11 +403,23 @@ describe('LlmProxyService', () => {
       expect(mockBedrockClient.send).toHaveBeenCalledTimes(1);
     });
 
+    it('should throw error for empty or whitespace-only text', async () => {
+      await expect(service.generateEmbedding('')).rejects.toThrow(
+        'Text cannot be empty',
+      );
+      await expect(service.generateEmbedding('   ')).rejects.toThrow(
+        'Text cannot be empty',
+      );
+      await expect(service.generateEmbedding('\n\t  ')).rejects.toThrow(
+        'Text cannot be empty',
+      );
+    });
+
     it('should throw error for invalid embedding dimensions', async () => {
       const mockEmbedding = new Array(768).fill(0.1); // Wrong dimension
       mockBedrockClient.send.mockResolvedValue({
         body: new TextEncoder().encode(
-          JSON.stringify({ embedding: mockEmbedding }),
+          JSON.stringify({ embeddings: [mockEmbedding] }),
         ),
       });
 
@@ -429,12 +441,12 @@ describe('LlmProxyService', () => {
     it('should throw error for invalid embedding format', async () => {
       mockBedrockClient.send.mockResolvedValue({
         body: new TextEncoder().encode(
-          JSON.stringify({ embedding: 'invalid' }),
+          JSON.stringify({ embeddings: ['invalid'] }),
         ),
       });
 
       await expect(service.generateEmbedding('test text')).rejects.toThrow(
-        'Invalid embedding format in response',
+        'Embedding is not an array',
       );
     });
 
@@ -447,7 +459,7 @@ describe('LlmProxyService', () => {
         .mockRejectedValueOnce(throttlingError)
         .mockResolvedValueOnce({
           body: new TextEncoder().encode(
-            JSON.stringify({ embedding: mockEmbedding }),
+            JSON.stringify({ embeddings: [mockEmbedding] }),
           ),
         });
 
@@ -466,7 +478,7 @@ describe('LlmProxyService', () => {
         .mockRejectedValueOnce(serviceError)
         .mockResolvedValueOnce({
           body: new TextEncoder().encode(
-            JSON.stringify({ embedding: mockEmbedding }),
+            JSON.stringify({ embeddings: [mockEmbedding] }),
           ),
         });
 
@@ -510,7 +522,7 @@ describe('LlmProxyService', () => {
         .mockRejectedValueOnce(timeoutError)
         .mockResolvedValueOnce({
           body: new TextEncoder().encode(
-            JSON.stringify({ embedding: mockEmbedding }),
+            JSON.stringify({ embeddings: [mockEmbedding] }),
           ),
         });
 
@@ -527,7 +539,7 @@ describe('LlmProxyService', () => {
 
       mockBedrockClient.send.mockResolvedValue({
         body: new TextEncoder().encode(
-          JSON.stringify({ embedding: mockEmbedding }),
+          JSON.stringify({ embeddings: [mockEmbedding] }),
         ),
       });
 
@@ -539,7 +551,8 @@ describe('LlmProxyService', () => {
       // Verify usage tracking was logged
       expect(logSpy).toHaveBeenCalledWith({
         message: 'Embedding generation usage tracked',
-        model: 'amazon.titan-embed-text-v2:0',
+        model: 'cohere.embed-english-v3',
+        inputType: 'search_document',
         estimatedInputTokens: expectedTokens,
         textLength: testText.length,
         dimensions: 1024,
@@ -551,16 +564,15 @@ describe('LlmProxyService', () => {
       const mockEmbedding = new Array(1024).fill(0).map(() => Math.random());
       mockBedrockClient.send.mockResolvedValue({
         body: new TextEncoder().encode(
-          JSON.stringify({ embedding: mockEmbedding }),
+          JSON.stringify({ embeddings: [mockEmbedding] }),
         ),
       });
 
       const loggerService = (service as any).logger;
       const logSpy = jest.spyOn(loggerService, 'log');
 
-      // Test with different text lengths
+      // Test with different text lengths (excluding empty strings)
       const testCases = [
-        { text: '', expectedTokens: 0 },
         { text: 'a', expectedTokens: 1 },
         { text: 'abcd', expectedTokens: 1 },
         { text: 'abcde', expectedTokens: 2 },
@@ -630,7 +642,7 @@ describe('LlmProxyService', () => {
             .mockRejectedValueOnce(internalError)
             .mockResolvedValueOnce({
               body: new TextEncoder().encode(
-                JSON.stringify({ embedding: mockEmbedding }),
+                JSON.stringify({ embeddings: [mockEmbedding] }),
               ),
             });
 
@@ -650,7 +662,7 @@ describe('LlmProxyService', () => {
             .mockRejectedValueOnce(networkError)
             .mockResolvedValueOnce({
               body: new TextEncoder().encode(
-                JSON.stringify({ embedding: mockEmbedding }),
+                JSON.stringify({ embeddings: [mockEmbedding] }),
               ),
             });
 
@@ -685,12 +697,12 @@ describe('LlmProxyService', () => {
         it('should throw descriptive error for non-array embedding', async () => {
           mockBedrockClient.send.mockResolvedValue({
             body: new TextEncoder().encode(
-              JSON.stringify({ embedding: 'not an array' }),
+              JSON.stringify({ embeddings: ['not an array'] }),
             ),
           });
 
           await expect(service.generateEmbedding('test text')).rejects.toThrow(
-            'Invalid embedding format in response',
+            'Embedding is not an array',
           );
         });
       });
@@ -724,7 +736,7 @@ describe('LlmProxyService', () => {
               .mockRejectedValueOnce(throttlingError)
               .mockResolvedValueOnce({
                 body: new TextEncoder().encode(
-                  JSON.stringify({ embedding: mockEmbedding }),
+                  JSON.stringify({ embeddings: [mockEmbedding] }),
                 ),
               });
 
@@ -792,7 +804,7 @@ describe('LlmProxyService', () => {
                 .mockRejectedValueOnce(error)
                 .mockResolvedValueOnce({
                   body: new TextEncoder().encode(
-                    JSON.stringify({ embedding: mockEmbedding }),
+                    JSON.stringify({ embeddings: [mockEmbedding] }),
                   ),
                 });
 
@@ -822,7 +834,7 @@ describe('LlmProxyService', () => {
               .mockRejectedValueOnce(serviceError)
               .mockResolvedValueOnce({
                 body: new TextEncoder().encode(
-                  JSON.stringify({ embedding: mockEmbedding }),
+                  JSON.stringify({ embeddings: [mockEmbedding] }),
                 ),
               });
 
@@ -852,7 +864,7 @@ describe('LlmProxyService', () => {
               .mockRejectedValueOnce(throttlingError)
               .mockResolvedValueOnce({
                 body: new TextEncoder().encode(
-                  JSON.stringify({ embedding: mockEmbedding }),
+                  JSON.stringify({ embeddings: [mockEmbedding] }),
                 ),
               });
 
@@ -885,7 +897,7 @@ describe('LlmProxyService', () => {
           const wrongDimensionEmbedding = new Array(512).fill(0.1);
           mockBedrockClient.send.mockResolvedValue({
             body: new TextEncoder().encode(
-              JSON.stringify({ embedding: wrongDimensionEmbedding }),
+              JSON.stringify({ embeddings: [wrongDimensionEmbedding] }),
             ),
           });
 
@@ -906,11 +918,13 @@ describe('LlmProxyService', () => {
 
         it('should provide clear error for invalid format', async () => {
           mockBedrockClient.send.mockResolvedValue({
-            body: new TextEncoder().encode(JSON.stringify({ embedding: null })),
+            body: new TextEncoder().encode(
+              JSON.stringify({ embeddings: [null] }),
+            ),
           });
 
           await expect(service.generateEmbedding('test text')).rejects.toThrow(
-            'Invalid embedding format in response',
+            'Embedding is not an array',
           );
         });
 
@@ -948,7 +962,7 @@ describe('LlmProxyService', () => {
             .mockRejectedValueOnce(throttlingError)
             .mockResolvedValueOnce({
               body: new TextEncoder().encode(
-                JSON.stringify({ embedding: mockEmbedding }),
+                JSON.stringify({ embeddings: [mockEmbedding] }),
               ),
             });
 
@@ -980,11 +994,13 @@ describe('LlmProxyService', () => {
      * and verifies that the embedding dimension is always consistent.
      */
     describe('Property Test: Embedding Dimension Consistency', () => {
-      it('should always return exactly 1024 dimensions for any text input', async () => {
+      it('should always return exactly 1024 dimensions for any non-empty text input', async () => {
         await fc.assert(
           fc.asyncProperty(
-            // Generate random text inputs of varying lengths (0 to 10000 characters)
-            fc.string({ minLength: 0, maxLength: 10000 }),
+            // Generate random text inputs of varying lengths (1 to 10000 characters, excluding whitespace-only)
+            fc
+              .string({ minLength: 1, maxLength: 10000 })
+              .filter((s) => s.trim().length > 0),
             async (text) => {
               // Mock Bedrock to return a valid 1024-dimensional embedding
               const mockEmbedding = new Array(1024)
@@ -992,7 +1008,7 @@ describe('LlmProxyService', () => {
                 .map(() => Math.random());
               mockBedrockClient.send.mockResolvedValueOnce({
                 body: new TextEncoder().encode(
-                  JSON.stringify({ embedding: mockEmbedding }),
+                  JSON.stringify({ embeddings: [mockEmbedding] }),
                 ),
               });
 
@@ -1015,13 +1031,16 @@ describe('LlmProxyService', () => {
       it('should handle various text patterns consistently', async () => {
         await fc.assert(
           fc.asyncProperty(
-            // Generate different types of text patterns
+            // Generate different types of text patterns (excluding empty/whitespace-only strings)
             fc.oneof(
-              fc.string(), // Random strings
-              fc.lorem(), // Lorem ipsum text
-              fc.constant(''), // Empty string
-              fc.string({ minLength: 1, maxLength: 1 }), // Single character
-              fc.string({ minLength: 5000, maxLength: 10000 }), // Very long text
+              fc.string({ minLength: 1 }).filter((s) => s.trim().length > 0), // Random strings
+              fc.lorem().filter((s) => s.trim().length > 0), // Lorem ipsum text
+              fc
+                .string({ minLength: 1, maxLength: 1 })
+                .filter((s) => s.trim().length > 0), // Single character
+              fc
+                .string({ minLength: 5000, maxLength: 10000 })
+                .filter((s) => s.trim().length > 0), // Very long text
             ),
             async (text) => {
               // Mock Bedrock to return a valid 1024-dimensional embedding
@@ -1030,7 +1049,7 @@ describe('LlmProxyService', () => {
                 .map(() => Math.random());
               mockBedrockClient.send.mockResolvedValueOnce({
                 body: new TextEncoder().encode(
-                  JSON.stringify({ embedding: mockEmbedding }),
+                  JSON.stringify({ embeddings: [mockEmbedding] }),
                 ),
               });
 

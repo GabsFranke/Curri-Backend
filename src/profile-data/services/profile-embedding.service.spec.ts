@@ -5,12 +5,14 @@ import { ProfileEmbeddingService } from './profile-embedding.service';
 import { PrismaService } from '../../database/prisma.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
+import { ProfileChunkGeneratorService } from './profile-chunk-generator.service';
 
 describe('ProfileEmbeddingService', () => {
   let service: ProfileEmbeddingService;
   let prismaService: any;
   let llmProxyService: any;
   let loggerService: any;
+  let chunkGeneratorService: any;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -39,6 +41,12 @@ describe('ProfileEmbeddingService', () => {
             error: jest.fn(),
           },
         },
+        {
+          provide: ProfileChunkGeneratorService,
+          useValue: {
+            generateChunks: jest.fn(),
+          },
+        },
       ],
     }).compile();
 
@@ -46,6 +54,7 @@ describe('ProfileEmbeddingService', () => {
     prismaService = module.get(PrismaService);
     llmProxyService = module.get(LlmProxyService);
     loggerService = module.get(LoggerService);
+    chunkGeneratorService = module.get(ProfileChunkGeneratorService);
   });
 
   afterEach(() => {
