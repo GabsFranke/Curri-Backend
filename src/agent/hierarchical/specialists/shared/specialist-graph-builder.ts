@@ -244,7 +244,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
 
           // LOOP DETECTION: Detect when agent is stuck in a loop
           // This prevents infinite loops when agent forgets to call route_to
-          
+
           // Collect last 2 agent responses without tool calls for comparison
           const recentResponses: string[] = [];
           for (let i = state.messages.length - 1; i >= 0; i--) {
@@ -255,13 +255,20 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
               !hasAnyToolCalls(msg)
             ) {
               // Extract text content for comparison
-              const content = typeof msg.content === 'string' 
-                ? msg.content 
-                : Array.isArray(msg.content)
-                  ? msg.content.map(c => typeof c === 'string' ? c : (c as { text?: string })?.text || '').join('')
-                  : String(msg.content);
+              const content =
+                typeof msg.content === 'string'
+                  ? msg.content
+                  : Array.isArray(msg.content)
+                    ? msg.content
+                        .map((c) =>
+                          typeof c === 'string'
+                            ? c
+                            : (c as { text?: string })?.text || '',
+                        )
+                        .join('')
+                    : String(msg.content);
               recentResponses.push(content);
-              
+
               // Only need last 2 responses for comparison
               if (recentResponses.length >= 2) break;
             } else if (
@@ -281,7 +288,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
           if (recentResponses.length >= 2) {
             const lastResponse = recentResponses[0];
             const previousResponse = recentResponses[1];
-            
+
             // Strategy 1: Exact duplicate detection
             if (lastResponse === previousResponse) {
               logger.warn(
@@ -289,9 +296,12 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
               );
               return END;
             }
-            
+
             // Strategy 2: High similarity detection (>90% similar)
-            const similarity = calculateSimilarity(lastResponse, previousResponse);
+            const similarity = calculateSimilarity(
+              lastResponse,
+              previousResponse,
+            );
             if (similarity > 0.9) {
               logger.warn(
                 `${specialistName} loop detected: Highly similar responses (${(similarity * 100).toFixed(1)}% match). Forcing completion.`,
@@ -305,16 +315,16 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
           logger.debug(
             `No routing decision - staying in ${specialistName} loop (waiting for explicit route_to)`,
           );
-          
+
           // Inject a system hint to remind the agent to call route_to if done
           // This helps prevent loops when the agent forgets to route
           const systemHint = new HumanMessage({
             content: `[SYSTEM REMINDER] Your previous response didn't include a routing decision. If your task is complete, call route_to(__end__). If you need user input, call route_to(wait_for_user). If you're still working on the task, you may continue without routing.`,
           });
-          
+
           // Add hint to state and route back to agent
           state.messages.push(systemHint);
-          
+
           return 'agent';
         } else {
           // NON-INTERACTIVE MODE: Auto-complete when no tool calls
