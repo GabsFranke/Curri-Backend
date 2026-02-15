@@ -15,6 +15,7 @@ describe('SearchProfileTool', () => {
           provide: ProfileSemanticSearchService,
           useValue: {
             searchProfile: jest.fn(),
+            searchProfileChunked: jest.fn(),
           },
         },
         {
@@ -69,7 +70,7 @@ describe('SearchProfileTool', () => {
         },
       ];
 
-      searchService.searchProfile.mockResolvedValue(mockResults);
+      searchService.searchProfileChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         query: 'Python backend experience',
@@ -78,9 +79,12 @@ describe('SearchProfileTool', () => {
 
       expect(result).toContain('Found 2 matching items');
       expect(result).toContain('[EXPERIENCE] (95.0% match)');
-      expect(result).toContain('Senior Backend Engineer at Google');
+      expect(result).toContain('Canonical ID: item-1');
+      expect(result).toContain('"job_title": "Senior Backend Engineer"');
+      expect(result).toContain('"company_name": "Google"');
       expect(result).toContain('[PROJECTS] (85.0% match)');
-      expect(result).toContain('E-commerce Platform - Lead Developer');
+      expect(result).toContain('Canonical ID: item-2');
+      expect(result).toContain('"project_name": "E-commerce Platform"');
       expect(result).toContain('---');
     });
 
@@ -124,20 +128,23 @@ describe('SearchProfileTool', () => {
         },
       ];
 
-      searchService.searchProfile.mockResolvedValue(mockResults);
+      searchService.searchProfileChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         query: 'technical skills',
         limit: 10,
       });
 
-      expect(result).toContain(
-        'Master of Science in Computer Science from Stanford University',
-      );
-      expect(result).toContain('Python (Programming Languages) - Expert');
-      expect(result).toContain(
-        'AWS Solutions Architect from Amazon Web Services (2021-06)',
-      );
+      expect(result).toContain('[EDUCATION] (90.0% match)');
+      expect(result).toContain('"degree_name": "Master of Science"');
+      expect(result).toContain('"field_of_study": "Computer Science"');
+      expect(result).toContain('"institution_name": "Stanford University"');
+      expect(result).toContain('[SKILLS] (88.0% match)');
+      expect(result).toContain('"skill_name": "Python"');
+      expect(result).toContain('"category": "Programming Languages"');
+      expect(result).toContain('[CERTIFICATIONS] (85.0% match)');
+      expect(result).toContain('"name": "AWS Solutions Architect"');
+      expect(result).toContain('"issuing_organization": "Amazon Web Services"');
     });
 
     it('should handle missing optional fields gracefully', async () => {
@@ -156,14 +163,16 @@ describe('SearchProfileTool', () => {
         },
       ];
 
-      searchService.searchProfile.mockResolvedValue(mockResults);
+      searchService.searchProfileChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({
         query: 'engineering',
         limit: 10,
       });
 
-      expect(result).toContain('Engineer at Acme Corp');
+      expect(result).toContain('[EXPERIENCE] (80.0% match)');
+      expect(result).toContain('"job_title": "Engineer"');
+      expect(result).toContain('"company_name": "Acme Corp"');
       expect(result).not.toContain('undefined');
       expect(result).not.toContain('null');
     });
@@ -171,7 +180,7 @@ describe('SearchProfileTool', () => {
 
   describe('empty results handling', () => {
     it('should return helpful message when no results found', async () => {
-      searchService.searchProfile.mockResolvedValue([]);
+      searchService.searchProfileChunked.mockResolvedValue([]);
 
       const result = await tool.invoke({
         query: 'nonexistent skill',
@@ -187,7 +196,7 @@ describe('SearchProfileTool', () => {
   describe('error handling', () => {
     it('should handle search service errors gracefully', async () => {
       const error = new Error('Database connection failed');
-      searchService.searchProfile.mockRejectedValue(error);
+      searchService.searchProfileChunked.mockRejectedValue(error);
 
       const result = await tool.invoke({
         query: 'test query',
@@ -202,7 +211,7 @@ describe('SearchProfileTool', () => {
     });
 
     it('should handle unknown errors gracefully', async () => {
-      searchService.searchProfile.mockRejectedValue('Unknown error');
+      searchService.searchProfileChunked.mockRejectedValue('Unknown error');
 
       const result = await tool.invoke({
         query: 'test query',
@@ -215,7 +224,7 @@ describe('SearchProfileTool', () => {
       );
     });
 
-    it('should cap limit at 50', async () => {
+    it('should cap limit at 20', async () => {
       const mockResults = [
         {
           id: 'v1',
@@ -227,17 +236,17 @@ describe('SearchProfileTool', () => {
         },
       ];
 
-      searchService.searchProfile.mockResolvedValue(mockResults);
+      searchService.searchProfileChunked.mockResolvedValue(mockResults);
 
       await tool.invoke({
         query: 'test',
         limit: 100, // Exceeds max
       });
 
-      expect(searchService.searchProfile).toHaveBeenCalledWith(
+      expect(searchService.searchProfileChunked).toHaveBeenCalledWith(
         userId,
         'test',
-        50, // Should be capped
+        20, // Should be capped at 20
       );
     });
   });
@@ -279,11 +288,14 @@ describe('SearchProfileTool', () => {
         },
       ];
 
-      searchService.searchProfile.mockResolvedValue(mockResults);
+      searchService.searchProfileChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({ query: 'awards', limit: 10 });
 
-      expect(result).toContain('Employee of the Year from Acme Corp (2022-12)');
+      expect(result).toContain('[AWARDS] (90.0% match)');
+      expect(result).toContain('"title": "Employee of the Year"');
+      expect(result).toContain('"awarder": "Acme Corp"');
+      expect(result).toContain('"date": "2022-12"');
     });
 
     it('should format PUBLICATIONS correctly', async () => {
@@ -302,13 +314,14 @@ describe('SearchProfileTool', () => {
         },
       ];
 
-      searchService.searchProfile.mockResolvedValue(mockResults);
+      searchService.searchProfileChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({ query: 'publications', limit: 10 });
 
-      expect(result).toContain(
-        'Machine Learning in Production - IEEE (2023-03)',
-      );
+      expect(result).toContain('[PUBLICATIONS] (90.0% match)');
+      expect(result).toContain('"title": "Machine Learning in Production"');
+      expect(result).toContain('"publisher": "IEEE"');
+      expect(result).toContain('"publication_date": "2023-03"');
     });
 
     it('should format VOLUNTEER_EXPERIENCE correctly', async () => {
@@ -327,12 +340,14 @@ describe('SearchProfileTool', () => {
         },
       ];
 
-      searchService.searchProfile.mockResolvedValue(mockResults);
+      searchService.searchProfileChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({ query: 'volunteer', limit: 10 });
 
-      expect(result).toContain('Red Cross - Volunteer Coordinator');
-      expect(result).toContain('Organized community events');
+      expect(result).toContain('[VOLUNTEER_EXPERIENCE] (90.0% match)');
+      expect(result).toContain('"organization": "Red Cross"');
+      expect(result).toContain('"role": "Volunteer Coordinator"');
+      expect(result).toContain('"description": "Organized community events"');
     });
 
     it('should format ABOUT_ME correctly', async () => {
@@ -350,12 +365,13 @@ describe('SearchProfileTool', () => {
         },
       ];
 
-      searchService.searchProfile.mockResolvedValue(mockResults);
+      searchService.searchProfileChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({ query: 'about', limit: 10 });
 
+      expect(result).toContain('[ABOUT_ME] (90.0% match)');
       expect(result).toContain(
-        'Experienced software engineer with 10 years in backend development',
+        '"content": "Experienced software engineer with 10 years in backend development"',
       );
     });
 
@@ -374,7 +390,7 @@ describe('SearchProfileTool', () => {
         },
       ];
 
-      searchService.searchProfile.mockResolvedValue(mockResults);
+      searchService.searchProfileChunked.mockResolvedValue(mockResults);
 
       const result = await tool.invoke({ query: 'test', limit: 10 });
 

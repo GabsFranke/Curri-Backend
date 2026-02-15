@@ -23,6 +23,9 @@ export const PROFILE_CURATOR_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
   - Finding specific experiences, skills, or projects matching a query
   - Quick lookups without loading entire profile sections
   - Checking for similar items before creating new ones
+- **Best Practice**: Use multiple focused searches for complex queries
+  - ✓ GOOD: Separate searches for "Python backend", "Docker DevOps", "AWS cloud"
+  - ✗ BAD: Single search "Python backend Docker DevOps AWS cloud..."
 - **Returns**: List of matching profile items with similarity scores
 - **Examples**:
   - "Find my machine learning projects" → search_profile

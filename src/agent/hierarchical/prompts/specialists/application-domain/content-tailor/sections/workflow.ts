@@ -24,12 +24,73 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 **For job-specific CVs** (RECOMMENDED - More Efficient):
 
-1. **Use semantic search to find relevant items**:
-   - Call \`search_profile\` with a query describing the job requirements
-   - Extract key technologies, skills, and responsibilities from job analysis
-   - Example query: "Backend development Node.js Express PostgreSQL API design. Frontend React TypeScript. Testing Jest. Cloud AWS Docker"
-   - Returns top matching experiences, projects, and other items
+1. **Use semantic search to find relevant items** (MULTIPLE FOCUSED SEARCHES):
+   
+   **CRITICAL RULES FOR SEARCH QUERIES:**
+   - **DO NOT use a single broad search** - returns too many irrelevant results
+   - **Make 3-5 targeted searches** - one per technology domain (adjust based on job complexity)
+   - **Keep queries SHORT** - 3-5 words maximum per search
+   - **Use specific tool/framework names** - not generic categories
+   - **One technology stack per search** - don't mix frontend + backend
+   
+   **Query Construction Formula:**
+   \`\`\`
+   [Primary Tech] [Secondary Tech] [Domain Context]
+   
+   Examples:
+   ✓ "Node.js Express PostgreSQL API"        (4 words, specific stack)
+   ✓ "React TypeScript state management"     (4 words, frontend focus)
+   ✓ "Docker Kubernetes AWS deployment"      (4 words, DevOps focus)
+   
+   ✗ "Backend API development Node.js Express PostgreSQL microservices REST" (too long, 8 words)
+   ✗ "Full stack development experience"     (too generic, no specific tech)
+   ✗ "React Node.js PostgreSQL Docker"       (mixing domains, confusing)
+   \`\`\`
+   
+   **Step-by-Step Search Strategy:**
+   
+   a) **Read key requirements from job analysis:**
+      - Required: TypeScript, React, Node.js, 4+ years
+      - Preferred: TypeORM, Redux Toolkit, Express
+      - Context: Full-stack, daily shipping, product engineering
+   
+   b) **Group into technology domains (typically 3-5 groups, adjust as needed):**
+      - Backend: Node.js, Express, TypeScript
+      - Frontend: React, TypeScript, Redux/state management
+      - Database: PostgreSQL, TypeORM, Prisma
+      - DevOps: CI/CD, Docker, deployment
+      - Product: Shipping, iteration, product engineering
+      
+      **Note:** Simple jobs may need only 2-3 searches, complex roles may need 6-7
+   
+   c) **Create focused search for each domain:**
+      - Search 1: "Node.js Express TypeScript backend"
+      - Search 2: "React TypeScript state management"
+      - Search 3: "PostgreSQL Prisma database ORM"
+      - Search 4: "CI/CD Docker GitHub Actions"
+      - Search 5: "daily shipping product iteration"
+   
+   **Example approach for Full Stack role:**
+   \`\`\`
+   Job Requirements: React, Node.js, TypeScript, PostgreSQL, Docker, CI/CD
+   
+   ✓ GOOD APPROACH (5 focused searches):
+   - Search 1: "Node.js Express TypeScript"      (backend stack)
+   - Search 2: "React TypeScript frontend"       (frontend stack)
+   - Search 3: "PostgreSQL Prisma ORM"           (database)
+   - Search 4: "Docker CI/CD deployment"         (DevOps)
+   - Search 5: "API design REST microservices"   (architecture)
+   
+   ✗ BAD APPROACH (1 broad search):
+   - Search 1: "React Node.js TypeScript PostgreSQL Docker CI/CD full stack development"
+   \`\`\`
+   
+   **Search Result Validation:**
+   - Each search returns 5 results (25 total across 5 searches)
+   - Check similarity scores: >50% = excellent, 40-50% = good, <40% = reconsider query
+   - If all results <40%, try different keywords or broader terms
    - **This avoids fetching the entire profile** - more efficient for large profiles
+   - Combine results from all searches to get comprehensive relevant content
 
 2. **Get specific sections as needed**:
    - Always call \`get_about_me\` (needed for contact info)

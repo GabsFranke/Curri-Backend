@@ -164,7 +164,9 @@ route_to({
   reasoning: 'User wants to create a CV',
   user_facing_msg: 'I\'ll help you create a CV...',
   prompt: 'Focus on software engineering role',
-  delegate_sequence: [...] // Optional specialist chaining
+  delegate_sequence: [...], // Optional specialist chaining
+  task_status: 'in_progress', // Optional task status
+  completed_todos: ['1.1', '1.2'] // Optional auto-complete todos
 });
 ```
 
@@ -173,6 +175,28 @@ route_to({
 - Explicit routing decisions visible in tool calls
 - Support for delegate sequences
 - User-facing messages for better UX
+- Auto-complete todos on routing
+- Task status tracking
+
+**Tool Execution**: The `route_to` tool returns a JSON string that is parsed by the tool node to extract routing information and update `state.routing`.
+
+### Deferred Routing Pattern
+
+When an agent calls `route_to` alongside other tools, the system uses deferred routing:
+
+**Flow**:
+1. Tool node detects `route_to` + other tools
+2. Executes regular tools first
+3. Checks for errors:
+   - **If errors**: Cancels routing, returns detailed errors to agent
+   - **If success**: Executes `route_to` and proceeds with routing
+4. Merges results and routes
+
+**Benefits**:
+- Ensures all work is completed before routing
+- Gives agent chance to retry failed tools
+- Maintains data consistency
+- Prevents routing away with incomplete work
 
 ### Hierarchical Delegation
 
@@ -187,22 +211,75 @@ Each tier delegates to the tier below using LangGraph's subgraph composition:
 - **Coordinators**: Independent checkpointing for task memory
 - **Specialists**: Stateless, no checkpointing (performance)
 - **Shared Artifacts**: Passed up the hierarchy via `shared_artifacts` field
+- **Specialist Messages**: Agent-to-agent communication via `specialist_messages` field
 
-### Model Selection
+**State Reducers**:
+- `messages`: Deduplicates by ID, concatenates
+- `routing`: Merges partial updates
+- `shared_artifacts`: Merges artifacts
+- `specialist_messages`: Deduplicates by ID, concatenates
+- `trackedToolCalls`: Concatenates action records
 
-| Tier | Model Type | Reason |
-|------|-----------|--------|
-| Supervisor | Quality (GPT-4, Claude) | Better intent analysis |
-| Coordinator | Fast (GPT-3.5, Gemini Flash) | Efficient routing |
-| Specialist | Quality (GPT-4, Claude) | High-quality content |
+**Why Separate Annotations**: Each tier (Supervisor, Coordinator, Specialist) has its own state annotation instance to ensure LangGraph properly invokes reducers when merging subgraph updates.
 
-### Handoff Behavior
+### Message Filtering
 
-When an agent routes to a child agent, it hands off control:
-- Child agent receives subsequent user messages directly
-- Parent agent is bypassed until child completes
-- Child routes to `supervisor` or `__end__` to hand back control
-- Tracked via `routing.active_agent` state field
+The system uses aggressive message filtering to prevent context pollution between tiers:
+
+**Input Filtering (Coordinator → Specialist)**:
+- Removes all ToolMessages
+- Removes all AIMessages with tool_calls
+- Keeps HumanMessages only
+- Result: Specialist sees clean user input without coordinator's internal tool usage
+
+**Output Filtering (Specialist → Coordinator)**:
+- Removes all ToolMessages
+- Removes all AIMessages with tool_calls
+- Removes all HumanMessages (coordinator already has them)
+- Removes SystemMessages with `is_context_message` flag
+- Keeps AIMessages without tool_calls only
+- Tracks tool usage in `trackedToolCalls` for coordinator visibility
+
+**Benefits**:
+- Prevents specialists from learning about other specialists
+- Reduces token usage by removing redundant messages
+- Prevents infinite loops from re-processing user messages
+- Keeps context focused on relevant information
+
+See [utils/state-filter.util.ts](./utils/state-filter.util.ts) for implementation.
+
+
+
+### Routing Behavior
+
+**How Routing Works**:
+
+1. **Normal Routing** (no interrupt):
+   - Agent calls `route_to` tool → sets `state.routing.next_agent`
+   - Conditional edge checks `state.routing.next_agent` → routes to target
+   - Target executes and returns
+   - Next user message → starts from supervisor's entry router
+
+2. **Interactive Routing** (with interrupt):
+   - Coordinator/specialist routes to `wait_for_user`
+   - `wait_for_user` node calls `interrupt()` → pauses graph and saves checkpoint
+   - User sends new message
+   - Graph checks for pending interrupts using `getState({ thread_id: sessionId })`
+   - If interrupted, resumes with `Command({ resume: userMessage })`
+   - **Graph continues from where it left off** (coordinator/specialist maintains control)
+
+**Checkpointing**:
+- Supervisor uses PostgreSQL checkpointing with `thread_id: sessionId`
+- Coordinators use independent checkpointing
+- When `interrupt()` is called, state is saved to checkpoint
+- When user responds, graph resumes from the same checkpoint
+- This enables coordinators/specialists to maintain control across user turns
+
+**Entry Router Logic**:
+- Checks `state.routing.active_agent` (defaults to 'supervisor')
+- Routes to active agent if set, otherwise routes to supervisor agent node
+- **Note**: `active_agent` is used for explicit handoff (not currently implemented)
+- **Interactive handoff** works through checkpointing + `interrupt()` mechanism
 
 See [HANDOFF_BEHAVIOR.md](./HANDOFF_BEHAVIOR.md) for detailed explanation.
 
@@ -262,6 +339,14 @@ All agents use XML-based prompts with modular composition:
 2. **Tier-specific** - Used by all agents in a tier
 3. **Agent-specific** - Unique to one agent
 
+**Dynamic Injection**: System prompts are dynamically composed in `buildAgentMessages` with:
+- Working context (user context, specialist messages, tool summary)
+- Routing context (task_status, completed_todos, reasoning, prompt)
+- Todo section (filtered by agent tier)
+- Conversation history
+
+**Gemini Requirement**: All system content is merged into a SINGLE SystemMessage at the start.
+
 See [prompts/README.md](./prompts/README.md) for details.
 
 ### Error Handling
@@ -272,6 +357,15 @@ Custom error classes for each tier:
 - `SpecialistExecutionError` - Specialist-specific errors
 
 All errors include user-friendly messages and detailed context for logging.
+
+**Fallback Handling**: The system automatically handles quota errors by falling back to alternative LLM providers:
+1. Detects quota errors (ThrottlingException, rate_limit_exceeded, etc.)
+2. Checks if fallback LLM is available
+3. Emits `FALLBACK_ACTIVE` event (UI notification)
+4. Retries with fallback LLM
+5. Emits `FALLBACK_SUCCESS` event on success
+
+**Deferred Routing Error Handling**: When tools fail during deferred routing, the system cancels routing and returns detailed errors to the agent for retry.
 
 ## Tier Documentation
 

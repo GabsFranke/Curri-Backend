@@ -80,7 +80,10 @@ describe('ProfileSemanticSearchService', () => {
 
       const results = await service.searchProfile(userId, query);
 
-      expect(llmProxyService.generateEmbedding).toHaveBeenCalledWith(query);
+      expect(llmProxyService.generateEmbedding).toHaveBeenCalledWith(
+        query,
+        'search_query',
+      );
       expect(prismaService.$queryRaw).toHaveBeenCalled();
       expect(results).toEqual(mockResults);
       expect(results.length).toBe(2);
@@ -196,6 +199,7 @@ describe('ProfileSemanticSearchService', () => {
 
       expect(llmProxyService.generateEmbedding).toHaveBeenCalledWith(
         jobDescription,
+        'search_query',
       );
       expect(prismaService.$queryRaw).toHaveBeenCalled();
       expect(results).toEqual(mockResults);
@@ -424,6 +428,7 @@ describe('ProfileSemanticSearchService', () => {
 
             expect(llmProxyService.generateEmbedding).toHaveBeenCalledWith(
               query,
+              'search_query',
             );
             expect(llmProxyService.generateEmbedding).toHaveBeenCalledTimes(1);
           },
@@ -451,6 +456,7 @@ describe('ProfileSemanticSearchService', () => {
 
             expect(llmProxyService.generateEmbedding).toHaveBeenCalledWith(
               jobDescription,
+              'search_query',
             );
             expect(llmProxyService.generateEmbedding).toHaveBeenCalledTimes(1);
           },

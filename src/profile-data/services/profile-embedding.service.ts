@@ -3,6 +3,7 @@ import { SectionType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
+import { ProfileChunkGeneratorService } from './profile-chunk-generator.service';
 
 /**
  * Service responsible for generating and storing embeddings for profile items
@@ -14,6 +15,7 @@ export class ProfileEmbeddingService {
     private readonly prisma: PrismaService,
     private readonly llmProxy: LlmProxyService,
     private readonly logger: LoggerService,
+    private readonly chunkGenerator: ProfileChunkGeneratorService,
   ) {}
 
   /**
@@ -85,6 +87,127 @@ export class ProfileEmbeddingService {
       } else {
         this.logger.error(
           `Unexpected error generating embedding for version ${versionId}: ${errorMessage}`,
+          errorStack,
+        );
+      }
+    }
+  }
+
+  /**
+   * Generate chunked embeddings for a profile item version (async, fire-and-forget)
+   * This is the new approach that creates multiple focused embeddings per item
+   *
+   * @param versionId - The ID of the ProfileItemVersion to generate chunked embeddings for
+   */
+  async generateChunkedEmbeddingsAsync(versionId: string): Promise<void> {
+    try {
+      const version = await this.prisma.profileItemVersion.findUnique({
+        where: { id: versionId },
+      });
+
+      if (!version) {
+        this.logger.warn(
+          `Version ${versionId} not found for chunked embedding generation`,
+        );
+        return;
+      }
+
+      // Generate chunks from profile item data
+      const chunks = this.chunkGenerator.generateChunks(
+        version.data,
+        version.section_type,
+      );
+
+      if (chunks.length === 0) {
+        this.logger.warn(
+          `No chunks generated for version ${versionId}, section type: ${version.section_type}`,
+        );
+        return;
+      }
+
+      this.logger.debug(
+        `Generated ${chunks.length} chunks for version ${versionId}`,
+      );
+
+      // Generate embeddings for all chunks in parallel
+      const embeddingPromises = chunks.map(async (chunk, index) => {
+        // Use 'search_document' input type for chunk embeddings
+        const embedding = await this.llmProxy.generateEmbedding(
+          chunk.text,
+          'search_document',
+        );
+
+        // Validate embedding dimensions
+        if (embedding.length !== 1024) {
+          throw new Error(
+            `Invalid embedding dimension: ${embedding.length}, expected 1024`,
+          );
+        }
+
+        return {
+          version_id: versionId,
+          canonical_id: version.canonical_id,
+          auth0_user_id: version.auth0_user_id,
+          section_type: version.section_type,
+          chunk_type: chunk.type,
+          chunk_index: index,
+          chunk_text: chunk.text,
+          embedding: embedding,
+        };
+      });
+
+      const chunkData = await Promise.all(embeddingPromises);
+
+      // Delete old chunks for this version
+      await this.prisma.$executeRaw`
+        DELETE FROM user_content.profile_item_chunks
+        WHERE version_id = ${versionId}
+      `;
+
+      // Insert new chunks
+      for (const chunk of chunkData) {
+        await this.prisma.$executeRaw`
+          INSERT INTO user_content.profile_item_chunks (
+            id, version_id, canonical_id, auth0_user_id, section_type,
+            chunk_type, chunk_index, chunk_text, content_embedding
+          ) VALUES (
+            gen_random_uuid(),
+            ${chunk.version_id},
+            ${chunk.canonical_id},
+            ${chunk.auth0_user_id},
+            ${chunk.section_type}::user_content."SectionType",
+            ${chunk.chunk_type}::user_content."ChunkType",
+            ${chunk.chunk_index},
+            ${chunk.chunk_text},
+            ${`[${chunk.embedding.join(',')}]`}::vector
+          )
+        `;
+      }
+
+      this.logger.debug(
+        `Successfully generated ${chunkData.length} chunked embeddings for version ${versionId}`,
+      );
+    } catch (error) {
+      // Fire-and-forget pattern: log error but don't throw
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      const errorStack = error instanceof Error ? error.stack : undefined;
+
+      if (error instanceof Error && error.name === 'ThrottlingException') {
+        this.logger.warn(
+          `Throttled chunked embedding generation for version ${versionId}, will retry on next update`,
+        );
+      } else if (
+        error instanceof Error &&
+        error.name === 'ServiceUnavailableException'
+      ) {
+        this.logger.error(
+          `Bedrock unavailable for chunked embeddings (version ${versionId}): ${errorMessage}`,
+          errorStack,
+        );
+      } else {
+        this.logger.error(
+          `Unexpected error generating chunked embeddings for version ${versionId}: ${errorMessage}`,
           errorStack,
         );
       }

@@ -21,6 +21,9 @@ export const PROFILE_COACH_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
   - Finding examples to reference in coaching advice
   - Quick lookups for conversational coaching flow
   - Identifying gaps between what user has and what they're asking about
+- **Best Practice**: Use focused searches for specific topics
+  - ✓ GOOD: "Leadership experience", "Python backend work", "Machine learning projects"
+  - ✗ BAD: "Leadership Python backend machine learning..." (too broad)
 - **Returns**: List of matching profile items with similarity scores
 - **Examples**:
   - "Find my Python experience" → search_profile
