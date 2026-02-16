@@ -53,14 +53,14 @@ export class JobAnalystService {
     };
 
     // Build using shared graph builder (toolNode created internally with routing tool)
-    // Interactive mode - specialist can route to wait_for_user or __end__
+    // Non-interactive mode - specialist can only route to __end__, not wait_for_user
     return buildSpecialistGraph({
       specialistName: 'job_analyst',
       systemPrompt: buildPrompt('job_analyst_specialist'),
       tools,
       typedLlm,
       logger: this.logger,
-      interactive: true,
+      interactive: false, // No wait_for_user option
       todoService: this.todoService,
       sessionId,
       provider,

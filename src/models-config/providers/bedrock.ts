@@ -7,7 +7,7 @@ import {
 import { createProviderSettings, resolveProviderCost } from '../utils';
 
 export const BEDROCK_CLAUDE_HAIKU: ModelDefinition = {
-  id: 'us.anthropic.claude-3-5-haiku-20241022-v1:0', // Cross-region inference profile
+  id: 'us.anthropic.claude-haiku-4-5-20251001-v1:0', // Cross-region inference profile
   cost: {
     promptTokensPerDollar: 1000000, // $1 / 1M
     completionTokensPerDollar: 200000, // $5 / 1M

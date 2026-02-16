@@ -16,23 +16,30 @@ import { getErrorMessage } from 'src/common/utils/error.utils';
  */
 export class SpecialistRoutingTool extends DynamicStructuredTool {
   private readonly logger: LoggerService;
-  private static readonly ALLOWED_TARGETS = ['wait_for_user', '__end__'];
+  private static readonly DEFAULT_ALLOWED_TARGETS = [
+    'wait_for_user',
+    '__end__',
+  ];
+  private readonly allowedTargets: string[];
 
   constructor(
     logger?: LoggerService,
     private readonly todoService?: unknown,
     private readonly sessionId?: string,
+    allowedTargets?: string[],
   ) {
-    const targetEnum = z.enum(
-      SpecialistRoutingTool.ALLOWED_TARGETS as [string, ...string[]],
-    );
+    // Use provided targets or default to wait_for_user and __end__
+    const targets =
+      allowedTargets || SpecialistRoutingTool.DEFAULT_ALLOWED_TARGETS;
+
+    const targetEnum = z.enum(targets as [string, ...string[]]);
 
     super({
       name: 'route_to',
-      description: `Routes to the next step or ends your work. Valid targets: ${SpecialistRoutingTool.ALLOWED_TARGETS.join(', ')}. Use 'wait_for_user' when you need user input, '__end__' when your task is complete.`,
+      description: `Routes to the next step or ends your work. Valid targets: ${targets.join(', ')}. Use 'wait_for_user' when you need user input, '__end__' when your task is complete.`,
       schema: z.object({
         next: targetEnum.describe(
-          `The target to route to. Must be one of: ${SpecialistRoutingTool.ALLOWED_TARGETS.join(', ')}`,
+          `The target to route to. Must be one of: ${targets.join(', ')}`,
         ),
         reasoning: z
           .string()
@@ -111,7 +118,7 @@ export class SpecialistRoutingTool extends DynamicStructuredTool {
                       status: 'completed' as const,
                     },
                   ],
-                  true,
+                  'update', // Use 'update' operation to modify existing todos
                 );
               }
 
@@ -152,9 +159,14 @@ export class SpecialistRoutingTool extends DynamicStructuredTool {
 
     this.logger = logger || new LoggerService();
     this.logger.setContext(SpecialistRoutingTool.name);
+    this.allowedTargets = targets;
   }
 
   static getAllowedTargets(): string[] {
-    return [...SpecialistRoutingTool.ALLOWED_TARGETS];
+    return [...SpecialistRoutingTool.DEFAULT_ALLOWED_TARGETS];
+  }
+
+  getAllowedTargets(): string[] {
+    return [...this.allowedTargets];
   }
 }

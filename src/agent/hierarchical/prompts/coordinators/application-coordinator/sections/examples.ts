@@ -30,7 +30,23 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 
 ---
 
-## Example 2: Job Analysis Only
+## Example 2: Question Without Action (NO TODO)
+
+**User:** "This CV is 3 pages long, what should we do?"
+
+**Actions:**
+1. Talk: "Let me have our CV specialist review the length and provide recommendations."
+2. Tools:
+   - route_to: cv_assembler (NO todo_write - this is a question, not an action)
+3. After specialist returns with recommendations:
+   - Talk: "The specialist suggests [recommendations]. Would you like me to implement any of these?"
+   - route_to: __end__ (or wait for user decision)
+
+**Key Pattern:** Questions don't need todos - delegate to specialist for answer, then route back
+
+---
+
+## Example 3: Job Analysis Only
 
 **User:** "Analyze this job posting and tell me what skills to emphasize"
 
@@ -48,7 +64,7 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 
 ---
 
-## Example 3: CV Content Update
+## Example 4: CV Content Update
 
 **User:** "Update my CV to highlight leadership for Team Lead role"
 
@@ -66,7 +82,7 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 
 ---
 
-## Example 4: Direct CV Assembly
+## Example 5: Direct CV Assembly
 
 **User:** "Create a CV with the Modern template"
 

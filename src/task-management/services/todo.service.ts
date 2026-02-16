@@ -6,7 +6,7 @@ import { LoggerService } from '../../logger/logger.service';
 export interface TodoItem {
   id: string; // Hierarchical ID: "1", "1.1", "1.2.1"
   content?: string; // Optional for status-only updates
-  status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+  status?: 'pending' | 'in_progress' | 'completed' | 'cancelled';
   owner?: string; // Optional: which agent owns this todo
   details?: string; // Optional: additional context, constraints, or requirements
 }
@@ -19,19 +19,19 @@ export class TodoService {
   ) {}
 
   /**
-   * Write todos to the database with merge or replace logic
+   * Write todos to the database with create, update, or replace_all logic
    * @param sessionId Session ID
    * @param todos Array of todo items
-   * @param merge Whether to merge with existing todos or replace
+   * @param operation Operation type: 'create', 'update', or 'replace_all'
    * @returns Array of all todos after operation
    */
   async writeTodos(
     sessionId: string,
     todos: TodoItem[],
-    merge: boolean,
+    operation: 'create' | 'update' | 'replace_all',
   ): Promise<Todo[]> {
     this.logger.debug(
-      `Writing ${todos.length} todos for session ${sessionId} (merge: ${merge})`,
+      `Writing ${todos.length} todos for session ${sessionId} (operation: ${operation})`,
     );
 
     // Validate all todos before processing
@@ -39,49 +39,88 @@ export class TodoService {
       this.validateTodoId(todo.id);
     }
 
-    if (!merge) {
-      // Replace mode: delete only the todos being replaced and their descendants
-      // This preserves parent todos and sibling branches
-      const todoIdsToReplace = todos.map((t) => t.id);
-
-      // Get all existing todos once
+    if (operation === 'replace_all') {
+      // Delete ALL existing todos for this session
       const allTodos = await this.repository.findBySession(sessionId);
-
-      // Find all todos to delete (the ones being replaced + their descendants)
-      const todoIdsToDelete: string[] = [];
-      for (const todoId of todoIdsToReplace) {
-        const descendants = allTodos.filter(
-          (t) => t.todo_id === todoId || t.todo_id.startsWith(`${todoId}.`),
-        );
-        todoIdsToDelete.push(...descendants.map((t) => t.todo_id));
-      }
-
-      // Delete in one batch operation
-      if (todoIdsToDelete.length > 0) {
-        await this.repository.deleteMany(sessionId, todoIdsToDelete);
+      if (allTodos.length > 0) {
+        const allTodoIds = allTodos.map((t) => t.todo_id);
+        await this.repository.deleteMany(sessionId, allTodoIds);
         this.logger.debug(
-          `Deleted ${todoIdsToDelete.length} todos (including descendants) for session ${sessionId}`,
+          `Deleted all ${allTodoIds.length} todos for session ${sessionId}`,
         );
       }
     }
 
     // Sort todos by depth to ensure parents are created before children
-    // This is critical when merge=false, as we need to create parent todos first
     const sortedTodos = [...todos].sort((a, b) => {
       const aDepth = this.calculateDepth(a.id);
       const bDepth = this.calculateDepth(b.id);
       return aDepth - bDepth;
     });
 
-    // Process each todo
+    // Process each todo based on operation
     for (const todo of sortedTodos) {
       const existingTodo = await this.repository.findBySessionAndTodoId(
         sessionId,
         todo.id,
       );
 
-      if (existingTodo) {
-        // Update existing todo
+      if (operation === 'create') {
+        // CREATE: Fail if todo already exists
+        if (existingTodo) {
+          throw new Error(
+            `Todo ${todo.id} already exists. Use operation: "update" to modify existing todos.`,
+          );
+        }
+
+        // Validate required fields for creation
+        if (!todo.content) {
+          throw new Error(
+            `Content required for new todo ${todo.id}. Provide content when creating a new todo.`,
+          );
+        }
+        if (!todo.status) {
+          throw new Error(
+            `Status required for new todo ${todo.id}. Provide status when creating a new todo.`,
+          );
+        }
+
+        const parentId = this.deriveParentId(todo.id);
+        const depth = this.calculateDepth(todo.id);
+
+        // Validate parent exists for child todos
+        if (parentId) {
+          const parent = await this.repository.findBySessionAndTodoId(
+            sessionId,
+            parentId,
+          );
+          if (!parent) {
+            throw new Error(
+              `Parent todo ${parentId} not found for child ${todo.id}. Create parent todos before creating children.`,
+            );
+          }
+        }
+
+        await this.repository.create({
+          sessionId,
+          todoId: todo.id,
+          content: todo.content,
+          status: this.mapStatusToEnum(todo.status),
+          owner: todo.owner || null,
+          details: todo.details || null,
+          parentId,
+          depth,
+        });
+        this.logger.debug(`Created todo ${todo.id} for session ${sessionId}`);
+      } else if (operation === 'update') {
+        // UPDATE: Fail if todo doesn't exist
+        if (!existingTodo) {
+          throw new Error(
+            `Todo ${todo.id} not found. Use operation: "create" to add new todos.`,
+          );
+        }
+
+        // Build update data from provided fields
         const updateData: {
           content?: string;
           status?: TodoStatus;
@@ -113,29 +152,29 @@ export class TodoService {
             this.mapStatusToEnum(todo.status),
           );
         }
-      } else {
-        // Create new todo
+
+        // Auto-complete parent if all siblings are completed
+        if (todo.status === 'completed') {
+          await this.autoCompleteParentIfAllChildrenComplete(
+            sessionId,
+            todo.id,
+          );
+        }
+      } else if (operation === 'replace_all') {
+        // REPLACE_ALL: Create new todos (all existing ones were already deleted)
         if (!todo.content) {
           throw new Error(
             `Content required for new todo ${todo.id}. Provide content when creating a new todo.`,
           );
         }
+        if (!todo.status) {
+          throw new Error(
+            `Status required for new todo ${todo.id}. Provide status when creating a new todo.`,
+          );
+        }
 
         const parentId = this.deriveParentId(todo.id);
         const depth = this.calculateDepth(todo.id);
-
-        // Validate parent exists for child todos
-        if (parentId) {
-          const parent = await this.repository.findBySessionAndTodoId(
-            sessionId,
-            parentId,
-          );
-          if (!parent) {
-            throw new Error(
-              `Parent todo ${parentId} not found for child ${todo.id}. Create parent todos before creating children.`,
-            );
-          }
-        }
 
         await this.repository.create({
           sessionId,
@@ -215,6 +254,91 @@ export class TodoService {
         this.logger.warn(`Unknown agent tier: ${agentTier as string}`);
         return [];
       }
+    }
+  }
+
+  /**
+   * Auto-complete parent todo if all its children are completed
+   * Recursively checks up the hierarchy
+   * @param sessionId Session ID
+   * @param childTodoId Child todo ID that was just completed
+   */
+  private async autoCompleteParentIfAllChildrenComplete(
+    sessionId: string,
+    childTodoId: string,
+  ): Promise<void> {
+    const parentId = this.deriveParentId(childTodoId);
+    if (!parentId) {
+      // No parent, nothing to do
+      this.logger.debug(
+        `[AutoComplete] Todo ${childTodoId} has no parent - skipping auto-completion`,
+      );
+      return;
+    }
+
+    this.logger.debug(
+      `[AutoComplete] Checking if parent ${parentId} should be auto-completed after child ${childTodoId} completed`,
+    );
+
+    // Get all todos for the session
+    const allTodos = await this.repository.findBySession(sessionId);
+
+    // Find the parent todo
+    const parentTodo = allTodos.find((t) => t.todo_id === parentId);
+    if (!parentTodo) {
+      this.logger.warn(
+        `[AutoComplete] Parent todo ${parentId} not found for child ${childTodoId}`,
+      );
+      return;
+    }
+
+    // If parent is already completed, skip
+    if (parentTodo.status === TodoStatus.COMPLETED) {
+      this.logger.debug(
+        `[AutoComplete] Parent ${parentId} already completed - skipping`,
+      );
+      return;
+    }
+
+    // Find all direct children of this parent
+    const siblings = allTodos.filter((t) => t.parent_id === parentId);
+
+    this.logger.debug(
+      `[AutoComplete] Parent ${parentId} has ${siblings.length} children`,
+    );
+
+    // Log each sibling's status
+    siblings.forEach((sibling) => {
+      this.logger.debug(
+        `[AutoComplete]   - Child ${sibling.todo_id}: ${sibling.status}`,
+      );
+    });
+
+    // Check if all siblings are completed
+    const allSiblingsCompleted = siblings.every(
+      (sibling) => sibling.status === TodoStatus.COMPLETED,
+    );
+
+    if (allSiblingsCompleted && siblings.length > 0) {
+      // Auto-complete the parent
+      this.logger.log(
+        `[AutoComplete] ✓ All children of ${parentId} are completed - auto-completing parent`,
+      );
+
+      await this.repository.update(sessionId, parentId, {
+        status: TodoStatus.COMPLETED,
+      });
+
+      this.logger.log(
+        `[AutoComplete] ✓ Successfully auto-completed parent todo ${parentId}`,
+      );
+
+      // Recursively check if the parent's parent should also be completed
+      await this.autoCompleteParentIfAllChildrenComplete(sessionId, parentId);
+    } else {
+      this.logger.debug(
+        `[AutoComplete] Parent ${parentId} NOT auto-completed - allSiblingsCompleted: ${allSiblingsCompleted}, siblings.length: ${siblings.length}`,
+      );
     }
   }
 

@@ -97,7 +97,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             owner: 'application_coordinator',
           },
         ],
-        false, // replace mode
+        'replace_all', // replace mode
       );
 
       // Verify supervisor created both top-level todos
@@ -202,7 +202,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             owner: 'profile_section_specialist',
           },
         ],
-        true, // merge mode
+        'create', // create mode
       );
 
       // Verify child todos created with hierarchical IDs
@@ -218,7 +218,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             owner: 'profile_section_specialist',
           }),
         ]),
-        true,
+        'update',
       );
       expect(createdChildTodos).toHaveLength(2);
 
@@ -273,7 +273,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             status: 'completed',
           },
         ],
-        true,
+        'update',
       );
 
       // Verify parent marked complete
@@ -285,7 +285,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             status: 'completed',
           }),
         ]),
-        true,
+        'update',
       );
 
       // Coordinator hands back to supervisor (Requirement 6.2)
@@ -356,7 +356,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             status: 'completed',
           },
         ],
-        true,
+        'update',
       );
 
       // Verify document coordinator marked todo complete
@@ -368,7 +368,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             status: 'completed',
           }),
         ]),
-        true,
+        'update',
       );
 
       // Document coordinator hands back to supervisor (Requirement 6.2)
