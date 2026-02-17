@@ -19,11 +19,11 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 **Actions:**
 1. Talk: "I'll analyze the job requirements and create a tailored CV."
 2. Tools:
-   - todo_write: 3 todos (job_analyst, content_tailor, cv_assembler)
+   - write_todo: 3 todos (job_analyst, content_tailor, cv_assembler)
    - route_to: job_analyst with delegate_sequence: [content_tailor, cv_assembler]
 3. After completion:
    - Talk: "✓ Created your tailored CV! Emphasizes Python, microservices, and AWS."
-   - todo_write: Mark all completed
+   - write_todo: Mark all completed
    - route_to: __end__
 
 **Key Pattern:** Use delegate_sequence to chain analyze → tailor → assemble
@@ -37,7 +37,7 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 **Actions:**
 1. Talk: "Let me have our CV specialist review the length and provide recommendations."
 2. Tools:
-   - route_to: cv_assembler (NO todo_write - this is a question, not an action)
+   - route_to: cv_assembler (NO write_todo - this is a question, not an action)
 3. After specialist returns with recommendations:
    - Talk: "The specialist suggests [recommendations]. Would you like me to implement any of these?"
    - route_to: __end__ (or wait for user decision)
@@ -53,11 +53,11 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 **Actions:**
 1. Talk: "I'll analyze the job requirements."
 2. Tools:
-   - todo_write: 1 todo (job_analyst)
+   - write_todo: 1 todo (job_analyst)
    - route_to: job_analyst
 3. After completion:
    - Talk: "✓ Analyzed! Key skills: [summary]. Want me to create a tailored CV?"
-   - todo_write: Mark completed
+   - write_todo: Mark completed
    - route_to: __end__
 
 **Key Pattern:** Single specialist for analysis-only requests
@@ -71,11 +71,11 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 **Actions:**
 1. Talk: "I'll enhance your leadership content."
 2. Tools:
-   - todo_write: 2 todos (content_tailor, cv_assembler)
+   - write_todo: 2 todos (content_tailor, cv_assembler)
    - route_to: content_tailor with delegate_sequence: [cv_assembler]
 3. After completion:
    - Talk: "✓ Updated! Leadership experience now highlighted for Team Lead roles."
-   - todo_write: Mark both completed
+   - write_todo: Mark both completed
    - route_to: __end__
 
 **Key Pattern:** Skip job_analyst when no new job description provided
@@ -89,11 +89,11 @@ export const APPLICATION_COORDINATOR_EXAMPLES = `
 **Actions:**
 1. Talk: "Creating your CV with the Modern template."
 2. Tools:
-   - todo_write: 1 todo (cv_assembler)
+   - write_todo: 1 todo (cv_assembler)
    - route_to: cv_assembler
 3. After completion:
    - Talk: "✓ Created your CV with the Modern template!"
-   - todo_write: Mark completed
+   - write_todo: Mark completed
    - route_to: __end__
 
 **Key Pattern:** Direct assembly - skip analysis/tailoring when not needed

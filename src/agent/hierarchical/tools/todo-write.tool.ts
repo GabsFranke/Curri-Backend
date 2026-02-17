@@ -8,7 +8,7 @@ import {
 import { Todo } from '@prisma/client';
 
 /**
- * Zod schema for todo_write tool input validation
+ * Zod schema for write_todo tool input validation
  */
 const todoWriteSchema = z.object({
   operation: z
@@ -81,7 +81,7 @@ export class TodoWriteTool extends DynamicStructuredTool {
     private readonly sessionId: string,
   ) {
     super({
-      name: 'todo_write',
+      name: 'write_todo',
       description: `Create, update, or manage hierarchical todos for task tracking and coordination.
 
 Use this tool to:
@@ -107,7 +107,7 @@ Status values:
       schema: todoWriteSchema,
       func: async (args: TodoWriteInput): Promise<string> => {
         this.logger.debug(
-          `todo_write called for session ${this.sessionId} with ${args.todos.length} todos (operation: ${args.operation})`,
+          `write_todo called for session ${this.sessionId} with ${args.todos.length} todos (operation: ${args.operation})`,
         );
 
         const userFacingMsg = args.user_facing_msg;
@@ -147,14 +147,14 @@ Status values:
           );
 
           this.logger.debug(
-            `todo_write completed successfully for session ${this.sessionId}`,
+            `write_todo completed successfully for session ${this.sessionId}`,
           );
 
           return response;
         } catch (error) {
           const errorMessage = this.formatErrorResponse(error, userFacingMsg);
           this.logger.error(
-            `Error in todo_write for session ${this.sessionId}:`,
+            `Error in write_todo for session ${this.sessionId}:`,
             errorMessage,
           );
           return errorMessage;

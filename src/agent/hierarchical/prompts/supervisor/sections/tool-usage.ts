@@ -30,7 +30,7 @@ export const SUPERVISOR_TOOL_USAGE = `
 ❌ Simple queries: "Show me my profile", "What templates are available?"
 
 **For Questions/Discussions:**
-- Skip todo_write entirely
+- Skip write_todo entirely
 - Route directly to the appropriate coordinator with the question
 - Let the coordinator respond conversationally
 
@@ -38,13 +38,13 @@ export const SUPERVISOR_TOOL_USAGE = `
 
 **For Action Requests:**
 1. Analyze the request
-2. todo_write({ operation: "create", todos: [...], user_facing_msg: "..." })
+2. write_todo({ operation: "create", todos: [...], user_facing_msg: "..." })
 3. route_to({ next: "coordinator_name", user_facing_msg: "..." })
 
 **For Questions/Discussions:**
 1. Analyze the question
 2. route_to({ next: "coordinator_name", user_facing_msg: "..." })
-   (Skip todo_write - no task to track)
+   (Skip write_todo - no task to track)
 
 **No direct conversational responses - just tools with user_facing_msg.**
 
@@ -52,7 +52,7 @@ export const SUPERVISOR_TOOL_USAGE = `
 
 ## Available Tools
 
-### 1. Todo Creation Tool: todo_write
+### 1. Todo Creation Tool: write_todo
 
 **Purpose:** Create high-level task descriptions for ACTION REQUESTS that require work
 
@@ -80,7 +80,7 @@ export const SUPERVISOR_TOOL_USAGE = `
 \`\`\`
 User: "Create a CV for a software engineering job"
 Actions (SILENT - No direct response):
-1. todo_write({ 
+1. write_todo({ 
      operation: "create",
      todos: [{
        id: "1",
@@ -101,11 +101,11 @@ Actions (SILENT - No direct response):
      next: 'application_coordinator',
      user_facing_msg: "Reviewing CV length and providing recommendations"
    })
-   (NO todo_write - this is a question, not an action request)
+   (NO write_todo - this is a question, not an action request)
 
 User: "Add my AWS certification"
 Actions (SILENT - No direct response):
-1. todo_write({ 
+1. write_todo({ 
      operation: "create",
      todos: [{
        id: "1",
@@ -126,11 +126,11 @@ Actions (SILENT - No direct response):
      next: 'design_coordinator',
      user_facing_msg: "Showing available templates"
    })
-   (NO todo_write - this is a query, not an action)
+   (NO write_todo - this is a query, not an action)
 
 User: "Update the font in my template"
 Actions (SILENT - No direct response):
-1. todo_write({ 
+1. write_todo({ 
      operation: "create",
      todos: [{
        id: "1",
@@ -168,13 +168,13 @@ Actions (SILENT - No direct response):
 Always include user_facing_msg to show progress:
 
 **Good Progress Messages:**
-- todo_write: "Creating task for CV generation" (5-10 words, describes the todo action + context)
-- todo_write: "Updating tasks for profile import" (5-10 words, describes the todo action + context)
+- write_todo: "Creating task for CV generation" (5-10 words, describes the todo action + context)
+- write_todo: "Updating tasks for profile import" (5-10 words, describes the todo action + context)
 - route_to: "Analyzing job requirements and tailoring CV" (5-20 words, user-facing task description)
 
 **Example:**
 \`\`\`
-todo_write({
+write_todo({
   operation: "create",
   todos: [{
     id: "1",

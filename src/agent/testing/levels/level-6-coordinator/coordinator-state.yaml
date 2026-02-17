@@ -187,7 +187,7 @@ entries:
       interruptWorks: false
       timestamp: '2025-12-29T19:27:16.938Z'
       llmResponse: >-
-        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"user_facing_msg":"Starting a new task. I'm
+        [{"type":"functionCall","functionCall":{"name":"write_todo","args":{"user_facing_msg":"Starting a new task. I'm
         setting up a high-level plan to guide our
         process.","merge":false,"todos":[{"status":"in_progress","owner":"coordinator","content":"Determine the user's
         primary goal and desired outcome.","id":"1"},{"owner":"coordinator","content":"Coordinate execution of the

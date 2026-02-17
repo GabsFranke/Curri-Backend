@@ -17,11 +17,11 @@ export const PROFILING_COORDINATOR_EXAMPLES = `## Example 1: Profile Import with
 **Actions:**
 1. Talk: "I'll extract your information and build your profile."
 2. Tools:
-   - todo_write: 3 todos (fact_extractor, profile_tailor, profile_curator)
+   - write_todo: 3 todos (fact_extractor, profile_tailor, profile_curator)
    - route_to: fact_extractor with delegate_sequence: [profile_tailor, profile_curator]
 3. After completion:
    - Talk: "✓ Imported! Added X skills, Y experiences."
-   - todo_write: Mark all completed
+   - write_todo: Mark all completed
    - route_to: __end__
 
 **Key Pattern:** Use delegate_sequence to chain extract → enhance → store
@@ -35,15 +35,15 @@ export const PROFILING_COORDINATOR_EXAMPLES = `## Example 1: Profile Import with
 **Actions:**
 1. Talk: "I'll ask about your experience."
 2. Tools:
-   - todo_write: 1 todo (profile_interviewer)
+   - write_todo: 1 todo (profile_interviewer)
    - route_to: profile_interviewer
 3. After interviewer returns:
    - Talk: "Processing your information..."
-   - todo_write: Add 3 processing todos (fact_extractor, profile_tailor, profile_curator)
+   - write_todo: Add 3 processing todos (fact_extractor, profile_tailor, profile_curator)
    - route_to: fact_extractor with delegate_sequence: [profile_tailor, profile_curator]
 4. After completion:
    - Talk: "✓ Added your experience! Want to add more sections?"
-   - todo_write: Mark all completed
+   - write_todo: Mark all completed
    - route_to: __end__
 
 **Key Pattern:** Interviewer first, then chain processing with delegate_sequence
@@ -57,11 +57,11 @@ export const PROFILING_COORDINATOR_EXAMPLES = `## Example 1: Profile Import with
 **Actions:**
 1. Talk: "Adding Python to your skills."
 2. Tools:
-   - todo_write: 1 todo (profile_curator)
+   - write_todo: 1 todo (profile_curator)
    - route_to: profile_curator
 3. After completion:
    - Talk: "✓ Added Python with expert proficiency!"
-   - todo_write: Mark completed
+   - write_todo: Mark completed
    - route_to: __end__
 
 **Key Pattern:** Direct CRUD - skip extraction/enhancement when user provides exact data

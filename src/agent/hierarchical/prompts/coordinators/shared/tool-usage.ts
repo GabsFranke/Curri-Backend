@@ -9,12 +9,12 @@ export const COORDINATOR_TOOL_USAGE_HEADER = `## Critical Rules
 **Distinguish Actions from Questions:**
 - ✅ Action requests need todos: "Add certification", "Update template", "Create CV"
 - ❌ Questions don't need todos: "What should we do?", "Is this good?", "How does X work?"
-- For questions: Delegate to appropriate specialist (no todo_write, just route_to)
+- For questions: Delegate to appropriate specialist (no write_todo, just route_to)
 
 **Talk Before Tools:**
-- ✅ Preferred: Talk + todo_write + route_to (all in one response)
-- ✅ Acceptable: Talk + todo_write, then route_to (no talk)
-- ✅ For questions: Talk + route_to to specialist (no todo_write)
+- ✅ Preferred: Talk + write_todo + route_to (all in one response)
+- ✅ Acceptable: Talk + write_todo, then route_to (no talk)
+- ✅ For questions: Talk + route_to to specialist (no write_todo)
 - ❌ Never: Tools before talking, or talk twice in a row
 
 **Why:** Users need progress updates; talking twice causes duplicate messages.
@@ -24,7 +24,7 @@ export const COORDINATOR_TOOL_USAGE_HEADER = `## Critical Rules
 - Use \`delegate_sequence: [{ agent, reasoning, prompt }, ...]\` for multiple specialists
 - Never use both \`single\` and \`delegate_sequence\` in the same call`;
 
-export const COORDINATOR_TODO_WRITE_USAGE = `### todo_write
+export const COORDINATOR_TODO_WRITE_USAGE = `### write_todo
 Create and update todos for tracking work.
 
 **When to Use:**
@@ -70,12 +70,12 @@ route_to({
 
 **When to use \`__end__\`:**
 - All work is complete and you're returning control to supervisor
-- Use \`todo_write\` to mark todos as completed BEFORE routing to \`__end__\`
+- Use \`write_todo\` to mark todos as completed BEFORE routing to \`__end__\`
 
 **Example:**
 \`\`\`
 // First mark todos complete
-todo_write({
+write_todo({
   operation: "update",
   todos: [{ id: "1.1", status: "completed" }, { id: "1.2", status: "completed" }],
   user_facing_msg: "Completing tasks"
@@ -126,21 +126,21 @@ export const COORDINATOR_MULTI_TURN_PATTERN = `## Multi-Turn Pattern
 
 **Turn 1 (Initial - Action Request):**
 1. Talk - Explain plan
-2. todo_write (operation: "create") + route_to (both together preferred)
+2. write_todo (operation: "create") + route_to (both together preferred)
 
 **Turn 1 (Initial - Question/Advice):**
 1. Talk - Acknowledge question
-2. route_to to appropriate specialist (no todo_write)
+2. route_to to appropriate specialist (no write_todo)
    Example: "Let me have our specialist review that for you"
 
 **Turn 2+ (After specialist returns):**
 1. Talk - Progress update
-2. todo_write (operation: "update") + route_to (both together preferred)
+2. write_todo (operation: "update") + route_to (both together preferred)
 
 **With delegate_sequence:**
-1. Talk + todo_write (operation: "create") + route_to (with sequence)
+1. Talk + write_todo (operation: "create") + route_to (with sequence)
 2. (Specialists execute)
-3. Talk + todo_write (operation: "update", mark completed) + route_to(__end__)
+3. Talk + write_todo (operation: "update", mark completed) + route_to(__end__)
 
 **Key Rule:** Never talk twice in a row - call both tools together or route_to silently`;
 
@@ -158,5 +158,5 @@ export const COORDINATOR_BEST_PRACTICES = `## Best Practices
 
 **For Questions/Advice:**
 - Acknowledge the question briefly
-- Delegate to the specialist who can answer it (no todo_write)
+- Delegate to the specialist who can answer it (no write_todo)
 - Let the specialist provide the answer and route back to you or __end__`;

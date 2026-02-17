@@ -21,7 +21,7 @@ describe('TodoWriteTool', () => {
 
   describe('Tool Configuration', () => {
     it('should have correct name', () => {
-      expect(tool.name).toBe('todo_write');
+      expect(tool.name).toBe('write_todo');
     });
 
     it('should have description', () => {
