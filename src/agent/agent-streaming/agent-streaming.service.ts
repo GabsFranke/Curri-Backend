@@ -170,6 +170,19 @@ export class AgentStreamingService {
         }
       }
 
+      // Create emitUiAction callback for tools
+      const emitUiAction = (
+        uiAction: import('../dto/ui-action.dto').UiActionDto,
+      ) => {
+        this.uiActionQueue.queueAction(
+          sessionId,
+          uiAction,
+          subscriber,
+          'specialist', // Default tier, will be overridden by actual tier in handler if needed
+          agentType,
+        );
+      };
+
       const stream = isGraph
         ? await agentExecutor.stream(
             streamInput as Record<string, unknown>,
@@ -178,6 +191,7 @@ export class AgentStreamingService {
               recursionLimit: 100,
               configurable: {
                 thread_id: sessionId, // Use sessionId as thread_id for state persistence
+                emitUiAction, // Pass callback to tools
               },
               // Enable subgraph streaming for nested agent visibility
               // Note: These options are part of LangGraph's streaming API

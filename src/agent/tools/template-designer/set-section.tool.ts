@@ -25,7 +25,14 @@ export class SetSectionTool extends BaseTemplateDesignerTool {
     this.templateSectionService = templateSectionService;
   }
 
-  protected async executeOperation(args: SetSectionDto): Promise<string> {
+  protected async executeOperation(args: SetSectionDto): Promise<{
+    template_id: string;
+    section_name: string;
+    message: string;
+    applied_fixes: string[];
+    warnings: string[];
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+  }> {
     const { template_id, section_name, html } = args;
 
     try {
@@ -70,14 +77,14 @@ export class SetSectionTool extends BaseTemplateDesignerTool {
         message += `\n\nWarnings:\n${result.warnings.map((warn, i) => `${i + 1}. ${warn}`).join('\n')}`;
       }
 
-      return JSON.stringify({
+      return {
         template_id: template.id,
         section_name,
         message,
         applied_fixes: result.appliedFixes,
         warnings: result.warnings,
         uiAction,
-      });
+      };
     } catch (error) {
       // Handle BadRequestException with structured error data
       if (error instanceof BadRequestException) {

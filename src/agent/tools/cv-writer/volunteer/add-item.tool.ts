@@ -47,7 +47,7 @@ export class AddVolunteerExperienceItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: AddVolunteerExperienceItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -86,9 +86,9 @@ export class AddVolunteerExperienceItemTool extends BaseCvTool {
         ?.volunteer_experience,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully added the new volunteer experience item.`,
-    });
+    };
   }
 }

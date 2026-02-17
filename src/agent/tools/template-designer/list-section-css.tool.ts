@@ -27,7 +27,12 @@ export class ListSectionCssTool extends BaseTemplateDesignerTool {
     this.templateCssService = templateCssService;
   }
 
-  protected async executeOperation(args: ListSectionCssDto): Promise<string> {
+  protected async executeOperation(args: ListSectionCssDto): Promise<{
+    template_id: string;
+    sections: string[];
+    count: number;
+    message: string;
+  }> {
     const { template_id } = args;
 
     // Verify user has access to the template
@@ -42,11 +47,11 @@ export class ListSectionCssTool extends BaseTemplateDesignerTool {
       this.auth0UserId,
     );
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       sections: sectionsWithCss,
       count: sectionsWithCss.length,
       message: `Found ${sectionsWithCss.length} section(s) with custom CSS in template "${template.name}".`,
-    });
+    };
   }
 }

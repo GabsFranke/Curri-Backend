@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { ThumbnailDebounceService } from '../../../../cv/thumbnail-debounce.service';
+import { UiActionDto } from 'src/agent/dto/ui-action.dto';
 import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseCvTool } from '../base-cv-tool';
 import { CvOperationQueueService } from '../../../services/cv-operation-queue.service';
@@ -37,7 +38,7 @@ export class UpdateSummaryTool extends BaseCvTool {
 
   protected async executeOperation(
     args: UpdateSummaryToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
@@ -56,9 +57,9 @@ export class UpdateSummaryTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.summary,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully updated the summary.`,
-    });
+    };
   }
 }

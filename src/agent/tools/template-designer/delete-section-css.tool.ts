@@ -27,7 +27,12 @@ export class DeleteSectionCssTool extends BaseTemplateDesignerTool {
     this.templateCssService = templateCssService;
   }
 
-  protected async executeOperation(args: DeleteSectionCssDto): Promise<string> {
+  protected async executeOperation(args: DeleteSectionCssDto): Promise<{
+    template_id: string;
+    section_name: string;
+    message: string;
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+  }> {
     const { template_id, section_name } = args;
 
     // Delete the section CSS
@@ -44,11 +49,11 @@ export class DeleteSectionCssTool extends BaseTemplateDesignerTool {
       templateId: template.id,
     });
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       section_name,
       message: `Successfully deleted CSS for section "${section_name}" in template "${template.name}". Section CSS has been removed.`,
       uiAction,
-    });
+    };
   }
 }

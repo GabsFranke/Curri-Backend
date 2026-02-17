@@ -62,9 +62,12 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
     return result;
   }
 
-  protected async executeOperation(
-    args: SetStyleVariablesDtoInput,
-  ): Promise<string> {
+  protected async executeOperation(args: SetStyleVariablesDtoInput): Promise<{
+    template_id: string;
+    css_variable_names: string[];
+    message: string;
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+  }> {
     // Convert array format to record format for internal use
     const styleVariables: StyleVariables = {
       typography: this.convertArrayToRecord(args.style_variables.typography),
@@ -134,11 +137,11 @@ export class SetStyleVariablesTool extends BaseTemplateDesignerTool {
       templateId: template.id,
     });
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       css_variable_names: cssVariableNames,
       message: `Successfully set style variables for template "${template.name}". You can now use these CSS variables in your CSS: ${cssVariableNames.join(', ')}`,
       uiAction,
-    });
+    };
   }
 }

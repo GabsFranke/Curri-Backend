@@ -27,7 +27,11 @@ export class GetGlobalCssTool extends BaseTemplateDesignerTool {
     this.templateCssService = templateCssService;
   }
 
-  protected async executeOperation(args: GetGlobalCssDto): Promise<string> {
+  protected async executeOperation(args: GetGlobalCssDto): Promise<{
+    template_id: string;
+    global_css: string;
+    message: string;
+  }> {
     const { template_id } = args;
 
     // Verify user has access to the template
@@ -42,10 +46,10 @@ export class GetGlobalCssTool extends BaseTemplateDesignerTool {
       this.auth0UserId,
     );
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       global_css: globalCss,
       message: `Successfully retrieved global CSS for template "${template.name}".`,
-    });
+    };
   }
 }

@@ -298,7 +298,7 @@ describe('TodoService', () => {
 
       // Total: 1 direct update + 1 child cascade = 2 calls
       expect(repository.update).toHaveBeenCalledTimes(2);
-      
+
       // Verify result is returned correctly
       expect(result).toHaveLength(4);
     });

@@ -22,7 +22,10 @@ export class GetTemplateByIdTool extends BaseTemplateDesignerTool {
     });
   }
 
-  protected async executeOperation(args: GetTemplateByIdDto): Promise<string> {
+  protected async executeOperation(args: GetTemplateByIdDto): Promise<{
+    template: unknown;
+    message: string;
+  }> {
     const { template_id } = args;
 
     const template = await this.templatesService.getTemplateById(template_id);
@@ -31,9 +34,9 @@ export class GetTemplateByIdTool extends BaseTemplateDesignerTool {
       throw new ForbiddenException('Template not found or access denied.');
     }
 
-    return JSON.stringify({
+    return {
       template,
       message: `Successfully retrieved template "${template.name}".`,
-    });
+    };
   }
 }

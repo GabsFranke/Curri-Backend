@@ -45,7 +45,7 @@ export class AddEducationItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: AddEducationItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -83,9 +83,9 @@ export class AddEducationItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.education,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully added the new education item.`,
-    });
+    };
   }
 }

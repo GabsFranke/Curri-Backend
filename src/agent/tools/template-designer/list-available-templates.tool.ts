@@ -26,7 +26,16 @@ export class ListAvailableTemplatesTool extends BaseTemplateDesignerTool {
     });
   }
 
-  protected async executeOperation(): Promise<string> {
+  protected async executeOperation(): Promise<{
+    templates: Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      is_public: boolean;
+      is_owner: boolean;
+    }>;
+    message: string;
+  }> {
     const templates = await this.templatesService.getTemplatesForUser(
       this.auth0UserId,
       1,
@@ -43,9 +52,9 @@ export class ListAvailableTemplatesTool extends BaseTemplateDesignerTool {
       is_owner: t.auth0_user_id === this.auth0UserId,
     }));
 
-    return JSON.stringify({
+    return {
       templates: templateList,
       message: `Found ${templateList.length} available templates.`,
-    });
+    };
   }
 }

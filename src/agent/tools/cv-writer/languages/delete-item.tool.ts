@@ -41,7 +41,7 @@ export class DeleteLanguageItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: DeleteLanguageItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -58,9 +58,9 @@ export class DeleteLanguageItemTool extends BaseCvTool {
     );
 
     if (!itemToDelete) {
-      return JSON.stringify({
+      return {
         summary: `Error: Languages item with ID ${args.item_id} not found.`,
-      });
+      };
     }
 
     const updatedLanguages = originalLanguages.filter(
@@ -88,9 +88,9 @@ export class DeleteLanguageItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.languages,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully deleted the language item.`,
-    });
+    };
   }
 }

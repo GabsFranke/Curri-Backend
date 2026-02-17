@@ -43,9 +43,13 @@ export class AddSkillCategoryTool extends BaseCvTool {
     });
   }
 
-  protected async executeOperation(
-    args: AddSkillCategoryToolType,
-  ): Promise<string> {
+  protected async executeOperation(args: AddSkillCategoryToolType): Promise<{
+    summary: string;
+    uiAction?: UiActionDto;
+    duplicate_detected?: boolean;
+    existing_category_id?: string;
+    suggestion?: string;
+  }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -71,13 +75,13 @@ export class AddSkillCategoryTool extends BaseCvTool {
         `Duplicate skill category detected: "${categoryName}" already exists in CV ${args.cvId}`,
       );
 
-      return JSON.stringify({
+      return {
         summary: `Skill category "${categoryName}" already exists in this CV. Use update_skill_category to modify it instead.`,
         duplicate_detected: true,
         existing_category_id: existingCategory.id,
         suggestion:
           'Use update_skill_category tool to modify existing categories',
-      });
+      };
     }
 
     const newSkillCategory = {
@@ -111,9 +115,9 @@ export class AddSkillCategoryTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.skills,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully added the new skill category.`,
-    });
+    };
   }
 }

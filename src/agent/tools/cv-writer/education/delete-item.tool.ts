@@ -43,7 +43,7 @@ export class DeleteEducationItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: DeleteEducationItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -60,9 +60,9 @@ export class DeleteEducationItemTool extends BaseCvTool {
     );
 
     if (!itemToDelete) {
-      return JSON.stringify({
+      return {
         summary: `Error: Education item with ID ${args.item_id} not found.`,
-      });
+      };
     }
 
     const updatedEducation = originalEducation.filter(
@@ -90,9 +90,9 @@ export class DeleteEducationItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.education,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully deleted the education item.`,
-    });
+    };
   }
 }

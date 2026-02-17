@@ -24,7 +24,11 @@ export class SetLayoutTool extends BaseTemplateDesignerTool {
     this.templateLayoutService = templateLayoutService;
   }
 
-  protected async executeOperation(args: SetLayoutDto): Promise<string> {
+  protected async executeOperation(args: SetLayoutDto): Promise<{
+    template_id: string;
+    message: string;
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+  }> {
     const { template_id, html } = args;
 
     // Set the layout (this will validate and store)
@@ -42,10 +46,10 @@ export class SetLayoutTool extends BaseTemplateDesignerTool {
       templateId: template.id,
     });
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       message: `Successfully set layout for template "${template.name}". The layout has been validated and saved.`,
       uiAction,
-    });
+    };
   }
 }

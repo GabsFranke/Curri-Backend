@@ -60,7 +60,16 @@ export function createToolNode(
   tools: StructuredToolInterface[],
   logger?: LoggerService,
 ) {
-  return async (state: AgentState): Promise<Partial<AgentState>> => {
+  return async (
+    state: AgentState,
+    config?: {
+      configurable?: {
+        emitUiAction?: (
+          uiAction: import('../../../dto/ui-action.dto').UiActionDto,
+        ) => void;
+      };
+    },
+  ): Promise<Partial<AgentState>> => {
     const lastMessage = state.messages[state.messages.length - 1];
 
     // Extract tool calls using shared utility
@@ -69,6 +78,9 @@ export function createToolNode(
     if (!lastMessage || toolCalls.length === 0) {
       return { messages: [] };
     }
+
+    // Extract emitUiAction callback from config
+    const emitUiAction = config?.configurable?.emitUiAction;
 
     // Check if routing is being called in parallel with other tools
     const hasRoutingCall = toolCalls.some((tc) => tc.name === 'route_to');
@@ -92,6 +104,7 @@ export function createToolNode(
         tools,
         state,
         logger,
+        emitUiAction, // Pass callback
       );
 
       // Check if any tools threw exceptions (tracked during execution)
@@ -147,6 +160,7 @@ export function createToolNode(
         tools,
         state,
         logger,
+        emitUiAction, // Pass callback
       );
 
       // Merge results
@@ -165,7 +179,13 @@ export function createToolNode(
     }
 
     // No deferred routing - execute all tools together
-    const results = await executeToolCalls(toolCalls, tools, state, logger);
+    const results = await executeToolCalls(
+      toolCalls,
+      tools,
+      state,
+      logger,
+      emitUiAction,
+    );
     return buildStateUpdate(results);
   };
 }
@@ -206,6 +226,9 @@ async function executeToolCalls(
   tools: StructuredToolInterface[],
   state: AgentState,
   logger?: LoggerService,
+  emitUiAction?: (
+    uiAction: import('../../../dto/ui-action.dto').UiActionDto,
+  ) => void,
 ): Promise<ToolExecutionResult> {
   if (toolCalls.length === 0) {
     return { messages: [] };
@@ -233,7 +256,11 @@ async function executeToolCalls(
 
       try {
         const result: unknown = await tool.invoke(toolCall.args, {
-          configurable: { state, context: state.context },
+          configurable: {
+            state,
+            context: state.context,
+            emitUiAction, // Pass callback to tools
+          },
         });
 
         // Extract artifacts and shared context from tool response if present

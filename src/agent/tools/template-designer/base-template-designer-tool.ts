@@ -10,6 +10,7 @@ import {
   setResourceArtifact,
   isValidResourceId,
 } from '../../hierarchical/utils/artifact-management.util';
+import { UiActionDto } from '../../dto/ui-action.dto';
 
 export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
   protected readonly logger = new LoggerService();
@@ -34,6 +35,7 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
         runnableConfig?: {
           configurable?: {
             state?: AgentState;
+            emitUiAction?: (uiAction: UiActionDto) => void;
           };
         },
       ) => {
@@ -42,8 +44,9 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
         );
 
         try {
-          // Get state from config
+          // Get state and emitter callback from config
           const state = runnableConfig?.configurable?.state;
+          const emitUiAction = runnableConfig?.configurable?.emitUiAction;
 
           // Retrieve templateId using artifact precedence if not provided in args
           let templateId = args.template_id as string | undefined;
@@ -107,21 +110,18 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
             );
           }
 
-          // Parse result to check if it contains artifacts
-          let resultObj: { shared_artifacts?: Record<string, unknown> };
-          try {
-            resultObj = JSON.parse(result) as {
-              shared_artifacts?: Record<string, unknown>;
-            };
-          } catch {
-            // Not JSON, return as-is
-            return result;
+          // Emit UI action via callback if available and present in result
+          if (emitUiAction && result.uiAction) {
+            emitUiAction(result.uiAction);
+            this.logger.debug(
+              `Emitted UI action ${result.uiAction.type} via callback`,
+            );
           }
 
           // If templateId was used or created, preserve it in shared_artifacts
-          if (templateId || resultObj.shared_artifacts?.templateId) {
+          if (templateId || result.shared_artifacts?.templateId) {
             const finalTemplateId =
-              (resultObj.shared_artifacts?.templateId as string) || templateId;
+              (result.shared_artifacts?.templateId as string) || templateId;
 
             const updatedArtifacts = state
               ? setResourceArtifact(
@@ -135,17 +135,29 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
             // Merge with any other artifacts from the operation result
             const finalArtifacts = {
               ...updatedArtifacts,
-              ...(resultObj.shared_artifacts || {}),
+              ...(result.shared_artifacts || {}),
               templateId: finalTemplateId, // Ensure templateId is preserved
             };
 
+            // Return result without uiAction if callback is available
+            const responseObj = { ...result };
+            if (emitUiAction) {
+              delete responseObj.uiAction; // Remove uiAction from response
+            }
+
             return JSON.stringify({
-              ...resultObj,
+              ...responseObj,
               shared_artifacts: finalArtifacts,
             });
           }
 
-          return result;
+          // Return result without uiAction if callback is available
+          const responseObj = { ...result };
+          if (emitUiAction) {
+            delete responseObj.uiAction;
+          }
+
+          return JSON.stringify(responseObj);
         } catch (error) {
           const errorMessage = getErrorMessage(
             error,
@@ -180,11 +192,17 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
 
   /**
    * Abstract method that subclasses must implement to define their specific operation
+   * Returns an object with message, optional uiAction, and optional shared_artifacts
    */
   protected abstract executeOperation(
     args: Record<string, unknown>,
     state?: AgentState,
-  ): Promise<string>;
+  ): Promise<{
+    message?: string;
+    uiAction?: UiActionDto;
+    shared_artifacts?: Record<string, unknown>;
+    [key: string]: unknown; // Allow other fields like template_id, etc.
+  }>;
 
   /**
    * Determine if this tool operation modifies the template

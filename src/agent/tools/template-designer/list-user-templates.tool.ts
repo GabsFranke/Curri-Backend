@@ -26,7 +26,10 @@ export class ListUserTemplatesTool extends BaseTemplateDesignerTool {
     });
   }
 
-  protected async executeOperation(): Promise<string> {
+  protected async executeOperation(): Promise<{
+    templates: Array<{ id: string; name: string; description: string | null }>;
+    message: string;
+  }> {
     const templates = await this.templatesService.getTemplatesForUser(
       this.auth0UserId,
       1,
@@ -41,9 +44,9 @@ export class ListUserTemplatesTool extends BaseTemplateDesignerTool {
       description: t.description,
     }));
 
-    return JSON.stringify({
+    return {
       templates: templateList,
       message: `Found ${templateList.length} user templates.`,
-    });
+    };
   }
 }

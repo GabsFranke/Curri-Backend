@@ -43,7 +43,7 @@ export class UpdateSkillsSummaryTool extends BaseCvTool {
 
   protected async executeOperation(
     args: UpdateSkillsSummaryToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
@@ -62,9 +62,9 @@ export class UpdateSkillsSummaryTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.skills,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully updated the skills summary.`,
-    });
+    };
   }
 }

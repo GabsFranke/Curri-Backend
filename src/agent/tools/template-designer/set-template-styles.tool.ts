@@ -20,17 +20,18 @@ export class SetTemplateStylesTool extends BaseTemplateDesignerTool {
     });
   }
 
-  protected async executeOperation(
-    args: SetTemplateStylesDto,
-  ): Promise<string> {
+  protected async executeOperation(args: SetTemplateStylesDto): Promise<{
+    styles: unknown;
+    message: string;
+  }> {
     const styles = await this.templatesService.setTemplateStyles(
       args.template_id,
       this.auth0UserId,
       args.style_names || [],
     );
-    return JSON.stringify({
+    return {
       styles: styles,
       message: `Successfully set styles for template "${args.template_id}".`,
-    });
+    };
   }
 }

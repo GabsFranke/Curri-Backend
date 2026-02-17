@@ -8,7 +8,6 @@ import { AgentStateDebuggerService } from '../../services/agent-state-debugger.s
 import { AgentBillingService } from '../../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import { AgentState } from '../../types/agent-state';
-import { UiActionDto } from '../../dto/ui-action.dto';
 import {
   extractTierAndAgent,
   isSubgraphEvent,
@@ -455,11 +454,9 @@ export class GraphStreamHandlerService {
 
       try {
         const parsedResponse: {
-          uiAction?: UiActionDto;
           summary?: string;
           context_metadata?: Record<string, unknown>;
         } = JSON.parse(message.content) as {
-          uiAction?: UiActionDto;
           summary?: string;
           context_metadata?: Record<string, unknown>;
         };
@@ -472,31 +469,9 @@ export class GraphStreamHandlerService {
           );
         }
 
-        if (parsedResponse.uiAction) {
-          // Track CV creation
-          if (
-            parsedResponse.uiAction.type === 'FOCUS_CV' &&
-            parsedResponse.uiAction.payload?.cvId &&
-            createdCvIds
-          ) {
-            const cvId = parsedResponse.uiAction.payload.cvId as string;
-            createdCvIds.add(cvId);
-            this.logger.debug(
-              `Tracked CV creation for thumbnail generation: ${cvId}`,
-            );
-          }
-
-          // Queue UI action instead of emitting directly
-          // This prevents overflow when LLMs do parallel tool calling
-          this.uiActionQueue.queueAction(
-            sessionId,
-            parsedResponse.uiAction,
-            subscriber,
-            tier,
-            agentName,
-          );
-          toolResultContent =
-            parsedResponse.summary ?? 'Tool execution complete.';
+        // Use summary if present, otherwise use full content
+        if (parsedResponse.summary) {
+          toolResultContent = parsedResponse.summary;
         }
       } catch {
         // Not JSON, treat as plain text
