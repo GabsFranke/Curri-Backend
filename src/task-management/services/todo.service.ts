@@ -176,6 +176,19 @@ export class TodoService {
         const parentId = this.deriveParentId(todo.id);
         const depth = this.calculateDepth(todo.id);
 
+        // Validate parent exists for child todos
+        if (parentId) {
+          const parent = await this.repository.findBySessionAndTodoId(
+            sessionId,
+            parentId,
+          );
+          if (!parent) {
+            throw new Error(
+              `Parent todo ${parentId} not found for child ${todo.id}. Create parent todos before creating children.`,
+            );
+          }
+        }
+
         await this.repository.create({
           sessionId,
           todoId: todo.id,

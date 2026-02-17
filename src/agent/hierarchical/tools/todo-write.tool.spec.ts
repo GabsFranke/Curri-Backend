@@ -68,7 +68,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: false,
+        operation: 'replace_all',
         todos: [
           {
             id: '1',
@@ -102,10 +102,10 @@ describe('TodoWriteTool', () => {
             owner: 'application_coordinator',
           },
         ],
-        false,
+        'replace_all',
       );
 
-      expect(result).toContain('Successfully replaced todos');
+      expect(result).toContain('Successfully replaced all todos');
       expect(result).toContain('Import profile data');
       expect(result).toContain('Create CV');
       expect(result).toContain('Total: 2 todo(s)');
@@ -144,7 +144,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: true,
+        operation: 'create',
         todos: [
           {
             id: '1.1',
@@ -166,10 +166,10 @@ describe('TodoWriteTool', () => {
             owner: 'profile_import_specialist',
           },
         ],
-        true,
+        'create',
       );
 
-      expect(result).toContain('Successfully merged todos');
+      expect(result).toContain('Successfully created todos');
       expect(result).toContain('Parse resume');
     });
   });
@@ -195,7 +195,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: true,
+        operation: 'update',
         todos: [
           {
             id: '1.1',
@@ -216,10 +216,10 @@ describe('TodoWriteTool', () => {
             details: undefined,
           },
         ],
-        true,
+        'update',
       );
 
-      expect(result).toContain('Successfully merged todos');
+      expect(result).toContain('Successfully updated todos');
       expect(result).toContain('✓'); // Completed icon
     });
   });
@@ -227,7 +227,7 @@ describe('TodoWriteTool', () => {
   describe('Error Handling', () => {
     it('should handle validation errors', async () => {
       const result = await tool.func({
-        merge: true,
+        operation: 'create',
         todos: [], // Empty array should fail validation
       } as any);
 
@@ -241,7 +241,7 @@ describe('TodoWriteTool', () => {
       );
 
       const result = await tool.func({
-        merge: true,
+        operation: 'create',
         todos: [
           {
             id: '1.1',
@@ -264,7 +264,7 @@ describe('TodoWriteTool', () => {
       );
 
       const result = await tool.func({
-        merge: false,
+        operation: 'replace_all',
         todos: [
           {
             id: 'abc',
@@ -340,7 +340,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: false,
+        operation: 'replace_all',
         todos: [
           { id: '1', content: 'Pending todo', status: 'pending' },
           { id: '2', content: 'In progress todo', status: 'in_progress' },
@@ -405,7 +405,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: false,
+        operation: 'replace_all',
         todos: [
           {
             id: '1',

@@ -251,7 +251,7 @@ describe('TodoService', () => {
 
       repository.findBySessionAndTodoId.mockResolvedValue(child11);
 
-      // Mock for cascading
+      // Mock for cascading (first findBySession call)
       repository.findBySession.mockResolvedValueOnce([
         parent,
         child11,
@@ -259,7 +259,15 @@ describe('TodoService', () => {
         grandchild,
       ]);
 
-      // Mock for final result
+      // Mock for auto-complete check (second findBySession call)
+      repository.findBySession.mockResolvedValueOnce([
+        parent,
+        { ...child11, status: TodoStatus.COMPLETED },
+        child12,
+        grandchild,
+      ]);
+
+      // Mock for final result (third findBySession call)
       repository.findBySession.mockResolvedValueOnce([
         parent,
         { ...child11, status: TodoStatus.COMPLETED },
@@ -269,7 +277,7 @@ describe('TodoService', () => {
 
       repository.update.mockResolvedValue(undefined as any);
 
-      await service.writeTodos('session-123', todos, 'update');
+      const result = await service.writeTodos('session-123', todos, 'update');
 
       // Verify 1.1 was updated
       expect(repository.update).toHaveBeenCalledWith('session-123', '1.1', {
@@ -290,6 +298,9 @@ describe('TodoService', () => {
 
       // Total: 1 direct update + 1 child cascade = 2 calls
       expect(repository.update).toHaveBeenCalledTimes(2);
+      
+      // Verify result is returned correctly
+      expect(result).toHaveLength(4);
     });
 
     it('should cascade even when updating other fields alongside status', async () => {

@@ -113,7 +113,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             owner: 'application_coordinator',
           }),
         ]),
-        false,
+        'replace_all',
       );
       expect(createdSupervisorTodos).toHaveLength(2);
 
@@ -218,7 +218,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             owner: 'profile_section_specialist',
           }),
         ]),
-        'update',
+        'create',
       );
       expect(createdChildTodos).toHaveLength(2);
 

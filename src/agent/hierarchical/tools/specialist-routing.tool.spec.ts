@@ -82,12 +82,12 @@ describe('SpecialistRoutingTool', () => {
       expect(mockTodoService.writeTodos).toHaveBeenCalledWith(
         'test-session-id',
         [{ id: '1.1', status: 'completed' }],
-        true,
+        'update',
       );
       expect(mockTodoService.writeTodos).toHaveBeenCalledWith(
         'test-session-id',
         [{ id: '1.2', status: 'completed' }],
-        true,
+        'update',
       );
 
       const parsed = JSON.parse(result);
