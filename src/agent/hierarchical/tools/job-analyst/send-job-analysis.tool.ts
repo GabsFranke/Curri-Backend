@@ -62,10 +62,10 @@ const contentLimitsSchema = z.object({
       'Maximum number of projects to include (0-1 for experienced, 1-2 for junior/career changers)',
     ),
   include_projects_if: z
-    .enum(['always', 'if_adds_value', 'never'])
+    .enum(['recommended', 'if_adds_value', 'not_recommended'])
     .optional()
     .describe(
-      'When to include projects: always (junior/bootcamp grads), if_adds_value (shows skills not in experience), never (strong work history covers everything)',
+      'Job-based guidance for projects: recommended (entry-level/junior roles typically benefit from projects), if_adds_value (mid-level roles - include only if projects show skills not evident in work experience), not_recommended (senior roles - work history should be sufficient)',
     ),
   max_education_items: z
     .number()
@@ -100,12 +100,12 @@ const tailoringStrategySchema = z.object({
   emphasis_areas: z
     .array(z.string())
     .describe(
-      'Profile sections to highlight (e.g., "technical skills", "leadership experience")',
+      'Job-based emphasis areas - what aspects are most important for this role (e.g., "technical depth", "leadership impact", "cross-functional collaboration")',
     ),
   content_angles: z
     .array(z.string())
     .describe(
-      'How to frame experience and achievements (e.g., "emphasize scalability", "highlight team collaboration")',
+      'Job-based framing guidance - how to position achievements for this role (e.g., "emphasize scalability and performance", "highlight team leadership", "focus on customer impact")',
     ),
   content_limits: contentLimitsSchema
     .optional()
@@ -118,29 +118,29 @@ const tailoringStrategySchema = z.object({
         .array(z.string())
         .optional()
         .describe(
-          'Sections that MUST be included if data exists (e.g., "education" for technical roles, "certifications" for licensed professions)',
+          'Sections critical for this job type (e.g., "education" for technical roles, "certifications" for licensed professions). Content tailor will include these if profile data exists.',
         ),
       should_emphasize: z
         .array(z.string())
         .optional()
         .describe(
-          'Sections to give prominence if available (e.g., "experience", "projects", "skills")',
+          'Sections that should be prominent for this role (e.g., "experience", "projects", "skills"). Content tailor will prioritize these if available.',
         ),
       should_include_if_available: z
         .array(z.string())
         .optional()
         .describe(
-          'Sections to include if user has this data (e.g., "certifications", "publications", "awards")',
+          'Sections that would strengthen candidacy for this role (e.g., "certifications", "publications", "awards"). Content tailor will include if profile has them.',
         ),
       can_minimize: z
         .array(z.string())
         .optional()
         .describe(
-          'Sections that are less relevant for this role (e.g., "volunteer_experience" for highly technical role)',
+          'Sections less relevant for this role (e.g., "volunteer_experience" for highly technical role). Content tailor may omit or condense these.',
         ),
     })
     .describe(
-      'Guidance for section selection - required_sections MUST be included if data exists, others are recommendations',
+      'Job-based section importance guidance. Content tailor interprets these against actual profile data.',
     ),
 });
 

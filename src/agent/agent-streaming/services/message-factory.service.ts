@@ -77,6 +77,11 @@ export class MessageFactoryService {
       node?: string;
       namespace?: string[];
     },
+    contextMetadata?: {
+      contextChangeEvent: boolean;
+      context: Record<string, unknown>;
+      previousContext?: Record<string, unknown> | null;
+    },
   ): AddChatMessageDto {
     // Extract user_facing_msg from args if present
     const args = toolCall.args as Record<string, unknown> | undefined;
@@ -106,6 +111,11 @@ export class MessageFactoryService {
           node: hierarchicalMetadata.node,
           namespace: hierarchicalMetadata.namespace,
         }),
+        ...(contextMetadata && {
+          contextChangeEvent: contextMetadata.contextChangeEvent,
+          context: contextMetadata.context,
+          previousContext: contextMetadata.previousContext,
+        }),
       },
       elapsed_time: elapsedTime,
       credits_used:
@@ -128,6 +138,7 @@ export class MessageFactoryService {
       node?: string;
       namespace?: string[];
     },
+    contextMetadata?: Record<string, unknown>,
   ): AddChatMessageDto {
     return {
       auth0_user_id: authUserId,
@@ -147,6 +158,7 @@ export class MessageFactoryService {
           node: hierarchicalMetadata.node,
           namespace: hierarchicalMetadata.namespace,
         }),
+        ...(contextMetadata && { context_metadata: contextMetadata }),
       },
       elapsed_time: elapsedTime,
       credits_used:
@@ -155,7 +167,7 @@ export class MessageFactoryService {
   }
 
   getContextMetadata(
-    firstAgentMessageSent: boolean | undefined,
+    contextAlreadyAdded: boolean | undefined,
     contextChanged?: boolean,
     currentContext?: Record<string, unknown>,
     previousContext?: Record<string, unknown> | null,
@@ -166,13 +178,16 @@ export class MessageFactoryService {
         previousContext?: Record<string, unknown> | null;
       }
     | undefined {
-    if (!firstAgentMessageSent && contextChanged && currentContext) {
+    // Only add context if it changed AND hasn't been added yet
+    // This ensures context appears on the FIRST message only (tool call or agent message)
+    if (!contextAlreadyAdded && contextChanged && currentContext) {
       return {
         contextChangeEvent: true,
         context: currentContext,
         previousContext: previousContext,
       };
     }
+    
     return undefined;
   }
 

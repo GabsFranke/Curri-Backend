@@ -19,16 +19,36 @@ export class TodoService {
   ) {}
 
   /**
-   * Write todos to the database with create, update, or replace_all logic
+   * Callbacks to emit UI action when todos are updated
+   * Map of sessionId -> callback function
+   */
+  private todoUpdateCallbacks = new Map<string, (sessionId: string) => void>();
+
+  /**
+   * Register callback for todo update events for a specific session
+   */
+  setTodoUpdateCallback(sessionId: string, callback: (sessionId: string) => void): void {
+    this.todoUpdateCallbacks.set(sessionId, callback);
+  }
+
+  /**
+   * Remove callback for a specific session (cleanup)
+   */
+  removeTodoUpdateCallback(sessionId: string): void {
+    this.todoUpdateCallbacks.delete(sessionId);
+  }
+
+  /**
+   * Write todos to the database with create, update
    * @param sessionId Session ID
    * @param todos Array of todo items
-   * @param operation Operation type: 'create', 'update', or 'replace_all'
+   * @param operation Operation type: 'create', 'update'
    * @returns Array of all todos after operation
    */
   async writeTodos(
     sessionId: string,
     todos: TodoItem[],
-    operation: 'create' | 'update' | 'replace_all',
+    operation: 'create' | 'update',
   ): Promise<Todo[]> {
     this.logger.debug(
       `Writing ${todos.length} todos for session ${sessionId} (operation: ${operation})`,
@@ -39,27 +59,15 @@ export class TodoService {
       this.validateTodoId(todo.id);
     }
 
-    if (operation === 'replace_all') {
-      // Delete ALL existing todos for this session
-      const allTodos = await this.repository.findBySession(sessionId);
-      if (allTodos.length > 0) {
-        const allTodoIds = allTodos.map((t) => t.todo_id);
-        await this.repository.deleteMany(sessionId, allTodoIds);
-        this.logger.debug(
-          `Deleted all ${allTodoIds.length} todos for session ${sessionId}`,
-        );
-      }
-    }
-
     // Sort todos by depth to ensure parents are created before children
-    const sortedTodos = [...todos].sort((a, b) => {
+    const sortedInputTodos = [...todos].sort((a, b) => {
       const aDepth = this.calculateDepth(a.id);
       const bDepth = this.calculateDepth(b.id);
       return aDepth - bDepth;
     });
 
     // Process each todo based on operation
-    for (const todo of sortedTodos) {
+    for (const todo of sortedInputTodos) {
       const existingTodo = await this.repository.findBySessionAndTodoId(
         sessionId,
         todo.id,
@@ -79,11 +87,9 @@ export class TodoService {
             `Content required for new todo ${todo.id}. Provide content when creating a new todo.`,
           );
         }
-        if (!todo.status) {
-          throw new Error(
-            `Status required for new todo ${todo.id}. Provide status when creating a new todo.`,
-          );
-        }
+
+        // Auto-default status to "pending" if not provided
+        const status = todo.status || 'pending';
 
         const parentId = this.deriveParentId(todo.id);
         const depth = this.calculateDepth(todo.id);
@@ -105,7 +111,7 @@ export class TodoService {
           sessionId,
           todoId: todo.id,
           content: todo.content,
-          status: this.mapStatusToEnum(todo.status),
+          status: this.mapStatusToEnum(status),
           owner: todo.owner || null,
           details: todo.details || null,
           parentId,
@@ -160,52 +166,20 @@ export class TodoService {
             todo.id,
           );
         }
-      } else if (operation === 'replace_all') {
-        // REPLACE_ALL: Create new todos (all existing ones were already deleted)
-        if (!todo.content) {
-          throw new Error(
-            `Content required for new todo ${todo.id}. Provide content when creating a new todo.`,
-          );
-        }
-        if (!todo.status) {
-          throw new Error(
-            `Status required for new todo ${todo.id}. Provide status when creating a new todo.`,
-          );
-        }
-
-        const parentId = this.deriveParentId(todo.id);
-        const depth = this.calculateDepth(todo.id);
-
-        // Validate parent exists for child todos
-        if (parentId) {
-          const parent = await this.repository.findBySessionAndTodoId(
-            sessionId,
-            parentId,
-          );
-          if (!parent) {
-            throw new Error(
-              `Parent todo ${parentId} not found for child ${todo.id}. Create parent todos before creating children.`,
-            );
-          }
-        }
-
-        await this.repository.create({
-          sessionId,
-          todoId: todo.id,
-          content: todo.content,
-          status: this.mapStatusToEnum(todo.status),
-          owner: todo.owner || null,
-          details: todo.details || null,
-          parentId,
-          depth,
-        });
-        this.logger.debug(`Created todo ${todo.id} for session ${sessionId}`);
       }
     }
 
     // Return all todos for the session, sorted hierarchically
     const allTodos = await this.repository.findBySession(sessionId);
-    return this.sortTodos(allTodos);
+    const sortedTodos = this.sortTodos(allTodos);
+
+    // Emit callback after any todo write operation
+    const callback = this.todoUpdateCallbacks.get(sessionId);
+    if (callback) {
+      callback(sessionId);
+    }
+
+    return sortedTodos;
   }
 
   /**
@@ -237,6 +211,11 @@ export class TodoService {
 
     const allTodos = await this.getTodos(sessionId);
 
+    // Debug: Log all todos with their owners
+    this.logger.debug(
+      `All todos in session: ${allTodos.map((t) => `[${t.todo_id}: owner="${t.owner}", depth=${t.depth}]`).join(', ')}`,
+    );
+
     switch (agentTier) {
       case 'supervisor': {
         // Show all top-level todos (depth 0)
@@ -260,7 +239,20 @@ export class TodoService {
 
       case 'specialist': {
         // Show only the specific todo assigned to this specialist
-        return allTodos.filter((todo) => todo.owner === agentName);
+        this.logger.debug(
+          `Filtering for specialist ${agentName}: checking ${allTodos.length} todos`,
+        );
+        const filtered = allTodos.filter((todo) => {
+          const matches = todo.owner === agentName;
+          this.logger.debug(
+            `Todo ${todo.todo_id}: owner="${todo.owner}" === "${agentName}" ? ${matches}`,
+          );
+          return matches;
+        });
+        this.logger.debug(
+          `Specialist ${agentName} filtered result: ${filtered.length} todos`,
+        );
+        return filtered;
       }
 
       default: {
@@ -345,6 +337,8 @@ export class TodoService {
       this.logger.log(
         `[AutoComplete] ✓ Successfully auto-completed parent todo ${parentId}`,
       );
+
+      // Emit UI action to notify frontend (callback will be triggered by writeTodos return)
 
       // Recursively check if the parent's parent should also be completed
       await this.autoCompleteParentIfAllChildrenComplete(sessionId, parentId);

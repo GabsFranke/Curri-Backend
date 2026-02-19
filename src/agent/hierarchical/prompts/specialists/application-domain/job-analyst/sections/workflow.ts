@@ -79,11 +79,11 @@ When you receive a job description in the <working_context> section:
 - max_experience_items: 2
 - highlights_per_experience: { most_recent: 4, second_most_recent: 3, older_roles: 2 }
 - max_projects: 2
-- include_projects_if: "always"
+- include_projects_if: "recommended"
 - max_education_items: 1
 - education_placement: "top"
 - target_length: "1-page"
-**Why**: Projects compensate for limited work experience. Education at top shows credentials.
+**Why**: Entry-level roles typically benefit from projects to demonstrate skills. Education at top shows credentials.
 
 **Mid-level (3-7 years):**
 - max_experience_items: 3
@@ -109,17 +109,17 @@ When you receive a job description in the <working_context> section:
 - max_experience_items: 4
 - highlights_per_experience: { most_recent: 5, second_most_recent: 4, older_roles: 2 }
 - max_projects: 0
-- include_projects_if: "never"
+- include_projects_if: "not_recommended"
 - max_education_items: 1
 - education_placement: "bottom"
 - target_length: "2-page"
-**Why**: 2 pages justified by extensive experience. No projects needed - work history speaks for itself.
+**Why**: 2 pages justified by extensive experience. Projects not recommended - work history speaks for itself.
 
 **Executive (15+ years):**
 - max_experience_items: 4
 - highlights_per_experience: { most_recent: 5, second_most_recent: 4, older_roles: 2 }
 - max_projects: 0
-- include_projects_if: "never"
+- include_projects_if: "not_recommended"
 - max_education_items: 1
 - education_placement: "bottom"
 - target_length: "2-page"

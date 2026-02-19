@@ -97,7 +97,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             owner: 'application_coordinator',
           },
         ],
-        'replace_all', // replace mode
+        'create', // create mode
       );
 
       // Verify supervisor created both top-level todos
@@ -113,7 +113,7 @@ describe('Multi-Coordinator End-to-End Integration Tests', () => {
             owner: 'application_coordinator',
           }),
         ]),
-        'replace_all',
+        'create',
       );
       expect(createdSupervisorTodos).toHaveLength(2);
 

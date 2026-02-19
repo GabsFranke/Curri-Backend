@@ -12,12 +12,11 @@ import { Todo } from '@prisma/client';
  */
 const todoWriteSchema = z.object({
   operation: z
-    .enum(['create', 'update', 'replace_all'])
+    .enum(['create', 'update'])
     .describe(
       'Operation type:\n' +
         '- "create": Add new todos (fails if todo ID already exists)\n' +
-        '- "update": Update existing todos (fails if todo ID does not exist)\n' +
-        '- "replace_all": Delete ALL existing todos and create new ones (use with caution!)',
+        '- "update": Update existing todos (fails if todo ID does not exist)',
     )
     .default('create'),
   todos: z
@@ -97,13 +96,14 @@ Hierarchical ID structure:
 Operations:
 - "create": Add new todos (default). Fails if todo ID already exists. Use this when adding new tasks.
 - "update": Modify existing todos. Fails if todo ID doesn't exist. Use this to change status, owner, or details.
-- "replace_all": Delete ALL todos and create new ones. DANGEROUS - only use when completely restarting the plan.
 
 Status values:
 - pending: Todo not yet started
 - in_progress: Todo currently being worked on
 - completed: Todo finished successfully
-- cancelled: Todo no longer needed`,
+- cancelled: Todo no longer needed
+
+Note: To restart planning, cancel existing todos and create new ones. Do not try to delete all todos.`,
       schema: todoWriteSchema,
       func: async (args: TodoWriteInput): Promise<string> => {
         this.logger.debug(
@@ -116,49 +116,40 @@ Status values:
           this.logger.debug(`User-facing message: ${userFacingMsg}`);
         }
 
-        try {
-          // Validate input
-          const validatedInput = todoWriteSchema.parse(args);
+        // Validate input
+        const validatedInput = todoWriteSchema.parse(args);
 
-          // Convert to TodoItem format
-          const todoItems: TodoItem[] = validatedInput.todos.map((todo) => {
-            const item: TodoItem = {
-              id: todo.id,
-            };
-            if (todo.content !== undefined) item.content = todo.content;
-            if (todo.status !== undefined) item.status = todo.status;
-            if (todo.owner !== undefined) item.owner = todo.owner;
-            if (todo.details !== undefined) item.details = todo.details;
-            return item;
-          });
+        // Convert to TodoItem format
+        const todoItems: TodoItem[] = validatedInput.todos.map((todo) => {
+          const item: TodoItem = {
+            id: todo.id,
+          };
+          if (todo.content !== undefined) item.content = todo.content;
+          if (todo.status !== undefined) item.status = todo.status;
+          if (todo.owner !== undefined) item.owner = todo.owner;
+          if (todo.details !== undefined) item.details = todo.details;
+          return item;
+        });
 
-          // Call TodoService with appropriate operation
-          const updatedTodos = await this.todoService.writeTodos(
-            this.sessionId,
-            todoItems,
-            validatedInput.operation,
-          );
+        // Call TodoService with appropriate operation
+        const updatedTodos = await this.todoService.writeTodos(
+          this.sessionId,
+          todoItems,
+          validatedInput.operation,
+        );
 
-          // Format response
-          const response = this.formatSuccessResponse(
-            updatedTodos,
-            validatedInput.operation,
-            userFacingMsg,
-          );
+        // Format response
+        const response = this.formatSuccessResponse(
+          updatedTodos,
+          validatedInput.operation,
+          userFacingMsg,
+        );
 
-          this.logger.debug(
-            `write_todo completed successfully for session ${this.sessionId}`,
-          );
+        this.logger.debug(
+          `write_todo completed successfully for session ${this.sessionId}`,
+        );
 
-          return response;
-        } catch (error) {
-          const errorMessage = this.formatErrorResponse(error, userFacingMsg);
-          this.logger.error(
-            `Error in write_todo for session ${this.sessionId}:`,
-            errorMessage,
-          );
-          return errorMessage;
-        }
+        return response;
       },
     });
 
@@ -170,13 +161,12 @@ Status values:
    */
   private formatSuccessResponse(
     todos: Todo[],
-    operation: 'create' | 'update' | 'replace_all',
+    operation: 'create' | 'update',
     userFacingMsg?: string,
   ): string {
     const operationText = {
       create: 'created',
       update: 'updated',
-      replace_all: 'replaced all',
     }[operation];
 
     const todoList = todos
@@ -193,34 +183,6 @@ Status values:
 
     const result = {
       summary: `Successfully ${operationText} todos. Current todo list:\n\n${todoList}\n\nTotal: ${todos.length} todo(s)`,
-      user_facing_msg: userFacingMsg,
-    };
-
-    return JSON.stringify(result);
-  }
-
-  /**
-   * Format error response with user-friendly message
-   */
-  private formatErrorResponse(error: unknown, userFacingMsg?: string): string {
-    let errorMessage: string;
-
-    if (error instanceof z.ZodError) {
-      // Validation error
-      const issues = error.issues
-        .map((issue) => `- ${issue.path.join('.')}: ${issue.message}`)
-        .join('\n');
-      errorMessage = `Validation error:\n${issues}\n\nPlease check your input and try again.`;
-    } else if (error instanceof Error) {
-      // Known error with message
-      errorMessage = `Error: ${error.message}`;
-    } else {
-      // Unknown error
-      errorMessage = `Error: An unexpected error occurred. Please try again.`;
-    }
-
-    const result = {
-      error: errorMessage,
       user_facing_msg: userFacingMsg,
     };
 

@@ -43,7 +43,7 @@ export interface SpecialistGraphConfig {
     writeTodos: (
       sessionId: string,
       todos: Array<{ id: string; status?: string; content?: string }>,
-      operation: 'create' | 'update' | 'replace_all',
+      operation: 'create' | 'update',
     ) => Promise<unknown>;
   };
   /**

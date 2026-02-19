@@ -375,7 +375,7 @@ You have access to two tools:
    - Include user-friendly messages in 'user_facing_msg'
 
 2. write_todo: Creates and manages hierarchical todos
-   - operation: "create" (new todos), "update" (modify existing), "replace_all" (restart)
+   - operation: "create" (new todos), "update" (modify existing)
    - Use this to create high-level plans
    - Break down complex goals into manageable tasks
    - Update status as work progresses

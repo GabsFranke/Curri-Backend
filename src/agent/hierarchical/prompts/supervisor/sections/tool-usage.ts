@@ -69,7 +69,6 @@ export const SUPERVISOR_TOOL_USAGE = `
 **Operations:**
 - \`"create"\`: Add new todos (default) - use when starting new work
 - \`"update"\`: Modify existing todos - use for status changes
-- \`"replace_all"\`: Delete ALL todos and restart - RARELY needed
 
 **Pattern:**
 1. Create high-level todo describing the work (with user_facing_msg for progress)
@@ -145,6 +144,34 @@ Actions (SILENT - No direct response):
      user_facing_msg: "Updating template font styling"
    })
 \`\`\`
+
+### 1.5. Todo Reading Tool: read_todo
+
+**Purpose:** Check current todo state to make informed routing decisions
+
+**When to Use:**
+✅ Need to verify if specific todos are completed before routing to next coordinator
+✅ Want to check overall progress across multiple coordinators
+✅ Debugging coordination issues
+✅ Need fresh todo state (system prompt may be from previous turn)
+
+**Parameters:**
+- \`filter\`: "all" | "pending" | "in_progress" | "completed" | "cancelled" (default: "all")
+- \`include_details\`: boolean - show owner and details fields (default: true)
+
+**Returns:** Formatted hierarchical list of todos matching the filter
+
+**Example:**
+\`\`\`
+// Check if profiling work is complete before routing to application coordinator
+read_todo({ filter: "completed", include_details: false })
+// If todo "1" (profiling) is completed, route to application_coordinator
+\`\`\`
+
+**Note:** Your system prompt already includes a [TODOS] section, but use this tool when you need:
+- Real-time status checks (system prompt may be from previous turn)
+- Filtered views (only pending, only completed, etc.)
+- Explicit verification before routing decisions
 
 ### 2. Routing Tool: route_to(target)
 

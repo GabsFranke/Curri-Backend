@@ -11,6 +11,7 @@ import { CvThumbnailTriggerService } from './services/cv-thumbnail-trigger.servi
 import { UiActionQueueService } from './services/ui-action-queue.service';
 import { quotaEventEmitter, QuotaEvent } from '../utils/quota-event-emitter';
 import { randomUUID } from 'crypto';
+import { TodoService } from 'src/task-management/services/todo.service';
 
 @Injectable()
 export class AgentStreamingService {
@@ -21,6 +22,7 @@ export class AgentStreamingService {
     private readonly fileAttachmentHandler: FileAttachmentHandlerService,
     private readonly cvThumbnailTrigger: CvThumbnailTriggerService,
     private readonly uiActionQueue: UiActionQueueService,
+    private readonly todoService: TodoService,
   ) {}
 
   async executeAndStream(
@@ -37,6 +39,7 @@ export class AgentStreamingService {
     contextChanged?: boolean,
     currentContext?: Record<string, unknown>,
     previousContext?: Record<string, unknown> | null,
+    contextAlreadyAddedInSession?: boolean,
   ): Promise<void> {
     this.logger.log(
       `Executing and streaming agent ${agentType} for user ${authUserId} in session ${sessionId}.`,
@@ -46,6 +49,29 @@ export class AgentStreamingService {
     const createdCvIds = new Set<string>(); // Track CV IDs created during execution
     const streamedMessageIds = new Set<string>(); // Track message IDs that have been streamed to prevent duplicates
     const billedMessageIds = new Set<string>(); // Track LLM calls that have been billed to prevent double-billing
+
+    // Set up callback for todo update events (create, update, auto-completion)
+    this.todoService.setTodoUpdateCallback(sessionId, (completedSessionId: string) => {
+      if (completedSessionId === sessionId) {
+        this.logger.debug(
+          `Todo update detected for session ${sessionId} - emitting TODOS_UPDATED UI action`,
+        );
+
+        const uiAction = {
+          id: randomUUID(),
+          type: 'TODOS_UPDATED' as const,
+          payload: { sessionId },
+        };
+
+        this.uiActionQueue.queueAction(
+          sessionId,
+          uiAction,
+          subscriber,
+          'system',
+          'todo_service',
+        );
+      }
+    });
 
     // Track cumulative execution time and credits
     const startTime = Date.now();
@@ -89,8 +115,8 @@ export class AgentStreamingService {
     // Register quota event listener
     quotaEventEmitter.onQuotaEvent(quotaEventHandler);
 
-    // Track if we've sent the first agent message (for context metadata)
-    let firstAgentMessageSent = false;
+    // Track if context has already been added to a message (for context metadata)
+    let contextAlreadyAdded = contextAlreadyAddedInSession || false;
 
     try {
       // Check if the agent is a StateGraph by checking for specific properties
@@ -249,7 +275,7 @@ export class AgentStreamingService {
         }
 
         if (isGraph) {
-          const chunkCredits =
+          const contextWasAdded =
             await this.graphStreamHandler.handleGraphStreamChunk(
               chunk,
               subscriber,
@@ -262,22 +288,22 @@ export class AgentStreamingService {
               maxOutputTokens,
               startTime,
               cumulativeCreditsUsed,
-              firstAgentMessageSent,
+              contextAlreadyAdded,
               contextChanged,
               currentContext,
               previousContext,
               streamedMessageIds, // Pass the set to track streamed messages
               billedMessageIds, // Pass the set to track billed LLM calls
             );
-          if (chunkCredits) {
-            cumulativeCreditsUsed += chunkCredits;
+          
+          // Track if context was added in this chunk
+          if (contextWasAdded.contextAdded) {
+            contextAlreadyAdded = true;
           }
-          // Mark first agent message as sent if we processed an agent message
-          if (!firstAgentMessageSent && chunk) {
-            const nodeName = Object.keys(chunk)[0];
-            if (nodeName !== 'tools' && nodeName !== '__end__') {
-              firstAgentMessageSent = true;
-            }
+          
+          // Track cumulative credits
+          if (contextWasAdded.chunkCredits) {
+            cumulativeCreditsUsed += contextWasAdded.chunkCredits;
           }
 
           // Workflow persistence has been removed - using todo system instead
@@ -368,6 +394,9 @@ export class AgentStreamingService {
 
       // Cleanup UI action queue after stream completes
       this.uiActionQueue.cleanup(sessionId);
+      
+      // Cleanup todo update callback
+      this.todoService.removeTodoUpdateCallback(sessionId);
     }
   }
 

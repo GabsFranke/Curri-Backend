@@ -13,7 +13,7 @@ import { executeAgentNode } from '../utils/agent-node.util';
 import { buildPrompt } from '../prompts';
 import { TodoService } from 'src/task-management/services';
 import { TaskManagementService } from 'src/task-management/task-management.service';
-import { TodoWriteTool } from 'src/agent/hierarchical/tools';
+import { TodoWriteTool, TodoReadTool } from 'src/agent/hierarchical/tools';
 import { SupervisorRoutingTool } from '../tools/supervisor-routing.tool';
 import { hasAnyToolCalls } from '../utils/extract-tool-calls.util';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
@@ -134,6 +134,9 @@ export class SupervisorAgentService {
     // Create TodoWriteTool for supervisor
     const todoWriteTool = new TodoWriteTool(this.todoService, sessionId);
 
+    // Create TodoReadTool for supervisor
+    const todoReadTool = new TodoReadTool(this.todoService, sessionId);
+
     // Create SupervisorRoutingTool with allowed coordinator targets
     const routingTool = new SupervisorRoutingTool(
       [
@@ -145,7 +148,7 @@ export class SupervisorAgentService {
       this.logger,
     );
 
-    const tools = [todoWriteTool, routingTool];
+    const tools = [todoWriteTool, todoReadTool, routingTool];
 
     this.logger.debug(
       `Supervisor Agent initialized with ${tools.length} tool(s)`,

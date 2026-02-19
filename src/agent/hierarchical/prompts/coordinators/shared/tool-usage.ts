@@ -38,19 +38,44 @@ Create and update todos for tracking work.
 ❌ Simple information queries (delegate to specialist without todo)
 
 **Parameters:**
-- \`operation\`: "create" (new todos) | "update" (modify existing) | "replace_all" (restart plan)
+- \`operation\`: "create" (new todos) | "update" (modify existing)
 - \`todos\`: User-friendly descriptions (no jargon), one per specialist
 - \`user_facing_msg\`: Brief progress message
 
 **Operations:**
 - \`"create"\`: Add new todos (fails if ID exists) - use when breaking down work
 - \`"update"\`: Modify existing todos (fails if ID doesn't exist) - use for status changes
-- \`"replace_all"\`: Delete ALL todos and start fresh - RARELY needed
 
 **Task Structure:**
 - delegate_sequence: Separate todo per specialist
 - Single specialist: One todo
 - Interviewer pattern: One todo initially, add processing todos after return`;
+
+export const COORDINATOR_TODO_READ_USAGE = `### read_todo
+Check current todo state without waiting for system prompt injection.
+
+**When to Use:**
+✅ Need to verify specific todo status before making routing decisions
+✅ Want to check if all child todos are completed
+✅ Debugging coordination issues
+✅ Need fresh todo state (system prompt may be stale)
+
+**Parameters:**
+- \`filter\`: "all" | "pending" | "in_progress" | "completed" | "cancelled" (default: "all")
+- \`include_details\`: boolean - show owner and details fields (default: true)
+
+**Returns:** Formatted hierarchical list of todos matching the filter
+
+**Example:**
+\`\`\`
+read_todo({ filter: "pending", include_details: true })
+// Returns all pending todos with owner and details
+\`\`\`
+
+**Note:** Your system prompt already includes a [TODOS] section, but use this tool when you need:
+- Real-time status checks (system prompt may be from previous turn)
+- Filtered views (only pending, only completed, etc.)
+- Explicit verification before routing decisions`;
 
 export const COORDINATOR_ROUTE_TO_USAGE = `### route_to Tool
 

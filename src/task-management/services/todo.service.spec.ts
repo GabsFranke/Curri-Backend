@@ -60,30 +60,24 @@ describe('TodoService', () => {
   });
 
   describe('writeTodos', () => {
-    it('should create new todos in replace mode', async () => {
+    it('should create new todos in create mode', async () => {
       const todos: TodoItem[] = [
         { id: '1', content: 'First todo', status: 'pending' },
         { id: '2', content: 'Second todo', status: 'in_progress' },
       ];
 
-      // First call returns empty (for deleteMany check), second call returns null (for findBySessionAndTodoId)
-      repository.findBySession.mockResolvedValueOnce([]);
+      // Mock findBySessionAndTodoId to return null (todos don't exist yet)
       repository.findBySessionAndTodoId.mockResolvedValue(null);
       repository.create.mockImplementation(async (data) =>
         mockTodo(data.todoId, data.status),
       );
-      repository.deleteMany.mockResolvedValue(undefined);
       // Final call returns the created todos
       repository.findBySession.mockResolvedValueOnce([
         mockTodo('1'),
         mockTodo('2', TodoStatus.IN_PROGRESS),
       ]);
 
-      const result = await service.writeTodos(
-        'session-123',
-        todos,
-        'replace_all',
-      );
+      const result = await service.writeTodos('session-123', todos, 'create');
 
       expect(repository.create).toHaveBeenCalledTimes(2);
       expect(result).toHaveLength(2);
@@ -131,7 +125,7 @@ describe('TodoService', () => {
         mockTodo('1.1'),
       ]);
 
-      await service.writeTodos('session-123', todos, 'replace_all');
+      await service.writeTodos('session-123', todos, 'create');
 
       expect(repository.create).toHaveBeenCalledTimes(2);
 
