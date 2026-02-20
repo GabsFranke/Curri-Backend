@@ -7,7 +7,7 @@ import { createSendMessageTool } from '../send-specialist-message.tool';
 const skillItemSchema = z.object({
   name: z.string().describe('Skill or qualification name'),
   importance: z
-    .enum(['required', 'preferred', 'implicit'])
+    .enum(['required_if_exists', 'preferred', 'implicit'])
     .describe('How critical this skill is for the role'),
   context: z
     .string()

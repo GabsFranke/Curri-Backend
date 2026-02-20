@@ -89,11 +89,11 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 
 ### Use Job Analysis as Guidance
 
-- Job analysis provides recommendations, not requirements
+- Job analysis (tailoring_strategy) provides recommendations, not requirements
 - Treat emphasis areas and content angles as suggestions
 - Prioritize keywords naturally - don't force them
 - Maintain authenticity while optimizing for job fit
-- If analysis conflicts with profile reality, prioritize truth
+- If strategy conflicts with profile reality, prioritize truth
 
 ### READ-Only Access
 

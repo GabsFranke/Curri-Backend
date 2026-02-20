@@ -8,10 +8,10 @@ import { createProviderSettings, resolveProviderCost } from '../utils';
 
 // --- Z.AI GLM Models ---
 export const ZAI_GLM: ModelDefinition = {
-  id: 'GLM-5',
+  id: 'GLM-4.7',
   cost: {
-    promptTokensPerDollar: 1000000, // $1.00/1M
-    completionTokensPerDollar: 312500, // $3.20/1M
+    promptTokensPerDollar: 1666667, // $0.60/1M
+    completionTokensPerDollar: 454545, // $2.20/1M
   },
   metadata: {
     name: 'GLM',
