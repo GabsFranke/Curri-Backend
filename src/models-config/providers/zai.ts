@@ -7,7 +7,7 @@ import {
 import { createProviderSettings, resolveProviderCost } from '../utils';
 
 // --- Z.AI GLM Models ---
-export const ZAI_GLM_4_7: ModelDefinition = {
+export const ZAI_GLM: ModelDefinition = {
   id: 'GLM-4.7',
   cost: {
     promptTokensPerDollar: 1666667, // $0.60/1M
@@ -47,9 +47,9 @@ export const ZAI_GLM_4_5_FLASH: ModelDefinition = {
 
 export const ZAI_SETTINGS = createProviderSettings({
   providerName: 'Z.AI',
-  models: [ZAI_GLM_4_5_FLASH, ZAI_GLM_4_7],
+  models: [ZAI_GLM_4_5_FLASH, ZAI_GLM],
   defaultFast: ZAI_GLM_4_5_FLASH.id,
-  defaultQuality: ZAI_GLM_4_7.id,
+  defaultQuality: ZAI_GLM.id,
 });
 
 export const ZaiAdapter: ProviderAdapter = {

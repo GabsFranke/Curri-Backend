@@ -115,6 +115,7 @@ export class UiActionQueueService {
    * - TEMPLATE_UPDATED: Just triggers SWR revalidation
    * - TEMPLATE_CREATED: Just triggers navigation
    * - FOCUS_CV: Just triggers navigation
+   * - TODOS_UPDATED: Just triggers todo refetch
    *
    * Don't deduplicate (has meaningful payload):
    * - UPDATE_CV_SECTION: Contains section content for optimistic update
@@ -129,6 +130,7 @@ export class UiActionQueueService {
       'TEMPLATE_UPDATED',
       'TEMPLATE_CREATED',
       'FOCUS_CV',
+      'TODOS_UPDATED',
     ];
 
     return deduplicatableTypes.includes(uiAction.type);
@@ -144,6 +146,8 @@ export class UiActionQueueService {
         return `${uiAction.type}:${String(uiAction.payload?.templateId) || 'unknown'}`;
       case 'FOCUS_CV':
         return `${uiAction.type}:${String(uiAction.payload?.cvId) || 'unknown'}`;
+      case 'TODOS_UPDATED':
+        return `${uiAction.type}:${String(uiAction.payload?.sessionId) || 'unknown'}`;
       default:
         // Fallback (shouldn't reach here if shouldDeduplicate is correct)
         return `${uiAction.type}:${uiAction.id}`;

@@ -44,7 +44,7 @@ export class UpdateAboutMeTool extends BaseCvTool {
 
   protected async executeOperation(
     args: UpdateAboutMeToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const result = await this.cvService.patchCvContent(
       this.auth0UserId,
       args.cvId,
@@ -66,9 +66,9 @@ export class UpdateAboutMeTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.about_me,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully updated the personal details section.`,
-    });
+    };
   }
 }

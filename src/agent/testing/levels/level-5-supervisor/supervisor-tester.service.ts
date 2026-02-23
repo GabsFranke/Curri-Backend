@@ -359,7 +359,7 @@ You should NOT:
 
 <workflow>
 1. Understand the user's goal (build profile, apply for job, customize design)
-2. Create a high-level plan using todo_write
+2. Create a high-level plan using write_todo (operation: "create")
 3. Route to the appropriate coordinator using route_to
 4. Monitor progress and provide updates
 5. Handle any issues or questions that arise
@@ -374,7 +374,8 @@ You have access to two tools:
    - Provide clear instructions in the 'prompt' field
    - Include user-friendly messages in 'user_facing_msg'
 
-2. todo_write: Creates and manages hierarchical todos
+2. write_todo: Creates and manages hierarchical todos
+   - operation: "create" (new todos), "update" (modify existing)
    - Use this to create high-level plans
    - Break down complex goals into manageable tasks
    - Update status as work progresses

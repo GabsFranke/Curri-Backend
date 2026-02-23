@@ -27,7 +27,11 @@ export class DeleteGlobalCssTool extends BaseTemplateDesignerTool {
     this.templateCssService = templateCssService;
   }
 
-  protected async executeOperation(args: DeleteGlobalCssDto): Promise<string> {
+  protected async executeOperation(args: DeleteGlobalCssDto): Promise<{
+    template_id: string;
+    message: string;
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+  }> {
     const { template_id } = args;
 
     // Delete the global CSS
@@ -43,10 +47,10 @@ export class DeleteGlobalCssTool extends BaseTemplateDesignerTool {
       templateId: template.id,
     });
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       message: `Successfully deleted global CSS for template "${template.name}". Global CSS has been reset to empty.`,
       uiAction,
-    });
+    };
   }
 }

@@ -41,7 +41,7 @@ export class DeleteProjectItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: DeleteProjectItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -58,9 +58,9 @@ export class DeleteProjectItemTool extends BaseCvTool {
     );
 
     if (!itemToDelete) {
-      return JSON.stringify({
+      return {
         summary: `Error: Projects item with ID ${args.item_id} not found.`,
-      });
+      };
     }
 
     const updatedProjects = originalProjects.filter(
@@ -88,9 +88,9 @@ export class DeleteProjectItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.projects,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully deleted the project item.`,
-    });
+    };
   }
 }

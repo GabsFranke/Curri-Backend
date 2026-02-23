@@ -15,12 +15,14 @@ import { ChatHistory } from '@prisma/client';
 import { Result } from '../common/types/result.type';
 import { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
 import { LoggerService } from 'src/logger/logger.service';
+import { TodoService } from 'src/task-management/services/todo.service';
 
 @Controller('chat')
 @UseGuards(AuthGuard('jwt'))
 export class ChatController {
   constructor(
     private readonly chatService: ChatService,
+    private readonly todoService: TodoService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -182,5 +184,76 @@ export class ChatController {
     }
 
     return { sessionId: result.data };
+  }
+
+  /**
+   * Get todos for a chat session
+   *
+   * This endpoint retrieves all todos associated with a specific chat session.
+   * Todos are hierarchical tasks created and managed by AI agents during conversations.
+   *
+   * **Use Case:**
+   * - Frontend can fetch current todo state on mount or refresh
+   * - Provides fallback when SSE updates are missed
+   * - Allows reconciliation of todo state after reconnection
+   *
+   * @param req Authenticated request with user information
+   * @param sessionId Session ID to retrieve todos for
+   * @returns Array of todos in hierarchical order
+   *
+   * @throws {HttpException} 401 - User not authenticated
+   * @throws {HttpException} 500 - Failed to retrieve todos
+   */
+  @Get('sessions/:sessionId/todos')
+  async getSessionTodos(
+    @Req() req: AuthenticatedRequest,
+    @Param('sessionId') sessionId: string,
+  ): Promise<
+    {
+      id: string;
+      content: string;
+      status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+      owner: string | null;
+      details: string | null;
+    }[]
+  > {
+    const auth0_user_id = req.user?.auth0_user_id;
+    if (!auth0_user_id) {
+      this.logger.warn('No auth0_user_id found on request in getSessionTodos');
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    this.logger.log(
+      `Fetching todos for session ${sessionId}, user ${auth0_user_id}`,
+    );
+
+    try {
+      const todos = await this.todoService.getTodos(sessionId);
+
+      // Map to frontend-friendly format
+      return todos.map((todo) => ({
+        id: todo.todo_id,
+        content: todo.content,
+        status: todo.status.toLowerCase() as
+          | 'pending'
+          | 'in_progress'
+          | 'completed'
+          | 'cancelled',
+        owner: todo.owner,
+        details: todo.details,
+      }));
+    } catch (error) {
+      this.logger.error(
+        `Failed to fetch todos for session ${sessionId}:`,
+        error,
+      );
+      throw new HttpException(
+        'Failed to retrieve todos',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
   }
 }

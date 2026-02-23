@@ -18,7 +18,7 @@ export const DESIGN_COORDINATOR_EXAMPLES = `
 **Actions:**
 1. Talk: "I'll design and build your Modern Professional template."
 2. Tools:
-   - todo_write: 2 todos (design_director, template_engineer)
+   - write_todo: 2 todos (design_director, template_engineer)
    - route_to: {
        delegate_sequence: [
          { agent: "design_director", prompt: "Create design spec for Modern Professional template" },
@@ -28,7 +28,7 @@ export const DESIGN_COORDINATOR_EXAMPLES = `
      }
 3. After completion:
    - Talk: "✓ Created 'Modern Professional' template! Clean design with modern typography and professional colors."
-   - todo_write: Mark both completed with merge: true
+   - write_todo: Mark both completed with merge: true
    - route_to: {
        single: { agent: "__end__" },
        user_facing_msg: "Template creation complete"
@@ -45,7 +45,7 @@ export const DESIGN_COORDINATOR_EXAMPLES = `
 **Actions:**
 1. Talk: "Updating template colors to blue."
 2. Tools:
-   - todo_write: 1 todo (template_engineer)
+   - write_todo: 1 todo (template_engineer)
    - route_to: {
        single: {
          agent: "template_engineer",
@@ -55,7 +55,7 @@ export const DESIGN_COORDINATOR_EXAMPLES = `
      }
 3. After completion:
    - Talk: "✓ Colors updated to professional blue!"
-   - todo_write: Mark completed with merge: true
+   - write_todo: Mark completed with merge: true
    - route_to: {
        single: { agent: "__end__" },
        user_facing_msg: "Color update complete"
@@ -72,7 +72,7 @@ export const DESIGN_COORDINATOR_EXAMPLES = `
 **Actions:**
 1. Talk: "I'll modernize your template with a tech-focused design."
 2. Tools:
-   - todo_write: 2 todos (design_director, template_engineer)
+   - write_todo: 2 todos (design_director, template_engineer)
    - route_to: {
        delegate_sequence: [
          { agent: "design_director", prompt: "Create modern tech-focused design spec" },
@@ -82,7 +82,7 @@ export const DESIGN_COORDINATOR_EXAMPLES = `
      }
 3. After completion:
    - Talk: "✓ Modernized! Fresh tech-focused design with clean typography and contemporary colors."
-   - todo_write: Mark both completed with merge: true
+   - write_todo: Mark both completed with merge: true
    - route_to: {
        single: { agent: "__end__" },
        user_facing_msg: "Template modernization complete"
@@ -99,7 +99,7 @@ export const DESIGN_COORDINATOR_EXAMPLES = `
 **Actions:**
 1. Talk: "I'll fix the bubble layering issue."
 2. Tools:
-   - todo_write: 1 todo (template_engineer)
+   - write_todo: 1 todo (template_engineer)
    - route_to: {
        single: {
          agent: "template_engineer",
@@ -109,7 +109,7 @@ export const DESIGN_COORDINATOR_EXAMPLES = `
      }
 3. After completion:
    - Talk: "✓ Fixed! Bubbles now appear in correct position."
-   - todo_write: Mark completed with merge: true
+   - write_todo: Mark completed with merge: true
    - route_to: {
        single: { agent: "__end__" },
        user_facing_msg: "Bug fix complete"

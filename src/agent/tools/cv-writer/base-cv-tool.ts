@@ -11,6 +11,7 @@ import {
   setResourceArtifact,
   isValidResourceId,
 } from '../../hierarchical/utils/artifact-management.util';
+import { UiActionDto } from '../../dto/ui-action.dto';
 
 export abstract class BaseCvTool extends DynamicStructuredTool {
   protected readonly logger = new LoggerService();
@@ -38,6 +39,7 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
         runnableConfig?: {
           configurable?: {
             state?: AgentState;
+            emitUiAction?: (uiAction: UiActionDto) => void;
           };
         },
       ) => {
@@ -55,8 +57,9 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
         }
 
         try {
-          // Get state from config
+          // Get state and emitter callback from config
           const state = runnableConfig?.configurable?.state;
+          const emitUiAction = runnableConfig?.configurable?.emitUiAction;
 
           // Retrieve cvId using artifact precedence if not provided in args
           let cvId = args.cvId as string | undefined;
@@ -156,21 +159,12 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
             cvId,
           );
 
-          // Parse result to check if it contains artifacts
-          let resultObj: { shared_artifacts?: Record<string, unknown> } = {};
-          try {
-            const parsed: unknown = JSON.parse(result);
-            if (parsed && typeof parsed === 'object') {
-              resultObj = parsed as {
-                shared_artifacts?: Record<string, unknown>;
-              };
-            }
-          } catch {
-            // Not JSON, wrap it in an object with user_facing_msg
-            return JSON.stringify({
-              result,
-              user_facing_msg: userFacingMsg,
-            });
+          // Emit UI action via callback if available and present in result
+          if (emitUiAction && result.uiAction) {
+            emitUiAction(result.uiAction);
+            this.logger.debug(
+              `Emitted UI action ${result.uiAction.type} via callback`,
+            );
           }
 
           // Preserve cvId in shared_artifacts
@@ -186,11 +180,18 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
           // Merge with any artifacts from the operation result
           const finalArtifacts = {
             ...updatedArtifacts,
-            ...(resultObj.shared_artifacts || {}),
+            ...(result.shared_artifacts || {}),
+            cvId, // Ensure cvId is preserved
           };
 
+          // Return result without uiAction if callback is available
+          const responseObj = { ...result };
+          if (emitUiAction) {
+            delete responseObj.uiAction; // Remove uiAction from response
+          }
+
           return JSON.stringify({
-            ...resultObj,
+            ...responseObj,
             shared_artifacts: finalArtifacts,
             user_facing_msg: userFacingMsg,
           });
@@ -218,10 +219,14 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
 
   /**
    * Abstract method that subclasses must implement to define their specific operation
+   * Returns an object with summary, optional uiAction, and optional shared_artifacts
    */
-  protected abstract executeOperation(
-    args: Record<string, unknown>,
-  ): Promise<string>;
+  protected abstract executeOperation(args: Record<string, unknown>): Promise<{
+    summary?: string;
+    uiAction?: UiActionDto;
+    shared_artifacts?: Record<string, unknown>;
+    [key: string]: unknown;
+  }>;
 
   protected itemExists(
     items: { id?: string }[] | null | undefined,

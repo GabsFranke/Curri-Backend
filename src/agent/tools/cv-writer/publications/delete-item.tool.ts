@@ -43,7 +43,7 @@ export class DeletePublicationItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: DeletePublicationItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -60,9 +60,9 @@ export class DeletePublicationItemTool extends BaseCvTool {
     );
 
     if (!itemToDelete) {
-      return JSON.stringify({
+      return {
         summary: `Error: Publications item with ID ${args.item_id} not found.`,
-      });
+      };
     }
 
     const updatedPublications = originalPublications.filter(
@@ -91,9 +91,9 @@ export class DeletePublicationItemTool extends BaseCvTool {
         ?.publications,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully deleted the publication item.`,
-    });
+    };
   }
 }

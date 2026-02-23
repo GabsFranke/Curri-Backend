@@ -8,14 +8,17 @@ import {
 import { Todo } from '@prisma/client';
 
 /**
- * Zod schema for todo_write tool input validation
+ * Zod schema for write_todo tool input validation
  */
 const todoWriteSchema = z.object({
-  merge: z
-    .boolean()
+  operation: z
+    .enum(['create', 'update'])
     .describe(
-      'Whether to merge with existing todos (true) or replace all todos (false)',
-    ),
+      'Operation type:\n' +
+        '- "create": Add new todos (fails if todo ID already exists)\n' +
+        '- "update": Update existing todos (fails if todo ID does not exist)',
+    )
+    .default('create'),
   todos: z
     .array(
       z
@@ -28,24 +31,25 @@ const todoWriteSchema = z.object({
           content: z
             .string()
             .describe(
-              'Todo description. Required for new todos, use empty string for status-only updates.',
+              'Todo description. Required for "create" operation, optional for "update".',
             )
-            .default(''),
+            .optional(),
           status: z
             .enum(['pending', 'in_progress', 'completed', 'cancelled'])
-            .describe('Current status of the todo'),
+            .describe('Current status of the todo')
+            .optional(),
           owner: z
             .string()
             .describe(
-              'Agent responsible for this todo (e.g., "profiling_coordinator", "application_coordinator"). Use empty string if not applicable.',
+              'Agent responsible for this todo (e.g., "profiling_coordinator", "application_coordinator").',
             )
-            .default(''),
+            .optional(),
           details: z
             .string()
             .describe(
               'Additional context, constraints, or requirements for this task. Helps the assigned agent understand what to focus on.',
             )
-            .default(''),
+            .optional(),
         })
         .strict(), // Prevent extra fields in todo items
     )
@@ -76,32 +80,34 @@ export class TodoWriteTool extends DynamicStructuredTool {
     private readonly sessionId: string,
   ) {
     super({
-      name: 'todo_write',
+      name: 'write_todo',
       description: `Create, update, or manage hierarchical todos for task tracking and coordination.
 
 Use this tool to:
-- Create a plan by defining top-level todos (supervisor)
-- Break down work into subtasks (coordinators)
-- Update todo status as work progresses (all agents)
+- Create a plan by defining top-level todos (supervisor) - use operation: "create"
+- Break down work into subtasks (coordinators) - use operation: "create"
+- Update todo status as work progresses (all agents) - use operation: "update"
 
 Hierarchical ID structure:
 - Top-level: "1", "2", "3" (supervisor creates these)
 - Second-level: "1.1", "1.2", "1.3" (coordinators create these under their parent)
 - Third-level: "1.1.1", "1.1.2" (specialists can create these if needed)
 
-Merge behavior:
-- merge: false → Replace all existing todos with the provided list
-- merge: true → Update existing todos and add new ones, keeping unchanged todos
+Operations:
+- "create": Add new todos (default). Fails if todo ID already exists. Use this when adding new tasks.
+- "update": Modify existing todos. Fails if todo ID doesn't exist. Use this to change status, owner, or details.
 
 Status values:
 - pending: Todo not yet started
 - in_progress: Todo currently being worked on
 - completed: Todo finished successfully
-- cancelled: Todo no longer needed`,
+- cancelled: Todo no longer needed
+
+Note: To restart planning, cancel existing todos and create new ones. Do not try to delete all todos.`,
       schema: todoWriteSchema,
       func: async (args: TodoWriteInput): Promise<string> => {
         this.logger.debug(
-          `todo_write called for session ${this.sessionId} with ${args.todos.length} todos (merge: ${args.merge})`,
+          `write_todo called for session ${this.sessionId} with ${args.todos.length} todos (operation: ${args.operation})`,
         );
 
         const userFacingMsg = args.user_facing_msg;
@@ -110,46 +116,40 @@ Status values:
           this.logger.debug(`User-facing message: ${userFacingMsg}`);
         }
 
-        try {
-          // Validate input
-          const validatedInput = todoWriteSchema.parse(args);
+        // Validate input
+        const validatedInput = todoWriteSchema.parse(args);
 
-          // Convert to TodoItem format
-          const todoItems: TodoItem[] = validatedInput.todos.map((todo) => ({
+        // Convert to TodoItem format
+        const todoItems: TodoItem[] = validatedInput.todos.map((todo) => {
+          const item: TodoItem = {
             id: todo.id,
-            content: todo.content || undefined,
-            status: todo.status,
-            owner: todo.owner || undefined,
-            details: todo.details || undefined,
-          }));
+          };
+          if (todo.content !== undefined) item.content = todo.content;
+          if (todo.status !== undefined) item.status = todo.status;
+          if (todo.owner !== undefined) item.owner = todo.owner;
+          if (todo.details !== undefined) item.details = todo.details;
+          return item;
+        });
 
-          // Call TodoService to persist todos
-          const updatedTodos = await this.todoService.writeTodos(
-            this.sessionId,
-            todoItems,
-            validatedInput.merge,
-          );
+        // Call TodoService with appropriate operation
+        const updatedTodos = await this.todoService.writeTodos(
+          this.sessionId,
+          todoItems,
+          validatedInput.operation,
+        );
 
-          // Format response
-          const response = this.formatSuccessResponse(
-            updatedTodos,
-            validatedInput.merge,
-            userFacingMsg,
-          );
+        // Format response
+        const response = this.formatSuccessResponse(
+          updatedTodos,
+          validatedInput.operation,
+          userFacingMsg,
+        );
 
-          this.logger.debug(
-            `todo_write completed successfully for session ${this.sessionId}`,
-          );
+        this.logger.debug(
+          `write_todo completed successfully for session ${this.sessionId}`,
+        );
 
-          return response;
-        } catch (error) {
-          const errorMessage = this.formatErrorResponse(error, userFacingMsg);
-          this.logger.error(
-            `Error in todo_write for session ${this.sessionId}:`,
-            errorMessage,
-          );
-          return errorMessage;
-        }
+        return response;
       },
     });
 
@@ -161,10 +161,14 @@ Status values:
    */
   private formatSuccessResponse(
     todos: Todo[],
-    merge: boolean,
+    operation: 'create' | 'update',
     userFacingMsg?: string,
   ): string {
-    const operation = merge ? 'merged' : 'replaced';
+    const operationText = {
+      create: 'created',
+      update: 'updated',
+    }[operation];
+
     const todoList = todos
       .map((todo) => {
         const statusIcon = this.getStatusIcon(todo.status);
@@ -178,35 +182,7 @@ Status values:
       .join('\n');
 
     const result = {
-      summary: `Successfully ${operation} todos. Current todo list:\n\n${todoList}\n\nTotal: ${todos.length} todo(s)`,
-      user_facing_msg: userFacingMsg,
-    };
-
-    return JSON.stringify(result);
-  }
-
-  /**
-   * Format error response with user-friendly message
-   */
-  private formatErrorResponse(error: unknown, userFacingMsg?: string): string {
-    let errorMessage: string;
-
-    if (error instanceof z.ZodError) {
-      // Validation error
-      const issues = error.issues
-        .map((issue) => `- ${issue.path.join('.')}: ${issue.message}`)
-        .join('\n');
-      errorMessage = `Validation error:\n${issues}\n\nPlease check your input and try again.`;
-    } else if (error instanceof Error) {
-      // Known error with message
-      errorMessage = `Error: ${error.message}`;
-    } else {
-      // Unknown error
-      errorMessage = `Error: An unexpected error occurred. Please try again.`;
-    }
-
-    const result = {
-      error: errorMessage,
+      summary: `Successfully ${operationText} todos. Current todo list:\n\n${todoList}\n\nTotal: ${todos.length} todo(s)`,
       user_facing_msg: userFacingMsg,
     };
 

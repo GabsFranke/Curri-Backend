@@ -10,6 +10,7 @@ import {
   isValidResourceId,
 } from '../../../hierarchical/utils/artifact-management.util';
 import { createUiAction } from '../../../dto/ui-action.factory';
+import { UiActionDto } from '../../../dto/ui-action.dto';
 
 /**
  * Base class for metadata tools that use the versioning system
@@ -41,6 +42,7 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
         runnableConfig?: {
           configurable?: {
             state?: AgentState;
+            emitUiAction?: (uiAction: UiActionDto) => void;
           };
         },
       ): Promise<string> => {
@@ -56,8 +58,9 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
         }
 
         try {
-          // Get state from config
+          // Get state and emitter callback from config
           const state = runnableConfig?.configurable?.state;
+          const emitUiAction = runnableConfig?.configurable?.emitUiAction;
 
           // Implement artifact-based ID retrieval for itemId (for section-level metadata tools)
           if (!args.itemId && state && args.sectionType) {
@@ -102,6 +105,18 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
           // Execute the tool-specific operation
           const result = await this.executeOperation(args);
 
+          // Emit UI action via callback if available
+          if (emitUiAction) {
+            emitUiAction(result.uiAction);
+            this.logger.debug(
+              `Emitted UI action ${result.uiAction.type} via callback`,
+            );
+          } else {
+            this.logger.warn(
+              `emitUiAction callback not available, including uiAction in response (legacy mode)`,
+            );
+          }
+
           // Preserve itemId in shared_artifacts if it was used
           let updatedArtifacts = state?.shared_artifacts || {};
           if (args.itemId && state) {
@@ -113,11 +128,21 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
             );
           }
 
-          return JSON.stringify({
-            ...result,
-            shared_artifacts: updatedArtifacts,
-            user_facing_msg: userFacingMsg,
-          });
+          // Return simple message without uiAction if callback is available
+          if (emitUiAction) {
+            return JSON.stringify({
+              summary: result.summary,
+              shared_artifacts: updatedArtifacts,
+              user_facing_msg: userFacingMsg,
+            });
+          } else {
+            // Legacy mode: include uiAction in response
+            return JSON.stringify({
+              ...result,
+              shared_artifacts: updatedArtifacts,
+              user_facing_msg: userFacingMsg,
+            });
+          }
         } catch (error) {
           const errorMessage =
             error instanceof Error ? error.message : String(error);

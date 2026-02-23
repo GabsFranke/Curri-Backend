@@ -8,7 +8,6 @@ import { AgentStateDebuggerService } from '../../services/agent-state-debugger.s
 import { AgentBillingService } from '../../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import { AgentState } from '../../types/agent-state';
-import { UiActionDto } from '../../dto/ui-action.dto';
 import {
   extractTierAndAgent,
   isSubgraphEvent,
@@ -61,14 +60,15 @@ export class GraphStreamHandlerService {
     maxOutputTokens?: number,
     startTime?: number,
     cumulativeCreditsUsed?: number,
-    firstAgentMessageSent?: boolean,
+    contextAlreadyAdded?: boolean,
     contextChanged?: boolean,
     currentContext?: Record<string, unknown>,
     previousContext?: Record<string, unknown> | null,
     streamedMessageIds?: Set<string>,
     billedMessageIds?: Set<string>,
-  ): Promise<number> {
+  ): Promise<{ chunkCredits: number; contextAdded: boolean }> {
     let chunkCredits = 0;
+    let contextWasAdded = contextAlreadyAdded || false;
 
     // Detect and process subgraph events
     let namespace: string[] = [];
@@ -106,7 +106,7 @@ export class GraphStreamHandlerService {
       );
       // Don't send anything to frontend - the coordinator's message was already sent
       // The next user message will automatically resume the graph
-      return 0; // No credits for interrupt
+      return { chunkCredits: 0, contextAdded: contextWasAdded }; // No credits for interrupt
     }
 
     // Track hierarchical execution
@@ -302,7 +302,7 @@ export class GraphStreamHandlerService {
         chunkCredits,
         namespace,
       );
-      return chunkCredits;
+      return { chunkCredits, contextAdded: contextWasAdded };
     }
 
     if (nodeName === 'tools') {
@@ -322,12 +322,12 @@ export class GraphStreamHandlerService {
         chunkCredits,
         namespace,
       );
-      return chunkCredits;
+      return { chunkCredits, contextAdded: contextWasAdded };
     }
 
     // For all other nodes (agent, routing, etc.): process AIMessages and HumanMessages
     this.logger.debug(`Routing to handleRegularMessages for node: ${nodeName}`);
-    await this.handleRegularMessages(
+    const contextAddedInRegularMessages = await this.handleRegularMessages(
       nodeOutput,
       subscriber,
       authUserId,
@@ -342,7 +342,7 @@ export class GraphStreamHandlerService {
       startTime,
       cumulativeCreditsUsed,
       chunkCredits,
-      firstAgentMessageSent,
+      contextAlreadyAdded,
       contextChanged,
       currentContext,
       previousContext,
@@ -351,7 +351,12 @@ export class GraphStreamHandlerService {
       namespace,
     );
 
-    return chunkCredits;
+    // Track if context was added
+    if (contextAddedInRegularMessages) {
+      contextWasAdded = true;
+    }
+
+    return { chunkCredits, contextAdded: contextWasAdded };
   }
 
   private async handleEndNode(
@@ -455,11 +460,9 @@ export class GraphStreamHandlerService {
 
       try {
         const parsedResponse: {
-          uiAction?: UiActionDto;
           summary?: string;
           context_metadata?: Record<string, unknown>;
         } = JSON.parse(message.content) as {
-          uiAction?: UiActionDto;
           summary?: string;
           context_metadata?: Record<string, unknown>;
         };
@@ -472,31 +475,9 @@ export class GraphStreamHandlerService {
           );
         }
 
-        if (parsedResponse.uiAction) {
-          // Track CV creation
-          if (
-            parsedResponse.uiAction.type === 'FOCUS_CV' &&
-            parsedResponse.uiAction.payload?.cvId &&
-            createdCvIds
-          ) {
-            const cvId = parsedResponse.uiAction.payload.cvId as string;
-            createdCvIds.add(cvId);
-            this.logger.debug(
-              `Tracked CV creation for thumbnail generation: ${cvId}`,
-            );
-          }
-
-          // Queue UI action instead of emitting directly
-          // This prevents overflow when LLMs do parallel tool calling
-          this.uiActionQueue.queueAction(
-            sessionId,
-            parsedResponse.uiAction,
-            subscriber,
-            tier,
-            agentName,
-          );
-          toolResultContent =
-            parsedResponse.summary ?? 'Tool execution complete.';
+        // Use summary if present, otherwise use full content
+        if (parsedResponse.summary) {
+          toolResultContent = parsedResponse.summary;
         }
       } catch {
         // Not JSON, treat as plain text
@@ -525,6 +506,7 @@ export class GraphStreamHandlerService {
           node: 'tools',
           namespace,
         },
+        contextMetadata, // Pass context_metadata to be included in message metadata
       );
 
       subscriber.next(
@@ -533,16 +515,6 @@ export class GraphStreamHandlerService {
           data: { ...toolResponseMessage, tier, agentName },
         }),
       );
-
-      // Emit context_metadata as a separate event if present
-      if (contextMetadata) {
-        subscriber.next(
-          JSON.stringify({
-            event: 'context_gathering',
-            data: contextMetadata,
-          }),
-        );
-      }
 
       await this.persistMessage(toolResponseMessage);
     }
@@ -567,14 +539,14 @@ export class GraphStreamHandlerService {
     startTime?: number,
     cumulativeCreditsUsed?: number,
     chunkCredits?: number,
-    firstAgentMessageSent?: boolean,
+    contextAlreadyAdded?: boolean,
     contextChanged?: boolean,
     currentContext?: Record<string, unknown>,
     previousContext?: Record<string, unknown> | null,
     streamedMessageIds?: Set<string>,
     nodeName?: string,
     namespace?: string[],
-  ): Promise<void> {
+  ): Promise<boolean> {
     const nodeOutputWithMessagesAndPause = nodeOutput as {
       messages?: Array<{
         id?: string;
@@ -594,7 +566,7 @@ export class GraphStreamHandlerService {
       is_paused?: boolean;
     };
 
-    if (!nodeOutputWithMessagesAndPause.messages) return;
+    if (!nodeOutputWithMessagesAndPause.messages) return false; // No context added if no messages
 
     // CRITICAL FIX: Only process NEW messages from this node execution
     //
@@ -615,6 +587,7 @@ export class GraphStreamHandlerService {
     // Count how many messages we're processing vs skipping for debugging
     let processedCount = 0;
     let skippedCount = 0;
+    let contextWasAdded = contextAlreadyAdded || false;
 
     for (const message of nodeOutputWithMessagesAndPause.messages) {
       // Skip messages that have already been streamed (prevents duplication from subgraph state merging)
@@ -784,7 +757,7 @@ export class GraphStreamHandlerService {
       // Handle text content if present
       // detection.textContent has already been filtered and cleaned
       if (detection.hasTextContent) {
-        await this.handleMessageContent(
+        const contextAddedToMessage = await this.handleMessageContent(
           message.content,
           subscriber,
           authUserId,
@@ -798,7 +771,7 @@ export class GraphStreamHandlerService {
           startTime,
           cumulativeCreditsUsed,
           chunkCredits,
-          firstAgentMessageSent,
+          contextWasAdded,
           contextChanged,
           currentContext,
           previousContext,
@@ -806,6 +779,11 @@ export class GraphStreamHandlerService {
           namespace,
           detection.textContent, // Pass pre-cleaned text
         );
+
+        // Track if context was added
+        if (contextAddedToMessage) {
+          contextWasAdded = true;
+        }
       } else if (detection.hasToolCalls) {
         this.logger.debug(
           `Skipping content that only contains tool calls (node: ${nodeName}, tier: ${tier})`,
@@ -834,7 +812,7 @@ export class GraphStreamHandlerService {
           toolCallsToHandle = standardToolCalls;
         }
 
-        await this.handleToolCalls(
+        const contextAddedToToolCall = await this.handleToolCalls(
           toolCallsToHandle,
           subscriber,
           authUserId,
@@ -847,7 +825,16 @@ export class GraphStreamHandlerService {
           chunkCredits,
           nodeName,
           namespace,
+          contextChanged,
+          currentContext,
+          previousContext,
+          !contextWasAdded, // isFirstMessage - only add context if not already added
         );
+
+        // Track if context was added
+        if (contextAddedToToolCall) {
+          contextWasAdded = true;
+        }
       }
     }
 
@@ -869,6 +856,9 @@ export class GraphStreamHandlerService {
       await this.taskManagementService.pauseTask(taskId);
       await this.taskManagementService.saveGraphState(taskId, nodeOutput);
     }
+
+    // Return whether context was added in this call
+    return contextWasAdded;
   }
 
   private async handleMessageContent(
@@ -889,14 +879,14 @@ export class GraphStreamHandlerService {
     startTime?: number,
     cumulativeCreditsUsed?: number,
     chunkCredits?: number,
-    firstAgentMessageSent?: boolean,
+    contextAlreadyAdded?: boolean,
     contextChanged?: boolean,
     currentContext?: Record<string, unknown>,
     previousContext?: Record<string, unknown> | null,
     nodeName?: string,
     namespace?: string[],
     cleanedText?: string, // Pre-cleaned text from detectToolCalls
-  ): Promise<void> {
+  ): Promise<boolean> {
     const elapsedTime = startTime ? (Date.now() - startTime) / 1000 : undefined;
     const totalCredits =
       cumulativeCreditsUsed !== undefined
@@ -904,7 +894,7 @@ export class GraphStreamHandlerService {
         : undefined;
 
     const contextMetadata = this.messageFactory.getContextMetadata(
-      firstAgentMessageSent,
+      contextAlreadyAdded,
       contextChanged,
       currentContext,
       previousContext,
@@ -921,7 +911,7 @@ export class GraphStreamHandlerService {
     // Skip empty content
     if (!actualContent || actualContent.trim().length === 0) {
       this.logger.debug('Skipping empty content message after filtering');
-      return;
+      return false; // No context added
     }
 
     // Log if content was modified
@@ -960,6 +950,9 @@ export class GraphStreamHandlerService {
       }),
     );
     await this.persistMessage(agentMessage);
+
+    // Return whether context was added
+    return contextMetadata !== undefined;
   }
 
   private async handleToolCalls(
@@ -975,14 +968,32 @@ export class GraphStreamHandlerService {
     chunkCredits?: number,
     nodeName?: string,
     namespace?: string[],
-  ): Promise<void> {
+    contextChanged?: boolean,
+    currentContext?: Record<string, unknown>,
+    previousContext?: Record<string, unknown> | null,
+    isFirstMessage?: boolean,
+  ): Promise<boolean> {
     const elapsedTime = startTime ? (Date.now() - startTime) / 1000 : undefined;
     const totalCredits =
       cumulativeCreditsUsed !== undefined
         ? cumulativeCreditsUsed + (chunkCredits || 0)
         : undefined;
 
-    for (const toolCall of toolCalls) {
+    // Get context metadata for the first tool call if this is the first message
+    const contextMetadata =
+      isFirstMessage && contextChanged && currentContext
+        ? {
+            contextChangeEvent: true,
+            context: currentContext,
+            previousContext: previousContext,
+          }
+        : undefined;
+
+    for (let i = 0; i < toolCalls.length; i++) {
+      const toolCall = toolCalls[i];
+      // Only add context metadata to the very first tool call
+      const shouldAddContext = i === 0 && contextMetadata;
+
       const toolCallMessage = this.messageFactory.createToolCallMessage(
         authUserId,
         sessionId,
@@ -996,6 +1007,7 @@ export class GraphStreamHandlerService {
           node: nodeName,
           namespace,
         },
+        shouldAddContext ? contextMetadata : undefined,
       );
       subscriber.next(
         JSON.stringify({
@@ -1005,6 +1017,9 @@ export class GraphStreamHandlerService {
       );
       await this.persistMessage(toolCallMessage);
     }
+
+    // Return whether context was added
+    return contextMetadata !== undefined;
   }
 
   private async persistMessage(

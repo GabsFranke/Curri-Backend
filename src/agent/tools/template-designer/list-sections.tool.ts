@@ -27,7 +27,13 @@ export class ListSectionsTool extends BaseTemplateDesignerTool {
     this.templateSectionService = templateSectionService;
   }
 
-  protected async executeOperation(args: ListSectionsDto): Promise<string> {
+  protected async executeOperation(args: ListSectionsDto): Promise<{
+    template_id: string;
+    template_name: string;
+    sections: unknown[];
+    summary: { total: number; filled: number; empty: number };
+    message: string;
+  }> {
     const { template_id } = args;
 
     // Verify user has access to the template
@@ -44,7 +50,7 @@ export class ListSectionsTool extends BaseTemplateDesignerTool {
     const filledCount = sections.filter((s) => s.filled).length;
     const totalCount = sections.length;
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       template_name: template.name,
       sections,
@@ -54,6 +60,6 @@ export class ListSectionsTool extends BaseTemplateDesignerTool {
         empty: totalCount - filledCount,
       },
       message: `Template "${template.name}" has ${filledCount} of ${totalCount} sections filled.`,
-    });
+    };
   }
 }

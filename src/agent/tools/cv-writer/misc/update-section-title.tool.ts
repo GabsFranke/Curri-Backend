@@ -43,7 +43,7 @@ export class UpdateSectionTitleTool extends BaseCvTool {
 
   protected async executeOperation(
     args: UpdateSectionTitleToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -81,9 +81,9 @@ export class UpdateSectionTitleTool extends BaseCvTool {
       content: updatedCv.section_metadata,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully updated the section title for '${args.sectionKey}' to '${args.newTitle}'.`,
-    });
+    };
   }
 }

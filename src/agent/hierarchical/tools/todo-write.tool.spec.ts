@@ -21,7 +21,7 @@ describe('TodoWriteTool', () => {
 
   describe('Tool Configuration', () => {
     it('should have correct name', () => {
-      expect(tool.name).toBe('todo_write');
+      expect(tool.name).toBe('write_todo');
     });
 
     it('should have description', () => {
@@ -68,7 +68,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: false,
+        operation: 'create',
         todos: [
           {
             id: '1',
@@ -102,10 +102,10 @@ describe('TodoWriteTool', () => {
             owner: 'application_coordinator',
           },
         ],
-        false,
+        'create',
       );
 
-      expect(result).toContain('Successfully replaced todos');
+      expect(result).toContain('Successfully created todos');
       expect(result).toContain('Import profile data');
       expect(result).toContain('Create CV');
       expect(result).toContain('Total: 2 todo(s)');
@@ -144,7 +144,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: true,
+        operation: 'create',
         todos: [
           {
             id: '1.1',
@@ -166,10 +166,10 @@ describe('TodoWriteTool', () => {
             owner: 'profile_import_specialist',
           },
         ],
-        true,
+        'create',
       );
 
-      expect(result).toContain('Successfully merged todos');
+      expect(result).toContain('Successfully created todos');
       expect(result).toContain('Parse resume');
     });
   });
@@ -195,7 +195,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: true,
+        operation: 'update',
         todos: [
           {
             id: '1.1',
@@ -216,67 +216,66 @@ describe('TodoWriteTool', () => {
             details: undefined,
           },
         ],
-        true,
+        'update',
       );
 
-      expect(result).toContain('Successfully merged todos');
+      expect(result).toContain('Successfully updated todos');
       expect(result).toContain('✓'); // Completed icon
     });
   });
 
   describe('Error Handling', () => {
-    it('should handle validation errors', async () => {
-      const result = await tool.func({
-        merge: true,
-        todos: [], // Empty array should fail validation
-      } as any);
+    it('should throw validation errors', async () => {
+      await expect(
+        tool.func({
+          operation: 'create',
+          todos: [], // Empty array should fail validation
+        } as any),
+      ).rejects.toThrow();
 
-      expect(result).toContain('Validation error');
       expect(mockTodoService.writeTodos).not.toHaveBeenCalled();
     });
 
-    it('should handle service errors', async () => {
+    it('should throw service errors', async () => {
       mockTodoService.writeTodos.mockRejectedValue(
         new Error('Parent todo not found'),
       );
 
-      const result = await tool.func({
-        merge: true,
-        todos: [
-          {
-            id: '1.1',
-            content: 'Test',
-            status: 'pending',
-          },
-        ],
-        user_facing_msg: 'Creating task',
-      });
-
-      const parsed = JSON.parse(result);
-      expect(parsed.error).toContain('Error: Parent todo not found');
+      await expect(
+        tool.func({
+          operation: 'create',
+          todos: [
+            {
+              id: '1.1',
+              content: 'Test',
+              status: 'pending',
+            },
+          ],
+          user_facing_msg: 'Creating task',
+        }),
+      ).rejects.toThrow('Parent todo not found');
     });
 
-    it('should handle invalid hierarchical ID format', async () => {
+    it('should throw invalid hierarchical ID format errors', async () => {
       mockTodoService.writeTodos.mockRejectedValue(
         new Error(
           'Invalid todo ID format: abc. Must be hierarchical like "1", "1.1", "1.2.1"',
         ),
       );
 
-      const result = await tool.func({
-        merge: false,
-        todos: [
-          {
-            id: 'abc',
-            content: 'Invalid ID',
-            status: 'pending',
-          },
-        ],
-        user_facing_msg: 'Creating task',
-      });
-
-      const parsed = JSON.parse(result);
-      expect(parsed.error).toContain('Invalid todo ID format');
+      await expect(
+        tool.func({
+          operation: 'create',
+          todos: [
+            {
+              id: 'abc',
+              content: 'Invalid ID',
+              status: 'pending',
+            },
+          ],
+          user_facing_msg: 'Creating task',
+        }),
+      ).rejects.toThrow('Invalid todo ID format');
     });
   });
 
@@ -340,7 +339,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: false,
+        operation: 'create',
         todos: [
           { id: '1', content: 'Pending todo', status: 'pending' },
           { id: '2', content: 'In progress todo', status: 'in_progress' },
@@ -405,7 +404,7 @@ describe('TodoWriteTool', () => {
       mockTodoService.writeTodos.mockResolvedValue(mockTodos);
 
       const result = await tool.func({
-        merge: false,
+        operation: 'create',
         todos: [
           {
             id: '1',

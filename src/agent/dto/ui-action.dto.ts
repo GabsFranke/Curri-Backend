@@ -11,7 +11,8 @@ export type UiActionType =
   | 'PROFILE_ITEMS_STAGED'
   | 'QUOTA_WARNING'
   | 'FALLBACK_ACTIVE'
-  | 'FALLBACK_SUCCESS';
+  | 'FALLBACK_SUCCESS'
+  | 'TODOS_UPDATED';
 
 export class UiActionDto {
   @ApiProperty({

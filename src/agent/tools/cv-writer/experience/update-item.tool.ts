@@ -46,12 +46,15 @@ export class UpdateExperienceItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: UpdateExperienceItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const { cvId, experience_item } = args;
     const { id: itemId } = experience_item;
 
     if (!itemId) {
-      return 'Error: The `id` of the experience_item is required for an update operation.';
+      return {
+        summary:
+          'Error: The `id` of the experience_item is required for an update operation.',
+      };
     }
 
     const cvResult = await this.cvService.getCvPreviewContent(
@@ -65,9 +68,9 @@ export class UpdateExperienceItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
     if (!this.itemExists(cvContent.experience, itemId)) {
-      return JSON.stringify({
+      return {
         summary: `Error: Experience item with ID ${itemId} not found. Cannot update.`,
-      });
+      };
     }
 
     const updatedExperience = (cvContent.experience || []).map((item) =>
@@ -95,9 +98,9 @@ export class UpdateExperienceItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.experience,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully updated the experience item.`,
-    });
+    };
   }
 }

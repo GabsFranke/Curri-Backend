@@ -64,12 +64,12 @@ Profile data is the source material for CV content.
 **Core Sections:** about_me, experience, education, skills, projects, certifications, awards, publications, volunteer_experience, languages
 
 **Key Fields:**
-- **Experience**: job_title, company_name, dates, description, highlights, metadata.facts
-- **Education**: institution_name, degree_name, dates, description, metadata.facts
+- **Experience**: job_title, company_name, dates, description, highlights, metadata (facts)
+- **Education**: institution_name, degree_name, dates, description, metadata (facts)
 - **Skills**: summary_text, categorized (category_name, skill_list)
-- **Projects**: project_name, role, dates, description, technologies_used, highlights, metadata.facts
+- **Projects**: project_name, role, dates, description, technologies_used, highlights, metadata (facts)
 
-**Critical:** \`metadata.facts\` = SOURCE OF TRUTH for all quantifiable metrics
+**Critical:** \`metadata\` (facts) = SOURCE OF TRUTH for all quantifiable metrics
 
 ## Job Analysis Taxonomy
 

@@ -60,26 +60,24 @@ describe('TodoService', () => {
   });
 
   describe('writeTodos', () => {
-    it('should create new todos in replace mode', async () => {
+    it('should create new todos in create mode', async () => {
       const todos: TodoItem[] = [
         { id: '1', content: 'First todo', status: 'pending' },
         { id: '2', content: 'Second todo', status: 'in_progress' },
       ];
 
-      // First call returns empty (for deleteMany check), second call returns null (for findBySessionAndTodoId)
-      repository.findBySession.mockResolvedValueOnce([]);
+      // Mock findBySessionAndTodoId to return null (todos don't exist yet)
       repository.findBySessionAndTodoId.mockResolvedValue(null);
       repository.create.mockImplementation(async (data) =>
         mockTodo(data.todoId, data.status),
       );
-      repository.deleteMany.mockResolvedValue(undefined);
       // Final call returns the created todos
       repository.findBySession.mockResolvedValueOnce([
         mockTodo('1'),
         mockTodo('2', TodoStatus.IN_PROGRESS),
       ]);
 
-      const result = await service.writeTodos('session-123', todos, false);
+      const result = await service.writeTodos('session-123', todos, 'create');
 
       expect(repository.create).toHaveBeenCalledTimes(2);
       expect(result).toHaveLength(2);
@@ -98,7 +96,7 @@ describe('TodoService', () => {
         { ...existingTodo, status: TodoStatus.COMPLETED },
       ]);
 
-      const result = await service.writeTodos('session-123', todos, true);
+      const result = await service.writeTodos('session-123', todos, 'update');
 
       expect(repository.deleteMany).not.toHaveBeenCalled();
       expect(repository.update).toHaveBeenCalledWith('session-123', '1', {
@@ -127,7 +125,7 @@ describe('TodoService', () => {
         mockTodo('1.1'),
       ]);
 
-      await service.writeTodos('session-123', todos, false);
+      await service.writeTodos('session-123', todos, 'create');
 
       expect(repository.create).toHaveBeenCalledTimes(2);
 
@@ -158,7 +156,7 @@ describe('TodoService', () => {
       ];
 
       await expect(
-        service.writeTodos('session-123', todos, false),
+        service.writeTodos('session-123', todos, 'create'),
       ).rejects.toThrow('Invalid todo ID format');
     });
 
@@ -171,7 +169,7 @@ describe('TodoService', () => {
       repository.findBySessionAndTodoId.mockResolvedValue(null);
 
       await expect(
-        service.writeTodos('session-123', todos, false),
+        service.writeTodos('session-123', todos, 'create'),
       ).rejects.toThrow('Parent todo 1 not found');
     });
 
@@ -182,7 +180,7 @@ describe('TodoService', () => {
       repository.findBySessionAndTodoId.mockResolvedValue(null);
 
       await expect(
-        service.writeTodos('session-123', todos, false),
+        service.writeTodos('session-123', todos, 'create'),
       ).rejects.toThrow('Content required for new todo');
     });
 
@@ -215,7 +213,7 @@ describe('TodoService', () => {
 
       repository.update.mockResolvedValue(undefined as any);
 
-      await service.writeTodos('session-123', todos, true);
+      await service.writeTodos('session-123', todos, 'update');
 
       // Verify parent was updated
       expect(repository.update).toHaveBeenCalledWith('session-123', '1', {
@@ -247,7 +245,7 @@ describe('TodoService', () => {
 
       repository.findBySessionAndTodoId.mockResolvedValue(child11);
 
-      // Mock for cascading
+      // Mock for cascading (first findBySession call)
       repository.findBySession.mockResolvedValueOnce([
         parent,
         child11,
@@ -255,7 +253,15 @@ describe('TodoService', () => {
         grandchild,
       ]);
 
-      // Mock for final result
+      // Mock for auto-complete check (second findBySession call)
+      repository.findBySession.mockResolvedValueOnce([
+        parent,
+        { ...child11, status: TodoStatus.COMPLETED },
+        child12,
+        grandchild,
+      ]);
+
+      // Mock for final result (third findBySession call)
       repository.findBySession.mockResolvedValueOnce([
         parent,
         { ...child11, status: TodoStatus.COMPLETED },
@@ -265,7 +271,7 @@ describe('TodoService', () => {
 
       repository.update.mockResolvedValue(undefined as any);
 
-      await service.writeTodos('session-123', todos, true);
+      const result = await service.writeTodos('session-123', todos, 'update');
 
       // Verify 1.1 was updated
       expect(repository.update).toHaveBeenCalledWith('session-123', '1.1', {
@@ -286,6 +292,9 @@ describe('TodoService', () => {
 
       // Total: 1 direct update + 1 child cascade = 2 calls
       expect(repository.update).toHaveBeenCalledTimes(2);
+
+      // Verify result is returned correctly
+      expect(result).toHaveLength(4);
     });
 
     it('should cascade even when updating other fields alongside status', async () => {
@@ -316,7 +325,7 @@ describe('TodoService', () => {
 
       repository.update.mockResolvedValue(undefined as any);
 
-      await service.writeTodos('session-123', todos, true);
+      await service.writeTodos('session-123', todos, 'update');
 
       // Parent update + child cascade = 2 calls
       expect(repository.update).toHaveBeenCalledTimes(2);
@@ -342,7 +351,7 @@ describe('TodoService', () => {
 
       repository.update.mockResolvedValue(undefined as any);
 
-      await service.writeTodos('session-123', todos, true);
+      await service.writeTodos('session-123', todos, 'update');
 
       // Only parent should be updated
       expect(repository.update).toHaveBeenCalledTimes(1);
@@ -369,7 +378,7 @@ describe('TodoService', () => {
 
       repository.update.mockResolvedValue(undefined as any);
 
-      await service.writeTodos('session-123', todos, true);
+      await service.writeTodos('session-123', todos, 'update');
 
       expect(repository.update).toHaveBeenCalledWith('session-123', '1', {
         status: TodoStatus.CANCELLED,

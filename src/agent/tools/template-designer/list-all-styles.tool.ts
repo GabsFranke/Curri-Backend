@@ -17,11 +17,14 @@ export class ListAllStylesTool extends BaseTemplateDesignerTool {
     });
   }
 
-  protected async executeOperation(): Promise<string> {
+  protected async executeOperation(): Promise<{
+    styles: unknown[];
+    message: string;
+  }> {
     const styles = await this.templatesService.getTemplateStyles();
-    return JSON.stringify({
+    return {
       styles: styles,
       message: `Found ${styles.length} available styles.`,
-    });
+    };
   }
 }

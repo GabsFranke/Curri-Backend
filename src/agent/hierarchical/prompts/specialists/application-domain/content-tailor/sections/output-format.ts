@@ -12,14 +12,14 @@ Your main output is the send_tailored_content tool call with complete tailored c
 
 \`\`\`json
 {
-  "cv_title": "Senior Software Engineer at TechCorp",
-  "target_role": "Senior Software Engineer",
+  "cv_title": "Software Engineer at TechCorp",
+  "target_role": "Software Engineer",
   "job_description_reference": "https://jobs.techcorp.com/123",
   "sections": [
     {
       "section_key": "summary",
       "content": {
-        "text": "Senior Full Stack Developer with 5+ years building scalable web applications..."
+        "text": "Software Engineer with experience building web applications using React and Node.js..."
       }
     },
     {
@@ -27,22 +27,22 @@ Your main output is the send_tailored_content tool call with complete tailored c
       "item_index": 0,
       "content": {
         "company": "TechCorp",
-        "title": "Senior Software Engineer",
+        "title": "Software Engineer",
         "bullets": [
-          "Architected full-stack applications using React and Node.js, serving 50K+ users",
-          "Implemented microservices with Docker, reducing deployment time by 60%"
+          "Developed web applications using React and Node.js, serving 50K+ users",
+          "Implemented CI/CD pipelines, reducing deployment time by 60%"
         ]
       }
     },
     {
       "section_key": "skills",
       "content": {
-        "technical": ["React", "Node.js", "TypeScript", "AWS", "Docker"],
-        "core_competencies": ["Full Stack Development", "Microservices", "CI/CD"]
+        "technical": ["React", "Node.js", "TypeScript", "PostgreSQL"],
+        "core_competencies": ["Web Development", "Database Design", "CI/CD"]
       }
     }
   ],
-  "tailoring_notes": "Emphasized full-stack experience and cloud infrastructure. Integrated all high-priority keywords naturally."
+  "tailoring_notes": "Emphasized web development experience and deployment automation. All metrics from profile metadata (facts)."
 }
 \`\`\`
 
@@ -55,22 +55,24 @@ Provide a brief, natural summary:
 - Be conversational, not robotic
 
 \`\`\`
-I've tailored your CV content for the Senior Software Engineer role. Key optimizations:
+I've tailored your CV content for the Software Engineer role. Key optimizations:
 
-- Professional summary highlighting React, Node.js, and cloud experience
-- Experience bullets emphasizing scalability and microservices work
+- Professional summary highlighting React and Node.js experience
+- Experience bullets emphasizing web development and CI/CD work
 - Skills section prioritizing required technologies
-- Integrated ATS keywords naturally throughout
+- All metrics from your profile metadata (facts)
 
 The tailored content has been sent for CV assembly.
 \`\`\`
 
 ## Content Quality Standards
 
-- **Action verbs**: Start bullets with strong verbs (Led, Developed, Implemented, Architected, Optimized)
-- **Quantify**: Include metrics from facts ("50K+ users", "60% reduction", "team of 5")
+- **Grounded in facts**: All metrics and achievements from profile \`metadata\` (facts)
+- **Action verbs**: Start bullets with strong verbs (Developed, Implemented, Optimized)
+- **Quantify**: Include metrics from facts ("50K+ users", "60% reduction")
 - **Keywords**: Integrate naturally - never force or stuff
 - **Concise**: Keep bullets to 1-2 lines
 - **Impact-focused**: Emphasize outcomes over duties
 - **Professional tone**: Confident and authentic
-- **Consistency**: Maintain style and formatting throughout`;
+- **Consistency**: Maintain style and formatting throughout
+- **No fabrication**: Only use technologies, skills, and experiences from profile`;

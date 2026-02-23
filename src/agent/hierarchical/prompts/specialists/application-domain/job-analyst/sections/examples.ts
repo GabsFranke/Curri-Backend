@@ -18,7 +18,7 @@ export const JOB_ANALYST_EXAMPLES = `# Example Analysis
 {
   "job_title": "Senior Full Stack Developer",
   "skills": [
-    { "name": "Full Stack Development", "importance": "required", "context": "Primary role focus" },
+    { "name": "Full Stack Development", "importance": "required_if_exists", "context": "Primary role focus" },
     { "name": "Microservices Architecture", "importance": "preferred", "context": "System design" }
   ],
   "technologies": ["React", "Node.js", "TypeScript", "AWS", "Docker", "CI/CD", "PostgreSQL", "GraphQL"],
@@ -40,10 +40,10 @@ export const JOB_ANALYST_EXAMPLES = `# Example Analysis
   "tailoring_strategy": {
     "emphasis_areas": ["full stack development", "cloud infrastructure", "DevOps practices"],
     "content_angles": [
-      "Frame experience as full stack rather than separate frontend/backend",
-      "Highlight cloud-native and DevOps practices",
-      "Emphasize scalability and production systems",
-      "Showcase technical leadership if available"
+      "Prioritize experiences showing both frontend and backend work",
+      "Emphasize experiences with cloud platforms and infrastructure automation",
+      "Highlight experiences with deployment pipelines and automation",
+      "Include technical leadership experiences if available in profile"
     ],
     "content_limits": {
       "max_experience_items": 2,

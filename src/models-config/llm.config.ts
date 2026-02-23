@@ -11,6 +11,10 @@ import { OpenAiAdapter, OPENAI_SETTINGS } from './providers/openai';
 import { GeminiAdapter, GEMINI_SETTINGS } from './providers/gemini';
 import { AnthropicAdapter, ANTHROPIC_SETTINGS } from './providers/anthropic';
 import { BedrockAdapter, BEDROCK_SETTINGS } from './providers/bedrock';
+import {
+  BedrockGlmAdapter,
+  BEDROCK_GLM_SETTINGS,
+} from './providers/bedrock-glm';
 import { ChutesGlmAdapter, CHUTES_GLM_SETTINGS } from './providers/chutes';
 import { ZaiAdapter, ZAI_SETTINGS } from './providers/zai';
 
@@ -23,6 +27,7 @@ const PROVIDER_ADAPTERS: ProviderAdapter[] = [
   GeminiAdapter,
   AnthropicAdapter,
   BedrockAdapter,
+  BedrockGlmAdapter,
   ChutesGlmAdapter,
   ZaiAdapter,
   // New providers can be added here easily
@@ -33,6 +38,7 @@ export const DEFAULT_LLM_SETTINGS = {
   gemini: GEMINI_SETTINGS,
   anthropic: ANTHROPIC_SETTINGS,
   bedrock: BEDROCK_SETTINGS,
+  'bedrock-glm': BEDROCK_GLM_SETTINGS,
   'chutes-glm': CHUTES_GLM_SETTINGS,
   zai: ZAI_SETTINGS,
 };

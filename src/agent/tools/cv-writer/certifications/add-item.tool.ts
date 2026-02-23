@@ -47,7 +47,10 @@ export class AddCertificationItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: AddCertificationItemToolType,
-  ): Promise<string> {
+  ): Promise<{
+    summary: string;
+    uiAction?: UiActionDto;
+  }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -89,9 +92,9 @@ export class AddCertificationItemTool extends BaseCvTool {
         ?.certifications,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully added the new certification item.`,
-    });
+    };
   }
 }

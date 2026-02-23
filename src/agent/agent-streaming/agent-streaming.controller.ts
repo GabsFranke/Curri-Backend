@@ -190,6 +190,7 @@ export class AgentStreamingController {
     let contextChanged = false;
     let previousContext: ActiveContext | null = null;
     let activeContext: ActiveContext | null = null;
+    let contextAlreadyAddedInSession = false;
 
     if (!existingSession) {
       // New session - create with active context
@@ -220,6 +221,28 @@ export class AgentStreamingController {
         previousContext,
         invokeDto.context as unknown as ActiveContext,
       );
+
+      // Check if context was already added in a previous message in this session
+      // This prevents showing "Context Changed" on every message when context hasn't changed
+      const existingContextMessage = await this.prisma.chatHistory.findFirst({
+        where: {
+          session_id: invokeDto.session_id,
+          metadata: {
+            path: ['contextChangeEvent'],
+            equals: true,
+          },
+        },
+        orderBy: {
+          timestamp: 'desc',
+        },
+      });
+
+      if (existingContextMessage) {
+        contextAlreadyAddedInSession = true;
+        this.logger.log(
+          `Context already added in session at message ${existingContextMessage.id}`,
+        );
+      }
 
       if (contextChanged && invokeDto.context) {
         // Only update if there's new context to set (don't overwrite with null/undefined)
@@ -272,6 +295,7 @@ export class AgentStreamingController {
       contextChanged,
       previousContext,
       activeContext,
+      contextAlreadyAddedInSession,
     ).catch((error) => {
       this.logger.error(
         `Unhandled error in executeAgent for task ${task.taskId}: ${
@@ -319,6 +343,7 @@ export class AgentStreamingController {
     contextChanged?: boolean,
     previousContext?: ActiveContext | null,
     activeContext?: ActiveContext | null,
+    contextAlreadyAddedInSession?: boolean,
   ) {
     const { stream: subscriber, abortController } =
       this.taskManagementService.getTask(taskId);
@@ -484,6 +509,7 @@ export class AgentStreamingController {
         contextChanged,
         context as unknown as Record<string, unknown>,
         previousContext as unknown as Record<string, unknown> | null,
+        contextAlreadyAddedInSession,
       );
 
       if (!signal.aborted) {

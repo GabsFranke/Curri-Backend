@@ -79,7 +79,7 @@ The supervisor can route to three coordinators:
 │                                                               │
 │  Tools:                                                       │
 │  • route_to (routing decisions)                               │
-│  • todo_write (task management)                               │
+│  • write_todo (task management)                               │
 │                                                               │
 │  Coordinator Subgraphs:                                       │
 │  • application_coordinator                                    │
@@ -178,7 +178,7 @@ graph TB
 │  │  • Invokes LLM with system prompt   │                     │
 │  │  • LLM can call tools:              │                     │
 │  │    - route_to (routing)             │                     │
-│  │    - todo_write (task management)   │                     │
+│  │    - write_todo (task management)   │                     │
 │  │  • Returns Command with updates     │                     │
 │  └────────────────────────────────────┘                     │
 │        │                                                      │

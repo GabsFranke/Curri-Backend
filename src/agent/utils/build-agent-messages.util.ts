@@ -158,39 +158,8 @@ export async function buildAgentMessages(
     );
   }
 
-  // 3. Build routing context section (for all agents)
-  // Use routing.context from state (set by route_to tool)
-  if (
-    state.routing?.context &&
-    (('task_status' in state.routing.context &&
-      state.routing.context.task_status) ||
-      ('completed_todos' in state.routing.context &&
-        state.routing.context.completed_todos) ||
-      ('reasoning' in state.routing.context &&
-        state.routing.context.reasoning) ||
-      ('prompt' in state.routing.context && state.routing.context.prompt))
-  ) {
-    const routingContext = formatRoutingContext(
-      state.routing.context as {
-        task_status?: string;
-        completed_todos?: string[];
-        reasoning?: string;
-        prompt?: string;
-      },
-    );
-    if (routingContext) {
-      systemParts.push(
-        `<routing_context>\n${routingContext}\n</routing_context>`,
-      );
-      if (logger) {
-        logger.debug(
-          `[routing_context] Added routing context to system prompt`,
-        );
-      }
-    }
-  }
-
-  // 4. Build todo section
+  // 3. Build todo section FIRST (before routing context)
+  // This ensures coordinators see current task list before routing decisions
   // Debug: Log all conditions for TODO injection
   if (logger) {
     logger.debug(
@@ -287,6 +256,39 @@ export async function buildAgentMessages(
       logger.warn(
         `[buildAgentMessages] Skipping TODO injection for ${agentNameStr} - Reasons: ${reasons.join(', ')}`,
       );
+    }
+  }
+
+  // 4. Build routing context section AFTER todos (for all agents)
+  // This comes after todos so coordinators check task completion status
+  // Use routing.context from state (set by route_to tool)
+  if (
+    state.routing?.context &&
+    (('task_status' in state.routing.context &&
+      state.routing.context.task_status) ||
+      ('completed_todos' in state.routing.context &&
+        state.routing.context.completed_todos) ||
+      ('reasoning' in state.routing.context &&
+        state.routing.context.reasoning) ||
+      ('prompt' in state.routing.context && state.routing.context.prompt))
+  ) {
+    const routingContext = formatRoutingContext(
+      state.routing.context as {
+        task_status?: string;
+        completed_todos?: string[];
+        reasoning?: string;
+        prompt?: string;
+      },
+    );
+    if (routingContext) {
+      systemParts.push(
+        `<routing_context>\n${routingContext}\n</routing_context>`,
+      );
+      if (logger) {
+        logger.debug(
+          `[routing_context] Added routing context to system prompt`,
+        );
+      }
     }
   }
 

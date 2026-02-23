@@ -28,7 +28,12 @@ export class SetSectionCssTool extends BaseTemplateDesignerTool {
     this.templateCssService = templateCssService;
   }
 
-  protected async executeOperation(args: SetSectionCssDto): Promise<string> {
+  protected async executeOperation(args: SetSectionCssDto): Promise<{
+    template_id: string;
+    section_name: string;
+    message: string;
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+  }> {
     const { template_id, section_name, css } = args;
 
     // Set the section CSS (this will validate and store)
@@ -60,11 +65,11 @@ export class SetSectionCssTool extends BaseTemplateDesignerTool {
       ? `\n\nWarnings:\n${result.warnings.map((w, i) => `${i + 1}. ${w}`).join('\n')}`
       : '';
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       section_name,
       message: `Successfully set CSS for section "${section_name}" in template "${template.name}". The CSS has been validated and saved.${warningMessage}`,
       uiAction,
-    });
+    };
   }
 }

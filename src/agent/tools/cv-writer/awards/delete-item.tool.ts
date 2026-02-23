@@ -41,7 +41,7 @@ export class DeleteAwardItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: DeleteAwardItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -58,9 +58,9 @@ export class DeleteAwardItemTool extends BaseCvTool {
     );
 
     if (!itemToDelete) {
-      return JSON.stringify({
+      return {
         summary: `Error: Awards item with ID ${args.item_id} not found.`,
-      });
+      };
     }
 
     const updatedAwards = originalAwards.filter(
@@ -88,9 +88,9 @@ export class DeleteAwardItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.awards,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully deleted the award item.`,
-    });
+    };
   }
 }
