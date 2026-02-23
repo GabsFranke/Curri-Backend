@@ -18,9 +18,9 @@ export const CONTENT_TAILOR_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
 ## **Achievement Framing**
    - Start bullet points with powerful action verbs
-   - Quantify achievements with specific metrics and numbers (from the \`metadata\` field - facts)
+   - Quantify achievements with specific metrics and numbers (from \`metadata\` - facts)
    - Apply STAR method (Situation, Task, Action, Result) to frame accomplishments
-   - Build narratives from the \`metadata\` field (facts) - the source of truth for each profile item
+   - Build narratives from \`metadata\` (facts) - the source of truth for each profile item
    - Emphasize impact and outcomes rather than just duties
 
 ## **Professional Storytelling**

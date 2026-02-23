@@ -2,10 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { CvService } from '../cv.service';
 import { LoggerService } from '../../logger/logger.service';
 import { CvOperationQueueService } from '../../agent/services/cv-operation-queue.service';
-import {
-  STORAGE_SERVICE,
-  StorageService,
-} from '../../storage/storage.service.interface';
+import type { StorageService } from '../../storage/storage.service.interface';
+import { STORAGE_SERVICE,  } from '../../storage/storage.service.interface';
 import { PdfGenerationService } from '../pdf-generation.service';
 import { TemplatesService } from '../templates.service';
 import { ConfigService } from '@nestjs/config';

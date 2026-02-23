@@ -6,7 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { Request, Response } from 'express'; // Import Request and Response from express
+import type { Request, Response } from 'express';; // Import Request and Response from express
 import { LoggerService } from 'src/logger/logger.service';
 
 @Catch()

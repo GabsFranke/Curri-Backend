@@ -24,7 +24,11 @@ export class GetLayoutTool extends BaseTemplateDesignerTool {
     this.templateLayoutService = templateLayoutService;
   }
 
-  protected async executeOperation(args: GetLayoutDto): Promise<string> {
+  protected async executeOperation(args: GetLayoutDto): Promise<{
+    template_id: string;
+    layout_html: string;
+    message: string;
+  }> {
     const { template_id } = args;
 
     // Verify user has access to the template
@@ -36,10 +40,10 @@ export class GetLayoutTool extends BaseTemplateDesignerTool {
     // Get the layout HTML
     const layoutHtml = await this.templateLayoutService.getLayout(template_id);
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       layout_html: layoutHtml,
       message: `Successfully retrieved layout for template "${template.name}".`,
-    });
+    };
   }
 }

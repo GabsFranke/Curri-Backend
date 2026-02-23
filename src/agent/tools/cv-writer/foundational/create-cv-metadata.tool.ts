@@ -74,6 +74,7 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
           configurable?: {
             context?: InvokeAgentContextDto;
             state?: AgentState;
+            emitUiAction?: (uiAction: UiActionDto) => void;
           };
         },
       ) => {
@@ -81,9 +82,10 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
           `CreateCvMetadataTool called with args: ${JSON.stringify(args)}`,
         );
         try {
-          // Get state and context from config
+          // Get state, context, and emitter callback from config
           const state = config?.configurable?.state;
           const contextFromConfig = config?.configurable?.context;
+          const emitUiAction = config?.configurable?.emitUiAction;
 
           // Check for existing cvId using artifact precedence
           let existingCvId = state
@@ -212,6 +214,12 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
             cvId: cvId,
           });
 
+          // Emit UI action via callback if available
+          if (emitUiAction) {
+            emitUiAction(uiAction);
+            this.logger.debug(`Emitted UI action FOCUS_CV via callback`);
+          }
+
           // Store cvId in shared_artifacts
           const updatedArtifacts = state
             ? setResourceArtifact(
@@ -222,11 +230,21 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
               )
             : { cvId };
 
-          return JSON.stringify({
-            uiAction,
+          // Return result without uiAction if callback is available
+          const response: {
+            summary: string;
+            shared_artifacts: Record<string, unknown>;
+            uiAction?: UiActionDto;
+          } = {
             summary,
             shared_artifacts: updatedArtifacts,
-          });
+          };
+
+          if (!emitUiAction) {
+            response.uiAction = uiAction; // Include uiAction only if no callback
+          }
+
+          return JSON.stringify(response);
         } catch (error) {
           const errorMessage = getErrorMessage(
             error,

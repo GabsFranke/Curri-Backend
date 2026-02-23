@@ -48,7 +48,7 @@ export class DeleteCvSectionTool extends BaseCvTool {
 
   protected async executeOperation(
     args: DeleteCvSectionToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const updates = { [args.section_name]: undefined };
     const result = await this.cvService.patchCvContent(
       this.auth0UserId,
@@ -71,9 +71,9 @@ export class DeleteCvSectionTool extends BaseCvTool {
       content: undefined,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully deleted the ${args.section_name} section.`,
-    });
+    };
   }
 }

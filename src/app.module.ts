@@ -9,7 +9,7 @@ import billingConfig from './config/billing.config';
 import subscriptionConfig from './config/subscription.config';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
-import { Response } from 'express';
+import type { Response } from 'express';;
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';

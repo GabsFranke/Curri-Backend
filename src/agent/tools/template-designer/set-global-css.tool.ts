@@ -28,7 +28,11 @@ export class SetGlobalCssTool extends BaseTemplateDesignerTool {
     this.templateCssService = templateCssService;
   }
 
-  protected async executeOperation(args: SetGlobalCssDto): Promise<string> {
+  protected async executeOperation(args: SetGlobalCssDto): Promise<{
+    template_id: string;
+    message: string;
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+  }> {
     const { template_id, css } = args;
 
     // Set the global CSS (this will validate and store)
@@ -59,10 +63,10 @@ export class SetGlobalCssTool extends BaseTemplateDesignerTool {
       ? `\n\nWarnings:\n${result.warnings.map((w, i) => `${i + 1}. ${w}`).join('\n')}`
       : '';
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       message: `Successfully set global CSS for template "${template.name}". The CSS has been validated and saved.${warningMessage}`,
       uiAction,
-    });
+    };
   }
 }

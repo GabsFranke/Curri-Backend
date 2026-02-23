@@ -24,10 +24,9 @@ export interface AllLlmProviderCosts {
   gemini?: LlmProviderCosts;
   anthropic?: LlmProviderCosts;
   bedrock?: LlmProviderCosts;
+  'bedrock-glm'?: LlmProviderCosts;
   chutes?: LlmProviderCosts;
   'chutes-glm'?: LlmProviderCosts;
-  'chutes-qwen'?: LlmProviderCosts;
-  'chutes-deepseek'?: LlmProviderCosts;
   zai?: LlmProviderCosts;
   // Add other providers as needed
 }
@@ -56,6 +55,7 @@ export interface LlmConfiguration {
     gemini?: ProviderConfig;
     anthropic?: ProviderConfig;
     bedrock?: ProviderConfig;
+    'bedrock-glm'?: ProviderConfig;
     chutes?: ProviderConfig & { baseURL: string }; // Chutes requires baseURL
     'chutes-glm'?: ProviderConfig & { baseURL: string };
     'chutes-qwen'?: ProviderConfig & { baseURL: string };

@@ -27,9 +27,11 @@ export class GetStyleVariablesTool extends BaseTemplateDesignerTool {
     this.templateCssService = templateCssService;
   }
 
-  protected async executeOperation(
-    args: GetStyleVariablesDto,
-  ): Promise<string> {
+  protected async executeOperation(args: GetStyleVariablesDto): Promise<{
+    template_id: string;
+    style_variables: unknown;
+    message: string;
+  }> {
     const { template_id } = args;
 
     // Verify user has access to the template
@@ -44,10 +46,10 @@ export class GetStyleVariablesTool extends BaseTemplateDesignerTool {
       this.auth0UserId,
     );
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       style_variables: styleVariables,
       message: `Successfully retrieved style variables for template "${template.name}".`,
-    });
+    };
   }
 }

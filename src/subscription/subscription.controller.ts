@@ -12,7 +12,7 @@ import {
 import { SubscriptionService } from './subscription.service';
 import { PaddleService } from '../paddle-integration/paddle.service';
 import { IsString, IsNotEmpty } from 'class-validator';
-import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';;
 import { Public } from '../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 

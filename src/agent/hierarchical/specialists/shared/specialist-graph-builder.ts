@@ -24,10 +24,11 @@ export interface SpecialistGraphConfig {
   typedLlm: BaseChatModel;
   logger: LoggerService;
   /**
-   * Whether this specialist is interactive (can wait for user input and route explicitly).
-   * - true: Gets route_to tool. Must explicitly route to end.
-   * - false: Auto-completes when no more tool calls. No route_to tool needed.
-   * @default false
+   * Whether this specialist can wait for user input.
+   * - true: Can route to wait_for_user or __end__
+   * - false: Can only route to __end__ (no wait_for_user)
+   * All specialists get the route_to tool and must explicitly route to end.
+   * @default true
    */
   interactive?: boolean;
   /**
@@ -41,8 +42,8 @@ export interface SpecialistGraphConfig {
     getTodos: (sessionId: string) => Promise<unknown[]>;
     writeTodos: (
       sessionId: string,
-      todos: Array<{ id: string; status: string }>,
-      merge: boolean,
+      todos: Array<{ id: string; status?: string; content?: string }>,
+      operation: 'create' | 'update',
     ) => Promise<unknown>;
   };
   /**
@@ -88,18 +89,21 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
   const llmProxyService = config.llmProxyService;
   const modelGroup = config.modelGroup;
 
-  // Only add route_to tool for interactive specialists
-  let allTools = [...tools];
-  if (interactive) {
-    const routingTool = new SpecialistRoutingTool(
-      logger,
-      todoService,
-      sessionId,
-    );
-    allTools = [...tools, routingTool];
-  }
+  // Determine allowed routing targets based on interactive flag
+  const allowedRoutingTargets = interactive
+    ? ['wait_for_user', '__end__']
+    : ['__end__'];
 
-  // Create tool node with all tools (including routing tool if interactive)
+  // All specialists get route_to tool (with different allowed targets based on interactive flag)
+  const routingTool = new SpecialistRoutingTool(
+    logger,
+    todoService,
+    sessionId,
+    allowedRoutingTargets,
+  );
+  const allTools = [...tools, routingTool];
+
+  // Create tool node with all tools (including routing tool)
   const toolNode = createToolNode(
     allTools as Parameters<typeof createToolNode>[0],
     logger,
@@ -107,7 +111,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
 
   const workflow = new StateGraph(SpecialistStateAnnotation);
 
-  // Only add wait_for_user node for interactive specialists
+  // Only add wait_for_user node if interactive=true
   if (interactive) {
     workflow.addNode('wait_for_user', (state: AgentState) => {
       // This node calls interrupt() to pause and wait for user input
@@ -207,7 +211,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         agentType: 'specialist',
         agentName: specialistName,
         systemPrompt,
-        allowedNodes: ['wait_for_user', '__end__'],
+        allowedNodes: interactive ? ['wait_for_user', '__end__'] : ['__end__'],
         enableLoopPrevention: false,
         tools: allTools,
         todoService, // Pass todoService for TODO injection
@@ -327,33 +331,47 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
 
           return 'agent';
         } else {
-          // NON-INTERACTIVE MODE: Auto-complete when no tool calls
-          logger.debug(
-            `${specialistName} completed (no tool calls, non-interactive mode)`,
-          );
-          return END;
-        }
-      } catch (error) {
-        logger.error('Error in conditional edge:', getErrorMessage(error));
-        return interactive ? 'agent' : END;
-      }
-    })
-    // Tools route conditionally based on mode
-    .addConditionalEdges('tools', (state: AgentState) => {
-      try {
-        if (interactive) {
-          // INTERACTIVE MODE: Check if route_to was called
+          // NON-INTERACTIVE MODE: Check for explicit routing decision
           const nextNode = state.routing?.next_agent;
           if (nextNode) {
             const target = nextNode === '__end__' ? END : nextNode;
-            logger.debug(
-              `Tools node (${specialistName}): route_to was called, routing to: ${String(target)}`,
-            );
+            logger.debug(`Routing to: ${String(target)}`);
             return target as string;
           }
+
+          // No routing decision - stay in specialist loop
+          logger.debug(
+            `No routing decision - staying in ${specialistName} loop (waiting for explicit route_to)`,
+          );
+
+          // Inject a system hint to remind the agent to call route_to if done
+          const systemHint = new HumanMessage({
+            content: `[SYSTEM REMINDER] Your previous response didn't include a routing decision. If your task is complete, call route_to(__end__). If you're still working on the task, you may continue without routing.`,
+          });
+
+          state.messages.push(systemHint);
+
+          return 'agent';
+        }
+      } catch (error) {
+        logger.error('Error in conditional edge:', getErrorMessage(error));
+        return 'agent';
+      }
+    })
+    // Tools route conditionally
+    .addConditionalEdges('tools', (state: AgentState) => {
+      try {
+        // Check if route_to was called (both interactive and non-interactive modes)
+        const nextNode = state.routing?.next_agent;
+        if (nextNode) {
+          const target = nextNode === '__end__' ? END : nextNode;
+          logger.debug(
+            `Tools node (${specialistName}): route_to was called, routing to: ${String(target)}`,
+          );
+          return target as string;
         }
 
-        // Return to agent for next decision (both modes)
+        // Return to agent for next decision
         logger.debug(`Tools node (${specialistName}): returning to agent`);
         return 'agent';
       } catch (error) {
@@ -365,7 +383,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
       }
     });
 
-  // Only add wait_for_user edge for interactive specialists
+  // Only add wait_for_user edge if interactive=true
   if (interactive) {
     // Type assertion needed because 'wait_for_user' is conditionally added
     (

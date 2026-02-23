@@ -44,12 +44,15 @@ export class UpdateAwardItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: UpdateAwardItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const { cvId, award_item } = args;
     const { id: itemId } = award_item;
 
     if (!itemId) {
-      return 'Error: The `id` of the award_item is required for an update operation.';
+      return {
+        summary:
+          'Error: The `id` of the award_item is required for an update operation.',
+      };
     }
 
     const cvResult = await this.cvService.getCvPreviewContent(
@@ -63,9 +66,9 @@ export class UpdateAwardItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
     if (!this.itemExists(cvContent.awards, itemId)) {
-      return JSON.stringify({
+      return {
         summary: `Error: Award item with ID ${itemId} not found. Cannot update.`,
-      });
+      };
     }
 
     const updatedAwards = (cvContent.awards || []).map((item) =>
@@ -93,9 +96,9 @@ export class UpdateAwardItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.awards,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully updated the award item.`,
-    });
+    };
   }
 }

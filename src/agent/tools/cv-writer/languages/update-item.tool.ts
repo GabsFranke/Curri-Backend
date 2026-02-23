@@ -44,12 +44,15 @@ export class UpdateLanguageItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: UpdateLanguageItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const { cvId, language_item } = args;
     const { id: itemId } = language_item;
 
     if (!itemId) {
-      return 'Error: The `id` of the language_item is required for an update operation.';
+      return {
+        summary:
+          'Error: The `id` of the language_item is required for an update operation.',
+      };
     }
 
     const cvResult = await this.cvService.getCvPreviewContent(
@@ -63,9 +66,9 @@ export class UpdateLanguageItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
     if (!this.itemExists(cvContent.languages, itemId)) {
-      return JSON.stringify({
+      return {
         summary: `Error: Language item with ID ${itemId} not found. Cannot update.`,
-      });
+      };
     }
 
     const updatedLanguages = (cvContent.languages || []).map((item) =>
@@ -93,9 +96,9 @@ export class UpdateLanguageItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.languages,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully updated the language item.`,
-    });
+    };
   }
 }

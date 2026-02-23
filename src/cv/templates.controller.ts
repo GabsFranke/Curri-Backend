@@ -34,7 +34,7 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { LoggerService } from 'src/logger/logger.service';
-import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';;
 
 @ApiTags('Templates')
 @ApiBearerAuth()

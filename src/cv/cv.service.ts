@@ -10,15 +10,11 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
 import { CvMetadata, Prisma, CvStatus } from '@prisma/client';
-import {
-  STORAGE_SERVICE,
-  StorageService,
-} from '../storage/storage.service.interface';
+import type { StorageService } from '../storage/storage.service.interface';
+import { STORAGE_SERVICE,  } from '../storage/storage.service.interface';
 import { PdfGenerationService } from './pdf-generation.service';
-import {
-  StyleVariables,
-  StyleGenerationService,
-} from './style-generation.service';
+import type { StyleVariables } from './style-generation.service';
+import { StyleGenerationService,  } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
@@ -33,7 +29,7 @@ import {
   SectionMetadataType,
 } from '../agent/schemas/cv-preview-content.schema';
 import { merge } from 'lodash';
-import { DeepPartial } from 'src/common/types/deep-partial.type';
+import type { DeepPartial } from 'src/common/types/deep-partial.type';;
 import { LoggerService } from '../logger/logger.service';
 import { HandlebarsService } from './handlebars.service';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';

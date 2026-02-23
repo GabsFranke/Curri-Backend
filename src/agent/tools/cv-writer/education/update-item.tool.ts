@@ -46,12 +46,15 @@ export class UpdateEducationItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: UpdateEducationItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const { cvId, education_item } = args;
     const { id: itemId } = education_item;
 
     if (!itemId) {
-      return 'Error: The `id` of the education_item is required for an update operation.';
+      return {
+        summary:
+          'Error: The `id` of the education_item is required for an update operation.',
+      };
     }
 
     const cvResult = await this.cvService.getCvPreviewContent(
@@ -65,9 +68,9 @@ export class UpdateEducationItemTool extends BaseCvTool {
     const cvContent = cvResult.data as z.infer<typeof CvPreviewContentSchema>;
 
     if (!this.itemExists(cvContent.education, itemId)) {
-      return JSON.stringify({
+      return {
         summary: `Error: Education item with ID ${itemId} not found. Cannot update.`,
-      });
+      };
     }
 
     const updatedEducation = (cvContent.education || []).map((item) =>
@@ -95,9 +98,9 @@ export class UpdateEducationItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.education,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully updated the education item.`,
-    });
+    };
   }
 }

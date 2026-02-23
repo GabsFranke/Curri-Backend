@@ -20,7 +20,7 @@ import {
 import { executeAgentNode } from '../../utils/agent-node.util';
 import { getErrorMessage } from 'src/common/utils/error.utils';
 import { TodoService } from 'src/task-management/services';
-import { TodoWriteTool } from '../../tools';
+import { TodoWriteTool, TodoReadTool } from '../../tools';
 import { CoordinatorRoutingTool } from '../../tools/coordinator-routing.tool';
 import { hasAnyToolCalls } from '../../../utils/tool-call-detection.util';
 import { createToolNode } from '../../specialists/shared/create-tool-node.util';
@@ -77,13 +77,16 @@ export function buildCoordinatorGraph(
   // Create TodoWriteTool for coordinator
   const todoWriteTool = new TodoWriteTool(todoService, sessionId);
 
+  // Create TodoReadTool for coordinator
+  const todoReadTool = new TodoReadTool(todoService, sessionId);
+
   // Create CoordinatorRoutingTool with allowed specialist targets + __end__
   const routingTool = new CoordinatorRoutingTool(
     [...specialistNames, '__end__'],
     logger,
   );
 
-  const tools = [todoWriteTool, routingTool];
+  const tools = [todoWriteTool, todoReadTool, routingTool];
 
   // Define allowed routing targets for validation (specialists + wait_for_user + __end__)
   const allowedNodes = [...specialistNames, 'wait_for_user', '__end__'];

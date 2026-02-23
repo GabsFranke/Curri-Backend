@@ -2,11 +2,8 @@ import { Injectable, Inject } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { LoggerService } from 'src/logger/logger.service';
 import { sanitizeFilename } from 'src/common/utils/path-sanitization.utils';
-import {
-  StorageService,
-  STORAGE_SERVICE,
-  UploadedFileResponse,
-} from 'src/storage/storage.service.interface';
+import type { StorageService, UploadedFileResponse } from 'src/storage/storage.service.interface';
+import { STORAGE_SERVICE,  } from 'src/storage/storage.service.interface';
 import { CHAT_ATTACHMENTS_PREFIX } from '../agent-streaming.constants';
 
 @Injectable()

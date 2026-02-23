@@ -1088,7 +1088,7 @@ entries:
       llmResponse: Hello! I can help you manage your CV. Do you want to add an award?
       toolCallAttempted: false
       duration: 841
-  todo_write:gemini:fast:
+  write_todo:gemini:fast:
     status: passed
     lastTested: '2025-12-31T18:16:44.465Z'
     lastSuccess: '2025-12-31T18:16:44.465Z'
@@ -1097,7 +1097,7 @@ entries:
     successCount: 2
     failureCount: 0
     result:
-      toolName: todo_write
+      toolName: write_todo
       category: hierarchical
       provider: gemini
       modelGroup: fast
@@ -1123,7 +1123,7 @@ entries:
         Let me know what's on your mind!
       toolCallAttempted: false
       duration: 1906
-  todo_write:gemini:quality:
+  write_todo:gemini:quality:
     status: passed
     lastTested: '2025-12-31T18:16:46.199Z'
     lastSuccess: '2025-12-31T18:16:46.199Z'
@@ -1132,7 +1132,7 @@ entries:
     successCount: 2
     failureCount: 0
     result:
-      toolName: todo_write
+      toolName: write_todo
       category: hierarchical
       provider: gemini
       modelGroup: quality

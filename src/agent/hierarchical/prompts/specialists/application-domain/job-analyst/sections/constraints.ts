@@ -41,4 +41,20 @@ export const JOB_ANALYST_CONSTRAINTS = `# Constraints
 - **Complete your task**: Call route_to(__end__) after sending analysis and summary
 - **Handle missing data**: If job description is missing or unclear, explain what you need in your response
 
+### Content Angles Must Be Generic (CRITICAL)
+
+**The Rule**: Write content_angles that describe WHAT TO LOOK FOR, not WHAT TO WRITE.
+
+**Examples:**
+
+❌ WRONG - Uses job-specific terminology:
+- "Highlight distributed systems and microservices"
+- "Emphasize cloud-native architecture"
+- "Showcase scalability and performance optimization"
+
+✅ CORRECT - Uses generic descriptive language:
+- "Prioritize experiences with backend architecture and service design"
+- "Emphasize experiences with cloud platforms and infrastructure"
+- "Highlight experiences with system performance and optimization work"
+
 ${SPECIALIST_SHARED_CONSTRAINT}`;

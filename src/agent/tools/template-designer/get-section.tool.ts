@@ -24,7 +24,12 @@ export class GetSectionTool extends BaseTemplateDesignerTool {
     this.templateSectionService = templateSectionService;
   }
 
-  protected async executeOperation(args: GetSectionDto): Promise<string> {
+  protected async executeOperation(args: GetSectionDto): Promise<{
+    template_id: string;
+    section_name: string;
+    html: string;
+    message: string;
+  }> {
     const { template_id, section_name } = args;
 
     // Verify user has access to the template
@@ -39,11 +44,11 @@ export class GetSectionTool extends BaseTemplateDesignerTool {
       section_name,
     );
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       section_name,
       html: sectionHtml,
       message: `Successfully retrieved "${section_name}" section for template "${template.name}".`,
-    });
+    };
   }
 }

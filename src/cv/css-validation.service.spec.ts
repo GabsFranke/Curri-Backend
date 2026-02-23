@@ -1,9 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CssValidationService } from './css-validation.service';
-import {
-  StyleGenerationService,
-  StyleVariables,
-} from './style-generation.service';
+import type { StyleVariables } from './style-generation.service';
+import { StyleGenerationService,  } from './style-generation.service';
 import * as fc from 'fast-check';
 
 describe('CssValidationService', () => {

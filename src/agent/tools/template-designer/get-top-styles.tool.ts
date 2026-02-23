@@ -20,11 +20,14 @@ export class GetTopStylesTool extends BaseTemplateDesignerTool {
     });
   }
 
-  protected async executeOperation(args: GetTopStylesDto): Promise<string> {
+  protected async executeOperation(args: GetTopStylesDto): Promise<{
+    styles: unknown[];
+    message: string;
+  }> {
     const styles = await this.templatesService.getTopStyles(args.limit);
-    return JSON.stringify({
+    return {
       styles: styles,
       message: `Retrieved top ${styles.length} recommended styles.`,
-    });
+    };
   }
 }

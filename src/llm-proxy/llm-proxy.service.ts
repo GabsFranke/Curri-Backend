@@ -229,8 +229,12 @@ export class LlmProxyService {
       );
     }
 
-    // Bedrock doesn't use apiKey, it uses AWS credentials
-    if (providerName !== 'bedrock' && !providerConfig.apiKey) {
+    // Bedrock providers don't use apiKey, they use AWS credentials
+    if (
+      providerName !== 'bedrock' &&
+      providerName !== 'bedrock-glm' &&
+      !providerConfig.apiKey
+    ) {
       this.logger.error(
         `API key for provider ${providerName} is not configured.`,
       );
@@ -320,6 +324,35 @@ export class LlmProxyService {
         // (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, or AWS_PROFILE)
 
         return new ChatBedrockConverse(bedrockConfig);
+      }
+      case 'bedrock-glm': {
+        // AWS Bedrock GLM models use ChatBedrockConverse
+        const { modelName: bedrockGlmModelName, ...bedrockGlmRestParams } =
+          finalParams;
+        this.logger.log(
+          `Using ChatBedrockConverse for ${providerName} with model: ${bedrockGlmModelName}`,
+        );
+
+        // Build configuration based on available credentials
+        const bedrockGlmConfig: Record<string, unknown> = {
+          ...bedrockGlmRestParams,
+          model: bedrockGlmModelName,
+          region: process.env.AWS_REGION || 'us-east-1',
+        };
+
+        // If bearer token is provided, use it
+        if (process.env.AWS_BEARER_TOKEN_BEDROCK) {
+          // Bearer token authentication
+          bedrockGlmConfig.credentials = {
+            accessKeyId: 'BEARER_TOKEN',
+            secretAccessKey: 'BEARER_TOKEN',
+            sessionToken: process.env.AWS_BEARER_TOKEN_BEDROCK,
+          };
+        }
+        // Otherwise, AWS SDK will automatically use credentials from environment
+        // (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, or AWS_PROFILE)
+
+        return new ChatBedrockConverse(bedrockGlmConfig);
       }
       case 'chutes-glm':
         // For Chutes (OpenAI-compatible endpoint)

@@ -26,7 +26,7 @@ The system follows a 4-tier hierarchy where each tier delegates to the tier belo
 │  • Manages conversation context with PostgreSQL checkpointing│
 │  • Coordinates multi-coordinator workflows                  │
 │  • Provides user-friendly responses                         │
-│  • Tools: route_to, todo_write                              │
+│  • Tools: route_to, write_todo                              │
 └─────────────────────────────────────────────────────────────┘
                               │
                               ▼
@@ -42,7 +42,7 @@ The system follows a 4-tier hierarchy where each tier delegates to the tier belo
 │  • Template design workflows                                  │
 │  • Style customization                                        │
 │                                                               │
-│  Tools: route_to, todo_write                                  │
+│  Tools: route_to, write_todo                                  │
 │  Checkpointing: Independent (task memory)                     │
 └─────────────────────────────────────────────────────────────┘
                               │
@@ -379,7 +379,7 @@ All errors include user-friendly messages and detailed context for logging.
 - Multi-coordinator workflow orchestration
 - Handoff mechanism for coordinator control
 
-**Tools**: `route_to`, `todo_write`
+**Tools**: `route_to`, `write_todo`
 
 ### Tier 2: Coordinators
 
@@ -396,7 +396,7 @@ All errors include user-friendly messages and detailed context for logging.
 - Independent checkpointing for task memory
 - Interactive workflow support
 
-**Tools**: `route_to`, `todo_write`
+**Tools**: `route_to`, `write_todo`
 
 ### Tier 3: Specialists
 

@@ -38,7 +38,7 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport'; // Import AuthGuard
-import { AuthenticatedRequest } from '../auth/authenticated-request.interface'; // Import the defined interface
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';; // Import the defined interface
 
 @ApiTags('CVs')
 @Controller('cvs')

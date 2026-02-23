@@ -43,7 +43,10 @@ export class DeleteCertificationItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: DeleteCertificationItemToolType,
-  ): Promise<string> {
+  ): Promise<{
+    summary: string;
+    uiAction?: UiActionDto;
+  }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -60,9 +63,9 @@ export class DeleteCertificationItemTool extends BaseCvTool {
     );
 
     if (!itemToDelete) {
-      return JSON.stringify({
+      return {
         summary: `Error: Certifications item with ID ${args.item_id} not found.`,
-      });
+      };
     }
 
     const updatedCertifications = originalCertifications.filter(
@@ -91,9 +94,9 @@ export class DeleteCertificationItemTool extends BaseCvTool {
         ?.certifications,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully deleted the certification item.`,
-    });
+    };
   }
 }

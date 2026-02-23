@@ -68,7 +68,7 @@ Coordinator agents are mid-level orchestrators that plan workflows and delegate 
 │                                                               │
 │  Tools:                                                       │
 │  • route_to (routing decisions)                               │
-│  • todo_write (task management)                               │
+│  • write_todo (task management)                               │
 │                                                               │
 │  Specialist Subgraphs (3-4 per coordinator):                  │
 │  • Domain-specific specialists                                │
@@ -165,7 +165,7 @@ graph TB
 │  │  • Invokes LLM with system prompt   │                     │
 │  │  • LLM can call tools:              │                     │
 │  │    - route_to (routing)             │                     │
-│  │    - todo_write (task management)   │                     │
+│  │    - write_todo (task management)   │                     │
 │  │  • Returns Command with updates     │                     │
 │  └────────────────────────────────────┘                     │
 │        │                                                      │

@@ -9,7 +9,7 @@ import {
   IsNumber,
   Min,
 } from 'class-validator';
-import { StyleVariables } from '../style-generation.service';
+import type { StyleVariables } from '../style-generation.service';;
 
 export class DetailedTemplateDto {
   @ApiProperty({ example: 'template-uuid' })

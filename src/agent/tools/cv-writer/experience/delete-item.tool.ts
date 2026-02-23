@@ -43,7 +43,7 @@ export class DeleteExperienceItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: DeleteExperienceItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -60,9 +60,9 @@ export class DeleteExperienceItemTool extends BaseCvTool {
     );
 
     if (!itemToDelete) {
-      return JSON.stringify({
+      return {
         summary: `Error: Experience item with ID ${args.item_id} not found.`,
-      });
+      };
     }
 
     const updatedExperience = originalExperience.filter(
@@ -90,9 +90,9 @@ export class DeleteExperienceItemTool extends BaseCvTool {
       content: (updatedCv.preview_content as CvPreviewContentType)?.experience,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully deleted the experience item.`,
-    });
+    };
   }
 }

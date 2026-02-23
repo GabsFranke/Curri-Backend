@@ -4,7 +4,7 @@ import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
 import { PaddleService } from '../paddle-integration/paddle.service';
 import { TransactionType } from '@prisma/client';
-import { AuthenticatedRequest } from '../auth/authenticated-request.interface';
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';;
 
 describe('BillingController', () => {
   let controller: BillingController;

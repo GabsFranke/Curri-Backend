@@ -7,10 +7,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import {
-  StorageService,
-  UploadedFileResponse,
-} from './storage.service.interface';
+import type { StorageService, UploadedFileResponse } from './storage.service.interface';
+import {  } from './storage.service.interface';
 import { LoggerService } from 'src/logger/logger.service';
 import { sanitizeStoragePath } from 'src/common/utils/path-sanitization.utils';
 

@@ -27,7 +27,11 @@ export class DeleteLayoutTool extends BaseTemplateDesignerTool {
     this.templateLayoutService = templateLayoutService;
   }
 
-  protected async executeOperation(args: DeleteLayoutDto): Promise<string> {
+  protected async executeOperation(args: DeleteLayoutDto): Promise<{
+    template_id: string;
+    message: string;
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+  }> {
     const { template_id } = args;
 
     // Delete the layout (reset to default)
@@ -43,10 +47,10 @@ export class DeleteLayoutTool extends BaseTemplateDesignerTool {
       templateId: template.id,
     });
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       message: `Successfully reset layout for template "${template.name}" to default structure with all section placeholders.`,
       uiAction,
-    });
+    };
   }
 }

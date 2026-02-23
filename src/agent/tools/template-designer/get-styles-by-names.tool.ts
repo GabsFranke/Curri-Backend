@@ -20,13 +20,16 @@ export class GetStylesByNamesTool extends BaseTemplateDesignerTool {
     });
   }
 
-  protected async executeOperation(args: GetStylesByNamesDto): Promise<string> {
+  protected async executeOperation(args: GetStylesByNamesDto): Promise<{
+    styles: unknown[];
+    message: string;
+  }> {
     const styles = await this.templatesService.getStylesByNames(
       args.style_names,
     );
-    return JSON.stringify({
+    return {
       styles: styles,
       message: `Found ${styles.length} styles matching the provided names.`,
-    });
+    };
   }
 }

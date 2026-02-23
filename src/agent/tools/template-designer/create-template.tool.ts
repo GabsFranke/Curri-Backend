@@ -55,7 +55,12 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
   protected async executeOperation(
     args: CreateTemplateDto,
     state?: AgentState,
-  ): Promise<string> {
+  ): Promise<{
+    template_id: string;
+    message: string;
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+    shared_artifacts: Record<string, unknown>;
+  }> {
     // Check for existing templateId using artifact precedence
     let existingTemplateId = state
       ? getResourceArtifact(state, 'templateId', this.logger)
@@ -106,7 +111,7 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
 
     let templateId: string;
     let message: string;
-    let uiAction;
+    let uiAction: import('../../dto/ui-action.dto').UiActionDto;
 
     if (existingTemplateId) {
       // Update mode: update existing template
@@ -175,13 +180,13 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
 
     this.logger.log(`Template operation completed with ID: ${templateId}`);
 
-    return JSON.stringify({
+    return {
       template_id: templateId,
       message,
       uiAction,
       shared_artifacts: {
         templateId,
       },
-    });
+    };
   }
 }

@@ -27,7 +27,12 @@ export class DeleteSectionTool extends BaseTemplateDesignerTool {
     this.templateSectionService = templateSectionService;
   }
 
-  protected async executeOperation(args: DeleteSectionDto): Promise<string> {
+  protected async executeOperation(args: DeleteSectionDto): Promise<{
+    template_id: string;
+    section_name: string;
+    message: string;
+    uiAction: import('../../dto/ui-action.dto').UiActionDto;
+  }> {
     const { template_id, section_name } = args;
 
     // Delete the section
@@ -44,11 +49,11 @@ export class DeleteSectionTool extends BaseTemplateDesignerTool {
       templateId: template.id,
     });
 
-    return JSON.stringify({
+    return {
       template_id: template.id,
       section_name,
       message: `Successfully deleted "${section_name}" section from template "${template.name}". The section content has been cleared.`,
       uiAction,
-    });
+    };
   }
 }

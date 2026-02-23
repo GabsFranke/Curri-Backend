@@ -335,7 +335,7 @@ entries:
       systemPromptAccepted: true
       timestamp: '2025-12-29T19:26:08.783Z'
       llmResponse: >-
-        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"merge":false,"user_facing_msg":"Welcome to
+        [{"type":"functionCall","functionCall":{"name":"write_todo","args":{"merge":false,"user_facing_msg":"Welcome to
         Curri, your AI CV builder! I'm the Supervisor. I'm creating a simple plan to help us get started. I'll pass you
         to the Profiling Coordinator to begin gathering your professional details.","todos":[{"content":"Gather user's
         professional information and
@@ -361,7 +361,7 @@ entries:
       systemPromptAccepted: true
       timestamp: '2025-12-29T19:26:11.392Z'
       llmResponse: >-
-        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"merge":false,"todos":[{"status":"in_progress","details":"Ask
+        [{"type":"functionCall","functionCall":{"name":"write_todo","args":{"merge":false,"todos":[{"status":"in_progress","details":"Ask
         the user if they want to build a profile, tailor a CV for a job, or work on design.","content":"Determine user
         intent","owner":"supervisor","id":"1"}],"user_facing_msg":"Starting our session. How can I help you with your CV
         today?"}}}]
@@ -384,7 +384,7 @@ entries:
       systemPromptAccepted: true
       timestamp: '2025-12-29T19:26:17.701Z'
       llmResponse: >-
-        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"user_facing_msg":"Creating a high-level
+        [{"type":"functionCall","functionCall":{"name":"write_todo","args":{"user_facing_msg":"Creating a high-level
         plan to guide our work on your CV.","todos":[{"content":"Build or update your professional profile (experience,
         education, skills,
         etc.)","id":"1","owner":"profiling_coordinator","status":"pending"},{"owner":"application_coordinator","status":"pending","content":"Tailor
@@ -409,7 +409,7 @@ entries:
       systemPromptAccepted: true
       timestamp: '2025-12-29T19:26:22.344Z'
       llmResponse: >-
-        [{"type":"functionCall","functionCall":{"name":"todo_write","args":{"user_facing_msg":"Welcome! I'm creating a
+        [{"type":"functionCall","functionCall":{"name":"write_todo","args":{"user_facing_msg":"Welcome! I'm creating a
         plan to help you get started with Curri.","todos":[{"details":"Ask the user how they want to proceed: build
         profile, tailor CV, or design CV.","content":"Determine user
         goal","id":"1","status":"in_progress","owner":"supervisor"}],"merge":false}}},{"type":"functionCall","functionCall":{"name":"route_to","args":{"user_facing_msg":"Welcome

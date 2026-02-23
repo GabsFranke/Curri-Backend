@@ -45,7 +45,7 @@ export class AddPublicationItemTool extends BaseCvTool {
 
   protected async executeOperation(
     args: AddPublicationItemToolType,
-  ): Promise<string> {
+  ): Promise<{ summary: string; uiAction?: UiActionDto }> {
     const cvResult = await this.cvService.getCvPreviewContent(
       this.auth0UserId,
       args.cvId,
@@ -87,9 +87,9 @@ export class AddPublicationItemTool extends BaseCvTool {
         ?.publications,
     });
 
-    return JSON.stringify({
+    return {
       uiAction,
       summary: `Successfully added the new publication item.`,
-    });
+    };
   }
 }
