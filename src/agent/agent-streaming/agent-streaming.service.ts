@@ -51,27 +51,30 @@ export class AgentStreamingService {
     const billedMessageIds = new Set<string>(); // Track LLM calls that have been billed to prevent double-billing
 
     // Set up callback for todo update events (create, update, auto-completion)
-    this.todoService.setTodoUpdateCallback(sessionId, (completedSessionId: string) => {
-      if (completedSessionId === sessionId) {
-        this.logger.debug(
-          `Todo update detected for session ${sessionId} - emitting TODOS_UPDATED UI action`,
-        );
+    this.todoService.setTodoUpdateCallback(
+      sessionId,
+      (completedSessionId: string) => {
+        if (completedSessionId === sessionId) {
+          this.logger.debug(
+            `Todo update detected for session ${sessionId} - emitting TODOS_UPDATED UI action`,
+          );
 
-        const uiAction = {
-          id: randomUUID(),
-          type: 'TODOS_UPDATED' as const,
-          payload: { sessionId },
-        };
+          const uiAction = {
+            id: randomUUID(),
+            type: 'TODOS_UPDATED' as const,
+            payload: { sessionId },
+          };
 
-        this.uiActionQueue.queueAction(
-          sessionId,
-          uiAction,
-          subscriber,
-          'system',
-          'todo_service',
-        );
-      }
-    });
+          this.uiActionQueue.queueAction(
+            sessionId,
+            uiAction,
+            subscriber,
+            'system',
+            'todo_service',
+          );
+        }
+      },
+    );
 
     // Track cumulative execution time and credits
     const startTime = Date.now();
@@ -295,12 +298,12 @@ export class AgentStreamingService {
               streamedMessageIds, // Pass the set to track streamed messages
               billedMessageIds, // Pass the set to track billed LLM calls
             );
-          
+
           // Track if context was added in this chunk
           if (contextWasAdded.contextAdded) {
             contextAlreadyAdded = true;
           }
-          
+
           // Track cumulative credits
           if (contextWasAdded.chunkCredits) {
             cumulativeCreditsUsed += contextWasAdded.chunkCredits;
@@ -394,7 +397,7 @@ export class AgentStreamingService {
 
       // Cleanup UI action queue after stream completes
       this.uiActionQueue.cleanup(sessionId);
-      
+
       // Cleanup todo update callback
       this.todoService.removeTodoUpdateCallback(sessionId);
     }

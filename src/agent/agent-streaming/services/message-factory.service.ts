@@ -187,7 +187,7 @@ export class MessageFactoryService {
         previousContext: previousContext,
       };
     }
-    
+
     return undefined;
   }
 

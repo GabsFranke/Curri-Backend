@@ -27,7 +27,10 @@ export class TodoService {
   /**
    * Register callback for todo update events for a specific session
    */
-  setTodoUpdateCallback(sessionId: string, callback: (sessionId: string) => void): void {
+  setTodoUpdateCallback(
+    sessionId: string,
+    callback: (sessionId: string) => void,
+  ): void {
     this.todoUpdateCallbacks.set(sessionId, callback);
   }
 

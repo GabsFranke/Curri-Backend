@@ -208,13 +208,15 @@ export class ChatController {
   async getSessionTodos(
     @Req() req: AuthenticatedRequest,
     @Param('sessionId') sessionId: string,
-  ): Promise<{
-    id: string;
-    content: string;
-    status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
-    owner: string | null;
-    details: string | null;
-  }[]> {
+  ): Promise<
+    {
+      id: string;
+      content: string;
+      status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+      owner: string | null;
+      details: string | null;
+    }[]
+  > {
     const auth0_user_id = req.user?.auth0_user_id;
     if (!auth0_user_id) {
       this.logger.warn('No auth0_user_id found on request in getSessionTodos');

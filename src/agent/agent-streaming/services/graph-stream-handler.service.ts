@@ -350,7 +350,7 @@ export class GraphStreamHandlerService {
       nodeName,
       namespace,
     );
-    
+
     // Track if context was added
     if (contextAddedInRegularMessages) {
       contextWasAdded = true;
@@ -779,7 +779,7 @@ export class GraphStreamHandlerService {
           namespace,
           detection.textContent, // Pass pre-cleaned text
         );
-        
+
         // Track if context was added
         if (contextAddedToMessage) {
           contextWasAdded = true;
@@ -830,7 +830,7 @@ export class GraphStreamHandlerService {
           previousContext,
           !contextWasAdded, // isFirstMessage - only add context if not already added
         );
-        
+
         // Track if context was added
         if (contextAddedToToolCall) {
           contextWasAdded = true;
@@ -856,7 +856,7 @@ export class GraphStreamHandlerService {
       await this.taskManagementService.pauseTask(taskId);
       await this.taskManagementService.saveGraphState(taskId, nodeOutput);
     }
-    
+
     // Return whether context was added in this call
     return contextWasAdded;
   }
@@ -950,7 +950,7 @@ export class GraphStreamHandlerService {
       }),
     );
     await this.persistMessage(agentMessage);
-    
+
     // Return whether context was added
     return contextMetadata !== undefined;
   }
@@ -993,7 +993,7 @@ export class GraphStreamHandlerService {
       const toolCall = toolCalls[i];
       // Only add context metadata to the very first tool call
       const shouldAddContext = i === 0 && contextMetadata;
-      
+
       const toolCallMessage = this.messageFactory.createToolCallMessage(
         authUserId,
         sessionId,
@@ -1017,7 +1017,7 @@ export class GraphStreamHandlerService {
       );
       await this.persistMessage(toolCallMessage);
     }
-    
+
     // Return whether context was added
     return contextMetadata !== undefined;
   }
