@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as postcss from 'postcss';
-import {
-  StyleGenerationService,
-  StyleVariables,
-} from './style-generation.service';
+import type { StyleVariables } from './style-generation.service';
+import { StyleGenerationService,  } from './style-generation.service';
 
 export interface CssValidationResult {
   isValid: boolean;

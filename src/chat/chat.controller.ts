@@ -13,7 +13,7 @@ import { ChatService } from './chat.service';
 import { SessionSummaryDto } from './dto/session-summary.dto';
 import { ChatHistory } from '@prisma/client';
 import { Result } from '../common/types/result.type';
-import { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
+import type { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';;
 import { LoggerService } from 'src/logger/logger.service';
 import { TodoService } from 'src/task-management/services/todo.service';
 

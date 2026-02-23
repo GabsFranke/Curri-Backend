@@ -6,10 +6,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Storage as GcsStorageClient } from '@google-cloud/storage';
-import {
-  StorageService,
-  UploadedFileResponse,
-} from './storage.service.interface';
+import type { StorageService, UploadedFileResponse } from './storage.service.interface';
+import {  } from './storage.service.interface';
 import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()

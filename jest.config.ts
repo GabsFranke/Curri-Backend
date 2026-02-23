@@ -21,7 +21,7 @@ const config: Config = {
   testEnvironment: 'node',
   clearMocks: true,
   collectCoverage: true,
-  coverageProvider: 'v8',
+  coverageProvider: 'babel',
   setupFilesAfterEnv: ['<rootDir>/test-setup.ts'],
   // Module name mapper for src/ imports
   moduleNameMapper: {

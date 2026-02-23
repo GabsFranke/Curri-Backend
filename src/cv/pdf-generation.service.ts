@@ -2,10 +2,8 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import * as puppeteer from 'puppeteer';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
-import {
-  StyleGenerationService,
-  StyleVariables,
-} from './style-generation.service';
+import type { StyleVariables } from './style-generation.service';
+import { StyleGenerationService,  } from './style-generation.service';
 import { extractPageMargins } from './style-utils';
 
 @Injectable()

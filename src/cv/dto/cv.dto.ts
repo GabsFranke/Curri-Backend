@@ -18,8 +18,8 @@ import {
   CvApplicationPriority,
   Prisma,
 } from '@prisma/client';
-import { DeepPartial } from 'src/common/types/deep-partial.type';
-import { StyleVariables } from '../style-generation.service';
+import type { DeepPartial } from 'src/common/types/deep-partial.type';;
+import type { StyleVariables } from '../style-generation.service';;
 
 // For representing a full CvMetadata object, often used as a response
 export class CvMetadataDto {

@@ -1,9 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-import {
-  StorageService,
-  STORAGE_SERVICE,
-} from '../storage/storage.service.interface';
+import type { StorageService } from '../storage/storage.service.interface';
+import { STORAGE_SERVICE,  } from '../storage/storage.service.interface';
 import { LoggerService } from '../logger/logger.service';
 
 export interface CleanupResult {

@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ProfileImportType } from '../../schemas/profile-import.schema';
+import type { ProfileImportType } from '../../schemas/profile-import.schema';;
 
 export class ProfileImportDto {
   @ApiProperty({

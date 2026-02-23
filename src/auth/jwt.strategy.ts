@@ -5,7 +5,7 @@ import { AppUser } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service';
 import { JwksService } from './jwks.service';
-import { Request } from 'express';
+import type { Request } from 'express';;
 import { LoggerService } from 'src/logger/logger.service';
 
 const fromUrl = (request: Request): string | null => {

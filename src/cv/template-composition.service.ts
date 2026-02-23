@@ -1,10 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { HandlebarsService } from './handlebars.service';
-import {
-  StyleGenerationService,
-  StyleVariables,
-} from './style-generation.service';
+import type { StyleVariables } from './style-generation.service';
+import { StyleGenerationService,  } from './style-generation.service';
 import { LoggerService } from '../logger/logger.service';
 
 export interface ComposedTemplate {
