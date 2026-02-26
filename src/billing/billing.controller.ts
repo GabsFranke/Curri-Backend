@@ -41,18 +41,33 @@ export class BillingController {
   /**
    * Get the current balance for the authenticated user
    * @param req The authenticated request
-   * @returns Object containing balance in cents
+   * @returns Object containing balance breakdown in cents
    */
   @Get('balance')
-  async getBalance(
-    @Req() req: AuthenticatedRequest,
-  ): Promise<{ balanceCents: number }> {
+  async getBalance(@Req() req: AuthenticatedRequest): Promise<{
+    balanceCents: number;
+    subscriptionBalanceCents: number;
+    purchasedBalanceCents: number;
+  }> {
     const auth0UserId = req.user.auth0_user_id;
-    const balance = await this.billingService.getBalance(auth0UserId);
+    const balanceData =
+      await this.billingService.getBalanceBreakdown(auth0UserId);
+
     // Convert Decimal to number for API response
-    const balanceCents =
-      typeof balance === 'number' ? balance : balance.toNumber();
-    return { balanceCents };
+    return {
+      balanceCents:
+        typeof balanceData.total === 'number'
+          ? balanceData.total
+          : balanceData.total.toNumber(),
+      subscriptionBalanceCents:
+        typeof balanceData.subscription === 'number'
+          ? balanceData.subscription
+          : balanceData.subscription.toNumber(),
+      purchasedBalanceCents:
+        typeof balanceData.purchased === 'number'
+          ? balanceData.purchased
+          : balanceData.purchased.toNumber(),
+    };
   }
 
   /**

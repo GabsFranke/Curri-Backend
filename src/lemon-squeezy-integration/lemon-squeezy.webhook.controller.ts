@@ -50,13 +50,13 @@ export class LemonSqueezyWebhookController {
   @Post()
   @HttpCode(HttpStatus.OK)
   async handleWebhook(
-    @Req() req: Request,
+    @Req() req: Request & { rawBody?: string },
     @Headers('x-signature') signature: string,
   ): Promise<{ received: boolean }> {
     const startTime = Date.now();
 
     // Get raw body for signature verification
-    const rawBody = (req as any).rawBody || JSON.stringify(req.body);
+    const rawBody = req.rawBody ?? JSON.stringify(req.body);
 
     this.logger.log('Webhook received from Lemon Squeezy');
 
@@ -68,7 +68,7 @@ export class LemonSqueezyWebhookController {
 
     let isValid: boolean;
     try {
-      isValid = await this.lemonSqueezyService.verifyWebhookSignature(
+      isValid = this.lemonSqueezyService.verifyWebhookSignature(
         rawBody,
         signature,
       );
@@ -90,10 +90,7 @@ export class LemonSqueezyWebhookController {
     // Parse webhook event
     let event: LemonSqueezyWebhookEvent;
     try {
-      event = await this.lemonSqueezyService.unmarshalWebhook(
-        rawBody,
-        signature,
-      );
+      event = this.lemonSqueezyService.unmarshalWebhook(rawBody, signature);
     } catch (error) {
       this.logger.error(
         'Error parsing webhook event',
@@ -174,10 +171,10 @@ export class LemonSqueezyWebhookController {
           await this.handleSubscriptionPlanChanged(event);
           break;
         case 'dispute_created':
-          await this.handleDisputeCreated(event);
+          this.handleDisputeCreated(event);
           break;
         case 'dispute_resolved':
-          await this.handleDisputeResolved(event);
+          this.handleDisputeResolved(event);
           break;
         case 'customer_updated':
           // Log but don't process - we don't sync customer data
@@ -322,10 +319,9 @@ export class LemonSqueezyWebhookController {
     const orderId = event.data.id;
     const variantId =
       event.data.attributes.first_order_item.variant_id.toString();
-    const amount = event.data.attributes.total;
 
     this.logger.log(
-      `Processing order_created: Order ${orderId}, User ${auth0UserId}, Variant ${variantId}`,
+      `Processing order_created: Order ${orderId}, User ${auth0UserId ?? 'unknown'}, Variant ${variantId}`,
     );
 
     if (!auth0UserId) {
@@ -377,7 +373,7 @@ export class LemonSqueezyWebhookController {
     const refundAmount = event.data.attributes.refund_amount;
 
     this.logger.log(
-      `Processing order_refunded: Order ${orderId}, User ${auth0UserId}, Amount ${refundAmount}`,
+      `Processing order_refunded: Order ${orderId}, User ${auth0UserId ?? 'unknown'}, Amount ${refundAmount}`,
     );
 
     if (!auth0UserId) {
@@ -416,7 +412,7 @@ export class LemonSqueezyWebhookController {
     const renewsAt = event.data.attributes.renews_at;
 
     this.logger.log(
-      `Processing subscription_created: Subscription ${subscriptionId}, User ${auth0UserId}, Variant ${variantId}`,
+      `Processing subscription_created: Subscription ${subscriptionId}, User ${auth0UserId ?? 'unknown'}, Variant ${variantId}`,
     );
 
     if (!auth0UserId) {
@@ -1120,9 +1116,7 @@ export class LemonSqueezyWebhookController {
    * Handle dispute_created webhook event
    * Triggered when a payment dispute/chargeback is created
    */
-  private async handleDisputeCreated(
-    event: LemonSqueezyWebhookEvent,
-  ): Promise<void> {
+  private handleDisputeCreated(event: LemonSqueezyWebhookEvent): void {
     const disputeId = event.data.id;
     const attributes = event.data.attributes as {
       order_id?: number;
@@ -1137,7 +1131,7 @@ export class LemonSqueezyWebhookController {
 
     // Log dispute details for manual review
     this.logger.error(
-      `DISPUTE ALERT: Order ${attributes.order_id || 'N/A'}, Subscription ${attributes.subscription_id || 'N/A'}`,
+      `DISPUTE ALERT: Order ${attributes.order_id ?? 'N/A'}, Subscription ${attributes.subscription_id ?? 'N/A'}`,
     );
 
     // TODO: Implement dispute handling logic
@@ -1155,9 +1149,7 @@ export class LemonSqueezyWebhookController {
    * Handle dispute_resolved webhook event
    * Triggered when a payment dispute is resolved
    */
-  private async handleDisputeResolved(
-    event: LemonSqueezyWebhookEvent,
-  ): Promise<void> {
+  private handleDisputeResolved(event: LemonSqueezyWebhookEvent): void {
     const disputeId = event.data.id;
     const attributes = event.data.attributes as {
       order_id?: number;
@@ -1173,7 +1165,7 @@ export class LemonSqueezyWebhookController {
 
     // Log resolution details
     this.logger.log(
-      `DISPUTE RESOLVED: Order ${attributes.order_id || 'N/A'}, Subscription ${attributes.subscription_id || 'N/A'}, Status: ${attributes.status}`,
+      `DISPUTE RESOLVED: Order ${attributes.order_id ?? 'N/A'}, Subscription ${attributes.subscription_id ?? 'N/A'}, Status: ${attributes.status}`,
     );
 
     // TODO: Implement dispute resolution logic

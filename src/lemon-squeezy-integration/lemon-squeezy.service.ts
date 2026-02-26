@@ -224,7 +224,7 @@ export class LemonSqueezyService {
   /**
    * Cancel a subscription
    */
-  async cancelSubscription(subscriptionId: string): Promise<any> {
+  async cancelSubscription(subscriptionId: string): Promise<unknown> {
     try {
       this.logger.log(`Cancelling subscription ${subscriptionId}`);
 
@@ -250,7 +250,7 @@ export class LemonSqueezyService {
   /**
    * Reactivate a cancelled subscription
    */
-  async reactivateSubscription(subscriptionId: string): Promise<any> {
+  async reactivateSubscription(subscriptionId: string): Promise<unknown> {
     try {
       this.logger.log(`Reactivating subscription ${subscriptionId}`);
 
@@ -283,7 +283,7 @@ export class LemonSqueezyService {
   async updateSubscriptionPlan(
     subscriptionId: string,
     newVariantId: string,
-  ): Promise<any> {
+  ): Promise<unknown> {
     try {
       this.logger.log(
         `Updating subscription ${subscriptionId} to variant ${newVariantId}`,
@@ -347,7 +347,7 @@ export class LemonSqueezyService {
   /**
    * Get subscription details
    */
-  async getSubscriptionDetails(subscriptionId: string): Promise<any> {
+  async getSubscriptionDetails(subscriptionId: string): Promise<unknown> {
     try {
       this.logger.log(`Getting details for subscription ${subscriptionId}`);
 
@@ -379,7 +379,18 @@ export class LemonSqueezyService {
     try {
       this.logger.log(`Getting sync data for subscription ${subscriptionId}`);
 
-      const subscription = await this.getSubscriptionDetails(subscriptionId);
+      const subscription = (await this.getSubscriptionDetails(
+        subscriptionId,
+      )) as {
+        attributes: {
+          cancelled: boolean;
+          ends_at: string | null;
+          status: string;
+          variant_id: number;
+          created_at: string;
+          renews_at: string;
+        };
+      };
       const attrs = subscription.attributes;
 
       const syncData: SubscriptionSyncData = {
@@ -404,14 +415,14 @@ export class LemonSqueezyService {
   /**
    * Clear scheduled changes on a subscription
    */
-  async clearScheduledChanges(subscriptionId: string): Promise<any> {
+  async clearScheduledChanges(subscriptionId: string): Promise<unknown> {
     try {
       this.logger.log(
         `Clearing scheduled changes for subscription ${subscriptionId}`,
       );
 
       // Get current subscription to check for scheduled changes
-      const subscription = await this.getSubscriptionDetails(subscriptionId);
+      await this.getSubscriptionDetails(subscriptionId);
 
       // If subscription has scheduled changes, update to clear them
       // This is typically done by updating the subscription without changes
@@ -442,10 +453,7 @@ export class LemonSqueezyService {
   /**
    * Verify webhook signature
    */
-  async verifyWebhookSignature(
-    rawBody: string,
-    signature: string,
-  ): Promise<boolean> {
+  verifyWebhookSignature(rawBody: string, signature: string): boolean {
     try {
       if (!this.config.signingSecret) {
         this.logger.error('Webhook signing secret not configured');
@@ -479,13 +487,13 @@ export class LemonSqueezyService {
   /**
    * Unmarshal webhook payload into typed event object
    */
-  async unmarshalWebhook(
+  unmarshalWebhook(
     rawBody: string,
     signature: string,
-  ): Promise<LemonSqueezyWebhookEvent> {
+  ): LemonSqueezyWebhookEvent {
     try {
       // Verify signature first
-      const isValid = await this.verifyWebhookSignature(rawBody, signature);
+      const isValid = this.verifyWebhookSignature(rawBody, signature);
       if (!isValid) {
         throw new Error('Invalid webhook signature');
       }

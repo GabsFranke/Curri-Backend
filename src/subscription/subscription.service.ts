@@ -2,10 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { Subscription, SubscriptionTier } from '@prisma/client';
-import {
-  PaddleConfiguration,
-  SubscriptionPriceConfig,
-} from '../config/paddle.config';
+import { SubscriptionPriceConfig } from '../config/paddle.config';
 import {
   LemonSqueezyConfiguration,
   SubscriptionVariantConfig,

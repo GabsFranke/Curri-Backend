@@ -242,13 +242,13 @@ export class ChatController {
           | 'in_progress'
           | 'completed'
           | 'cancelled',
-        owner: todo.owner,
+        owner: todo.owner ?? null,
         details: todo.details,
       }));
     } catch (error) {
       this.logger.error(
         `Failed to fetch todos for session ${sessionId}:`,
-        error,
+        error instanceof Error ? error.stack : String(error),
       );
       throw new HttpException(
         'Failed to retrieve todos',
