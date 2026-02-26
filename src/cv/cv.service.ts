@@ -1586,12 +1586,21 @@ export class CvService {
       }
 
       // The incoming customization.style_overrides is a partial patch.
-      // We need to merge it with the existing overrides.
-      const mergedStyleOverrides = merge(
-        {},
-        existingCv.style_overrides || {},
-        customization.style_overrides || {},
-      );
+      // However, if the template is being changed, we should reset style_overrides
+      // to avoid applying old customizations to the new template.
+      let mergedStyleOverrides: Record<string, unknown>;
+      
+      if (customization.template_id && customization.template_id !== existingCv.template_id) {
+        // Template is changing - use only the incoming style_overrides (typically empty)
+        mergedStyleOverrides = customization.style_overrides || {};
+      } else {
+        // Same template - merge with existing overrides
+        mergedStyleOverrides = merge(
+          {},
+          existingCv.style_overrides || {},
+          customization.style_overrides || {},
+        );
+      }
 
       // Validate template switch if provided
       if (customization.template_id) {

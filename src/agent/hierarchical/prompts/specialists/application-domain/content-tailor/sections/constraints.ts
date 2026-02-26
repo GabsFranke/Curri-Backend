@@ -67,10 +67,66 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 - You can reframe and optimize existing content, but never create false information
 - If profile data is missing, work with what's available or request clarification
 
+### CRITICAL: Skill Claim Validation - THINK About Context and Relevance
+
+**Before claiming ANY technology/skill in the summary, you MUST reason about context:**
+
+**The Question to Ask:**
+"Does this experience actually demonstrate the skill the job is asking for?"
+
+**How to Reason About This:**
+
+1. **Understand what the job requirement means in context**
+   - "Python backend" in a job posting typically means: REST/GraphQL APIs, database design, server architecture, authentication, microservices
+   - "React frontend" typically means: building user interfaces, state management, component architecture, routing
+   - "DevOps" typically means: CI/CD pipelines, infrastructure as code, deployment automation, monitoring
+
+2. **Understand what your experience actually involved**
+   - Read the project/experience description carefully
+   - What was the actual scope of work?
+   - What domain was it in?
+   - What problems did it solve?
+
+3. **Evaluate relevance - Are these the same thing?**
+   - Does "Python backend logic" in a UI component library mean the same as "Python backend" for building APIs? **NO**
+   - Does "React component" in a design system mean the same as "React frontend" for building full applications? **MAYBE** - depends on scope
+   - Does "Docker for local dev" mean the same as "Docker in production"? **NO**
+
+**Real Example - Teaching You to Think:**
+
+**Job requires:** "Python backend experience"
+
+**Profile shows:**
+- Curri: "Built full-stack platform with NestJS/Prisma/PostgreSQL backend" (building APIs, databases, server architecture)
+- Vertex Studio: "Enhanced backend systems using Node.js" (backend services)
+- Portfolio Service: "Built RESTful API with Express, TypeScript, and Prisma" (backend APIs)
+- Gradio Component: "Created reusable Gradio component using Python for backend logic and data modeling with Pydantic" (UI component validation logic)
+
+**Think through this:**
+- What does "Python backend" mean in the job context? → Building server-side APIs, databases, web services
+- What does the Gradio work involve? → Data validation for a UI component, HTML parsing, gallery rendering
+- Are these the same domain? → **NO** - one is API/service development, the other is UI component logic
+- What's the actual backend strength? → Node.js/TypeScript (3 roles building actual backend services)
+
+**CORRECT reasoning:**
+"The user has extensive backend experience, but it's in Node.js/TypeScript, not Python. The Python work is UI component development, which is a different domain. I should claim the actual strength: Node.js/TypeScript backends."
+
+**CORRECT summary:**
+"Full-Stack Developer with hands-on experience building scalable web applications using Next.js and Node.js/TypeScript backends. Proven expertise in LLM integration..."
+
+**INCORRECT reasoning (what the agent was doing):**
+"I see 'Python backend development' in the metadata tags. The job wants Python backend. Match! ✓"
+
+**INCORRECT summary (LYING):**
+"Full-Stack Developer with hands-on experience building scalable web applications using Next.js (JavaScript) and Python backend..."
+
+**Why it's lying:** You're claiming backend API development experience in Python when the actual work was UI component logic. These are different domains. The real backend strength is Node.js/TypeScript.
+
 ### Specific Fabrication Examples to AVOID
 
 **NEVER add claims like these unless explicitly in profile:**
 - ❌ "X years of experience" (DO NOT calculate or infer - only use if profile explicitly states it)
+- ❌ "Python backend" when only component/library work exists (use "Node.js backend" if that's the real strength)
 - ❌ "strong contributions to open-source communities" (unless profile shows specific OSS projects)
 - ❌ "experience building end-to-end user-facing products" (unless profile explicitly states this)
 - ❌ "proven track record of..." (unless profile has concrete evidence)
@@ -84,8 +140,9 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 - ✅ Emphasize relevant aspects of real experiences
 - ✅ Organize skills and experiences strategically
 - ✅ Use industry-standard terminology for existing work
+- ✅ Acknowledge related experience: "experience with Python for ML/AI tooling" (if that's accurate)
 
-**The Rule:** If it's not in the profile data or metadata facts, DON'T write it. Period.
+**The Rule:** If it's not in the profile data or metadata facts, DON'T write it. If the evidence is weak, DON'T claim it as a core skill. Period.
 
 ### Use Job Analysis as Guidance
 

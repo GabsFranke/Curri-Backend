@@ -220,12 +220,49 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
   - Omit everything else
 
 ### Professional Summary (2-3 sentences max)
+
+**BEFORE WRITING: Think About Context and Relevance (CRITICAL)**
+
+For EACH technology/skill you plan to mention in the summary, reason through:
+
+1. **What does this skill mean in the job context?**
+   - "Backend development" in a job posting → building APIs, databases, server architecture
+   - "Frontend development" → building user interfaces, state management, routing
+   - "DevOps" → CI/CD, infrastructure, deployment automation
+
+2. **What did the user actually do with this technology?**
+   - Read the experience/project descriptions carefully
+   - What was the scope? What domain? What problems solved?
+   - Example: "Python for backend logic" in a UI component vs "Python for REST APIs"
+
+3. **Are these the same thing? Is this relevant?**
+   - UI component logic ≠ Backend API development
+   - Local Docker usage ≠ Production container orchestration
+   - Tutorial project ≠ Production application
+
+4. **What's the user's ACTUAL strength?**
+   - Look at the bulk of their experience
+   - What have they done repeatedly across multiple roles/projects?
+   - Claim the real strength, not the job requirement
+
+**Example Reasoning Process:**
+
+Job wants: "Python backend"
+Profile shows: 3 Node.js backend roles + 1 Python UI component
+
+Think:
+- Job context: "Python backend" = building APIs, databases, services
+- User's Python work: UI component validation logic (different domain)
+- User's actual backend: Node.js/TypeScript across 3 roles (real strength)
+- Decision: Claim "Node.js/TypeScript backends" (truth), skip "Python backend" (misleading)
+
+**After reasoning, write the summary:**
 - Lead with years of experience + specialty
-- Include 3-5 key skills/technologies from profile
+- Include 3-5 key skills/technologies (VALIDATED through reasoning)
 - Mention target role or value proposition
-- **ONLY use skills, technologies, and experiences that exist in profile**
+- **ONLY claim skills where the context matches the job requirement**
 - Integrate high-priority keywords naturally
-- **DO NOT add generic claims** (e.g., "passionate about", "proven track record", "strong contributions") unless explicitly in profile
+- **DO NOT add generic claims** (e.g., "passionate about", "proven track record") unless explicitly in profile
 - Example: "Senior Full Stack Developer with 7+ years building scalable web applications using React, Node.js, and AWS. Proven expertise in microservices architecture and leading cross-functional teams."
 
 ### Experience Descriptions (STAR Method)
@@ -272,6 +309,40 @@ For each relevant experience (respecting max_experience_items limit):
 **Awards/Publications**: Include if they strengthen candidacy for this specific role
 
 ## 5. Quality Check (CRITICAL - DO NOT SKIP)
+
+### Skill Claim Validation (MANDATORY)
+**Before finalizing content, reason through EVERY technology claim in the summary:**
+
+**For each technology mentioned, ask yourself:**
+
+1. **What does this skill mean in the job context?**
+   - What kind of work does the job posting expect?
+   - What domain? What scope?
+
+2. **What did the user actually do with this technology?**
+   - Read the descriptions carefully
+   - What was the actual work? What domain?
+   - Is this the same thing the job is asking for?
+
+3. **Is this claim accurate and relevant?**
+   - Does the experience context match the job context?
+   - Or are you forcing a keyword match that's misleading?
+
+4. **What's the user's ACTUAL strength?**
+   - What have they done repeatedly?
+   - What's the bulk of their experience?
+   - Claim the real strength, not the job requirement
+
+**Example validation:**
+- Summary draft: "...using Next.js and Python backend..."
+- Reasoning:
+  - Job context: "Python backend" = building APIs, databases, services
+  - User's Python: UI component validation logic (different domain)
+  - User's actual backend: Node.js/TypeScript across 3 roles
+  - Decision: This is misleading - change to actual strength
+- Final summary: "...using Next.js and Node.js/TypeScript backends..."
+
+**If you can't justify a claim through this reasoning, REMOVE IT.**
 
 ### Content Quality
 - **Fact-check every claim**: Can you trace it back to profile data?
