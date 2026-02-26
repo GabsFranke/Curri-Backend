@@ -11,20 +11,20 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { IsString, IsNotEmpty } from 'class-validator';
 import { BillingService } from './billing.service';
-import { PaddleService } from '../paddle-integration/paddle.service';
+import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { Transaction } from '@prisma/client';
-import type { BillingConfigDto } from './dto/billing-config.dto';;
+import type { BillingConfigDto } from './dto/billing-config.dto';
 import { GetTransactionsQueryDto } from './dto/get-transactions-query.dto';
 import { BillingConfiguration } from '../config/billing.config';
-import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';;
-import { PaddleConfiguration } from 'src/config/paddle.config';
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
+import { LemonSqueezyConfiguration } from 'src/config/lemon-squeezy.config';
 import { Public } from '../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 class CreateOneTimePurchaseCheckoutDto {
   @IsString()
   @IsNotEmpty()
-  priceId: string;
+  variantId: string;
 }
 
 @Controller('billing')
@@ -34,7 +34,7 @@ export class BillingController {
 
   constructor(
     private readonly billingService: BillingService,
-    private readonly paddleService: PaddleService,
+    private readonly lemonSqueezyService: LemonSqueezyService,
     private readonly configService: ConfigService,
   ) {}
 
@@ -79,25 +79,28 @@ export class BillingController {
 
   /**
    * Get billing configuration including funding options
-   * @returns Billing configuration with funding options and price IDs
+   * @returns Billing configuration with funding options and variant IDs
    */
   @Public()
   @Get('config')
   getBillingConfig(): BillingConfigDto {
     const billingConfig =
       this.configService.get<BillingConfiguration>('billing');
-    const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
+    const lemonSqueezyConfig =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
 
-    if (!billingConfig || !paddleConfig) {
-      throw new Error('Billing or Paddle configuration not found');
+    if (!billingConfig || !lemonSqueezyConfig) {
+      throw new Error('Billing or Lemon Squeezy configuration not found');
     }
 
-    // Map one-time prices from Paddle config
-    const fundingOptions = paddleConfig.oneTimePrices.map((price) => ({
-      amountCents: price.amountCents,
-      label: `$${(price.amountCents / 100).toFixed(0)}`,
-      priceId: price.priceId,
-    }));
+    // Map one-time variants from Lemon Squeezy config
+    const fundingOptions = lemonSqueezyConfig.oneTimeVariants.map(
+      (variant) => ({
+        amountCents: variant.amountCents,
+        label: `${(variant.amountCents / 100).toFixed(0)}`,
+        variantId: variant.variantId,
+      }),
+    );
 
     return {
       fundingOptions,
@@ -108,22 +111,22 @@ export class BillingController {
   /**
    * Create a one-time purchase checkout session
    * @param req The authenticated request
-   * @param dto DTO containing the Paddle price ID
-   * @returns Object containing transaction ID and checkout URL
+   * @param dto DTO containing the Lemon Squeezy variant ID
+   * @returns Object containing checkout ID and checkout URL
    */
   @Post('checkout')
   async createOneTimePurchaseCheckout(
     @Req() req: AuthenticatedRequest,
     @Body() dto: CreateOneTimePurchaseCheckoutDto,
-  ): Promise<{ transactionId: string; checkoutUrl: string }> {
+  ): Promise<{ checkoutId: string; checkoutUrl: string }> {
     const auth0UserId = req.user.auth0_user_id;
     const email = req.user.email;
-    this.logger.log(`Creating one-time purchase checkout`);
+    this.logger.log(`Creating one-time purchase checkout with Lemon Squeezy`);
 
-    return await this.paddleService.createTransaction(
+    return await this.lemonSqueezyService.createTransaction(
       auth0UserId,
       email,
-      dto.priceId,
+      dto.variantId,
     );
   }
 }

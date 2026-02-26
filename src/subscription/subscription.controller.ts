@@ -11,21 +11,22 @@ import {
 } from '@nestjs/common';
 import { SubscriptionService } from './subscription.service';
 import { PaddleService } from '../paddle-integration/paddle.service';
+import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { IsString, IsNotEmpty } from 'class-validator';
-import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';;
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { Public } from '../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 class CreateSubscriptionCheckoutDto {
   @IsString()
   @IsNotEmpty()
-  priceId: string;
+  variantId: string;
 }
 
 class UpdateSubscriptionPlanDto {
   @IsString()
   @IsNotEmpty()
-  newPriceId: string;
+  newVariantId: string;
 }
 
 @Controller('subscription')
@@ -36,6 +37,7 @@ export class SubscriptionController {
   constructor(
     private readonly subscriptionService: SubscriptionService,
     private readonly paddleService: PaddleService,
+    private readonly lemonSqueezyService: LemonSqueezyService,
   ) {}
 
   /**
@@ -79,7 +81,15 @@ Action Required: Monitor for repeated failures`,
       };
     }
 
-    // Sync with Paddle to ensure we have the latest data
+    // Sync with Paddle to ensure we have the latest data (only for Paddle subscriptions)
+    if (!subscription.paddle_subscription_id) {
+      // This is a Lemon Squeezy subscription, skip Paddle sync
+      const tierConfig = this.subscriptionService.getSubscriptionTierConfig(
+        subscription.tier,
+      );
+      return { subscription, tierConfig };
+    }
+
     try {
       const paddleData = await this.paddleService.getSubscriptionSyncData(
         subscription.paddle_subscription_id,
@@ -99,10 +109,10 @@ Action Required: Monitor for repeated failures`,
           `Syncing subscription ${subscription.paddle_subscription_id} with Paddle`,
         );
 
-        // Get tier from price ID
+        // Get tier from price ID (for Paddle subscriptions)
         const allTiers = this.subscriptionService.getAllSubscriptionTiers();
         const tierConfig = allTiers.find(
-          (t) => t.priceId === paddleData.priceId,
+          (t) => t.variantId === paddleData.priceId,
         );
 
         const updateData: {
@@ -169,12 +179,12 @@ Action Required: Monitor for repeated failures`,
   ) {
     const auth0UserId = req.user.auth0_user_id;
     const email = req.user.email;
-    this.logger.log(`Creating subscription checkout`);
+    this.logger.log(`Creating subscription checkout with Lemon Squeezy`);
 
-    return await this.paddleService.createSubscriptionCheckout(
+    return await this.lemonSqueezyService.createSubscriptionCheckout(
       auth0UserId,
       email,
-      dto.priceId,
+      dto.variantId,
     );
   }
 
@@ -188,6 +198,12 @@ Action Required: Monitor for repeated failures`,
 
     if (!subscription) {
       throw new NotFoundException('No active subscription found');
+    }
+
+    if (!subscription.paddle_subscription_id) {
+      throw new BadRequestException(
+        'This subscription type does not support cancellation through this endpoint',
+      );
     }
 
     if (subscription.cancel_at_period_end) {
@@ -242,10 +258,13 @@ Action Required: Monitor for repeated failures`,
     const subscriptions =
       await this.subscriptionService.getUserSubscriptions(auth0UserId);
     const canceledSubscription = subscriptions.find(
-      (sub) => sub.cancel_at_period_end && sub.status === 'ACTIVE',
+      (sub) =>
+        sub.cancel_at_period_end &&
+        sub.status === 'ACTIVE' &&
+        sub.paddle_subscription_id !== null,
     );
 
-    if (!canceledSubscription) {
+    if (!canceledSubscription || !canceledSubscription.paddle_subscription_id) {
       throw new NotFoundException(
         'No subscription scheduled for cancellation found',
       );
@@ -300,38 +319,47 @@ Action Required: Monitor for repeated failures`,
       throw new NotFoundException('No active subscription found');
     }
 
-    // Get the tier for the new price ID
-    const allTiers = this.subscriptionService.getAllSubscriptionTiers();
-    const newTierConfig = allTiers.find((t) => t.priceId === dto.newPriceId);
-
-    if (!newTierConfig) {
-      throw new BadRequestException('Invalid price ID');
+    if (!subscription.lemon_squeezy_subscription_id) {
+      throw new BadRequestException(
+        'This subscription type does not support plan updates through this endpoint',
+      );
     }
 
-    // Update Paddle (source of truth)
-    await this.paddleService.updateSubscriptionPlan(
-      subscription.paddle_subscription_id,
-      dto.newPriceId,
+    // Get the tier for the new variant ID
+    const allTiers = this.subscriptionService.getAllSubscriptionTiers();
+    const newTierConfig = allTiers.find(
+      (t) => t.variantId === dto.newVariantId,
+    );
+
+    if (!newTierConfig) {
+      throw new BadRequestException('Invalid variant ID');
+    }
+
+    // Update Lemon Squeezy (source of truth)
+    await this.lemonSqueezyService.updateSubscriptionPlan(
+      subscription.lemon_squeezy_subscription_id,
+      dto.newVariantId,
     );
 
     // Update local DB immediately (don't wait for webhook)
     try {
       await this.subscriptionService.updateSubscription(
-        subscription.paddle_subscription_id,
+        subscription.lemon_squeezy_subscription_id,
         {
           tier: newTierConfig.tier,
-          paddle_plan_id: dto.newPriceId,
+          lemon_squeezy_plan_id: dto.newVariantId,
         },
+        'lemon_squeezy',
       );
     } catch (dbError) {
-      // Critical: Paddle succeeded but DB update failed
+      // Critical: Lemon Squeezy succeeded but DB update failed
       this.logCriticalSyncFailure(
         'update_plan',
-        subscription.paddle_subscription_id,
+        subscription.lemon_squeezy_subscription_id,
         dbError,
       );
 
-      // Still return success since Paddle succeeded
+      // Still return success since Lemon Squeezy succeeded
       return {
         message: 'Subscription plan has been updated',
         newTier: newTierConfig.tier,
@@ -357,6 +385,12 @@ Action Required: Monitor for repeated failures`,
       throw new NotFoundException('No active subscription found');
     }
 
+    if (!subscription.paddle_subscription_id) {
+      throw new BadRequestException(
+        'Management URL not available for this subscription type',
+      );
+    }
+
     const managementUrl = await this.paddleService.getSubscriptionManagementUrl(
       subscription.paddle_subscription_id,
     );
@@ -380,6 +414,14 @@ Action Required: Monitor for repeated failures`,
       throw new NotFoundException('No active subscription found');
     }
 
+    if (!subscription.paddle_subscription_id) {
+      return {
+        localSubscription: subscription,
+        paddleSubscription: null,
+        note: 'This is not a Paddle subscription',
+      };
+    }
+
     const paddleDetails = await this.paddleService.getSubscriptionDetails(
       subscription.paddle_subscription_id,
     );
@@ -400,6 +442,12 @@ Action Required: Monitor for repeated failures`,
 
     if (!subscription) {
       throw new NotFoundException('No active subscription found');
+    }
+
+    if (!subscription.paddle_subscription_id) {
+      throw new BadRequestException(
+        'This operation is not supported for this subscription type',
+      );
     }
 
     await this.paddleService.clearScheduledChanges(

@@ -1,0 +1,1188 @@
+import {
+  Controller,
+  Post,
+  Req,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  BadRequestException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { LemonSqueezyService } from './lemon-squeezy.service';
+import { BillingService } from '../billing/billing.service';
+import { SubscriptionService } from '../subscription/subscription.service';
+import { PrismaService } from '../database/prisma.service';
+import type {
+  LemonSqueezyWebhookEvent,
+  OrderCreatedEvent,
+  OrderRefundedEvent,
+  SubscriptionCreatedEvent,
+  SubscriptionUpdatedEvent,
+  SubscriptionCancelledEvent,
+  SubscriptionResumedEvent,
+  SubscriptionPausedEvent,
+  SubscriptionPaymentSuccessEvent,
+  SubscriptionPaymentFailedEvent,
+} from './types/webhook-events';
+import { ConfigService } from '@nestjs/config';
+import type { LemonSqueezyConfiguration } from '../config/lemon-squeezy.config';
+import { SubscriptionTier } from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
+
+@Controller('webhooks/lemon-squeezy')
+export class LemonSqueezyWebhookController {
+  private readonly logger = new Logger(LemonSqueezyWebhookController.name);
+
+  constructor(
+    private readonly lemonSqueezyService: LemonSqueezyService,
+    private readonly billingService: BillingService,
+    private readonly subscriptionService: SubscriptionService,
+    private readonly prisma: PrismaService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  /**
+   * Main webhook handler endpoint
+   * Receives webhook events from Lemon Squeezy
+   */
+  @Post()
+  @HttpCode(HttpStatus.OK)
+  async handleWebhook(
+    @Req() req: Request,
+    @Headers('x-signature') signature: string,
+  ): Promise<{ received: boolean }> {
+    const startTime = Date.now();
+
+    // Get raw body for signature verification
+    const rawBody = (req as any).rawBody || JSON.stringify(req.body);
+
+    this.logger.log('Webhook received from Lemon Squeezy');
+
+    // Verify webhook signature
+    if (!signature) {
+      this.logger.warn('Webhook received without signature header');
+      throw new UnauthorizedException('Missing webhook signature');
+    }
+
+    let isValid: boolean;
+    try {
+      isValid = await this.lemonSqueezyService.verifyWebhookSignature(
+        rawBody,
+        signature,
+      );
+    } catch (error) {
+      this.logger.error(
+        'Error verifying webhook signature',
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new UnauthorizedException('Invalid webhook signature');
+    }
+
+    if (!isValid) {
+      this.logger.warn('Webhook signature verification failed');
+      throw new UnauthorizedException('Invalid webhook signature');
+    }
+
+    this.logger.log('Webhook signature verified successfully');
+
+    // Parse webhook event
+    let event: LemonSqueezyWebhookEvent;
+    try {
+      event = await this.lemonSqueezyService.unmarshalWebhook(
+        rawBody,
+        signature,
+      );
+    } catch (error) {
+      this.logger.error(
+        'Error parsing webhook event',
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new BadRequestException('Invalid webhook payload');
+    }
+
+    const eventId = event.data.id;
+    const eventType = event.meta.event_name;
+
+    this.logger.log(`Processing webhook event: ${eventType} (ID: ${eventId})`);
+
+    // Check idempotency
+    const isNewEvent = await this.ensureIdempotency(eventId);
+    if (!isNewEvent) {
+      this.logger.log(
+        `Event ${eventId} already processed, skipping (idempotent)`,
+      );
+      return { received: true };
+    }
+
+    // Route to appropriate handler with error recovery
+    await this.handleWebhookWithErrorRecovery(eventId, async () => {
+      switch (eventType) {
+        case 'order_created':
+          await this.handleOrderCreated(event as OrderCreatedEvent);
+          break;
+        case 'order_refunded':
+          await this.handleOrderRefunded(event as OrderRefundedEvent);
+          break;
+        case 'subscription_created':
+          await this.handleSubscriptionCreated(
+            event as SubscriptionCreatedEvent,
+          );
+          break;
+        case 'subscription_updated':
+          await this.handleSubscriptionUpdated(
+            event as SubscriptionUpdatedEvent,
+          );
+          break;
+        case 'subscription_cancelled':
+          await this.handleSubscriptionCancelled(
+            event as SubscriptionCancelledEvent,
+          );
+          break;
+        case 'subscription_resumed':
+          await this.handleSubscriptionResumed(
+            event as SubscriptionResumedEvent,
+          );
+          break;
+        case 'subscription_paused':
+          await this.handleSubscriptionPaused(event as SubscriptionPausedEvent);
+          break;
+        case 'subscription_payment_success':
+          await this.handleSubscriptionPaymentSuccess(
+            event as SubscriptionPaymentSuccessEvent,
+          );
+          break;
+        case 'subscription_payment_failed':
+          await this.handleSubscriptionPaymentFailed(
+            event as SubscriptionPaymentFailedEvent,
+          );
+          break;
+        case 'subscription_expired':
+          await this.handleSubscriptionExpired(event);
+          break;
+        case 'subscription_unpaused':
+          await this.handleSubscriptionUnpaused(event);
+          break;
+        case 'subscription_payment_recovered':
+          await this.handleSubscriptionPaymentRecovered(event);
+          break;
+        case 'subscription_payment_refunded':
+          await this.handleSubscriptionPaymentRefunded(event);
+          break;
+        case 'subscription_plan_changed':
+          await this.handleSubscriptionPlanChanged(event);
+          break;
+        case 'dispute_created':
+          await this.handleDisputeCreated(event);
+          break;
+        case 'dispute_resolved':
+          await this.handleDisputeResolved(event);
+          break;
+        case 'customer_updated':
+          // Log but don't process - we don't sync customer data
+          this.logger.log(`Customer updated event received: ${eventId}`);
+          break;
+        case 'affiliate_activated':
+          // Log but don't process - affiliate system not implemented
+          this.logger.log(`Affiliate activated event received: ${eventId}`);
+          break;
+        default:
+          this.logger.warn(`Unhandled webhook event type: ${eventType}`);
+      }
+    });
+
+    const processingTime = Date.now() - startTime;
+    this.logger.log(
+      `Webhook event ${eventId} processed successfully in ${processingTime}ms`,
+    );
+
+    return { received: true };
+  }
+
+  /**
+   * Ensure webhook event is processed only once (idempotency)
+   * @param eventId The unique event ID from Lemon Squeezy
+   * @returns true if event is new, false if already processed
+   */
+  private async ensureIdempotency(eventId: string): Promise<boolean> {
+    try {
+      const existingEvent =
+        await this.prisma.processedLemonSqueezyEvent.findUnique({
+          where: { event_id: eventId },
+        });
+
+      if (existingEvent) {
+        this.logger.log(
+          `Event ${eventId} already exists with status: ${existingEvent.status}`,
+        );
+        return false;
+      }
+
+      // Create PENDING record
+      await this.prisma.processedLemonSqueezyEvent.create({
+        data: {
+          event_id: eventId,
+          status: 'PENDING',
+          received_at: new Date(),
+        },
+      });
+
+      this.logger.log(`Event ${eventId} marked as PENDING`);
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Error checking idempotency for event ${eventId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Mark webhook event as successfully processed
+   * @param eventId The unique event ID
+   */
+  private async markEventProcessed(eventId: string): Promise<void> {
+    try {
+      await this.prisma.processedLemonSqueezyEvent.update({
+        where: { event_id: eventId },
+        data: {
+          status: 'COMPLETED',
+          processed_at: new Date(),
+        },
+      });
+
+      this.logger.log(`Event ${eventId} marked as COMPLETED`);
+    } catch (error) {
+      this.logger.error(
+        `Error marking event ${eventId} as processed`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Mark webhook event as failed with error details
+   * @param eventId The unique event ID
+   * @param error The error that occurred
+   */
+  private async markEventFailed(eventId: string, error: Error): Promise<void> {
+    try {
+      await this.prisma.processedLemonSqueezyEvent.update({
+        where: { event_id: eventId },
+        data: {
+          status: 'FAILED',
+          error_message: error.message,
+          processed_at: new Date(),
+        },
+      });
+
+      this.logger.error(`Event ${eventId} marked as FAILED: ${error.message}`);
+    } catch (updateError) {
+      this.logger.error(
+        `Error marking event ${eventId} as failed`,
+        updateError instanceof Error ? updateError.stack : String(updateError),
+      );
+    }
+  }
+
+  /**
+   * Wrap event handler execution with error recovery
+   * @param eventId The unique event ID
+   * @param handler The event handler function
+   */
+  private async handleWebhookWithErrorRecovery(
+    eventId: string,
+    handler: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await handler();
+      await this.markEventProcessed(eventId);
+    } catch (error) {
+      this.logger.error(
+        `Failed to process webhook event ${eventId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+
+      await this.markEventFailed(eventId, error as Error);
+
+      // Don't throw - return 200 to prevent retries for non-recoverable errors
+      // Lemon Squeezy will retry automatically for 5xx responses
+    }
+  }
+
+  /**
+   * Handle order_created webhook event
+   * Creates transaction and adds credits to user balance
+   */
+  private async handleOrderCreated(event: OrderCreatedEvent): Promise<void> {
+    const auth0UserId = event.meta.custom_data?.auth0_user_id;
+    const orderId = event.data.id;
+    const variantId =
+      event.data.attributes.first_order_item.variant_id.toString();
+    const amount = event.data.attributes.total;
+
+    this.logger.log(
+      `Processing order_created: Order ${orderId}, User ${auth0UserId}, Variant ${variantId}`,
+    );
+
+    if (!auth0UserId) {
+      throw new Error('Missing auth0_user_id in order custom data');
+    }
+
+    // Look up credit amount from configuration
+    const config =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
+    if (!config) {
+      throw new Error('Lemon Squeezy configuration not found');
+    }
+
+    const variantConfig = config.oneTimeVariants.find(
+      (v) => v.variantId === variantId,
+    );
+
+    if (!variantConfig) {
+      throw new Error(`Unknown variant ID: ${variantId}`);
+    }
+
+    const creditsCents = variantConfig.amountCents;
+
+    this.logger.log(
+      `Adding ${creditsCents} cents to user ${auth0UserId} for order ${orderId}`,
+    );
+
+    // Create transaction and add credits
+    await this.billingService.addBalance(auth0UserId, creditsCents, {
+      description: `One-time purchase - Order ${orderId}`,
+      paddleTransactionId: undefined,
+      paddleSubscriptionId: undefined,
+      // Note: We'll need to update BillingService to accept lemonSqueezyOrderId
+      // For now, we'll use the description field
+    });
+
+    this.logger.log(
+      `Successfully processed order_created for user ${auth0UserId}`,
+    );
+  }
+
+  /**
+   * Handle order_refunded webhook event
+   * Creates refund transaction and deducts credits
+   */
+  private async handleOrderRefunded(event: OrderRefundedEvent): Promise<void> {
+    const auth0UserId = event.meta.custom_data?.auth0_user_id;
+    const orderId = event.data.id;
+    const refundAmount = event.data.attributes.refund_amount;
+
+    this.logger.log(
+      `Processing order_refunded: Order ${orderId}, User ${auth0UserId}, Amount ${refundAmount}`,
+    );
+
+    if (!auth0UserId) {
+      throw new Error('Missing auth0_user_id in order custom data');
+    }
+
+    // Look up original transaction by order ID
+    // Note: We'll need to update the Transaction model to have lemon_squeezy_order_id field
+    // For now, we'll use the refund amount directly
+
+    this.logger.log(
+      `Refunding ${refundAmount} cents from user ${auth0UserId} for order ${orderId}`,
+    );
+
+    // Create refund transaction
+    await this.billingService.refundBalance(auth0UserId, refundAmount, {
+      description: `Refund for order ${orderId}`,
+    });
+
+    this.logger.log(
+      `Successfully processed order_refunded for user ${auth0UserId}`,
+    );
+  }
+
+  /**
+   * Handle subscription_created webhook event
+   * Creates subscription record in database and adds initial credits
+   */
+  private async handleSubscriptionCreated(
+    event: SubscriptionCreatedEvent,
+  ): Promise<void> {
+    const auth0UserId = event.meta.custom_data?.auth0_user_id;
+    const subscriptionId = event.data.id;
+    const variantId = event.data.attributes.variant_id.toString();
+    const status = event.data.attributes.status;
+    const renewsAt = event.data.attributes.renews_at;
+
+    this.logger.log(
+      `Processing subscription_created: Subscription ${subscriptionId}, User ${auth0UserId}, Variant ${variantId}`,
+    );
+
+    if (!auth0UserId) {
+      throw new Error('Missing auth0_user_id in subscription custom data');
+    }
+
+    // Map variant ID to subscription tier
+    const config =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
+    if (!config) {
+      throw new Error('Lemon Squeezy configuration not found');
+    }
+
+    const variantConfig = config.subscriptionVariants.find(
+      (v) => v.variantId === variantId,
+    );
+
+    if (!variantConfig) {
+      throw new Error(`Unknown subscription variant ID: ${variantId}`);
+    }
+
+    const tier = variantConfig.tier as SubscriptionTier;
+    const creditsCents = variantConfig.creditsCents;
+
+    // Map Lemon Squeezy status to our status enum
+    const mappedStatus = this.mapLemonSqueezyStatus(status);
+
+    this.logger.log(
+      `Creating subscription for user ${auth0UserId}: Tier ${tier}, Status ${mappedStatus}, Credits ${creditsCents}`,
+    );
+
+    // Create subscription record
+    await this.prisma.subscription.create({
+      data: {
+        auth0_user_id: auth0UserId,
+        lemon_squeezy_subscription_id: subscriptionId,
+        lemon_squeezy_plan_id: variantId,
+        payment_provider: 'lemon_squeezy',
+        tier,
+        status: mappedStatus,
+        current_period_start: new Date(),
+        current_period_end: renewsAt ? new Date(renewsAt) : new Date(),
+        cancel_at_period_end: false,
+        current_period_credits_cents: new Decimal(0),
+      },
+    });
+
+    // Check if initial credits have already been granted (idempotency)
+    const existingInitialCredit = await this.prisma.transaction.findFirst({
+      where: {
+        lemon_squeezy_subscription_id: subscriptionId,
+        type: 'SUBSCRIPTION_CREDIT',
+        description: {
+          contains: 'Initial monthly credits',
+        },
+      },
+    });
+
+    if (existingInitialCredit) {
+      this.logger.log(
+        `Initial credits already granted for subscription ${subscriptionId}, skipping`,
+      );
+      return;
+    }
+
+    // Add initial monthly credits
+    if (creditsCents > 0) {
+      await this.billingService.addBalance(auth0UserId, creditsCents, {
+        description: `${tier} subscription - Initial monthly credits`,
+        lemonSqueezySubscriptionId: subscriptionId,
+      });
+
+      this.logger.log(
+        `Added ${creditsCents} cents initial credits for subscription ${subscriptionId}`,
+      );
+    } else {
+      this.logger.warn(
+        `Skipping credit addition for subscription ${subscriptionId} - creditsCents is ${creditsCents}`,
+      );
+    }
+
+    this.logger.log(
+      `Successfully created subscription for user ${auth0UserId}`,
+    );
+  }
+
+  /**
+   * Handle subscription_updated webhook event
+   * Updates subscription record with new status, plan, or renewal dates
+   * Handles tier changes with prorated credits
+   */
+  private async handleSubscriptionUpdated(
+    event: SubscriptionUpdatedEvent,
+  ): Promise<void> {
+    const subscriptionId = event.data.id;
+    const variantId = event.data.attributes.variant_id.toString();
+    const status = event.data.attributes.status;
+    const renewsAt = event.data.attributes.renews_at;
+    const endsAt = event.data.attributes.ends_at;
+    const cancelled = event.data.attributes.cancelled;
+
+    this.logger.log(
+      `Processing subscription_updated: Subscription ${subscriptionId}, Status ${status}`,
+    );
+
+    // Get existing subscription
+    const existingSubscription = await this.prisma.subscription.findFirst({
+      where: { lemon_squeezy_subscription_id: subscriptionId },
+    });
+
+    if (!existingSubscription) {
+      this.logger.warn(
+        `Subscription ${subscriptionId} not found, creating new record`,
+      );
+      await this.handleSubscriptionCreated(
+        event as unknown as SubscriptionCreatedEvent,
+      );
+      return;
+    }
+
+    // Map variant ID to subscription tier
+    const config =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
+    if (!config) {
+      throw new Error('Lemon Squeezy configuration not found');
+    }
+
+    const variantConfig = config.subscriptionVariants.find(
+      (v) => v.variantId === variantId,
+    );
+
+    if (!variantConfig) {
+      throw new Error(`Unknown subscription variant ID: ${variantId}`);
+    }
+
+    const newTier = variantConfig.tier as SubscriptionTier;
+    const oldTier = existingSubscription.tier;
+    const mappedStatus = this.mapLemonSqueezyStatus(status);
+
+    // Check if subscription is scheduled for cancellation
+    const isCanceledAtPeriodEnd = cancelled && endsAt !== null;
+
+    // Prepare update data
+    const updateData: {
+      tier: SubscriptionTier;
+      status: 'ACTIVE' | 'CANCELED' | 'TRIALING' | 'PASTDUE' | 'INCOMPLETE';
+      lemon_squeezy_plan_id: string;
+      current_period_end?: Date;
+      cancel_at_period_end: boolean;
+      canceled_at?: Date | null;
+    } = {
+      tier: newTier,
+      status: mappedStatus,
+      lemon_squeezy_plan_id: variantId,
+      current_period_end: renewsAt ? new Date(renewsAt) : undefined,
+      cancel_at_period_end: isCanceledAtPeriodEnd,
+    };
+
+    if (isCanceledAtPeriodEnd && !existingSubscription.canceled_at) {
+      // A cancellation has been scheduled
+      updateData.canceled_at = new Date();
+    } else if (!cancelled && existingSubscription.cancel_at_period_end) {
+      // A scheduled cancellation has been removed (reactivation)
+      updateData.canceled_at = null;
+    }
+
+    // Update subscription record
+    await this.prisma.subscription.updateMany({
+      where: { lemon_squeezy_subscription_id: subscriptionId },
+      data: updateData,
+    });
+
+    // Handle tier change
+    if (newTier !== oldTier) {
+      await this.handleTierChange(
+        existingSubscription.auth0_user_id,
+        subscriptionId,
+        oldTier,
+        newTier,
+        variantConfig.creditsCents,
+      );
+    }
+
+    this.logger.log(
+      `Successfully updated subscription ${subscriptionId} from ${oldTier} to ${newTier}${isCanceledAtPeriodEnd ? ' (scheduled for cancellation)' : ''}`,
+    );
+  }
+
+  /**
+   * Handle tier change (upgrade or downgrade)
+   */
+  private async handleTierChange(
+    auth0UserId: string,
+    subscriptionId: string,
+    oldTier: SubscriptionTier,
+    newTier: SubscriptionTier,
+    newCreditsCents: number,
+  ): Promise<void> {
+    const tierOrder = [
+      SubscriptionTier.FREE,
+      SubscriptionTier.BASIC,
+      SubscriptionTier.STANDARD,
+      SubscriptionTier.PREMIUM,
+      SubscriptionTier.PRO,
+    ];
+
+    const oldTierIndex = tierOrder.indexOf(oldTier);
+    const newTierIndex = tierOrder.indexOf(newTier);
+
+    if (newTierIndex > oldTierIndex) {
+      // Upgrade - add prorated credits immediately
+      if (newCreditsCents > 0) {
+        // For simplicity, add full month's credits on upgrade
+        // In production, you might want to calculate prorated amount
+        await this.billingService.addBalance(auth0UserId, newCreditsCents, {
+          description: `Subscription upgrade to ${newTier} - Prorated credits`,
+          lemonSqueezySubscriptionId: subscriptionId,
+        });
+
+        this.logger.log(
+          `Added ${newCreditsCents} cents for upgrade to ${newTier}`,
+        );
+      }
+    } else if (newTierIndex < oldTierIndex) {
+      // Downgrade - don't remove existing balance
+      this.logger.log(
+        `Subscription downgraded to ${newTier}, user keeps existing balance`,
+      );
+    }
+  }
+
+  /**
+   * Handle subscription_cancelled webhook event
+   * Marks subscription as cancelled and clears subscription credits
+   */
+  private async handleSubscriptionCancelled(
+    event: SubscriptionCancelledEvent,
+  ): Promise<void> {
+    const subscriptionId = event.data.id;
+    const endsAt = event.data.attributes.ends_at;
+
+    this.logger.log(
+      `Processing subscription_cancelled: Subscription ${subscriptionId}`,
+    );
+
+    // Get subscription to find user
+    const subscription = await this.prisma.subscription.findFirst({
+      where: { lemon_squeezy_subscription_id: subscriptionId },
+      select: { auth0_user_id: true },
+    });
+
+    if (!subscription) {
+      this.logger.warn(
+        `Subscription ${subscriptionId} not found during cancellation`,
+      );
+      return;
+    }
+
+    // Clear subscription credits (keeps purchased credits)
+    const clearedAmount = await this.billingService.clearSubscriptionCredits(
+      subscription.auth0_user_id,
+      subscriptionId,
+      'lemon_squeezy',
+    );
+
+    // Update subscription status to fully canceled
+    await this.prisma.subscription.updateMany({
+      where: { lemon_squeezy_subscription_id: subscriptionId },
+      data: {
+        status: 'CANCELED',
+        cancel_at_period_end: false, // No longer pending, it's actually canceled now
+        canceled_at: new Date(),
+        current_period_end: endsAt ? new Date(endsAt) : undefined,
+      },
+    });
+
+    this.logger.log(
+      `Subscription ${subscriptionId} fully canceled. Cleared ${clearedAmount.toString()} cents of subscription credits. User keeps purchased credits.`,
+    );
+  }
+
+  /**
+   * Handle subscription_resumed webhook event
+   * Reactivates a cancelled subscription
+   */
+  private async handleSubscriptionResumed(
+    event: SubscriptionResumedEvent,
+  ): Promise<void> {
+    const subscriptionId = event.data.id;
+    const status = event.data.attributes.status;
+    const renewsAt = event.data.attributes.renews_at;
+
+    this.logger.log(
+      `Processing subscription_resumed: Subscription ${subscriptionId}`,
+    );
+
+    const mappedStatus = this.mapLemonSqueezyStatus(status);
+
+    await this.prisma.subscription.updateMany({
+      where: { lemon_squeezy_subscription_id: subscriptionId },
+      data: {
+        status: mappedStatus,
+        cancel_at_period_end: false,
+        current_period_end: renewsAt ? new Date(renewsAt) : undefined,
+      },
+    });
+
+    this.logger.log(`Successfully resumed subscription ${subscriptionId}`);
+  }
+
+  /**
+   * Handle subscription_paused webhook event
+   * Pauses an active subscription
+   */
+  private async handleSubscriptionPaused(
+    event: SubscriptionPausedEvent,
+  ): Promise<void> {
+    const subscriptionId = event.data.id;
+
+    this.logger.log(
+      `Processing subscription_paused: Subscription ${subscriptionId}`,
+    );
+
+    await this.prisma.subscription.updateMany({
+      where: { lemon_squeezy_subscription_id: subscriptionId },
+      data: {
+        status: 'CANCELED', // Map paused to CANCELED in our system
+      },
+    });
+
+    this.logger.log(`Successfully paused subscription ${subscriptionId}`);
+  }
+
+  /**
+   * Handle subscription_payment_success webhook event
+   * Adds monthly credits to user's subscription balance
+   */
+  private async handleSubscriptionPaymentSuccess(
+    event: SubscriptionPaymentSuccessEvent,
+  ): Promise<void> {
+    const invoiceSubscriptionId =
+      event.data.attributes.subscription_id.toString();
+
+    this.logger.log(
+      `Processing subscription_payment_success: Subscription ${invoiceSubscriptionId}`,
+    );
+
+    // Look up subscription to get auth0UserId and variant_id
+    const subscription = await this.prisma.subscription.findFirst({
+      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+    });
+
+    if (!subscription) {
+      throw new Error(
+        `Subscription ${invoiceSubscriptionId} not found in database`,
+      );
+    }
+
+    const auth0UserId = subscription.auth0_user_id;
+    const variantId = subscription.lemon_squeezy_plan_id;
+
+    if (!variantId) {
+      throw new Error(
+        `Subscription ${invoiceSubscriptionId} has no variant ID`,
+      );
+    }
+
+    // Look up monthly credits from configuration
+    const config =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
+    if (!config) {
+      throw new Error('Lemon Squeezy configuration not found');
+    }
+
+    const variantConfig = config.subscriptionVariants.find(
+      (v) => v.variantId === variantId,
+    );
+
+    if (!variantConfig) {
+      throw new Error(`Unknown subscription variant ID: ${variantId}`);
+    }
+
+    const creditsCents = variantConfig.creditsCents;
+
+    this.logger.log(
+      `Adding ${creditsCents} subscription credits to user ${auth0UserId}`,
+    );
+
+    // Add monthly credits to subscription balance
+    await this.billingService.addBalance(auth0UserId, creditsCents, {
+      description: `Monthly subscription credits - ${variantConfig.tier}`,
+      lemonSqueezySubscriptionId: invoiceSubscriptionId,
+    });
+
+    this.logger.log(
+      `Successfully processed subscription_payment_success for user ${auth0UserId}`,
+    );
+  }
+
+  /**
+   * Handle subscription_payment_failed webhook event
+   * Updates status to past due and clears subscription credits
+   */
+  private async handleSubscriptionPaymentFailed(
+    event: SubscriptionPaymentFailedEvent,
+  ): Promise<void> {
+    const invoiceSubscriptionId =
+      event.data.attributes.subscription_id.toString();
+
+    this.logger.error(
+      `Processing subscription_payment_failed: Subscription ${invoiceSubscriptionId}`,
+    );
+
+    // Look up subscription to get auth0UserId
+    const subscription = await this.prisma.subscription.findFirst({
+      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+      select: { auth0_user_id: true },
+    });
+
+    if (!subscription) {
+      this.logger.error(
+        `Payment failed for unknown subscription ${invoiceSubscriptionId}`,
+      );
+      return;
+    }
+
+    // Clear subscription credits when payment fails
+    const clearedAmount = await this.billingService.clearSubscriptionCredits(
+      subscription.auth0_user_id,
+      invoiceSubscriptionId,
+      'lemon_squeezy',
+    );
+
+    // Update subscription status to PASTDUE
+    await this.prisma.subscription.updateMany({
+      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+      data: {
+        status: 'PASTDUE',
+      },
+    });
+
+    this.logger.error(
+      `Payment failed for user ${subscription.auth0_user_id}, subscription ${invoiceSubscriptionId}. Cleared ${clearedAmount.toString()} cents of subscription credits.`,
+    );
+  }
+
+  /**
+   * Map Lemon Squeezy subscription status to our SubscriptionStatus enum
+   * @param lemonSqueezyStatus The status string from Lemon Squeezy
+   * @returns The corresponding SubscriptionStatus enum value
+   */
+  private mapLemonSqueezyStatus(
+    lemonSqueezyStatus: string,
+  ): 'ACTIVE' | 'CANCELED' | 'TRIALING' | 'PASTDUE' | 'INCOMPLETE' {
+    switch (lemonSqueezyStatus.toLowerCase()) {
+      case 'active':
+        return 'ACTIVE';
+      case 'cancelled':
+      case 'canceled':
+        return 'CANCELED';
+      case 'on_trial':
+        return 'TRIALING';
+      case 'past_due':
+        return 'PASTDUE';
+      case 'paused':
+        return 'CANCELED'; // Map paused to CANCELED
+      case 'unpaid':
+        return 'PASTDUE';
+      case 'expired':
+        return 'CANCELED';
+      default:
+        this.logger.warn(
+          `Unknown Lemon Squeezy status: ${lemonSqueezyStatus}, defaulting to INCOMPLETE`,
+        );
+        return 'INCOMPLETE';
+    }
+  }
+
+  /**
+   * Handle subscription_expired webhook event
+   * Triggered when a subscription actually expires after cancellation
+   */
+  private async handleSubscriptionExpired(
+    event: LemonSqueezyWebhookEvent,
+  ): Promise<void> {
+    const subscriptionId = event.data.id;
+
+    this.logger.log(
+      `Processing subscription_expired: Subscription ${subscriptionId}`,
+    );
+
+    // Get subscription to find user
+    const subscription = await this.prisma.subscription.findFirst({
+      where: { lemon_squeezy_subscription_id: subscriptionId },
+      select: { auth0_user_id: true },
+    });
+
+    if (!subscription) {
+      this.logger.warn(
+        `Subscription ${subscriptionId} not found during expiration`,
+      );
+      return;
+    }
+
+    // Clear subscription credits (keeps purchased credits)
+    const clearedAmount = await this.billingService.clearSubscriptionCredits(
+      subscription.auth0_user_id,
+      subscriptionId,
+      'lemon_squeezy',
+    );
+
+    // Update subscription status to expired/canceled
+    await this.prisma.subscription.updateMany({
+      where: { lemon_squeezy_subscription_id: subscriptionId },
+      data: {
+        status: 'CANCELED',
+        cancel_at_period_end: false,
+      },
+    });
+
+    this.logger.log(
+      `Subscription ${subscriptionId} expired. Cleared ${clearedAmount.toString()} cents of subscription credits.`,
+    );
+  }
+
+  /**
+   * Handle subscription_unpaused webhook event
+   * Triggered when a paused subscription is unpaused
+   */
+  private async handleSubscriptionUnpaused(
+    event: LemonSqueezyWebhookEvent,
+  ): Promise<void> {
+    const subscriptionId = event.data.id;
+    const attributes = event.data.attributes as {
+      status: string;
+      renews_at: string;
+    };
+
+    this.logger.log(
+      `Processing subscription_unpaused: Subscription ${subscriptionId}`,
+    );
+
+    const mappedStatus = this.mapLemonSqueezyStatus(attributes.status);
+
+    await this.prisma.subscription.updateMany({
+      where: { lemon_squeezy_subscription_id: subscriptionId },
+      data: {
+        status: mappedStatus,
+        cancel_at_period_end: false,
+        current_period_end: attributes.renews_at
+          ? new Date(attributes.renews_at)
+          : undefined,
+      },
+    });
+
+    this.logger.log(`Successfully unpaused subscription ${subscriptionId}`);
+  }
+
+  /**
+   * Handle subscription_payment_recovered webhook event
+   * Triggered when a failed payment is successfully recovered
+   */
+  private async handleSubscriptionPaymentRecovered(
+    event: LemonSqueezyWebhookEvent,
+  ): Promise<void> {
+    const invoiceSubscriptionId = (
+      event.data.attributes as { subscription_id: number }
+    ).subscription_id.toString();
+
+    this.logger.log(
+      `Processing subscription_payment_recovered: Subscription ${invoiceSubscriptionId}`,
+    );
+
+    // Look up subscription
+    const subscription = await this.prisma.subscription.findFirst({
+      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+    });
+
+    if (!subscription) {
+      throw new Error(
+        `Subscription ${invoiceSubscriptionId} not found in database`,
+      );
+    }
+
+    // Update subscription status back to ACTIVE
+    await this.prisma.subscription.updateMany({
+      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+      data: {
+        status: 'ACTIVE',
+      },
+    });
+
+    // Add monthly credits (same logic as payment_success)
+    const auth0UserId = subscription.auth0_user_id;
+    const variantId = subscription.lemon_squeezy_plan_id;
+
+    if (!variantId) {
+      throw new Error(
+        `Subscription ${invoiceSubscriptionId} has no variant ID`,
+      );
+    }
+
+    const config =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
+    if (!config) {
+      throw new Error('Lemon Squeezy configuration not found');
+    }
+
+    const variantConfig = config.subscriptionVariants.find(
+      (v) => v.variantId === variantId,
+    );
+
+    if (!variantConfig) {
+      throw new Error(`Unknown subscription variant ID: ${variantId}`);
+    }
+
+    const creditsCents = variantConfig.creditsCents;
+
+    this.logger.log(
+      `Adding ${creditsCents} recovered subscription credits to user ${auth0UserId}`,
+    );
+
+    await this.billingService.addBalance(auth0UserId, creditsCents, {
+      description: `Recovered subscription payment - ${variantConfig.tier}`,
+      lemonSqueezySubscriptionId: invoiceSubscriptionId,
+    });
+
+    this.logger.log(
+      `Successfully processed subscription_payment_recovered for user ${auth0UserId}`,
+    );
+  }
+
+  /**
+   * Handle subscription_payment_refunded webhook event
+   * Triggered when a subscription payment is refunded
+   */
+  private async handleSubscriptionPaymentRefunded(
+    event: LemonSqueezyWebhookEvent,
+  ): Promise<void> {
+    const invoiceSubscriptionId = (
+      event.data.attributes as { subscription_id: number }
+    ).subscription_id.toString();
+    const refundAmount = (event.data.attributes as { refund_amount: number })
+      .refund_amount;
+
+    this.logger.log(
+      `Processing subscription_payment_refunded: Subscription ${invoiceSubscriptionId}, Amount ${refundAmount}`,
+    );
+
+    // Look up subscription
+    const subscription = await this.prisma.subscription.findFirst({
+      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+    });
+
+    if (!subscription) {
+      throw new Error(
+        `Subscription ${invoiceSubscriptionId} not found in database`,
+      );
+    }
+
+    const auth0UserId = subscription.auth0_user_id;
+
+    this.logger.log(
+      `Refunding ${refundAmount} cents from user ${auth0UserId} for subscription payment`,
+    );
+
+    // Create refund transaction
+    await this.billingService.refundBalance(auth0UserId, refundAmount, {
+      description: `Subscription payment refund - ${invoiceSubscriptionId}`,
+    });
+
+    this.logger.log(
+      `Successfully processed subscription_payment_refunded for user ${auth0UserId}`,
+    );
+  }
+
+  /**
+   * Handle subscription_plan_changed webhook event
+   * Triggered when a subscription plan is changed (similar to subscription_updated)
+   */
+  private async handleSubscriptionPlanChanged(
+    event: LemonSqueezyWebhookEvent,
+  ): Promise<void> {
+    const subscriptionId = event.data.id;
+
+    this.logger.log(
+      `Processing subscription_plan_changed: Subscription ${subscriptionId}`,
+    );
+
+    // Delegate to subscription_updated handler as the logic is the same
+    await this.handleSubscriptionUpdated(
+      event as unknown as SubscriptionUpdatedEvent,
+    );
+
+    this.logger.log(
+      `Successfully processed subscription_plan_changed for subscription ${subscriptionId}`,
+    );
+  }
+
+  /**
+   * Handle dispute_created webhook event
+   * Triggered when a payment dispute/chargeback is created
+   */
+  private async handleDisputeCreated(
+    event: LemonSqueezyWebhookEvent,
+  ): Promise<void> {
+    const disputeId = event.data.id;
+    const attributes = event.data.attributes as {
+      order_id?: number;
+      subscription_id?: number;
+      amount: number;
+      reason: string;
+    };
+
+    this.logger.error(
+      `Processing dispute_created: Dispute ${disputeId}, Amount ${attributes.amount}, Reason: ${attributes.reason}`,
+    );
+
+    // Log dispute details for manual review
+    this.logger.error(
+      `DISPUTE ALERT: Order ${attributes.order_id || 'N/A'}, Subscription ${attributes.subscription_id || 'N/A'}`,
+    );
+
+    // TODO: Implement dispute handling logic
+    // - Notify admin
+    // - Flag user account
+    // - Potentially freeze account or revoke access
+    // - Track dispute in database
+
+    this.logger.warn(
+      `Dispute ${disputeId} logged but not automatically processed - manual review required`,
+    );
+  }
+
+  /**
+   * Handle dispute_resolved webhook event
+   * Triggered when a payment dispute is resolved
+   */
+  private async handleDisputeResolved(
+    event: LemonSqueezyWebhookEvent,
+  ): Promise<void> {
+    const disputeId = event.data.id;
+    const attributes = event.data.attributes as {
+      order_id?: number;
+      subscription_id?: number;
+      amount: number;
+      reason: string;
+      status: string;
+    };
+
+    this.logger.log(
+      `Processing dispute_resolved: Dispute ${disputeId}, Status ${attributes.status}`,
+    );
+
+    // Log resolution details
+    this.logger.log(
+      `DISPUTE RESOLVED: Order ${attributes.order_id || 'N/A'}, Subscription ${attributes.subscription_id || 'N/A'}, Status: ${attributes.status}`,
+    );
+
+    // TODO: Implement dispute resolution logic
+    // - Update dispute record in database
+    // - Restore account access if dispute was won
+    // - Process refund if dispute was lost
+
+    this.logger.log(
+      `Dispute ${disputeId} resolution logged but not automatically processed - manual review recommended`,
+    );
+  }
+}

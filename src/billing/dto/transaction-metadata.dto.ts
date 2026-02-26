@@ -2,6 +2,8 @@ export interface TransactionMetadata {
   description?: string;
   paddleTransactionId?: string;
   paddleSubscriptionId?: string;
+  lemonSqueezyOrderId?: string;
+  lemonSqueezySubscriptionId?: string;
   agentTaskId?: string;
   sessionId?: string;
   modelName?: string;

@@ -179,7 +179,8 @@ export class BillingService {
 
     // Determine if this is subscription or purchased credit
     const isSubscriptionCredit =
-      metadata?.paddleSubscriptionId &&
+      (metadata?.paddleSubscriptionId ||
+        metadata?.lemonSqueezySubscriptionId) &&
       this.determineTransactionType(metadata) ===
         TransactionType.SUBSCRIPTION_CREDIT;
 
@@ -223,6 +224,21 @@ export class BillingService {
               },
             },
           });
+        } else if (
+          isSubscriptionCredit &&
+          metadata?.lemonSqueezySubscriptionId
+        ) {
+          await tx.subscription.update({
+            where: {
+              lemon_squeezy_subscription_id:
+                metadata.lemonSqueezySubscriptionId,
+            },
+            data: {
+              current_period_credits_cents: {
+                increment: amount,
+              },
+            },
+          });
         }
 
         // Create transaction record
@@ -235,6 +251,8 @@ export class BillingService {
             description: metadata?.description || 'Balance added',
             paddle_transaction_id: metadata?.paddleTransactionId,
             paddle_subscription_id: metadata?.paddleSubscriptionId,
+            lemon_squeezy_order_id: metadata?.lemonSqueezyOrderId,
+            lemon_squeezy_subscription_id: metadata?.lemonSqueezySubscriptionId,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata
@@ -359,6 +377,8 @@ export class BillingService {
             description: metadata?.description || 'Balance deducted for usage',
             paddle_transaction_id: metadata?.paddleTransactionId,
             paddle_subscription_id: metadata?.paddleSubscriptionId,
+            lemon_squeezy_order_id: metadata?.lemonSqueezyOrderId,
+            lemon_squeezy_subscription_id: metadata?.lemonSqueezySubscriptionId,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata
@@ -448,6 +468,8 @@ export class BillingService {
             description: metadata?.description || 'Refund processed',
             paddle_transaction_id: metadata?.paddleTransactionId,
             paddle_subscription_id: metadata?.paddleSubscriptionId,
+            lemon_squeezy_order_id: metadata?.lemonSqueezyOrderId,
+            lemon_squeezy_subscription_id: metadata?.lemonSqueezySubscriptionId,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata
@@ -704,15 +726,17 @@ export class BillingService {
    * Clear subscription credits when subscription ends/cancels
    * This removes only subscription credits, preserving purchased credits
    * @param auth0UserId The Auth0 user ID
-   * @param paddleSubscriptionId The Paddle subscription ID
+   * @param subscriptionId The subscription ID (Paddle or Lemon Squeezy)
+   * @param provider The payment provider ('paddle' or 'lemon_squeezy')
    * @returns Amount of credits cleared
    */
   async clearSubscriptionCredits(
     auth0UserId: string,
-    paddleSubscriptionId: string,
+    subscriptionId: string,
+    provider: 'paddle' | 'lemon_squeezy' = 'paddle',
   ): Promise<Decimal> {
     this.logger.log(
-      `Clearing subscription credits for user ${auth0UserId}, subscription ${paddleSubscriptionId}`,
+      `Clearing subscription credits for user ${auth0UserId}, subscription ${subscriptionId} (${provider})`,
     );
 
     try {
@@ -749,24 +773,44 @@ export class BillingService {
             },
           });
 
-          // Reset subscription period credits
+          // Reset subscription period credits based on provider
+          const whereClause =
+            provider === 'lemon_squeezy'
+              ? { lemon_squeezy_subscription_id: subscriptionId }
+              : { paddle_subscription_id: subscriptionId };
+
           await tx.subscription.update({
-            where: { paddle_subscription_id: paddleSubscriptionId },
+            where: whereClause,
             data: {
               current_period_credits_cents: 0,
             },
           });
 
           // Create transaction record for audit trail
+          const transactionData: {
+            auth0_user_id: string;
+            type: TransactionType;
+            amount_cents: Decimal;
+            balance_after_cents: Decimal;
+            description: string;
+            paddle_subscription_id?: string;
+            lemon_squeezy_subscription_id?: string;
+          } = {
+            auth0_user_id: auth0UserId,
+            type: TransactionType.ADJUSTMENT,
+            amount_cents: clearedAmount.negated(),
+            balance_after_cents: updatedUser.balance_usd_cents,
+            description: `Subscription credits cleared - subscription ended`,
+          };
+
+          if (provider === 'lemon_squeezy') {
+            transactionData.lemon_squeezy_subscription_id = subscriptionId;
+          } else {
+            transactionData.paddle_subscription_id = subscriptionId;
+          }
+
           await tx.transaction.create({
-            data: {
-              auth0_user_id: auth0UserId,
-              type: TransactionType.ADJUSTMENT,
-              amount_cents: clearedAmount.negated(),
-              balance_after_cents: updatedUser.balance_usd_cents,
-              description: `Subscription credits cleared - subscription ended`,
-              paddle_subscription_id: paddleSubscriptionId,
-            },
+            data: transactionData,
           });
 
           this.logger.log(
@@ -800,10 +844,13 @@ export class BillingService {
     if (metadata?.isPromotional) {
       return TransactionType.PROMOTIONAL_CREDIT;
     }
-    if (metadata?.paddleSubscriptionId) {
+    if (
+      metadata?.paddleSubscriptionId ||
+      metadata?.lemonSqueezySubscriptionId
+    ) {
       return TransactionType.SUBSCRIPTION_CREDIT;
     }
-    if (metadata?.paddleTransactionId) {
+    if (metadata?.paddleTransactionId || metadata?.lemonSqueezyOrderId) {
       return TransactionType.PURCHASE;
     }
     return TransactionType.ADJUSTMENT;

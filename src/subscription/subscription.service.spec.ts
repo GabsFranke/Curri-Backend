@@ -193,7 +193,7 @@ describe('SubscriptionService', () => {
   });
 
   describe('getAllSubscriptionTiers', () => {
-    it('should return all paid tiers with price IDs', () => {
+    it('should return all paid tiers with variant IDs', () => {
       const result = service.getAllSubscriptionTiers();
 
       expect(result).toHaveLength(4);
@@ -202,7 +202,7 @@ describe('SubscriptionService', () => {
         monthlyCreditsCents: 300,
         pricePerMonth: 3,
         description: '$3.00/month - Get $3.00 in credits monthly',
-        priceId: 'pri_sub_basic',
+        variantId: 'pri_sub_basic',
         totalCreditsCents: 300,
         billingIntervalMonths: 1,
         totalPrice: 3,
@@ -216,13 +216,13 @@ describe('SubscriptionService', () => {
       expect(freeTier).toBeUndefined();
     });
 
-    it('should map price IDs correctly', () => {
+    it('should map variant IDs correctly', () => {
       const result = service.getAllSubscriptionTiers();
 
-      expect(result[0].priceId).toBe('pri_sub_basic');
-      expect(result[1].priceId).toBe('pri_sub_standard');
-      expect(result[2].priceId).toBe('pri_sub_premium');
-      expect(result[3].priceId).toBe('pri_sub_pro');
+      expect(result[0].variantId).toBe('pri_sub_basic');
+      expect(result[1].variantId).toBe('pri_sub_standard');
+      expect(result[2].variantId).toBe('pri_sub_premium');
+      expect(result[3].variantId).toBe('pri_sub_pro');
     });
   });
 

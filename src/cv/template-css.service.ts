@@ -6,7 +6,7 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { CssValidationService } from './css-validation.service';
 import type { StyleVariables } from './style-generation.service';
-import { StyleGenerationService,  } from './style-generation.service';
+import { StyleGenerationService } from './style-generation.service';
 
 export interface SetCssResult {
   success: boolean;

@@ -11,6 +11,76 @@ import { ResultInterceptor } from './common/interceptors/result.interceptor';
 import { LoggerService } from './logger/logger.service';
 import { rotateLogs } from './logger/log-rotation.util';
 
+/**
+ * Validate Lemon Squeezy configuration at startup
+ * Ensures all required environment variables are present and valid
+ */
+function validateLemonSqueezyConfiguration(logger: LoggerService): void {
+  const requiredVars = [
+    'LEMON_SQUEEZY_API_KEY',
+    'LEMON_SQUEEZY_SIGNING_SECRET',
+    'LEMON_SQUEEZY_STORE_ID',
+  ];
+
+  const missingVars: string[] = [];
+
+  for (const varName of requiredVars) {
+    if (!process.env[varName]) {
+      missingVars.push(varName);
+    }
+  }
+
+  if (missingVars.length > 0) {
+    const errorMessage = `Missing required Lemon Squeezy environment variables: ${missingVars.join(', ')}. Please configure these variables in your .env file.`;
+    logger.error(errorMessage);
+    throw new Error(errorMessage);
+  }
+
+  // Validate variant configurations are parseable
+  const oneTimeVariants = process.env.LEMON_SQUEEZY_ONETIME_VARIANTS;
+  const subscriptionVariants = process.env.LEMON_SQUEEZY_SUBSCRIPTION_VARIANTS;
+
+  if (oneTimeVariants) {
+    try {
+      // Basic validation - check format
+      const variants = oneTimeVariants.split(',');
+      for (const variant of variants) {
+        const parts = variant.split(':');
+        if (parts.length !== 3) {
+          throw new Error(
+            `Invalid one-time variant format: ${variant}. Expected format: variantId:amountCents:displayOrder`,
+          );
+        }
+      }
+    } catch (error) {
+      const errorMessage = `Invalid LEMON_SQUEEZY_ONETIME_VARIANTS format: ${error instanceof Error ? error.message : String(error)}`;
+      logger.error(errorMessage);
+      throw new Error(errorMessage);
+    }
+  }
+
+  if (subscriptionVariants) {
+    try {
+      // Basic validation - check format
+      const variants = subscriptionVariants.split(',');
+      for (const variant of variants) {
+        const parts = variant.split(':');
+        if (parts.length !== 6) {
+          throw new Error(
+            `Invalid subscription variant format: ${variant}. Expected format: variantId:tier:creditsCents:price:billingIntervalMonths:displayOrder`,
+          );
+        }
+      }
+    } catch (error) {
+      const errorMessage = `Invalid LEMON_SQUEEZY_SUBSCRIPTION_VARIANTS format: ${error instanceof Error ? error.message : String(error)}`;
+      logger.error(errorMessage);
+      throw new Error(errorMessage);
+    }
+  }
+
+  logger.log('✓ Lemon Squeezy configuration validated successfully');
+}
+
 async function bootstrap() {
   // Rotate logs only in local development (cloud environments don't need file logs)
   if (
@@ -29,6 +99,9 @@ async function bootstrap() {
   const logger = await app.resolve(LoggerService);
   app.useLogger(logger);
   logger.setContext('Process');
+
+  // Validate Lemon Squeezy configuration at startup
+  validateLemonSqueezyConfiguration(logger);
 
   // Add process-level error handlers
   process.on('unhandledRejection', (reason, promise) => {

@@ -153,6 +153,7 @@ enum CvApplicationPriority {
 }
 
 enum ProcessedEventStatus {
+  PENDING
   PROCESSING
   COMPLETED
   FAILED
@@ -210,10 +211,22 @@ model AppUser {
 }
 
 model Subscription {
-  paddle_subscription_id        String             @id @map("paddle_subscription_id")
+  id                            String             @id @default(uuid())
   auth0_user_id                 String             @map("auth0_user_id")
   app_user                      AppUser            @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  paddle_plan_id                String             @map("paddle_plan_id")
+  
+  // Payment provider discriminator
+  payment_provider              String             @default("paddle") @map("payment_provider") // 'paddle' | 'lemon_squeezy'
+  
+  // Paddle fields (legacy, preserved for existing subscriptions)
+  paddle_subscription_id        String?            @unique @map("paddle_subscription_id")
+  paddle_plan_id                String?            @map("paddle_plan_id")
+  
+  // Lemon Squeezy fields (new)
+  lemon_squeezy_subscription_id String?            @unique @map("lemon_squeezy_subscription_id")
+  lemon_squeezy_plan_id         String?            @map("lemon_squeezy_plan_id")
+  
+  // Common subscription fields
   status                        SubscriptionStatus
   tier                          SubscriptionTier
   current_period_start          DateTime           @map("current_period_start")
@@ -256,6 +269,17 @@ model ProcessedPaddleEvent {
   @@schema("identity_billing")
 }
 
+model ProcessedLemonSqueezyEvent {
+  event_id      String               @id @map("event_id")
+  status        ProcessedEventStatus
+  error_message String?              @map("error_message") @db.Text
+  received_at   DateTime             @default(now()) @map("received_at")
+  processed_at  DateTime?            @map("processed_at")
+
+  @@map("processed_lemon_squeezy_events")
+  @@schema("identity_billing")
+}
+
 model Transaction {
   id            String  @id @default(uuid())
   auth0_user_id String  @map("auth0_user_id")
@@ -270,9 +294,13 @@ model Transaction {
   description String? @db.Text
   metadata    Json? // Store additional context (model, tokens, etc.)
 
-  // Paddle references (for purchases)
+  // Paddle references (legacy, for existing purchases)
   paddle_transaction_id  String? @unique @map("paddle_transaction_id")
   paddle_subscription_id String? @map("paddle_subscription_id")
+
+  // Lemon Squeezy references (new)
+  lemon_squeezy_order_id        String? @unique @map("lemon_squeezy_order_id")
+  lemon_squeezy_subscription_id String? @map("lemon_squeezy_subscription_id")
 
   // Agent usage references (for deductions)
   agent_task_id String? @map("agent_task_id")

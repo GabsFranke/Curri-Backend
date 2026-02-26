@@ -4,7 +4,7 @@ import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
 import { PaddleService } from '../paddle-integration/paddle.service';
 import { TransactionType } from '@prisma/client';
-import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';;
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 
 describe('BillingController', () => {
   let controller: BillingController;
@@ -68,8 +68,8 @@ describe('BillingController', () => {
           useValue: mockBillingService,
         },
         {
-          provide: PaddleService,
-          useValue: mockPaddleService,
+          provide: 'LemonSqueezyService',
+          useValue: {}, // Mock LemonSqueezyService
         },
         {
           provide: ConfigService,
@@ -272,10 +272,10 @@ describe('BillingController', () => {
 
       expect(result).toEqual({
         fundingOptions: [
-          { amountCents: 300, label: '$3', priceId: 'pri_test_3' },
-          { amountCents: 600, label: '$6', priceId: 'pri_test_6' },
-          { amountCents: 1000, label: '$10', priceId: 'pri_test_10' },
-          { amountCents: 2500, label: '$25', priceId: 'pri_test_25' },
+          { amountCents: 300, label: '$3', variantId: 'pri_test_3' },
+          { amountCents: 600, label: '$6', variantId: 'pri_test_6' },
+          { amountCents: 1000, label: '$10', variantId: 'pri_test_10' },
+          { amountCents: 2500, label: '$25', variantId: 'pri_test_25' },
         ],
         lowBalanceThresholdCents: 300,
       });
@@ -284,13 +284,13 @@ describe('BillingController', () => {
       expect(mockConfigService.get).toHaveBeenCalledWith('paddle');
     });
 
-    it('should map funding options to correct price IDs', async () => {
+    it('should map funding options to correct variant IDs', async () => {
       const result = await controller.getBillingConfig();
 
-      expect(result.fundingOptions[0].priceId).toBe('pri_test_3');
-      expect(result.fundingOptions[1].priceId).toBe('pri_test_6');
-      expect(result.fundingOptions[2].priceId).toBe('pri_test_10');
-      expect(result.fundingOptions[3].priceId).toBe('pri_test_25');
+      expect(result.fundingOptions[0].variantId).toBe('pri_test_3');
+      expect(result.fundingOptions[1].variantId).toBe('pri_test_6');
+      expect(result.fundingOptions[2].variantId).toBe('pri_test_10');
+      expect(result.fundingOptions[3].variantId).toBe('pri_test_25');
     });
 
     it('should include low balance threshold', async () => {

@@ -7,7 +7,7 @@ import {
 import { Observable } from 'rxjs';
 import { randomUUID } from 'crypto';
 import { RequestContextService } from './request-context.service';
-import type { Request, Response } from 'express';;
+import type { Request, Response } from 'express';
 import { AppUser } from '@prisma/client';
 
 // Extend Express Request type to include our custom user

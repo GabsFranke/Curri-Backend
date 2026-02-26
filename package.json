@@ -63,6 +63,7 @@
     "@langchain/langgraph": "1.0.7",
     "@langchain/langgraph-checkpoint-postgres": "^1.0.0",
     "@langchain/openai": "1.2.0",
+    "@lemonsqueezy/lemonsqueezy.js": "^4.0.0",
     "@nestjs/common": "11.1.8",
     "@nestjs/config": "4.0.2",
     "@nestjs/core": "11.1.8",

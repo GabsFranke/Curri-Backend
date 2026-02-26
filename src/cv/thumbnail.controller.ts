@@ -8,10 +8,10 @@ import {
   NotFoundException,
   StreamableFile,
 } from '@nestjs/common';
-import type { Response } from 'express';;
+import type { Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';;
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { createReadStream, existsSync } from 'fs';
 import { join } from 'path';
 import { ConfigService } from '@nestjs/config';

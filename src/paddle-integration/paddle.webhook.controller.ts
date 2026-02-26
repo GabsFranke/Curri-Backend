@@ -7,7 +7,7 @@ import {
   HttpStatus,
   BadRequestException,
 } from '@nestjs/common';
-import type { Request } from 'express';;
+import type { Request } from 'express';
 import { PaddleService } from './paddle.service';
 import { BillingService } from '../billing/billing.service';
 import { PrismaService } from '../database/prisma.service';
