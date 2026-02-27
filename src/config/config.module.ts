@@ -46,14 +46,10 @@ import billingConfig from './billing.config';
           }),
         DB_MAX_CONNECTIONS: Joi.number().optional(),
         DB_CONNECTION_TIMEOUT: Joi.number().optional(),
-        // Paddle configuration
-        PADDLE_API_KEY: Joi.string().optional(),
-        PADDLE_WEBHOOK_SECRET: Joi.string().optional(),
-        PADDLE_ENVIRONMENT: Joi.string()
-          .valid('sandbox', 'production')
-          .default('sandbox'),
-        PADDLE_ONETIME_PRICES: Joi.string().optional(),
-        PADDLE_SUBSCRIPTION_PRICES: Joi.string().optional(),
+        // Lemon Squeezy configuration
+        LEMON_SQUEEZY_API_KEY: Joi.string().optional(),
+        LEMON_SQUEEZY_WEBHOOK_SECRET: Joi.string().optional(),
+        LEMON_SQUEEZY_STORE_ID: Joi.string().optional(),
         // Billing configuration
         BILLING_MARKUP_PERCENTAGE: Joi.number().default(20),
         LOW_BALANCE_THRESHOLD_CENTS: Joi.number().default(300),

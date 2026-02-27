@@ -49,15 +49,15 @@ describe('SubscriptionService', () => {
     ],
   };
 
-  const mockPaddleConfig = {
+  const mockLemonSqueezyConfig = {
     apiKey: 'test_api_key',
     webhookSecret: 'test_webhook_secret',
-    environment: 'sandbox',
+    storeId: 'test_store_id',
     oneTimePrices: [
-      { priceId: 'pri_test_3', amountCents: 300, displayOrder: 1 },
-      { priceId: 'pri_test_6', amountCents: 600, displayOrder: 2 },
-      { priceId: 'pri_test_10', amountCents: 1000, displayOrder: 3 },
-      { priceId: 'pri_test_25', amountCents: 2500, displayOrder: 4 },
+      { variantId: 'var_test_3', amountCents: 300, displayOrder: 1 },
+      { variantId: 'var_test_6', amountCents: 600, displayOrder: 2 },
+      { variantId: 'var_test_10', amountCents: 1000, displayOrder: 3 },
+      { variantId: 'var_test_25', amountCents: 2500, displayOrder: 4 },
     ],
     subscriptionPrices: [
       {
@@ -107,8 +107,8 @@ describe('SubscriptionService', () => {
       if (key === 'subscription') {
         return mockSubscriptionConfig;
       }
-      if (key === 'paddle') {
-        return mockPaddleConfig;
+      if (key === 'lemonSqueezy') {
+        return mockLemonSqueezyConfig;
       }
       return null;
     }),

@@ -706,17 +706,15 @@ export class BillingService {
    * Clear subscription credits when subscription ends/cancels
    * This removes only subscription credits, preserving purchased credits
    * @param auth0UserId The Auth0 user ID
-   * @param subscriptionId The subscription ID (Paddle or Lemon Squeezy)
-   * @param provider The payment provider ('paddle' or 'lemon_squeezy')
+   * @param subscriptionId The Lemon Squeezy subscription ID
    * @returns Amount of credits cleared
    */
   async clearSubscriptionCredits(
     auth0UserId: string,
     subscriptionId: string,
-    provider: 'paddle' | 'lemon_squeezy' = 'paddle',
   ): Promise<Decimal> {
     this.logger.log(
-      `Clearing subscription credits for subscription ${subscriptionId} (${provider})`,
+      `Clearing subscription credits for subscription ${subscriptionId}`,
     );
 
     try {
@@ -753,43 +751,24 @@ export class BillingService {
             },
           });
 
-          // Reset subscription period credits based on provider
-          const whereClause =
-            provider === 'lemon_squeezy'
-              ? { subscription_id: subscriptionId }
-              : { subscription_id: subscriptionId };
-
+          // Reset subscription period credits
           await tx.subscription.update({
-            where: whereClause,
+            where: { subscription_id: subscriptionId },
             data: {
               current_period_credits_cents: 0,
             },
           });
 
           // Create transaction record for audit trail
-          const transactionData: {
-            auth0_user_id: string;
-            type: TransactionType;
-            amount_cents: Decimal;
-            balance_after_cents: Decimal;
-            description: string;
-            subscription_id?: string;
-          } = {
-            auth0_user_id: auth0UserId,
-            type: TransactionType.ADJUSTMENT,
-            amount_cents: clearedAmount.negated(),
-            balance_after_cents: updatedUser.balance_usd_cents,
-            description: `Subscription credits cleared - subscription ended`,
-          };
-
-          if (provider === 'lemon_squeezy') {
-            transactionData.subscription_id = subscriptionId;
-          } else {
-            transactionData.subscription_id = subscriptionId;
-          }
-
           await tx.transaction.create({
-            data: transactionData,
+            data: {
+              auth0_user_id: auth0UserId,
+              type: TransactionType.ADJUSTMENT,
+              amount_cents: clearedAmount.negated(),
+              balance_after_cents: updatedUser.balance_usd_cents,
+              description: `Subscription credits cleared - subscription ended`,
+              subscription_id: subscriptionId,
+            },
           });
 
           this.logger.log(

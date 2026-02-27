@@ -182,62 +182,25 @@ export class SubscriptionService {
 
   /**
    * Update subscription fields
-   * Supports both Paddle and Lemon Squeezy subscriptions
-   * @param subscriptionId The subscription ID (Paddle or Lemon Squeezy)
+   * @param subscriptionId The Lemon Squeezy subscription ID
    * @param data Partial subscription data to update
-   * @param provider The payment provider ('paddle' or 'lemon_squeezy')
    * @returns Updated subscription
    */
   async updateSubscription(
     subscriptionId: string,
     data: Partial<Subscription>,
-    provider: 'paddle' | 'lemon_squeezy' = 'paddle',
   ): Promise<Subscription> {
     try {
-      // Determine which field to use for lookup based on provider
-      const whereClause =
-        provider === 'lemon_squeezy'
-          ? { subscription_id: subscriptionId }
-          : { subscription_id: subscriptionId };
-
       return await this.prisma.subscription.update({
-        where: whereClause,
+        where: { subscription_id: subscriptionId },
         data,
       });
     } catch (error) {
       this.logger.error(
-        `Failed to update subscription ${subscriptionId} (${provider}):`,
+        `Failed to update subscription ${subscriptionId}:`,
         error,
       );
       throw error;
-    }
-  }
-
-  /**
-   * Map Paddle subscription status to our SubscriptionStatus enum
-   * @param paddleStatus The status string from Paddle
-   * @returns The corresponding SubscriptionStatus enum value
-   */
-  mapPaddleStatus(
-    paddleStatus: string,
-  ): 'ACTIVE' | 'CANCELED' | 'TRIALING' | 'PASTDUE' | 'INCOMPLETE' {
-    switch (paddleStatus.toLowerCase()) {
-      case 'active':
-        return 'ACTIVE';
-      case 'canceled':
-        return 'CANCELED';
-      case 'trialing':
-        return 'TRIALING';
-      case 'past_due':
-        return 'PASTDUE';
-      case 'paused':
-        // Paddle has a paused status, but we map it to CANCELED
-        return 'CANCELED';
-      default:
-        this.logger.warn(
-          `Unknown Paddle status: ${paddleStatus}, defaulting to INCOMPLETE`,
-        );
-        return 'INCOMPLETE';
     }
   }
 
@@ -279,20 +242,14 @@ export class SubscriptionService {
    */
   async getSubscriptionByProviderId(
     subscriptionId: string,
-    provider: 'paddle' | 'lemon_squeezy',
   ): Promise<Subscription | null> {
     try {
-      const whereClause =
-        provider === 'lemon_squeezy'
-          ? { subscription_id: subscriptionId }
-          : { subscription_id: subscriptionId };
-
       return await this.prisma.subscription.findUnique({
-        where: whereClause,
+        where: { subscription_id: subscriptionId },
       });
     } catch (error) {
       this.logger.error(
-        `Failed to fetch subscription ${subscriptionId} (${provider}):`,
+        `Failed to fetch subscription ${subscriptionId}:`,
         error,
       );
       throw error;

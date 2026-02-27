@@ -9,7 +9,7 @@ An intelligent backend for an AI-powered CV and career management platform. This
 -   **Dynamic CV Generation**: Create and render beautiful CVs from dynamic templates using Handlebars.
 -   **PDF Export**: Generate high-quality PDF versions of user CVs.
 -   **Template & Style System**: A flexible system for defining and applying different visual styles and layouts to CVs.
--   **Subscription & Billing**: Integrated with Paddle for managing user subscriptions and billing.
+-   **Subscription & Billing**: Integrated with Lemon Squeezy for managing user subscriptions and billing.
 -   **Semantic Search**: Utilizes `pgvector` for intelligent searching and matching of profile and job-related content.
 -   **Secure Authentication**: User authentication and management handled via Auth0.
 -   **Task & Workflow Management**: Robust system for handling asynchronous agent tasks and user workflows.
@@ -21,7 +21,7 @@ An intelligent backend for an AI-powered CV and career management platform. This
 -   **ORM**: [Prisma](https://www.prisma.io/)
 -   **Database**: [PostgreSQL](https://www.postgresql.org/) with the [pgvector](https://github.com/pgvector/pgvector) extension
 -   **Authentication**: [Auth0](https://auth0.com/)
--   **Billing**: [Paddle](https://www.paddle.com/)
+-   **Billing**: [Lemon Squeezy](https://www.lemonsqueezy.com/)
 -   **API Documentation**: [Swagger (OpenAPI)](https://swagger.io/)
 -   **Testing**: [Jest](https://jestjs.io/)
 -   **Containerization**: [Docker](https://www.docker.com/)
@@ -65,10 +65,10 @@ An intelligent backend for an AI-powered CV and career management platform. This
     AUTH0_CLIENT_SECRET=
     AUTH0_DOMAIN=
 
-    # Paddle
-    PADDLE_API_KEY=
-    PADDLE_WEBHOOK_SECRET=
-    PADDLE_CLIENT_TOKEN=
+    # Lemon Squeezy
+    LEMON_SQUEEZY_API_KEY=
+    LEMON_SQUEEZY_WEBHOOK_SECRET=
+    LEMON_SQUEEZY_STORE_ID=
 
     # Storage (Example for local storage)
     STORAGE_PROVIDER=local
@@ -145,14 +145,14 @@ Once the application is running, you can access the Swagger UI for API documenta
 ├── src/         # Main application source code
 │   ├── agent/       # Core hierarchical AI agent system
 │   ├── auth/        # Authentication (Auth0, JWT)
-│   ├── billing/     # Billing logic (separate from Paddle integration)
+│   ├── billing/     # Billing logic (separate from Lemon Squeezy integration)
 │   ├── chat/        # Chat session and history management
 │   ├── common/      # Shared utilities, filters, decorators
 │   ├── config/      # Application configuration management
 │   ├── cv/          # CV creation, templating, and PDF generation
 │   ├── database/    # Prisma service module
 │   ├── llm-proxy/   # Proxy service for communicating with LLM providers
-│   ├── paddle-integration/ # Webhooks and services for Paddle
+│   ├── lemon-squeezy-integration/ # Webhooks and services for Lemon Squeezy
 │   ├── profile-data/ # User profile data management
 │   ├── storage/     # Abstracted file storage (local, GCS, Azure)
 │   ├── subscription/# Subscription status management

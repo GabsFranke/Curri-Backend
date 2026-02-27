@@ -687,7 +687,6 @@ export class LemonSqueezyWebhookController {
     const clearedAmount = await this.billingService.clearSubscriptionCredits(
       subscription.auth0_user_id,
       subscriptionId,
-      'lemon_squeezy',
     );
 
     // Update subscription status to fully canceled
@@ -868,7 +867,6 @@ export class LemonSqueezyWebhookController {
     const clearedAmount = await this.billingService.clearSubscriptionCredits(
       subscription.auth0_user_id,
       invoiceSubscriptionId,
-      'lemon_squeezy',
     );
 
     // Update subscription status to PASTDUE
@@ -946,7 +944,6 @@ export class LemonSqueezyWebhookController {
     const clearedAmount = await this.billingService.clearSubscriptionCredits(
       subscription.auth0_user_id,
       subscriptionId,
-      'lemon_squeezy',
     );
 
     // Update subscription status to expired/canceled

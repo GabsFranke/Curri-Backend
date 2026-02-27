@@ -164,7 +164,7 @@ enum ProcessedEventStatus {
 enum TransactionType {
   PURCHASE // One-time balance purchase
   DEDUCTION // Usage deduction
-  REFUND // Refund from Paddle
+  REFUND // Refund
   SUBSCRIPTION_CREDIT // Monthly subscription credits
   ADJUSTMENT // Manual adjustment by admin
   PROMOTIONAL_CREDIT // Promotional credit (e.g., waitlist bonus)

@@ -79,7 +79,7 @@ Action Required: Monitor for repeated failures`,
       };
     }
 
-    // All subscriptions are now Lemon Squeezy - no Paddle sync needed
+    // All subscriptions are now Lemon Squeezy
     const tierConfig = this.subscriptionService.getSubscriptionTierConfig(
       subscription.tier,
     );
@@ -146,7 +146,6 @@ Action Required: Monitor for repeated failures`,
             cancel_at_period_end: true,
             canceled_at: new Date(),
           },
-          'lemon_squeezy',
         );
       } catch (dbError) {
         this.logCriticalSyncFailure(
@@ -210,7 +209,6 @@ Action Required: Monitor for repeated failures`,
             cancel_at_period_end: false,
             canceled_at: null,
           },
-          'lemon_squeezy',
         );
       } catch (dbError) {
         this.logCriticalSyncFailure(
@@ -280,7 +278,6 @@ Action Required: Monitor for repeated failures`,
           tier: newTierConfig.tier,
           plan_id: dto.newVariantId,
         },
-        'lemon_squeezy',
       );
     } catch (dbError) {
       // Critical: Lemon Squeezy succeeded but DB update failed

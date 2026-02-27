@@ -16,15 +16,15 @@ describe('BillingController', () => {
     lowBalanceThresholdCents: 300,
   };
 
-  const mockPaddleConfig = {
+  const mockLemonSqueezyConfig = {
     apiKey: 'test_api_key',
     webhookSecret: 'test_webhook_secret',
-    environment: 'sandbox',
+    storeId: 'test_store_id',
     oneTimePrices: [
-      { priceId: 'pri_test_3', amountCents: 300, displayOrder: 1 },
-      { priceId: 'pri_test_6', amountCents: 600, displayOrder: 2 },
-      { priceId: 'pri_test_10', amountCents: 1000, displayOrder: 3 },
-      { priceId: 'pri_test_25', amountCents: 2500, displayOrder: 4 },
+      { variantId: 'var_test_3', amountCents: 300, displayOrder: 1 },
+      { variantId: 'var_test_6', amountCents: 600, displayOrder: 2 },
+      { variantId: 'var_test_10', amountCents: 1000, displayOrder: 3 },
+      { variantId: 'var_test_25', amountCents: 2500, displayOrder: 4 },
     ],
     subscriptionPrices: [],
   };
@@ -43,8 +43,8 @@ describe('BillingController', () => {
       if (key === 'billing') {
         return mockBillingConfig;
       }
-      if (key === 'paddle') {
-        return mockPaddleConfig;
+      if (key === 'lemonSqueezy') {
+        return mockLemonSqueezyConfig;
       }
       return null;
     }),
@@ -281,7 +281,7 @@ describe('BillingController', () => {
       });
 
       expect(mockConfigService.get).toHaveBeenCalledWith('billing');
-      expect(mockConfigService.get).toHaveBeenCalledWith('paddle');
+      expect(mockConfigService.get).toHaveBeenCalledWith('lemonSqueezy');
     });
 
     it('should map funding options to correct variant IDs', async () => {
@@ -305,9 +305,9 @@ describe('BillingController', () => {
           if (key === 'billing') {
             return mockBillingConfig;
           }
-          if (key === 'paddle') {
+          if (key === 'lemonSqueezy') {
             return {
-              ...mockPaddleConfig,
+              ...mockLemonSqueezyConfig,
               oneTimePrices: [],
             };
           }
@@ -337,8 +337,8 @@ describe('BillingController', () => {
           if (key === 'billing') {
             return null;
           }
-          if (key === 'paddle') {
-            return mockPaddleConfig;
+          if (key === 'lemonSqueezy') {
+            return mockLemonSqueezyConfig;
           }
           return null;
         }),
@@ -357,17 +357,17 @@ describe('BillingController', () => {
         testModule.get<BillingController>(BillingController);
 
       expect(() => testController.getBillingConfig()).toThrow(
-        'Billing or Paddle configuration not found',
+        'Billing or Lemon Squeezy configuration not found',
       );
     });
 
-    it('should throw error when paddle config is missing', async () => {
+    it('should throw error when lemonSqueezy config is missing', async () => {
       const invalidConfigService = {
         get: jest.fn((key: string) => {
           if (key === 'billing') {
             return mockBillingConfig;
           }
-          if (key === 'paddle') {
+          if (key === 'lemonSqueezy') {
             return null;
           }
           return null;
@@ -387,7 +387,7 @@ describe('BillingController', () => {
         testModule.get<BillingController>(BillingController);
 
       expect(() => testController.getBillingConfig()).toThrow(
-        'Billing or Paddle configuration not found',
+        'Billing or Lemon Squeezy configuration not found',
       );
     });
   });

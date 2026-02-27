@@ -4,8 +4,7 @@ import { SubscriptionTier } from '@prisma/client';
 /**
  * DEPRECATED: This config is kept for backwards compatibility and FREE tier definition.
  *
- * For paid tiers, use PADDLE_SUBSCRIPTION_PRICES environment variable instead.
- * See PRICING_QUICK_START.md for details.
+ * Paid tiers are now managed through Lemon Squeezy variants.
  */
 
 export interface SubscriptionTierConfig {
@@ -29,8 +28,7 @@ export default registerAs(
         pricePerMonth: 0,
         description: 'Purchase credits or subscribe to get started',
       },
-      // Paid tiers are now configured via PADDLE_SUBSCRIPTION_PRICES env variable
-      // This provides better flexibility and consistency with one-time purchases
+      // Paid tiers are now managed through Lemon Squeezy variants
     ],
   }),
 );
