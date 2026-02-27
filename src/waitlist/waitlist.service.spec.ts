@@ -4,6 +4,7 @@ import { WaitlistService } from './waitlist.service';
 import { Auth0ManagementService } from '../auth/auth0-management.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
+import { BillingService } from '../billing/billing.service';
 import { WaitlistEntry, WaitlistStatus, Prisma } from '@prisma/client';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import * as fc from 'fast-check';
@@ -35,6 +36,13 @@ const mockAuth0ManagementService = {
   sendPasswordResetEmail: jest
     .fn()
     .mockResolvedValue('https://auth0.com/reset'),
+};
+
+// Mock BillingService
+const mockBillingService = {
+  addBalance: jest.fn().mockResolvedValue(undefined),
+  deductBalance: jest.fn().mockResolvedValue(undefined),
+  getBalance: jest.fn().mockResolvedValue(0),
 };
 
 // Mock ConfigService
@@ -103,6 +111,10 @@ describe('WaitlistService', () => {
         {
           provide: Auth0ManagementService,
           useValue: mockAuth0ManagementService,
+        },
+        {
+          provide: BillingService,
+          useValue: mockBillingService,
         },
       ],
     }).compile();

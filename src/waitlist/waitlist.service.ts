@@ -8,6 +8,7 @@ import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { EmailService } from '../email/email.service';
 import { Auth0ManagementService } from '../auth/auth0-management.service';
+import { BillingService } from '../billing/billing.service';
 import { WaitlistEntry, WaitlistStatus, Prisma } from '@prisma/client';
 import { CreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto';
 import * as crypto from 'crypto';
@@ -20,6 +21,7 @@ export class WaitlistService {
     private emailService: EmailService,
     private configService: ConfigService,
     private auth0ManagementService: Auth0ManagementService,
+    private billingService: BillingService,
   ) {}
 
   /**
@@ -312,6 +314,7 @@ export class WaitlistService {
         throw new ConflictException('This invite has already been used');
       }
 
+      // Update waitlist entry status
       await this.prisma.waitlistEntry.update({
         where: { id: entry.id },
         data: {
@@ -502,6 +505,43 @@ export class WaitlistService {
           signed_up_at: new Date(),
         },
       });
+
+      // Grant promotional credit if applicable and not already granted
+      if (
+        !entry.promotional_credit_granted &&
+        entry.promotional_credit_cents > 0
+      ) {
+        this.logger.log(
+          `Granting ${entry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
+        );
+
+        try {
+          await this.billingService.addBalance(
+            auth0UserId,
+            entry.promotional_credit_cents,
+            {
+              description: `Welcome bonus - Early waitlist user`,
+              isPromotional: true,
+            },
+          );
+
+          // Mark as granted to prevent double-crediting
+          await this.prisma.waitlistEntry.update({
+            where: { id: entry.id },
+            data: { promotional_credit_granted: true },
+          });
+
+          this.logger.log(
+            `Successfully granted ${entry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
+          );
+        } catch (error) {
+          // Log error but don't fail the activation
+          this.logger.error(
+            `Failed to grant promotional credit to ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+            error instanceof Error ? error.stack : undefined,
+          );
+        }
+      }
 
       // Get password setup ticket URL from Auth0
       const ticketUrl =

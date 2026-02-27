@@ -3,6 +3,7 @@ import { WaitlistService } from '../src/waitlist/waitlist.service';
 import { LoggerService } from '../src/logger/logger.service';
 import { EmailService } from '../src/email/email.service';
 import { Auth0ManagementService } from '../src/auth/auth0-management.service';
+import { BillingService } from '../src/billing/billing.service';
 import { ConfigService } from '@nestjs/config';
 import * as dotenv from 'dotenv';
 
@@ -137,6 +138,10 @@ async function main() {
     const auth0LoggerService = new LoggerService('Auth0ManagementService');
     const auth0ManagementService = new Auth0ManagementService(configService, auth0LoggerService);
 
+    // Create billing service
+    const billingLoggerService = new LoggerService('BillingService');
+    const billingService = new BillingService(prisma as any, configService, billingLoggerService);
+
     // Verify email service is ready
     console.log('🔌 Verifying email service connection...');
     const isEmailReady = await emailService.verifyConnection();
@@ -157,6 +162,7 @@ async function main() {
       emailService,
       configService,
       auth0ManagementService,
+      billingService,
     );
 
     // Determine which approval method to use
