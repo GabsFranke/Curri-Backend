@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
-import { PaddleService } from '../paddle-integration/paddle.service';
+import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { TransactionType } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 
@@ -34,7 +34,7 @@ describe('BillingController', () => {
     getTransactionHistory: jest.fn(),
   };
 
-  const mockPaddleService = {
+  const mockLemonSqueezyService = {
     createTransaction: jest.fn(),
   };
 
@@ -141,8 +141,8 @@ describe('BillingController', () => {
         balance_after_cents: 1000,
         description: 'Balance added',
         created_at: new Date('2024-01-01'),
-        paddle_transaction_id: 'paddle_txn_1',
-        paddle_subscription_id: null,
+        order_id: 'order_1',
+        subscription_id: null,
         agent_task_id: null,
         session_id: null,
         metadata: null,
@@ -155,8 +155,8 @@ describe('BillingController', () => {
         balance_after_cents: 950,
         description: 'Agent usage',
         created_at: new Date('2024-01-02'),
-        paddle_transaction_id: null,
-        paddle_subscription_id: null,
+        order_id: null,
+        subscription_id: null,
         agent_task_id: 'task_123',
         session_id: 'session_456',
         metadata: {
@@ -319,7 +319,7 @@ describe('BillingController', () => {
         controllers: [BillingController],
         providers: [
           { provide: BillingService, useValue: mockBillingService },
-          { provide: PaddleService, useValue: mockPaddleService },
+          { provide: LemonSqueezyService, useValue: mockLemonSqueezyService },
           { provide: ConfigService, useValue: configWithNoPrices },
         ],
       }).compile();
@@ -348,7 +348,7 @@ describe('BillingController', () => {
         controllers: [BillingController],
         providers: [
           { provide: BillingService, useValue: mockBillingService },
-          { provide: PaddleService, useValue: mockPaddleService },
+          { provide: LemonSqueezyService, useValue: mockLemonSqueezyService },
           { provide: ConfigService, useValue: invalidConfigService },
         ],
       }).compile();
@@ -378,7 +378,7 @@ describe('BillingController', () => {
         controllers: [BillingController],
         providers: [
           { provide: BillingService, useValue: mockBillingService },
-          { provide: PaddleService, useValue: mockPaddleService },
+          { provide: LemonSqueezyService, useValue: mockLemonSqueezyService },
           { provide: ConfigService, useValue: invalidConfigService },
         ],
       }).compile();

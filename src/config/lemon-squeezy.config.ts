@@ -1,4 +1,5 @@
 import { registerAs } from '@nestjs/config';
+import { SubscriptionTier } from '@prisma/client';
 
 export interface OneTimeVariantConfig {
   variantId: string;
@@ -21,6 +22,27 @@ export interface LemonSqueezyConfiguration {
   storeId: string;
   oneTimeVariants: OneTimeVariantConfig[];
   subscriptionVariants: SubscriptionVariantConfig[];
+}
+
+/**
+ * Normalize tier name from configuration to match Prisma SubscriptionTier enum
+ * @param tierName The tier name from configuration (e.g., "Basic", "basic", "BASIC")
+ * @returns The normalized SubscriptionTier enum value
+ * @throws Error if tier name is invalid
+ */
+export function normalizeTierName(tierName: string): SubscriptionTier {
+  const normalized = tierName.toUpperCase();
+
+  // Validate against SubscriptionTier enum
+  if (
+    Object.values(SubscriptionTier).includes(normalized as SubscriptionTier)
+  ) {
+    return normalized as SubscriptionTier;
+  }
+
+  throw new Error(
+    `Invalid subscription tier: ${tierName}. Must be one of: ${Object.values(SubscriptionTier).join(', ')}`,
+  );
 }
 
 /**

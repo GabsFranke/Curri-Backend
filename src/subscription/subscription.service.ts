@@ -2,10 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { Subscription, SubscriptionTier } from '@prisma/client';
-import { SubscriptionPriceConfig } from '../config/paddle.config';
 import {
   LemonSqueezyConfiguration,
   SubscriptionVariantConfig,
+  normalizeTierName,
 } from '../config/lemon-squeezy.config';
 
 @Injectable()
@@ -41,7 +41,7 @@ export class SubscriptionService {
       return subscription;
     } catch (error) {
       this.logger.error(
-        `Failed to fetch subscription for user ${auth0UserId}:`,
+        `Failed to fetch subscription:`,
         error,
       );
       throw error;
@@ -65,7 +65,7 @@ export class SubscriptionService {
       });
     } catch (error) {
       this.logger.error(
-        `Failed to fetch subscriptions for user ${auth0UserId}:`,
+        `Failed to fetch subscriptions:`,
         error,
       );
       throw error;
@@ -92,7 +92,7 @@ export class SubscriptionService {
 
     // Find tier in Lemon Squeezy config
     const config = lemonSqueezyConfig.subscriptionVariants.find(
-      (v) => v.tier === tier,
+      (v) => v.tier.toUpperCase() === tier.toUpperCase(),
     );
 
     if (!config) {
@@ -112,7 +112,7 @@ export class SubscriptionService {
     const pricePerMonth = config.price / config.billingIntervalMonths;
 
     return {
-      tier: config.tier as SubscriptionTier,
+      tier: normalizeTierName(config.tier),
       monthlyCreditsCents,
       pricePerMonth,
       description: this.formatSubscriptionDescription(config),
@@ -123,7 +123,7 @@ export class SubscriptionService {
    * Format subscription description based on billing interval
    */
   private formatSubscriptionDescription(
-    config: SubscriptionPriceConfig | SubscriptionVariantConfig,
+    config: SubscriptionVariantConfig,
   ): string {
     const creditsAmount = (config.creditsCents / 100).toFixed(2);
     const priceAmount = config.price.toFixed(2);
@@ -168,7 +168,7 @@ export class SubscriptionService {
       const pricePerMonth = variant.price / variant.billingIntervalMonths;
 
       return {
-        tier: variant.tier as SubscriptionTier,
+        tier: normalizeTierName(variant.tier),
         monthlyCreditsCents,
         pricePerMonth,
         description: this.formatSubscriptionDescription(variant),
@@ -197,8 +197,8 @@ export class SubscriptionService {
       // Determine which field to use for lookup based on provider
       const whereClause =
         provider === 'lemon_squeezy'
-          ? { lemon_squeezy_subscription_id: subscriptionId }
-          : { paddle_subscription_id: subscriptionId };
+          ? { subscription_id: subscriptionId }
+          : { subscription_id: subscriptionId };
 
       return await this.prisma.subscription.update({
         where: whereClause,
@@ -284,8 +284,8 @@ export class SubscriptionService {
     try {
       const whereClause =
         provider === 'lemon_squeezy'
-          ? { lemon_squeezy_subscription_id: subscriptionId }
-          : { paddle_subscription_id: subscriptionId };
+          ? { subscription_id: subscriptionId }
+          : { subscription_id: subscriptionId };
 
       return await this.prisma.subscription.findUnique({
         where: whereClause,

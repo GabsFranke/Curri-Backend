@@ -7,7 +7,6 @@ import * as Joi from 'joi';
 import appConfig from './app.config';
 import llmConfig from '../models-config/llm.config';
 import databaseConfig from './database.config';
-import paddleConfig from './paddle.config';
 import billingConfig from './billing.config';
 
 @Module({
@@ -15,7 +14,7 @@ import billingConfig from './billing.config';
     NestConfigModule.forRoot({
       isGlobal: true, // Makes the configuration module global
       envFilePath: ['.env.development.local', '.env.development', '.env'], // Load .env files
-      load: [appConfig, llmConfig, databaseConfig, paddleConfig, billingConfig], // Load custom configuration files
+      load: [appConfig, llmConfig, databaseConfig, billingConfig], // Load custom configuration files
       validationSchema: Joi.object({
         NODE_ENV: Joi.string()
           .valid('development', 'production', 'test', 'provision')

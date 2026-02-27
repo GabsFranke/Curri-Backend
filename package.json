@@ -73,7 +73,6 @@
     "@nestjs/serve-static": "5.0.4",
     "@nestjs/swagger": "11.2.1",
     "@nestjs/throttler": "^6.5.0",
-    "@paddle/paddle-node-sdk": "^3.3.0",
     "@prisma/client": "6.19.0",
     "auth0": "^5.2.0",
     "axios": "^1.13.2",

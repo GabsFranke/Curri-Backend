@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { SubscriptionService } from './subscription.service';
 import { PrismaService } from '../database/prisma.service';
 import { SubscriptionTier } from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
 
 describe('SubscriptionService', () => {
   let service: SubscriptionService;
@@ -235,11 +236,14 @@ describe('SubscriptionService', () => {
         status: 'ACTIVE',
         created_at: new Date(),
         updated_at: new Date(),
-        paddle_subscription_id: 'paddle_sub_1',
+        subscription_id: 'ls_sub_1',
+        plan_id: 'variant_1',
         current_period_start: new Date(),
         current_period_end: new Date(),
-        cancel_at: null,
+        cancel_at_period_end: false,
         canceled_at: null,
+        trial_ends_at: null,
+        current_period_credits_cents: new Decimal(0),
       };
 
       mockPrismaService.subscription.findFirst.mockResolvedValue(

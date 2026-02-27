@@ -211,7 +211,7 @@ describe('BillingService', () => {
       const amountCents = 1000;
       const metadata: TransactionMetadata = {
         description: 'One-time purchase',
-        paddleTransactionId: 'txn_123',
+        lemonSqueezyOrderId: 'order_123',
       };
 
       const updatedUser = {
@@ -247,8 +247,8 @@ describe('BillingService', () => {
         updatedUser.balance_usd_cents,
       );
       expect(capturedTransactionData.description).toBe(metadata.description);
-      expect(capturedTransactionData.paddle_transaction_id).toBe(
-        metadata.paddleTransactionId,
+      expect(capturedTransactionData.order_id).toBe(
+        metadata.lemonSqueezyOrderId,
       );
     });
 
@@ -256,7 +256,7 @@ describe('BillingService', () => {
       const amountCents = 600;
       const metadata: TransactionMetadata = {
         description: 'Monthly subscription credits',
-        paddleSubscriptionId: 'sub_123',
+        lemonSqueezySubscriptionId: 'sub_123',
       };
 
       const updatedUser = {
@@ -288,7 +288,7 @@ describe('BillingService', () => {
 
       expect(capturedTransactionData).toMatchObject({
         type: TransactionType.SUBSCRIPTION_CREDIT,
-        paddle_subscription_id: metadata.paddleSubscriptionId,
+        subscription_id: metadata.lemonSqueezySubscriptionId,
       });
     });
   });
@@ -515,11 +515,11 @@ describe('BillingService', () => {
       );
     });
 
-    it('should process refund with Paddle transaction metadata', async () => {
+    it('should process refund with Lemon Squeezy transaction metadata', async () => {
       const amountCents = 1000;
       const metadata: TransactionMetadata = {
-        description: 'Refund for transaction txn_123',
-        paddleTransactionId: 'txn_123',
+        description: 'Refund for transaction order_123',
+        lemonSqueezyOrderId: 'order_123',
       };
 
       const updatedUser = {
@@ -559,8 +559,8 @@ describe('BillingService', () => {
         -amountCents,
       );
       expect(capturedTransactionData.description).toBe(metadata.description);
-      expect(capturedTransactionData.paddle_transaction_id).toBe(
-        metadata.paddleTransactionId,
+      expect(capturedTransactionData.order_id).toBe(
+        metadata.lemonSqueezyOrderId,
       );
     });
 
@@ -809,8 +809,8 @@ describe('BillingService', () => {
         amount_cents: new Decimal(1000),
         balance_after_cents: new Decimal(1000),
         description: 'One-time purchase',
-        paddle_transaction_id: 'paddle_txn_1',
-        paddle_subscription_id: null,
+        order_id: 'order_1',
+        subscription_id: null,
         agent_task_id: null,
         session_id: null,
         metadata: null,
@@ -823,8 +823,8 @@ describe('BillingService', () => {
         amount_cents: new Decimal(-50),
         balance_after_cents: new Decimal(950),
         description: 'Agent usage',
-        paddle_transaction_id: null,
-        paddle_subscription_id: null,
+        order_id: null,
+        subscription_id: null,
         agent_task_id: 'task_1',
         session_id: 'session_1',
         metadata: {

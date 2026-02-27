@@ -56,7 +56,6 @@ describe('Users Integration Tests', () => {
   const baseUserMock: AppUser = {
     auth0_user_id: auth0UserId,
     email: email,
-    paddle_customer_id: null,
     balance_usd_cents: new Prisma.Decimal(0),
     purchased_balance_usd_cents: new Prisma.Decimal(0),
     subscription_balance_usd_cents: new Prisma.Decimal(0),

@@ -70,7 +70,7 @@ export class LemonSqueezyService {
     const cachedCustomerId = this.customerCache.get(auth0UserId);
     if (cachedCustomerId) {
       this.logger.debug(
-        `Customer ID retrieved from cache for user ${auth0UserId}`,
+        `Customer ID retrieved from cache`,
       );
       return cachedCustomerId;
     }
@@ -92,7 +92,7 @@ export class LemonSqueezyService {
         const customerId = customers[0].id;
         this.customerCache.set(auth0UserId, customerId);
         this.logger.log(
-          `Existing customer found for user ${auth0UserId}: ${customerId}`,
+          `Existing customer found: ${customerId}`,
         );
         return customerId;
       }
@@ -112,12 +112,12 @@ export class LemonSqueezyService {
       const customerId = createResponse.data.data.id;
       this.customerCache.set(auth0UserId, customerId);
       this.logger.log(
-        `New customer created for user ${auth0UserId}: ${customerId}`,
+        `New customer created: ${customerId}`,
       );
       return customerId;
     } catch (error) {
       this.logger.error(
-        `Failed to create or get customer for user ${auth0UserId}`,
+        `Failed to create or get customer`,
         error instanceof Error ? error.stack : String(error),
       );
       throw error;
@@ -134,7 +134,7 @@ export class LemonSqueezyService {
   ): Promise<CheckoutResult> {
     try {
       this.logger.log(
-        `Creating transaction checkout for user ${auth0UserId}, variant ${variantId}`,
+        `Creating transaction checkout for variant ${variantId}, email ${email}`,
       );
 
       const response = await this.retryWithBackoff(async () => {
@@ -164,7 +164,7 @@ export class LemonSqueezyService {
       return result;
     } catch (error) {
       this.logger.error(
-        `Failed to create transaction checkout for user ${auth0UserId}`,
+        `Failed to create transaction checkout`,
         error instanceof Error ? error.stack : String(error),
       );
       throw error;
@@ -181,7 +181,7 @@ export class LemonSqueezyService {
   ): Promise<CheckoutResult> {
     try {
       this.logger.log(
-        `Creating subscription checkout for user ${auth0UserId}, variant ${variantId}`,
+        `Creating subscription checkout for variant ${variantId}, email ${email}`,
       );
 
       const response = await this.retryWithBackoff(async () => {
@@ -214,7 +214,7 @@ export class LemonSqueezyService {
       return result;
     } catch (error) {
       this.logger.error(
-        `Failed to create subscription checkout for user ${auth0UserId}`,
+        `Failed to create subscription checkout`,
         error instanceof Error ? error.stack : String(error),
       );
       throw error;

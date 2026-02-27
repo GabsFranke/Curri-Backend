@@ -142,7 +142,7 @@ export class BillingService {
       };
     } catch (error) {
       this.logger.error(
-        `Error getting balance breakdown for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error getting balance breakdown: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
@@ -169,18 +169,17 @@ export class BillingService {
     // Allow zero-amount transactions for auditing purposes
     if (amount.isZero()) {
       this.logger.debug(
-        `Zero-amount transaction for user ${auth0UserId}, recording for audit purposes`,
+        `Zero-amount transaction, recording for audit purposes`,
       );
     } else {
       this.logger.debug(
-        `Adding ${amount.toString()} cents to user ${auth0UserId} balance`,
+        `Adding ${amount.toString()} cents to balance`,
       );
     }
 
     // Determine if this is subscription or purchased credit
     const isSubscriptionCredit =
-      (metadata?.paddleSubscriptionId ||
-        metadata?.lemonSqueezySubscriptionId) &&
+      metadata?.lemonSqueezySubscriptionId &&
       this.determineTransactionType(metadata) ===
         TransactionType.SUBSCRIPTION_CREDIT;
 
@@ -215,23 +214,10 @@ export class BillingService {
         });
 
         // If subscription credit, also update the subscription record
-        if (isSubscriptionCredit && metadata?.paddleSubscriptionId) {
-          await tx.subscription.update({
-            where: { paddle_subscription_id: metadata.paddleSubscriptionId },
-            data: {
-              current_period_credits_cents: {
-                increment: amount,
-              },
-            },
-          });
-        } else if (
-          isSubscriptionCredit &&
-          metadata?.lemonSqueezySubscriptionId
-        ) {
+        if (isSubscriptionCredit && metadata?.lemonSqueezySubscriptionId) {
           await tx.subscription.update({
             where: {
-              lemon_squeezy_subscription_id:
-                metadata.lemonSqueezySubscriptionId,
+              subscription_id: metadata.lemonSqueezySubscriptionId,
             },
             data: {
               current_period_credits_cents: {
@@ -249,10 +235,8 @@ export class BillingService {
             amount_cents: amount,
             balance_after_cents: updatedUser.balance_usd_cents,
             description: metadata?.description || 'Balance added',
-            paddle_transaction_id: metadata?.paddleTransactionId,
-            paddle_subscription_id: metadata?.paddleSubscriptionId,
-            lemon_squeezy_order_id: metadata?.lemonSqueezyOrderId,
-            lemon_squeezy_subscription_id: metadata?.lemonSqueezySubscriptionId,
+            order_id: metadata?.lemonSqueezyOrderId,
+            subscription_id: metadata?.lemonSqueezySubscriptionId,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata
@@ -266,7 +250,7 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully added ${amount.toString()} cents to user ${auth0UserId} (${isSubscriptionCredit ? 'subscription' : 'purchased'}). New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
+          `Successfully added ${amount.toString()} cents (${isSubscriptionCredit ? 'subscription' : 'purchased'}). New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -300,11 +284,11 @@ export class BillingService {
     // Allow zero-cost transactions for auditing purposes
     if (amount.isZero()) {
       this.logger.debug(
-        `Zero-cost transaction for user ${auth0UserId}, recording for audit purposes`,
+        `Zero-cost transaction, recording for audit purposes`,
       );
     } else {
       this.logger.debug(
-        `Deducting ${amount.toString()} cents from user ${auth0UserId} balance`,
+        `Deducting ${amount.toString()} cents from balance`,
       );
     }
 
@@ -375,10 +359,8 @@ export class BillingService {
             amount_cents: amount.negated(), // Negative for deductions
             balance_after_cents: updatedUser.balance_usd_cents,
             description: metadata?.description || 'Balance deducted for usage',
-            paddle_transaction_id: metadata?.paddleTransactionId,
-            paddle_subscription_id: metadata?.paddleSubscriptionId,
-            lemon_squeezy_order_id: metadata?.lemonSqueezyOrderId,
-            lemon_squeezy_subscription_id: metadata?.lemonSqueezySubscriptionId,
+            order_id: metadata?.lemonSqueezyOrderId,
+            subscription_id: metadata?.lemonSqueezySubscriptionId,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata
@@ -394,7 +376,7 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully deducted ${amount.toString()} cents from user ${auth0UserId} (${subscriptionDeduction.toString()} from subscription, ${purchasedDeduction.toString()} from purchased). New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
+          `Successfully deducted ${amount.toString()} cents (${subscriptionDeduction.toString()} from subscription, ${purchasedDeduction.toString()} from purchased). New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
@@ -426,11 +408,11 @@ export class BillingService {
     // Allow zero-amount refunds for auditing purposes
     if (amount.isZero()) {
       this.logger.debug(
-        `Zero-amount refund for user ${auth0UserId}, recording for audit purposes`,
+        `Zero-amount refund, recording for audit purposes`,
       );
     } else {
       this.logger.debug(
-        `Processing refund of ${amount.toString()} cents for user ${auth0UserId}`,
+        `Processing refund of ${amount.toString()} cents`,
       );
     }
 
@@ -466,10 +448,8 @@ export class BillingService {
             amount_cents: amount.negated(), // Negative for refunds
             balance_after_cents: updatedUser.balance_usd_cents,
             description: metadata?.description || 'Refund processed',
-            paddle_transaction_id: metadata?.paddleTransactionId,
-            paddle_subscription_id: metadata?.paddleSubscriptionId,
-            lemon_squeezy_order_id: metadata?.lemonSqueezyOrderId,
-            lemon_squeezy_subscription_id: metadata?.lemonSqueezySubscriptionId,
+            order_id: metadata?.lemonSqueezyOrderId,
+            subscription_id: metadata?.lemonSqueezySubscriptionId,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata
@@ -483,12 +463,12 @@ export class BillingService {
         });
 
         this.logger.log(
-          `Successfully processed refund of ${amount.toString()} cents for user ${auth0UserId}. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
+          `Successfully processed refund of ${amount.toString()} cents. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
     } catch (error) {
       this.logger.error(
-        `Error processing refund for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error processing refund: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
@@ -516,7 +496,7 @@ export class BillingService {
       const hasSufficientBalance = balance.greaterThanOrEqualTo(amount);
 
       this.logger.debug(
-        `User ${auth0UserId} has ${balance.toString()} cents, needs ${amount.toString()} cents: ${hasSufficientBalance ? 'sufficient' : 'insufficient'}`,
+        `Has ${balance.toString()} cents, needs ${amount.toString()} cents: ${hasSufficientBalance ? 'sufficient' : 'insufficient'}`,
       );
 
       return hasSufficientBalance;
@@ -619,7 +599,7 @@ export class BillingService {
     endDate?: Date,
   ): Promise<(Transaction & { category: 'CREDIT' | 'DEDUCTION' })[]> {
     this.logger.debug(
-      `Getting transaction history for user ${auth0UserId} (limit: ${limit}, offset: ${offset}, category: ${category})`,
+      `Getting transaction history (limit: ${limit}, offset: ${offset}, category: ${category})`,
     );
 
     try {
@@ -655,7 +635,7 @@ export class BillingService {
       });
 
       this.logger.debug(
-        `Found ${transactions.length} transactions for user ${auth0UserId}`,
+        `Found ${transactions.length} transactions`,
       );
 
       // Add category to each transaction before returning
@@ -670,7 +650,7 @@ export class BillingService {
       return transactionsWithCategory;
     } catch (error) {
       this.logger.error(
-        `Error getting transaction history for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error getting transaction history: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
@@ -736,7 +716,7 @@ export class BillingService {
     provider: 'paddle' | 'lemon_squeezy' = 'paddle',
   ): Promise<Decimal> {
     this.logger.log(
-      `Clearing subscription credits for user ${auth0UserId}, subscription ${subscriptionId} (${provider})`,
+      `Clearing subscription credits for subscription ${subscriptionId} (${provider})`,
     );
 
     try {
@@ -776,8 +756,8 @@ export class BillingService {
           // Reset subscription period credits based on provider
           const whereClause =
             provider === 'lemon_squeezy'
-              ? { lemon_squeezy_subscription_id: subscriptionId }
-              : { paddle_subscription_id: subscriptionId };
+              ? { subscription_id: subscriptionId }
+              : { subscription_id: subscriptionId };
 
           await tx.subscription.update({
             where: whereClause,
@@ -793,8 +773,7 @@ export class BillingService {
             amount_cents: Decimal;
             balance_after_cents: Decimal;
             description: string;
-            paddle_subscription_id?: string;
-            lemon_squeezy_subscription_id?: string;
+            subscription_id?: string;
           } = {
             auth0_user_id: auth0UserId,
             type: TransactionType.ADJUSTMENT,
@@ -804,9 +783,9 @@ export class BillingService {
           };
 
           if (provider === 'lemon_squeezy') {
-            transactionData.lemon_squeezy_subscription_id = subscriptionId;
+            transactionData.subscription_id = subscriptionId;
           } else {
-            transactionData.paddle_subscription_id = subscriptionId;
+            transactionData.subscription_id = subscriptionId;
           }
 
           await tx.transaction.create({
@@ -814,11 +793,11 @@ export class BillingService {
           });
 
           this.logger.log(
-            `Cleared ${clearedAmount.toString()} cents of subscription credits for user ${auth0UserId}. Remaining balance: ${updatedUser.balance_usd_cents.toString()} cents (all purchased)`,
+            `Cleared ${clearedAmount.toString()} cents of subscription credits. Remaining balance: ${updatedUser.balance_usd_cents.toString()} cents (all purchased)`,
           );
         } else {
           this.logger.log(
-            `No subscription credits to clear for user ${auth0UserId}`,
+            `No subscription credits to clear`,
           );
         }
       });
@@ -826,7 +805,7 @@ export class BillingService {
       return clearedAmount;
     } catch (error) {
       this.logger.error(
-        `Error clearing subscription credits for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error clearing subscription credits: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
@@ -844,13 +823,10 @@ export class BillingService {
     if (metadata?.isPromotional) {
       return TransactionType.PROMOTIONAL_CREDIT;
     }
-    if (
-      metadata?.paddleSubscriptionId ||
-      metadata?.lemonSqueezySubscriptionId
-    ) {
+    if (metadata?.lemonSqueezySubscriptionId) {
       return TransactionType.SUBSCRIPTION_CREDIT;
     }
-    if (metadata?.paddleTransactionId || metadata?.lemonSqueezyOrderId) {
+    if (metadata?.lemonSqueezyOrderId) {
       return TransactionType.PURCHASE;
     }
     return TransactionType.ADJUSTMENT;

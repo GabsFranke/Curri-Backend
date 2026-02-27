@@ -28,6 +28,7 @@ import type {
 } from './types/webhook-events';
 import { ConfigService } from '@nestjs/config';
 import type { LemonSqueezyConfiguration } from '../config/lemon-squeezy.config';
+import { normalizeTierName } from '../config/lemon-squeezy.config';
 import { SubscriptionTier } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
@@ -321,7 +322,7 @@ export class LemonSqueezyWebhookController {
       event.data.attributes.first_order_item.variant_id.toString();
 
     this.logger.log(
-      `Processing order_created: Order ${orderId}, User ${auth0UserId ?? 'unknown'}, Variant ${variantId}`,
+      `Processing order_created: Order ${orderId}, Variant ${variantId}`,
     );
 
     if (!auth0UserId) {
@@ -335,32 +336,44 @@ export class LemonSqueezyWebhookController {
       throw new Error('Lemon Squeezy configuration not found');
     }
 
-    const variantConfig = config.oneTimeVariants.find(
+    // Check if this is a one-time purchase or subscription order
+    const oneTimeVariant = config.oneTimeVariants.find(
       (v) => v.variantId === variantId,
     );
 
-    if (!variantConfig) {
-      throw new Error(`Unknown variant ID: ${variantId}`);
+    if (oneTimeVariant) {
+      // Handle one-time purchase
+      const creditsCents = oneTimeVariant.amountCents;
+
+      this.logger.log(
+        `Adding ${creditsCents} cents for one-time purchase order ${orderId}`,
+      );
+
+      // Create transaction and add credits
+      await this.billingService.addBalance(auth0UserId, creditsCents, {
+        description: `One-time purchase - Order ${orderId}`,
+        lemonSqueezyOrderId: orderId,
+      });
+
+      this.logger.log(
+        `Successfully processed order_created`,
+      );
+    } else {
+      // Check if this is a subscription order
+      const subscriptionVariant = config.subscriptionVariants.find(
+        (v) => v.variantId === variantId,
+      );
+
+      if (subscriptionVariant) {
+        // This is a subscription order - credits will be handled by subscription_created event
+        this.logger.log(
+          `Order ${orderId} is for subscription variant ${variantId} - credits will be handled by subscription_created event`,
+        );
+      } else {
+        // Unknown variant
+        throw new Error(`Unknown variant ID: ${variantId}`);
+      }
     }
-
-    const creditsCents = variantConfig.amountCents;
-
-    this.logger.log(
-      `Adding ${creditsCents} cents to user ${auth0UserId} for order ${orderId}`,
-    );
-
-    // Create transaction and add credits
-    await this.billingService.addBalance(auth0UserId, creditsCents, {
-      description: `One-time purchase - Order ${orderId}`,
-      paddleTransactionId: undefined,
-      paddleSubscriptionId: undefined,
-      // Note: We'll need to update BillingService to accept lemonSqueezyOrderId
-      // For now, we'll use the description field
-    });
-
-    this.logger.log(
-      `Successfully processed order_created for user ${auth0UserId}`,
-    );
   }
 
   /**
@@ -373,7 +386,7 @@ export class LemonSqueezyWebhookController {
     const refundAmount = event.data.attributes.refund_amount;
 
     this.logger.log(
-      `Processing order_refunded: Order ${orderId}, User ${auth0UserId ?? 'unknown'}, Amount ${refundAmount}`,
+      `Processing order_refunded: Order ${orderId}, Amount ${refundAmount}`,
     );
 
     if (!auth0UserId) {
@@ -385,7 +398,7 @@ export class LemonSqueezyWebhookController {
     // For now, we'll use the refund amount directly
 
     this.logger.log(
-      `Refunding ${refundAmount} cents from user ${auth0UserId} for order ${orderId}`,
+      `Refunding ${refundAmount} cents for order ${orderId}`,
     );
 
     // Create refund transaction
@@ -394,7 +407,7 @@ export class LemonSqueezyWebhookController {
     });
 
     this.logger.log(
-      `Successfully processed order_refunded for user ${auth0UserId}`,
+      `Successfully processed order_refunded`,
     );
   }
 
@@ -412,7 +425,7 @@ export class LemonSqueezyWebhookController {
     const renewsAt = event.data.attributes.renews_at;
 
     this.logger.log(
-      `Processing subscription_created: Subscription ${subscriptionId}, User ${auth0UserId ?? 'unknown'}, Variant ${variantId}`,
+      `Processing subscription_created: Subscription ${subscriptionId}, Variant ${variantId}`,
     );
 
     if (!auth0UserId) {
@@ -434,23 +447,22 @@ export class LemonSqueezyWebhookController {
       throw new Error(`Unknown subscription variant ID: ${variantId}`);
     }
 
-    const tier = variantConfig.tier as SubscriptionTier;
+    const tier = normalizeTierName(variantConfig.tier);
     const creditsCents = variantConfig.creditsCents;
 
     // Map Lemon Squeezy status to our status enum
     const mappedStatus = this.mapLemonSqueezyStatus(status);
 
     this.logger.log(
-      `Creating subscription for user ${auth0UserId}: Tier ${tier}, Status ${mappedStatus}, Credits ${creditsCents}`,
+      `Creating subscription: Tier ${tier}, Status ${mappedStatus}, Credits ${creditsCents}`,
     );
 
     // Create subscription record
     await this.prisma.subscription.create({
       data: {
         auth0_user_id: auth0UserId,
-        lemon_squeezy_subscription_id: subscriptionId,
-        lemon_squeezy_plan_id: variantId,
-        payment_provider: 'lemon_squeezy',
+        subscription_id: subscriptionId,
+        plan_id: variantId,
         tier,
         status: mappedStatus,
         current_period_start: new Date(),
@@ -463,7 +475,7 @@ export class LemonSqueezyWebhookController {
     // Check if initial credits have already been granted (idempotency)
     const existingInitialCredit = await this.prisma.transaction.findFirst({
       where: {
-        lemon_squeezy_subscription_id: subscriptionId,
+        subscription_id: subscriptionId,
         type: 'SUBSCRIPTION_CREDIT',
         description: {
           contains: 'Initial monthly credits',
@@ -495,7 +507,7 @@ export class LemonSqueezyWebhookController {
     }
 
     this.logger.log(
-      `Successfully created subscription for user ${auth0UserId}`,
+      `Successfully created subscription`,
     );
   }
 
@@ -520,7 +532,7 @@ export class LemonSqueezyWebhookController {
 
     // Get existing subscription
     const existingSubscription = await this.prisma.subscription.findFirst({
-      where: { lemon_squeezy_subscription_id: subscriptionId },
+      where: { subscription_id: subscriptionId },
     });
 
     if (!existingSubscription) {
@@ -548,7 +560,7 @@ export class LemonSqueezyWebhookController {
       throw new Error(`Unknown subscription variant ID: ${variantId}`);
     }
 
-    const newTier = variantConfig.tier as SubscriptionTier;
+    const newTier = normalizeTierName(variantConfig.tier);
     const oldTier = existingSubscription.tier;
     const mappedStatus = this.mapLemonSqueezyStatus(status);
 
@@ -559,14 +571,14 @@ export class LemonSqueezyWebhookController {
     const updateData: {
       tier: SubscriptionTier;
       status: 'ACTIVE' | 'CANCELED' | 'TRIALING' | 'PASTDUE' | 'INCOMPLETE';
-      lemon_squeezy_plan_id: string;
+      plan_id: string;
       current_period_end?: Date;
       cancel_at_period_end: boolean;
       canceled_at?: Date | null;
     } = {
       tier: newTier,
       status: mappedStatus,
-      lemon_squeezy_plan_id: variantId,
+      plan_id: variantId,
       current_period_end: renewsAt ? new Date(renewsAt) : undefined,
       cancel_at_period_end: isCanceledAtPeriodEnd,
     };
@@ -581,7 +593,7 @@ export class LemonSqueezyWebhookController {
 
     // Update subscription record
     await this.prisma.subscription.updateMany({
-      where: { lemon_squeezy_subscription_id: subscriptionId },
+      where: { subscription_id: subscriptionId },
       data: updateData,
     });
 
@@ -660,7 +672,7 @@ export class LemonSqueezyWebhookController {
 
     // Get subscription to find user
     const subscription = await this.prisma.subscription.findFirst({
-      where: { lemon_squeezy_subscription_id: subscriptionId },
+      where: { subscription_id: subscriptionId },
       select: { auth0_user_id: true },
     });
 
@@ -680,7 +692,7 @@ export class LemonSqueezyWebhookController {
 
     // Update subscription status to fully canceled
     await this.prisma.subscription.updateMany({
-      where: { lemon_squeezy_subscription_id: subscriptionId },
+      where: { subscription_id: subscriptionId },
       data: {
         status: 'CANCELED',
         cancel_at_period_end: false, // No longer pending, it's actually canceled now
@@ -712,7 +724,7 @@ export class LemonSqueezyWebhookController {
     const mappedStatus = this.mapLemonSqueezyStatus(status);
 
     await this.prisma.subscription.updateMany({
-      where: { lemon_squeezy_subscription_id: subscriptionId },
+      where: { subscription_id: subscriptionId },
       data: {
         status: mappedStatus,
         cancel_at_period_end: false,
@@ -737,7 +749,7 @@ export class LemonSqueezyWebhookController {
     );
 
     await this.prisma.subscription.updateMany({
-      where: { lemon_squeezy_subscription_id: subscriptionId },
+      where: { subscription_id: subscriptionId },
       data: {
         status: 'CANCELED', // Map paused to CANCELED in our system
       },
@@ -762,7 +774,7 @@ export class LemonSqueezyWebhookController {
 
     // Look up subscription to get auth0UserId and variant_id
     const subscription = await this.prisma.subscription.findFirst({
-      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+      where: { subscription_id: invoiceSubscriptionId },
     });
 
     if (!subscription) {
@@ -772,7 +784,7 @@ export class LemonSqueezyWebhookController {
     }
 
     const auth0UserId = subscription.auth0_user_id;
-    const variantId = subscription.lemon_squeezy_plan_id;
+    const variantId = subscription.plan_id;
 
     if (!variantId) {
       throw new Error(
@@ -797,8 +809,21 @@ export class LemonSqueezyWebhookController {
 
     const creditsCents = variantConfig.creditsCents;
 
+    // Check if this is the initial payment (already handled by subscription_created)
+    // Initial payment happens within a few seconds of subscription creation
+    const subscriptionAge =
+      Date.now() - subscription.created_at.getTime();
+    const isInitialPayment = subscriptionAge < 60000; // Within 60 seconds
+
+    if (isInitialPayment) {
+      this.logger.log(
+        `Skipping credit addition for initial payment of subscription ${invoiceSubscriptionId} (handled by subscription_created)`,
+      );
+      return;
+    }
+
     this.logger.log(
-      `Adding ${creditsCents} subscription credits to user ${auth0UserId}`,
+      `Adding ${creditsCents} subscription credits`,
     );
 
     // Add monthly credits to subscription balance
@@ -808,7 +833,7 @@ export class LemonSqueezyWebhookController {
     });
 
     this.logger.log(
-      `Successfully processed subscription_payment_success for user ${auth0UserId}`,
+      `Successfully processed subscription_payment_success`,
     );
   }
 
@@ -828,7 +853,7 @@ export class LemonSqueezyWebhookController {
 
     // Look up subscription to get auth0UserId
     const subscription = await this.prisma.subscription.findFirst({
-      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+      where: { subscription_id: invoiceSubscriptionId },
       select: { auth0_user_id: true },
     });
 
@@ -848,14 +873,14 @@ export class LemonSqueezyWebhookController {
 
     // Update subscription status to PASTDUE
     await this.prisma.subscription.updateMany({
-      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+      where: { subscription_id: invoiceSubscriptionId },
       data: {
         status: 'PASTDUE',
       },
     });
 
     this.logger.error(
-      `Payment failed for user ${subscription.auth0_user_id}, subscription ${invoiceSubscriptionId}. Cleared ${clearedAmount.toString()} cents of subscription credits.`,
+      `Payment failed for subscription ${invoiceSubscriptionId}. Cleared ${clearedAmount.toString()} cents of subscription credits.`,
     );
   }
 
@@ -906,7 +931,7 @@ export class LemonSqueezyWebhookController {
 
     // Get subscription to find user
     const subscription = await this.prisma.subscription.findFirst({
-      where: { lemon_squeezy_subscription_id: subscriptionId },
+      where: { subscription_id: subscriptionId },
       select: { auth0_user_id: true },
     });
 
@@ -926,7 +951,7 @@ export class LemonSqueezyWebhookController {
 
     // Update subscription status to expired/canceled
     await this.prisma.subscription.updateMany({
-      where: { lemon_squeezy_subscription_id: subscriptionId },
+      where: { subscription_id: subscriptionId },
       data: {
         status: 'CANCELED',
         cancel_at_period_end: false,
@@ -958,7 +983,7 @@ export class LemonSqueezyWebhookController {
     const mappedStatus = this.mapLemonSqueezyStatus(attributes.status);
 
     await this.prisma.subscription.updateMany({
-      where: { lemon_squeezy_subscription_id: subscriptionId },
+      where: { subscription_id: subscriptionId },
       data: {
         status: mappedStatus,
         cancel_at_period_end: false,
@@ -988,7 +1013,7 @@ export class LemonSqueezyWebhookController {
 
     // Look up subscription
     const subscription = await this.prisma.subscription.findFirst({
-      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+      where: { subscription_id: invoiceSubscriptionId },
     });
 
     if (!subscription) {
@@ -999,7 +1024,7 @@ export class LemonSqueezyWebhookController {
 
     // Update subscription status back to ACTIVE
     await this.prisma.subscription.updateMany({
-      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+      where: { subscription_id: invoiceSubscriptionId },
       data: {
         status: 'ACTIVE',
       },
@@ -1007,7 +1032,7 @@ export class LemonSqueezyWebhookController {
 
     // Add monthly credits (same logic as payment_success)
     const auth0UserId = subscription.auth0_user_id;
-    const variantId = subscription.lemon_squeezy_plan_id;
+    const variantId = subscription.plan_id;
 
     if (!variantId) {
       throw new Error(
@@ -1032,7 +1057,7 @@ export class LemonSqueezyWebhookController {
     const creditsCents = variantConfig.creditsCents;
 
     this.logger.log(
-      `Adding ${creditsCents} recovered subscription credits to user ${auth0UserId}`,
+      `Adding ${creditsCents} recovered subscription credits`,
     );
 
     await this.billingService.addBalance(auth0UserId, creditsCents, {
@@ -1041,7 +1066,7 @@ export class LemonSqueezyWebhookController {
     });
 
     this.logger.log(
-      `Successfully processed subscription_payment_recovered for user ${auth0UserId}`,
+      `Successfully processed subscription_payment_recovered`,
     );
   }
 
@@ -1064,7 +1089,7 @@ export class LemonSqueezyWebhookController {
 
     // Look up subscription
     const subscription = await this.prisma.subscription.findFirst({
-      where: { lemon_squeezy_subscription_id: invoiceSubscriptionId },
+      where: { subscription_id: invoiceSubscriptionId },
     });
 
     if (!subscription) {
@@ -1076,7 +1101,7 @@ export class LemonSqueezyWebhookController {
     const auth0UserId = subscription.auth0_user_id;
 
     this.logger.log(
-      `Refunding ${refundAmount} cents from user ${auth0UserId} for subscription payment`,
+      `Refunding ${refundAmount} cents for subscription payment`,
     );
 
     // Create refund transaction
@@ -1085,7 +1110,7 @@ export class LemonSqueezyWebhookController {
     });
 
     this.logger.log(
-      `Successfully processed subscription_payment_refunded for user ${auth0UserId}`,
+      `Successfully processed subscription_payment_refunded`,
     );
   }
 
