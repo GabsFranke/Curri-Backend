@@ -121,9 +121,7 @@ describe('BillingController', () => {
         subscription: 0,
         purchased: 0,
       };
-      mockBillingService.getBalanceBreakdown.mockResolvedValue(
-        zeroBalanceData,
-      );
+      mockBillingService.getBalanceBreakdown.mockResolvedValue(zeroBalanceData);
 
       const result = await controller.getBalance(mockAuthenticatedRequest);
 

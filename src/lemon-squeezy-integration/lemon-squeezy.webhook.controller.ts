@@ -221,12 +221,16 @@ export class LemonSqueezyWebhookController {
       return true;
     } catch (error) {
       // P2002 = Unique constraint violation
-      if ((error as any).code === 'P2002') {
-        const existing = await this.prisma.processedLemonSqueezyEvent.findUnique(
-          {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        (error as { code: string }).code === 'P2002'
+      ) {
+        const existing =
+          await this.prisma.processedLemonSqueezyEvent.findUnique({
             where: { event_id: eventId },
-          },
-        );
+          });
 
         this.logger.log(
           `Event ${eventId} already exists with status: ${existing?.status}`,
@@ -1129,9 +1133,7 @@ export class LemonSqueezyWebhookController {
     if (result.created) {
       this.logger.log(`Successfully processed subscription_payment_recovered`);
     } else {
-      this.logger.log(
-        `Recovered payment credits already granted (idempotent)`,
-      );
+      this.logger.log(`Recovered payment credits already granted (idempotent)`);
     }
   }
 

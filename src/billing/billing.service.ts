@@ -311,7 +311,12 @@ export class BillingService {
       return { created, transaction };
     } catch (error) {
       // Handle unique constraint violations gracefully
-      if ((error as any).code === 'P2002') {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        (error as { code: string }).code === 'P2002'
+      ) {
         this.logger.log('Transaction already exists (caught unique violation)');
         return { created: false };
       }
@@ -531,13 +536,13 @@ export class BillingService {
         if (user.balance_usd_cents.lessThan(amount)) {
           this.logger.warn(
             `Refund amount (${amount.toString()}) exceeds current balance (${user.balance_usd_cents.toString()}). ` +
-            `This may indicate credits were already used. Capping refund to current balance.`,
+              `This may indicate credits were already used. Capping refund to current balance.`,
           );
           // Note: In production, you should only issue partial refunds through Lemon Squeezy
           // for the unused portion. This prevents negative balances.
           throw new BadRequestException(
             `Cannot refund ${amount.toString()} cents. User only has ${user.balance_usd_cents.toString()} cents remaining. ` +
-            `Please issue a partial refund for the unused portion only.`,
+              `Please issue a partial refund for the unused portion only.`,
           );
         }
 
@@ -584,8 +589,15 @@ export class BillingService {
       return { created, transaction };
     } catch (error) {
       // Handle unique constraint violations gracefully
-      if ((error as any).code === 'P2002') {
-        this.logger.log('Refund transaction already exists (caught unique violation)');
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        (error as { code: string }).code === 'P2002'
+      ) {
+        this.logger.log(
+          'Refund transaction already exists (caught unique violation)',
+        );
         return { created: false };
       }
 
@@ -949,98 +961,98 @@ export class BillingService {
     return TransactionType.ADJUSTMENT;
   }
 
-    /**
-     * Calculate refundable amount for an order
-     * Used by admins to determine how much can be refunded based on unused credits
-     *
-     * @param auth0UserId User's Auth0 ID
-     * @param orderId Lemon Squeezy order ID
-     * @returns Refund calculation details
-     */
-    async calculateRefundableAmount(
-      auth0UserId: string,
-      orderId: string,
-    ): Promise<{
-      originalAmountCents: number;
-      currentBalanceCents: number;
-      refundableAmountCents: number;
-      alreadyRefundedCents: number;
-      message: string;
-    }> {
-      // Find the original purchase transaction
-      const purchaseTransaction = await this.prisma.transaction.findFirst({
-        where: {
-          auth0_user_id: auth0UserId,
-          order_id: orderId,
-          type: TransactionType.PURCHASE,
-        },
-        orderBy: {
-          created_at: 'desc',
-        },
-      });
+  /**
+   * Calculate refundable amount for an order
+   * Used by admins to determine how much can be refunded based on unused credits
+   *
+   * @param auth0UserId User's Auth0 ID
+   * @param orderId Lemon Squeezy order ID
+   * @returns Refund calculation details
+   */
+  async calculateRefundableAmount(
+    auth0UserId: string,
+    orderId: string,
+  ): Promise<{
+    originalAmountCents: number;
+    currentBalanceCents: number;
+    refundableAmountCents: number;
+    alreadyRefundedCents: number;
+    message: string;
+  }> {
+    // Find the original purchase transaction
+    const purchaseTransaction = await this.prisma.transaction.findFirst({
+      where: {
+        auth0_user_id: auth0UserId,
+        order_id: orderId,
+        type: TransactionType.PURCHASE,
+      },
+      orderBy: {
+        created_at: 'desc',
+      },
+    });
 
-      if (!purchaseTransaction) {
-        throw new NotFoundException(
-          `No purchase transaction found for order ${orderId}`,
-        );
-      }
-
-      // Check if already refunded
-      const refundTransactions = await this.prisma.transaction.findMany({
-        where: {
-          auth0_user_id: auth0UserId,
-          order_id: orderId,
-          type: TransactionType.REFUND,
-        },
-      });
-
-      const alreadyRefunded = refundTransactions.reduce(
-        (sum, tx) => sum.plus(tx.amount_cents.abs()),
-        new Decimal(0),
+    if (!purchaseTransaction) {
+      throw new NotFoundException(
+        `No purchase transaction found for order ${orderId}`,
       );
-
-      // Get current balance
-      const user = await this.prisma.appUser.findUnique({
-        where: { auth0_user_id: auth0UserId },
-        select: { balance_usd_cents: true },
-      });
-
-      if (!user) {
-        throw new NotFoundException(
-          `User with Auth0 ID ${auth0UserId} not found`,
-        );
-      }
-
-      const originalAmount = purchaseTransaction.amount_cents;
-      const currentBalance = user.balance_usd_cents;
-
-      // Refundable amount is the minimum of:
-      // 1. Original purchase amount minus already refunded
-      // 2. Current user balance (can't refund more than they have)
-      const maxRefundable = Decimal.min(
-        originalAmount.minus(alreadyRefunded),
-        currentBalance,
-      );
-
-      let message = '';
-      if (alreadyRefunded.greaterThan(0)) {
-        message = `Order already partially refunded (${alreadyRefunded.toString()} cents). `;
-      }
-      if (maxRefundable.lessThan(originalAmount.minus(alreadyRefunded))) {
-        message += `User has consumed ${originalAmount.minus(alreadyRefunded).minus(maxRefundable).toString()} cents worth of credits. `;
-      }
-      if (maxRefundable.equals(0)) {
-        message += 'No refund possible - all credits have been used.';
-      } else {
-        message += `Maximum refundable: ${maxRefundable.toString()} cents.`;
-      }
-
-      return {
-        originalAmountCents: originalAmount.toNumber(),
-        currentBalanceCents: currentBalance.toNumber(),
-        refundableAmountCents: maxRefundable.toNumber(),
-        alreadyRefundedCents: alreadyRefunded.toNumber(),
-        message,
-      };
     }
+
+    // Check if already refunded
+    const refundTransactions = await this.prisma.transaction.findMany({
+      where: {
+        auth0_user_id: auth0UserId,
+        order_id: orderId,
+        type: TransactionType.REFUND,
+      },
+    });
+
+    const alreadyRefunded = refundTransactions.reduce(
+      (sum, tx) => sum.plus(tx.amount_cents.abs()),
+      new Decimal(0),
+    );
+
+    // Get current balance
+    const user = await this.prisma.appUser.findUnique({
+      where: { auth0_user_id: auth0UserId },
+      select: { balance_usd_cents: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException(
+        `User with Auth0 ID ${auth0UserId} not found`,
+      );
+    }
+
+    const originalAmount = purchaseTransaction.amount_cents;
+    const currentBalance = user.balance_usd_cents;
+
+    // Refundable amount is the minimum of:
+    // 1. Original purchase amount minus already refunded
+    // 2. Current user balance (can't refund more than they have)
+    const maxRefundable = Decimal.min(
+      originalAmount.minus(alreadyRefunded),
+      currentBalance,
+    );
+
+    let message = '';
+    if (alreadyRefunded.greaterThan(0)) {
+      message = `Order already partially refunded (${alreadyRefunded.toString()} cents). `;
+    }
+    if (maxRefundable.lessThan(originalAmount.minus(alreadyRefunded))) {
+      message += `User has consumed ${originalAmount.minus(alreadyRefunded).minus(maxRefundable).toString()} cents worth of credits. `;
+    }
+    if (maxRefundable.equals(0)) {
+      message += 'No refund possible - all credits have been used.';
+    } else {
+      message += `Maximum refundable: ${maxRefundable.toString()} cents.`;
+    }
+
+    return {
+      originalAmountCents: originalAmount.toNumber(),
+      currentBalanceCents: currentBalance.toNumber(),
+      refundableAmountCents: maxRefundable.toNumber(),
+      alreadyRefundedCents: alreadyRefunded.toNumber(),
+      message,
+    };
+  }
 }

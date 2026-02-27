@@ -227,6 +227,8 @@ describe('BillingService', () => {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
           transaction: {
+            findUnique: jest.fn().mockResolvedValue(null),
+            findFirst: jest.fn().mockResolvedValue(null),
             create: jest.fn().mockImplementation((data) => {
               capturedTransactionData = data.data;
               return Promise.resolve({});
@@ -275,6 +277,8 @@ describe('BillingService', () => {
             update: jest.fn().mockResolvedValue({}),
           },
           transaction: {
+            findUnique: jest.fn().mockResolvedValue(null),
+            findFirst: jest.fn().mockResolvedValue(null),
             create: jest.fn().mockImplementation((data) => {
               capturedTransactionData = data.data;
               return Promise.resolve({});
@@ -564,29 +568,32 @@ describe('BillingService', () => {
       );
     });
 
-    it('should allow refund even if it results in negative balance', async () => {
+    it('should throw BadRequestException when refund would result in negative balance', async () => {
       const amountCents = 1500; // More than current balance
-      const updatedUser = {
+      const userWithLowBalance = {
         ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
+        balance_usd_cents: new Decimal(1000),
       };
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
           appUser: {
-            findUnique: jest.fn().mockResolvedValue(mockUser),
-            update: jest.fn().mockResolvedValue(updatedUser),
+            findUnique: jest.fn().mockResolvedValue(userWithLowBalance),
           },
           transaction: {
-            create: jest.fn().mockResolvedValue({}),
+            findUnique: jest.fn().mockResolvedValue(null),
+            findFirst: jest.fn().mockResolvedValue(null),
           },
         };
         return callback(tx);
       });
 
-      await service.refundBalance(mockUser.auth0_user_id, amountCents);
-
-      expect(prismaService.$transaction).toHaveBeenCalled();
+      await expect(
+        service.refundBalance(mockUser.auth0_user_id, amountCents),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.refundBalance(mockUser.auth0_user_id, amountCents),
+      ).rejects.toThrow(/Cannot refund.*only has.*remaining/);
     });
 
     it('should throw BadRequestException for negative amount', async () => {
@@ -633,34 +640,6 @@ describe('BillingService', () => {
       await expect(
         service.refundBalance('nonexistent-user', 100),
       ).rejects.toThrow(NotFoundException);
-    });
-
-    it('should throw BadRequestException when refund exceeds current balance', async () => {
-      const refundAmount = 1500; // More than user's balance of 1000
-      const userWithLowBalance = {
-        ...mockUser,
-        balance_usd_cents: new Decimal(1000),
-      };
-
-      prismaService.$transaction.mockImplementation(async (callback: any) => {
-        const tx = {
-          appUser: {
-            findUnique: jest.fn().mockResolvedValue(userWithLowBalance),
-          },
-          transaction: {
-            findUnique: jest.fn().mockResolvedValue(null),
-            findFirst: jest.fn().mockResolvedValue(null),
-          },
-        };
-        return callback(tx);
-      });
-
-      await expect(
-        service.refundBalance(mockUser.auth0_user_id, refundAmount),
-      ).rejects.toThrow(BadRequestException);
-      await expect(
-        service.refundBalance(mockUser.auth0_user_id, refundAmount),
-      ).rejects.toThrow(/Cannot refund.*exceeds current balance/);
     });
   });
 
