@@ -8,4 +8,5 @@ export interface TransactionMetadata {
   promptTokens?: number;
   completionTokens?: number;
   isPromotional?: boolean; // Flag for promotional credits (e.g., waitlist bonus)
+  idempotencyKey?: string; // Deterministic key for idempotent operations
 }

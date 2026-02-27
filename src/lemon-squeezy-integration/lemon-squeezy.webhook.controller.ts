@@ -31,6 +31,7 @@ import type { LemonSqueezyConfiguration } from '../config/lemon-squeezy.config';
 import { normalizeTierName } from '../config/lemon-squeezy.config';
 import { SubscriptionTier } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
+import { IdempotencyHelper } from '../common/utils/idempotency.helper';
 
 @Controller('webhooks/lemon-squeezy')
 export class LemonSqueezyWebhookController {
@@ -163,7 +164,9 @@ export class LemonSqueezyWebhookController {
           await this.handleSubscriptionUnpaused(event);
           break;
         case 'subscription_payment_recovered':
-          await this.handleSubscriptionPaymentRecovered(event);
+          await this.handleSubscriptionPaymentRecovered(
+            event as SubscriptionPaymentSuccessEvent,
+          );
           break;
         case 'subscription_payment_refunded':
           await this.handleSubscriptionPaymentRefunded(event);
@@ -200,24 +203,12 @@ export class LemonSqueezyWebhookController {
 
   /**
    * Ensure webhook event is processed only once (idempotency)
+   * Uses atomic database constraint to prevent race conditions
    * @param eventId The unique event ID from Lemon Squeezy
    * @returns true if event is new, false if already processed
    */
   private async ensureIdempotency(eventId: string): Promise<boolean> {
     try {
-      const existingEvent =
-        await this.prisma.processedLemonSqueezyEvent.findUnique({
-          where: { event_id: eventId },
-        });
-
-      if (existingEvent) {
-        this.logger.log(
-          `Event ${eventId} already exists with status: ${existingEvent.status}`,
-        );
-        return false;
-      }
-
-      // Create PENDING record
       await this.prisma.processedLemonSqueezyEvent.create({
         data: {
           event_id: eventId,
@@ -229,6 +220,20 @@ export class LemonSqueezyWebhookController {
       this.logger.log(`Event ${eventId} marked as PENDING`);
       return true;
     } catch (error) {
+      // P2002 = Unique constraint violation
+      if ((error as any).code === 'P2002') {
+        const existing = await this.prisma.processedLemonSqueezyEvent.findUnique(
+          {
+            where: { event_id: eventId },
+          },
+        );
+
+        this.logger.log(
+          `Event ${eventId} already exists with status: ${existing?.status}`,
+        );
+        return false;
+      }
+
       this.logger.error(
         `Error checking idempotency for event ${eventId}`,
         error instanceof Error ? error.stack : String(error),
@@ -345,17 +350,29 @@ export class LemonSqueezyWebhookController {
       // Handle one-time purchase
       const creditsCents = oneTimeVariant.amountCents;
 
+      // Generate idempotency key
+      const idempotencyKey = IdempotencyHelper.forOrder(orderId, 'credit');
+
       this.logger.log(
-        `Adding ${creditsCents} cents for one-time purchase order ${orderId}`,
+        `Adding ${creditsCents} cents for one-time purchase order ${orderId} with idempotency key ${idempotencyKey}`,
       );
 
       // Create transaction and add credits
-      await this.billingService.addBalance(auth0UserId, creditsCents, {
-        description: `One-time purchase - Order ${orderId}`,
-        lemonSqueezyOrderId: orderId,
-      });
+      const result = await this.billingService.addBalance(
+        auth0UserId,
+        creditsCents,
+        {
+          description: `One-time purchase - Order ${orderId}`,
+          lemonSqueezyOrderId: orderId,
+          idempotencyKey,
+        },
+      );
 
-      this.logger.log(`Successfully processed order_created`);
+      if (result.created) {
+        this.logger.log(`Successfully processed order_created`);
+      } else {
+        this.logger.log(`Order ${orderId} already processed (idempotent)`);
+      }
     } else {
       // Check if this is a subscription order
       const subscriptionVariant = config.subscriptionVariants.find(
@@ -391,18 +408,28 @@ export class LemonSqueezyWebhookController {
       throw new Error('Missing auth0_user_id in order custom data');
     }
 
-    // Look up original transaction by order ID
-    // Note: We'll need to update the Transaction model to have lemon_squeezy_order_id field
-    // For now, we'll use the refund amount directly
+    // Generate idempotency key
+    const idempotencyKey = IdempotencyHelper.forOrder(orderId, 'refund');
 
-    this.logger.log(`Refunding ${refundAmount} cents for order ${orderId}`);
+    this.logger.log(
+      `Refunding ${refundAmount} cents for order ${orderId} with idempotency key ${idempotencyKey}`,
+    );
 
     // Create refund transaction
-    await this.billingService.refundBalance(auth0UserId, refundAmount, {
-      description: `Refund for order ${orderId}`,
-    });
+    const result = await this.billingService.refundBalance(
+      auth0UserId,
+      refundAmount,
+      {
+        description: `Refund for order ${orderId}`,
+        idempotencyKey,
+      },
+    );
 
-    this.logger.log(`Successfully processed order_refunded`);
+    if (result.created) {
+      this.logger.log(`Successfully processed order_refunded`);
+    } else {
+      this.logger.log(`Order ${orderId} refund already processed (idempotent)`);
+    }
   }
 
   /**
@@ -417,6 +444,7 @@ export class LemonSqueezyWebhookController {
     const variantId = event.data.attributes.variant_id.toString();
     const status = event.data.attributes.status;
     const renewsAt = event.data.attributes.renews_at;
+    const createdAt = event.data.attributes.created_at;
 
     this.logger.log(
       `Processing subscription_created: Subscription ${subscriptionId}, Variant ${variantId}`,
@@ -466,34 +494,38 @@ export class LemonSqueezyWebhookController {
       },
     });
 
-    // Check if initial credits have already been granted (idempotency)
-    const existingInitialCredit = await this.prisma.transaction.findFirst({
-      where: {
-        subscription_id: subscriptionId,
-        type: 'SUBSCRIPTION_CREDIT',
-        description: {
-          contains: 'Initial monthly credits',
-        },
-      },
-    });
-
-    if (existingInitialCredit) {
-      this.logger.log(
-        `Initial credits already granted for subscription ${subscriptionId}, skipping`,
-      );
-      return;
-    }
-
-    // Add initial monthly credits
+    // Add initial monthly credits with idempotency
     if (creditsCents > 0) {
-      await this.billingService.addBalance(auth0UserId, creditsCents, {
-        description: `${tier} subscription - Initial monthly credits`,
-        lemonSqueezySubscriptionId: subscriptionId,
-      });
+      // Generate idempotency key using subscription creation timestamp
+      const idempotencyKey = IdempotencyHelper.forSubscription(
+        subscriptionId,
+        'initial',
+        new Date(createdAt),
+      );
 
       this.logger.log(
-        `Added ${creditsCents} cents initial credits for subscription ${subscriptionId}`,
+        `Adding ${creditsCents} cents initial credits with idempotency key ${idempotencyKey}`,
       );
+
+      const result = await this.billingService.addBalance(
+        auth0UserId,
+        creditsCents,
+        {
+          description: `${tier} subscription - Initial monthly credits`,
+          lemonSqueezySubscriptionId: subscriptionId,
+          idempotencyKey,
+        },
+      );
+
+      if (result.created) {
+        this.logger.log(
+          `Added ${creditsCents} cents initial credits for subscription ${subscriptionId}`,
+        );
+      } else {
+        this.logger.log(
+          `Initial credits already granted for subscription ${subscriptionId} (idempotent)`,
+        );
+      }
     } else {
       this.logger.warn(
         `Skipping credit addition for subscription ${subscriptionId} - creditsCents is ${creditsCents}`,
@@ -629,16 +661,38 @@ export class LemonSqueezyWebhookController {
     if (newTierIndex > oldTierIndex) {
       // Upgrade - add prorated credits immediately
       if (newCreditsCents > 0) {
-        // For simplicity, add full month's credits on upgrade
-        // In production, you might want to calculate prorated amount
-        await this.billingService.addBalance(auth0UserId, newCreditsCents, {
-          description: `Subscription upgrade to ${newTier} - Prorated credits`,
-          lemonSqueezySubscriptionId: subscriptionId,
-        });
+        // Generate idempotency key for tier change
+        const idempotencyKey = IdempotencyHelper.forTierChange(
+          subscriptionId,
+          oldTier,
+          newTier,
+        );
 
         this.logger.log(
-          `Added ${newCreditsCents} cents for upgrade to ${newTier}`,
+          `Adding ${newCreditsCents} cents for upgrade with idempotency key ${idempotencyKey}`,
         );
+
+        // For simplicity, add full month's credits on upgrade
+        // In production, you might want to calculate prorated amount
+        const result = await this.billingService.addBalance(
+          auth0UserId,
+          newCreditsCents,
+          {
+            description: `Subscription upgrade to ${newTier} - Prorated credits`,
+            lemonSqueezySubscriptionId: subscriptionId,
+            idempotencyKey,
+          },
+        );
+
+        if (result.created) {
+          this.logger.log(
+            `Added ${newCreditsCents} cents for upgrade to ${newTier}`,
+          );
+        } else {
+          this.logger.log(
+            `Upgrade credits for ${oldTier} to ${newTier} already granted (idempotent)`,
+          );
+        }
       }
     } else if (newTierIndex < oldTierIndex) {
       // Downgrade - don't remove existing balance
@@ -758,6 +812,7 @@ export class LemonSqueezyWebhookController {
   ): Promise<void> {
     const invoiceSubscriptionId =
       event.data.attributes.subscription_id.toString();
+    const invoiceCreatedAt = event.data.attributes.created_at;
 
     this.logger.log(
       `Processing subscription_payment_success: Subscription ${invoiceSubscriptionId}`,
@@ -800,27 +855,36 @@ export class LemonSqueezyWebhookController {
 
     const creditsCents = variantConfig.creditsCents;
 
-    // Check if this is the initial payment (already handled by subscription_created)
-    // Initial payment happens within a few seconds of subscription creation
-    const subscriptionAge = Date.now() - subscription.created_at.getTime();
-    const isInitialPayment = subscriptionAge < 60000; // Within 60 seconds
+    // Generate idempotency key using invoice creation date
+    const periodStart = new Date(invoiceCreatedAt);
+    const idempotencyKey = IdempotencyHelper.forSubscription(
+      invoiceSubscriptionId,
+      'monthly',
+      periodStart,
+    );
 
-    if (isInitialPayment) {
-      this.logger.log(
-        `Skipping credit addition for initial payment of subscription ${invoiceSubscriptionId} (handled by subscription_created)`,
-      );
-      return;
-    }
-
-    this.logger.log(`Adding ${creditsCents} subscription credits`);
+    this.logger.log(
+      `Adding ${creditsCents} subscription credits with idempotency key ${idempotencyKey}`,
+    );
 
     // Add monthly credits to subscription balance
-    await this.billingService.addBalance(auth0UserId, creditsCents, {
-      description: `Monthly subscription credits - ${variantConfig.tier}`,
-      lemonSqueezySubscriptionId: invoiceSubscriptionId,
-    });
+    const result = await this.billingService.addBalance(
+      auth0UserId,
+      creditsCents,
+      {
+        description: `Monthly subscription credits - ${variantConfig.tier} - ${periodStart.toISOString()}`,
+        lemonSqueezySubscriptionId: invoiceSubscriptionId,
+        idempotencyKey,
+      },
+    );
 
-    this.logger.log(`Successfully processed subscription_payment_success`);
+    if (result.created) {
+      this.logger.log(`Successfully processed subscription_payment_success`);
+    } else {
+      this.logger.log(
+        `Monthly credits for period ${periodStart.toISOString()} already granted (idempotent)`,
+      );
+    }
   }
 
   /**
@@ -985,11 +1049,11 @@ export class LemonSqueezyWebhookController {
    * Triggered when a failed payment is successfully recovered
    */
   private async handleSubscriptionPaymentRecovered(
-    event: LemonSqueezyWebhookEvent,
+    event: SubscriptionPaymentSuccessEvent,
   ): Promise<void> {
-    const invoiceSubscriptionId = (
-      event.data.attributes as { subscription_id: number }
-    ).subscription_id.toString();
+    const invoiceSubscriptionId =
+      event.data.attributes.subscription_id.toString();
+    const invoiceCreatedAt = event.data.attributes.created_at;
 
     this.logger.log(
       `Processing subscription_payment_recovered: Subscription ${invoiceSubscriptionId}`,
@@ -1040,14 +1104,35 @@ export class LemonSqueezyWebhookController {
 
     const creditsCents = variantConfig.creditsCents;
 
-    this.logger.log(`Adding ${creditsCents} recovered subscription credits`);
+    // Generate idempotency key using invoice creation date
+    const periodStart = new Date(invoiceCreatedAt);
+    const idempotencyKey = IdempotencyHelper.forSubscription(
+      invoiceSubscriptionId,
+      'monthly',
+      periodStart,
+    );
 
-    await this.billingService.addBalance(auth0UserId, creditsCents, {
-      description: `Recovered subscription payment - ${variantConfig.tier}`,
-      lemonSqueezySubscriptionId: invoiceSubscriptionId,
-    });
+    this.logger.log(
+      `Adding ${creditsCents} recovered subscription credits with idempotency key ${idempotencyKey}`,
+    );
 
-    this.logger.log(`Successfully processed subscription_payment_recovered`);
+    const result = await this.billingService.addBalance(
+      auth0UserId,
+      creditsCents,
+      {
+        description: `Recovered subscription payment - ${variantConfig.tier} - ${periodStart.toISOString()}`,
+        lemonSqueezySubscriptionId: invoiceSubscriptionId,
+        idempotencyKey,
+      },
+    );
+
+    if (result.created) {
+      this.logger.log(`Successfully processed subscription_payment_recovered`);
+    } else {
+      this.logger.log(
+        `Recovered payment credits already granted (idempotent)`,
+      );
+    }
   }
 
   /**
@@ -1062,6 +1147,7 @@ export class LemonSqueezyWebhookController {
     ).subscription_id.toString();
     const refundAmount = (event.data.attributes as { refund_amount: number })
       .refund_amount;
+    const invoiceId = event.data.id;
 
     this.logger.log(
       `Processing subscription_payment_refunded: Subscription ${invoiceSubscriptionId}, Amount ${refundAmount}`,
@@ -1080,14 +1166,35 @@ export class LemonSqueezyWebhookController {
 
     const auth0UserId = subscription.auth0_user_id;
 
-    this.logger.log(`Refunding ${refundAmount} cents for subscription payment`);
-
-    // Create refund transaction
-    await this.billingService.refundBalance(auth0UserId, refundAmount, {
-      description: `Subscription payment refund - ${invoiceSubscriptionId}`,
+    // Generate idempotency key using invoice ID
+    const idempotencyKey = IdempotencyHelper.generateKey({
+      eventType: 'subscription_payment',
+      resourceId: invoiceId,
+      operation: 'refund',
     });
 
-    this.logger.log(`Successfully processed subscription_payment_refunded`);
+    this.logger.log(
+      `Refunding ${refundAmount} cents for subscription payment with idempotency key ${idempotencyKey}`,
+    );
+
+    // Create refund transaction
+    const result = await this.billingService.refundBalance(
+      auth0UserId,
+      refundAmount,
+      {
+        description: `Subscription payment refund - ${invoiceSubscriptionId}`,
+        lemonSqueezySubscriptionId: invoiceSubscriptionId,
+        idempotencyKey,
+      },
+    );
+
+    if (result.created) {
+      this.logger.log(`Successfully processed subscription_payment_refunded`);
+    } else {
+      this.logger.log(
+        `Subscription payment refund already processed (idempotent)`,
+      );
+    }
   }
 
   /**

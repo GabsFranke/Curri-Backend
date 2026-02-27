@@ -144,4 +144,33 @@ export class BillingController {
       dto.variantId,
     );
   }
+
+  /**
+   * Calculate refundable amount for an order (Admin only)
+   * This helps determine how much can be refunded based on unused credits
+   *
+   * @param userId User's Auth0 ID
+   * @param orderId Lemon Squeezy order ID
+   * @returns Refund calculation details
+   */
+  @Get('admin/refund-calculation')
+  async calculateRefund(
+    @Query('userId') userId: string,
+    @Query('orderId') orderId: string,
+  ): Promise<{
+    originalAmountCents: number;
+    currentBalanceCents: number;
+    refundableAmountCents: number;
+    alreadyRefundedCents: number;
+    message: string;
+  }> {
+    // TODO: Add admin guard when implemented
+    // @UseGuards(AdminGuard)
+
+    if (!userId || !orderId) {
+      throw new Error('userId and orderId query parameters are required');
+    }
+
+    return this.billingService.calculateRefundableAmount(userId, orderId);
+  }
 }

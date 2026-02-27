@@ -280,6 +280,9 @@ model Transaction {
   order_id        String? @unique @map("order_id") // Lemon Squeezy order ID
   subscription_id String? @map("subscription_id") // Lemon Squeezy subscription ID
 
+  // Idempotency
+  idempotency_key String? @unique @map("idempotency_key") // Deterministic key for idempotent operations
+
   // Agent usage references (for deductions)
   agent_task_id String? @map("agent_task_id")
   session_id    String? @map("session_id")

@@ -159,7 +159,7 @@ export class BillingService {
     auth0UserId: string,
     amountCents: Decimal | number,
     metadata?: TransactionMetadata,
-  ): Promise<void> {
+  ): Promise<{ created: boolean; transaction?: Transaction }> {
     const amount = new Decimal(amountCents);
 
     if (amount.isNegative()) {
@@ -182,7 +182,60 @@ export class BillingService {
         TransactionType.SUBSCRIPTION_CREDIT;
 
     try {
+      let created = false;
+      let transaction: Transaction | undefined;
+
       await this.prisma.$transaction(async (tx) => {
+        // Check idempotency - multiple strategies
+
+        // Strategy 1: Explicit idempotency key (highest priority)
+        if (metadata?.idempotencyKey) {
+          const existing = await tx.transaction.findUnique({
+            where: { idempotency_key: metadata.idempotencyKey },
+          });
+          if (existing) {
+            this.logger.log(
+              `Transaction with idempotency key ${metadata.idempotencyKey} already exists, skipping`,
+            );
+            transaction = existing;
+            return;
+          }
+        }
+
+        // Strategy 2: Order ID (for one-time purchases)
+        if (metadata?.lemonSqueezyOrderId) {
+          const existing = await tx.transaction.findUnique({
+            where: { order_id: metadata.lemonSqueezyOrderId },
+          });
+          if (existing) {
+            this.logger.log(
+              `Transaction for order ${metadata.lemonSqueezyOrderId} already exists, skipping`,
+            );
+            transaction = existing;
+            return;
+          }
+        }
+
+        // Strategy 3: Subscription ID + description pattern (for recurring)
+        if (metadata?.lemonSqueezySubscriptionId && metadata?.description) {
+          const existing = await tx.transaction.findFirst({
+            where: {
+              subscription_id: metadata.lemonSqueezySubscriptionId,
+              description: metadata.description,
+              type: this.determineTransactionType(metadata),
+            },
+          });
+          if (existing) {
+            this.logger.log(
+              `Transaction for subscription ${metadata.lemonSqueezySubscriptionId} with description "${metadata.description}" already exists, skipping`,
+            );
+            transaction = existing;
+            return;
+          }
+        }
+
+        // No existing transaction found - proceed with creation
+
         // Update user balance - increment both total and the appropriate sub-balance
         const updateData: {
           balance_usd_cents: { increment: number | Prisma.Decimal };
@@ -226,7 +279,7 @@ export class BillingService {
         }
 
         // Create transaction record
-        await tx.transaction.create({
+        transaction = await tx.transaction.create({
           data: {
             auth0_user_id: auth0UserId,
             type: this.determineTransactionType(metadata),
@@ -235,6 +288,7 @@ export class BillingService {
             description: metadata?.description || 'Balance added',
             order_id: metadata?.lemonSqueezyOrderId,
             subscription_id: metadata?.lemonSqueezySubscriptionId,
+            idempotency_key: metadata?.idempotencyKey,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata
@@ -247,11 +301,21 @@ export class BillingService {
           },
         });
 
+        created = true;
+
         this.logger.log(
           `Successfully added ${amount.toString()} cents (${isSubscriptionCredit ? 'subscription' : 'purchased'}). New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
+
+      return { created, transaction };
     } catch (error) {
+      // Handle unique constraint violations gracefully
+      if ((error as any).code === 'P2002') {
+        this.logger.log('Transaction already exists (caught unique violation)');
+        return { created: false };
+      }
+
       this.logger.error(
         `Error adding balance: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
@@ -392,7 +456,7 @@ export class BillingService {
     auth0UserId: string,
     amountCents: Decimal | number,
     metadata?: TransactionMetadata,
-  ): Promise<void> {
+  ): Promise<{ created: boolean; transaction?: Transaction }> {
     const amount = new Decimal(amountCents);
 
     if (amount.isNegative()) {
@@ -407,7 +471,50 @@ export class BillingService {
     }
 
     try {
+      let created = false;
+      let transaction: Transaction | undefined;
+
       await this.prisma.$transaction(async (tx) => {
+        // Check idempotency - multiple strategies
+
+        // Strategy 1: Explicit idempotency key (highest priority)
+        if (metadata?.idempotencyKey) {
+          const existing = await tx.transaction.findUnique({
+            where: { idempotency_key: metadata.idempotencyKey },
+          });
+          if (existing) {
+            this.logger.log(
+              `Refund transaction with idempotency key ${metadata.idempotencyKey} already exists, skipping`,
+            );
+            transaction = existing;
+            return;
+          }
+        }
+
+        // Strategy 2: Order ID (for order refunds)
+        // Note: We can't use order_id directly as it's used for the original purchase
+        // Instead, we rely on idempotency key or description pattern
+
+        // Strategy 3: Subscription ID + description pattern
+        if (metadata?.lemonSqueezySubscriptionId && metadata?.description) {
+          const existing = await tx.transaction.findFirst({
+            where: {
+              subscription_id: metadata.lemonSqueezySubscriptionId,
+              description: metadata.description,
+              type: TransactionType.REFUND,
+            },
+          });
+          if (existing) {
+            this.logger.log(
+              `Refund transaction for subscription ${metadata.lemonSqueezySubscriptionId} with description "${metadata.description}" already exists, skipping`,
+            );
+            transaction = existing;
+            return;
+          }
+        }
+
+        // No existing refund found - proceed with creation
+
         // Get current balance
         const user = await tx.appUser.findUnique({
           where: { auth0_user_id: auth0UserId },
@@ -417,6 +524,20 @@ export class BillingService {
         if (!user) {
           throw new NotFoundException(
             `User with Auth0 ID ${auth0UserId} not found`,
+          );
+        }
+
+        // Check if refund would result in negative balance
+        if (user.balance_usd_cents.lessThan(amount)) {
+          this.logger.warn(
+            `Refund amount (${amount.toString()}) exceeds current balance (${user.balance_usd_cents.toString()}). ` +
+            `This may indicate credits were already used. Capping refund to current balance.`,
+          );
+          // Note: In production, you should only issue partial refunds through Lemon Squeezy
+          // for the unused portion. This prevents negative balances.
+          throw new BadRequestException(
+            `Cannot refund ${amount.toString()} cents. User only has ${user.balance_usd_cents.toString()} cents remaining. ` +
+            `Please issue a partial refund for the unused portion only.`,
           );
         }
 
@@ -431,7 +552,7 @@ export class BillingService {
         });
 
         // Create transaction record with REFUND type (negative amount)
-        await tx.transaction.create({
+        transaction = await tx.transaction.create({
           data: {
             auth0_user_id: auth0UserId,
             type: TransactionType.REFUND,
@@ -440,6 +561,7 @@ export class BillingService {
             description: metadata?.description || 'Refund processed',
             order_id: metadata?.lemonSqueezyOrderId,
             subscription_id: metadata?.lemonSqueezySubscriptionId,
+            idempotency_key: metadata?.idempotencyKey,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata
@@ -452,11 +574,21 @@ export class BillingService {
           },
         });
 
+        created = true;
+
         this.logger.log(
           `Successfully processed refund of ${amount.toString()} cents. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
       });
+
+      return { created, transaction };
     } catch (error) {
+      // Handle unique constraint violations gracefully
+      if ((error as any).code === 'P2002') {
+        this.logger.log('Refund transaction already exists (caught unique violation)');
+        return { created: false };
+      }
+
       this.logger.error(
         `Error processing refund: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
@@ -709,6 +841,26 @@ export class BillingService {
       let clearedAmount = new Decimal(0);
 
       await this.prisma.$transaction(async (tx) => {
+        // Check idempotency - has this subscription already been cleared?
+        const existingClearance = await tx.transaction.findFirst({
+          where: {
+            subscription_id: subscriptionId,
+            type: TransactionType.ADJUSTMENT,
+            description: {
+              contains: 'Subscription credits cleared',
+            },
+          },
+        });
+
+        if (existingClearance) {
+          this.logger.log(
+            `Subscription credits for ${subscriptionId} already cleared, skipping`,
+          );
+          // Return the amount that was previously cleared
+          clearedAmount = existingClearance.amount_cents.abs();
+          return;
+        }
+
         // Get current subscription balance
         const user = await tx.appUser.findUnique({
           where: { auth0_user_id: auth0UserId },
@@ -796,4 +948,99 @@ export class BillingService {
     }
     return TransactionType.ADJUSTMENT;
   }
+
+    /**
+     * Calculate refundable amount for an order
+     * Used by admins to determine how much can be refunded based on unused credits
+     *
+     * @param auth0UserId User's Auth0 ID
+     * @param orderId Lemon Squeezy order ID
+     * @returns Refund calculation details
+     */
+    async calculateRefundableAmount(
+      auth0UserId: string,
+      orderId: string,
+    ): Promise<{
+      originalAmountCents: number;
+      currentBalanceCents: number;
+      refundableAmountCents: number;
+      alreadyRefundedCents: number;
+      message: string;
+    }> {
+      // Find the original purchase transaction
+      const purchaseTransaction = await this.prisma.transaction.findFirst({
+        where: {
+          auth0_user_id: auth0UserId,
+          order_id: orderId,
+          type: TransactionType.PURCHASE,
+        },
+        orderBy: {
+          created_at: 'desc',
+        },
+      });
+
+      if (!purchaseTransaction) {
+        throw new NotFoundException(
+          `No purchase transaction found for order ${orderId}`,
+        );
+      }
+
+      // Check if already refunded
+      const refundTransactions = await this.prisma.transaction.findMany({
+        where: {
+          auth0_user_id: auth0UserId,
+          order_id: orderId,
+          type: TransactionType.REFUND,
+        },
+      });
+
+      const alreadyRefunded = refundTransactions.reduce(
+        (sum, tx) => sum.plus(tx.amount_cents.abs()),
+        new Decimal(0),
+      );
+
+      // Get current balance
+      const user = await this.prisma.appUser.findUnique({
+        where: { auth0_user_id: auth0UserId },
+        select: { balance_usd_cents: true },
+      });
+
+      if (!user) {
+        throw new NotFoundException(
+          `User with Auth0 ID ${auth0UserId} not found`,
+        );
+      }
+
+      const originalAmount = purchaseTransaction.amount_cents;
+      const currentBalance = user.balance_usd_cents;
+
+      // Refundable amount is the minimum of:
+      // 1. Original purchase amount minus already refunded
+      // 2. Current user balance (can't refund more than they have)
+      const maxRefundable = Decimal.min(
+        originalAmount.minus(alreadyRefunded),
+        currentBalance,
+      );
+
+      let message = '';
+      if (alreadyRefunded.greaterThan(0)) {
+        message = `Order already partially refunded (${alreadyRefunded.toString()} cents). `;
+      }
+      if (maxRefundable.lessThan(originalAmount.minus(alreadyRefunded))) {
+        message += `User has consumed ${originalAmount.minus(alreadyRefunded).minus(maxRefundable).toString()} cents worth of credits. `;
+      }
+      if (maxRefundable.equals(0)) {
+        message += 'No refund possible - all credits have been used.';
+      } else {
+        message += `Maximum refundable: ${maxRefundable.toString()} cents.`;
+      }
+
+      return {
+        originalAmountCents: originalAmount.toNumber(),
+        currentBalanceCents: currentBalance.toNumber(),
+        refundableAmountCents: maxRefundable.toNumber(),
+        alreadyRefundedCents: alreadyRefunded.toNumber(),
+        message,
+      };
+    }
 }

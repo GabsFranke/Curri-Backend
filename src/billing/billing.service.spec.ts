@@ -634,6 +634,34 @@ describe('BillingService', () => {
         service.refundBalance('nonexistent-user', 100),
       ).rejects.toThrow(NotFoundException);
     });
+
+    it('should throw BadRequestException when refund exceeds current balance', async () => {
+      const refundAmount = 1500; // More than user's balance of 1000
+      const userWithLowBalance = {
+        ...mockUser,
+        balance_usd_cents: new Decimal(1000),
+      };
+
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue(userWithLowBalance),
+          },
+          transaction: {
+            findUnique: jest.fn().mockResolvedValue(null),
+            findFirst: jest.fn().mockResolvedValue(null),
+          },
+        };
+        return callback(tx);
+      });
+
+      await expect(
+        service.refundBalance(mockUser.auth0_user_id, refundAmount),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.refundBalance(mockUser.auth0_user_id, refundAmount),
+      ).rejects.toThrow(/Cannot refund.*exceeds current balance/);
+    });
   });
 
   describe('checkSufficientBalance', () => {
