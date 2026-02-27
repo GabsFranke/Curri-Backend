@@ -496,6 +496,14 @@ export class WaitlistService {
         entry.name || undefined,
       );
 
+      // Create AppUser record in database
+      await this.prisma.appUser.create({
+        data: {
+          auth0_user_id: auth0UserId,
+          email: entry.email,
+        },
+      });
+
       // Update waitlist entry
       await this.prisma.waitlistEntry.update({
         where: { id: entry.id },
