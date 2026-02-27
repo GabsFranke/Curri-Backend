@@ -1,4 +1,4 @@
-import type { StyleVariables } from './style-generation.service';;
+import type { StyleVariables } from './style-generation.service';
 
 /**
  * Page margins extracted from style variables

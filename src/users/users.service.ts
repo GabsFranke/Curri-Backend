@@ -165,50 +165,6 @@ export class UsersService {
   }
 
   /**
-   * Updates the Paddle Customer ID for a user identified by their Auth0 ID.
-   * @param auth0UserId The Auth0 ID of the user to update.
-   * @param paddleCustomerId The Paddle Customer ID to set.
-   * @returns The updated AppUser.
-   * @throws NotFoundException if the user with the given Auth0 ID is not found.
-   * @throws Error if Prisma operations fail.
-   */
-  async updateUserPaddleCustomerId(
-    auth0UserId: string,
-    paddleCustomerId: string,
-  ): Promise<AppUser> {
-    this.logger.debug(
-      `Attempting to update Paddle Customer ID for Auth0 User ID: ${auth0UserId} to ${paddleCustomerId}`,
-    );
-    try {
-      const updatedUser = await this.prisma.appUser.update({
-        where: { auth0_user_id: auth0UserId },
-        data: { paddle_customer_id: paddleCustomerId },
-      });
-      this.logger.log(
-        `Successfully updated Paddle Customer ID for Auth0 User ID: ${auth0UserId} (Auth0 ID: ${updatedUser.auth0_user_id})`,
-      );
-      return updatedUser;
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2025' // Record to update not found
-      ) {
-        this.logger.warn(
-          `User not found with Auth0 ID: ${auth0UserId} when trying to update Paddle Customer ID.`,
-        );
-        throw new NotFoundException(
-          `User with Auth0 ID ${auth0UserId} not found.`,
-        );
-      }
-      this.logger.error(
-        `Error updating Paddle Customer ID for Auth0 User ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw error; // Re-throw other Prisma errors or unexpected errors
-    }
-  }
-
-  /**
    * Updates user preferences by merging new preferences with existing ones.
    * @param auth0UserId The Auth0 ID of the user to update.
    * @param preferences The preferences object to merge with existing preferences.

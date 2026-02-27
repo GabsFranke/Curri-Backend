@@ -10,7 +10,7 @@ import { HandlebarsService } from './handlebars.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
-import type { DeepPartial } from '../common/types/deep-partial.type';;
+import type { DeepPartial } from '../common/types/deep-partial.type';
 
 describe('CvService - Field Deletion Fix', () => {
   let service: CvService;

@@ -1,7 +1,7 @@
 export interface FundingOptionDto {
   amountCents: number;
   label: string;
-  priceId: string;
+  variantId: string;
 }
 
 export interface BillingConfigDto {

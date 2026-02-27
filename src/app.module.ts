@@ -4,12 +4,12 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import appConfig from './config/app.config';
 import llmConfig from './models-config/llm.config';
-import paddleConfig from './config/paddle.config';
+import lemonSqueezyConfig from './config/lemon-squeezy.config';
 import billingConfig from './config/billing.config';
 import subscriptionConfig from './config/subscription.config';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
-import type { Response } from 'express';;
+import type { Response } from 'express';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
@@ -19,7 +19,7 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ProfileDataModule } from './profile-data/profile-data.module';
 import { CvModule } from './cv/cv.module';
-import { PaddleIntegrationModule } from './paddle-integration/paddle-integration.module';
+import { LemonSqueezyIntegrationModule } from './lemon-squeezy-integration/lemon-squeezy-integration.module';
 import { SubscriptionModule } from './subscription/subscription.module';
 import { UsageTrackingModule } from './usage-tracking/usage-tracking.module';
 import { LlmProxyModule } from './llm-proxy/llm-proxy.module';
@@ -41,7 +41,7 @@ import { RequestContextInterceptor } from './common/request-context/request-cont
       load: [
         appConfig,
         llmConfig,
-        paddleConfig,
+        lemonSqueezyConfig,
         billingConfig,
         subscriptionConfig,
       ],
@@ -107,7 +107,7 @@ import { RequestContextInterceptor } from './common/request-context/request-cont
     UsersModule,
     ProfileDataModule,
     CvModule,
-    PaddleIntegrationModule,
+    LemonSqueezyIntegrationModule,
     SubscriptionModule,
     UsageTrackingModule,
     LlmProxyModule,

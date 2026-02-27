@@ -11,8 +11,11 @@ import {
   generateBlobSASQueryParameters,
   BlobSASPermissions,
 } from '@azure/storage-blob';
-import type { StorageService, UploadedFileResponse } from './storage.service.interface';
-import {  } from './storage.service.interface';
+import type {
+  StorageService,
+  UploadedFileResponse,
+} from './storage.service.interface';
+import {} from './storage.service.interface';
 import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable()

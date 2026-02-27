@@ -13,7 +13,7 @@ import { ChatService } from './chat.service';
 import { SessionSummaryDto } from './dto/session-summary.dto';
 import { ChatHistory } from '@prisma/client';
 import { Result } from '../common/types/result.type';
-import type { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';;
+import type { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
 import { LoggerService } from 'src/logger/logger.service';
 import { TodoService } from 'src/task-management/services/todo.service';
 
@@ -242,13 +242,13 @@ export class ChatController {
           | 'in_progress'
           | 'completed'
           | 'cancelled',
-        owner: todo.owner,
+        owner: todo.owner ?? null,
         details: todo.details,
       }));
     } catch (error) {
       this.logger.error(
         `Failed to fetch todos for session ${sessionId}:`,
-        error,
+        error instanceof Error ? error.stack : String(error),
       );
       throw new HttpException(
         'Failed to retrieve todos',
