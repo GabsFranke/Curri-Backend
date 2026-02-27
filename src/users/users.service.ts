@@ -46,43 +46,6 @@ export class UsersService {
         `Successfully found or created user with Auth0 ID: ${user.auth0_user_id}`,
       );
 
-      // Check if user came from waitlist and hasn't received promotional credit yet
-      const waitlistEntry = await this.prisma.waitlistEntry.findUnique({
-        where: {
-          auth0_user_id: auth0UserId,
-        },
-      });
-
-      if (
-        waitlistEntry &&
-        !waitlistEntry.promotional_credit_granted &&
-        waitlistEntry.promotional_credit_cents > 0
-      ) {
-        this.logger.log(
-          `Granting ${waitlistEntry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
-        );
-
-        // Grant promotional credit
-        await this.billingService.addBalance(
-          auth0UserId,
-          waitlistEntry.promotional_credit_cents,
-          {
-            description: `Welcome bonus - Early waitlist user`,
-            isPromotional: true,
-          },
-        );
-
-        // Mark as granted to prevent double-crediting
-        await this.prisma.waitlistEntry.update({
-          where: { id: waitlistEntry.id },
-          data: { promotional_credit_granted: true },
-        });
-
-        this.logger.log(
-          `Successfully granted ${waitlistEntry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
-        );
-      }
-
       return user;
     } catch (error) {
       // Handle race condition: if unique constraint fails, another request created the user
