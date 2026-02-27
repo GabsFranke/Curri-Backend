@@ -293,7 +293,7 @@ export class WaitlistService {
   }
 
   /**
-   * Mark a waitlist entry as signed up and grant promotional credit
+   * Mark a waitlist entry as signed up
    * @param token - Invite token
    * @param auth0UserId - Auth0 user ID of the signed up user
    * @throws NotFoundException if token not found or already used
@@ -327,35 +327,6 @@ export class WaitlistService {
       this.logger.log(
         `Successfully marked waitlist entry as signed up for email: ${entry.email}`,
       );
-
-      // Grant promotional credit if applicable and not already granted
-      if (
-        !entry.promotional_credit_granted &&
-        entry.promotional_credit_cents > 0
-      ) {
-        this.logger.log(
-          `Granting ${entry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
-        );
-
-        await this.billingService.addBalance(
-          auth0UserId,
-          entry.promotional_credit_cents,
-          {
-            description: `Welcome bonus - Early waitlist user`,
-            isPromotional: true,
-          },
-        );
-
-        // Mark as granted to prevent double-crediting
-        await this.prisma.waitlistEntry.update({
-          where: { id: entry.id },
-          data: { promotional_credit_granted: true },
-        });
-
-        this.logger.log(
-          `Successfully granted ${entry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
-        );
-      }
     } catch (error) {
       this.logger.error(
         `Error marking entry as signed up: ${error instanceof Error ? error.message : String(error)}`,
@@ -534,6 +505,43 @@ export class WaitlistService {
           signed_up_at: new Date(),
         },
       });
+
+      // Grant promotional credit if applicable and not already granted
+      if (
+        !entry.promotional_credit_granted &&
+        entry.promotional_credit_cents > 0
+      ) {
+        this.logger.log(
+          `Granting ${entry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
+        );
+
+        try {
+          await this.billingService.addBalance(
+            auth0UserId,
+            entry.promotional_credit_cents,
+            {
+              description: `Welcome bonus - Early waitlist user`,
+              isPromotional: true,
+            },
+          );
+
+          // Mark as granted to prevent double-crediting
+          await this.prisma.waitlistEntry.update({
+            where: { id: entry.id },
+            data: { promotional_credit_granted: true },
+          });
+
+          this.logger.log(
+            `Successfully granted ${entry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
+          );
+        } catch (error) {
+          // Log error but don't fail the activation
+          this.logger.error(
+            `Failed to grant promotional credit to ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+            error instanceof Error ? error.stack : undefined,
+          );
+        }
+      }
 
       // Get password setup ticket URL from Auth0
       const ticketUrl =
