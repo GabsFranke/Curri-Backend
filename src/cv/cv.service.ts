@@ -11,10 +11,10 @@ import { PrismaService } from '../database/prisma.service';
 import { Result, success, failure } from '../common/types/result.type';
 import { CvMetadata, Prisma, CvStatus } from '@prisma/client';
 import type { StorageService } from '../storage/storage.service.interface';
-import { STORAGE_SERVICE,  } from '../storage/storage.service.interface';
+import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { PdfGenerationService } from './pdf-generation.service';
 import type { StyleVariables } from './style-generation.service';
-import { StyleGenerationService,  } from './style-generation.service';
+import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
@@ -29,7 +29,7 @@ import {
   SectionMetadataType,
 } from '../agent/schemas/cv-preview-content.schema';
 import { merge } from 'lodash';
-import type { DeepPartial } from 'src/common/types/deep-partial.type';;
+import type { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
 import { HandlebarsService } from './handlebars.service';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
@@ -1586,12 +1586,24 @@ export class CvService {
       }
 
       // The incoming customization.style_overrides is a partial patch.
-      // We need to merge it with the existing overrides.
-      const mergedStyleOverrides = merge(
-        {},
-        existingCv.style_overrides || {},
-        customization.style_overrides || {},
-      );
+      // However, if the template is being changed, we should reset style_overrides
+      // to avoid applying old customizations to the new template.
+      let mergedStyleOverrides: Record<string, unknown>;
+
+      if (
+        customization.template_id &&
+        customization.template_id !== existingCv.template_id
+      ) {
+        // Template is changing - use only the incoming style_overrides (typically empty)
+        mergedStyleOverrides = customization.style_overrides || {};
+      } else {
+        // Same template - merge with existing overrides
+        mergedStyleOverrides = merge(
+          {},
+          existingCv.style_overrides || {},
+          customization.style_overrides || {},
+        );
+      }
 
       // Validate template switch if provided
       if (customization.template_id) {

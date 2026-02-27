@@ -1,7 +1,7 @@
 import { Injectable, ExecutionContext } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Observable } from 'rxjs';
-import type { Request } from 'express';;
+import type { Request } from 'express';
 
 @Injectable()
 export class SseAuthGuard extends AuthGuard('jwt') {

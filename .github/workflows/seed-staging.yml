@@ -93,11 +93,11 @@ jobs:
       - name: Fetch secrets from GCP Secret Manager
         id: secrets
         run: |
-          echo "::add-mask::$(gcloud secrets versions access latest --secret=PADDLE_API_KEY --project=${{ env.GCP_PROJECT_ID }})"
-          echo "PADDLE_API_KEY=$(gcloud secrets versions access latest --secret=PADDLE_API_KEY --project=${{ env.GCP_PROJECT_ID }})" >> $GITHUB_ENV
+          echo "::add-mask::$(gcloud secrets versions access latest --secret=LEMON_SQUEEZY_API_KEY --project=${{ env.GCP_PROJECT_ID }})"
+          echo "LEMON_SQUEEZY_API_KEY=$(gcloud secrets versions access latest --secret=LEMON_SQUEEZY_API_KEY --project=${{ env.GCP_PROJECT_ID }})" >> $GITHUB_ENV
 
-          echo "::add-mask::$(gcloud secrets versions access latest --secret=PADDLE_WEBHOOK_SECRET --project=${{ env.GCP_PROJECT_ID }})"
-          echo "PADDLE_WEBHOOK_SECRET=$(gcloud secrets versions access latest --secret=PADDLE_WEBHOOK_SECRET --project=${{ env.GCP_PROJECT_ID }})" >> $GITHUB_ENV
+          echo "::add-mask::$(gcloud secrets versions access latest --secret=LEMON_SQUEEZY_WEBHOOK_SECRET --project=${{ env.GCP_PROJECT_ID }})"
+          echo "LEMON_SQUEEZY_WEBHOOK_SECRET=$(gcloud secrets versions access latest --secret=LEMON_SQUEEZY_WEBHOOK_SECRET --project=${{ env.GCP_PROJECT_ID }})" >> $GITHUB_ENV
 
           echo "::add-mask::$(gcloud secrets versions access latest --secret=AUTH0_CLIENT_SECRET --project=${{ env.GCP_PROJECT_ID }})"
           echo "AUTH0_CLIENT_SECRET=$(gcloud secrets versions access latest --secret=AUTH0_CLIENT_SECRET --project=${{ env.GCP_PROJECT_ID }})" >> $GITHUB_ENV
@@ -117,7 +117,6 @@ jobs:
           NODE_ENV: production
           STORAGE_PROVIDER: gcs
           GCS_BUCKET_NAME: curri-staging-cvs
-          PADDLE_ENVIRONMENT: sandbox
         run: npm run regenerate:thumbnails
 
       - name: Seed Complete

@@ -3,7 +3,10 @@ import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service
 import { TemplateCssService } from '../../../cv/template-css.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import { StyleGenerationService } from '../../../cv/style-generation.service';
-import type { SetStyleVariablesDtoInput, StyleVariables } from './dto/set-style-variables.dto';
+import type {
+  SetStyleVariablesDtoInput,
+  StyleVariables,
+} from './dto/set-style-variables.dto';
 import { SetStyleVariablesDtoSchema } from './dto/set-style-variables.dto';
 import { createUiAction } from '../../../agent/dto/ui-action.factory';
 import { BadRequestException } from '@nestjs/common';

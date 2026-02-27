@@ -11,20 +11,20 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { IsString, IsNotEmpty } from 'class-validator';
 import { BillingService } from './billing.service';
-import { PaddleService } from '../paddle-integration/paddle.service';
+import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { Transaction } from '@prisma/client';
-import type { BillingConfigDto } from './dto/billing-config.dto';;
+import type { BillingConfigDto } from './dto/billing-config.dto';
 import { GetTransactionsQueryDto } from './dto/get-transactions-query.dto';
 import { BillingConfiguration } from '../config/billing.config';
-import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';;
-import { PaddleConfiguration } from 'src/config/paddle.config';
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
+import { LemonSqueezyConfiguration } from 'src/config/lemon-squeezy.config';
 import { Public } from '../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 class CreateOneTimePurchaseCheckoutDto {
   @IsString()
   @IsNotEmpty()
-  priceId: string;
+  variantId: string;
 }
 
 @Controller('billing')
@@ -34,25 +34,40 @@ export class BillingController {
 
   constructor(
     private readonly billingService: BillingService,
-    private readonly paddleService: PaddleService,
+    private readonly lemonSqueezyService: LemonSqueezyService,
     private readonly configService: ConfigService,
   ) {}
 
   /**
    * Get the current balance for the authenticated user
    * @param req The authenticated request
-   * @returns Object containing balance in cents
+   * @returns Object containing balance breakdown in cents
    */
   @Get('balance')
-  async getBalance(
-    @Req() req: AuthenticatedRequest,
-  ): Promise<{ balanceCents: number }> {
+  async getBalance(@Req() req: AuthenticatedRequest): Promise<{
+    balanceCents: number;
+    subscriptionBalanceCents: number;
+    purchasedBalanceCents: number;
+  }> {
     const auth0UserId = req.user.auth0_user_id;
-    const balance = await this.billingService.getBalance(auth0UserId);
+    const balanceData =
+      await this.billingService.getBalanceBreakdown(auth0UserId);
+
     // Convert Decimal to number for API response
-    const balanceCents =
-      typeof balance === 'number' ? balance : balance.toNumber();
-    return { balanceCents };
+    return {
+      balanceCents:
+        typeof balanceData.total === 'number'
+          ? balanceData.total
+          : balanceData.total.toNumber(),
+      subscriptionBalanceCents:
+        typeof balanceData.subscription === 'number'
+          ? balanceData.subscription
+          : balanceData.subscription.toNumber(),
+      purchasedBalanceCents:
+        typeof balanceData.purchased === 'number'
+          ? balanceData.purchased
+          : balanceData.purchased.toNumber(),
+    };
   }
 
   /**
@@ -79,25 +94,28 @@ export class BillingController {
 
   /**
    * Get billing configuration including funding options
-   * @returns Billing configuration with funding options and price IDs
+   * @returns Billing configuration with funding options and variant IDs
    */
   @Public()
   @Get('config')
   getBillingConfig(): BillingConfigDto {
     const billingConfig =
       this.configService.get<BillingConfiguration>('billing');
-    const paddleConfig = this.configService.get<PaddleConfiguration>('paddle');
+    const lemonSqueezyConfig =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
 
-    if (!billingConfig || !paddleConfig) {
-      throw new Error('Billing or Paddle configuration not found');
+    if (!billingConfig || !lemonSqueezyConfig) {
+      throw new Error('Billing or Lemon Squeezy configuration not found');
     }
 
-    // Map one-time prices from Paddle config
-    const fundingOptions = paddleConfig.oneTimePrices.map((price) => ({
-      amountCents: price.amountCents,
-      label: `$${(price.amountCents / 100).toFixed(0)}`,
-      priceId: price.priceId,
-    }));
+    // Map one-time variants from Lemon Squeezy config
+    const fundingOptions = lemonSqueezyConfig.oneTimeVariants.map(
+      (variant) => ({
+        amountCents: variant.amountCents,
+        label: `${(variant.amountCents / 100).toFixed(0)}`,
+        variantId: variant.variantId,
+      }),
+    );
 
     return {
       fundingOptions,
@@ -108,22 +126,51 @@ export class BillingController {
   /**
    * Create a one-time purchase checkout session
    * @param req The authenticated request
-   * @param dto DTO containing the Paddle price ID
-   * @returns Object containing transaction ID and checkout URL
+   * @param dto DTO containing the Lemon Squeezy variant ID
+   * @returns Object containing checkout ID and checkout URL
    */
   @Post('checkout')
   async createOneTimePurchaseCheckout(
     @Req() req: AuthenticatedRequest,
     @Body() dto: CreateOneTimePurchaseCheckoutDto,
-  ): Promise<{ transactionId: string; checkoutUrl: string }> {
+  ): Promise<{ checkoutId: string; checkoutUrl: string }> {
     const auth0UserId = req.user.auth0_user_id;
     const email = req.user.email;
-    this.logger.log(`Creating one-time purchase checkout`);
+    this.logger.log(`Creating one-time purchase checkout with Lemon Squeezy`);
 
-    return await this.paddleService.createTransaction(
+    return await this.lemonSqueezyService.createTransaction(
       auth0UserId,
       email,
-      dto.priceId,
+      dto.variantId,
     );
+  }
+
+  /**
+   * Calculate refundable amount for an order (Admin only)
+   * This helps determine how much can be refunded based on unused credits
+   *
+   * @param userId User's Auth0 ID
+   * @param orderId Lemon Squeezy order ID
+   * @returns Refund calculation details
+   */
+  @Get('admin/refund-calculation')
+  async calculateRefund(
+    @Query('userId') userId: string,
+    @Query('orderId') orderId: string,
+  ): Promise<{
+    originalAmountCents: number;
+    currentBalanceCents: number;
+    refundableAmountCents: number;
+    alreadyRefundedCents: number;
+    message: string;
+  }> {
+    // TODO: Add admin guard when implemented
+    // @UseGuards(AdminGuard)
+
+    if (!userId || !orderId) {
+      throw new Error('userId and orderId query parameters are required');
+    }
+
+    return this.billingService.calculateRefundableAmount(userId, orderId);
   }
 }

@@ -137,23 +137,24 @@ export class EmailService {
       const textContent = textTemplate(data);
 
       // Send email
-      const info = (await this.transporter.sendMail({
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
         from: `"${this.fromName}" <${this.fromEmail}>`,
         to: email,
         subject: "You're on the Curri waitlist!",
         text: textContent,
         html: htmlContent,
-      })) as { messageId: string };
+      });
 
       this.logger.log(
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         `Confirmation email sent to ${email}. Message ID: ${String(info.messageId)}`,
       );
 
       // Log preview URL for development
       if (process.env.NODE_ENV === 'development') {
-        const previewUrl = nodemailer.getTestMessageUrl(
-          info as nodemailer.SentMessageInfo,
-        );
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        const previewUrl = nodemailer.getTestMessageUrl(info);
         if (previewUrl) {
           this.logger.log(`Preview URL: ${String(previewUrl)}`);
         }
@@ -193,23 +194,24 @@ export class EmailService {
       const textContent = textTemplate(data);
 
       // Send email
-      const info = (await this.transporter.sendMail({
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
         from: `"${this.fromName}" <${this.fromEmail}>`,
         to: email,
         subject: 'Your Curri invite is ready! 🚀',
         text: textContent,
         html: htmlContent,
-      })) as { messageId: string };
+      });
 
       this.logger.log(
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         `Invitation email sent to ${email}. Message ID: ${String(info.messageId)}`,
       );
 
       // Log preview URL for development
       if (process.env.NODE_ENV === 'development') {
-        const previewUrl = nodemailer.getTestMessageUrl(
-          info as nodemailer.SentMessageInfo,
-        );
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        const previewUrl = nodemailer.getTestMessageUrl(info);
         if (previewUrl) {
           this.logger.log(`Preview URL: ${String(previewUrl)}`);
         }
@@ -254,23 +256,24 @@ export class EmailService {
       const textContent = textTemplate(data);
 
       // Send email
-      const info = (await this.transporter.sendMail({
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
         from: `"${this.fromName}" <${this.fromEmail}>`,
         to: email,
         subject: 'Set Your Password - Curri',
         text: textContent,
         html: htmlContent,
-      })) as { messageId: string };
+      });
 
       this.logger.log(
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         `Password setup email sent to ${email}. Message ID: ${String(info.messageId)}`,
       );
 
       // Log preview URL for development
       if (process.env.NODE_ENV === 'development') {
-        const previewUrl = nodemailer.getTestMessageUrl(
-          info as nodemailer.SentMessageInfo,
-        );
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        const previewUrl = nodemailer.getTestMessageUrl(info);
         if (previewUrl) {
           this.logger.log(`Preview URL: ${String(previewUrl)}`);
         }
@@ -316,23 +319,24 @@ export class EmailService {
     html: string,
   ): Promise<void> {
     try {
-      const info = (await this.transporter.sendMail({
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
         from: `"${this.fromName}" <${this.fromEmail}>`,
         to,
         subject,
         text,
         html,
-      })) as { messageId: string };
+      });
 
       this.logger.log(
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         `Generic email sent to ${to}. Subject: "${subject}". Message ID: ${String(info.messageId)}`,
       );
 
       // Log preview URL for development
       if (process.env.NODE_ENV === 'development') {
-        const previewUrl = nodemailer.getTestMessageUrl(
-          info as nodemailer.SentMessageInfo,
-        );
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        const previewUrl = nodemailer.getTestMessageUrl(info);
         if (previewUrl) {
           this.logger.log(`Preview URL: ${String(previewUrl)}`);
         }

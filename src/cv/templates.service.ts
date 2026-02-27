@@ -18,11 +18,11 @@ import { TemplateStyle, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { StyleGenerationService } from './style-generation.service';
-import type { StyleVariables } from 'src/agent/tools/template-designer/dto';;
+import type { StyleVariables } from 'src/agent/tools/template-designer/dto';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import type { StorageService } from '../storage/storage.service.interface';
-import { STORAGE_SERVICE,  } from '../storage/storage.service.interface';
+import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 import {

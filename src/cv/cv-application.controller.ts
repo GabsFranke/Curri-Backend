@@ -23,7 +23,7 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { CvApplicationService } from './cv-application.service';
 import { CreateCvApplicationDto, UpdateCvApplicationDto } from './dto/cv.dto';
-import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';;
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { CvApplication } from '@prisma/client';
 
 @ApiTags('CV Applications')

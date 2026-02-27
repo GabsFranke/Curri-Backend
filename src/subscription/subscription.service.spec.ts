@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { SubscriptionService } from './subscription.service';
 import { PrismaService } from '../database/prisma.service';
 import { SubscriptionTier } from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
 
 describe('SubscriptionService', () => {
   let service: SubscriptionService;
@@ -48,19 +49,19 @@ describe('SubscriptionService', () => {
     ],
   };
 
-  const mockPaddleConfig = {
+  const mockLemonSqueezyConfig = {
     apiKey: 'test_api_key',
-    webhookSecret: 'test_webhook_secret',
-    environment: 'sandbox',
-    oneTimePrices: [
-      { priceId: 'pri_test_3', amountCents: 300, displayOrder: 1 },
-      { priceId: 'pri_test_6', amountCents: 600, displayOrder: 2 },
-      { priceId: 'pri_test_10', amountCents: 1000, displayOrder: 3 },
-      { priceId: 'pri_test_25', amountCents: 2500, displayOrder: 4 },
+    signingSecret: 'test_webhook_secret',
+    storeId: 'test_store_id',
+    oneTimeVariants: [
+      { variantId: 'var_test_3', amountCents: 300, displayOrder: 1 },
+      { variantId: 'var_test_6', amountCents: 600, displayOrder: 2 },
+      { variantId: 'var_test_10', amountCents: 1000, displayOrder: 3 },
+      { variantId: 'var_test_25', amountCents: 2500, displayOrder: 4 },
     ],
-    subscriptionPrices: [
+    subscriptionVariants: [
       {
-        priceId: 'pri_sub_basic',
+        variantId: 'var_sub_basic',
         tier: 'BASIC',
         creditsCents: 300,
         price: 3,
@@ -68,7 +69,7 @@ describe('SubscriptionService', () => {
         displayOrder: 1,
       },
       {
-        priceId: 'pri_sub_standard',
+        variantId: 'var_sub_standard',
         tier: 'STANDARD',
         creditsCents: 600,
         price: 6,
@@ -76,7 +77,7 @@ describe('SubscriptionService', () => {
         displayOrder: 2,
       },
       {
-        priceId: 'pri_sub_premium',
+        variantId: 'var_sub_premium',
         tier: 'PREMIUM',
         creditsCents: 1000,
         price: 10,
@@ -84,7 +85,7 @@ describe('SubscriptionService', () => {
         displayOrder: 3,
       },
       {
-        priceId: 'pri_sub_pro',
+        variantId: 'var_sub_pro',
         tier: 'PRO',
         creditsCents: 2500,
         price: 25,
@@ -106,8 +107,8 @@ describe('SubscriptionService', () => {
       if (key === 'subscription') {
         return mockSubscriptionConfig;
       }
-      if (key === 'paddle') {
-        return mockPaddleConfig;
+      if (key === 'lemonSqueezy') {
+        return mockLemonSqueezyConfig;
       }
       return null;
     }),
@@ -166,7 +167,7 @@ describe('SubscriptionService', () => {
         tier: 'BASIC',
         monthlyCreditsCents: 300,
         pricePerMonth: 3,
-        description: '$3.00/month - Get $3.00 in credits monthly',
+        description: '3.00/month - Get 3.00 in credits monthly',
       });
     });
 
@@ -179,7 +180,7 @@ describe('SubscriptionService', () => {
         tier: 'PREMIUM',
         monthlyCreditsCents: 1000,
         pricePerMonth: 10,
-        description: '$10.00/month - Get $10.00 in credits monthly',
+        description: '10.00/month - Get 10.00 in credits monthly',
       });
     });
 
@@ -193,7 +194,7 @@ describe('SubscriptionService', () => {
   });
 
   describe('getAllSubscriptionTiers', () => {
-    it('should return all paid tiers with price IDs', () => {
+    it('should return all paid tiers with variant IDs', () => {
       const result = service.getAllSubscriptionTiers();
 
       expect(result).toHaveLength(4);
@@ -201,8 +202,8 @@ describe('SubscriptionService', () => {
         tier: 'BASIC',
         monthlyCreditsCents: 300,
         pricePerMonth: 3,
-        description: '$3.00/month - Get $3.00 in credits monthly',
-        priceId: 'pri_sub_basic',
+        description: '3.00/month - Get 3.00 in credits monthly',
+        variantId: 'var_sub_basic',
         totalCreditsCents: 300,
         billingIntervalMonths: 1,
         totalPrice: 3,
@@ -216,13 +217,13 @@ describe('SubscriptionService', () => {
       expect(freeTier).toBeUndefined();
     });
 
-    it('should map price IDs correctly', () => {
+    it('should map variant IDs correctly', () => {
       const result = service.getAllSubscriptionTiers();
 
-      expect(result[0].priceId).toBe('pri_sub_basic');
-      expect(result[1].priceId).toBe('pri_sub_standard');
-      expect(result[2].priceId).toBe('pri_sub_premium');
-      expect(result[3].priceId).toBe('pri_sub_pro');
+      expect(result[0].variantId).toBe('var_sub_basic');
+      expect(result[1].variantId).toBe('var_sub_standard');
+      expect(result[2].variantId).toBe('var_sub_premium');
+      expect(result[3].variantId).toBe('var_sub_pro');
     });
   });
 
@@ -235,11 +236,14 @@ describe('SubscriptionService', () => {
         status: 'ACTIVE',
         created_at: new Date(),
         updated_at: new Date(),
-        paddle_subscription_id: 'paddle_sub_1',
+        subscription_id: 'ls_sub_1',
+        plan_id: 'variant_1',
         current_period_start: new Date(),
         current_period_end: new Date(),
-        cancel_at: null,
+        cancel_at_period_end: false,
         canceled_at: null,
+        trial_ends_at: null,
+        current_period_credits_cents: new Decimal(0),
       };
 
       mockPrismaService.subscription.findFirst.mockResolvedValue(
