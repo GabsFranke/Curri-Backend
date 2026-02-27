@@ -51,17 +51,17 @@ describe('SubscriptionService', () => {
 
   const mockLemonSqueezyConfig = {
     apiKey: 'test_api_key',
-    webhookSecret: 'test_webhook_secret',
+    signingSecret: 'test_webhook_secret',
     storeId: 'test_store_id',
-    oneTimePrices: [
+    oneTimeVariants: [
       { variantId: 'var_test_3', amountCents: 300, displayOrder: 1 },
       { variantId: 'var_test_6', amountCents: 600, displayOrder: 2 },
       { variantId: 'var_test_10', amountCents: 1000, displayOrder: 3 },
       { variantId: 'var_test_25', amountCents: 2500, displayOrder: 4 },
     ],
-    subscriptionPrices: [
+    subscriptionVariants: [
       {
-        priceId: 'pri_sub_basic',
+        variantId: 'var_sub_basic',
         tier: 'BASIC',
         creditsCents: 300,
         price: 3,
@@ -69,7 +69,7 @@ describe('SubscriptionService', () => {
         displayOrder: 1,
       },
       {
-        priceId: 'pri_sub_standard',
+        variantId: 'var_sub_standard',
         tier: 'STANDARD',
         creditsCents: 600,
         price: 6,
@@ -77,7 +77,7 @@ describe('SubscriptionService', () => {
         displayOrder: 2,
       },
       {
-        priceId: 'pri_sub_premium',
+        variantId: 'var_sub_premium',
         tier: 'PREMIUM',
         creditsCents: 1000,
         price: 10,
@@ -85,7 +85,7 @@ describe('SubscriptionService', () => {
         displayOrder: 3,
       },
       {
-        priceId: 'pri_sub_pro',
+        variantId: 'var_sub_pro',
         tier: 'PRO',
         creditsCents: 2500,
         price: 25,
@@ -167,7 +167,7 @@ describe('SubscriptionService', () => {
         tier: 'BASIC',
         monthlyCreditsCents: 300,
         pricePerMonth: 3,
-        description: '$3.00/month - Get $3.00 in credits monthly',
+        description: '3.00/month - Get 3.00 in credits monthly',
       });
     });
 
@@ -180,7 +180,7 @@ describe('SubscriptionService', () => {
         tier: 'PREMIUM',
         monthlyCreditsCents: 1000,
         pricePerMonth: 10,
-        description: '$10.00/month - Get $10.00 in credits monthly',
+        description: '10.00/month - Get 10.00 in credits monthly',
       });
     });
 
@@ -202,8 +202,8 @@ describe('SubscriptionService', () => {
         tier: 'BASIC',
         monthlyCreditsCents: 300,
         pricePerMonth: 3,
-        description: '$3.00/month - Get $3.00 in credits monthly',
-        variantId: 'pri_sub_basic',
+        description: '3.00/month - Get 3.00 in credits monthly',
+        variantId: 'var_sub_basic',
         totalCreditsCents: 300,
         billingIntervalMonths: 1,
         totalPrice: 3,
@@ -220,10 +220,10 @@ describe('SubscriptionService', () => {
     it('should map variant IDs correctly', () => {
       const result = service.getAllSubscriptionTiers();
 
-      expect(result[0].variantId).toBe('pri_sub_basic');
-      expect(result[1].variantId).toBe('pri_sub_standard');
-      expect(result[2].variantId).toBe('pri_sub_premium');
-      expect(result[3].variantId).toBe('pri_sub_pro');
+      expect(result[0].variantId).toBe('var_sub_basic');
+      expect(result[1].variantId).toBe('var_sub_standard');
+      expect(result[2].variantId).toBe('var_sub_premium');
+      expect(result[3].variantId).toBe('var_sub_pro');
     });
   });
 

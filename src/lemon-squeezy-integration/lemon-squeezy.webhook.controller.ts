@@ -355,9 +355,7 @@ export class LemonSqueezyWebhookController {
         lemonSqueezyOrderId: orderId,
       });
 
-      this.logger.log(
-        `Successfully processed order_created`,
-      );
+      this.logger.log(`Successfully processed order_created`);
     } else {
       // Check if this is a subscription order
       const subscriptionVariant = config.subscriptionVariants.find(
@@ -397,18 +395,14 @@ export class LemonSqueezyWebhookController {
     // Note: We'll need to update the Transaction model to have lemon_squeezy_order_id field
     // For now, we'll use the refund amount directly
 
-    this.logger.log(
-      `Refunding ${refundAmount} cents for order ${orderId}`,
-    );
+    this.logger.log(`Refunding ${refundAmount} cents for order ${orderId}`);
 
     // Create refund transaction
     await this.billingService.refundBalance(auth0UserId, refundAmount, {
       description: `Refund for order ${orderId}`,
     });
 
-    this.logger.log(
-      `Successfully processed order_refunded`,
-    );
+    this.logger.log(`Successfully processed order_refunded`);
   }
 
   /**
@@ -506,9 +500,7 @@ export class LemonSqueezyWebhookController {
       );
     }
 
-    this.logger.log(
-      `Successfully created subscription`,
-    );
+    this.logger.log(`Successfully created subscription`);
   }
 
   /**
@@ -810,8 +802,7 @@ export class LemonSqueezyWebhookController {
 
     // Check if this is the initial payment (already handled by subscription_created)
     // Initial payment happens within a few seconds of subscription creation
-    const subscriptionAge =
-      Date.now() - subscription.created_at.getTime();
+    const subscriptionAge = Date.now() - subscription.created_at.getTime();
     const isInitialPayment = subscriptionAge < 60000; // Within 60 seconds
 
     if (isInitialPayment) {
@@ -821,9 +812,7 @@ export class LemonSqueezyWebhookController {
       return;
     }
 
-    this.logger.log(
-      `Adding ${creditsCents} subscription credits`,
-    );
+    this.logger.log(`Adding ${creditsCents} subscription credits`);
 
     // Add monthly credits to subscription balance
     await this.billingService.addBalance(auth0UserId, creditsCents, {
@@ -831,9 +820,7 @@ export class LemonSqueezyWebhookController {
       lemonSqueezySubscriptionId: invoiceSubscriptionId,
     });
 
-    this.logger.log(
-      `Successfully processed subscription_payment_success`,
-    );
+    this.logger.log(`Successfully processed subscription_payment_success`);
   }
 
   /**
@@ -1053,18 +1040,14 @@ export class LemonSqueezyWebhookController {
 
     const creditsCents = variantConfig.creditsCents;
 
-    this.logger.log(
-      `Adding ${creditsCents} recovered subscription credits`,
-    );
+    this.logger.log(`Adding ${creditsCents} recovered subscription credits`);
 
     await this.billingService.addBalance(auth0UserId, creditsCents, {
       description: `Recovered subscription payment - ${variantConfig.tier}`,
       lemonSqueezySubscriptionId: invoiceSubscriptionId,
     });
 
-    this.logger.log(
-      `Successfully processed subscription_payment_recovered`,
-    );
+    this.logger.log(`Successfully processed subscription_payment_recovered`);
   }
 
   /**
@@ -1097,18 +1080,14 @@ export class LemonSqueezyWebhookController {
 
     const auth0UserId = subscription.auth0_user_id;
 
-    this.logger.log(
-      `Refunding ${refundAmount} cents for subscription payment`,
-    );
+    this.logger.log(`Refunding ${refundAmount} cents for subscription payment`);
 
     // Create refund transaction
     await this.billingService.refundBalance(auth0UserId, refundAmount, {
       description: `Subscription payment refund - ${invoiceSubscriptionId}`,
     });
 
-    this.logger.log(
-      `Successfully processed subscription_payment_refunded`,
-    );
+    this.logger.log(`Successfully processed subscription_payment_refunded`);
   }
 
   /**

@@ -40,10 +40,7 @@ export class SubscriptionService {
 
       return subscription;
     } catch (error) {
-      this.logger.error(
-        `Failed to fetch subscription:`,
-        error,
-      );
+      this.logger.error(`Failed to fetch subscription:`, error);
       throw error;
     }
   }
@@ -64,10 +61,7 @@ export class SubscriptionService {
         },
       });
     } catch (error) {
-      this.logger.error(
-        `Failed to fetch subscriptions:`,
-        error,
-      );
+      this.logger.error(`Failed to fetch subscriptions:`, error);
       throw error;
     }
   }

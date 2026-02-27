@@ -69,9 +69,7 @@ export class LemonSqueezyService {
     // Check cache first
     const cachedCustomerId = this.customerCache.get(auth0UserId);
     if (cachedCustomerId) {
-      this.logger.debug(
-        `Customer ID retrieved from cache`,
-      );
+      this.logger.debug(`Customer ID retrieved from cache`);
       return cachedCustomerId;
     }
 
@@ -91,9 +89,7 @@ export class LemonSqueezyService {
       if (customers && customers.length > 0) {
         const customerId = customers[0].id;
         this.customerCache.set(auth0UserId, customerId);
-        this.logger.log(
-          `Existing customer found: ${customerId}`,
-        );
+        this.logger.log(`Existing customer found: ${customerId}`);
         return customerId;
       }
 
@@ -111,9 +107,7 @@ export class LemonSqueezyService {
 
       const customerId = createResponse.data.data.id;
       this.customerCache.set(auth0UserId, customerId);
-      this.logger.log(
-        `New customer created: ${customerId}`,
-      );
+      this.logger.log(`New customer created: ${customerId}`);
       return customerId;
     } catch (error) {
       this.logger.error(

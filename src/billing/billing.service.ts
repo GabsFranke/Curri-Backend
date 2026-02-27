@@ -172,9 +172,7 @@ export class BillingService {
         `Zero-amount transaction, recording for audit purposes`,
       );
     } else {
-      this.logger.debug(
-        `Adding ${amount.toString()} cents to balance`,
-      );
+      this.logger.debug(`Adding ${amount.toString()} cents to balance`);
     }
 
     // Determine if this is subscription or purchased credit
@@ -283,13 +281,9 @@ export class BillingService {
 
     // Allow zero-cost transactions for auditing purposes
     if (amount.isZero()) {
-      this.logger.debug(
-        `Zero-cost transaction, recording for audit purposes`,
-      );
+      this.logger.debug(`Zero-cost transaction, recording for audit purposes`);
     } else {
-      this.logger.debug(
-        `Deducting ${amount.toString()} cents from balance`,
-      );
+      this.logger.debug(`Deducting ${amount.toString()} cents from balance`);
     }
 
     try {
@@ -407,13 +401,9 @@ export class BillingService {
 
     // Allow zero-amount refunds for auditing purposes
     if (amount.isZero()) {
-      this.logger.debug(
-        `Zero-amount refund, recording for audit purposes`,
-      );
+      this.logger.debug(`Zero-amount refund, recording for audit purposes`);
     } else {
-      this.logger.debug(
-        `Processing refund of ${amount.toString()} cents`,
-      );
+      this.logger.debug(`Processing refund of ${amount.toString()} cents`);
     }
 
     try {
@@ -634,9 +624,7 @@ export class BillingService {
         skip: offset,
       });
 
-      this.logger.debug(
-        `Found ${transactions.length} transactions`,
-      );
+      this.logger.debug(`Found ${transactions.length} transactions`);
 
       // Add category to each transaction before returning
       const transactionsWithCategory = transactions.map((t) => ({
@@ -775,9 +763,7 @@ export class BillingService {
             `Cleared ${clearedAmount.toString()} cents of subscription credits. Remaining balance: ${updatedUser.balance_usd_cents.toString()} cents (all purchased)`,
           );
         } else {
-          this.logger.log(
-            `No subscription credits to clear`,
-          );
+          this.logger.log(`No subscription credits to clear`);
         }
       });
 
