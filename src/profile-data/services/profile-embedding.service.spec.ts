@@ -323,7 +323,12 @@ describe('ProfileEmbeddingService', () => {
             ).resolves.not.toThrow();
 
             // Verify: Error was logged (not thrown)
-            expect(loggerService.error).toHaveBeenCalled();
+            // Note: ThrottlingException logs as warn, others log as error
+            if (errorType === 'ThrottlingException') {
+              expect(loggerService.warn).toHaveBeenCalled();
+            } else {
+              expect(loggerService.error).toHaveBeenCalled();
+            }
           },
         ),
         {
