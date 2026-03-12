@@ -5,6 +5,7 @@ import {
   END,
   Command,
 } from '@langchain/langgraph';
+import { BaseCheckpointSaver } from '@langchain/langgraph';
 import { Runnable } from '@langchain/core/runnables';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { LoggerService } from 'src/logger/logger.service';
@@ -40,6 +41,11 @@ export interface CoordinatorGraphConfig {
   sessionId: string;
   provider?: string;
   modelGroup?: 'quality' | 'fast'; // Optional for fallback model selection
+  /**
+   * Optional checkpointer for conversation persistence
+   * Used when coordinator is invoked directly (poweruser mode)
+   */
+  checkpointer?: BaseCheckpointSaver;
 }
 
 /**
@@ -115,8 +121,7 @@ export function buildCoordinatorGraph(
         });
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const userInput = interrupt('waiting_for_user_input');
+      const userInput: unknown = interrupt('waiting_for_user_input');
       const userInputStr =
         typeof userInput === 'string' ? userInput : String(userInput);
 
@@ -256,12 +261,12 @@ export function buildCoordinatorGraph(
     }
   });
 
-  // Route based on tool calls first, then routing state
+  // Route based on tool calls first, then routing state, then natural completion
   workflow.addConditionalEdges('agent', (state: AgentState) => {
     try {
       const lastMessage = state.messages[state.messages.length - 1];
 
-      // Check for tool calls first
+      // PRIORITY 1: Check for tool calls first
       if (
         lastMessage instanceof AIMessage ||
         lastMessage instanceof AIMessageChunk
@@ -272,12 +277,44 @@ export function buildCoordinatorGraph(
         }
       }
 
-      // Check for routing decision in state
+      // PRIORITY 2: Check for routing decision in state (explicit route_to call)
       const nextNode = state.routing?.next_agent;
       if (nextNode) {
         const target = nextNode === '__end__' ? END : nextNode;
-        logger.debug(`Routing to: ${String(target)}`);
+        logger.debug(`Explicit routing to: ${String(target)}`);
         return target as string;
+      }
+
+      // PRIORITY 3: Check for natural completion via finish_reason
+      if (lastMessage instanceof AIMessage) {
+        const finishReason = (
+          lastMessage.response_metadata as Record<string, unknown>
+        )?.finish_reason as string | undefined;
+        const stopReason = (
+          lastMessage.response_metadata as Record<string, unknown>
+        )?.stop_reason as string | undefined;
+
+        // Check both finish_reason (OpenAI/GLM) and stop_reason (Anthropic)
+        if (finishReason === 'stop' || stopReason === 'end_turn') {
+          // Only end if no active specialist is waiting
+          if (!state.routing?.active_specialist) {
+            logger.debug(
+              `Model signaled natural completion (${finishReason || stopReason}) - routing to END`,
+            );
+            return END;
+          } else {
+            logger.debug(
+              `Natural completion detected but active_specialist (${state.routing.active_specialist}) is waiting - not ending`,
+            );
+          }
+        }
+
+        // Log unexpected finish_reason for debugging
+        if (finishReason && finishReason !== 'stop') {
+          logger.warn(
+            `${coordinatorName}: Unexpected finish_reason: ${finishReason}`,
+          );
+        }
       }
 
       // Default to END if no routing decision
@@ -319,8 +356,15 @@ export function buildCoordinatorGraph(
 
   // Specialists return to sequence_router which handles delegate_sequence
   for (const specialistName of specialistNames) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-    workflow.addEdge(specialistName as any, 'sequence_router');
+    workflow.addEdge(
+      specialistName as
+        | 'wait_for_user'
+        | '__start__'
+        | 'tools'
+        | 'agent'
+        | 'sequence_router',
+      'sequence_router',
+    );
   }
 
   // sequence_router routes conditionally based on delegate_sequence
@@ -344,11 +388,18 @@ export function buildCoordinatorGraph(
   // wait_for_user returns to agent after user responds
   workflow.addEdge('wait_for_user', 'agent');
 
-  // Compile with independent checkpointer for task memory
-  const compiledGraph = workflow.compile({ checkpointer: true });
+  // Compile with checkpointer
+  // When invoked directly (poweruser mode), use provided checkpointer for conversation persistence
+  // When invoked via supervisor, use independent checkpointer for task memory
+
+  const compiledGraph = config.checkpointer
+    ? workflow.compile({
+        checkpointer: config.checkpointer,
+      })
+    : workflow.compile({ checkpointer: true });
 
   logger.debug(
-    `${coordinatorName} graph compiled successfully with independent checkpointer`,
+    `${coordinatorName} graph compiled successfully with ${config.checkpointer ? 'provided' : 'independent'} checkpointer`,
   );
 
   return compiledGraph;

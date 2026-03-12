@@ -1,4 +1,5 @@
 import { StateGraph, START, END, interrupt } from '@langchain/langgraph';
+import { BaseCheckpointSaver } from '@langchain/langgraph';
 import {
   AIMessage,
   AIMessageChunk,
@@ -63,6 +64,11 @@ export interface SpecialistGraphConfig {
    * Optional model group for fallback model selection
    */
   modelGroup?: 'quality' | 'fast';
+  /**
+   * Optional checkpointer for conversation persistence
+   * Used when specialist is invoked directly (poweruser mode)
+   */
+  checkpointer?: BaseCheckpointSaver;
 }
 
 /**
@@ -226,7 +232,7 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
       try {
         const lastMessage = state.messages[state.messages.length - 1];
 
-        // Check for tool calls using shared utility (handles all formats)
+        // PRIORITY 1: Check for tool calls using shared utility (handles all formats)
         if (
           lastMessage instanceof AIMessage ||
           lastMessage instanceof AIMessageChunk
@@ -238,12 +244,37 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
         }
 
         if (interactive) {
-          // INTERACTIVE MODE: Check for explicit routing decision
+          // PRIORITY 2: Check for explicit routing decision
           const nextNode = state.routing?.next_agent;
           if (nextNode) {
             const target = nextNode === '__end__' ? END : nextNode;
-            logger.debug(`Routing to: ${String(target)}`);
+            logger.debug(`Explicit routing to: ${String(target)}`);
             return target as string;
+          }
+
+          // PRIORITY 3: Check for natural completion via finish_reason
+          if (lastMessage instanceof AIMessage) {
+            const finishReason = (
+              lastMessage.response_metadata as Record<string, unknown>
+            )?.finish_reason as string | undefined;
+            const stopReason = (
+              lastMessage.response_metadata as Record<string, unknown>
+            )?.stop_reason as string | undefined;
+
+            // Check both finish_reason (OpenAI/GLM) and stop_reason (Anthropic)
+            if (finishReason === 'stop' || stopReason === 'end_turn') {
+              logger.debug(
+                `Model signaled natural completion (${finishReason || stopReason}) - routing to END`,
+              );
+              return END;
+            }
+
+            // Log unexpected finish_reason for debugging
+            if (finishReason && finishReason !== 'stop') {
+              logger.warn(
+                `${specialistName}: Unexpected finish_reason: ${finishReason}`,
+              );
+            }
           }
 
           // LOOP DETECTION: Detect when agent is stuck in a loop
@@ -335,8 +366,34 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
           const nextNode = state.routing?.next_agent;
           if (nextNode) {
             const target = nextNode === '__end__' ? END : nextNode;
-            logger.debug(`Routing to: ${String(target)}`);
+            logger.debug(`Explicit routing to: ${String(target)}`);
             return target as string;
+          }
+
+          // PRIORITY 3: Check for natural completion via finish_reason
+          if (lastMessage instanceof AIMessage) {
+            const finishReason = (
+              lastMessage.response_metadata as Record<string, unknown>
+            )?.finish_reason as string | undefined;
+            const stopReason = (
+              lastMessage.response_metadata as Record<string, unknown>
+            )?.stop_reason as string | undefined;
+
+            // Check both finish_reason (OpenAI/GLM) and stop_reason (Anthropic)
+            // Non-interactive specialists always end on natural completion
+            if (finishReason === 'stop' || stopReason === 'end_turn') {
+              logger.debug(
+                `Model signaled natural completion (${finishReason || stopReason}) - routing to END`,
+              );
+              return END;
+            }
+
+            // Log unexpected finish_reason for debugging
+            if (finishReason && finishReason !== 'stop') {
+              logger.warn(
+                `${specialistName}: Unexpected finish_reason: ${finishReason}`,
+              );
+            }
           }
 
           // No routing decision - stay in specialist loop
@@ -391,10 +448,19 @@ export function buildSpecialistGraph(config: SpecialistGraphConfig) {
     ).addEdge('wait_for_user', 'agent');
   }
 
-  // Compile without checkpointer (specialists don't need persistence)
-  const compiledGraph = workflow.compile();
+  // Compile with optional checkpointer
+  // When invoked directly (poweruser mode), checkpointer enables conversation persistence
+  // When invoked via coordinator, no checkpointer needed (coordinator handles state)
 
-  logger.debug(`${specialistName} graph compiled successfully`);
+  const compiledGraph = config.checkpointer
+    ? workflow.compile({
+        checkpointer: config.checkpointer,
+      })
+    : workflow.compile();
+
+  logger.debug(
+    `${specialistName} graph compiled successfully ${config.checkpointer ? 'with checkpointing' : 'without checkpointing'}`,
+  );
 
   return compiledGraph;
 }

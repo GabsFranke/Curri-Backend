@@ -47,6 +47,8 @@ import { InsufficientFundsException } from 'src/billing/billing.service';
 import { SummarizationAgentService } from '../summarization/summarization-agent.service';
 import { SummarizeSessionDto } from './dto/summarize-session.dto';
 import { CHAT_ATTACHMENTS_PREFIX } from './agent-streaming.constants';
+import { AgentRegistryService } from '../services/agent-registry.service';
+import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -65,6 +67,8 @@ export class AgentStreamingController {
     private readonly agentBillingService: AgentBillingService,
     private readonly configService: ConfigService,
     private readonly summarizationAgentService: SummarizationAgentService,
+    private readonly agentRegistryService: AgentRegistryService,
+    private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
   ) {}
 
   @Post()
@@ -480,17 +484,68 @@ export class AgentStreamingController {
         'Processing New Message',
       );
 
-      // Always use supervisor (hierarchical architecture)
-      this.logger.log(
-        `Routing to supervisor agent for user ${auth0UserId} in session ${session_id}`,
-      );
-      const agentGraph = await this.supervisorAgentService.createGraph(
-        auth0UserId,
-        session_id,
-        modelGroup || 'quality',
-        targetProvider,
-      );
-      const agentType = 'supervisor';
+      // Determine which agent to invoke
+      // When target_agent_id is 'supervisor' (default), use hierarchical routing
+      // Otherwise, directly invoke the specified agent (poweruser mode)
+      let agentGraph: Awaited<
+        ReturnType<typeof this.supervisorAgentService.createGraph>
+      >;
+      let agentType: string;
+
+      if (target_agent_id && target_agent_id !== 'supervisor') {
+        // Poweruser mode: Direct agent invocation
+        const targetAgent = this.agentRegistryService.getAgent(target_agent_id);
+
+        if (!targetAgent) {
+          this.logger.warn(
+            `Invalid target_agent_id: ${target_agent_id}. Falling back to supervisor.`,
+          );
+          agentGraph = await this.supervisorAgentService.createGraph(
+            auth0UserId,
+            session_id,
+            modelGroup || 'quality',
+            targetProvider,
+          );
+          agentType = 'supervisor';
+        } else {
+          this.logger.log(
+            `Poweruser mode: Directly invoking ${target_agent_id} for user ${auth0UserId} in session ${session_id}`,
+          );
+
+          // Get checkpointer for conversation persistence
+          const checkpointer =
+            await this.langGraphCheckpointerService.getCheckpointer();
+
+          // Create graph with checkpointer
+          const graph = targetAgent.createGraph(
+            auth0UserId,
+            session_id,
+            modelGroup || 'quality',
+            targetProvider,
+            checkpointer,
+          );
+
+          // Handle both sync and async createGraph methods
+          agentGraph = await Promise.resolve(graph);
+          agentType = target_agent_id;
+
+          this.logger.debug(
+            `Direct agent graph created with checkpointing for ${target_agent_id}`,
+          );
+        }
+      } else {
+        // Normal mode: Always use supervisor (hierarchical architecture)
+        this.logger.log(
+          `Routing to supervisor agent for user ${auth0UserId} in session ${session_id}`,
+        );
+        agentGraph = await this.supervisorAgentService.createGraph(
+          auth0UserId,
+          session_id,
+          modelGroup || 'quality',
+          targetProvider,
+        );
+        agentType = 'supervisor';
+      }
 
       const maxOutputTokens = modelMetadata?.maxOutputTokens;
 
@@ -649,6 +704,20 @@ export class AgentStreamingController {
   getAvailableProviders(): { providers: string[] } {
     const providers = this.llmProxyService.getAvailableProviders();
     return { providers };
+  }
+
+  /**
+   * Get all available agents for poweruser mode
+   *
+   * Returns metadata for all registered agents (supervisor, coordinators, specialists)
+   * to enable direct agent invocation in advanced mode.
+   *
+   * @returns Array of agent metadata with id, name, description, tier, domain, and icon
+   */
+  @Get('agents')
+  getAvailableAgents() {
+    const agents = this.agentRegistryService.getAllMetadata();
+    return { agents };
   }
 
   /**

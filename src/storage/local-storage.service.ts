@@ -252,14 +252,16 @@ export class LocalStorageService implements StorageService {
     // Check if it's a local URL (starts with /)
     if (storageKey.startsWith('/')) {
       // Local storage - return the URL as-is
-      this.logger.log(`Returning local storage URL: ${storageKey}`);
       return storageKey;
     }
 
-    // For local storage, if it's not a local path, extract the path and construct URL
-    this.logger.log(
-      `Constructing public URL for local storage key: ${storageKey}`,
-    );
+    // Check if it's already a full public URL (starts with http:// or https://)
+    if (storageKey.startsWith('http://') || storageKey.startsWith('https://')) {
+      // Already a public URL, return as-is
+      return storageKey;
+    }
+
+    // For local storage, if it's a relative path, construct the full URL
     const storagePath = this.getPathFromUrl(storageKey);
     return await this.getDownloadUrl(storagePath);
   }

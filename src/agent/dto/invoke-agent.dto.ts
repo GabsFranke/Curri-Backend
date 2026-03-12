@@ -2,6 +2,9 @@ import { IsNotEmpty, IsString, IsOptional, IsIn } from 'class-validator';
 import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
 
 export class InvokeAgentDto {
+  // Agent to invoke (supervisor, coordinator, or specialist)
+  // When set to 'supervisor' (default), uses hierarchical routing
+  // When set to specific agent ID, directly invokes that agent (poweruser mode)
   @IsNotEmpty()
   @IsString()
   target_agent_id: string;
