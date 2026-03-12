@@ -29,6 +29,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
 import { HumanMessage } from '@langchain/core/messages';
+import { Runnable } from '@langchain/core/runnables';
 import { AgentState } from '../types/agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { ActiveTaskInfo } from 'src/task-management/task.interface';
@@ -485,11 +486,9 @@ export class AgentStreamingController {
       );
 
       // Determine which agent to invoke
-      // When target_agent_id is 'supervisor' (default), use hierarchical routing
+      // When target_agent_id is 'supervisor', use hierarchical routing
       // Otherwise, directly invoke the specified agent (poweruser mode)
-      let agentGraph: Awaited<
-        ReturnType<typeof this.supervisorAgentService.createGraph>
-      >;
+      let agentGraph: Runnable;
       let agentType: string;
 
       if (target_agent_id && target_agent_id !== 'supervisor') {
@@ -497,21 +496,23 @@ export class AgentStreamingController {
         const targetAgent = this.agentRegistryService.getAgent(target_agent_id);
 
         if (!targetAgent) {
-          this.logger.warn(
-            `Invalid target_agent_id: ${target_agent_id}. Falling back to supervisor.`,
+          const availableAgents = this.agentRegistryService
+            .getAllAgentIds()
+            .join(', ');
+          this.logger.error(
+            `Invalid target_agent_id: ${target_agent_id} in session ${session_id}. Available agents: ${availableAgents}`,
           );
-          agentGraph = await this.supervisorAgentService.createGraph(
-            auth0UserId,
-            session_id,
-            modelGroup || 'quality',
-            targetProvider,
+          throw new HttpException(
+            `Invalid agent ID: "${target_agent_id}". Available agents: ${availableAgents}`,
+            HttpStatus.BAD_REQUEST,
           );
-          agentType = 'supervisor';
-        } else {
-          this.logger.log(
-            `Poweruser mode: Directly invoking ${target_agent_id} for user ${auth0UserId} in session ${session_id}`,
-          );
+        }
 
+        this.logger.log(
+          `Poweruser mode: Directly invoking ${target_agent_id} in session ${session_id}`,
+        );
+
+        try {
           // Get checkpointer for conversation persistence
           const checkpointer =
             await this.langGraphCheckpointerService.getCheckpointer();
@@ -532,12 +533,30 @@ export class AgentStreamingController {
           this.logger.debug(
             `Direct agent graph created with checkpointing for ${target_agent_id}`,
           );
+        } catch (error) {
+          this.logger.error(
+            `Failed to initialize agent "${target_agent_id}" in session ${session_id}: ${error instanceof Error ? error.message : String(error)}`,
+            error instanceof Error ? error.stack : undefined,
+          );
+
+          if (
+            error instanceof InternalServerErrorException &&
+            error.message.includes('Checkpointer')
+          ) {
+            throw new HttpException(
+              'Failed to initialize conversation persistence. Please try again.',
+              HttpStatus.SERVICE_UNAVAILABLE,
+            );
+          }
+
+          throw new HttpException(
+            `Failed to initialize agent "${target_agent_id}". Please try again.`,
+            HttpStatus.SERVICE_UNAVAILABLE,
+          );
         }
       } else {
         // Normal mode: Always use supervisor (hierarchical architecture)
-        this.logger.log(
-          `Routing to supervisor agent for user ${auth0UserId} in session ${session_id}`,
-        );
+        this.logger.log(`Routing to supervisor agent in session ${session_id}`);
         agentGraph = await this.supervisorAgentService.createGraph(
           auth0UserId,
           session_id,

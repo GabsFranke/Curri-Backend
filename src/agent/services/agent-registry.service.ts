@@ -237,6 +237,21 @@ export class AgentRegistryService {
   }
 
   /**
+   * Get an agent service by ID or throw if not found
+   * @throws {Error} If agent ID is invalid
+   */
+  getAgentOrThrow(agentId: string): AgentServiceInterface {
+    const agent = this.agents.get(agentId);
+    if (!agent) {
+      const availableAgents = this.getAllAgentIds().join(', ');
+      throw new Error(
+        `Invalid agent ID: "${agentId}". Available agents: ${availableAgents}`,
+      );
+    }
+    return agent;
+  }
+
+  /**
    * Get agent metadata by ID
    */
   getMetadata(agentId: string): AgentMetadata | undefined {
