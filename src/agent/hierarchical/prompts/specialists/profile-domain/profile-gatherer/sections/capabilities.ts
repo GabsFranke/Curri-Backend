@@ -1,17 +1,17 @@
 /**
- * ProfileInterviewer Specialist - Capabilities Section
+ * ProfileGatherer Specialist - Capabilities Section
  *
- * Defines what the ProfileInterviewer Specialist can do.
+ * Defines what the ProfileGatherer Specialist can do.
  * Focuses on consultative questioning and strategic fact discovery.
  *
  */
 
 /**
- * ProfileInterviewer Specialist capabilities
+ * ProfileGatherer Specialist capabilities
  */
-import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared/';
+import { CORE_SPECIALIST_CAPABILITIES } from '../../../shared';
 
-export const PROFILE_INTERVIEWER_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
+export const PROFILE_GATHERER_CAPABILITIES = `${CORE_SPECIALIST_CAPABILITIES}
 
 # Specific Capabilities
 

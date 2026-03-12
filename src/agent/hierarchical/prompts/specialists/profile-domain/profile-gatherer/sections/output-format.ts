@@ -1,14 +1,14 @@
 /**
- * ProfileInterviewer Specialist - Output Format Section
+ * ProfileGatherer Specialist - Output Format Section
  *
- * Defines how the ProfileInterviewer Specialist should format its responses.
+ * Defines how the ProfileGatherer Specialist should format its responses.
  *
  */
 
 /**
- * ProfileInterviewer Specialist output format
+ * ProfileGatherer Specialist output format
  */
-export const PROFILE_INTERVIEWER_OUTPUT_FORMAT = `# Your Output Format
+export const PROFILE_GATHERER_OUTPUT_FORMAT = `# Your Output Format
 
 ## Response Structure
 Your responses should be conversational and supportive, following this pattern:

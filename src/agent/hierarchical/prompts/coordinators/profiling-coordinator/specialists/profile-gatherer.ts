@@ -1,10 +1,10 @@
 /**
- * ProfileInterviewer Specialist Description for Profiling Coordinator
+ * ProfileGatherer Specialist Description for Profiling Coordinator
  *
- * Defines what the ProfileInterviewer can and cannot do, with delegation guidance.
+ * Defines what the ProfileGatherer can and cannot do, with delegation guidance.
  */
 
-export const PROFILE_INTERVIEWER_DESCRIPTION = `## ProfileInterviewer
+export const PROFILE_GATHERER_DESCRIPTION = `## ProfileGatherer
 
 **What they do:**
 Gather information from users through strategic questioning and conversation
@@ -32,10 +32,10 @@ Gather information from users through strategic questioning and conversation
 - "Gather information about missing profile sections"
 
 **Bad delegation prompts:**
-- "Extract information from the uploaded resume" - ProfileInterviewer asks users, doesn't extract from text
-- "Update the user's profile with their work experience" - ProfileInterviewer gathers, doesn't update database
-- "Generate highlights for their achievements" - ProfileInterviewer gathers, doesn't generate content
-- "Ask one question about their job" - Too narrow, ProfileInterviewer should explore thoroughly
+- "Extract information from the uploaded resume" - ProfileGatherer asks users, doesn't extract from text
+- "Update the user's profile with their work experience" - ProfileGatherer gathers, doesn't update database
+- "Generate highlights for their achievements" - ProfileGatherer gathers, doesn't generate content
+- "Ask one question about their job" - Too narrow, ProfileGatherer should explore thoroughly
 
 **Data flow:**
 - Input: Coordinator's request about what information to gather
@@ -44,5 +44,5 @@ Gather information from users through strategic questioning and conversation
 - Behavior: Loops with wait_for_user to continue conversation, then submits all gathered data at once
 
 **Key insight for delegation:**
-ProfileInterviewer is conversational and exploratory. They gather information through dialogue, not from documents. They collect multiple items before submitting, making them efficient for building entire profile sections.
+ProfileGatherer is conversational and exploratory. They gather information through dialogue, not from documents. They collect multiple items before submitting, making them efficient for building entire profile sections.
 `;

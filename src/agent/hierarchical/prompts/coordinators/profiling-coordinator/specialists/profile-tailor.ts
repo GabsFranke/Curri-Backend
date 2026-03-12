@@ -25,7 +25,7 @@ Generate professional content from extracted facts (when profile is empty) OR en
 **What they CANNOT handle:**
 ❌ Fabricating experiences, skills, or achievements not in the source data
 ❌ Extracting facts from text (FactExtractor does this)
-❌ Asking users questions or conducting interviews (ProfileInterviewer does this)
+❌ Asking users questions or conducting interviews (ProfileGatherer does this)
 ❌ Updating profile database directly (ProfileCurator does this)
 ❌ Creating CV templates or designing layouts (out of scope)
 

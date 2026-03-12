@@ -1,7 +1,7 @@
 /**
- * ProfileInterviewer Specialist - Tool Usage Section
+ * ProfileGatherer Specialist - Tool Usage Section
  *
- * Defines how the ProfileInterviewer Specialist uses its tools.
+ * Defines how the ProfileGatherer Specialist uses its tools.
  *
  * Requirements: 2.4, 10.1
  */
@@ -9,9 +9,9 @@
 import { USER_FACING_MESSAGES_INSTRUCTION } from '../../../shared/user-facing-messages';
 
 /**
- * ProfileInterviewer Specialist tool usage
+ * ProfileGatherer Specialist tool usage
  */
-export const PROFILE_INTERVIEWER_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
+export const PROFILE_GATHERER_TOOL_USAGE = `${USER_FACING_MESSAGES_INSTRUCTION}
 
 # Your Tools
 

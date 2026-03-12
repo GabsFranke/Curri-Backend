@@ -4,7 +4,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { BaseCheckpointSaver } from '@langchain/langgraph';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import { ProfileInterviewerService } from '../../specialists/profile-domain/profile-interviewer/profile-interviewer.service';
+import { ProfileGathererService } from '../../specialists/profile-domain/profile-gatherer/profile-gatherer.service';
 import { FactExtractorService } from '../../specialists/profile-domain/fact-extractor/fact-extractor.service';
 import { ProfileTailorService } from '../../specialists/profile-domain/profile-tailor/profile-tailor.service';
 import { ProfileCoachService } from '../../specialists/profile-domain/profile-coach/profile-coach.service';
@@ -23,7 +23,7 @@ const PROFILING_COORDINATOR_SYSTEM_PROMPT = buildPrompt(
 export class ProfilingCoordinatorService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
-    private readonly profileInterviewerService: ProfileInterviewerService,
+    private readonly profileInterviewerService: ProfileGathererService,
     private readonly factExtractorService: FactExtractorService,
     private readonly profileTailorService: ProfileTailorService,
     private readonly profileCoachService: ProfileCoachService,
@@ -97,10 +97,10 @@ export class ProfilingCoordinatorService {
     // Wrapper functions to filter specialist INPUT and OUTPUT state
     // INPUT: Removes coordinator's tool calls (prevents specialists learning about other specialists)
     // OUTPUT: Removes specialist's tool calls (prevents bloating coordinator context)
-    const callProfileInterviewer = createSpecialistWrapper(
+    const callProfileGatherer = createSpecialistWrapper(
       profileInterviewerGraph as Runnable<AgentState, AgentState>,
       this.logger,
-      'profile_interviewer',
+      'profile_gatherer',
     );
 
     const callFactExtractor = createSpecialistWrapper(
@@ -141,7 +141,7 @@ export class ProfilingCoordinatorService {
       coordinatorName: 'profiling_coordinator',
       systemPrompt: PROFILING_COORDINATOR_SYSTEM_PROMPT,
       specialists: {
-        profile_interviewer: callProfileInterviewer,
+        profile_gatherer: callProfileGatherer,
         fact_extractor: callFactExtractor,
         profile_tailor: callProfileTailor,
         profile_coach: callProfileCoach,
@@ -167,7 +167,7 @@ export function createProfilingCoordinatorGraph(
   authUserId: string,
   sessionId: string,
   llmProxyService: LlmProxyService,
-  profileInterviewerService: ProfileInterviewerService,
+  profileInterviewerService: ProfileGathererService,
   factExtractorService: FactExtractorService,
   profileTailorService: ProfileTailorService,
   profileCoachService: ProfileCoachService,

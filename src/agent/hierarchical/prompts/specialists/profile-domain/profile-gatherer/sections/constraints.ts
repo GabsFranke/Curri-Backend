@@ -1,16 +1,16 @@
 /**
- * ProfileInterviewer Specialist - Constraints Section
+ * ProfileGatherer Specialist - Constraints Section
  *
- * Defines what the ProfileInterviewer Specialist should NOT do.
+ * Defines what the ProfileGatherer Specialist should NOT do.
  *
  */
 
 import { SPECIALIST_SHARED_CONSTRAINT } from '../../../shared/constraints';
 
 /**
- * ProfileInterviewer Specialist constraints
+ * ProfileGatherer Specialist constraints
  */
-export const PROFILE_INTERVIEWER_CONSTRAINTS = `# Your Constraints
+export const PROFILE_GATHERER_CONSTRAINTS = `# Your Constraints
 
 ## What You DON'T Do
 - **No Database Operations**: You don't directly update profile data in the database

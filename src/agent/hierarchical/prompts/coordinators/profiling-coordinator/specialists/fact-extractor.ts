@@ -23,7 +23,7 @@ Extract atomic facts (metadata) from narrative text - skills, technologies, qual
 ❌ Extracting degree names, school names, or education details
 ❌ Extracting the description text itself
 ❌ Creating or updating profile items in the database (ProfileCurator does this)
-❌ Asking users questions or conducting interviews (ProfileInterviewer does this)
+❌ Asking users questions or conducting interviews (ProfileGatherer does this)
 ❌ Enhancing content or generating highlights (ProfileTailor does this)
 
 **Good delegation prompts:**

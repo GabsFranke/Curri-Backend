@@ -30,7 +30,7 @@ ${COORDINATOR_TODO_READ_USAGE}
 ${COORDINATOR_ROUTE_TO_USAGE}
 
 **Valid routing targets for Profiling Coordinator:**
-- \`profile_interviewer\` - For conversational data gathering
+- \`profile_gatherer\` - For conversational data gathering
 - \`fact_extractor\` - For extracting facts from text
 - \`profile_tailor\` - For enhancing content quality and generating highlights
 - \`profile_coach\` - For career guidance and strategic advice

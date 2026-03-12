@@ -24,7 +24,7 @@ import { ContentTailorModule } from '../hierarchical/specialists/application-dom
 import { CvAssemblerModule } from '../hierarchical/specialists/application-domain/cv-assembler/cv-assembler.module';
 import { FactExtractorModule } from '../hierarchical/specialists/profile-domain/fact-extractor/fact-extractor.module';
 import { ProfileCuratorModule } from '../hierarchical/specialists/profile-domain/profile-curator/profile-curator.module';
-import { ProfileInterviewerModule } from '../hierarchical/specialists/profile-domain/profile-interviewer/profile-interviewer.module';
+import { ProfileGathererModule } from '../hierarchical/specialists/profile-domain/profile-gatherer/profile-gatherer.module';
 import { ProfileTailorModule } from '../hierarchical/specialists/profile-domain/profile-tailor/profile-tailor.module';
 import { ProfileCoachModule } from '../hierarchical/specialists/profile-domain/profile-coach/profile-coach.module';
 import { DesignDirectorModule } from '../hierarchical/specialists/design-domain/design-director/design-director.module';
@@ -56,7 +56,7 @@ import {
     forwardRef(() => CvAssemblerModule),
     forwardRef(() => FactExtractorModule),
     forwardRef(() => ProfileCuratorModule),
-    forwardRef(() => ProfileInterviewerModule),
+    forwardRef(() => ProfileGathererModule),
     forwardRef(() => ProfileTailorModule),
     forwardRef(() => ProfileCoachModule),
     forwardRef(() => DesignDirectorModule),

@@ -53,7 +53,7 @@ The system follows a 4-tier hierarchy where each tier delegates to the tier belo
 │  Application Domain:        Profile Domain:                   │
 │  • Job Analyst             • Fact Extractor                   │
 │  • Content Tailor          • Profile Curator                  │
-│  • CV Assembler            • Profile Interviewer              │
+│  • CV Assembler            • Profile Gatherer              │
 │                                                               │
 │  Design Domain:                                               │
 │  • Layout Engineer                                            │
@@ -308,7 +308,7 @@ Specialists can be configured as interactive:
 
 ```typescript
 buildSpecialistGraph({
-  specialistName: 'profile_interviewer',
+  specialistName: 'profile_gatherer',
   interactive: true, // Can wait for user input
   // ...
 });
@@ -404,7 +404,7 @@ All errors include user-friendly messages and detailed context for logging.
 
 **Specialist Domains**:
 - **Application Domain**: Job Analyst, Content Tailor, CV Assembler
-- **Profile Domain**: Fact Extractor, Profile Curator, Profile Interviewer
+- **Profile Domain**: Fact Extractor, Profile Curator, Profile Gatherer
 - **Design Domain**: Layout Engineer, Style Stylist
 
 **Key Features**:
@@ -468,7 +468,7 @@ User: "Import my resume and create a CV"
 Supervisor
   ↓ route_to(profiling_coordinator)
   ↓
-Profiling Coordinator → Profile Interviewer → Fact Extractor → Profile Curator
+Profiling Coordinator → Profile Gatherer → Fact Extractor → Profile Curator
   ↓ route_to(supervisor)
   ↓
 Supervisor (analyzes result)
@@ -505,15 +505,15 @@ Coordinator (reviews results)
 
 ```
 Profiling Coordinator
-  ↓ route_to(profile_interviewer)
+  ↓ route_to(profile_gatherer)
   ↓
-Profile Interviewer
+Profile Gatherer
   ↓ "Tell me about your most recent job"
   ↓ route_to(wait_for_user)
   ↓
 [User responds]
   ↓
-Profile Interviewer (receives input directly)
+Profile Gatherer (receives input directly)
   ↓ Continues conversation...
   ↓ route_to(__end__)
   ↓

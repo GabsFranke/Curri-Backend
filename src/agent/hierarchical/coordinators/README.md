@@ -31,7 +31,7 @@ Coordinator agents are mid-level orchestrators that plan workflows and delegate 
 | Coordinator | Domain | Specialists | Use Cases |
 |------------|--------|-------------|-----------|
 | **Application Coordinator** | CV & Templates | Job Analyst, Content Tailor, CV Assembler | Create CVs, analyze jobs, tailor content |
-| **Profiling Coordinator** | Profile Data | Fact Extractor, Profile Curator, Profile Interviewer | Build profiles, import resumes, extract facts |
+| **Profiling Coordinator** | Profile Data | Fact Extractor, Profile Curator, Profile Gatherer | Build profiles, import resumes, extract facts |
 | **Design Coordinator** | Template Design | Layout Engineer, Style Stylist | Create templates, customize styling |
 
 ### Model Configuration
@@ -255,12 +255,12 @@ Analyze Job → Job Analyst
 **Specialists**:
 - **Fact Extractor**: Extracts structured facts from unstructured text
 - **Profile Curator**: Manages profile data (CRUD operations)
-- **Profile Interviewer**: Conducts interactive profile building
+- **Profile Gatherer**: Conducts interactive profile building
 
 **Common Workflows**:
 ```
-Import Resume → Profile Interviewer → Fact Extractor → Profile Curator
-Build Profile → Profile Interviewer (interactive)
+Import Resume → Profile Gatherer → Fact Extractor → Profile Curator
+Build Profile → Profile Gatherer (interactive)
 Extract Facts → Fact Extractor → Profile Curator
 ```
 

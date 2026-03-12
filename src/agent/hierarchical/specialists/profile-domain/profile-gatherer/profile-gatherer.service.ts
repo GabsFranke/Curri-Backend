@@ -10,7 +10,7 @@ import { submitGatheredInformationTool } from 'src/agent/hierarchical/tools/prof
 import { TodoService } from 'src/task-management/services/todo.service';
 
 @Injectable()
-export class ProfileInterviewerService {
+export class ProfileGathererService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly todoService: TodoService,
@@ -38,7 +38,7 @@ export class ProfileInterviewerService {
     const tools: unknown[] = [submitGatheredInformationTool];
 
     this.logger.debug(
-      `ProfileInterviewer Specialist initialized with ${tools.length} tools`,
+      `ProfileGatherer Specialist initialized with ${tools.length} tools`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -47,8 +47,8 @@ export class ProfileInterviewerService {
 
     // Build using shared graph builder (interactive mode for asking questions)
     return buildSpecialistGraph({
-      specialistName: 'profile_interviewer',
-      systemPrompt: buildPrompt('profile_interviewer_specialist'),
+      specialistName: 'profile_gatherer',
+      systemPrompt: buildPrompt('profile_gatherer_specialist'),
       tools,
       typedLlm,
       logger: this.logger,
@@ -66,7 +66,7 @@ export class ProfileInterviewerService {
 /**
  * Factory function for coordinator use
  */
-export function createProfileInterviewerGraph(
+export function createProfileGathererGraph(
   authUserId: string,
   sessionId: string,
   llmProxyService: LlmProxyService,
@@ -75,7 +75,7 @@ export function createProfileInterviewerGraph(
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
 ): Runnable {
-  const service = new ProfileInterviewerService(
+  const service = new ProfileGathererService(
     llmProxyService,
     todoService,
     logger,

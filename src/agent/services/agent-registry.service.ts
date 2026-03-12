@@ -11,7 +11,7 @@ import { ContentTailorService } from '../hierarchical/specialists/application-do
 import { CvAssemblerService } from '../hierarchical/specialists/application-domain/cv-assembler/cv-assembler.service';
 import { FactExtractorService } from '../hierarchical/specialists/profile-domain/fact-extractor/fact-extractor.service';
 import { ProfileCuratorService } from '../hierarchical/specialists/profile-domain/profile-curator/profile-curator.service';
-import { ProfileInterviewerService } from '../hierarchical/specialists/profile-domain/profile-interviewer/profile-interviewer.service';
+import { ProfileGathererService } from '../hierarchical/specialists/profile-domain/profile-gatherer/profile-gatherer.service';
 import { ProfileTailorService } from '../hierarchical/specialists/profile-domain/profile-tailor/profile-tailor.service';
 import { ProfileCoachService } from '../hierarchical/specialists/profile-domain/profile-coach/profile-coach.service';
 import { DesignDirectorService } from '../hierarchical/specialists/design-domain/design-director/design-director.service';
@@ -64,7 +64,7 @@ export class AgentRegistryService {
     private readonly cvAssemblerService: CvAssemblerService,
     private readonly factExtractorService: FactExtractorService,
     private readonly profileCuratorService: ProfileCuratorService,
-    private readonly profileInterviewerService: ProfileInterviewerService,
+    private readonly profileInterviewerService: ProfileGathererService,
     private readonly profileTailorService: ProfileTailorService,
     private readonly profileCoachService: ProfileCoachService,
     private readonly designDirectorService: DesignDirectorService,
@@ -170,10 +170,10 @@ export class AgentRegistryService {
       icon: '💾',
     });
 
-    this.register('profile_interviewer', this.profileInterviewerService, {
-      id: 'profile_interviewer',
-      name: 'Profile Interviewer',
-      description: 'Conducts interactive interviews to build profiles',
+    this.register('profile_gatherer', this.profileInterviewerService, {
+      id: 'profile_gatherer',
+      name: 'Profile Gatherer',
+      description: 'Asks you questions to gather your career details',
       tier: 'specialist',
       domain: 'profile',
       icon: '💬',

@@ -13,7 +13,7 @@ export type AgentName =
   | 'application_coordinator'
   | 'design_coordinator'
   | 'profiling_coordinator'
-  | 'profile_interviewer_specialist'
+  | 'profile_gatherer_specialist'
   | 'fact_extractor_specialist'
   | 'profile_tailor_specialist'
   | 'profile_coach_specialist'

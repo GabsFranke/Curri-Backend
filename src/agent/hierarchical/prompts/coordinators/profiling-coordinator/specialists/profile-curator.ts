@@ -20,7 +20,7 @@ Manage profile database operations with surgical precision and deduplication log
 ✅ Maintaining data integrity and consistency across all profile sections
 
 **What they CANNOT handle:**
-❌ Asking users questions or conducting interviews (ProfileInterviewer does this)
+❌ Asking users questions or conducting interviews (ProfileGatherer does this)
 ❌ Extracting facts from text (FactExtractor does this)
 ❌ Enhancing content or generating highlights (ProfileTailor does this)
 ❌ Creating content - they store what's provided, not generate new content

@@ -1,7 +1,7 @@
 /**
- * ProfileInterviewer Specialist - Context Section
+ * ProfileGatherer Specialist - Context Section
  *
- * Provides context about the ProfileInterviewer Specialist's role in the system.
+ * Provides context about the ProfileGatherer Specialist's role in the system.
  *
  * Requirements: 2.1, 10.1
  */
@@ -12,9 +12,9 @@ import {
 } from 'src/agent/hierarchical/prompts/shared';
 
 /**
- * ProfileInterviewer Specialist context
+ * ProfileGatherer Specialist context
  */
-export const PROFILE_INTERVIEWER_CONTEXT = `${DOMAIN_KNOWLEDGE}
+export const PROFILE_GATHERER_CONTEXT = `${DOMAIN_KNOWLEDGE}
 
 ${PROFILE_DOMAIN}
 

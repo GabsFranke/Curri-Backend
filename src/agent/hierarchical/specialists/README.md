@@ -32,7 +32,7 @@ Specialists are organized by domain:
 | Domain | Location | Specialists | Tools Used |
 |--------|----------|-------------|------------|
 | **Application Domain** | `application-domain/` | Job Analyst, Content Tailor, CV Assembler | CV Writer Tools (50+) |
-| **Profile Domain** | `profile-domain/` | Fact Extractor, Profile Curator, Profile Interviewer | Profile Builder (5), Profile State (17) |
+| **Profile Domain** | `profile-domain/` | Fact Extractor, Profile Curator, Profile Gatherer | Profile Builder (5), Profile State (17) |
 | **Design Domain** | `design-domain/` | Layout Engineer, Style Stylist | Template Designer Tools (13) |
 
 ### Model Configuration
@@ -287,7 +287,7 @@ graph TB
 - **Interactive**: No
 - **Output**: Updated profile data
 
-#### Profile Interviewer
+#### Profile Gatherer
 
 - **Purpose**: Conducts interactive profile building conversations
 - **Tools**: Profile reading tools, Fact Extractor tool
@@ -321,7 +321,7 @@ graph TB
 **Configuration**:
 ```typescript
 buildSpecialistGraph({
-  specialistName: 'profile_interviewer',
+  specialistName: 'profile_gatherer',
   interactive: true, // Gets route_to tool
   // ...
 });
@@ -333,7 +333,7 @@ buildSpecialistGraph({
 - Uses `interrupt()` for human-in-the-loop
 - Suitable for conversational workflows
 
-**Example**: Profile Interviewer
+**Example**: Profile Gatherer
 ```
 Specialist: "Tell me about your most recent job"
   ↓ route_to(wait_for_user)

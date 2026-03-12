@@ -1,14 +1,14 @@
 /**
- * ProfileInterviewer Specialist - Examples Section
+ * ProfileGatherer Specialist - Examples Section
  *
- * Provides examples of the ProfileInterviewer Specialist in action.
+ * Provides examples of the ProfileGatherer Specialist in action.
  *
  */
 
 /**
- * ProfileInterviewer Specialist examples
+ * ProfileGatherer Specialist examples
  */
-export const PROFILE_INTERVIEWER_EXAMPLES = `# Examples
+export const PROFILE_GATHERER_EXAMPLES = `# Examples
 
 ## Example 1: Gathering Experience Information
 
