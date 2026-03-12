@@ -44,11 +44,11 @@ const gatheredInformationDataSchema = z.object({
 });
 
 /**
- * Tool for ProfileInterviewer to submit gathered information to FactExtractor
+ * Tool for ProfileGatherer to submit gathered information to FactExtractor
  *
  * Flow:
- * 1. ProfileInterviewer asks questions and gathers narrative responses from user
- * 2. ProfileInterviewer calls this tool with all gathered information
+ * 1. ProfileGatherer asks questions and gathers narrative responses from user
+ * 2. ProfileGatherer calls this tool with all gathered information
  * 3. Tool creates a message and stores it in state.specialist_messages
  * 4. FactExtractor receives the message automatically injected in its system prompt
  * 5. FactExtractor extracts facts from the narrative text
@@ -56,7 +56,7 @@ const gatheredInformationDataSchema = z.object({
  */
 export const submitGatheredInformationTool = createSendMessageTool(
   'submit_gathered_information',
-  'profile_interviewer',
+  'profile_gatherer',
   'fact_extractor',
   'gathered_information',
   gatheredInformationDataSchema,

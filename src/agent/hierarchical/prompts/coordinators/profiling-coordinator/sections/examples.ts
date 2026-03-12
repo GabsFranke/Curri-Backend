@@ -7,7 +7,7 @@
 /**
  * Profiling coordinator-specific examples
  *
- * Demonstrates how to orchestrate ProfileInterviewer, FactExtractor,
+ * Demonstrates how to orchestrate ProfileGatherer, FactExtractor,
  * ProfileTailor, and ProfileCurator for common profile operations.
  */
 export const PROFILING_COORDINATOR_EXAMPLES = `## Example 1: Profile Import with Enhancement
@@ -35,8 +35,8 @@ export const PROFILING_COORDINATOR_EXAMPLES = `## Example 1: Profile Import with
 **Actions:**
 1. Talk: "I'll ask about your experience."
 2. Tools:
-   - write_todo: 1 todo (profile_interviewer)
-   - route_to: profile_interviewer
+   - write_todo: 1 todo (profile_gatherer)
+   - route_to: profile_gatherer
 3. After interviewer returns:
    - Talk: "Processing your information..."
    - write_todo: Add 3 processing todos (fact_extractor, profile_tailor, profile_curator)

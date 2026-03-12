@@ -32,7 +32,7 @@ The supervisor can route to three coordinators:
 | Coordinator | Purpose | Specialists |
 |------------|---------|-------------|
 | **Application Coordinator** | CV and template operations | Job Analyst, Content Tailor, CV Assembler |
-| **Profiling Coordinator** | Profile operations | Fact Extractor, Profile Curator, Profile Interviewer |
+| **Profiling Coordinator** | Profile operations | Fact Extractor, Profile Curator, Profile Gatherer |
 | **Design Coordinator** | Template design operations | Layout Engineer, Style Stylist |
 
 ### Model Configuration

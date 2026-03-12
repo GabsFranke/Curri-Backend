@@ -16,6 +16,20 @@ import { LangGraphCheckpointerModule } from '../services/langgraph-checkpointer.
 import { CvModule } from 'src/cv/cv.module';
 import { StorageModule } from 'src/storage/storage.module';
 import { SupervisorAgentModule } from '../hierarchical/supervisor/supervisor-agent.module';
+import { ApplicationCoordinatorModule } from '../hierarchical/coordinators/application-coordinator/application-coordinator.module';
+import { ProfilingCoordinatorModule } from '../hierarchical/coordinators/profiling-coordinator/profiling-coordinator.module';
+import { DesignCoordinatorModule } from '../hierarchical/coordinators/design-coordinator/design-coordinator.module';
+import { JobAnalystModule } from '../hierarchical/specialists/application-domain/job-analyst/job-analyst.module';
+import { ContentTailorModule } from '../hierarchical/specialists/application-domain/content-tailor/content-tailor.module';
+import { CvAssemblerModule } from '../hierarchical/specialists/application-domain/cv-assembler/cv-assembler.module';
+import { FactExtractorModule } from '../hierarchical/specialists/profile-domain/fact-extractor/fact-extractor.module';
+import { ProfileCuratorModule } from '../hierarchical/specialists/profile-domain/profile-curator/profile-curator.module';
+import { ProfileGathererModule } from '../hierarchical/specialists/profile-domain/profile-gatherer/profile-gatherer.module';
+import { ProfileTailorModule } from '../hierarchical/specialists/profile-domain/profile-tailor/profile-tailor.module';
+import { ProfileCoachModule } from '../hierarchical/specialists/profile-domain/profile-coach/profile-coach.module';
+import { DesignDirectorModule } from '../hierarchical/specialists/design-domain/design-director/design-director.module';
+import { TemplateEngineerModule } from '../hierarchical/specialists/design-domain/template-engineer/template-engineer.module';
+import { AgentRegistryService } from '../services/agent-registry.service';
 import {
   MessageFactoryService,
   TokenUsageExtractorService,
@@ -34,6 +48,19 @@ import {
     TaskManagementModule,
     LlmProxyModule,
     forwardRef(() => SupervisorAgentModule),
+    forwardRef(() => ApplicationCoordinatorModule),
+    forwardRef(() => ProfilingCoordinatorModule),
+    forwardRef(() => DesignCoordinatorModule),
+    forwardRef(() => JobAnalystModule),
+    forwardRef(() => ContentTailorModule),
+    forwardRef(() => CvAssemblerModule),
+    forwardRef(() => FactExtractorModule),
+    forwardRef(() => ProfileCuratorModule),
+    forwardRef(() => ProfileGathererModule),
+    forwardRef(() => ProfileTailorModule),
+    forwardRef(() => ProfileCoachModule),
+    forwardRef(() => DesignDirectorModule),
+    forwardRef(() => TemplateEngineerModule),
     BillingModule,
     forwardRef(() => SummarizationAgentModule),
     LangGraphCheckpointerModule,
@@ -47,6 +74,7 @@ import {
     PdfProcessingService,
     AgentBillingService,
     AgentStateDebuggerService,
+    AgentRegistryService,
     MessageFactoryService,
     TokenUsageExtractorService,
     HierarchicalTrackingService,

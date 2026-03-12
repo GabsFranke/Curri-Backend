@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ProfilingCoordinatorService } from './profiling-coordinator.service';
-import { ProfileInterviewerModule } from '../../specialists/profile-domain/profile-interviewer/profile-interviewer.module';
+import { ProfileGathererModule } from '../../specialists/profile-domain/profile-gatherer/profile-gatherer.module';
 import { FactExtractorModule } from '../../specialists/profile-domain/fact-extractor/fact-extractor.module';
 import { ProfileTailorModule } from '../../specialists/profile-domain/profile-tailor/profile-tailor.module';
 import { ProfileCoachModule } from '../../specialists/profile-domain/profile-coach/profile-coach.module';
@@ -11,7 +11,7 @@ import { TaskManagementModule } from 'src/task-management/task-management.module
 
 @Module({
   imports: [
-    ProfileInterviewerModule,
+    ProfileGathererModule,
     FactExtractorModule,
     ProfileTailorModule,
     ProfileCoachModule,

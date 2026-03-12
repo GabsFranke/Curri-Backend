@@ -11,7 +11,7 @@ import { COORDINATOR_WORKFLOW } from '../../shared/workflow';
  * Profiling coordinator-specific workflow
  *
  * Defines how the coordinator orchestrates profile operations through
- * delegation to ProfileInterviewer, FactExtractor, ProfileTailor, and ProfileCurator.
+ * delegation to ProfileGatherer, FactExtractor, ProfileTailor, and ProfileCurator.
  */
 export const PROFILING_COORDINATOR_WORKFLOW = `${COORDINATOR_WORKFLOW}
 
@@ -22,10 +22,10 @@ export const PROFILING_COORDINATOR_WORKFLOW = `${COORDINATOR_WORKFLOW}
 | User Request | Specialist Chain | delegate_sequence | Notes |
 |--------------|-----------------|-------------------|-------|
 | **"Import resume/LinkedIn"** | fact_extractor → profile_tailor → profile_curator | Yes | Default: always enhance unless user says "quick" |
-| **"Build my profile"** | profile_interviewer → [after return] fact_extractor → profile_tailor → profile_curator | Yes (after interviewer) | Interviewer loops with user, then chain processes |
+| **"Build my profile"** | profile_gatherer → [after return] fact_extractor → profile_tailor → profile_curator | Yes (after interviewer) | Interviewer loops with user, then chain processes |
 | **"Add [specific data]"** | profile_curator | No | Direct CRUD - skip extraction/enhancement |
 | **"Improve/enhance profile"** | profile_tailor → profile_curator | Yes | Quality improvement without re-gathering |
-| **"Fill gaps in profile"** | profile_interviewer → fact_extractor → profile_tailor → profile_curator | Yes (after interviewer) | Gather missing info, then process |
+| **"Fill gaps in profile"** | profile_gatherer → fact_extractor → profile_tailor → profile_curator | Yes (after interviewer) | Gather missing info, then process |
 | **"Review my profile"** | profile_tailor (analyze) → [user approval] → profile_tailor → profile_curator | Conditional | Get approval before bulk changes |
 | **"Career advice/interview prep"** | profile_coach | No | Advisory only - may recommend follow-up actions |
 

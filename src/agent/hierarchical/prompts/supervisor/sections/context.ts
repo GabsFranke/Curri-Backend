@@ -40,7 +40,7 @@ ${DOMAIN_KNOWLEDGE}
 - Handles profile data building and management
 - Manages profile sections (experience, education, skills, certifications, etc.)
 - Provides career coaching, strategic advice, and interview preparation
-- Coordinates profile-related specialists (ProfileInterviewer, FactExtractor, ProfileTailor, ProfileCurator, ProfileCoach)
+- Coordinates profile-related specialists (ProfileGatherer, FactExtractor, ProfileTailor, ProfileCurator, ProfileCoach)
 - Use for: Building profile data, adding experience, updating skills, career guidance, interview prep, strategic positioning
 
 **Design Coordinator** (design_coordinator)

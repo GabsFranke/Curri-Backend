@@ -1,6 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { Runnable } from '@langchain/core/runnables';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { BaseCheckpointSaver } from '@langchain/langgraph';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { buildSpecialistGraph } from '../../shared/specialist-graph-builder';
@@ -9,7 +10,7 @@ import { submitGatheredInformationTool } from 'src/agent/hierarchical/tools/prof
 import { TodoService } from 'src/task-management/services/todo.service';
 
 @Injectable()
-export class ProfileInterviewerService {
+export class ProfileGathererService {
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly todoService: TodoService,
@@ -21,6 +22,7 @@ export class ProfileInterviewerService {
     sessionId: string,
     modelGroup: 'quality' | 'fast' = 'quality',
     provider?: string,
+    checkpointer?: BaseCheckpointSaver,
   ): Runnable {
     const llm = this.llmProxyService.getChatModel(modelGroup, provider, {
       streaming: false,
@@ -36,7 +38,7 @@ export class ProfileInterviewerService {
     const tools: unknown[] = [submitGatheredInformationTool];
 
     this.logger.debug(
-      `ProfileInterviewer Specialist initialized with ${tools.length} tools`,
+      `ProfileGatherer Specialist initialized with ${tools.length} tools`,
     );
 
     const typedLlm = llm as BaseChatModel & {
@@ -45,8 +47,8 @@ export class ProfileInterviewerService {
 
     // Build using shared graph builder (interactive mode for asking questions)
     return buildSpecialistGraph({
-      specialistName: 'profile_interviewer',
-      systemPrompt: buildPrompt('profile_interviewer_specialist'),
+      specialistName: 'profile_gatherer',
+      systemPrompt: buildPrompt('profile_gatherer_specialist'),
       tools,
       typedLlm,
       logger: this.logger,
@@ -56,6 +58,7 @@ export class ProfileInterviewerService {
       provider,
       llmProxyService: this.llmProxyService,
       modelGroup,
+      checkpointer,
     });
   }
 }
@@ -63,7 +66,7 @@ export class ProfileInterviewerService {
 /**
  * Factory function for coordinator use
  */
-export function createProfileInterviewerGraph(
+export function createProfileGathererGraph(
   authUserId: string,
   sessionId: string,
   llmProxyService: LlmProxyService,
@@ -72,7 +75,7 @@ export function createProfileInterviewerGraph(
   modelGroup: 'quality' | 'fast' = 'quality',
   provider?: string,
 ): Runnable {
-  const service = new ProfileInterviewerService(
+  const service = new ProfileGathererService(
     llmProxyService,
     todoService,
     logger,

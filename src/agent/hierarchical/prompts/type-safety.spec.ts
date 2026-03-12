@@ -17,7 +17,7 @@ import {
   APPLICATION_COORDINATOR_CONFIG,
   PROFILING_COORDINATOR_CONFIG,
   DESIGN_COORDINATOR_CONFIG,
-  PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+  PROFILE_GATHERER_SPECIALIST_CONFIG,
   FACT_EXTRACTOR_SPECIALIST_CONFIG,
   PROFILE_TAILOR_SPECIALIST_CONFIG,
   PROFILE_COACH_SPECIALIST_CONFIG,
@@ -45,7 +45,7 @@ describe('Type Safety Properties', () => {
         'application_coordinator',
         'profiling_coordinator',
         'design_coordinator',
-        'profile_interviewer_specialist',
+        'profile_gatherer_specialist',
         'fact_extractor_specialist',
         'profile_tailor_specialist',
         'profile_coach_specialist',
@@ -92,7 +92,7 @@ describe('Type Safety Properties', () => {
       APPLICATION_COORDINATOR_CONFIG,
       PROFILING_COORDINATOR_CONFIG,
       DESIGN_COORDINATOR_CONFIG,
-      PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+      PROFILE_GATHERER_SPECIALIST_CONFIG,
       FACT_EXTRACTOR_SPECIALIST_CONFIG,
       PROFILE_TAILOR_SPECIALIST_CONFIG,
       PROFILE_COACH_SPECIALIST_CONFIG,
@@ -170,7 +170,7 @@ describe('Type Safety Properties', () => {
         application_coordinator: APPLICATION_COORDINATOR_CONFIG,
         design_coordinator: DESIGN_COORDINATOR_CONFIG,
         profiling_coordinator: PROFILING_COORDINATOR_CONFIG,
-        profile_interviewer_specialist: PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+        profile_gatherer_specialist: PROFILE_GATHERER_SPECIALIST_CONFIG,
         fact_extractor_specialist: FACT_EXTRACTOR_SPECIALIST_CONFIG,
         profile_tailor_specialist: PROFILE_TAILOR_SPECIALIST_CONFIG,
         profile_coach_specialist: PROFILE_COACH_SPECIALIST_CONFIG,
@@ -195,7 +195,7 @@ describe('Type Safety Properties', () => {
       expect(PROFILING_COORDINATOR_CONFIG.tier).toBe('coordinator');
       expect(DESIGN_COORDINATOR_CONFIG.tier).toBe('coordinator');
 
-      expect(PROFILE_INTERVIEWER_SPECIALIST_CONFIG.tier).toBe('specialist');
+      expect(PROFILE_GATHERER_SPECIALIST_CONFIG.tier).toBe('specialist');
       expect(FACT_EXTRACTOR_SPECIALIST_CONFIG.tier).toBe('specialist');
       expect(PROFILE_TAILOR_SPECIALIST_CONFIG.tier).toBe('specialist');
       expect(PROFILE_COACH_SPECIALIST_CONFIG.tier).toBe('specialist');
@@ -215,7 +215,7 @@ describe('Type Safety Properties', () => {
         'application_coordinator',
         'profiling_coordinator',
         'design_coordinator',
-        'profile_interviewer_specialist',
+        'profile_gatherer_specialist',
         'fact_extractor_specialist',
         'profile_tailor_specialist',
         'profile_coach_specialist',

@@ -22,7 +22,7 @@ You can delegate to these five profile domain specialists:
 
 | Specialist | Purpose | Use When | Delegation Pattern | Returns |
 |------------|---------|----------|-------------------|---------|
-| **profile_interviewer** | Gather info via conversation | User needs to provide data | "Gather [section] information" | Narrative responses (batched) |
+| **profile_gatherer** | Gather info via conversation | User needs to provide data | "Gather [section] information" | Narrative responses (batched) |
 | **fact_extractor** | Extract skills/tech from text | Have text/file to process | "Extract facts from [source]" | Atomic facts (skills, tech, metrics) |
 | **profile_tailor** | Generate/enhance content | Need professional descriptions | "Generate content from facts" | Enhanced descriptions & highlights |
 | **profile_curator** | Database CRUD operations | Ready to store data | "Store [data] with deduplication" | Database confirmation |
@@ -30,7 +30,7 @@ You can delegate to these five profile domain specialists:
 
 ## Key Specialist Rules
 
-**ProfileInterviewer:**
+**ProfileGatherer:**
 - Gathers through conversation (loops with wait_for_user)
 - Batches multiple items before submitting
 - Does NOT extract from documents or update database

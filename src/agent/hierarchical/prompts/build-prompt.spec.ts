@@ -180,7 +180,7 @@ describe('buildPrompt Infrastructure', () => {
 
     it('should handle empty sections gracefully', () => {
       const configWithEmptySections: AgentPromptConfig = {
-        name: 'profile_interviewer_specialist',
+        name: 'profile_gatherer_specialist',
         tier: 'specialist',
         title: 'Test Specialist',
         purpose: 'Test purpose',
@@ -197,7 +197,7 @@ describe('buildPrompt Infrastructure', () => {
       };
 
       registerAgentConfig(configWithEmptySections);
-      const prompt = buildPrompt('profile_interviewer_specialist');
+      const prompt = buildPrompt('profile_gatherer_specialist');
 
       // Should include non-empty sections
       expect(prompt).toContain('<identity>');

@@ -1,6 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { Runnable } from '@langchain/core/runnables';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { BaseCheckpointSaver } from '@langchain/langgraph';
 import { LoggerService } from 'src/logger/logger.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { ProfileVersionService } from 'src/profile-data/profile-version.service';
@@ -27,6 +28,7 @@ export class ProfileCuratorService {
     sessionId: string,
     modelGroup: 'quality' | 'fast' = 'quality',
     provider?: string,
+    checkpointer?: BaseCheckpointSaver,
   ): Runnable {
     const llm = this.llmProxyService.getChatModel(modelGroup, provider, {
       streaming: false,
@@ -72,6 +74,7 @@ export class ProfileCuratorService {
       provider,
       llmProxyService: this.llmProxyService,
       modelGroup,
+      checkpointer,
     });
   }
 }

@@ -160,9 +160,9 @@ Supervisor (analyzes intent)
     ↓ route_to(profiling_coordinator)
     ↓
 Profiling Coordinator
-    ↓ route_to(profile_interviewer)
+    ↓ route_to(profile_gatherer)
     ↓
-Profile Interviewer (interactive specialist)
+Profile Gatherer (interactive specialist)
     ↓ "Tell me about your most recent job"
     ↓ route_to(wait_for_user)
     ↓
@@ -176,14 +176,14 @@ Graph checks for interrupts → finds pending interrupt
     ↓
 wait_for_user node returns user message
     ↓
-Profile Interviewer (receives message directly, bypasses supervisor!)
+Profile Gatherer (receives message directly, bypasses supervisor!)
     ↓ Processes response
     ↓ "Great! Tell me about your responsibilities"
     ↓ route_to(wait_for_user)
     ↓
 [Continues multi-turn conversation...]
     ↓
-Profile Interviewer: "Thank you!"
+Profile Gatherer: "Thank you!"
     ↓ route_to(__end__)
     ↓
 Returns to Profiling Coordinator

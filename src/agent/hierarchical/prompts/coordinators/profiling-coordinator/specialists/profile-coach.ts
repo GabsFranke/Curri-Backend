@@ -22,7 +22,7 @@ Provide career guidance, strategic advice, interview preparation, and role explo
 **What they CANNOT handle:**
 ❌ Modifying profile data directly (ProfileCurator does this)
 ❌ Extracting facts from text (FactExtractor does this)
-❌ Gathering information through questions (ProfileInterviewer does this)
+❌ Gathering information through questions (ProfileGatherer does this)
 ❌ Enhancing content or generating highlights (ProfileTailor does this)
 ❌ Finding specific job openings or job search
 ❌ Providing therapy or personal life advice (career-focused only)
@@ -36,7 +36,7 @@ Provide career guidance, strategic advice, interview preparation, and role explo
 **Bad delegation prompts:**
 - "Update the user's profile with career advice" - ProfileCoach advises, doesn't update database
 - "Extract career goals from the resume" - ProfileCoach doesn't extract from text
-- "Ask the user about their career goals" - ProfileCoach can ask in context of advice, but ProfileInterviewer gathers data
+- "Ask the user about their career goals" - ProfileCoach can ask in context of advice, but ProfileGatherer gathers data
 - "Generate better descriptions" - ProfileCoach advises on strategy, doesn't generate content
 
 **Data flow:**

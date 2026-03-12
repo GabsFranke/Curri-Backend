@@ -5,7 +5,7 @@
  * by default but may require user input in exceptional cases.
  *
  * This guidance should NOT be used for specialists with complex, state-dependent
- * conversational logic, such as the ProfileInterviewerSpecialist.
+ * conversational logic, such as the ProfileGathererSpecialist.
  */
 export const SPECIALISTS_ROUTE_TOOL = `## Routing Tool
 

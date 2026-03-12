@@ -11,7 +11,7 @@ import { SUPERVISOR_CONFIG } from './supervisor/config';
 import { APPLICATION_COORDINATOR_CONFIG } from './coordinators/application-coordinator/config';
 import { PROFILING_COORDINATOR_CONFIG } from './coordinators/profiling-coordinator/config';
 import { DESIGN_COORDINATOR_CONFIG } from './coordinators/design-coordinator/config';
-import { PROFILE_INTERVIEWER_SPECIALIST_CONFIG } from './specialists/profile-domain/profile-interviewer/config';
+import { PROFILE_GATHERER_SPECIALIST_CONFIG } from './specialists/profile-domain/profile-gatherer/config';
 import { FACT_EXTRACTOR_SPECIALIST_CONFIG } from './specialists/profile-domain/fact-extractor/config';
 import { PROFILE_TAILOR_SPECIALIST_CONFIG } from './specialists/profile-domain/profile-tailor/config';
 import { PROFILE_COACH_SPECIALIST_CONFIG } from './specialists/profile-domain/profile-coach/config';
@@ -28,7 +28,7 @@ export {
   APPLICATION_COORDINATOR_CONFIG,
   PROFILING_COORDINATOR_CONFIG,
   DESIGN_COORDINATOR_CONFIG,
-  PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+  PROFILE_GATHERER_SPECIALIST_CONFIG,
   FACT_EXTRACTOR_SPECIALIST_CONFIG,
   PROFILE_TAILOR_SPECIALIST_CONFIG,
   PROFILE_COACH_SPECIALIST_CONFIG,
@@ -52,7 +52,7 @@ const configRegistry: Partial<Record<AgentName, AgentPromptConfig>> = {
   application_coordinator: APPLICATION_COORDINATOR_CONFIG,
   profiling_coordinator: PROFILING_COORDINATOR_CONFIG,
   design_coordinator: DESIGN_COORDINATOR_CONFIG,
-  profile_interviewer_specialist: PROFILE_INTERVIEWER_SPECIALIST_CONFIG,
+  profile_gatherer_specialist: PROFILE_GATHERER_SPECIALIST_CONFIG,
   fact_extractor_specialist: FACT_EXTRACTOR_SPECIALIST_CONFIG,
   profile_tailor_specialist: PROFILE_TAILOR_SPECIALIST_CONFIG,
   profile_coach_specialist: PROFILE_COACH_SPECIALIST_CONFIG,

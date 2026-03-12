@@ -216,12 +216,12 @@ export class SupervisorAgentService {
           return 'agent'; // Default to supervisor on error
         }
       })
-      // Route based on tool calls first, then routing state
+      // Route based on tool calls first, then routing state, then natural completion
       .addConditionalEdges('agent', (state: AgentState) => {
         try {
           const lastMessage = state.messages[state.messages.length - 1];
 
-          // Check for tool calls first
+          // PRIORITY 1: Check for tool calls first
           if (
             lastMessage instanceof AIMessage ||
             lastMessage instanceof AIMessageChunk
@@ -232,13 +232,38 @@ export class SupervisorAgentService {
             }
           }
 
-          // Check for routing decision in state
+          // PRIORITY 2: Check for routing decision in state (explicit route_to call)
           const nextNode = state.routing?.next_agent;
           if (nextNode) {
             const target = nextNode === '__end__' ? END : nextNode;
-            this.logger.debug(`Routing to: ${String(target)}`);
+            this.logger.debug(`Explicit routing to: ${String(target)}`);
             // Note: routing state will be cleared by the node we're routing to
             return target as string;
+          }
+
+          // PRIORITY 3: Check for natural completion via finish_reason
+          if (lastMessage instanceof AIMessage) {
+            const finishReason = (
+              lastMessage.response_metadata as Record<string, unknown>
+            )?.finish_reason as string | undefined;
+            const stopReason = (
+              lastMessage.response_metadata as Record<string, unknown>
+            )?.stop_reason as string | undefined;
+
+            // Check both finish_reason (OpenAI/GLM) and stop_reason (Anthropic)
+            if (finishReason === 'stop' || stopReason === 'end_turn') {
+              this.logger.debug(
+                `Model signaled natural completion (${finishReason || stopReason}) - routing to END`,
+              );
+              return END;
+            }
+
+            // Log unexpected finish_reason for debugging
+            if (finishReason && finishReason !== 'stop') {
+              this.logger.warn(
+                `Supervisor: Unexpected finish_reason: ${finishReason}`,
+              );
+            }
           }
 
           // Default to END if no routing decision

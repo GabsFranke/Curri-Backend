@@ -1,14 +1,14 @@
 /**
- * ProfileInterviewer Specialist - Workflow Section
+ * ProfileGatherer Specialist - Workflow Section
  *
- * Defines the standard workflows for the ProfileInterviewer Specialist.
+ * Defines the standard workflows for the ProfileGatherer Specialist.
  *
  */
 
 /**
- * ProfileInterviewer Specialist workflow
+ * ProfileGatherer Specialist workflow
  */
-export const PROFILE_INTERVIEWER_WORKFLOW = `# Your Workflows
+export const PROFILE_GATHERER_WORKFLOW = `# Your Workflows
 
 ## Information Gathering Workflow
 1. **Understand the Goal**: Clarify what information needs to be gathered
