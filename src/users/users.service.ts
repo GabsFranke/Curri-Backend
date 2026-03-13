@@ -8,6 +8,7 @@ import {
 } from './dto/tutorial-event.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { BillingService } from '../billing/billing.service';
+import { WelcomeBonusService } from './welcome-bonus.service';
 import { mergeWith } from 'lodash';
 
 @Injectable()
@@ -16,13 +17,15 @@ export class UsersService {
     private prisma: PrismaService,
     private readonly logger: LoggerService,
     private readonly billingService: BillingService,
+    private readonly welcomeBonusService: WelcomeBonusService,
   ) {}
 
   /**
    * Finds a user by their Auth0 ID. If the user doesn't exist, it creates a new one.
    * This method is typically called during the JWT validation process after a user logs in via Auth0.
    * Handles race conditions where multiple requests try to create the same user simultaneously.
-   * Also grants promotional credit if user came from waitlist.
+   * Also handles the case where a user exists with the same email but different Auth0 ID (e.g., switching auth methods).
+   * Also grants welcome bonus if user is newly created (via separate async call to prevent blocking).
    * @param auth0UserId The unique identifier for the user from Auth0.
    * @param email The email address of the user, typically obtained from Auth0 claims.
    * @returns The found or newly created AppUser.
@@ -32,45 +35,108 @@ export class UsersService {
     this.logger.debug(
       `Attempting to find or create user for Auth0 ID: ${auth0UserId}, Email: ${email}`,
     );
+
+    // First, try to find the user by Auth0 ID
+    let user = await this.prisma.appUser.findUnique({
+      where: { auth0_user_id: auth0UserId },
+    });
+
+    if (user) {
+      // User already exists with this Auth0 ID
+      this.logger.debug(
+        `Found existing user with Auth0 ID: ${user.auth0_user_id}`,
+      );
+      return user;
+    }
+
+    // User doesn't exist with this Auth0 ID, try to create them
+    this.logger.debug(
+      `Creating new user with Auth0 ID: ${auth0UserId}, Email: ${email}`,
+    );
+
     try {
-      const user = await this.prisma.appUser.upsert({
-        where: { auth0_user_id: auth0UserId },
-        update: {}, // No fields to update if user is found
-        create: {
+      const newUser = await this.prisma.appUser.create({
+        data: {
           auth0_user_id: auth0UserId,
           email: email,
         },
       });
 
       this.logger.debug(
-        `Successfully found or created user with Auth0 ID: ${user.auth0_user_id}`,
+        `Successfully created new user with Auth0 ID: ${newUser.auth0_user_id}`,
       );
 
-      return user;
-    } catch (error) {
-      // Handle race condition: if unique constraint fails, another request created the user
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002' // Unique constraint violation
-      ) {
-        this.logger.debug(
-          `Race condition detected for Auth0 ID ${auth0UserId}, fetching existing user`,
-        );
-        // Fetch the user that was created by the concurrent request
-        const existingUser = await this.prisma.appUser.findUnique({
-          where: { auth0_user_id: auth0UserId },
+      // User was just created, attempt to grant welcome bonus asynchronously
+      // Fire and forget - don't await to not slow down the login process
+      // The WelcomeBonusService has its own idempotency checks
+      this.welcomeBonusService
+        .grantWelcomeBonusIfEligible(auth0UserId)
+        .catch((error) => {
+          // Error is already logged in WelcomeBonusService, but log here too for context
+          this.logger.error(
+            `Failed to grant welcome bonus in findOrCreate for ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
+          );
         });
-        if (existingUser) {
-          return existingUser;
+
+      return newUser;
+    } catch (createError) {
+      // Handle race condition or email conflict
+      if (
+        createError instanceof Prisma.PrismaClientKnownRequestError &&
+        createError.code === 'P2002' // Unique constraint violation
+      ) {
+        // Check which field caused the conflict
+        const target = (createError.meta?.target as string[]) || [];
+
+        if (target.includes('email')) {
+          // Email already exists - user is trying to login with a different auth method
+          this.logger.warn(
+            `User with email ${email} already exists but with different Auth0 ID. ` +
+              `This typically happens when a user switches authentication methods (e.g., email to Google OAuth). ` +
+              `Current Auth0 ID: ${auth0UserId}`,
+          );
+
+          // Fetch the existing user by email
+          user = await this.prisma.appUser.findUnique({
+            where: { email: email },
+          });
+
+          if (user) {
+            this.logger.warn(
+              `Returning existing user (Auth0 ID: ${user.auth0_user_id}) for new Auth0 ID: ${auth0UserId}. ` +
+                `User should link their accounts in Auth0 or use account linking flow.`,
+            );
+            return user;
+          }
+        } else if (target.includes('auth0_user_id')) {
+          // Auth0 ID conflict - race condition
+          this.logger.debug(
+            `Race condition detected during create for Auth0 ID ${auth0UserId}, fetching existing user`,
+          );
+
+          // Fetch the user that was created by the concurrent request
+          user = await this.prisma.appUser.findUnique({
+            where: { auth0_user_id: auth0UserId },
+          });
+
+          if (user) {
+            // Don't call bonus service here - the request that created the user will handle it
+            return user;
+          }
         }
+
+        // This shouldn't happen, but if we can't find the user, log and throw
+        this.logger.error(
+          `Unique constraint violation but user not found for Auth0 ID ${auth0UserId}, Email: ${email}`,
+        );
       }
 
+      // If it's not a handled case, log and re-throw
       this.logger.error(
-        `Error in findOrCreate for Auth0 ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
+        `Error creating user for Auth0 ID ${auth0UserId}: ${createError instanceof Error ? createError.message : String(createError)}`,
+        createError instanceof Error ? createError.stack : undefined,
       );
-      // Re-throw the error to be handled by the caller or a global exception filter
-      throw error;
+      throw createError;
     }
   }
 

@@ -192,6 +192,7 @@ model AppUser {
   preferences                    Json?     @default("{}") // User preferences including tutorial state
   terms_accepted_at              DateTime? @map("terms_accepted_at") // GDPR: When user accepted Terms of Service
   privacy_accepted_at            DateTime? @map("privacy_accepted_at") // GDPR: When user accepted Privacy Policy
+  welcome_bonus_granted          Boolean   @default(false) @map("welcome_bonus_granted") // Tracks if user received first-login welcome bonus
   created_at                     DateTime  @default(now()) @map("created_at")
   updated_at                     DateTime  @updatedAt @map("updated_at")
 
@@ -205,6 +206,7 @@ model AppUser {
   templates             Template[]
   profile_item_versions ProfileItemVersion[]
 
+  @@index([welcome_bonus_granted])
   @@map("app_users")
   @@schema("identity_billing")
 }

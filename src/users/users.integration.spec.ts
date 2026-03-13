@@ -4,6 +4,7 @@ import { UsersController } from './users.controller';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { BillingService } from '../billing/billing.service';
+import { WelcomeBonusService } from './welcome-bonus.service';
 import { AppUser, Prisma } from '@prisma/client';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import {
@@ -32,6 +33,12 @@ const mockBillingService = {
   deductBalance: jest.fn(),
   recordTransaction: jest.fn(),
   calculateLlmCost: jest.fn(),
+};
+
+// Mock WelcomeBonusService
+const mockWelcomeBonusService = {
+  grantWelcomeBonusIfEligible: jest.fn().mockResolvedValue(false),
+  getConfiguration: jest.fn(),
 };
 
 // Mock LoggerService
@@ -64,6 +71,7 @@ describe('Users Integration Tests', () => {
     updated_at: new Date(),
     terms_accepted_at: null,
     privacy_accepted_at: null,
+    welcome_bonus_granted: false,
   };
 
   beforeEach(async () => {
@@ -78,6 +86,10 @@ describe('Users Integration Tests', () => {
         {
           provide: BillingService,
           useValue: mockBillingService,
+        },
+        {
+          provide: WelcomeBonusService,
+          useValue: mockWelcomeBonusService,
         },
         {
           provide: LoggerService,

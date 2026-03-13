@@ -3,6 +3,7 @@ import { UsersService } from './users.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { BillingService } from '../billing/billing.service';
+import { WelcomeBonusService } from './welcome-bonus.service';
 import { AppUser, Prisma } from '@prisma/client';
 
 // Mock PrismaService
@@ -28,6 +29,12 @@ const mockBillingService = {
   calculateLlmCost: jest.fn(),
 };
 
+// Mock WelcomeBonusService
+const mockWelcomeBonusService = {
+  grantWelcomeBonusIfEligible: jest.fn().mockResolvedValue(false),
+  getConfiguration: jest.fn(),
+};
+
 describe('UsersService', () => {
   let service: UsersService;
   let prisma: typeof mockPrismaService;
@@ -43,6 +50,10 @@ describe('UsersService', () => {
         {
           provide: BillingService,
           useValue: mockBillingService,
+        },
+        {
+          provide: WelcomeBonusService,
+          useValue: mockWelcomeBonusService,
         },
         // Provide a mock logger to suppress actual logging during tests if not explicitly tested
         {
@@ -84,18 +95,20 @@ describe('UsersService', () => {
       preferences: null,
       terms_accepted_at: null,
       privacy_accepted_at: null,
+      welcome_bonus_granted: false,
     };
 
     it('should create a new user if one does not exist', async () => {
-      prisma.appUser.upsert.mockResolvedValue(userMock);
-      prisma.waitlistEntry.findUnique.mockResolvedValue(null);
+      prisma.appUser.findUnique.mockResolvedValue(null);
+      prisma.appUser.create.mockResolvedValue(userMock);
 
       const result = await service.findOrCreate(auth0UserId, email);
 
-      expect(prisma.appUser.upsert).toHaveBeenCalledWith({
+      expect(prisma.appUser.findUnique).toHaveBeenCalledWith({
         where: { auth0_user_id: auth0UserId },
-        update: {},
-        create: {
+      });
+      expect(prisma.appUser.create).toHaveBeenCalledWith({
+        data: {
           auth0_user_id: auth0UserId,
           email: email,
         },
@@ -104,25 +117,20 @@ describe('UsersService', () => {
     });
 
     it('should return an existing user if one is found', async () => {
-      prisma.appUser.upsert.mockResolvedValue(userMock);
-      prisma.waitlistEntry.findUnique.mockResolvedValue(null);
+      prisma.appUser.findUnique.mockResolvedValue(userMock);
 
       const result = await service.findOrCreate(auth0UserId, email);
 
-      expect(prisma.appUser.upsert).toHaveBeenCalledWith({
+      expect(prisma.appUser.findUnique).toHaveBeenCalledWith({
         where: { auth0_user_id: auth0UserId },
-        update: {},
-        create: {
-          auth0_user_id: auth0UserId,
-          email: email,
-        },
       });
+      expect(prisma.appUser.create).not.toHaveBeenCalled();
       expect(result).toEqual(userMock);
     });
 
     it('should throw an error if prisma.appUser.findUnique fails', async () => {
       const errorMessage = 'Database error on findUnique';
-      prisma.appUser.upsert.mockRejectedValue(new Error(errorMessage));
+      prisma.appUser.findUnique.mockRejectedValue(new Error(errorMessage));
 
       await expect(service.findOrCreate(auth0UserId, email)).rejects.toThrow(
         errorMessage,
@@ -131,7 +139,8 @@ describe('UsersService', () => {
 
     it('should throw an error if prisma.appUser.create fails', async () => {
       const errorMessage = 'Database error on create';
-      prisma.appUser.upsert.mockRejectedValue(new Error(errorMessage));
+      prisma.appUser.findUnique.mockResolvedValue(null);
+      prisma.appUser.create.mockRejectedValue(new Error(errorMessage));
 
       await expect(service.findOrCreate(auth0UserId, email)).rejects.toThrow(
         errorMessage,
@@ -153,6 +162,7 @@ describe('UsersService', () => {
       preferences: null,
       terms_accepted_at: null,
       privacy_accepted_at: null,
+      welcome_bonus_granted: false,
     };
 
     it('should return a user if found', async () => {
