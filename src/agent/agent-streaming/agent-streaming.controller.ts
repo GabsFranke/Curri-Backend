@@ -518,6 +518,8 @@ export class AgentStreamingController {
             await this.langGraphCheckpointerService.getCheckpointer();
 
           // Create graph with checkpointer
+          // The checkpointer enables interrupt/resume for multi-turn conversations
+          // via wait_for_user - the actual interrupt detection happens in AgentStreamingService
           const graph = targetAgent.createGraph(
             auth0UserId,
             session_id,

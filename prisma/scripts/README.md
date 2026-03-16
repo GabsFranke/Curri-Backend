@@ -40,6 +40,22 @@ This directory contains utility scripts for database management and migrations.
 - Deletes all template styles
 - Usage: `npm run delete:all:styles`
 
+### User Management
+
+**export-users.ts**
+- Counts total users or exports user data to CSV
+- Usage: 
+  - `npm run users:count` - Display total user count and newest 10 users
+  - `npm run users:active` - Display 10 most recently active users (by chat activity)
+  - `npm run users:export` - Export users to CSV with default filename
+  - `npm run users:export <path>` - Export users to specific file path
+- CSV includes: user ID, email, balance (total, purchased, subscription), timestamps
+- Displays summary statistics (total balance, averages)
+
+**delete-user.ts**
+- Deletes a specific user by email
+- Usage: `npm run delete:user <email>`
+
 ## Migration Workflow
 
 1. **Backup Database**
