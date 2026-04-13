@@ -7,13 +7,13 @@ import {
 import { createProviderSettings, resolveProviderCost } from '../utils';
 
 export const BEDROCK_GLM_4_7: ModelDefinition = {
-  id: 'zai.glm-4.7', // Bedrock model ID
+  id: 'zai.glm-5', // Bedrock model ID
   cost: {
     promptTokensPerDollar: 1666667, // $0.60 / 1M
     completionTokensPerDollar: 454545, // $2.20 / 1M
   },
   metadata: {
-    name: 'GLM-4.7',
+    name: 'GLM-5',
     description: 'High-quality model with competitive pricing',
     costLabel: 'Cheap',
     isRecommended: true,
