@@ -1,0 +1,85 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
+      - '.'
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'curri-backend'
+      - '--image=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
+      - '--region=us-central1'
+      - '--cpu=2'
+      - '--memory=2Gi'
+      - '--max-instances=3'
+      - '--port=8080'
+      - '--concurrency=80'
+      - '--timeout=300'
+      - '--cpu-boost'
+      - '--allow-unauthenticated'
+      - '--vpc-connector=curri-vpc-connector'
+      - '--add-cloudsql-instances=curri-vertex:us-central1:curri-db'
+      - >-
+        --set-secrets=NODE_ENV=curri-backend-node-env:latest,
+        PORT=curri-backend-port:latest,
+        BACKEND_URL=curri-backend-backend-url:latest,
+        AUTH0_ACTION_API_KEY=curri-backend-auth0-action-api-key:latest,
+        AUTH0_ISSUER_URL=curri-backend-auth0-issuer-url:latest,
+        AUTH0_AUDIENCE=curri-backend-auth0-audience:latest,
+        AUTH0_API_NAMESPACE=curri-backend-auth0-api-namespace:latest,
+        AUTH0_DOMAIN=curri-backend-auth0-domain:latest,
+        AUTH0_MANAGEMENT_CLIENT_ID=curri-backend-auth0-management-client-id:latest,
+        AUTH0_MANAGEMENT_CLIENT_SECRET=curri-backend-auth0-management-client-secret:latest,
+        AUTH0_MANAGEMENT_AUDIENCE=curri-backend-auth0-management-audience:latest,
+        AUTH0_M2M_CLIENT_ID=curri-backend-auth0-m2m-client-id:latest,
+        AUTH0_M2M_CLIENT_SECRET=curri-backend-auth0-m2m-client-secret:latest,
+        AUTH0_M2M_DOMAIN=curri-backend-auth0-m2m-domain:latest,
+        DATABASE_URL=curri-backend-database-url:latest,
+        STORAGE_PROVIDER=curri-backend-storage-provider:latest,
+        GCS_BUCKET_NAME=curri-backend-gcs-bucket-name:latest,
+        PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=curri-backend-puppeteer-skip-chromium-download:latest,
+        AWS_REGION=curri-backend-aws-region:latest,
+        BEDROCK_FAST_MODEL_NAME=curri-backend-bedrock-fast-model-name:latest,
+        BEDROCK_QUALITY_MODEL_NAME=curri-backend-bedrock-quality-model-name:latest,
+        AWS_BEARER_TOKEN_BEDROCK=curri-backend-aws-bearer-token-bedrock:latest,
+        EMAIL_SERVICE=curri-backend-email-service:latest,
+        GMAIL_USER=curri-backend-gmail-user:latest,
+        GMAIL_APP_PASSWORD=curri-backend-gmail-app-password:latest,
+        EMAIL_FROM=curri-backend-email-from:latest,
+        EMAIL_FROM_NAME=curri-backend-email-from-name:latest,
+        FRONTEND_URL=curri-backend-frontend-url:latest,
+        CORS_ORIGIN=curri-backend-cors-origin:latest,
+        GLOBAL_PREFIX=curri-backend-global-prefix:latest,
+        LOG_LEVEL=curri-backend-log-level:latest,
+        THUMBNAIL_FORMAT=curri-backend-thumbnail-format:latest,
+        WAITLIST_ENABLED=curri-backend-waitlist-enabled:latest,
+        WAITLIST_BONUS_ENABLED=curri-backend-waitlist-bonus-enabled:latest,
+        WAITLIST_BONUS_CENTS=curri-backend-waitlist-bonus-cents:latest,
+        FIRST_LOGIN_BONUS_ENABLED=curri-backend-first-login-bonus-enabled:latest,
+        FIRST_LOGIN_BONUS_CENTS=curri-backend-first-login-bonus-cents:latest,
+        LEMON_SQUEEZY_API_KEY=curri-backend-lemon-squeezy-api-key:latest,
+        LEMON_SQUEEZY_SIGNING_SECRET=curri-backend-lemon-squeezy-signing-secret:latest,
+        LEMON_SQUEEZY_STORE_ID=curri-backend-lemon-squeezy-store-id:latest,
+        BILLING_MARKUP_PERCENTAGE=curri-backend-billing-markup-percentage:latest,
+        LEMON_SQUEEZY_ONETIME_VARIANTS=curri-backend-lemon-squeezy-onetime-variants:latest,
+        LEMON_SQUEEZY_SUBSCRIPTION_VARIANTS=curri-backend-lemon-squeezy-subscription-variants:latest,
+        LANGSMITH_TRACING=curri-backend-langsmith-tracing:latest,
+        LANGSMITH_ENDPOINT=curri-backend-langsmith-endpoint:latest,
+        LANGSMITH_API_KEY=curri-backend-langsmith-api-key:latest,
+        LANGSMITH_PROJECT=curri-backend-langsmith-project:latest
+
+images:
+  - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
