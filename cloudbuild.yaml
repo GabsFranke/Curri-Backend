@@ -31,7 +31,6 @@ steps:
       - '--add-cloudsql-instances=curri-vertex:us-central1:curri-db'
       - >-
         --set-secrets=NODE_ENV=curri-backend-node-env:latest,
-        PORT=curri-backend-port:latest,
         BACKEND_URL=curri-backend-backend-url:latest,
         AUTH0_ACTION_API_KEY=curri-backend-auth0-action-api-key:latest,
         AUTH0_ISSUER_URL=curri-backend-auth0-issuer-url:latest,
