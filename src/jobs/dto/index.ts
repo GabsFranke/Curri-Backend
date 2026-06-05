@@ -1,23 +1,3 @@
-export {
-  SearchJobsRequestDto,
-  SearchJobsResponseDto,
-  JobListingDto,
-  JobSearchFiltersDto,
-  ProviderConfigDto,
-  SalaryRangeDto,
-  PaginationMetaDto,
-} from './search-jobs.dto.js';
-
-export {
-  MatchJobsRequestDto,
-  MatchJobsResponseDto,
-  MatchScoreDto,
-  MatchSubScoreDto,
-  JobMatchResultDto,
-} from './match-jobs.dto.js';
-
-export {
-  PublicSearchRequestDto,
-  PublicSearchResponseDto,
-  PublicPaginationMetaDto,
-} from './public-search.dto.js';
+export * from './search-jobs.dto';
+export * from './match-jobs.dto';
+export * from './public-search.dto';

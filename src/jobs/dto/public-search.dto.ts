@@ -1,109 +1,52 @@
+import { IsString, IsOptional, IsBoolean, IsNumber } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsString,
-  IsOptional,
-  IsNumber,
-  IsBoolean,
-  Min,
-  Max,
-  ValidateNested,
-} from 'class-validator';
-import { Type } from 'class-transformer';
-import { JobListingDto } from './search-jobs.dto.js';
-
-// ---------------------------------------------------------------------------
-// Request
-// ---------------------------------------------------------------------------
+import { JobListingResponseDto } from './search-jobs.dto';
 
 /**
- * Public job board search request.
- * Simplified request — no authentication required, limited filtering.
+ * Request DTO for the public job board endpoint.
  */
 export class PublicSearchRequestDto {
-  @ApiProperty({
-    description: 'Search query (keywords, job title, skills)',
-    example: 'Software Engineer',
-  })
+  @ApiProperty({ description: 'Search query string', example: 'software engineer' })
   @IsString()
   query: string;
 
-  @ApiPropertyOptional({
-    description: 'Filter by location',
-    example: 'New York, NY',
-  })
+  @ApiPropertyOptional({ description: 'Location filter', example: 'New York, NY' })
   @IsOptional()
   @IsString()
   location?: string;
 
-  @ApiPropertyOptional({
-    description: 'Show remote-only positions',
-    example: true,
-  })
+  @ApiPropertyOptional({ description: 'Remote-only filter', example: true })
   @IsOptional()
   @IsBoolean()
-  remoteOnly?: boolean;
+  remote?: boolean;
 
-  @ApiPropertyOptional({
-    description: 'Filter by seniority level',
-    example: 'senior',
-  })
-  @IsOptional()
-  @IsString()
-  seniorityLevel?: string;
-
-  @ApiPropertyOptional({
-    description: 'Page number (1-indexed)',
-    example: 1,
-    default: 1,
-  })
+  @ApiPropertyOptional({ description: 'Page number (1-based)', example: 1 })
   @IsOptional()
   @IsNumber()
-  @Min(1)
-  page?: number = 1;
+  page?: number;
 
-  @ApiPropertyOptional({
-    description: 'Results per page',
-    example: 20,
-    default: 20,
-  })
+  @ApiPropertyOptional({ description: 'Results per page', example: 20 })
   @IsOptional()
   @IsNumber()
-  @Min(1)
-  @Max(50)
-  limit?: number = 20;
+  pageSize?: number;
 }
 
-// ---------------------------------------------------------------------------
-// Response
-// ---------------------------------------------------------------------------
+/**
+ * Response DTO for the public job board endpoint.
+ */
+export class PublicSearchResponseDto {
+  @ApiProperty({ description: 'Job listings', type: [JobListingResponseDto] })
+  results: JobListingResponseDto[];
 
-/** Public-facing pagination metadata. */
-export class PublicPaginationMetaDto {
-  @ApiProperty({ example: 1 })
-  page: number;
-
-  @ApiProperty({ example: 20 })
-  limit: number;
-
-  @ApiProperty({ example: 120 })
+  @ApiProperty({ description: 'Total number of results' })
   total: number;
 
-  @ApiProperty({ example: 6 })
-  totalPages: number;
-}
+  @ApiProperty({ description: 'Current page number' })
+  page: number;
 
-/** Response DTO for the public job board endpoint. */
-export class PublicSearchResponseDto {
-  @ApiProperty({
-    description: 'Public job listings',
-    type: [JobListingDto],
-  })
-  @ValidateNested({ each: true })
-  @Type(() => JobListingDto)
-  data: JobListingDto[];
+  @ApiProperty({ description: 'Results per page' })
+  pageSize: number;
 
-  @ApiProperty({ type: PublicPaginationMetaDto })
-  @ValidateNested()
-  @Type(() => PublicPaginationMetaDto)
-  pagination: PublicPaginationMetaDto;
+  @ApiProperty({ description: 'Whether there are more pages' })
+  hasMore: boolean;
 }
