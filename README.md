@@ -165,3 +165,5 @@ Once the application is running, you can access the Swagger UI for API documenta
 ## 🤝 Contributing
 
 Contributions are welcome! Please open an issue or submit a pull request for any changes.
+
+> **Note**: This is a demo PR to verify the CI/CD and PR workflow from the automated agent environment.
