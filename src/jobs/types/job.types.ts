@@ -25,6 +25,12 @@ export interface JobListing {
   postedDate: Date;
   /** Source provider identifier (e.g., "jsearch", "indeed") */
   source: string;
+  /**
+   * All source provider tags when listing is merged from multiple providers.
+   * Set by the deduplication service when listings from different sources
+   * are identified as the same job.
+   */
+  sourceTags?: string[];
 }
 
 /**

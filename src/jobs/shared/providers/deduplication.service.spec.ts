@@ -1,0 +1,519 @@
+import { DeduplicationService } from './deduplication.service';
+import { JobListing } from '../../types/job.types';
+
+// Mock logger to suppress console output during tests
+jest.mock('../../../logger/logger.service', () => ({
+  LoggerService: jest.fn().mockImplementation(() => ({
+    warn: jest.fn(),
+    log: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn(),
+    verbose: jest.fn(),
+  })),
+}));
+
+/** Helper to create a minimal JobListing for tests */
+function makeListing(overrides: Partial<JobListing> = {}): JobListing {
+  return {
+    id: overrides.id ?? 'job-1',
+    title: overrides.title ?? 'Software Engineer',
+    company: overrides.company ?? 'TechCorp',
+    description: overrides.description ?? 'A great job',
+    url: overrides.url ?? 'https://example.com/jobs/123',
+    location: overrides.location ?? 'Remote',
+    postedDate: overrides.postedDate ?? new Date('2026-06-01'),
+    source: overrides.source ?? 'jsearch',
+    ...overrides,
+  };
+}
+
+describe('DeduplicationService', () => {
+  let service: DeduplicationService;
+
+  beforeEach(() => {
+    service = new DeduplicationService();
+  });
+
+  // ─── Acceptance Criteria ───────────────────────────────────────
+
+  describe('acceptance criteria', () => {
+    it('should return empty array for empty input', () => {
+      expect(service.deduplicate([])).toEqual([]);
+    });
+
+    it('should return empty array for null/undefined input', () => {
+      expect(service.deduplicate(null as unknown as JobListing[])).toEqual([]);
+      expect(service.deduplicate(undefined as unknown as JobListing[])).toEqual(
+        [],
+      );
+    });
+
+    it('should deduplicate same job from two providers → one result with sourceTags', () => {
+      const listingA = makeListing({ source: 'jsearch' });
+      const listingB = makeListing({ source: 'indeed' });
+
+      const result = service.deduplicate([listingA, listingB]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].source).toBe('jsearch');
+      expect(result[0].sourceTags).toEqual(['jsearch', 'indeed']);
+    });
+
+    it('should deduplicate when titles differ but URLs match (URL wins)', () => {
+      const listingA = makeListing({
+        title: 'Senior Frontend Developer',
+        source: 'jsearch',
+        url: 'https://example.com/jobs/abc',
+      });
+      const listingB = makeListing({
+        title: 'Sr. Frontend Engineer',
+        source: 'indeed',
+        url: 'https://example.com/jobs/abc',
+      });
+
+      const result = service.deduplicate([listingA, listingB]);
+
+      expect(result).toHaveLength(1);
+      // First occurrence's data preserved
+      expect(result[0].title).toBe('Senior Frontend Developer');
+      expect(result[0].source).toBe('jsearch');
+      expect(result[0].sourceTags).toEqual(['jsearch', 'indeed']);
+    });
+
+    it('should keep first occurrence data on merge', () => {
+      const listingA = makeListing({
+        company: 'First Corp',
+        source: 'jsearch',
+        description: 'First description',
+      });
+      const listingB = makeListing({
+        company: 'Second Inc',
+        source: 'indeed',
+        description: 'Second description',
+      });
+
+      const result = service.deduplicate([listingA, listingB]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].company).toBe('First Corp');
+      expect(result[0].description).toBe('First description');
+      expect(result[0].source).toBe('jsearch');
+    });
+  });
+
+  // ─── URL Normalization ──────────────────────────────────────────
+
+  describe('URL normalization', () => {
+    it('should deduplicate URLs differing only in trailing slash', () => {
+      const a = makeListing({
+        url: 'https://example.com/jobs/123/',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'https://example.com/jobs/123',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].sourceTags).toEqual(['jsearch', 'indeed']);
+    });
+
+    it('should deduplicate URLs differing only in www prefix', () => {
+      const a = makeListing({
+        url: 'https://www.example.com/jobs/123',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'https://example.com/jobs/123',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should deduplicate URLs differing only in protocol (http vs https)', () => {
+      const a = makeListing({
+        url: 'http://example.com/jobs/123',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'https://example.com/jobs/123',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should deduplicate URLs differing only in query parameters', () => {
+      const a = makeListing({
+        url: 'https://example.com/jobs/123?utm_source=indeed',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'https://example.com/jobs/123?ref=linkedin',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should deduplicate URLs differing only in fragment', () => {
+      const a = makeListing({
+        url: 'https://example.com/jobs/123#section',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'https://example.com/jobs/123',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should deduplicate URLs with different case', () => {
+      const a = makeListing({
+        url: 'https://Example.COM/Jobs/ABC',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'https://example.com/jobs/abc',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should deduplicate URLs with all variations combined', () => {
+      const a = makeListing({
+        url: 'HTTPS://WWW.EXAMPLE.COM/jobs/123/?ref=home#top',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'http://example.com/jobs/123',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should NOT deduplicate different URLs', () => {
+      const a = makeListing({
+        url: 'https://example.com/jobs/abc',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'https://example.com/jobs/xyz',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(2);
+    });
+  });
+
+  // ─── Title Normalization ────────────────────────────────────────
+
+  describe('title normalization', () => {
+    it('should deduplicate same titles with different case', () => {
+      const a = makeListing({
+        title: 'SENIOR SOFTWARE ENGINEER',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        title: 'senior software engineer',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should deduplicate same titles with extra whitespace', () => {
+      const a = makeListing({
+        title: '  Senior   Software   Engineer  ',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        title: 'Senior Software Engineer',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should deduplicate URLs with same normalized title+url when only title whitespace differs', () => {
+      const a = makeListing({
+        url: 'https://example.com/jobs/abc',
+        title: '  Software Engineer  ',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'https://example.com/jobs/abc',
+        title: 'Software Engineer',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+  });
+
+  // ─── Conservative Deduplication ─────────────────────────────────
+
+  describe('conservative approach (false positive worse than false negative)', () => {
+    it('should NOT deduplicate listings with same title but different URLs', () => {
+      const a = makeListing({
+        title: 'Software Engineer',
+        url: 'https://example.com/jobs/abc',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        title: 'Software Engineer',
+        url: 'https://other.com/jobs/xyz',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(2);
+    });
+
+    it('should NOT deduplicate similar but not identical titles', () => {
+      const a = makeListing({
+        title: 'Senior Software Engineer',
+        url: 'https://example.com/jobs/1',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        title: 'Senior Software Developer',
+        url: 'https://example.com/jobs/1',
+        source: 'indeed',
+      });
+
+      // Same URL → deduplicated (URL wins)
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].title).toBe('Senior Software Engineer');
+    });
+
+    it('should NOT deduplicate when only titles match on different domains', () => {
+      const a = makeListing({
+        title: 'Senior Developer',
+        url: 'https://company-a.com/careers/1',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        title: 'Senior Developer',
+        url: 'https://company-b.com/jobs/1',
+        source: 'indeed',
+      });
+
+      // Different URLs + different companies → no dedup (conservative)
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(2);
+    });
+  });
+
+  // ─── Edge Cases ─────────────────────────────────────────────────
+
+  describe('edge cases', () => {
+    it('should return single listing unchanged', () => {
+      const listing = makeListing();
+
+      const result = service.deduplicate([listing]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual(listing);
+    });
+
+    it('should handle three duplicates from three providers', () => {
+      const a = makeListing({ source: 'jsearch' });
+      const b = makeListing({ source: 'indeed' });
+      const c = makeListing({ source: 'linkedin' });
+
+      const result = service.deduplicate([a, b, c]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].sourceTags).toEqual(['jsearch', 'indeed', 'linkedin']);
+    });
+
+    it('should not add duplicate source tags when same source appears twice', () => {
+      const a = makeListing({ source: 'jsearch' });
+      const b = makeListing({ source: 'jsearch' });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].sourceTags).toEqual(['jsearch']);
+    });
+
+    it('should handle mixed unique and duplicate listings', () => {
+      const jobs = [
+        makeListing({
+          id: 'job-1',
+          url: 'https://example.com/jobs/1',
+          source: 'jsearch',
+        }),
+        makeListing({
+          id: 'job-2',
+          url: 'https://example.com/jobs/2',
+          source: 'jsearch',
+        }),
+        makeListing({
+          id: 'job-1-dup',
+          url: 'https://example.com/jobs/1',
+          source: 'indeed',
+        }),
+        makeListing({
+          id: 'job-3',
+          url: 'https://example.com/jobs/3',
+          source: 'jsearch',
+        }),
+      ];
+
+      const result = service.deduplicate(jobs);
+
+      expect(result).toHaveLength(3);
+      expect(result[0].id).toBe('job-1');
+      expect(result[0].sourceTags).toEqual(['jsearch', 'indeed']);
+      expect(result[1].id).toBe('job-2');
+      expect(result[1].sourceTags).toBeUndefined();
+      expect(result[2].id).toBe('job-3');
+      expect(result[2].sourceTags).toBeUndefined();
+    });
+
+    it('should handle empty URL by treating listing as unique', () => {
+      const a = makeListing({ url: '', source: 'jsearch', id: 'a' });
+      const b = makeListing({ url: '', source: 'indeed', id: 'b' });
+
+      const result = service.deduplicate([a, b]);
+
+      // Both have empty URL → both treated as unique (conservative)
+      expect(result).toHaveLength(2);
+    });
+
+    it('should handle whitespace-only URL by treating as unique', () => {
+      const a = makeListing({ url: '   ', source: 'jsearch', id: 'a' });
+      const b = makeListing({ url: '   ', source: 'indeed', id: 'b' });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(2);
+    });
+
+    it('should handle empty title — still dedup if URL matches', () => {
+      const a = makeListing({
+        title: '',
+        url: 'https://example.com/jobs/abc',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        title: '',
+        url: 'https://example.com/jobs/abc',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      // URL match still applies even with empty title
+      expect(result).toHaveLength(1);
+    });
+
+    it('should preserve all fields from first occurrence', () => {
+      const a = makeListing({
+        id: 'keep-me',
+        title: 'Original Title',
+        company: 'Original Company',
+        description: 'Original description',
+        url: 'https://example.com/jobs/abc',
+        location: 'San Francisco, CA',
+        salaryMin: 100000,
+        salaryMax: 150000,
+        salaryCurrency: 'USD',
+        postedDate: new Date('2026-01-15'),
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        id: 'discard-me',
+        title: 'Different Title',
+        company: 'Different Company',
+        description: 'Different desc',
+        url: 'https://example.com/jobs/abc',
+        location: 'New York, NY',
+        salaryMin: 80000,
+        salaryMax: 120000,
+        salaryCurrency: 'EUR',
+        postedDate: new Date('2026-03-01'),
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('keep-me');
+      expect(result[0].title).toBe('Original Title');
+      expect(result[0].company).toBe('Original Company');
+      expect(result[0].description).toBe('Original description');
+      expect(result[0].location).toBe('San Francisco, CA');
+      expect(result[0].salaryMin).toBe(100000);
+      expect(result[0].salaryMax).toBe(150000);
+      expect(result[0].salaryCurrency).toBe('USD');
+      expect(result[0].postedDate).toEqual(new Date('2026-01-15'));
+      expect(result[0].source).toBe('jsearch');
+    });
+  });
+
+  // ─── Large Input ────────────────────────────────────────────────
+
+  describe('large input', () => {
+    it('should handle a large number of unique listings', () => {
+      const listings = Array.from({ length: 100 }, (_, i) =>
+        makeListing({
+          id: `job-${i}`,
+          url: `https://example.com/jobs/${i}`,
+          source: 'jsearch',
+        }),
+      );
+
+      const result = service.deduplicate(listings);
+
+      expect(result).toHaveLength(100);
+    });
+
+    it('should handle all duplicates collapsing to one', () => {
+      const listing = makeListing();
+      const listings = Array.from({ length: 10 }, (_, i) =>
+        makeListing({
+          ...listing,
+          source: `provider-${i}`,
+        }),
+      );
+
+      const result = service.deduplicate(listings);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].sourceTags).toHaveLength(10);
+    });
+  });
+});
