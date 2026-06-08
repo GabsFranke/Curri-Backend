@@ -1,23 +1,16 @@
-import type { SearchQuery, JobListing } from '../types/job.types.js';
+import { JobListing, SearchQuery } from '../types/job.types';
 
 /**
- * Contract that every job provider must implement.
- *
- * Providers wrap external job board APIs (LinkedIn, Indeed, Glassdoor, etc.)
- * and return results in the unified {@link JobListing} shape.
- *
- * The interface is intentionally minimal so that new providers can be added
- * by implementing a single method without coupling to infrastructure concerns
- * (rate-limiting, caching, circuit-breaking) — those are handled by the
- * orchestration layer.
+ * Contract for job board provider implementations.
+ * Each provider (JSearch, Indeed, LinkedIn, etc.) implements this interface
+ * to normalize job search results into a unified JobListing shape.
  */
 export interface JobProvider {
   /**
-   * Execute a search against the provider and return unified listings.
+   * Search for jobs using the provider's API.
    *
-   * @param query - The full search query including keywords, filters, and
-   *   provider-specific configuration.
-   * @returns A promise resolving to an array of normalized job listings.
+   * @param query - The search query with optional filters and provider config
+   * @returns Normalized array of JobListing objects. Returns empty array on error.
    */
   search(query: SearchQuery): Promise<JobListing[]>;
 }
