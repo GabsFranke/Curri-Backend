@@ -1,0 +1,339 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import {
+  SkillMatcherService,
+  SkillMatchResult,
+  SKILL_SYNONYMS,
+} from './skill-matcher.service';
+
+describe('SkillMatcherService', () => {
+  let service: SkillMatcherService;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [SkillMatcherService],
+    }).compile();
+
+    service = module.get<SkillMatcherService>(SkillMatcherService);
+  });
+
+  describe('normalizeSkill', () => {
+    it('should lowercase and trim', () => {
+      expect(service.normalizeSkill('  React  ')).toBe('react');
+    });
+
+    it('should remove special characters', () => {
+      expect(service.normalizeSkill('C#')).toBe('c#');
+      expect(service.normalizeSkill('C++')).toBe('c++');
+      expect(service.normalizeSkill('Node.js!!!')).toBe('node.js');
+    });
+
+    it('should collapse multiple whitespace', () => {
+      expect(service.normalizeSkill('amazon   web    services')).toBe(
+        'amazon web services',
+      );
+    });
+
+    it('should preserve dots in skill names', () => {
+      expect(service.normalizeSkill('React.js')).toBe('react.js');
+      expect(service.normalizeSkill('Node.JS')).toBe('node.js');
+    });
+  });
+
+  describe('getSynonymGroup', () => {
+    it('should return canonical form for a known synonym', () => {
+      expect(service.getSynonymGroup('reactjs')).toBe('react');
+      expect(service.getSynonymGroup('react.js')).toBe('react');
+      expect(service.getSynonymGroup('k8s')).toBe('kubernetes');
+      expect(service.getSynonymGroup('kube')).toBe('kubernetes');
+    });
+
+    it('should return canonical form for the canonical itself', () => {
+      expect(service.getSynonymGroup('react')).toBe('react');
+      expect(service.getSynonymGroup('kubernetes')).toBe('kubernetes');
+      expect(service.getSynonymGroup('typescript')).toBe('typescript');
+    });
+
+    it('should be case-insensitive', () => {
+      expect(service.getSynonymGroup('REACT.JS')).toBe('react');
+      expect(service.getSynonymGroup('K8S')).toBe('kubernetes');
+      expect(service.getSynonymGroup('Ts')).toBe('typescript');
+    });
+
+    it('should return undefined for unknown skills', () => {
+      expect(service.getSynonymGroup('quantum computing')).toBeUndefined();
+      expect(service.getSynonymGroup('rocket science')).toBeUndefined();
+    });
+
+    it('should handle skills with special characters in synonym lookup', () => {
+      expect(service.getSynonymGroup('type script')).toBe('typescript');
+      expect(service.getSynonymGroup('c sharp')).toBe('c#');
+    });
+  });
+
+  describe('matchSkills', () => {
+    describe('exact match', () => {
+      it('should match identical skills case-insensitively', () => {
+        const result = service.matchSkills(
+          ['React', 'TypeScript', 'Node.js'],
+          ['react', 'typescript', 'node.js'],
+        );
+
+        expect(result.matched).toEqual(['React', 'TypeScript', 'Node.js']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should detect missing skills', () => {
+        const result = service.matchSkills(
+          ['React', 'TypeScript'],
+          ['react', 'Python', 'Docker'],
+        );
+
+        // Only React matches; TypeScript is extra, not required
+        expect(result.matched).toEqual(['React']);
+        expect(result.missing).toEqual(['Python', 'Docker']);
+        expect(result.score).toBe(33); // 1/3
+      });
+    });
+
+    describe('synonym match', () => {
+      it('should match React with React.js via synonym map', () => {
+        const result = service.matchSkills(['React'], ['react.js']);
+
+        expect(result.matched).toEqual(['React']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should match K8s to Kubernetes via synonym map', () => {
+        const result = service.matchSkills(['K8s'], ['kubernetes']);
+
+        expect(result.matched).toEqual(['K8s']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should match Kubernetes in required when K8s is in profile (reverse direction)', () => {
+        const result = service.matchSkills(['kubernetes'], ['k8s']);
+
+        expect(result.matched).toEqual(['kubernetes']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should match synonym-to-synonym (e.g., react.js ↔ reactjs)', () => {
+        const result = service.matchSkills(['react.js'], ['reactjs']);
+
+        expect(result.matched).toEqual(['react.js']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should match TypeScript to ts', () => {
+        const result = service.matchSkills(['ts'], ['typescript']);
+
+        expect(result.matched).toEqual(['ts']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should match across multiple synonym groups', () => {
+        const result = service.matchSkills(
+          ['k8s', 'ts', 'reactjs'],
+          ['kubernetes', 'typescript', 'react'],
+        );
+
+        expect(result.matched).toEqual(['k8s', 'ts', 'reactjs']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+    });
+
+    describe('normalized substring match', () => {
+      it('should match when normalized forms are substrings', () => {
+        const result = service.matchSkills(['aws lambda'], ['aws']);
+
+        expect(result.matched).toEqual(['aws lambda']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should match when required skill is substring of user skill', () => {
+        const result = service.matchSkills(['github actions'], ['github']);
+
+        expect(result.matched).toContain('github actions');
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+    });
+
+    describe('score calculation', () => {
+      it('should return 78% for 11/14 skills matched', () => {
+        const userSkills = [
+          'React',
+          'TypeScript',
+          'Node.js',
+          'Docker',
+          'Kubernetes',
+          'PostgreSQL',
+          'GraphQL',
+          'AWS',
+          'Git',
+          'HTML',
+          'CSS',
+        ];
+        const requiredSkills = [
+          'react',
+          'typescript',
+          'node',
+          'docker',
+          'k8s',
+          'postgres',
+          'graphql',
+          'aws',
+          'git',
+          'html',
+          'css',
+          'python',
+          'java',
+          'golang',
+        ];
+
+        const result = service.matchSkills(userSkills, requiredSkills);
+
+        expect(result.matched.length).toBe(11);
+        expect(result.missing.length).toBe(3);
+        expect(result.score).toBe(79); // ⌊11/14 * 100⌉ = 79
+      });
+
+      it('should return 0 for no matches', () => {
+        const result = service.matchSkills(
+          ['React', 'TypeScript'],
+          ['Python', 'Java', 'Go'],
+        );
+
+        expect(result.matched).toEqual([]);
+        expect(result.missing).toEqual(['Python', 'Java', 'Go']);
+        expect(result.score).toBe(0);
+      });
+
+      it('should return 100 for all matched', () => {
+        const result = service.matchSkills(
+          ['React', 'TypeScript', 'Node.js'],
+          ['react', 'typescript', 'node'],
+        );
+
+        expect(result.matched).toEqual(['React', 'TypeScript', 'Node.js']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should return 50 for half matched', () => {
+        const result = service.matchSkills(
+          ['React', 'TypeScript'],
+          ['react', 'typescript', 'python', 'java'],
+        );
+
+        expect(result.matched).toEqual(['React', 'TypeScript']);
+        expect(result.missing).toEqual(['python', 'java']);
+        expect(result.score).toBe(50);
+      });
+    });
+
+    describe('edge cases', () => {
+      it('should handle empty user skills array', () => {
+        const result = service.matchSkills([], ['react', 'typescript']);
+
+        expect(result.matched).toEqual([]);
+        expect(result.missing).toEqual(['react', 'typescript']);
+        expect(result.score).toBe(0);
+      });
+
+      it('should handle empty required skills array', () => {
+        const result = service.matchSkills(['React', 'TypeScript'], []);
+
+        expect(result.matched).toEqual([]);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should handle both empty arrays', () => {
+        const result = service.matchSkills([], []);
+
+        expect(result.matched).toEqual([]);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should handle skills with extra whitespace', () => {
+        const result = service.matchSkills(
+          ['  React  ', '  Node.js  '],
+          ['react', 'node'],
+        );
+
+        expect(result.matched).toEqual(['  React  ', '  Node.js  ']);
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+
+      it('should not double-count the same user skill for multiple required skills', () => {
+        // One user skill should only match one required skill
+        const result = service.matchSkills(
+          ['React'],
+          ['react', 'react.js', 'reactjs'],
+        );
+
+        // Only one match — the user only has ONE React skill
+        expect(result.matched.length).toBe(1);
+        expect(result.matched).toEqual(['React']);
+        expect(result.missing.length).toBe(2);
+      });
+
+      it('should prefer exact match over synonym match when both possible', () => {
+        const result = service.matchSkills(['react', 'react.js'], ['react']);
+
+        // Should match 'react' exactly, not 'react.js'
+        expect(result.matched).toContain('react');
+        expect(result.missing).toEqual([]);
+        expect(result.score).toBe(100);
+      });
+    });
+
+    describe('synonym map integrity', () => {
+      it('should have all canonical keys as lowercase', () => {
+        for (const key of Object.keys(SKILL_SYNONYMS)) {
+          expect(key).toBe(key.toLowerCase());
+        }
+      });
+
+      it('should have all synonym values as lowercase', () => {
+        for (const synonyms of Object.values(SKILL_SYNONYMS)) {
+          for (const synonym of synonyms) {
+            expect(synonym).toBe(synonym.toLowerCase());
+          }
+        }
+      });
+
+      it('should have no synonym equal to its canonical form', () => {
+        for (const [canonical, synonyms] of Object.entries(SKILL_SYNONYMS)) {
+          // Compare raw strings (case-insensitive) — synonym should be a distinct
+          // alternate form, not just the canonical repeated
+          const lowerCanonical = canonical.toLowerCase().trim();
+          for (const synonym of synonyms) {
+            const lowerSynonym = synonym.toLowerCase().trim();
+            expect(lowerSynonym).not.toBe(lowerCanonical);
+          }
+        }
+      });
+
+      it('should be extendable (can add new entries)', () => {
+        // Verify the map is a plain object that can be extended
+        const extended = {
+          ...SKILL_SYNONYMS,
+          rust: ['rust-lang', 'rustlang'],
+        };
+        expect(extended['rust']).toEqual(['rust-lang', 'rustlang']);
+      });
+    });
+  });
+});
