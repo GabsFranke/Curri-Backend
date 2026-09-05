@@ -4,7 +4,11 @@ import { buildContextDescription } from './context-description.util';
 import { formatToolSummary } from './format-tool-summary.util';
 import { TodoService } from '../../task-management/services/todo.service';
 import { LoggerService } from 'src/logger/logger.service';
-import { TodoFormatter } from '../hierarchical';
+// Imported from the source file rather than the hierarchical barrel: that
+// barrel re-exports the coordinator and supervisor modules, which import back
+// into this util, and the resulting cycle leaves SupervisorAgentService
+// undefined when Nest scans SupervisorAgentModule.
+import { TodoFormatter } from '../hierarchical/utils/todo-formatter.util';
 
 /**
  * Builds the complete messages array for LLM invocation.

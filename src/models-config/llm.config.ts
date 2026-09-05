@@ -17,6 +17,7 @@ import {
 } from './providers/bedrock-glm';
 import { ChutesGlmAdapter, CHUTES_GLM_SETTINGS } from './providers/chutes';
 import { ZaiAdapter, ZAI_SETTINGS } from './providers/zai';
+import { OllamaAdapter, OLLAMA_SETTINGS } from './providers/ollama';
 
 // Re-export types for backward compatibility
 export * from './types';
@@ -30,6 +31,7 @@ const PROVIDER_ADAPTERS: ProviderAdapter[] = [
   BedrockGlmAdapter,
   ChutesGlmAdapter,
   ZaiAdapter,
+  OllamaAdapter,
   // New providers can be added here easily
 ];
 
@@ -41,6 +43,7 @@ export const DEFAULT_LLM_SETTINGS = {
   'bedrock-glm': BEDROCK_GLM_SETTINGS,
   'chutes-glm': CHUTES_GLM_SETTINGS,
   zai: ZAI_SETTINGS,
+  ollama: OLLAMA_SETTINGS,
 };
 
 export default registerAs('llm', (): LlmConfiguration => {

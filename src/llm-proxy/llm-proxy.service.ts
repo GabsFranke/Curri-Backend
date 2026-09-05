@@ -106,6 +106,7 @@ export class LlmProxyService {
       'bedrock',
       'chutes-glm',
       'zai',
+      'ollama',
     ];
     for (const provider of allProviders) {
       const providerConfig =
@@ -229,10 +230,12 @@ export class LlmProxyService {
       );
     }
 
-    // Bedrock providers don't use apiKey, they use AWS credentials
+    // Bedrock providers don't use apiKey, they use AWS credentials.
+    // Ollama serves local models and ignores the key entirely.
     if (
       providerName !== 'bedrock' &&
       providerName !== 'bedrock-glm' &&
+      providerName !== 'ollama' &&
       !providerConfig.apiKey
     ) {
       this.logger.error(
@@ -376,6 +379,24 @@ export class LlmProxyService {
             timeout: 300000,
           },
         });
+      case 'ollama': {
+        // Ollama exposes an OpenAI-compatible endpoint at <host>/v1, so it
+        // needs no dedicated client. The key is required by the OpenAI SDK
+        // but ignored by Ollama.
+        const ollamaApiKey = providerConfig.apiKey || 'ollama';
+        this.logger.log(
+          `Using ChatOpenAI for Ollama at ${providerConfig.baseURL} with model: ${modelName}`,
+        );
+        return new ChatOpenAI({
+          ...finalParams,
+          openAIApiKey: ollamaApiKey,
+          configuration: {
+            baseURL: providerConfig.baseURL,
+            apiKey: ollamaApiKey,
+            timeout: 300000,
+          },
+        });
+      }
       default:
         this.logger.error(`Unsupported LLM provider: ${providerName}`);
         throw new InternalServerErrorException(
