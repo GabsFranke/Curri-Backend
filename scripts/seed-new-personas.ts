@@ -1,6 +1,27 @@
 /**
- * Seed new demo users from demo-personas.json
- * This script loads personas from JSON and creates them in the database with full profile data
+ * Seed demo users from demo-personas.json with full profile data.
+ *
+ * Two modes:
+ *
+ *   npm run seed:demo
+ *     Local mode. Creates the demo users and their profiles using the database
+ *     only, with deterministic synthetic subject IDs. Requires no Auth0 tenant
+ *     and no credentials, so it works on a clean clone. Re-running it replaces
+ *     the seeded profiles rather than duplicating them.
+ *
+ *   npm run seed:demo -- --auth0-id=<subject-id>
+ *     Attaches one persona's profile to an account that already exists, which
+ *     is how you populate your own logged-in user. It refuses to touch an
+ *     account that already holds profile items unless --force is passed, so it
+ *     cannot silently destroy real data.
+ *
+ *   npm run seed:new:personas
+ *     Original mode. Also provisions the users in Auth0, so it needs Auth0
+ *     Management API credentials and DEMO_USER_PASSWORD.
+ *
+ * Note that local mode seeds data, not the ability to sign in: authentication
+ * is delegated to Auth0, so signing in as a seeded user still requires an
+ * Auth0 tenant. Use --auth0-id to attach a seeded profile to a real account.
  */
 
 import { PrismaClient, SectionType, CreatorType, ProfileItemStatus } from '@prisma/client';
@@ -10,6 +31,20 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 
 const prisma = new PrismaClient();
+
+const args = process.argv.slice(2);
+const hasFlag = (name: string) => args.includes(`--${name}`);
+const getOpt = (name: string): string | undefined => {
+  const hit = args.find((a) => a.startsWith(`--${name}=`));
+  return hit ? hit.slice(name.length + 3) : undefined;
+};
+
+/**
+ * Deterministic synthetic subject ID for a persona, so re-running the seed
+ * targets the same rows instead of accumulating new users.
+ */
+const localSubjectId = (email: string) =>
+  `auth0|demo-${email.split('@')[0].replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
 
 interface Auth0User {
   user_id: string;
@@ -334,7 +369,94 @@ async function upsertDatabaseUser(auth0UserId: string, persona: DemoPersona) {
   return { user, itemsCreated };
 }
 
+function loadPersonas(): DemoPersona[] {
+  const jsonPath = path.join(__dirname, 'demo-personas.json');
+  return JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as DemoPersona[];
+}
+
+/**
+ * Seeds profiles straight into the database. No Auth0, no credentials.
+ */
+async function seedLocal() {
+  const personas = loadPersonas();
+  const targetId = getOpt('auth0-id');
+
+  if (targetId) {
+    // Attaching to a real account. Never clear what is already there.
+    const existing = await prisma.profileItemVersion.count({
+      where: { auth0_user_id: targetId },
+    });
+    if (existing > 0 && !hasFlag('force')) {
+      console.error(
+        `Refusing to seed: ${targetId} already has ${existing} profile items.\n` +
+          `Seeding would add a second full profile alongside them. Pass --force ` +
+          `if that is genuinely what you want.`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    const wanted = getOpt('persona');
+    const persona =
+      personas.find((p) => p.email === wanted || p.name === wanted) ??
+      personas.find((p) => (p.experience || []).length > 0);
+
+    if (!persona) {
+      console.error('No suitable persona found in demo-personas.json');
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log(`Attaching persona "${persona.name}" to ${targetId}\n`);
+    const items = await createProfileData(targetId, persona);
+    console.log(`\nDone. ${items} profile items written to ${targetId}.`);
+    return;
+  }
+
+  console.log('Seeding demo users locally (no Auth0 required)...\n');
+
+  for (const persona of personas) {
+    const subjectId = localSubjectId(persona.email);
+    console.log(`${persona.name} <${persona.email}> as ${subjectId}`);
+
+    // These subject IDs are synthetic and owned by this script, so clearing
+    // them before reseeding keeps repeat runs idempotent.
+    const removed = await prisma.profileItemVersion.deleteMany({
+      where: { auth0_user_id: subjectId },
+    });
+    if (removed.count > 0) {
+      console.log(`  cleared ${removed.count} previously seeded items`);
+    }
+
+    await upsertDatabaseUser(subjectId, persona);
+  }
+
+  console.log('\nSeeding complete. Seeded accounts:\n');
+  for (const persona of loadPersonas()) {
+    const filled = (persona.experience || []).length > 0;
+    console.log(
+      `  ${localSubjectId(persona.email).padEnd(34)} ${persona.email.padEnd(34)} ${
+        filled ? 'filled profile' : 'empty profile'
+      }`,
+    );
+  }
+  console.log(
+    '\nThese are database records. Signing in as them still requires an Auth0\n' +
+      'tenant, since authentication is delegated. To populate an account you\n' +
+      'can already sign in as, run with --auth0-id=<your subject id>.',
+  );
+}
+
 async function main() {
+  if (hasFlag('local') || getOpt('auth0-id')) {
+    try {
+      await seedLocal();
+    } finally {
+      await prisma.$disconnect();
+    }
+    return;
+  }
+
   console.log('🚀 Seeding new demo users from demo-personas.json...\n');
 
   try {
