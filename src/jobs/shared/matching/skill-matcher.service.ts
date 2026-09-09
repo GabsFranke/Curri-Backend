@@ -42,7 +42,9 @@ export const SKILL_SYNONYMS: Record<string, string[]> = {
   'machine learning': ['ml', 'ai/ml'],
   'artificial intelligence': ['ai'],
   'natural language processing': ['nlp'],
-  tensorflow: ['tf'],
+  // NOTE: 'tf' is deliberately NOT listed as a synonym. It is ambiguous between
+  // TensorFlow and Terraform, and a wrong match is worse than a missed one here.
+  tensorflow: ['tensor flow'],
   pytorch: ['torch'],
   'visual studio code': ['vs code', 'vscode'],
   'visual studio': ['vs', 'ms visual studio'],
@@ -55,7 +57,8 @@ export const SKILL_SYNONYMS: Record<string, string[]> = {
   html: ['html5', 'hypertext markup language'],
   sass: ['scss'],
   'tailwind css': ['tailwind', 'tailwindcss'],
-  terraform: ['tf', 'hashicorp terraform'],
+  // See the note on `tensorflow`: 'tf' is ambiguous and intentionally omitted.
+  terraform: ['hashicorp terraform'],
   linux: ['unix', 'gnu/linux'],
   git: ['git version control'],
 };
@@ -89,14 +92,16 @@ function buildCanonicalMap(
  * Normalize a skill string for lookup/comparison:
  * - Lowercase
  * - Trim whitespace
- * - Remove special characters except alphanumeric, dots, hashes, plus signs, and spaces
+ * - Replace special characters (anything but alphanumeric, underscore, dot,
+ *   hash, plus sign, or space) with a space, so separators split words instead
+ *   of fusing them — "ci/cd" becomes "ci cd", not "cicd"
  * - Collapse multiple whitespace to single space
  */
 function normalizeForLookup(skill: string): string {
   return skill
     .trim()
     .toLowerCase()
-    .replace(/[^\w\s.#+]/g, '')
+    .replace(/[^\w\s.#+]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -106,6 +111,93 @@ function normalizeForLookup(skill: string): string {
  * and shared across all service instances.
  */
 const CANONICAL_MAP: Map<string, string> = buildCanonicalMap(SKILL_SYNONYMS);
+
+/**
+ * Minimum length required on both sides before a substring match is allowed.
+ * Guards against noise like "c" matching "css".
+ *
+ * Trade-off: genuinely short skill names ("go", "r", "c#") can therefore only
+ * be matched exactly or via {@link SKILL_SYNONYMS}, never by substring. That is
+ * intentional — two-character substrings match far too much to be useful.
+ */
+const MIN_SUBSTRING_LENGTH = 3;
+
+/**
+ * Characters that count as "inside a word" for boundary detection.
+ * Deliberately mirrors the character class preserved by {@link normalizeForLookup}
+ * (which keeps `_`), so the two never disagree about what a word is.
+ */
+const WORD_CHAR = /\w/;
+
+/**
+ * Trailing text that is still treated as a word boundary: a version suffix
+ * and/or a plural `s`, e.g. "python3", "java8", "apis", "microservices".
+ * Matched against the *entire* remainder, so "javascript" (remainder "script")
+ * is still rejected for the needle "java".
+ */
+const VERSION_OR_PLURAL_SUFFIX = /^\d*s?$/;
+
+/**
+ * Whether `needle` occurs inside `haystack` on word boundaries.
+ *
+ * Plain `String.includes` produces false positives that matter a lot for a skill
+ * matcher — `'javascript'.includes('java')` and `'digital'.includes('git')` are
+ * both true, which would credit a candidate with skills they never claimed.
+ * Requiring a boundary on both sides keeps the useful cases ("aws lambda" ⊃
+ * "aws", "node.js" ⊃ "node") and drops the rest.
+ *
+ * The right-hand side additionally tolerates a version/plural suffix, because
+ * CVs spell the same skill as "Python" and "Python3", or "REST API" and
+ * "REST APIs", and treating those as different skills loses real matches.
+ *
+ * @param haystack - normalized skill (see {@link normalizeForLookup})
+ * @param needle - normalized skill to look for
+ */
+function containsAsWord(haystack: string, needle: string): boolean {
+  if (!needle) return false;
+
+  let from = 0;
+  for (;;) {
+    const index = haystack.indexOf(needle, from);
+    if (index === -1) return false;
+
+    // `index === 0` must stay explicit: `haystack[-1]` is `undefined`, and
+    // `/\w/.test(undefined)` stringifies to "undefined" and returns true,
+    // which would silently reject every prefix match.
+    const before = index === 0 ? '' : haystack[index - 1];
+    const after = haystack.slice(index + needle.length);
+
+    const leftIsBoundary = !WORD_CHAR.test(before);
+    const rightIsBoundary =
+      !WORD_CHAR.test(after.charAt(0)) || VERSION_OR_PLURAL_SUFFIX.test(after);
+
+    if (leftIsBoundary && rightIsBoundary) return true;
+
+    from = index + 1;
+  }
+}
+
+/** A user skill paired with its precomputed lookup forms. */
+interface IndexedUserSkill {
+  index: number;
+  original: string;
+  normalized: string;
+  canonical: string | undefined;
+}
+
+/** Append `index` to the bucket for `key`, creating the bucket if needed. */
+function addToBucket(
+  buckets: Map<string, number[]>,
+  key: string,
+  index: number,
+): void {
+  const existing = buckets.get(key);
+  if (existing) {
+    existing.push(index);
+  } else {
+    buckets.set(key, [index]);
+  }
+}
 
 @Injectable()
 export class SkillMatcherService {
@@ -136,13 +228,25 @@ export class SkillMatcherService {
   }
 
   /**
-   * Match user skills against required skills using a multi-level strategy:
-   * 1. **Exact match**: case-insensitive string comparison
-   * 2. **Synonym match**: lookup via the predefined synonym map
-   * 3. **Normalized substring match**: after removing special chars and collapsing whitespace,
-   *    check if one normalized form contains the other
+   * Match user skills against required skills using a multi-level strategy.
+   * Within a single required skill, every level is tried in order before the
+   * next one, so a weaker match on an earlier user skill can never shadow a
+   * stronger match on a later one:
    *
-   * Returns a SkillMatchResult with matched, missing, and score.
+   * 1. **Exact match**: case-insensitive comparison of normalized forms
+   * 2. **Synonym match**: both sides resolve to the same canonical form
+   * 3. **Word-boundary substring match**: one normalized form contains the other
+   *    as a whole word (both sides at least {@link MIN_SUBSTRING_LENGTH} chars)
+   *
+   * Each user skill is consumed by at most one required skill, so duplicated
+   * requirements cannot be satisfied by a single entry in the user's profile.
+   *
+   * Note that assignment stays greedy in required-skill order — this is not a
+   * maximum bipartite matching. An earlier requirement can consume the only
+   * user skill a later requirement could have reached, so a globally better
+   * pairing is occasionally missed. That is an accepted trade-off: the greedy
+   * pass is O(n·m) worst case and predictable, and the ambiguity only arises
+   * when one profile entry plausibly satisfies two distinct requirements.
    *
    * @param userSkills - Skills from the user's profile inventory
    * @param requiredSkills - Skills required by the job posting
@@ -173,97 +277,77 @@ export class SkillMatcherService {
       };
     }
 
-    // Normalize user skills and build lookup structures
-    const normalizedUserSkills = userSkills.map((skill) => ({
-      original: skill,
-      normalized: this.normalizeSkill(skill),
-      canonical: this.getSynonymGroup(skill),
-    }));
+    // Normalize user skills once, then index them so the exact and synonym
+    // levels are amortized O(1) for distinct skills, instead of a full scan per
+    // required skill. Buckets are not pruned as entries are consumed, so many
+    // identically-named user skills degrade back toward a scan.
+    const indexedUserSkills: IndexedUserSkill[] = userSkills.map(
+      (skill, index) => ({
+        index,
+        original: skill,
+        normalized: this.normalizeSkill(skill),
+        canonical: this.getSynonymGroup(skill),
+      }),
+    );
 
-    // Build sets for efficient lookup
-    const normalizedUserSet = new Set(
-      normalizedUserSkills.map((s) => s.normalized),
-    );
-    const canonicalUserSet = new Set(
-      normalizedUserSkills
-        .map((s) => s.canonical)
-        .filter((c): c is string => c !== undefined),
-    );
+    const byNormalized = new Map<string, number[]>();
+    const byCanonical = new Map<string, number[]>();
+    for (const userSkill of indexedUserSkills) {
+      // A skill that normalizes to nothing (empty or punctuation-only) must not
+      // become a bucket key, or it would exact-match a blank requirement.
+      if (userSkill.normalized) {
+        addToBucket(byNormalized, userSkill.normalized, userSkill.index);
+      }
+      if (userSkill.canonical) {
+        addToBucket(byCanonical, userSkill.canonical, userSkill.index);
+      }
+    }
 
     const matched: string[] = [];
     const missing: string[] = [];
-    const usedUserSkills = new Set<number>(); // Track which user skills were matched
+    const usedUserSkills = new Set<number>(); // Track which user skills were consumed
+
+    /** First still-unconsumed index in a bucket, if any. */
+    const firstUnused = (indices: number[] | undefined): number | undefined =>
+      indices?.find((index) => !usedUserSkills.has(index));
 
     for (const requiredSkill of requiredSkills) {
       const normalizedRequired = this.normalizeSkill(requiredSkill);
       const requiredCanonical = this.getSynonymGroup(requiredSkill);
-      let isMatched = false;
 
-      for (let i = 0; i < normalizedUserSkills.length; i++) {
-        if (usedUserSkills.has(i)) continue;
-
-        const userSkill = normalizedUserSkills[i];
-
-        // Level 1: Exact match (case-insensitive)
-        if (userSkill.normalized === normalizedRequired) {
-          matched.push(userSkill.original);
-          usedUserSkills.add(i);
-          isMatched = true;
-          break;
-        }
-
-        // Level 2: Synonym match — both map to the same canonical form
-        if (
-          userSkill.canonical &&
-          requiredCanonical &&
-          userSkill.canonical === requiredCanonical
-        ) {
-          matched.push(userSkill.original);
-          usedUserSkills.add(i);
-          isMatched = true;
-          break;
-        }
-
-        // Level 2 (extended): one is a synonym of the other's canonical
-        if (
-          userSkill.canonical &&
-          CANONICAL_MAP.get(normalizedRequired) === userSkill.canonical
-        ) {
-          matched.push(userSkill.original);
-          usedUserSkills.add(i);
-          isMatched = true;
-          break;
-        }
-        if (
-          requiredCanonical &&
-          CANONICAL_MAP.get(userSkill.normalized) === requiredCanonical
-        ) {
-          matched.push(userSkill.original);
-          usedUserSkills.add(i);
-          isMatched = true;
-          break;
-        }
-
-        // Level 3: Normalized substring match — one contains the other
-        if (
-          userSkill.normalized.includes(normalizedRequired) ||
-          normalizedRequired.includes(userSkill.normalized)
-        ) {
-          // Require at least 3 chars for substring match to avoid false positives
-          if (
-            userSkill.normalized.length >= 3 &&
-            normalizedRequired.length >= 3
-          ) {
-            matched.push(userSkill.original);
-            usedUserSkills.add(i);
-            isMatched = true;
-            break;
-          }
-        }
+      // A requirement that normalizes to nothing can never be satisfied.
+      if (!normalizedRequired) {
+        missing.push(requiredSkill);
+        continue;
       }
 
-      if (!isMatched) {
+      // Level 1: Exact match (case-insensitive, normalized)
+      let matchIndex = firstUnused(byNormalized.get(normalizedRequired));
+
+      // Level 2: Synonym match — both sides resolve to the same canonical form
+      if (matchIndex === undefined && requiredCanonical) {
+        matchIndex = firstUnused(byCanonical.get(requiredCanonical));
+      }
+
+      // Level 3: Word-boundary substring match
+      if (
+        matchIndex === undefined &&
+        normalizedRequired.length >= MIN_SUBSTRING_LENGTH
+      ) {
+        matchIndex = indexedUserSkills.find(
+          (userSkill) =>
+            !usedUserSkills.has(userSkill.index) &&
+            userSkill.normalized.length >= MIN_SUBSTRING_LENGTH &&
+            (containsAsWord(userSkill.normalized, normalizedRequired) ||
+              containsAsWord(normalizedRequired, userSkill.normalized)),
+        )?.index;
+      }
+
+      if (matchIndex === undefined) {
         missing.push(requiredSkill);
+      } else {
+        usedUserSkills.add(matchIndex);
+        matched.push(indexedUserSkills[matchIndex].original);
       }
     }
 

@@ -1,9 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import {
-  SkillMatcherService,
-  SkillMatchResult,
-  SKILL_SYNONYMS,
-} from './skill-matcher.service';
+import { SkillMatcherService, SKILL_SYNONYMS } from './skill-matcher.service';
 
 describe('SkillMatcherService', () => {
   let service: SkillMatcherService;
@@ -168,7 +164,7 @@ describe('SkillMatcherService', () => {
     });
 
     describe('score calculation', () => {
-      it('should return 78% for 11/14 skills matched', () => {
+      it('should return 79% for 11/14 skills matched', () => {
         const userSkills = [
           'React',
           'TypeScript',
@@ -292,10 +288,112 @@ describe('SkillMatcherService', () => {
       it('should prefer exact match over synonym match when both possible', () => {
         const result = service.matchSkills(['react', 'react.js'], ['react']);
 
-        // Should match 'react' exactly, not 'react.js'
-        expect(result.matched).toContain('react');
+        // Should consume 'react' exactly and leave 'react.js' untouched
+        expect(result.matched).toEqual(['react']);
         expect(result.missing).toEqual([]);
         expect(result.score).toBe(100);
+      });
+
+      it('should prefer exact match regardless of user skill ordering', () => {
+        // The synonym candidate comes first here; the exact one must still win
+        const result = service.matchSkills(['react.js', 'react'], ['react']);
+
+        expect(result.matched).toEqual(['react']);
+        expect(result.missing).toEqual([]);
+      });
+
+      it('should prefer synonym match over substring match', () => {
+        // 'aws lambda' would match 'aws' by substring, but 'AWS' is a synonym
+        const result = service.matchSkills(['aws lambda', 'AWS'], ['aws']);
+
+        expect(result.matched).toEqual(['AWS']);
+        expect(result.missing).toEqual([]);
+      });
+
+      it('should not match unrelated skills that merely share a substring', () => {
+        // 'javascript'.includes('java') is true, but they are different skills
+        const result = service.matchSkills(['JavaScript'], ['java']);
+
+        expect(result.matched).toEqual([]);
+        expect(result.missing).toEqual(['java']);
+        expect(result.score).toBe(0);
+      });
+
+      it('should not match a skill hidden inside an unrelated word', () => {
+        // 'digital marketing' contains the letters of 'git'
+        const result = service.matchSkills(['digital marketing'], ['git']);
+
+        expect(result.matched).toEqual([]);
+        expect(result.missing).toEqual(['git']);
+      });
+
+      it('should match across version suffixes', () => {
+        // CVs spell the same skill both ways; these are not different skills
+        expect(service.matchSkills(['Python3'], ['Python']).score).toBe(100);
+        expect(service.matchSkills(['Angular2'], ['angular']).score).toBe(100);
+        expect(service.matchSkills(['Python'], ['Python3']).score).toBe(100);
+      });
+
+      it('should match across a trailing plural', () => {
+        expect(
+          service.matchSkills(['Microservices'], ['microservice']).score,
+        ).toBe(100);
+        // 'rest api' is an entry in SKILL_SYNONYMS — a trailing 's' must not
+        // defeat the synonym vocabulary the module ships with
+        expect(service.matchSkills(['REST APIs'], ['rest api']).score).toBe(
+          100,
+        );
+      });
+
+      it('should not treat an arbitrary suffix as a version or plural', () => {
+        // Guards the suffix tolerance from swallowing the java/javascript case
+        expect(service.matchSkills(['JavaScript'], ['java']).score).toBe(0);
+        expect(service.matchSkills(['Javadoc'], ['java']).score).toBe(0);
+      });
+
+      it('should never match a requirement that normalizes to nothing', () => {
+        expect(service.matchSkills([''], ['']).matched).toEqual([]);
+        expect(service.matchSkills(['React'], ['   ']).matched).toEqual([]);
+        expect(service.matchSkills([''], ['react']).matched).toEqual([]);
+      });
+
+      it('should split on separators instead of fusing words', () => {
+        expect(service.normalizeSkill('CI/CD')).toBe('ci cd');
+        expect(service.normalizeSkill('AI/ML')).toBe('ai ml');
+      });
+
+      it('should consume each duplicated user skill at most once', () => {
+        const result = service.matchSkills(
+          ['React', 'React'],
+          ['react', 'react', 'react'],
+        );
+
+        expect(result.matched).toEqual(['React', 'React']);
+        expect(result.missing).toEqual(['react']);
+        expect(result.score).toBe(67); // 2/3
+      });
+
+      it('should not substring-match single-character skills', () => {
+        // 'c' is below the substring minimum, so it must not match 'css'/'c#'
+        const result = service.matchSkills(['CSS', 'C#'], ['C']);
+
+        expect(result.matched).toEqual([]);
+        expect(result.missing).toEqual(['C']);
+      });
+
+      it('should still exact-match single-character skills', () => {
+        const result = service.matchSkills(['C'], ['c']);
+
+        expect(result.matched).toEqual(['C']);
+        expect(result.missing).toEqual([]);
+      });
+
+      it('should treat ambiguous "tf" as unknown rather than guessing', () => {
+        // 'tf' maps to neither TensorFlow nor Terraform — a wrong match is
+        // worse than a missed one for an abbreviation this ambiguous.
+        expect(service.getSynonymGroup('tf')).toBeUndefined();
+        expect(service.matchSkills(['Terraform'], ['tf']).matched).toEqual([]);
+        expect(service.matchSkills(['TensorFlow'], ['tf']).matched).toEqual([]);
       });
     });
 
@@ -324,6 +422,50 @@ describe('SkillMatcherService', () => {
             expect(lowerSynonym).not.toBe(lowerCanonical);
           }
         }
+      });
+
+      it('should not map any synonym to more than one canonical form', () => {
+        // buildCanonicalMap uses "first canonical wins", so a synonym shared
+        // across two groups silently becomes unreachable for the later group.
+        const owners = new Map<string, string>();
+        const conflicts: string[] = [];
+
+        for (const [canonical, synonyms] of Object.entries(SKILL_SYNONYMS)) {
+          for (const synonym of synonyms) {
+            const normalized = service.normalizeSkill(synonym);
+            const owner = owners.get(normalized);
+            if (owner === undefined) {
+              owners.set(normalized, canonical);
+            } else if (owner !== canonical) {
+              conflicts.push(
+                `"${synonym}" claimed by "${owner}" and "${canonical}"`,
+              );
+            }
+          }
+        }
+
+        expect(conflicts).toEqual([]);
+      });
+
+      it('should not use a canonical form as another groups synonym', () => {
+        const canonicals = new Set(
+          Object.keys(SKILL_SYNONYMS).map((key) => service.normalizeSkill(key)),
+        );
+        const conflicts: string[] = [];
+
+        for (const [canonical, synonyms] of Object.entries(SKILL_SYNONYMS)) {
+          for (const synonym of synonyms) {
+            const normalized = service.normalizeSkill(synonym);
+            if (
+              canonicals.has(normalized) &&
+              normalized !== service.normalizeSkill(canonical)
+            ) {
+              conflicts.push(`"${synonym}" is also a canonical entry`);
+            }
+          }
+        }
+
+        expect(conflicts).toEqual([]);
       });
 
       it('should be extendable (can add new entries)', () => {
