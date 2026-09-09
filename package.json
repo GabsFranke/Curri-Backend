@@ -26,6 +26,7 @@
     "delete:demo:users": "ts-node scripts/delete-demo-users.ts",
     "seed:new:personas": "ts-node scripts/seed-new-personas.ts",
     "seed:demo": "ts-node scripts/seed-new-personas.ts --local",
+    "generate:samples": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-sample-cvs.ts",
     "generate:thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-all-thumbnails.ts",
     "regenerate:thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-all-thumbnails.ts --force",
     "cleanup:thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/cleanup-orphaned-thumbnails.ts",

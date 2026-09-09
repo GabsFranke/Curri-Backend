@@ -246,10 +246,18 @@ export class StyleGenerationService {
       return '';
     }
 
-    // Construct the Google Fonts URL
+    // Construct the Google Fonts URL.
+    // The CSS2 API separates weights with ';' and requires them in ascending
+    // numeric order. Joining with ',' returns HTTP 400 and the fonts silently
+    // never load, so the document renders in fallback faces. A default sort
+    // would also order them lexicographically, which breaks at four digits.
     const families = fontsToImport
       .map((font) => {
-        const weights = Array.from(font.weights).sort().join(',');
+        const weights = Array.from(font.weights)
+          .map(Number)
+          .filter((weight) => Number.isFinite(weight))
+          .sort((a, b) => a - b)
+          .join(';');
         return `family=${font.family}${weights ? `:wght@${weights}` : ''}`;
       })
       .join('&');

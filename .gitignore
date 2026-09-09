@@ -63,3 +63,5 @@ prompts-output
 
 # Tool test state (generated)
 src/agent/testing/tool-test-state.yaml
+# Puppeteer PDF debug dumps written by PdfGenerationService
+debug-pdf/
