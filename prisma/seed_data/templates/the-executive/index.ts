@@ -89,7 +89,7 @@ const sections = {
 };
 
 // NEW ARCHITECTURE: Global CSS (applies to entire template)
-const globalCss = `@import url('https://fonts.googleapis.com/css2?family=Raleway:wght@600;700&family=Roboto:wght@400&display=swap');
+const globalCss = `
 
 body {
     font-family: var(--typography-font-family-body);

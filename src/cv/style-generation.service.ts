@@ -1,6 +1,30 @@
 import { Injectable } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import { AVAILABLE_FONTS } from '../common/config/fonts';
 import { extractPageMargins } from './style-utils';
+
+/** Self-hosted latin woff2 files, populated by scripts/download-fonts.ts. */
+const FONT_DIR = path.join(__dirname, 'assets', 'fonts');
+
+/** file name -> base64 payload, so a font is read from disk at most once. */
+const fontDataCache = new Map<string, string | null>();
+
+const fontFileName = (family: string, weight: string | number) =>
+  `${family.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${weight}.woff2`;
+
+function readFontBase64(file: string): string | null {
+  if (fontDataCache.has(file)) return fontDataCache.get(file) ?? null;
+
+  let encoded: string | null = null;
+  try {
+    encoded = fs.readFileSync(path.join(FONT_DIR, file)).toString('base64');
+  } catch {
+    encoded = null;
+  }
+  fontDataCache.set(file, encoded);
+  return encoded;
+}
 
 /**
  * Flexible style variable section that can contain nested objects or primitive values.
@@ -246,25 +270,40 @@ export class StyleGenerationService {
       return '';
     }
 
-    // Construct the Google Fonts URL.
-    // The CSS2 API separates weights with ';' and requires them in ascending
-    // numeric order. Joining with ',' returns HTTP 400 and the fonts silently
-    // never load, so the document renders in fallback faces. A default sort
-    // would also order them lexicographically, which breaks at four digits.
-    const families = fontsToImport
-      .map((font) => {
-        const weights = Array.from(font.weights)
-          .map(Number)
-          .filter((weight) => Number.isFinite(weight))
-          .sort((a, b) => a - b)
-          .join(';');
-        return `family=${font.family}${weights ? `:wght@${weights}` : ''}`;
-      })
-      .join('&');
+    // Embed the fonts rather than linking them. Rendering waits for the
+    // network to go idle, so a remote @import makes PDF export depend on
+    // reaching Google at render time: slow fetches push export past its
+    // timeout, and offline it silently falls back to default faces. Inlining
+    // the self-hosted woff2 removes the dependency entirely and makes the
+    // preview and the export use byte-identical fonts.
+    const faces: string[] = [];
 
-    const importUrl = `@import url('https://fonts.googleapis.com/css2?${families}&display=swap');`;
+    for (const font of fontsToImport) {
+      // '+' is how the family was encoded for the URL form; the CSS
+      // font-family name uses spaces.
+      const family = font.family.replace(/\+/g, ' ');
 
-    return importUrl;
+      const weights = Array.from(font.weights)
+        .map(Number)
+        .filter((weight) => Number.isFinite(weight))
+        .sort((a, b) => a - b);
+
+      for (const weight of weights) {
+        const encoded = readFontBase64(fontFileName(family, weight));
+        // A missing file means this weight was never downloaded. Skip it so
+        // the family falls back through its own CSS stack, rather than
+        // reaching for the network.
+        if (!encoded) continue;
+
+        faces.push(
+          `@font-face{font-family:'${family}';font-style:normal;` +
+            `font-weight:${weight};font-display:swap;` +
+            `src:url(data:font/woff2;base64,${encoded}) format('woff2');}`,
+        );
+      }
+    }
+
+    return faces.join('\n');
   }
 
   /**
