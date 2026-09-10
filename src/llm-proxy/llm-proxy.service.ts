@@ -241,6 +241,18 @@ export class LlmProxyService {
     const providerName =
       targetProviderName || llmFullConfig.availableProviders[0];
 
+    // Distinguish "none configured" from "that one is not configured": the
+    // generic message names an undefined provider and reads like a bug rather
+    // than a setup step that was missed.
+    if (!providerName) {
+      this.logger.error('No LLM provider is configured.');
+      throw new InternalServerErrorException(
+        'No LLM provider is configured. Set OLLAMA_BASE_URL to use a local ' +
+          'model, or supply an API key such as OPENAI_API_KEY or ' +
+          'GEMINI_API_KEY. See the README for details.',
+      );
+    }
+
     this.logger.log(
       `Getting chat model for group: ${modelGroup}, provider: ${providerName}`,
     );

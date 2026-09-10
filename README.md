@@ -94,6 +94,29 @@ An intelligent backend for an AI-powered CV and career management platform. This
     npm run seed:demo    # a demo user with a fully populated profile
     ```
 
+### Choosing an LLM provider
+
+**No provider is enabled by default, and the app cannot do any agent work until
+one is.** This is deliberate: a provider counts as enabled the moment its
+variable holds a non-empty value, so shipping a placeholder key would list
+models in the UI that fail the first time you use them.
+
+Pick one:
+
+| Provider | Enable with | Notes |
+| --- | --- | --- |
+| Ollama | `OLLAMA_BASE_URL` | Local, no account, no key. See below. |
+| OpenAI | `OPENAI_API_KEY` | |
+| Gemini | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | |
+| Anthropic | `ANTHROPIC_API_KEY` | |
+| Bedrock | `AWS_REGION` plus AWS credentials | |
+| Chutes | `CHUTES_API_KEY` | |
+| Z.ai | `ZAI_API_KEY` | |
+
+More than one can be enabled at once, in which case the model becomes selectable
+in the UI. With none enabled the server still starts and logs a warning, and any
+request that needs a model fails with a message saying so.
+
 ### Running with Ollama
 
 The agents talk to any provider through the same adapter interface, so a local

@@ -1071,6 +1071,23 @@ describe('LlmProxyService', () => {
       });
     });
   });
+  describe('with no provider configured', () => {
+    beforeEach(() => {
+      jest.spyOn(configService, 'get').mockReturnValue({
+        availableProviders: [],
+        providers: {},
+        costs: {},
+      });
+    });
+
+    it('fails with a message naming what to set, rather than an undefined provider', () => {
+      expect(() => service.getChatModel('fast')).toThrow(
+        /No LLM provider is configured/,
+      );
+      expect(() => service.getChatModel('fast')).toThrow(/OLLAMA_BASE_URL/);
+    });
+  });
+
   describe('resolvePreferredProvider', () => {
     it('returns the preferred provider when it is configured', () => {
       expect(service.resolvePreferredProvider('gemini')).toBe('gemini');
