@@ -110,7 +110,8 @@ export class RequirementExtractorService {
 
   private async extractWithLlm(job: JobListing): Promise<ExtractedRequirements> {
     const model = this.llmProxyService.getChatModel('quality');
-    const modelName = (model as Record<string, unknown>).model as string || 'unknown';
+    const modelName =
+      (model as unknown as { model?: string }).model ?? 'unknown';
 
     const systemMessage = new SystemMessage(EXTRACTION_SYSTEM_PROMPT);
     const userMessage = new HumanMessage(
