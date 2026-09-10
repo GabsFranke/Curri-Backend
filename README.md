@@ -123,23 +123,31 @@ The agents talk to any provider through the same adapter interface, so a local
 [Ollama](https://ollama.com/) install can stand in for a hosted API and the
 project needs no cloud LLM key at all.
 
-Pull a model that supports **tool calling**. The agents bind tools on every
-call, so a model without it will fail to do any real work:
+Two models are needed: one for chat and one for embeddings. The recommended
+pair, and the pair this was tested against, is:
 
 ```bash
-ollama pull gpt-oss:20b
+ollama pull gpt-oss:20b         # chat, must support tool calling
+ollama pull mxbai-embed-large   # embeddings, must be 1024 dimensions (~670 MB)
 ```
 
-Point the server at Ollama's OpenAI-compatible endpoint, which is the host plus
-`/v1`. Setting this one variable is what enables the provider:
+The chat model **must support tool calling**, because the agents bind tools on
+every call and a model without it cannot do any real work. The embedding model
+**must emit 1024 dimensions** to match the database column; `mxbai-embed-large`
+is recommended for exactly that reason. See [Embeddings](#embeddings) below.
+
+Then point the server at Ollama's OpenAI-compatible endpoint, which is the host
+plus `/v1`:
 
 ```bash
 # backend/.env
 OLLAMA_BASE_URL=http://localhost:11434/v1
+OLLAMA_EMBEDDING_MODEL=mxbai-embed-large
 ```
 
-If it is the only provider configured, everything routes to it automatically.
-To use a different local model, name it explicitly:
+`OLLAMA_BASE_URL` is what enables the provider. If it is the only provider
+configured, everything routes to it automatically. To use different local chat
+models, name them explicitly:
 
 ```bash
 OLLAMA_FAST_MODEL_NAME=qwen3:8b
@@ -157,22 +165,21 @@ Semantic profile search runs on embeddings, which are generated separately from
 chat completions. By default they come from Cohere Embed English v3 on AWS
 Bedrock, so an install with no AWS credentials cannot produce them.
 
-Ollama can supply them instead. The model has to emit **1024 dimensions**,
-because that is the declared width of the `content_embedding` columns and a
-vector of any other size cannot be stored:
+Ollama can supply them instead, which is what `OLLAMA_EMBEDDING_MODEL` above
+selects. The model has to emit **1024 dimensions**, because that is the declared
+width of the `content_embedding` columns and a vector of any other size cannot
+be stored at all.
 
-```bash
-ollama pull mxbai-embed-large
-```
+| Model | Dimensions | Works |
+| --- | --- | --- |
+| `mxbai-embed-large` | 1024 | Yes, recommended |
+| `bge-m3` | 1024 | Yes |
+| `nomic-embed-text` | 768 | No |
 
-```bash
-# backend/.env
-OLLAMA_EMBEDDING_MODEL=mxbai-embed-large
-```
-
-`bge-m3` also works. `nomic-embed-text` does **not**: it emits 768 dimensions,
-and is rejected with an error naming the model rather than failing later at the
-database.
+`mxbai-embed-large` is the recommendation: it is the common 1024-dimension
+choice, about 670 MB, and is what this was verified against. A model of the
+wrong width is rejected with an error naming it, rather than failing later at
+the database.
 
 This is optional. With no embedding provider configured, semantic search fails
 and the profile search tool tells the agent to fall back to reading the profile
