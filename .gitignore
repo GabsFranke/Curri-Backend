@@ -38,6 +38,9 @@ lerna-debug.log*
 # dotenv environment variable files
 .env
 .env.*
+# The template carries placeholders only and must ship: without it the
+# project cannot be configured from a clean clone.
+!.env.example
 
 # temp directory
 .temp
