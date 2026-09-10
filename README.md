@@ -151,6 +151,34 @@ balance never moves and the billing paths are effectively bypassed. And a small
 local model is markedly weaker at multi-step tool use than the hosted models the
 prompts were tuned against, so expect the agent to need more turns.
 
+#### Embeddings
+
+Semantic profile search runs on embeddings, which are generated separately from
+chat completions. By default they come from Cohere Embed English v3 on AWS
+Bedrock, so an install with no AWS credentials cannot produce them.
+
+Ollama can supply them instead. The model has to emit **1024 dimensions**,
+because that is the declared width of the `content_embedding` columns and a
+vector of any other size cannot be stored:
+
+```bash
+ollama pull mxbai-embed-large
+```
+
+```bash
+# backend/.env
+OLLAMA_EMBEDDING_MODEL=mxbai-embed-large
+```
+
+`bge-m3` also works. `nomic-embed-text` does **not**: it emits 768 dimensions,
+and is rejected with an error naming the model rather than failing later at the
+database.
+
+This is optional. With no embedding provider configured, semantic search fails
+and the profile search tool tells the agent to fall back to reading the profile
+directly, so the app still works, just with a less precise route into a large
+profile.
+
 ### Running the Application
 
 ```bash

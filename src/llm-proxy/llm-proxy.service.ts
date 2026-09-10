@@ -30,6 +30,13 @@ export interface LlmModelConfig {
   [key: string]: unknown; // Allow other specific model params, but prefer unknown over any
 }
 
+/**
+ * Width of the profile embedding columns. Both profile_item_versions and the
+ * chunked table declare vector(1024), so an embedding of any other size cannot
+ * be stored and is rejected before it reaches the database.
+ */
+const EMBEDDING_DIMENSIONS = 1024;
+
 @Injectable()
 export class LlmProxyService {
   private fallbackProvider: string | null = null;
@@ -520,12 +527,112 @@ export class LlmProxyService {
   }
 
   /**
-   * Generate embedding using Cohere Embed English v3 (via AWS Bedrock)
-   * Supports asymmetric search with input_type parameter
+   * Where embeddings come from.
+   *
+   * Ollama is used when it has been given an embedding model, which lets the
+   * project run semantic search with no cloud account. Otherwise this falls
+   * back to Cohere Embed English v3 on Bedrock, the hosted default.
+   *
+   * The model must emit EMBEDDING_DIMENSIONS values, because the column it is
+   * stored in is a fixed-width pgvector. mxbai-embed-large and bge-m3 both do;
+   * nomic-embed-text emits 768 and is rejected below.
+   */
+  private getEmbeddingProvider():
+    | { kind: 'ollama'; baseURL: string; apiKey: string; model: string }
+    | { kind: 'bedrock'; model: string } {
+    const ollamaBaseURL = process.env.OLLAMA_BASE_URL;
+    const ollamaModel = process.env.OLLAMA_EMBEDDING_MODEL;
+
+    if (ollamaBaseURL && ollamaModel) {
+      return {
+        kind: 'ollama',
+        baseURL: ollamaBaseURL.replace(/\/+$/, ''),
+        apiKey: process.env.OLLAMA_API_KEY || 'ollama',
+        model: ollamaModel,
+      };
+    }
+
+    return { kind: 'bedrock', model: 'cohere.embed-english-v3' };
+  }
+
+  /**
+   * One embedding request, returning the raw value for the caller to validate.
+   */
+  private async requestEmbedding(
+    provider: ReturnType<LlmProxyService['getEmbeddingProvider']>,
+    text: string,
+    inputType: 'search_query' | 'search_document',
+  ): Promise<unknown> {
+    if (provider.kind === 'ollama') {
+      // The OpenAI-compatible endpoint, so the same shape as any other
+      // /v1/embeddings service. inputType has no equivalent: Ollama embedding
+      // models are symmetric, encoding queries and documents the same way.
+      const response = await fetch(`${provider.baseURL}/embeddings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${provider.apiKey}`,
+        },
+        body: JSON.stringify({ model: provider.model, input: text }),
+      });
+
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new Error(
+          `Ollama embeddings request failed (${response.status}): ${detail}`,
+        );
+      }
+
+      const body = (await response.json()) as {
+        data?: { embedding?: unknown }[];
+      };
+      const embedding = body.data?.[0]?.embedding;
+
+      if (embedding === undefined) {
+        throw new Error('Invalid embedding format in Ollama response');
+      }
+
+      return embedding;
+    }
+
+    const response = await this.bedrockClient.send(
+      new InvokeModelCommand({
+        modelId: provider.model,
+        contentType: 'application/json',
+        accept: 'application/json',
+        body: JSON.stringify({
+          texts: [text],
+          input_type: inputType,
+          truncate: 'END', // Truncate from end if text is too long
+        }),
+      }),
+    );
+
+    if (!response.body) {
+      throw new Error('Empty response body from Bedrock');
+    }
+
+    const responseBody = JSON.parse(
+      new TextDecoder().decode(response.body),
+    ) as { embeddings?: unknown[][] };
+
+    if (
+      !responseBody.embeddings ||
+      !Array.isArray(responseBody.embeddings) ||
+      responseBody.embeddings.length === 0
+    ) {
+      throw new Error('Invalid embedding format in response');
+    }
+
+    return responseBody.embeddings[0];
+  }
+
+  /**
+   * Generate an embedding through the configured provider.
    *
    * @param text - Text to generate embedding for
    * @param inputType - 'search_query' for queries, 'search_document' for documents (default: 'search_document')
-   * @returns 1024-dimensional float array
+   * @returns EMBEDDING_DIMENSIONS-length float array
    * @throws Error if embedding generation fails after retries
    */
   async generateEmbedding(
@@ -538,7 +645,8 @@ export class LlmProxyService {
       throw new Error('Embedding generation failed: Text cannot be empty');
     }
 
-    const modelId = 'cohere.embed-english-v3';
+    const provider = this.getEmbeddingProvider();
+    const modelId = provider.model;
     const maxRetries = 3;
     const baseDelay = 1000; // 1 second
 
@@ -548,36 +656,11 @@ export class LlmProxyService {
           `Generating embedding (attempt ${attempt + 1}/${maxRetries}, input_type: ${inputType})`,
         );
 
-        const response = await this.bedrockClient.send(
-          new InvokeModelCommand({
-            modelId,
-            contentType: 'application/json',
-            accept: 'application/json',
-            body: JSON.stringify({
-              texts: [text],
-              input_type: inputType,
-              truncate: 'END', // Truncate from end if text is too long
-            }),
-          }),
+        const embedding = await this.requestEmbedding(
+          provider,
+          text,
+          inputType,
         );
-
-        if (!response.body) {
-          throw new Error('Empty response body from Bedrock');
-        }
-
-        const responseBody = JSON.parse(
-          new TextDecoder().decode(response.body),
-        ) as { embeddings?: unknown[][] };
-
-        if (
-          !responseBody.embeddings ||
-          !Array.isArray(responseBody.embeddings) ||
-          responseBody.embeddings.length === 0
-        ) {
-          throw new Error('Invalid embedding format in response');
-        }
-
-        const embedding = responseBody.embeddings[0];
 
         if (!Array.isArray(embedding)) {
           throw new Error('Embedding is not an array');
@@ -594,10 +677,14 @@ export class LlmProxyService {
           throw new Error('Embedding array contains non-numeric values');
         }
 
-        // Validate embedding dimensions (Cohere v3 is 1024)
-        if (validEmbedding.length !== 1024) {
+        // The destination column is a fixed-width pgvector, so a model of the
+        // wrong size cannot be stored at all. Name the model: the usual cause
+        // is choosing a local embedding model with different dimensions.
+        if (validEmbedding.length !== EMBEDDING_DIMENSIONS) {
           throw new Error(
-            `Invalid embedding dimension: ${validEmbedding.length}, expected 1024`,
+            `Invalid embedding dimension: ${validEmbedding.length}, expected ` +
+              `${EMBEDDING_DIMENSIONS}. Model '${modelId}' is not compatible; ` +
+              `choose an embedding model with ${EMBEDDING_DIMENSIONS} dimensions.`,
           );
         }
 
@@ -611,7 +698,7 @@ export class LlmProxyService {
           inputType,
           estimatedInputTokens: estimatedTokens,
           textLength: text.length,
-          dimensions: 1024,
+          dimensions: EMBEDDING_DIMENSIONS,
           context: 'EmbeddingUsage',
         });
 
