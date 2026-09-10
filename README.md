@@ -32,7 +32,9 @@ An intelligent backend for an AI-powered CV and career management platform. This
 
 -   [Node.js](https://nodejs.org/en/) (v20 or higher recommended)
 -   [Docker](https://www.docker.com/) and [Docker Compose](https://docs.docker.com/compose/)
--   A running PostgreSQL instance (can be started via the provided `docker-compose.yml`)
+-   An [Auth0](https://auth0.com/) tenant. Every request is authenticated against Auth0,
+    and the server verifies tokens against your tenant's JWKS, so `AUTH0_ISSUER_URL` and
+    `AUTH0_AUDIENCE` must be set before it will serve traffic.
 
 ### Installation
 
@@ -47,44 +49,36 @@ An intelligent backend for an AI-powered CV and career management platform. This
     npm install
     ```
 
+    The `postinstall` hook runs `prisma generate` to build the typed Prisma client.
+    Without it, the seed script and the server both fail with
+    `@prisma/client did not initialize yet`.
+
 3.  **Set up environment variables:**
 
-    Create a `.env` file in the root of the backend directory. You can copy the example structure below.
-    ```env
-    # Application
-    PORT=8080
-    NODE_ENV=development
-
-    # Database
-    DATABASE_URL="postgresql://USER:PASSWORD@HOST:PORT/DATABASE?schema=user_content"
-
-    # Auth0
-    AUTH0_ISSUER_URL=
-    AUTH0_AUDIENCE=
-    AUTH0_CLIENT_ID=
-    AUTH0_CLIENT_SECRET=
-    AUTH0_DOMAIN=
-
-    # Lemon Squeezy
-    LEMON_SQUEEZY_API_KEY=
-    LEMON_SQUEEZY_WEBHOOK_SECRET=
-    LEMON_SQUEEZY_STORE_ID=
-
-    # Storage (Example for local storage)
-    STORAGE_PROVIDER=local
-    LOCAL_STORAGE_PATH=./uploads
-
-    # LLM Provider API Keys (example)
-    OPENAI_API_KEY=
-    ANTHROPIC_API_KEY=
+    Copy the template, which documents every variable the server reads:
+    ```bash
+    cp .env.example .env
     ```
+
+    The values that must be filled in before the server will start:
+
+    | Variable | Purpose |
+    | --- | --- |
+    | `DATABASE_URL` | PostgreSQL connection string. The default already matches the Docker service in step 4. |
+    | `AUTH0_ISSUER_URL` | Your Auth0 tenant URL, **with a trailing slash**. The JWKS is fetched from here. |
+    | `AUTH0_AUDIENCE` | The Auth0 API identifier this server accepts tokens for. |
+
+    At least one LLM provider key is also needed before the agent can do any work.
 
 4.  **Start the database:**
 
-    The `docker-compose.yml` file includes a service for a PostgreSQL database.
+    The `docker-compose.yml` file provides PostgreSQL with the pgvector extension.
     ```bash
-    docker-compose up -d db
+    docker-compose up -d postgres_db
     ```
+
+    It listens on port `5800`, which is what the `DATABASE_URL` in `.env.example`
+    already points at.
 
 5.  **Run database migrations:**
 
@@ -93,24 +87,25 @@ An intelligent backend for an AI-powered CV and career management platform. This
     npx prisma migrate deploy
     ```
 
-6.  **Seed the database (Optional):**
+6.  **Seed the database (optional):**
 
-    The project contains seed data for templates and styles.
     ```bash
-    npx prisma db seed
+    npx prisma db seed   # CV templates and styles
+    npm run seed:demo    # a demo user with a fully populated profile
     ```
 
 ### Running the Application
 
 ```bash
 # Development mode with watch
-npm run start:dev
+npm run dev
 
 # Production mode
-npm run start:prod
+npm run build && npm run start:prod
 ```
 
-The application will be running on the port specified in your `.env` file (default: `8080`).
+The server listens on `PORT` (default `3001`) behind the `/api/v1` global prefix,
+so it will be reachable at `http://localhost:3001/api/v1`.
 
 ## 🧪 Testing
 
@@ -134,7 +129,7 @@ npm run test:e2e
 
 Once the application is running, you can access the Swagger UI for API documentation and testing at:
 
-`http://localhost:8080/api-docs`
+`http://localhost:3001/api/v1/docs`
 
 ## 🏗️ Project Structure
 
