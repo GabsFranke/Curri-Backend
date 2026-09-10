@@ -1071,4 +1071,37 @@ describe('LlmProxyService', () => {
       });
     });
   });
+  describe('resolvePreferredProvider', () => {
+    it('returns the preferred provider when it is configured', () => {
+      expect(service.resolvePreferredProvider('gemini')).toBe('gemini');
+    });
+
+    it('substitutes an available provider when the preferred one is not configured', () => {
+      // A deployment serving only local models has no Gemini to fall back on,
+      // but the internal task that prefers it should still run.
+      jest.spyOn(configService, 'get').mockReturnValue({
+        availableProviders: ['ollama'],
+        providers: {
+          ollama: {
+            baseURL: 'http://localhost:11434/v1',
+            apiKey: 'ollama',
+            models: { fast: 'gpt-oss:20b', quality: 'gpt-oss:120b' },
+          },
+        },
+        costs: {},
+      });
+
+      expect(service.resolvePreferredProvider('gemini')).toBe('ollama');
+    });
+
+    it('returns undefined when no provider is configured at all', () => {
+      jest.spyOn(configService, 'get').mockReturnValue({
+        availableProviders: [],
+        providers: {},
+        costs: {},
+      });
+
+      expect(service.resolvePreferredProvider('gemini')).toBeUndefined();
+    });
+  });
 });

@@ -94,6 +94,40 @@ An intelligent backend for an AI-powered CV and career management platform. This
     npm run seed:demo    # a demo user with a fully populated profile
     ```
 
+### Running with Ollama
+
+The agents talk to any provider through the same adapter interface, so a local
+[Ollama](https://ollama.com/) install can stand in for a hosted API and the
+project needs no cloud LLM key at all.
+
+Pull a model that supports **tool calling**. The agents bind tools on every
+call, so a model without it will fail to do any real work:
+
+```bash
+ollama pull gpt-oss:20b
+```
+
+Point the server at Ollama's OpenAI-compatible endpoint, which is the host plus
+`/v1`. Setting this one variable is what enables the provider:
+
+```bash
+# backend/.env
+OLLAMA_BASE_URL=http://localhost:11434/v1
+```
+
+If it is the only provider configured, everything routes to it automatically.
+To use a different local model, name it explicitly:
+
+```bash
+OLLAMA_FAST_MODEL_NAME=qwen3:8b
+OLLAMA_QUALITY_MODEL_NAME=qwen3:32b
+```
+
+Two things worth knowing. Local models are billed at zero cost, so the credit
+balance never moves and the billing paths are effectively bypassed. And a small
+local model is markedly weaker at multi-step tool use than the hosted models the
+prompts were tuned against, so expect the agent to need more turns.
+
 ### Running the Application
 
 ```bash

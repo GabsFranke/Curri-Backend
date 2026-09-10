@@ -171,6 +171,33 @@ export class LlmProxyService {
   }
 
   /**
+   * Resolve a *preferred* provider to one that is actually configured.
+   *
+   * Some internal tasks have a provider they would rather use, but no hard
+   * requirement for it. getChatModel throws for a provider that is not
+   * configured, which is right when the caller asked for one specifically and
+   * wrong for a preference: it turns an unconfigured optional provider into a
+   * failed request. A deployment running only a local model, for example, has
+   * no Gemini to summarise with, but any configured provider will do.
+   */
+  resolvePreferredProvider(preferred: string): string | undefined {
+    const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
+    if (!llmFullConfig) return undefined;
+
+    if (llmFullConfig.availableProviders.includes(preferred)) {
+      return preferred;
+    }
+
+    const substitute = llmFullConfig.availableProviders[0];
+    if (substitute) {
+      this.logger.log(
+        `Preferred provider ${preferred} is not configured, using ${substitute}.`,
+      );
+    }
+    return substitute;
+  }
+
+  /**
    * Check if an error is a quota error and handle fallback
    */
   handleQuotaError(

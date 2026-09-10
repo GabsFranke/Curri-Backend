@@ -17,6 +17,8 @@ describe('SummarizationAgentService', () => {
   beforeEach(async () => {
     const mockLlmProxyService = {
       getChatModel: jest.fn(),
+      // Summarisation prefers Gemini but accepts whatever is configured.
+      resolvePreferredProvider: jest.fn((preferred: string) => preferred),
     };
 
     const mockChatService = {
@@ -134,6 +136,9 @@ describe('SummarizationAgentService', () => {
       expect(result.tokenUsage.promptTokens).toBe(500);
       expect(result.tokenUsage.completionTokens).toBe(100);
       expect(result.tokenUsage.totalTokens).toBe(600);
+      expect(llmProxyService.resolvePreferredProvider).toHaveBeenCalledWith(
+        'gemini',
+      );
       expect(llmProxyService.getChatModel).toHaveBeenCalledWith(
         'fast',
         'gemini',
