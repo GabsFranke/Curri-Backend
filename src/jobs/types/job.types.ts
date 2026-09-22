@@ -31,6 +31,16 @@ export interface JobListing {
    * are identified as the same job.
    */
   sourceTags?: string[];
+  /**
+   * Each contributing source's own external job id, keyed by lowercased source.
+   *
+   * Deduplication keeps one listing and discards the duplicates, so `id` only
+   * ever holds the *surviving* provider's id. Anything that has to recognise
+   * this job under another provider's identity — notably hidden-job exclusion,
+   * which is keyed `(source, external_job_id)` — needs the ids that were
+   * dropped. Set by the deduplication service for every listing it returns.
+   */
+  sourceIds?: Record<string, string>;
 }
 
 /**

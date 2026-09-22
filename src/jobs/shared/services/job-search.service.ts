@@ -16,9 +16,26 @@ import {
 import { DeduplicationService } from '../providers/deduplication.service';
 import { ProviderRegistry } from '../providers/provider-registry';
 
-/** Matches location/title text that indicates a remote position. */
-const REMOTE_PATTERN =
+/**
+ * Matches a *location* that indicates a remote position.
+ *
+ * Location strings are written to describe where the work happens, so the
+ * looser vocabulary ("anywhere", "distributed") is safe here.
+ */
+const REMOTE_LOCATION_PATTERN =
   /\b(remote|anywhere|work\s*from\s*home|wfh|distributed|telecommute)\b/i;
+
+/**
+ * Matches a *title* that indicates a remote position.
+ *
+ * Deliberately narrower than {@link REMOTE_LOCATION_PATTERN}: in a job title
+ * these words are usually describing the work, not the arrangement. "Senior
+ * Distributed Systems Engineer" and "Remote Sensing Engineer" are on-site roles
+ * that the location vocabulary would misread, so `distributed` and a bare
+ * `remote` are excluded and only explicit arrangement phrasing counts.
+ */
+const REMOTE_TITLE_PATTERN =
+  /(\bremote\s*(-|\s)?\s*(role|position|job|based|first|friendly|only)\b|\(\s*remote\s*\)|\bwork\s*from\s*home\b|\bwfh\b|\btelecommute\b|\b100%\s*remote\b|\bfully\s*remote\b)/i;
 
 /** A single unit of fan-out work: one query against one provider. */
 interface FanOutTask {
@@ -107,7 +124,20 @@ export class JobSearchService {
     const providers = this.providerRegistry.getAll();
     if (providers.length === 0) {
       this.logger.error('Job search called with no registered providers');
-      return this.emptyResponse(offset, limit);
+      // Reported as degraded, not as a healthy empty result: "the app is
+      // misconfigured" and "nothing matched your search" must not look alike
+      // to the caller.
+      return {
+        ...this.emptyResponse(offset, limit),
+        degraded: true,
+        failures: [
+          {
+            provider: 'none',
+            query: '',
+            reason: 'No job providers are registered',
+          },
+        ],
+      };
     }
 
     const tasks: FanOutTask[] = [];
@@ -247,10 +277,28 @@ export class JobSearchService {
       return listings;
     }
 
+    // Narrow the lookup to the external ids actually in hand. A user who has
+    // dismissed thousands of jobs would otherwise transfer their whole hidden
+    // set on every search just to filter one page of candidates.
+    const candidateIds = [
+      ...new Set(
+        listings.flatMap((job) =>
+          this.sourceIdPairs(job).map(([, externalId]) => externalId),
+        ),
+      ),
+    ];
+
+    if (candidateIds.length === 0) {
+      return listings;
+    }
+
     let hiddenKeys: Set<string>;
     try {
       const hidden = await this.prisma.hiddenJob.findMany({
-        where: { auth0_user_id: userId },
+        where: {
+          auth0_user_id: userId,
+          external_job_id: { in: candidateIds },
+        },
         select: { source: true, external_job_id: true },
       });
       hiddenKeys = new Set(
@@ -270,8 +318,8 @@ export class JobSearchService {
 
     const visible = listings.filter(
       (job) =>
-        !this.sourcesOf(job).some((source) =>
-          hiddenKeys.has(this.hiddenKey(source, job.id)),
+        !this.sourceIdPairs(job).some(([source, externalId]) =>
+          hiddenKeys.has(this.hiddenKey(source, externalId)),
         ),
     );
 
@@ -327,8 +375,8 @@ export class JobSearchService {
    */
   private isRemoteListing(job: JobListing): boolean {
     return (
-      REMOTE_PATTERN.test(job.location ?? '') ||
-      REMOTE_PATTERN.test(job.title ?? '')
+      REMOTE_LOCATION_PATTERN.test(job.location ?? '') ||
+      REMOTE_TITLE_PATTERN.test(job.title ?? '')
     );
   }
 
@@ -338,6 +386,35 @@ export class JobSearchService {
     return sources
       .filter((source): source is string => typeof source === 'string')
       .map((source) => source.trim().toLowerCase());
+  }
+
+  /**
+   * Every `(source, external job id)` identity this listing is known by.
+   *
+   * A merged listing keeps only the surviving provider's `id`, so pairing every
+   * source tag with that one id would look for the job under ids the other
+   * providers never issued. {@link JobListing.sourceIds} carries the real per
+   * source ids; it is the authority whenever present, and the `source`/`id`
+   * pair is the fallback for listings that never went through deduplication.
+   */
+  private sourceIdPairs(job: JobListing): Array<[string, string]> {
+    const pairs = new Map<string, string>();
+
+    if (job.sourceIds) {
+      for (const [source, externalId] of Object.entries(job.sourceIds)) {
+        if (typeof externalId === 'string' && externalId) {
+          pairs.set(source.trim().toLowerCase(), externalId);
+        }
+      }
+    }
+
+    if (pairs.size === 0 && typeof job.id === 'string' && job.id) {
+      for (const source of this.sourcesOf(job)) {
+        pairs.set(source, job.id);
+      }
+    }
+
+    return [...pairs.entries()];
   }
 
   /** Composite key matching the `HiddenJob` unique constraint. */
@@ -429,14 +506,42 @@ export class JobSearchService {
     });
   }
 
-  /** Drops queries that would send an empty search to a provider. */
+  /**
+   * Drops queries that would send an empty search to a provider, and collapses
+   * exact repeats.
+   *
+   * Repeats are worth removing rather than tolerating: provider calls are
+   * metered, and two identical queries buy two billed calls whose results
+   * deduplication then throws away. Queries differing only in `filters` or
+   * `providerConfig` return different results, so they are kept apart.
+   */
   private validQueries(queries: SearchQuery[]): SearchQuery[] {
     if (!Array.isArray(queries)) {
       return [];
     }
-    return queries.filter(
-      (query) => typeof query?.query === 'string' && query.query.trim() !== '',
-    );
+
+    const seen = new Set<string>();
+    const unique: SearchQuery[] = [];
+
+    for (const query of queries) {
+      if (typeof query?.query !== 'string' || query.query.trim() === '') {
+        continue;
+      }
+
+      const key = JSON.stringify([
+        query.query.trim().toLowerCase(),
+        query.filters ?? null,
+        query.providerConfig ?? null,
+      ]);
+
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      unique.push(query);
+    }
+
+    return unique;
   }
 
   /** Normalizes and clamps pagination inputs. */

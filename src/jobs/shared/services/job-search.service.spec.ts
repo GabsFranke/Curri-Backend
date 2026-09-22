@@ -323,11 +323,29 @@ describe('JobSearchService', () => {
       const result = await service.search([{ query: 'react' }], 'auth0|user-1');
 
       expect(prisma.hiddenJob.findMany).toHaveBeenCalledWith({
-        where: { auth0_user_id: 'auth0|user-1' },
+        where: {
+          auth0_user_id: 'auth0|user-1',
+          external_job_id: { in: ['keep', 'hide-me'] },
+        },
         select: { source: true, external_job_id: true },
       });
       expect(result.jobs.map((job) => job.id)).toEqual(['keep']);
       expect(result.total).toBe(1);
+    });
+
+    it('scopes the hidden-job lookup to the ids actually in hand', async () => {
+      const provider = new ProviderA(async () => [
+        listing({ id: 'a', url: 'https://example.com/jobs/a' }),
+        listing({ id: 'b', url: 'https://example.com/jobs/b' }),
+      ]);
+      const { service, prisma } = buildHarness([provider]);
+
+      await service.search([{ query: 'react' }], 'auth0|user-1');
+
+      const where = prisma.hiddenJob.findMany.mock.calls[0][0].where as {
+        external_job_id: { in: string[] };
+      };
+      expect(where.external_job_id.in.sort()).toEqual(['a', 'b']);
     });
 
     it('matches hidden jobs case-insensitively on source', async () => {
@@ -362,6 +380,69 @@ describe('JobSearchService', () => {
       const result = await service.search([{ query: 'react' }], 'auth0|user-1');
 
       expect(result.jobs).toEqual([]);
+    });
+
+    it('hides a merged listing whose providers issued different ids', async () => {
+      // Regression: deduplication keeps provider-a's listing and discards
+      // provider-b's, so the surviving `id` is 'shared-a'. Pairing every source
+      // tag with that one id looked for 'provider-b:shared-a' — an id
+      // provider-b never issued — and the dismissed job came back.
+      const shared = 'https://boards.example.com/jobs/42';
+      const providerA = new ProviderA(async () => [
+        listing({ id: 'shared-a', url: shared, source: 'provider-a' }),
+      ]);
+      const providerB = new ProviderB(async () => [
+        listing({ id: 'shared-b', url: shared, source: 'provider-b' }),
+      ]);
+
+      const { service, prisma } = buildHarness([providerA, providerB]);
+      prisma.hiddenJob.findMany.mockResolvedValue([
+        { source: 'provider-b', external_job_id: 'shared-b' },
+      ]);
+
+      const result = await service.search([{ query: 'react' }], 'auth0|user-1');
+
+      expect(result.jobs).toEqual([]);
+    });
+
+    it('looks up the ids of every source a merged listing came from', async () => {
+      const shared = 'https://boards.example.com/jobs/42';
+      const providerA = new ProviderA(async () => [
+        listing({ id: 'shared-a', url: shared, source: 'provider-a' }),
+      ]);
+      const providerB = new ProviderB(async () => [
+        listing({ id: 'shared-b', url: shared, source: 'provider-b' }),
+      ]);
+
+      const { service, prisma } = buildHarness([providerA, providerB]);
+
+      await service.search([{ query: 'react' }], 'auth0|user-1');
+
+      const where = prisma.hiddenJob.findMany.mock.calls[0][0].where as {
+        external_job_id: { in: string[] };
+      };
+      expect(where.external_job_id.in.sort()).toEqual(['shared-a', 'shared-b']);
+    });
+
+    it('keeps a merged listing when the hidden id belongs to a different source', async () => {
+      // The inverse false positive: 'shared-b' is hidden under provider-c, not
+      // under either source this listing actually came from.
+      const shared = 'https://boards.example.com/jobs/42';
+      const providerA = new ProviderA(async () => [
+        listing({ id: 'shared-a', url: shared, source: 'provider-a' }),
+      ]);
+      const providerB = new ProviderB(async () => [
+        listing({ id: 'shared-b', url: shared, source: 'provider-b' }),
+      ]);
+
+      const { service, prisma } = buildHarness([providerA, providerB]);
+      prisma.hiddenJob.findMany.mockResolvedValue([
+        { source: 'provider-c', external_job_id: 'shared-b' },
+      ]);
+
+      const result = await service.search([{ query: 'react' }], 'auth0|user-1');
+
+      expect(result.jobs.map((job) => job.id)).toEqual(['shared-a']);
     });
 
     it('does not query hidden jobs for anonymous searches', async () => {
@@ -437,6 +518,69 @@ describe('JobSearchService', () => {
             url: 'https://x.com/1',
             title: 'Backend Engineer (Remote)',
             location: 'Lisbon, Portugal',
+          }),
+        ],
+        { filters: { remote: true } },
+      );
+
+      expect(result.jobs.map((job) => job.id)).toEqual(['r1']);
+    });
+
+    it.each([
+      ['Senior Distributed Systems Engineer', 'distributed'],
+      ['Remote Sensing Engineer', 'remote sensing'],
+    ])('does not read "%s" as a remote position', async (title: string) => {
+      const onSite = [
+        listing({
+          id: 'o1',
+          url: 'https://x.com/1',
+          title,
+          location: 'Austin, TX',
+        }),
+      ];
+
+      const remoteOnly = await searchWith(onSite, {
+        filters: { remote: true },
+      });
+      expect(remoteOnly.result.jobs).toEqual([]);
+
+      // ...and the same listing must survive the inverse filter, which is
+      // where a false positive silently deletes an on-site job.
+      const onSiteOnly = await searchWith(onSite, {
+        filters: { remote: false },
+      });
+      expect(onSiteOnly.result.jobs.map((job) => job.id)).toEqual(['o1']);
+    });
+
+    it.each([
+      'Backend Engineer — Remote Role',
+      'Designer (Remote)',
+      'Fully Remote Data Analyst',
+      'Support Rep - work from home',
+    ])('reads "%s" as a remote position', async (title: string) => {
+      const { result } = await searchWith(
+        [
+          listing({
+            id: 'r1',
+            url: 'https://x.com/1',
+            title,
+            location: 'Austin, TX',
+          }),
+        ],
+        { filters: { remote: true } },
+      );
+
+      expect(result.jobs.map((job) => job.id)).toEqual(['r1']);
+    });
+
+    it('still reads the looser remote vocabulary in the location', async () => {
+      const { result } = await searchWith(
+        [
+          listing({
+            id: 'r1',
+            url: 'https://x.com/1',
+            title: 'Platform Engineer',
+            location: 'Distributed team',
           }),
         ],
         { filters: { remote: true } },
@@ -802,16 +946,50 @@ describe('JobSearchService', () => {
       expect(provider.search).toHaveBeenCalledWith({ query: 'react' });
     });
 
-    it('returns an empty response when no providers are registered', async () => {
+    it('reports a degraded result when no providers are registered', async () => {
       const { service, logger } = buildHarness([]);
 
       const result = await service.search([{ query: 'react' }]);
 
       expect(result.total).toBe(0);
-      expect(result.degraded).toBe(false);
+      // A misconfigured app must not look like "nothing matched your search".
+      expect(result.degraded).toBe(true);
+      expect(result.failures).toEqual([
+        {
+          provider: 'none',
+          query: '',
+          reason: 'No job providers are registered',
+        },
+      ]);
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('no registered providers'),
       );
+    });
+
+    it('collapses duplicate queries into a single provider call', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider]);
+
+      await service.search([
+        { query: 'react' },
+        { query: 'react' },
+        { query: '  React  ' },
+      ]);
+
+      expect(provider.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps queries that differ only by filters or provider config', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider]);
+
+      await service.search([
+        { query: 'react' },
+        { query: 'react', filters: { remote: true } },
+        { query: 'react', providerConfig: { page: 2 } },
+      ]);
+
+      expect(provider.search).toHaveBeenCalledTimes(3);
     });
 
     it('handles an empty query array', async () => {

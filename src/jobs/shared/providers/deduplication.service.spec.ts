@@ -338,13 +338,16 @@ describe('DeduplicationService', () => {
   // ─── Edge Cases ─────────────────────────────────────────────────
 
   describe('edge cases', () => {
-    it('should return single listing unchanged', () => {
+    it('should return single listing unchanged apart from its source id', () => {
       const listing = makeListing();
 
       const result = service.deduplicate([listing]);
 
       expect(result).toHaveLength(1);
-      expect(result[0]).toEqual(listing);
+      expect(result[0]).toEqual({
+        ...listing,
+        sourceIds: { [listing.source]: listing.id },
+      });
     });
 
     it('should handle three duplicates from three providers', () => {
@@ -356,6 +359,37 @@ describe('DeduplicationService', () => {
 
       expect(result).toHaveLength(1);
       expect(result[0].sourceTags).toEqual(['jsearch', 'indeed', 'linkedin']);
+    });
+
+    it('records each merged provider’s own external job id', () => {
+      // The merged listing keeps jsearch's id, so indeed's and linkedin's ids
+      // would otherwise be lost — and with them the ability to recognise this
+      // job under those providers' identities (how hidden jobs are keyed).
+      const a = makeListing({ id: 'jsearch-1', source: 'jsearch' });
+      const b = makeListing({ id: 'indeed-9', source: 'indeed' });
+      const c = makeListing({ id: 'li-77', source: 'linkedin' });
+
+      const result = service.deduplicate([a, b, c]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('jsearch-1');
+      expect(result[0].sourceIds).toEqual({
+        jsearch: 'jsearch-1',
+        indeed: 'indeed-9',
+        linkedin: 'li-77',
+      });
+    });
+
+    it('keys source ids case-insensitively', () => {
+      const a = makeListing({ id: 'a-1', source: 'JSearch' });
+      const b = makeListing({ id: 'b-2', source: 'Indeed' });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result[0].sourceIds).toEqual({
+        jsearch: 'a-1',
+        indeed: 'b-2',
+      });
     });
 
     it('should not add duplicate source tags when same source appears twice', () => {

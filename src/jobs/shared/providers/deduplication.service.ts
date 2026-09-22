@@ -54,7 +54,7 @@ export class DeduplicationService {
       // Check for URL-based duplicate (strongest signal)
       if (urlKey && seenByUrl.has(urlKey)) {
         const existingIndex = seenByUrl.get(urlKey)!;
-        this.mergeSourceTag(result[existingIndex], listing.source);
+        this.mergeSource(result[existingIndex], listing);
         this.logger.debug(
           `Deduplicated by URL: "${listing.title}" → merged into existing listing`,
         );
@@ -64,7 +64,7 @@ export class DeduplicationService {
       // Check for composite duplicate (URL + title match)
       if (urlKey && titleKey && seenByComposite.has(compositeKey)) {
         const existingIndex = seenByComposite.get(compositeKey)!;
-        this.mergeSourceTag(result[existingIndex], listing.source);
+        this.mergeSource(result[existingIndex], listing);
         this.logger.debug(
           `Deduplicated by URL+title: "${listing.title}" → merged into existing listing`,
         );
@@ -73,7 +73,13 @@ export class DeduplicationService {
 
       // New unique listing — add to result
       const resultIndex = result.length;
-      result.push({ ...listing });
+      result.push({
+        ...listing,
+        sourceIds: {
+          ...listing.sourceIds,
+          ...this.sourceIdEntry(listing),
+        },
+      });
 
       if (urlKey) {
         seenByUrl.set(urlKey, resultIndex);
@@ -91,16 +97,39 @@ export class DeduplicationService {
   }
 
   /**
-   * Appends a source tag to an existing listing, initializing sourceTags
-   * if this is the first merge.
+   * Folds a duplicate into the listing that is being kept.
+   *
+   * Records both the duplicate's source tag and its own external job id. The
+   * id matters because the duplicate itself is discarded: without it the merged
+   * listing could no longer be recognised under that provider's identity, which
+   * is how hidden jobs are keyed.
    */
-  private mergeSourceTag(existing: JobListing, newSource: string): void {
+  private mergeSource(existing: JobListing, duplicate: JobListing): void {
     if (!existing.sourceTags) {
       existing.sourceTags = [existing.source];
     }
-    if (!existing.sourceTags.includes(newSource)) {
-      existing.sourceTags.push(newSource);
+    if (!existing.sourceTags.includes(duplicate.source)) {
+      existing.sourceTags.push(duplicate.source);
     }
+
+    existing.sourceIds = {
+      ...existing.sourceIds,
+      ...this.sourceIdEntry(duplicate),
+    };
+  }
+
+  /**
+   * The `{ [lowercased source]: external id }` entry for one listing, or an
+   * empty object when either half is missing.
+   */
+  private sourceIdEntry(listing: JobListing): Record<string, string> {
+    if (typeof listing.source !== 'string' || !listing.source.trim()) {
+      return {};
+    }
+    if (typeof listing.id !== 'string' || !listing.id) {
+      return {};
+    }
+    return { [listing.source.trim().toLowerCase()]: listing.id };
   }
 
   /**
