@@ -665,3 +665,15 @@ model JobRequirementsCache {
   @@map("job_requirements_cache")
   @@schema("user_content")
 }
+
+model HiddenJob {
+  id              String   @id @default(uuid())
+  auth0_user_id   String   @map("auth0_user_id")
+  source          String
+  external_job_id String   @map("external_job_id")
+  hidden_at       DateTime @default(now()) @map("hidden_at")
+
+  @@unique([auth0_user_id, source, external_job_id])
+  @@map("hidden_jobs")
+  @@schema("user_content")
+}
