@@ -428,6 +428,8 @@ export class BillingService {
             session_id: metadata?.sessionId,
             metadata: metadata
               ? {
+                  // Spread first so the fixed billing keys always win.
+                  ...(metadata.extra ?? {}),
                   modelName: metadata.modelName,
                   promptTokens: metadata.promptTokens,
                   completionTokens: metadata.completionTokens,

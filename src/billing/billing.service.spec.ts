@@ -437,6 +437,62 @@ describe('BillingService', () => {
       });
     });
 
+    it('should merge metadata.extra into the transaction metadata without overriding fixed keys', async () => {
+      const amountCents = 12;
+      const metadata: TransactionMetadata = {
+        description: 'Jobs For You: job matching',
+        modelName: 'gpt-4o',
+        promptTokens: 3000,
+        completionTokens: 400,
+        extra: {
+          jobsMatched: 5,
+          cachedJobs: 2,
+          usageByModel: { 'gpt-4o': { promptTokens: 3000 } },
+          modelName: 'spoofed-model',
+          subscriptionDeduction: 999,
+        },
+      };
+
+      let capturedTransactionData: any;
+
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue(mockUser),
+            update: jest.fn().mockResolvedValue({
+              ...mockUser,
+              balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
+            }),
+          },
+          transaction: {
+            create: jest.fn().mockImplementation((data) => {
+              capturedTransactionData = data.data;
+              return Promise.resolve({});
+            }),
+          },
+        };
+        return callback(tx);
+      });
+
+      await service.deductBalance(
+        mockUser.auth0_user_id,
+        amountCents,
+        metadata,
+      );
+
+      expect(capturedTransactionData.type).toBe(TransactionType.DEDUCTION);
+      expect(capturedTransactionData.metadata).toEqual({
+        jobsMatched: 5,
+        cachedJobs: 2,
+        usageByModel: { 'gpt-4o': { promptTokens: 3000 } },
+        modelName: 'gpt-4o',
+        promptTokens: 3000,
+        completionTokens: 400,
+        subscriptionDeduction: amountCents,
+        purchasedDeduction: 0,
+      });
+    });
+
     it('should allow deducting exact balance amount', async () => {
       const amountCents = mockUser.balance_usd_cents;
       const updatedUser = {
