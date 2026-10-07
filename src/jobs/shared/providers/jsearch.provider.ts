@@ -4,6 +4,7 @@ import { LoggerService } from '../../../logger/logger.service';
 import { JobProvider } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { JobProviderError } from '../errors/job-errors';
+import { httpUrlOrEmpty } from './safe-url.util';
 
 /**
  * Raw response shape from the JSearch API (RapidAPI).
@@ -309,7 +310,7 @@ export class JSearchProvider implements JobProvider {
       description: this.capDescription(
         job.job_description || 'No description available.',
       ),
-      url: job.job_apply_link || '',
+      url: httpUrlOrEmpty(job.job_apply_link),
       location: this.buildLocation(job),
       isRemote:
         typeof job.job_is_remote === 'boolean' ? job.job_is_remote : undefined,

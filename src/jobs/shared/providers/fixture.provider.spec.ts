@@ -1,5 +1,5 @@
 import { FIXTURE_SOURCE, FixtureJobProvider } from './fixture.provider';
-import { FIXTURE_JOBS } from './fixture-jobs.data';
+import { FIXTURE_JOBS, FixtureJob } from './fixture-jobs.data';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -204,6 +204,19 @@ describe('FixtureJobProvider', () => {
 
     it('returns null for an unknown id', async () => {
       await expect(provider.getJob('fx-99')).resolves.toBeNull();
+    });
+
+    it('drops a posting url that is not http(s)', async () => {
+      const jobs = FIXTURE_JOBS as FixtureJob[];
+      jobs.push({ ...jobs[0], id: 'fx-unsafe', url: 'javascript:alert(1)' });
+      try {
+        await expect(provider.getJob('fx-unsafe')).resolves.toMatchObject({
+          id: 'fx-unsafe',
+          url: '',
+        });
+      } finally {
+        jobs.pop();
+      }
     });
   });
 });

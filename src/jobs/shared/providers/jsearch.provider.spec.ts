@@ -632,6 +632,23 @@ describe('JSearchProvider', () => {
   // ─── Field Normalization ──────────────────────────────────────
 
   describe('field normalization', () => {
+    it.each([
+      ['javascript:alert(1)', ''],
+      ['data:text/html,<script>alert(1)</script>', ''],
+      ['ftp://files.example.com/job.pdf', ''],
+      ['/relative/apply', ''],
+      ['  https://example.com/apply?id=1  ', 'https://example.com/apply?id=1'],
+      ['http://example.com/apply', 'http://example.com/apply'],
+    ])('keeps only http(s) apply links: %p -> %p', async (link, expected) => {
+      mockGet.mockResolvedValueOnce(
+        singleJobResponse({ job_apply_link: link }),
+      );
+
+      const results = await provider.search(baseSearchQuery);
+
+      expect(results[0].url).toBe(expected);
+    });
+
     it('should trim whitespace from title and company', async () => {
       mockGet.mockResolvedValueOnce(
         singleJobResponse({

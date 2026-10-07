@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { JobProvider } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { FIXTURE_JOBS, FixtureJob } from './fixture-jobs.data';
+import { httpUrlOrEmpty } from './safe-url.util';
 
 /** Source id of every listing the fixture provider returns. */
 export const FIXTURE_SOURCE = 'fixture';
@@ -100,7 +101,7 @@ export class FixtureJobProvider implements JobProvider {
       title: job.title,
       company: job.company,
       description: job.description,
-      url: job.url,
+      url: httpUrlOrEmpty(job.url),
       location: job.location,
       isRemote: job.isRemote,
       employmentType: job.employmentType,
