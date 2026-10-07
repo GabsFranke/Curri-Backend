@@ -10,6 +10,7 @@ import {
   buildQueriesFromProfile,
   cleanQuery,
   dedupeQueries,
+  INITIAL_QUERIES_PENDING_TTL_MS,
   MAX_QUERY_LENGTH,
   QueryBuilderService,
 } from './query-builder.service';
@@ -142,7 +143,12 @@ describe('QueryBuilderService', () => {
   let invoke: jest.Mock;
   let llm: { getChatModel: jest.Mock };
   let matching: { buildUserProfile: jest.Mock };
-  let userState: { getPreferences: jest.Mock; setPreference: jest.Mock };
+  let userState: {
+    getPreferences: jest.Mock;
+    setPreference: jest.Mock;
+    claimPendingPreference: jest.Mock;
+    releasePendingPreference: jest.Mock;
+  };
   let service: QueryBuilderService;
 
   const logger = {
@@ -170,6 +176,8 @@ describe('QueryBuilderService', () => {
     userState = {
       getPreferences: jest.fn(async () => ({})),
       setPreference: jest.fn(async () => undefined),
+      claimPendingPreference: jest.fn(async () => true),
+      releasePendingPreference: jest.fn(async () => undefined),
     };
     service = new QueryBuilderService(
       matching as unknown as MatchingService,
@@ -291,6 +299,54 @@ describe('QueryBuilderService', () => {
           builtAt: expect.any(String),
         }),
       );
+      expect(userState.claimPendingPreference).toHaveBeenCalledWith(
+        'user-1',
+        INITIAL_QUERIES_PREFERENCE,
+        INITIAL_QUERIES_PENDING_TTL_MS,
+      );
+      expect(
+        userState.claimPendingPreference.mock.invocationCallOrder[0],
+      ).toBeLessThan(invoke.mock.invocationCallOrder[0]);
+    });
+
+    it('makes at most one model call for concurrent first-time builds', async () => {
+      // The pending marker is the lock: only the first claim succeeds.
+      let claimed = false;
+      userState.claimPendingPreference.mockImplementation(async () => {
+        if (claimed) return false;
+        claimed = true;
+        return true;
+      });
+      invoke.mockResolvedValue(reply('["UI Engineer", "Web Developer React"]'));
+
+      const [first, second] = await Promise.all([
+        service.buildInitialQueries('user-1', false),
+        service.buildInitialQueries('user-1', false),
+      ]);
+
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect([first.aiQueries, second.aiQueries]).toEqual(
+        expect.arrayContaining([['UI Engineer', 'Web Developer React'], []]),
+      );
+      expect(second.profileQueries).toHaveLength(5);
+      expect(first.profileQueries).toEqual(second.profileQueries);
+    });
+
+    it('returns no AI queries while another build is generating them', async () => {
+      userState.getPreferences.mockResolvedValue({
+        [INITIAL_QUERIES_PREFERENCE]: {
+          pending: true,
+          pendingSince: new Date().toISOString(),
+        },
+      });
+      userState.claimPendingPreference.mockResolvedValue(false);
+
+      const built = await service.buildInitialQueries('user-1', false);
+
+      expect(invoke).not.toHaveBeenCalled();
+      expect(built.aiQueries).toEqual([]);
+      expect(built.queries).toEqual(built.profileQueries);
+      expect(userState.setPreference).not.toHaveBeenCalled();
     });
 
     it('returns the cached AI queries without a second model call', async () => {
@@ -355,6 +411,10 @@ describe('QueryBuilderService', () => {
       expect(built.aiQueries).toEqual([]);
       expect(built.profileQueries).toHaveLength(5);
       expect(userState.setPreference).not.toHaveBeenCalled();
+      expect(userState.releasePendingPreference).toHaveBeenCalledWith(
+        'user-1',
+        INITIAL_QUERIES_PREFERENCE,
+      );
     });
   });
 });

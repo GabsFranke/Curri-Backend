@@ -133,6 +133,66 @@ export class JobsUserStateService {
       );
     }
   }
+
+  /**
+   * Atomically sets `preferences[key] = { pending: true, pendingSince }`
+   * unless the key already holds a value: a result, or a pending marker
+   * younger than `staleAfterMs`. It is a single conditional UPDATE, and
+   * Postgres re-checks the WHERE clause on the row it locked, so of
+   * concurrent callers exactly one gets `true`.
+   *
+   * @returns `true` when this call set the marker
+   */
+  async claimPendingPreference(
+    userId: string,
+    key: JobsPreferenceKey,
+    staleAfterMs: number,
+  ): Promise<boolean> {
+    const now = Date.now();
+    const marker = JSON.stringify({
+      pending: true,
+      pendingSince: new Date(now).toISOString(),
+    });
+    const staleBefore = new Date(now - staleAfterMs).toISOString();
+    const updated = await this.prisma.$executeRaw`
+      UPDATE "identity_billing"."app_users"
+      SET preferences = (
+            CASE WHEN jsonb_typeof(preferences) = 'object'
+                 THEN preferences
+                 ELSE '{}'::jsonb
+            END
+          ) || jsonb_build_object(${key}::text, ${marker}::jsonb),
+          updated_at = now()
+      WHERE auth0_user_id = ${userId}
+        AND (
+          jsonb_typeof(preferences) IS DISTINCT FROM 'object'
+          OR preferences -> ${key}::text IS NULL
+          OR (
+            preferences -> ${key}::text ->> 'pending' = 'true'
+            AND COALESCE(preferences -> ${key}::text ->> 'pendingSince', '') < ${staleBefore}
+          )
+        )
+    `;
+    return updated === 1;
+  }
+
+  /**
+   * Removes `preferences[key]` if it still holds a pending marker, so a
+   * later call can claim it again. A stored result is never removed.
+   */
+  async releasePendingPreference(
+    userId: string,
+    key: JobsPreferenceKey,
+  ): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE "identity_billing"."app_users"
+      SET preferences = preferences - ${key}::text,
+          updated_at = now()
+      WHERE auth0_user_id = ${userId}
+        AND jsonb_typeof(preferences) = 'object'
+        AND preferences -> ${key}::text ->> 'pending' = 'true'
+    `;
+  }
 }
 
 function isJsonObject(

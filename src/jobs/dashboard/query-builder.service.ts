@@ -33,6 +33,12 @@ export const MAX_QUERY_LENGTH = 80;
 /** Shortest query a dashboard search accepts. */
 const MIN_QUERY_LENGTH = 2;
 
+/**
+ * How long a pending first-time AI query build blocks other builds. A marker
+ * older than this (its process died mid-call) can be claimed again.
+ */
+export const INITIAL_QUERIES_PENDING_TTL_MS = 2 * 60 * 1000;
+
 /** Caps on the profile and query text that enter the suggest prompt. */
 const PROMPT_TITLE_LIMIT = 3;
 const PROMPT_SKILL_LIMIT = 10;
@@ -268,8 +274,9 @@ export class QueryBuilderService {
    * Profile queries are always rebuilt. AI queries are generated once, only
    * while the free match is unused, and cached in
    * `preferences.jobs_initial_queries`; later calls return the cached value
-   * without a model call. After the free match, `aiQueries` is `[]` unless a
-   * cached value exists.
+   * without a model call. A build that runs while another one is generating
+   * returns `aiQueries: []`. After the free match, `aiQueries` is `[]` unless
+   * a cached value exists.
    */
   async buildInitialQueries(
     userId: string,
@@ -302,14 +309,27 @@ export class QueryBuilderService {
   }
 
   /**
-   * Generates and caches the one-time AI queries. A failed model call is
-   * logged and yields `[]` without caching, so a later build retries.
+   * Generates and caches the one-time AI queries.
+   *
+   * The call is unbilled, so at most one may run per user: a pending marker
+   * is set atomically first, and a concurrent build that finds it returns
+   * `[]` without a model call. A failed model call is logged, clears the
+   * marker and yields `[]` without caching, so a later build retries.
    */
   private async generateInitialAiQueries(
     userId: string,
     profile: UserMatchProfile,
     profileQueries: string[],
   ): Promise<string[]> {
+    const claimed = await this.userState.claimPendingPreference(
+      userId,
+      INITIAL_QUERIES_PREFERENCE,
+      INITIAL_QUERIES_PENDING_TTL_MS,
+    );
+    if (!claimed) {
+      return [];
+    }
+
     let suggestions: QuerySuggestions;
     try {
       suggestions = await this.generateSuggestions(
@@ -321,6 +341,7 @@ export class QueryBuilderService {
       this.logger.warn(
         `Initial AI query generation failed for user ${userId}: ${(error as Error).message}`,
       );
+      await this.releaseInitialQueriesClaim(userId);
       return [];
     }
 
@@ -348,6 +369,21 @@ export class QueryBuilderService {
       );
     }
     return suggestions.suggestions;
+  }
+
+  /** Clears the pending marker; a failure is logged (the marker expires). */
+  private async releaseInitialQueriesClaim(userId: string): Promise<void> {
+    try {
+      await this.userState.releasePendingPreference(
+        userId,
+        INITIAL_QUERIES_PREFERENCE,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Could not clear the pending initial queries of user ${userId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+    }
   }
 
   private async generateSuggestions(
