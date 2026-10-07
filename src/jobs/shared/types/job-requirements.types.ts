@@ -397,7 +397,7 @@ export type LlmExtractedRequirements = z.infer<
 >;
 
 /**
- * Cached job requirements — stored in the database and returned by RequirementExtractorService.
+ * Cached job requirements: stored in the database and returned by RequirementExtractorService.
  * Keyed by `RequirementExtractorService.hashFor` (title, company and
  * description) for cross-user deduplication.
  */

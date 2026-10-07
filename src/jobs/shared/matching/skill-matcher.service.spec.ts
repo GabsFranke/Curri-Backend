@@ -294,7 +294,7 @@ describe('SkillMatcherService', () => {
           ['react', 'react.js', 'reactjs'],
         );
 
-        // Only one match — the user only has ONE React skill
+        // Only one match: the user only has ONE React skill
         expect(result.matched.length).toBe(1);
         expect(result.matched).toEqual(['React']);
         expect(result.missing.length).toBe(2);
@@ -353,7 +353,7 @@ describe('SkillMatcherService', () => {
         expect(
           service.matchSkills(['Microservices'], ['microservice']).score,
         ).toBe(100);
-        // 'rest api' is an entry in SKILL_SYNONYMS — a trailing 's' must not
+        // 'rest api' is an entry in SKILL_SYNONYMS: a trailing 's' must not
         // defeat the synonym vocabulary the module ships with
         expect(service.matchSkills(['REST APIs'], ['rest api']).score).toBe(
           100,
@@ -404,7 +404,7 @@ describe('SkillMatcherService', () => {
       });
 
       it('should treat ambiguous "tf" as unknown rather than guessing', () => {
-        // 'tf' maps to neither TensorFlow nor Terraform — a wrong match is
+        // 'tf' maps to neither TensorFlow nor Terraform: a wrong match is
         // worse than a missed one for an abbreviation this ambiguous.
         expect(service.getSynonymGroup('tf')).toBeUndefined();
         expect(service.matchSkills(['Terraform'], ['tf']).matched).toEqual([]);
@@ -572,7 +572,7 @@ describe('SkillMatcherService', () => {
 
       it('should have no synonym equal to its canonical form', () => {
         for (const [canonical, synonyms] of Object.entries(SKILL_SYNONYMS)) {
-          // Compare raw strings (case-insensitive) — synonym should be a distinct
+          // Compare raw strings (case-insensitive): synonym should be a distinct
           // alternate form, not just the canonical repeated
           const lowerCanonical = canonical.toLowerCase().trim();
           for (const synonym of synonyms) {

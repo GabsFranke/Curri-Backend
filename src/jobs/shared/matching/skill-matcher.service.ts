@@ -16,7 +16,7 @@ export interface SkillMatchResult {
 /**
  * Synonym map for skill matching.
  * Each key is the canonical form; values are known synonyms.
- * The map is symmetric — "react" → "react.js" implies "react.js" → "react".
+ * The map is symmetric: "react" → "react.js" implies "react.js" → "react".
  * Extend this map to add new synonym groups as needed.
  */
 export const SKILL_SYNONYMS: Record<string, string[]> = {
@@ -140,7 +140,7 @@ function buildCanonicalMap(
  * - Trim whitespace
  * - Replace special characters (anything but alphanumeric, underscore, dot,
  *   hash, plus sign, or space) with a space, so separators split words instead
- *   of fusing them — "ci/cd" becomes "ci cd", not "cicd"
+ *   of fusing them: "ci/cd" becomes "ci cd", not "cicd"
  * - Collapse multiple whitespace to single space
  */
 function normalizeForLookup(skill: string): string {
@@ -232,7 +232,7 @@ function splitAlternatives(skill: string): string[] {
  *
  * Trade-off: genuinely short skill names ("go", "r", "c#") can therefore only
  * be matched exactly or via {@link SKILL_SYNONYMS}, never by substring. That is
- * intentional — two-character substrings match far too much to be useful.
+ * intentional: two-character substrings match far too much to be useful.
  */
 const MIN_SUBSTRING_LENGTH = 3;
 
@@ -255,7 +255,7 @@ const VERSION_OR_PLURAL_SUFFIX = /^\d*s?$/;
  * Whether `needle` occurs inside `haystack` on word boundaries.
  *
  * Plain `String.includes` produces false positives that matter a lot for a skill
- * matcher — `'javascript'.includes('java')` and `'digital'.includes('git')` are
+ * matcher: `'javascript'.includes('java')` and `'digital'.includes('git')` are
  * both true, which would credit a candidate with skills they never claimed.
  * Requiring a boundary on both sides keeps the useful cases ("aws lambda" ⊃
  * "aws", "node.js" ⊃ "node") and drops the rest.

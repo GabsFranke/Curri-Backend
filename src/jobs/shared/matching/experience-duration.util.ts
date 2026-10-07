@@ -65,7 +65,7 @@ export function parseProfileDate(
 
   if (PRESENT_PATTERN.test(trimmed)) return now;
 
-  // YYYY-MM-DD — must be tried before YYYY-MM so the day is not read as a month.
+  // YYYY-MM-DD: must be tried before YYYY-MM so the day is not read as a month.
   let match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(trimmed);
   if (match) return makeMonthDate(Number(match[1]), Number(match[2]));
 
@@ -77,7 +77,7 @@ export function parseProfileDate(
   match = /^(\d{1,2})[-/](\d{4})$/.exec(trimmed);
   if (match) return makeMonthDate(Number(match[2]), Number(match[1]));
 
-  // YYYY — a bare year is treated as January of that year.
+  // YYYY: a bare year is treated as January of that year.
   match = /^(\d{4})$/.exec(trimmed);
   if (match) return makeMonthDate(Number(match[1]), 1);
 
@@ -186,7 +186,7 @@ export function calculateYearsOfExperience(
   for (let i = 1; i < intervals.length; i++) {
     const interval = intervals[i];
     if (interval.start <= currentEnd) {
-      // Overlapping or adjacent — extend the open run instead of counting twice.
+      // Overlapping or adjacent: extend the open run instead of counting twice.
       currentEnd = Math.max(currentEnd, interval.end);
     } else {
       totalMs += currentEnd - currentStart;

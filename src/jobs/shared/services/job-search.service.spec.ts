@@ -501,8 +501,8 @@ describe('JobSearchService', () => {
     it('hides a merged listing whose providers issued different ids', async () => {
       // Regression: deduplication keeps provider-a's listing and discards
       // provider-b's, so the surviving `id` is 'shared-a'. Pairing every source
-      // tag with that one id looked for 'provider-b:shared-a' — an id
-      // provider-b never issued — and the dismissed job came back.
+      // tag with that one id looked for 'provider-b:shared-a' (an id
+      // provider-b never issued), and the dismissed job came back.
       const shared = 'https://boards.example.com/jobs/42';
       const providerA = new ProviderA(async () => [
         listing({ id: 'shared-a', url: shared, source: 'provider-a' }),

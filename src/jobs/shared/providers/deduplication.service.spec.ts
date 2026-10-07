@@ -391,7 +391,7 @@ describe('DeduplicationService', () => {
 
     it('records each merged provider’s own external job id', () => {
       // The merged listing keeps jsearch's id, so indeed's and linkedin's ids
-      // would otherwise be lost — and with them the ability to recognise this
+      // would otherwise be lost, and with them the ability to recognise this
       // job under those providers' identities (how hidden jobs are keyed).
       const a = makeListing({ id: 'jsearch-1', source: 'jsearch' });
       const b = makeListing({ id: 'indeed-9', source: 'indeed' });

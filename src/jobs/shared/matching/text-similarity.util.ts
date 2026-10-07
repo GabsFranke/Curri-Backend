@@ -10,7 +10,7 @@
 
 /**
  * Words carrying no domain or role signal. Left in, they inflate overlap
- * scores — nearly every job description contains "and", "the", "team".
+ * scores: nearly every job description contains "and", "the", "team".
  */
 const STOP_WORDS = new Set([
   'a',
@@ -109,7 +109,7 @@ const SHORT_TOKEN_ALLOWLIST = new Set([
  * Lowercases, splits on any non-alphanumeric run, then drops stop words and
  * tokens shorter than {@link MIN_TOKEN_LENGTH} unless they are a known
  * acronym ({@link SHORT_TOKEN_ALLOWLIST}). Purely numeric tokens are dropped
- * too — years and headcounts are not domain signal.
+ * too: years and headcounts are not domain signal.
  */
 export function tokenize(text: string | null | undefined): string[] {
   if (typeof text !== 'string' || !text.trim()) return [];
@@ -131,7 +131,7 @@ export function tokenize(text: string | null | undefined): string[] {
  *
  * Equal tokens match. Beyond that, one token being a prefix of the other
  * counts as a match, which is what makes "engineer"/"engineering" and
- * "design"/"designer" line up — the single most common shape of near-miss
+ * "design"/"designer" line up: the single most common shape of near-miss
  * between a job's `roleCategory` and a candidate's job title. The prefix must
  * itself be at least {@link MIN_TOKEN_LENGTH} characters, so the rule cannot
  * fire on short fragments.
@@ -153,7 +153,7 @@ function tokensMatch(a: string, b: string): boolean {
  * candidate brings. A candidate with a long, varied history is neither
  * rewarded nor punished for breadth.
  *
- * @returns 0 when either side has no usable tokens — callers decide whether an
+ * @returns 0 when either side has no usable tokens: callers decide whether an
  *          empty requirement should instead be treated as neutral
  */
 export function tokenOverlapScore(
