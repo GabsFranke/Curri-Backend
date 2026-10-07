@@ -699,16 +699,16 @@ describe('DashboardJobsService', () => {
       await searchOnce();
       prisma.claims.add(USER);
       cachedHashes.add('hash-fx-1');
-      balance = new Decimal(3);
+      balance = new Decimal(2.5);
 
       const estimate = await service.estimate(USER, refs('fx-1', 'fx-2'));
 
-      // 1 uncached x (2500/1000 + 250/500) + insight (400 + 2 x 120)/1000 + (2 x 50)/500
+      // 1 uncached x (1500/1000 + 155/500) + insight (370 + 2 x 90)/1000 + (2 x 55)/500
       expect(estimate).toMatchObject({
         free: false,
         maxJobs: 50,
-        estimatedCostCents: 3.84,
-        balanceCents: 3,
+        estimatedCostCents: 2.58,
+        balanceCents: 2.5,
         sufficientBalance: false,
       });
     });
@@ -891,9 +891,10 @@ describe('DashboardJobsService', () => {
       >;
       expect((error as HttpException).getStatus()).toBe(402);
       expect(body.details).toEqual({
-        requiredCents: 6.84,
+        requiredCents: 4.39,
         availableCents: 1,
-        shortfallCents: 5.84,
+        // InsufficientFundsException subtracts in floating point.
+        shortfallCents: expect.closeTo(3.39, 6),
       });
       expect(matching.matchJobs).not.toHaveBeenCalled();
       expect(billing.deductBalance).not.toHaveBeenCalled();

@@ -10,10 +10,27 @@ import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
 import { resolveModelName } from '../shared/llm/llm-usage.util';
 
+/*
+ * Match estimates come from the real prompt sizes at 4 chars per token plus
+ * 25% headroom (measured 2026-10-07):
+ * - Extraction prompt: EXTRACTION_SYSTEM_PROMPT (3108 chars) + user prompt
+ *   framing with title and company (about 200 chars) + a 1500-char
+ *   description (the top of the fixture postings' 600 to 1500 char range)
+ *   = 4808 chars, 1202 tokens, 1500 with headroom. A posting near the
+ *   extractor's 8000-char description cap costs more; the actual usage is
+ *   what gets deducted.
+ * - Extraction reply: the JSON object at the prompt's caps (10 must-have,
+ *   8 nice-to-have skills), about 490 chars, 122 tokens, 155 with headroom.
+ * - Insight call: INSIGHT_SYSTEM_PROMPT plus the candidate and jobs fences,
+ *   about 1170 chars (370 tokens with headroom); per job a JSON entry with
+ *   title, company and 10 skills, about 285 chars (90), and one sentence of
+ *   at most 30 words in the reply, about 175 chars (55).
+ */
+
 /** Estimated tokens of one requirement extraction (quality model). */
 export const EXTRACTION_ESTIMATE = {
-  promptTokens: 2500,
-  completionTokens: 250,
+  promptTokens: 1500,
+  completionTokens: 155,
 };
 
 /**
@@ -21,9 +38,9 @@ export const EXTRACTION_ESTIMATE = {
  * prompt plus a per-job share of prompt and completion.
  */
 export const INSIGHT_ESTIMATE = {
-  basePromptTokens: 400,
-  promptTokensPerJob: 120,
-  completionTokensPerJob: 50,
+  basePromptTokens: 370,
+  promptTokensPerJob: 90,
+  completionTokensPerJob: 55,
 };
 
 /** Estimated tokens of one query-suggestion call (fast model). */

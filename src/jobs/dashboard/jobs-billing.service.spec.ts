@@ -64,16 +64,16 @@ describe('JobsBillingService', () => {
 
       expect(billing.calculateCostInCents).toHaveBeenCalledWith({
         model: 'quality-model',
-        promptTokens: 2500,
-        completionTokens: 250,
+        promptTokens: 1500,
+        completionTokens: 155,
       });
       expect(billing.calculateCostInCents).toHaveBeenCalledWith({
         model: 'fast-model',
-        promptTokens: 400 + 120 * 5,
-        completionTokens: 50 * 5,
+        promptTokens: 370 + 90 * 5,
+        completionTokens: 55 * 5,
       });
-      // extraction: 3 x (2500/1000 + 250/100) = 15; insight: (1000/1000 + 250/100) / 10 = 0.35
-      expect(cents).toBe(15.35);
+      // extraction: 3 x (1500/1000 + 155/100) = 9.15; insight: (820/1000 + 275/100) / 10 = 0.357
+      expect(cents).toBe(9.507);
     });
 
     it('is 0 for no jobs', () => {
