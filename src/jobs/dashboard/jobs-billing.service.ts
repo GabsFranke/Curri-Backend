@@ -203,21 +203,23 @@ export class JobsBillingService {
     }
 
     // The balance fell below the actual cost after the pre-check. Charge
-    // what is left rather than giving the completed work away.
+    // what is left, never more than the actual cost, rather than giving the
+    // completed work away.
     const available = await this.billingService.getBalance(userId);
+    const charge = Decimal.min(available, amount);
     this.logger.warn(
-      `Actual cost ${amount.toString()} cents exceeds the balance ${available.toString()} cents of user ${userId}; deducting the remaining balance`,
+      `Actual cost ${amount.toString()} cents exceeds the balance ${available.toString()} cents of user ${userId}; deducting ${charge.toString()} cents`,
     );
-    if (available.lessThanOrEqualTo(0)) {
+    if (charge.lessThanOrEqualTo(0)) {
       return summary;
     }
 
     try {
-      await this.billingService.deductBalance(userId, available, {
+      await this.billingService.deductBalance(userId, charge, {
         ...metadata,
         extra: { ...metadata.extra, actualCostCents: amount.toNumber() },
       });
-      summary.costCents = available.toNumber();
+      summary.costCents = charge.toNumber();
     } catch (error) {
       if (!(error instanceof InsufficientFundsException)) {
         throw error;

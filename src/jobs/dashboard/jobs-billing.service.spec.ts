@@ -194,6 +194,22 @@ describe('JobsBillingService', () => {
       expect(logger.warn).toHaveBeenCalled();
     });
 
+    it('never deducts more than the actual cost when the retry finds a larger balance', async () => {
+      // The first deduction failed (for example a concurrent top-up raced
+      // it), and by the time the balance is read again it exceeds the cost.
+      balance = new Decimal(50);
+      billing.deductBalance.mockRejectedValueOnce(
+        new InsufficientFundsException(5.1, 4),
+      );
+
+      const summary = await service.chargeUsage(USER, usages, 'matching');
+
+      expect(billing.deductBalance).toHaveBeenCalledTimes(2);
+      const [, amount] = billing.deductBalance.mock.calls[1];
+      expect(new Decimal(amount).toNumber()).toBe(5.1);
+      expect(summary.costCents).toBe(5.1);
+    });
+
     it('charges nothing more when the balance is already empty', async () => {
       balance = new Decimal(0);
       billing.deductBalance.mockRejectedValueOnce(
