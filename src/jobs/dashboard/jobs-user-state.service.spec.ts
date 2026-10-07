@@ -18,7 +18,6 @@ describe('JobsUserStateService', () => {
       deleteMany: jest.Mock;
     };
     $executeRaw: jest.Mock;
-    $executeRawUnsafe: jest.Mock;
   };
   let service: JobsUserStateService;
 
@@ -38,7 +37,6 @@ describe('JobsUserStateService', () => {
         deleteMany: jest.fn(),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
-      $executeRawUnsafe: jest.fn(),
     };
     service = new JobsUserStateService(
       prisma as unknown as PrismaService,
@@ -165,7 +163,6 @@ describe('JobsUserStateService', () => {
       expect(key).toBe(LAST_SEARCH_PREFERENCE);
       expect(JSON.parse(json as string)).toEqual(value);
       expect(user).toBe(USER);
-      expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
     });
 
     it('logs when no user row was updated', async () => {
