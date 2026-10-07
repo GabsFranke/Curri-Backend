@@ -319,8 +319,8 @@ export class DashboardJobsService {
    *
    * - Free path (unused free match and 3+ filled sections): claims the free
    *   match before any LLM call, creates no transaction, and releases the
-   *   claim when no job could be scored. A lost claim falls back to the paid
-   *   path unless `expectFree`.
+   *   claim only when no job was scored and no LLM tokens were spent. A lost
+   *   claim falls back to the paid path unless `expectFree`.
    * - `expectFree`: 409 `FREE_MATCH_UNAVAILABLE` before any LLM call when the
    *   free match cannot be granted; never falls back to paid.
    * - Paid path: 402 when the estimate exceeds the balance, then ONE
@@ -483,7 +483,7 @@ export class DashboardJobsService {
         matches: [],
         skipped,
         charge: {
-          free: freeEligible,
+          free: false,
           costCents: 0,
           promptTokens: 0,
           completionTokens: 0,
@@ -521,7 +521,9 @@ export class DashboardJobsService {
       }
       throw error;
     }
-    if (free && result.matches.length === 0) {
+    if (free && result.matches.length === 0 && result.usage.length === 0) {
+      // Nothing scored and no tokens spent. Once tokens are spent the claim
+      // stays used, or failing extractions would buy unlimited free LLM calls.
       await this.releaseFreeMatch(userId);
     }
 
@@ -532,9 +534,6 @@ export class DashboardJobsService {
         reason: 'EXTRACTION_FAILED',
       });
     }
-
-    const scoredAt = new Date();
-    await this.persistMatches(userId, result.matches, found, scoredAt);
 
     const jobsMatched = result.matches.length;
     const charge: ChargeSummary = free
@@ -555,6 +554,11 @@ export class DashboardJobsService {
             failedJobs: result.failed.length,
           },
         );
+
+    // Stored only after the charge went through: a failed charge must not
+    // leave paid-for scores behind.
+    const scoredAt = new Date();
+    await this.persistMatches(userId, result.matches, found, scoredAt);
 
     return {
       matches: result.matches.map((match) =>

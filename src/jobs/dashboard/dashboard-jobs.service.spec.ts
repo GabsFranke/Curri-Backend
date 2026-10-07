@@ -891,7 +891,25 @@ describe('DashboardJobsService', () => {
       expect(metadata.extra).toMatchObject({ jobsMatched: 1, failedJobs: 1 });
     });
 
-    it('releases the free match when no job could be scored', async () => {
+    it('releases the free match when nothing was scored and no tokens were spent', async () => {
+      await searchOnce();
+      matching.matchJobs.mockImplementationOnce(async () => ({
+        matches: [],
+        failed: [catalog[0]],
+        usage: [],
+        cachedJobs: 0,
+        extractedJobs: 0,
+      }));
+
+      const response = await service.match(USER, refs('fx-1'));
+
+      expect(prisma.jobsFreeMatchClaim.create).toHaveBeenCalledTimes(1);
+      expect(prisma.claims.has(USER)).toBe(false);
+      expect(billing.deductBalance).not.toHaveBeenCalled();
+      expect(response.charge.free).toBe(true);
+    });
+
+    it('keeps the free match used when tokens were spent even though nothing was scored', async () => {
       await searchOnce();
       matching.matchJobs.mockImplementationOnce(async () => ({
         matches: [],
@@ -903,10 +921,27 @@ describe('DashboardJobsService', () => {
 
       const response = await service.match(USER, refs('fx-1'));
 
-      expect(prisma.jobsFreeMatchClaim.create).toHaveBeenCalledTimes(1);
-      expect(prisma.claims.has(USER)).toBe(false);
+      expect(prisma.claims.has(USER)).toBe(true);
+      expect(prisma.jobsFreeMatchClaim.deleteMany).not.toHaveBeenCalled();
       expect(billing.deductBalance).not.toHaveBeenCalled();
-      expect(response.charge.free).toBe(true);
+      expect(response.charge).toMatchObject({
+        free: true,
+        costCents: 0,
+        promptTokens: EXTRACTION_USAGE.promptTokens,
+      });
+    });
+
+    it('stores no scores when the paid charge fails', async () => {
+      await searchOnce();
+      prisma.claims.add(USER);
+      const billingDown = new Error('billing store down');
+      billing.deductBalance.mockRejectedValueOnce(billingDown);
+
+      await expect(service.match(USER, refs('fx-1', 'fx-2'))).rejects.toBe(
+        billingDown,
+      );
+      expect(prisma.jobMatchResult.upsert).not.toHaveBeenCalled();
+      expect(prisma.results.size).toBe(0);
     });
 
     it('releases the free match and rethrows when matching fails', async () => {
@@ -931,6 +966,15 @@ describe('DashboardJobsService', () => {
       ]);
       expect(prisma.jobsFreeMatchClaim.create).not.toHaveBeenCalled();
       expect(matching.matchJobs).not.toHaveBeenCalled();
+      // No claim was made, so the request was not "the free match".
+      expect(response.charge).toEqual({
+        free: false,
+        costCents: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        jobsMatched: 0,
+        cachedJobs: 0,
+      });
     });
   });
 
