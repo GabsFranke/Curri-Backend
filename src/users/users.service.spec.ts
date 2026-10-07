@@ -12,12 +12,61 @@ const mockPrismaService = {
     findUnique: jest.fn(),
     create: jest.fn(),
     upsert: jest.fn(),
+    delete: jest.fn(),
   },
   waitlistEntry: {
     findUnique: jest.fn(),
     update: jest.fn(),
   },
+  ...userDataModelMocks(),
 };
+
+/**
+ * Prisma delegates read by `exportUserData` and written by `deleteUser`,
+ * each with resolved `findMany`, `findFirst`, `findUnique`, `deleteMany`,
+ * `updateMany` and `delete` mocks.
+ */
+function userDataModelMocks() {
+  const models = [
+    'profileItemVersion',
+    'cvMetadata',
+    'cvApplication',
+    'chatSession',
+    'chatHistory',
+    'subscription',
+    'transaction',
+    'usageCounter',
+    'template',
+    'tutorialEvent',
+    'savedJobSearch',
+    'savedJob',
+    'hiddenJob',
+    'jobMatchResult',
+    'jobsFreeMatchClaim',
+  ] as const;
+  return Object.fromEntries(
+    models.map((model) => [
+      model,
+      {
+        findMany: jest.fn(),
+        findFirst: jest.fn(),
+        findUnique: jest.fn(),
+        deleteMany: jest.fn(),
+        updateMany: jest.fn(),
+        delete: jest.fn(),
+      },
+    ]),
+  ) as unknown as Record<(typeof models)[number], Record<string, jest.Mock>>;
+}
+
+/** The five Jobs For You tables (critic fixes C14, C15). */
+const JOBS_MODELS = [
+  'savedJobSearch',
+  'savedJob',
+  'hiddenJob',
+  'jobMatchResult',
+  'jobsFreeMatchClaim',
+] as const;
 
 // Mock BillingService
 const mockBillingService = {
@@ -181,6 +230,115 @@ describe('UsersService', () => {
         where: { auth0_user_id: auth0UserId },
       });
       expect(result).toBeNull();
+    });
+  });
+
+  describe('Jobs For You data (GDPR)', () => {
+    const auth0UserId = 'auth0|jobs-user';
+    const userMock: AppUser = {
+      auth0_user_id: auth0UserId,
+      email: 'jobs@example.com',
+      balance_usd_cents: new Prisma.Decimal(0),
+      purchased_balance_usd_cents: new Prisma.Decimal(0),
+      subscription_balance_usd_cents: new Prisma.Decimal(0),
+      created_at: new Date(),
+      updated_at: new Date(),
+      preferences: null,
+      terms_accepted_at: null,
+      privacy_accepted_at: null,
+      welcome_bonus_granted: false,
+    };
+
+    beforeEach(() => {
+      const mocks = prisma as unknown as Record<
+        string,
+        Record<string, jest.Mock>
+      >;
+      for (const delegate of Object.values(mocks)) {
+        delegate.findMany?.mockResolvedValue([]);
+        delegate.findFirst?.mockResolvedValue(null);
+        delegate.deleteMany?.mockResolvedValue({ count: 0 });
+        delegate.updateMany?.mockResolvedValue({ count: 0 });
+      }
+      prisma.appUser.findUnique.mockResolvedValue(userMock);
+    });
+
+    it('exportUserData includes every Jobs For You table for the user', async () => {
+      const savedSearch = { id: 's1', name: 'Remote React' };
+      const savedJob = {
+        id: 'j1',
+        source: 'fixture',
+        external_job_id: 'fx-01',
+      };
+      const hiddenJob = {
+        id: 'h1',
+        source: 'fixture',
+        external_job_id: 'fx-02',
+      };
+      const matchResult = { id: 'm1', overall: 82 };
+      const claim = { auth0_user_id: auth0UserId, claimed_at: new Date() };
+      prisma.savedJobSearch.findMany.mockResolvedValue([savedSearch]);
+      prisma.savedJob.findMany.mockResolvedValue([savedJob]);
+      prisma.hiddenJob.findMany.mockResolvedValue([hiddenJob]);
+      prisma.jobMatchResult.findMany.mockResolvedValue([matchResult]);
+      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue(claim);
+
+      const result = await service.exportUserData(auth0UserId);
+
+      expect(result.jobs).toEqual({
+        savedSearches: [savedSearch],
+        savedJobs: [savedJob],
+        hiddenJobs: [hiddenJob],
+        matchResults: [matchResult],
+        freeMatchClaim: claim,
+      });
+      for (const model of [
+        'savedJobSearch',
+        'savedJob',
+        'hiddenJob',
+        'jobMatchResult',
+      ] as const) {
+        expect(prisma[model].findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { auth0_user_id: auth0UserId } }),
+        );
+      }
+      expect(prisma.jobsFreeMatchClaim.findUnique).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+      });
+    });
+
+    it('exportUserData reports no free match claim as null', async () => {
+      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue(null);
+
+      const result = await service.exportUserData(auth0UserId);
+
+      expect(result.jobs).toEqual(
+        expect.objectContaining({ savedJobs: [], freeMatchClaim: null }),
+      );
+    });
+
+    it('deleteUser deletes the user rows of every Jobs For You table before the user', async () => {
+      await service.deleteUser(auth0UserId);
+
+      for (const model of JOBS_MODELS) {
+        expect(prisma[model].deleteMany).toHaveBeenCalledTimes(1);
+        expect(prisma[model].deleteMany).toHaveBeenCalledWith({
+          where: { auth0_user_id: auth0UserId },
+        });
+        expect(
+          prisma[model].deleteMany.mock.invocationCallOrder[0],
+        ).toBeLessThan(prisma.appUser.delete.mock.invocationCallOrder[0]);
+      }
+      expect(prisma.appUser.delete).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+      });
+    });
+
+    it('deleteUser stops before deleting the user when a jobs table delete fails', async () => {
+      prisma.savedJob.deleteMany.mockRejectedValue(new Error('db down'));
+
+      await expect(service.deleteUser(auth0UserId)).rejects.toThrow('db down');
+      expect(prisma.appUser.delete).not.toHaveBeenCalled();
     });
   });
 });

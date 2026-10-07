@@ -441,6 +441,28 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
+      // Get Jobs For You data
+      const savedJobSearches = await this.prisma.savedJobSearch.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { updated_at: 'desc' },
+      });
+      const savedJobs = await this.prisma.savedJob.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { saved_at: 'desc' },
+      });
+      const hiddenJobs = await this.prisma.hiddenJob.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { hidden_at: 'desc' },
+      });
+      const jobMatchResults = await this.prisma.jobMatchResult.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { scored_at: 'desc' },
+      });
+      const jobsFreeMatchClaim =
+        await this.prisma.jobsFreeMatchClaim.findUnique({
+          where: { auth0_user_id: auth0UserId },
+        });
+
       return {
         exportDate: new Date().toISOString(),
         user: {
@@ -457,6 +479,13 @@ export class UsersService {
         subscription: subscription,
         transactions: transactions,
         usage: usageCounters,
+        jobs: {
+          savedSearches: savedJobSearches,
+          savedJobs: savedJobs,
+          hiddenJobs: hiddenJobs,
+          matchResults: jobMatchResults,
+          freeMatchClaim: jobsFreeMatchClaim,
+        },
       };
     } catch (error) {
       this.logger.error(
@@ -515,6 +544,23 @@ export class UsersService {
 
       // Delete usage counters
       await this.prisma.usageCounter.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Delete Jobs For You data (keyed by auth0_user_id, no relations)
+      await this.prisma.savedJobSearch.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.savedJob.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.hiddenJob.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.jobMatchResult.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.jobsFreeMatchClaim.deleteMany({
         where: { auth0_user_id: auth0UserId },
       });
 
