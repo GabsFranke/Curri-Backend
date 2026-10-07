@@ -3,11 +3,29 @@ import { LoggerService } from '../../../logger/logger.service';
 import { JobListing } from '../../types/job.types';
 
 /**
+ * Query parameters that only track where a click came from. They are dropped
+ * from the URL key; every other parameter is kept because it can identify the
+ * posting (Indeed's `viewjob?jk=111` and `viewjob?jk=222` are different jobs).
+ */
+const TRACKING_PARAMS = new Set([
+  'gclid',
+  'fbclid',
+  'ref',
+  'refid',
+  'src',
+  'source',
+  'trk',
+]);
+
+/**
  * Deduplicates {@link JobListing} arrays from multiple provider sources.
  *
- * Matching strategy (conservative — false positives worse than false negatives):
- * 1. **URL-based matching** — primary signal. Same normalized URL → same job.
- * 2. **URL + title composite** — secondary confirmation.
+ * Matching strategy (conservative: false positives are worse than false
+ * negatives):
+ * 1. **Same listing**: the same `source:id` seen twice (for example returned
+ *    by two queries) is one listing, whatever its URL.
+ * 2. **Same posting**: listings whose normalized URL AND normalized title both
+ *    match are one job. A URL match alone is not enough.
  *
  * When a duplicate is detected, the first occurrence's data is preserved and
  * the additional source tags are appended via {@link JobListing.sourceTags}.
@@ -17,7 +35,7 @@ import { JobListing } from '../../types/job.types';
  * const dedup = new DeduplicationService();
  * const listings = [
  *   { title: 'Senior Dev', url: 'https://example.com/jobs/123', source: 'jsearch', ... },
- *   { title: 'Senior Developer', url: 'https://example.com/jobs/123', source: 'indeed', ... },
+ *   { title: 'Senior Dev', url: 'https://example.com/jobs/123?utm_source=x', source: 'indeed', ... },
  * ];
  * const result = dedup.deduplicate(listings);
  * // result.length === 1
@@ -40,31 +58,33 @@ export class DeduplicationService {
       return [];
     }
 
-    // Track seen listings by URL and by URL+title composite key
-    const seenByUrl = new Map<string, number>();
+    // Track seen listings by `source:id` and by URL+title composite key
+    const seenById = new Map<string, number>();
     const seenByComposite = new Map<string, number>();
     const result: JobListing[] = [];
 
-    for (let i = 0; i < listings.length; i++) {
-      const listing = listings[i];
+    for (const listing of listings) {
+      const idKey = this.listingIdKey(listing);
       const urlKey = this.normalizeUrl(listing.url);
       const titleKey = this.normalizeTitle(listing.title);
-      const compositeKey = `${urlKey}||${titleKey}`;
+      const compositeKey = urlKey && titleKey ? `${urlKey}||${titleKey}` : '';
 
-      // Check for URL-based duplicate (strongest signal)
-      if (urlKey && seenByUrl.has(urlKey)) {
-        const existingIndex = seenByUrl.get(urlKey)!;
-        this.mergeSource(result[existingIndex], listing);
-        this.logger.debug(
-          `Deduplicated by URL: "${listing.title}" → merged into existing listing`,
-        );
+      // The same provider listing seen again (e.g. returned by two queries)
+      const sameListing = idKey ? seenById.get(idKey) : undefined;
+      if (sameListing !== undefined) {
+        this.mergeSource(result[sameListing], listing);
         continue;
       }
 
-      // Check for composite duplicate (URL + title match)
-      if (urlKey && titleKey && seenByComposite.has(compositeKey)) {
-        const existingIndex = seenByComposite.get(compositeKey)!;
-        this.mergeSource(result[existingIndex], listing);
+      // The same posting under another id: URL and title both match
+      const samePosting = compositeKey
+        ? seenByComposite.get(compositeKey)
+        : undefined;
+      if (samePosting !== undefined) {
+        this.mergeSource(result[samePosting], listing);
+        if (idKey) {
+          seenById.set(idKey, samePosting);
+        }
         this.logger.debug(
           `Deduplicated by URL+title: "${listing.title}" → merged into existing listing`,
         );
@@ -81,10 +101,10 @@ export class DeduplicationService {
         },
       });
 
-      if (urlKey) {
-        seenByUrl.set(urlKey, resultIndex);
+      if (idKey) {
+        seenById.set(idKey, resultIndex);
       }
-      if (urlKey && titleKey) {
+      if (compositeKey) {
         seenByComposite.set(compositeKey, resultIndex);
       }
     }
@@ -102,7 +122,9 @@ export class DeduplicationService {
    * Records both the duplicate's source tag and its own external job id. The
    * id matters because the duplicate itself is discarded: without it the merged
    * listing could no longer be recognised under that provider's identity, which
-   * is how hidden jobs are keyed.
+   * is how hidden jobs are keyed. An id already recorded for the same source
+   * is never overwritten, so the kept listing's own `(source, id)` survives a
+   * same-source merge.
    */
   private mergeSource(existing: JobListing, duplicate: JobListing): void {
     if (!existing.sourceTags) {
@@ -112,10 +134,17 @@ export class DeduplicationService {
       existing.sourceTags.push(duplicate.source);
     }
 
-    existing.sourceIds = {
-      ...existing.sourceIds,
-      ...this.sourceIdEntry(duplicate),
-    };
+    const sourceIds = { ...existing.sourceIds };
+    for (const [source, id] of Object.entries(this.sourceIdEntry(duplicate))) {
+      sourceIds[source] ??= id;
+    }
+    existing.sourceIds = sourceIds;
+  }
+
+  /** `source:id` of one provider listing, or `''` when either half is missing. */
+  private listingIdKey(listing: JobListing): string {
+    const [entry] = Object.entries(this.sourceIdEntry(listing));
+    return entry ? `${entry[0]}:${entry[1]}` : '';
   }
 
   /**
@@ -137,9 +166,10 @@ export class DeduplicationService {
    * - Converting to lowercase
    * - Stripping protocol (http://, https://)
    * - Stripping "www." prefix
-   * - Stripping trailing slash
-   * - Stripping query parameters and fragment
-   * - Collapsing whitespace
+   * - Stripping the fragment and trailing slashes
+   * - Dropping tracking query parameters (`utm_*` and {@link TRACKING_PARAMS})
+   *   and sorting the rest, so parameter order does not matter
+   * - Removing whitespace
    *
    * Returns empty string for empty/whitespace-only URLs.
    */
@@ -148,7 +178,7 @@ export class DeduplicationService {
       return '';
     }
 
-    let normalized = url.trim().toLowerCase();
+    let normalized = url.toLowerCase().replace(/\s+/g, '');
 
     // Strip protocol
     normalized = normalized.replace(/^https?:\/\//, '');
@@ -162,19 +192,23 @@ export class DeduplicationService {
       normalized = normalized.substring(0, fragmentIndex);
     }
 
-    // Strip query string
+    // Split off the query string
+    let query = '';
     const queryIndex = normalized.indexOf('?');
     if (queryIndex !== -1) {
+      query = normalized.substring(queryIndex + 1);
       normalized = normalized.substring(0, queryIndex);
     }
 
     // Strip trailing slash
     normalized = normalized.replace(/\/+$/, '');
 
-    // Collapse whitespace
-    normalized = normalized.replace(/\s+/g, '');
+    const params = query
+      .split('&')
+      .filter((param) => param && !isTrackingParam(param))
+      .sort();
 
-    return normalized;
+    return params.length > 0 ? `${normalized}?${params.join('&')}` : normalized;
   }
 
   /**
@@ -192,4 +226,10 @@ export class DeduplicationService {
 
     return title.trim().toLowerCase().replace(/\s+/g, ' ');
   }
+}
+
+/** Whether a lowercased `name=value` query pair is a tracking parameter. */
+function isTrackingParam(param: string): boolean {
+  const name = param.split('=')[0];
+  return name.startsWith('utm_') || TRACKING_PARAMS.has(name);
 }

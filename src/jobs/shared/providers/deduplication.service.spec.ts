@@ -59,7 +59,7 @@ describe('DeduplicationService', () => {
       expect(result[0].sourceTags).toEqual(['jsearch', 'indeed']);
     });
 
-    it('should deduplicate when titles differ but URLs match (URL wins)', () => {
+    it('should NOT deduplicate when URLs match but titles differ', () => {
       const listingA = makeListing({
         title: 'Senior Frontend Developer',
         source: 'jsearch',
@@ -73,11 +73,7 @@ describe('DeduplicationService', () => {
 
       const result = service.deduplicate([listingA, listingB]);
 
-      expect(result).toHaveLength(1);
-      // First occurrence's data preserved
-      expect(result[0].title).toBe('Senior Frontend Developer');
-      expect(result[0].source).toBe('jsearch');
-      expect(result[0].sourceTags).toEqual(['jsearch', 'indeed']);
+      expect(result).toHaveLength(2);
     });
 
     it('should keep first occurrence data on merge', () => {
@@ -150,13 +146,46 @@ describe('DeduplicationService', () => {
       expect(result).toHaveLength(1);
     });
 
-    it('should deduplicate URLs differing only in query parameters', () => {
+    it('should deduplicate URLs differing only in tracking parameters', () => {
       const a = makeListing({
-        url: 'https://example.com/jobs/123?utm_source=indeed',
+        url: 'https://example.com/jobs/123?utm_source=indeed&gclid=x1',
         source: 'jsearch',
       });
       const b = makeListing({
-        url: 'https://example.com/jobs/123?ref=linkedin',
+        url: 'https://example.com/jobs/123?ref=linkedin&trk=feed&refId=9',
+        source: 'indeed',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('should NOT deduplicate URLs whose identifying query parameters differ', () => {
+      // Indeed-style links: the posting id lives in the query string.
+      const a = makeListing({
+        id: 'indeed-111',
+        url: 'https://www.indeed.com/viewjob?jk=111&utm_source=x',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        id: 'indeed-222',
+        url: 'https://www.indeed.com/viewjob?jk=222&utm_source=x',
+        source: 'jsearch',
+      });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result.map((job) => job.id)).toEqual(['indeed-111', 'indeed-222']);
+    });
+
+    it('should deduplicate URLs whose other parameters only differ in order', () => {
+      const a = makeListing({
+        url: 'https://example.com/viewjob?jk=111&from=serp&utm_medium=email',
+        source: 'jsearch',
+      });
+      const b = makeListing({
+        url: 'https://example.com/viewjob?from=serp&jk=111',
         source: 'indeed',
       });
 
@@ -297,7 +326,7 @@ describe('DeduplicationService', () => {
       expect(result).toHaveLength(2);
     });
 
-    it('should NOT deduplicate similar but not identical titles', () => {
+    it('should NOT deduplicate similar but not identical titles on the same URL', () => {
       const a = makeListing({
         title: 'Senior Software Engineer',
         url: 'https://example.com/jobs/1',
@@ -309,11 +338,10 @@ describe('DeduplicationService', () => {
         source: 'indeed',
       });
 
-      // Same URL → deduplicated (URL wins)
+      // A careers page URL shared by two roles is not proof of one job
       const result = service.deduplicate([a, b]);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].title).toBe('Senior Software Engineer');
+      expect(result).toHaveLength(2);
     });
 
     it('should NOT deduplicate when only titles match on different domains', () => {
@@ -392,6 +420,30 @@ describe('DeduplicationService', () => {
       });
     });
 
+    it('merges the same source:id returned twice even without a URL', () => {
+      const a = makeListing({ id: 'js-1', url: '', source: 'jsearch' });
+      const b = makeListing({ id: 'js-1', url: '', source: 'jsearch' });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].sourceIds).toEqual({ jsearch: 'js-1' });
+    });
+
+    it('never overwrites the kept listing id on a same-source merge', () => {
+      // One provider listing the same posting under two ids: the kept listing
+      // must stay recognisable under its own (source, id), which is how hidden
+      // jobs and the listing cache key it.
+      const a = makeListing({ id: 'js-1', source: 'jsearch' });
+      const b = makeListing({ id: 'js-2', source: 'jsearch' });
+
+      const result = service.deduplicate([a, b]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('js-1');
+      expect(result[0].sourceIds).toEqual({ jsearch: 'js-1' });
+    });
+
     it('should not add duplicate source tags when same source appears twice', () => {
       const a = makeListing({ source: 'jsearch' });
       const b = makeListing({ source: 'jsearch' });
@@ -456,7 +508,7 @@ describe('DeduplicationService', () => {
       expect(result).toHaveLength(2);
     });
 
-    it('should handle empty title — still dedup if URL matches', () => {
+    it('should NOT deduplicate listings without a title even if the URL matches', () => {
       const a = makeListing({
         title: '',
         url: 'https://example.com/jobs/abc',
@@ -470,8 +522,8 @@ describe('DeduplicationService', () => {
 
       const result = service.deduplicate([a, b]);
 
-      // URL match still applies even with empty title
-      expect(result).toHaveLength(1);
+      // A URL alone is not enough to merge (conservative)
+      expect(result).toHaveLength(2);
     });
 
     it('should preserve all fields from first occurrence', () => {
@@ -490,7 +542,7 @@ describe('DeduplicationService', () => {
       });
       const b = makeListing({
         id: 'discard-me',
-        title: 'Different Title',
+        title: 'original title',
         company: 'Different Company',
         description: 'Different desc',
         url: 'https://example.com/jobs/abc',

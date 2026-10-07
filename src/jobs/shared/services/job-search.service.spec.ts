@@ -472,6 +472,35 @@ describe('JobSearchService', () => {
       expect(result.jobs.map((job) => job.id)).toEqual(['shared-a']);
     });
 
+    it('hides a listing under its own source and id even when sourceIds omit that pair', async () => {
+      const provider = new ProviderA(async () => [
+        listing({ id: 'own-1', sourceIds: { 'provider-b': 'other-9' } }),
+      ]);
+      const registry = new ProviderRegistry();
+      registry.register(provider);
+      const prisma = {
+        hiddenJob: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue([
+              { source: 'provider-a', external_job_id: 'own-1' },
+            ]),
+        },
+      };
+      const passThrough = { deduplicate: (jobs: JobListing[]) => jobs };
+      const service = new JobSearchService(
+        registry,
+        passThrough as never,
+        prisma as never,
+        makeLogger() as never,
+        new JobListingCacheService(),
+      );
+
+      const result = await service.search([{ query: 'react' }], 'auth0|user-1');
+
+      expect(result.jobs).toEqual([]);
+    });
+
     it('does not query hidden jobs for anonymous searches', async () => {
       const provider = new ProviderA(async () => [
         listing({ id: 'keep', url: 'https://example.com/jobs/keep' }),

@@ -694,27 +694,35 @@ export class JobSearchService {
    * A merged listing keeps only the surviving provider's `id`, so pairing every
    * source tag with that one id would look for the job under ids the other
    * providers never issued. {@link JobListing.sourceIds} carries the real per
-   * source ids; it is the authority whenever present, and the `source`/`id`
-   * pair is the fallback for listings that never went through deduplication.
+   * source ids. The listing's own `source`/`id` pair is always included too,
+   * and without `sourceIds` every source tag is paired with `id` (listings
+   * that never went through deduplication).
    */
   private sourceIdPairs(job: JobListing): Array<[string, string]> {
-    const pairs = new Map<string, string>();
+    const pairs = new Map<string, [string, string]>();
+    const add = (source: unknown, externalId: unknown): boolean => {
+      if (typeof source !== 'string' || !source.trim()) return false;
+      if (typeof externalId !== 'string' || !externalId) return false;
+      const normalized = source.trim().toLowerCase();
+      pairs.set(this.hiddenKey(normalized, externalId), [
+        normalized,
+        externalId,
+      ]);
+      return true;
+    };
 
-    if (job.sourceIds) {
-      for (const [source, externalId] of Object.entries(job.sourceIds)) {
-        if (typeof externalId === 'string' && externalId) {
-          pairs.set(source.trim().toLowerCase(), externalId);
-        }
-      }
+    add(job.source, job.id);
+    let hasSourceIds = false;
+    for (const [source, externalId] of Object.entries(job.sourceIds ?? {})) {
+      hasSourceIds = add(source, externalId) || hasSourceIds;
     }
-
-    if (pairs.size === 0 && typeof job.id === 'string' && job.id) {
+    if (!hasSourceIds) {
       for (const source of this.sourcesOf(job)) {
-        pairs.set(source, job.id);
+        add(source, job.id);
       }
     }
 
-    return [...pairs.entries()];
+    return [...pairs.values()];
   }
 
   /** Composite key matching the `HiddenJob` unique constraint. */
