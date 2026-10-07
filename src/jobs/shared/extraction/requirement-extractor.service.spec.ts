@@ -750,6 +750,12 @@ describe('RequirementExtractorService', () => {
       expect(system).toMatch(/soft skills/i);
       expect(system).toContain('"JavaScript" not "modern JavaScript"');
       expect(system).toContain('"Redux or Zustand"');
+      expect(system).toContain(
+        'Examples in parentheses are not separate requirements',
+      );
+      expect(system).toContain(
+        'Each item names one technology, tool, language, framework, platform, standard or certification',
+      );
       expect(system).not.toContain('Extract ALL mentioned skills');
     });
 
