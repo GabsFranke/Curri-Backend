@@ -150,10 +150,11 @@ export class MatchingService {
 
     const profile = await this.buildUserProfile(userId);
 
+    // Counts only: profile text such as the role title stays out of logs
+    // that carry the user id.
     this.logger.log(
       `Matching ${jobs.length} job(s) for user ${userId}: ` +
-        `${profile.skills.length} skills, ${profile.yearsOfExperience}y experience, ` +
-        `role "${profile.currentRoleTitle ?? 'unknown'}"`,
+        `${profile.skills.length} skills, ${profile.yearsOfExperience}y experience`,
     );
 
     const outcomes = await this.mapWithConcurrency(

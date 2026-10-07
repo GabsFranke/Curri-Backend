@@ -163,6 +163,7 @@ describe('MatchingService', () => {
   let mockExtractor: { extractRequirementsWithUsage: jest.Mock };
   let mockLlmProxy: { getChatModel: jest.Mock };
   let mockInvoke: jest.Mock;
+  let mockLogger: Record<'log' | 'error' | 'warn' | 'debug', jest.Mock>;
 
   /** Give each job id its own extractor result. */
   const extractionsById = (byId: Record<string, RequirementExtraction>) =>
@@ -176,6 +177,13 @@ describe('MatchingService', () => {
     mockProfileVersion = { getActiveProfile: jest.fn().mockResolvedValue([]) };
     mockExtractor = {
       extractRequirementsWithUsage: jest.fn().mockResolvedValue(extraction()),
+    };
+
+    mockLogger = {
+      log: jest.fn(),
+      error: jest.fn(),
+      warn: jest.fn(),
+      debug: jest.fn(),
     };
 
     mockInvoke = jest.fn().mockImplementation(answerEveryJob(DEFAULT_INSIGHT));
@@ -194,15 +202,7 @@ describe('MatchingService', () => {
         { provide: ProfileVersionService, useValue: mockProfileVersion },
         { provide: RequirementExtractorService, useValue: mockExtractor },
         { provide: LlmProxyService, useValue: mockLlmProxy },
-        {
-          provide: LoggerService,
-          useValue: {
-            log: jest.fn(),
-            error: jest.fn(),
-            warn: jest.fn(),
-            debug: jest.fn(),
-          },
-        },
+        { provide: LoggerService, useValue: mockLogger },
       ],
     }).compile();
 
@@ -331,6 +331,22 @@ describe('MatchingService', () => {
       expect(
         matches.map(({ source, jobId }) => `${source}:${jobId}`).sort(),
       ).toEqual(['fixture:other-id', 'jsearch:same-id']);
+    });
+
+    it('never logs the role title next to the user id', async () => {
+      mockProfileVersion.getActiveProfile.mockResolvedValue([
+        experienceSection({ job_title: 'Principal Quantum Wrangler' }),
+      ]);
+
+      await service.matchJobs(USER_ID, [createJob()]);
+
+      const logged = Object.values(mockLogger)
+        .flatMap((fn) => fn.mock.calls)
+        .map((args) => args.map(String).join(' '));
+      expect(logged.some((line) => line.includes(USER_ID))).toBe(true);
+      expect(
+        logged.filter((line) => line.includes('Principal Quantum Wrangler')),
+      ).toEqual([]);
     });
 
     it('reads the profile once for the whole batch', async () => {
