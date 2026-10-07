@@ -95,10 +95,12 @@ const KEYWORD_FALLBACK_MODEL = 'keyword-fallback';
 @Injectable()
 export class DashboardJobsService {
   /**
-   * Users with a match running on this instance. Stops a double click (or a
-   * client retry) from paying twice or racing the free-match claim.
+   * Users with a billed operation (match or query suggestions) running on
+   * this instance. One at a time per user: stops a double click (or a client
+   * retry) from paying twice, racing the free-match claim, or spending the
+   * same balance twice between pre-check and deduction.
    */
-  private readonly matchesInProgress = new Set<string>();
+  private readonly billedOperationsInProgress = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -156,9 +158,19 @@ export class DashboardJobsService {
 
   /**
    * `POST queries/suggest`. Billed: pre-check the estimated cost (402 on
-   * shortfall), call the fast model, then deduct the actual usage.
+   * shortfall), call the fast model, then deduct the actual usage. 409
+   * `MATCH_IN_PROGRESS` while another billed operation runs for the user.
    */
   async suggestQueries(
+    userId: string,
+    existingQueries: string[],
+  ): Promise<SuggestQueriesResponseDto> {
+    return this.withBilledOperationLock(userId, () =>
+      this.runSuggestQueries(userId, existingQueries),
+    );
+  }
+
+  private async runSuggestQueries(
     userId: string,
     existingQueries: string[],
   ): Promise<SuggestQueriesResponseDto> {
@@ -322,7 +334,8 @@ export class DashboardJobsService {
   }
 
   /**
-   * `POST match`. One match per user at a time (409 `MATCH_IN_PROGRESS`).
+   * `POST match`. One billed operation per user at a time (409
+   * `MATCH_IN_PROGRESS`).
    *
    * - Free path (unused free match and 3+ filled sections): claims the free
    *   match before any LLM call, creates no transaction, and releases the
@@ -342,19 +355,9 @@ export class DashboardJobsService {
     jobs: JobRef[],
     expectFree = false,
   ): Promise<MatchResponseDto> {
-    if (this.matchesInProgress.has(userId)) {
-      throw jobsHttpError(
-        'MATCH_IN_PROGRESS',
-        HttpStatus.CONFLICT,
-        'A match is already running for this account. Wait for it to finish.',
-      );
-    }
-    this.matchesInProgress.add(userId);
-    try {
-      return await this.runMatch(userId, uniqueRefs(jobs), expectFree);
-    } finally {
-      this.matchesInProgress.delete(userId);
-    }
+    return this.withBilledOperationLock(userId, () =>
+      this.runMatch(userId, uniqueRefs(jobs), expectFree),
+    );
   }
 
   /** `POST :source/:jobId/hide`. Idempotent. */
@@ -579,6 +582,30 @@ export class DashboardJobsService {
       skipped,
       charge: { ...charge, jobsMatched, cachedJobs: result.cachedJobs },
     };
+  }
+
+  /**
+   * Runs `operation` as the user's only billed operation on this instance,
+   * or fails with 409 `MATCH_IN_PROGRESS` (the contract code for both match
+   * and suggest). The lock is always released.
+   */
+  private async withBilledOperationLock<T>(
+    userId: string,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    if (this.billedOperationsInProgress.has(userId)) {
+      throw jobsHttpError(
+        'MATCH_IN_PROGRESS',
+        HttpStatus.CONFLICT,
+        'A match or query suggestion is already running for this account. Wait for it to finish.',
+      );
+    }
+    this.billedOperationsInProgress.add(userId);
+    try {
+      return await operation();
+    } finally {
+      this.billedOperationsInProgress.delete(userId);
+    }
   }
 
   /**

@@ -83,6 +83,9 @@ export class DashboardJobsController {
   @ApiOkResponse({ type: SuggestQueriesResponseDto })
   @ApiBadRequestResponse({ description: 'Invalid body' })
   @ApiPaymentRequiredResponse({ description: 'Insufficient balance' })
+  @ApiConflictResponse({
+    description: 'MATCH_IN_PROGRESS: another billed operation is running',
+  })
   suggestQueries(
     @Req() req: AuthenticatedRequest,
     @Body() body: SuggestQueriesRequestDto,

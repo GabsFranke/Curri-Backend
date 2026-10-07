@@ -1087,6 +1087,68 @@ describe('DashboardJobsService', () => {
         HttpStatus.SERVICE_UNAVAILABLE,
       );
       expect(billing.deductBalance).not.toHaveBeenCalled();
+
+      // The lock was released despite the failure.
+      await expect(service.suggestQueries(USER, [])).resolves.toBeDefined();
+    });
+
+    it('rejects suggestions with 409 MATCH_IN_PROGRESS while a match runs for the user', async () => {
+      await searchOnce();
+      let finish: (value: MatchJobsResult) => void = () => undefined;
+      matching.matchJobs.mockImplementationOnce(
+        () =>
+          new Promise<MatchJobsResult>((resolve) => {
+            finish = resolve;
+          }),
+      );
+
+      const running = service.match(USER, refs('fx-1'));
+      await expectHttpError(
+        service.suggestQueries(USER, []),
+        HttpStatus.CONFLICT,
+        'MATCH_IN_PROGRESS',
+      );
+      expect(llmInvoke).not.toHaveBeenCalled();
+
+      while (matching.matchJobs.mock.calls.length === 0) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      finish(matchResult([catalog[0]]));
+      await running;
+      // Another user is never blocked, and the lock is released afterwards.
+      await expect(
+        service.suggestQueries('auth0|user-2', []),
+      ).resolves.toBeDefined();
+      await expect(service.suggestQueries(USER, [])).resolves.toBeDefined();
+    });
+
+    it('rejects a match with 409 MATCH_IN_PROGRESS while suggestions run for the user', async () => {
+      let finish: (value: unknown) => void = () => undefined;
+      llmInvoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+
+      const running = service.suggestQueries(USER, []);
+      await expectHttpError(
+        service.match(USER, refs('fx-1')),
+        HttpStatus.CONFLICT,
+        'MATCH_IN_PROGRESS',
+      );
+      expect(matching.matchJobs).not.toHaveBeenCalled();
+
+      while (llmInvoke.mock.calls.length === 0) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      finish({
+        content: '["ui engineer react"]',
+        usage_metadata: { input_tokens: 700, output_tokens: 40 },
+      });
+      await expect(running).resolves.toMatchObject({
+        suggestions: ['ui engineer react'],
+      });
     });
   });
 
