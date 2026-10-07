@@ -15,10 +15,10 @@ import { resolveModelName } from '../shared/llm/llm-usage.util';
  * 25% headroom (measured 2026-10-07):
  * - Extraction prompt: EXTRACTION_SYSTEM_PROMPT (3108 chars) + user prompt
  *   framing with title and company (about 200 chars) + a 1500-char
- *   description (the top of the fixture postings' 600 to 1500 char range)
- *   = 4808 chars, 1202 tokens, 1500 with headroom. A posting near the
- *   extractor's 8000-char description cap costs more; the actual usage is
- *   what gets deducted.
+ *   description (the bound the fixture postings are held to; they measure
+ *   600 to 793 chars) = 4808 chars, 1202 tokens, 1500 with headroom.
+ *   JSearch postings can be longer, and one near the extractor's 8000-char
+ *   description cap costs more; the actual usage is what gets deducted.
  * - Extraction reply: the JSON object at the prompt's caps (10 must-have,
  *   8 nice-to-have skills), about 490 chars, 122 tokens, 155 with headroom.
  * - Insight call: INSIGHT_SYSTEM_PROMPT plus the candidate and jobs fences,
