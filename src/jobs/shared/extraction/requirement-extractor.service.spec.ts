@@ -235,6 +235,33 @@ describe('RequirementExtractorService', () => {
       expect(result.requirements.modelUsed).toBe('keyword-fallback');
     });
 
+    it('marks a fallback with the KEYWORD_FALLBACK_MODEL the cache service exports', async () => {
+      let Extractor!: typeof RequirementExtractorService;
+      jest.isolateModules(() => {
+        jest.doMock('../cache/job-cache.service', () => ({
+          ...jest.requireActual<typeof import('../cache/job-cache.service')>(
+            '../cache/job-cache.service',
+          ),
+          KEYWORD_FALLBACK_MODEL: 'shared-fallback-marker',
+        }));
+        Extractor = jest.requireActual<
+          typeof import('./requirement-extractor.service')
+        >('./requirement-extractor.service').RequirementExtractorService;
+      });
+      jest.dontMock('../cache/job-cache.service');
+
+      const extractor = new Extractor(
+        mockLlmProxy as unknown as LlmProxyService,
+        cacheService,
+        mockLogger as unknown as LoggerService,
+      );
+      const result = await extractor.extractRequirements(
+        createMockJob({ description: 'Too short to extract.' }),
+      );
+
+      expect(result.requirements.modelUsed).toBe('shared-fallback-marker');
+    });
+
     it('should handle empty description gracefully', async () => {
       const job = createMockJob({ title: 'Position', description: '' });
       const result = await service.extractRequirements(job);

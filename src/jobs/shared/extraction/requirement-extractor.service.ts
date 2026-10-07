@@ -5,7 +5,10 @@ import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { LoggerService } from '../../../logger/logger.service';
 import { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
 import { TokenUsage } from '../../../billing/dto/token-usage.dto';
-import { JobCacheService } from '../cache/job-cache.service';
+import {
+  JobCacheService,
+  KEYWORD_FALLBACK_MODEL,
+} from '../cache/job-cache.service';
 import { JobListing } from '../../types/job.types';
 import {
   ExtractedRequirements,
@@ -89,9 +92,6 @@ const MAX_DESCRIPTION_CHARS = 8000;
  * extractions without spending tokens.
  */
 const MIN_DESCRIPTION_CHARS = 80;
-
-/** `modelUsed` marker of a keyword-fallback extraction. */
-const KEYWORD_FALLBACK_MODEL = 'keyword-fallback';
 
 /** Trim and collapse every whitespace run to one space. */
 function collapseWhitespace(text: string | null | undefined): string {
