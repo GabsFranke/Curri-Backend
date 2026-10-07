@@ -7,6 +7,14 @@ import {
   SeniorityLevel,
 } from '../types/job-requirements.types';
 
+/**
+ * Extracted requirements are reused for 30 days. Older rows count as a miss,
+ * so the next extraction re-runs and `set` refreshes the row.
+ */
+export const REQUIREMENTS_TTL_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 function mapToDomain(row: {
   id: string;
   job_hash: string;
@@ -41,6 +49,11 @@ function mapToDomain(row: {
   };
 }
 
+/** Rows extracted before this instant are expired. */
+function expiryCutoff(): Date {
+  return new Date(Date.now() - REQUIREMENTS_TTL_DAYS * DAY_MS);
+}
+
 @Injectable()
 export class JobCacheService {
   constructor(
@@ -50,6 +63,11 @@ export class JobCacheService {
     this.logger.log('JobCacheService initialized');
   }
 
+  /**
+   * Cached requirements for one job hash, or `null` on a miss. A row older
+   * than {@link REQUIREMENTS_TTL_DAYS} is a miss. Lookup errors are logged and
+   * treated as a miss.
+   */
   async getByHash(jobHash: string): Promise<CachedJobRequirements | null> {
     try {
       const row = await this.prisma.jobRequirementsCache.findUnique({
@@ -57,7 +75,16 @@ export class JobCacheService {
       });
 
       if (!row) {
-        this.logger.log(`Cache miss for job hash: ${jobHash.substring(0, 16)}...`);
+        this.logger.log(
+          `Cache miss for job hash: ${jobHash.substring(0, 16)}...`,
+        );
+        return null;
+      }
+
+      if (row.extracted_at < expiryCutoff()) {
+        this.logger.log(
+          `Cache entry expired for job hash: ${jobHash.substring(0, 16)}...`,
+        );
         return null;
       }
 
@@ -72,10 +99,56 @@ export class JobCacheService {
     }
   }
 
+  /**
+   * Batch lookup in one query. The map holds only fresh rows, keyed by job
+   * hash; expired and unknown hashes are absent. Lookup errors are logged and
+   * yield an empty map (every hash is a miss).
+   */
+  async getByHashes(
+    jobHashes: string[],
+  ): Promise<Map<string, CachedJobRequirements>> {
+    const unique = [...new Set(jobHashes.filter((hash) => !!hash))];
+    const found = new Map<string, CachedJobRequirements>();
+
+    if (unique.length === 0) {
+      return found;
+    }
+
+    try {
+      const rows = await this.prisma.jobRequirementsCache.findMany({
+        where: {
+          job_hash: { in: unique },
+          extracted_at: { gte: expiryCutoff() },
+        },
+      });
+
+      for (const row of rows) {
+        found.set(row.job_hash, mapToDomain(row));
+      }
+
+      this.logger.log(
+        `Batch cache lookup: ${found.size}/${unique.length} job hashes hit`,
+      );
+      return found;
+    } catch (error) {
+      this.logger.error(
+        `Failed batch cache lookup for ${unique.length} job hashes: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return found;
+    }
+  }
+
+  /**
+   * Upserts extracted requirements. Both branches stamp `extracted_at` with
+   * the current time, so rewriting an expired row makes it fresh again.
+   */
   async set(
     jobHash: string,
     requirements: ExtractedRequirements,
   ): Promise<CachedJobRequirements> {
+    const extractedAt = new Date();
+
     try {
       const row = await this.prisma.jobRequirementsCache.upsert({
         where: { job_hash: jobHash },
@@ -88,6 +161,7 @@ export class JobCacheService {
           role_category: requirements.roleCategory,
           confidence: requirements.confidence,
           model_used: requirements.modelUsed,
+          extracted_at: extractedAt,
         },
         create: {
           job_hash: jobHash,
@@ -99,10 +173,13 @@ export class JobCacheService {
           role_category: requirements.roleCategory,
           confidence: requirements.confidence,
           model_used: requirements.modelUsed,
+          extracted_at: extractedAt,
         },
       });
 
-      this.logger.log(`Cached requirements for job hash: ${jobHash.substring(0, 16)}...`);
+      this.logger.log(
+        `Cached requirements for job hash: ${jobHash.substring(0, 16)}...`,
+      );
       return mapToDomain(row);
     } catch (error) {
       this.logger.error(
@@ -111,5 +188,21 @@ export class JobCacheService {
       );
       throw error;
     }
+  }
+
+  /**
+   * Deletes rows older than {@link REQUIREMENTS_TTL_DAYS}.
+   *
+   * Housekeeping only: expired rows are already ignored on read, so skipping
+   * this never serves stale data.
+   *
+   * @returns The number of deleted rows
+   */
+  async cleanExpired(): Promise<number> {
+    const { count } = await this.prisma.jobRequirementsCache.deleteMany({
+      where: { extracted_at: { lt: expiryCutoff() } },
+    });
+    this.logger.log(`Removed ${count} expired job requirement cache entries`);
+    return count;
   }
 }
