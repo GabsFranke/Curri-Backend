@@ -15,6 +15,8 @@ jest.mock('../../../logger/logger.service', () => ({
 
 /** Fake provider implementation for testing */
 class FakeProviderA implements JobProvider {
+  constructor(readonly source: string = 'provider-a') {}
+
   async search(_query: SearchQuery): Promise<JobListing[]> {
     return [
       {
@@ -25,13 +27,19 @@ class FakeProviderA implements JobProvider {
         url: 'https://example.com/jobs/1',
         location: 'Remote',
         postedDate: new Date(),
-        source: 'provider-a',
+        source: this.source,
       },
     ];
+  }
+
+  async getJob(_externalId: string): Promise<JobListing | null> {
+    return null;
   }
 }
 
 class FakeProviderB implements JobProvider {
+  readonly source = 'provider-b';
+
   async search(_query: SearchQuery): Promise<JobListing[]> {
     return [
       {
@@ -45,6 +53,10 @@ class FakeProviderB implements JobProvider {
         source: 'provider-b',
       },
     ];
+  }
+
+  async getJob(_externalId: string): Promise<JobListing | null> {
+    return null;
   }
 }
 
@@ -74,25 +86,41 @@ describe('ProviderRegistry', () => {
       expect(registry.getAll()).toEqual([providerA, providerB]);
     });
 
-    it('should allow registering the same provider instance multiple times', () => {
+    it('should reject registering the same provider instance twice', () => {
       const provider = new FakeProviderA();
 
       registry.register(provider);
-      registry.register(provider);
 
-      expect(registry.getAll()).toEqual([provider, provider]);
+      expect(() => registry.register(provider)).toThrow(
+        'A job provider for source "provider-a" is already registered',
+      );
+      expect(registry.getAll()).toEqual([provider]);
     });
 
-    it('should register different instances of the same provider class', () => {
-      const providerA1 = new FakeProviderA();
-      const providerA2 = new FakeProviderA();
+    it('should reject a second provider with the same source, case-insensitively', () => {
+      registry.register(new FakeProviderA('provider-a'));
 
-      registry.register(providerA1);
-      registry.register(providerA2);
+      expect(() => registry.register(new FakeProviderA('Provider-A'))).toThrow(
+        /already registered/,
+      );
+      expect(registry.getAll()).toHaveLength(1);
+    });
 
-      expect(registry.getAll()).toHaveLength(2);
-      expect(registry.getAll()[0]).toBe(providerA1);
-      expect(registry.getAll()[1]).toBe(providerA2);
+    it('should accept two instances of one class with distinct sources', () => {
+      const first = new FakeProviderA('alpha');
+      const second = new FakeProviderA('beta');
+
+      registry.register(first);
+      registry.register(second);
+
+      expect(registry.getAll()).toEqual([first, second]);
+    });
+
+    it('should reject a provider without a source id', () => {
+      expect(() => registry.register(new FakeProviderA('  '))).toThrow(
+        /has no source id/,
+      );
+      expect(registry.getAll()).toEqual([]);
     });
   });
 
@@ -114,9 +142,9 @@ describe('ProviderRegistry', () => {
 
     it('should maintain registration order', () => {
       const providers: JobProvider[] = [
-        new FakeProviderA(),
+        new FakeProviderA('first'),
         new FakeProviderB(),
-        new FakeProviderA(),
+        new FakeProviderA('third'),
       ];
 
       providers.forEach((p) => registry.register(p));
@@ -139,6 +167,45 @@ describe('ProviderRegistry', () => {
 
       expect(results).toHaveLength(1);
       expect(results[0].source).toBe('provider-a');
+    });
+  });
+
+  describe('get', () => {
+    it('should return the provider registered for a source', () => {
+      const providerA = new FakeProviderA();
+      const providerB = new FakeProviderB();
+      registry.register(providerA);
+      registry.register(providerB);
+
+      expect(registry.get('provider-b')).toBe(providerB);
+      expect(registry.get('provider-a')).toBe(providerA);
+    });
+
+    it('should look sources up case-insensitively and ignore surrounding space', () => {
+      const provider = new FakeProviderA();
+      registry.register(provider);
+
+      expect(registry.get(' PROVIDER-A ')).toBe(provider);
+    });
+
+    it('should return undefined for an unknown or empty source', () => {
+      registry.register(new FakeProviderA());
+
+      expect(registry.get('nope')).toBeUndefined();
+      expect(registry.get('')).toBeUndefined();
+    });
+  });
+
+  describe('getSources', () => {
+    it('should list lowercase source ids in registration order', () => {
+      registry.register(new FakeProviderB());
+      registry.register(new FakeProviderA('Fixture'));
+
+      expect(registry.getSources()).toEqual(['provider-b', 'fixture']);
+    });
+
+    it('should return an empty list when nothing is registered', () => {
+      expect(registry.getSources()).toEqual([]);
     });
   });
 });

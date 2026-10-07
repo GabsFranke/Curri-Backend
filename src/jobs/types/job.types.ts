@@ -9,15 +9,22 @@ export interface JobListing {
   title: string;
   /** Company name */
   company: string;
-  /** Snippet or summary of the job description */
+  /**
+   * Plain-text job description. Providers return the full text (capped at
+   * 12000 chars); list endpoints shorten it to a snippet when mapping.
+   */
   description: string;
   /** URL to the full job posting */
   url: string;
   /** Location string (e.g., "San Francisco, CA" or "Remote") */
   location: string;
-  /** Minimum salary (if available) */
+  /** Provider-reported remote flag, when the provider exposes one */
+  isRemote?: boolean;
+  /** Provider employment type, e.g. "FULLTIME", "PARTTIME", "CONTRACTOR" */
+  employmentType?: string;
+  /** Minimum salary, annualized (if available) */
   salaryMin?: number;
-  /** Maximum salary (if available) */
+  /** Maximum salary, annualized (if available) */
   salaryMax?: number;
   /** Salary currency code (e.g., "USD", "EUR") */
   salaryCurrency?: string;
@@ -36,9 +43,10 @@ export interface JobListing {
    *
    * Deduplication keeps one listing and discards the duplicates, so `id` only
    * ever holds the *surviving* provider's id. Anything that has to recognise
-   * this job under another provider's identity — notably hidden-job exclusion,
-   * which is keyed `(source, external_job_id)` — needs the ids that were
-   * dropped. Set by the deduplication service for every listing it returns.
+   * this job under another provider's identity (notably hidden-job exclusion,
+   * which is keyed `(source, external_job_id)`, and the listing cache) needs
+   * the ids that were dropped. Set by the deduplication service for every
+   * listing it returns.
    */
   sourceIds?: Record<string, string>;
 }
@@ -75,25 +83,6 @@ export interface MatchScore {
   roleFit: number;
   /** Weighted overall match percentage (0-100) */
   overall: number;
-}
-
-/**
- * Structured requirements extracted from a job description.
- * Used for matching against candidate profiles.
- */
-export interface CachedJobRequirements {
-  /** Required skills that are mandatory */
-  mustHaveSkills: string[];
-  /** Preferred but not required skills */
-  niceToHaveSkills: string[];
-  /** Minimum years of experience required */
-  minYearsExperience: number;
-  /** Seniority level of the position */
-  seniorityLevel: 'entry' | 'mid' | 'senior' | 'lead' | 'executive';
-  /** Domain or industry */
-  domain: string;
-  /** Broad role category (e.g., "engineering", "design", "marketing") */
-  roleCategory: string;
 }
 
 /**

@@ -4,6 +4,8 @@ import { ProviderRegistry } from '../providers/provider-registry';
 import { JobProvider } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE } from '../../types/job-search.types';
+import { JobListingCacheService } from '../cache/job-listing-cache.service';
+import { JobProviderError, UnknownJobSourceError } from '../errors/job-errors';
 
 // Suppress winston output from the real ProviderRegistry / DeduplicationService,
 // which construct their own loggers internally.
@@ -41,23 +43,45 @@ function listing(overrides: Partial<JobListing> = {}): JobListing {
   };
 }
 
-/** Provider returning a fixed set of listings, one per call. */
+/** Provider whose `search` and `getJob` are jest mocks around the given impls. */
 class StubProvider implements JobProvider {
   readonly search: jest.Mock<Promise<JobListing[]>, [SearchQuery]>;
+  readonly getJob: jest.Mock<Promise<JobListing | null>, [string]>;
 
-  constructor(impl: (query: SearchQuery) => Promise<JobListing[]>) {
+  constructor(
+    readonly source: string,
+    impl: (query: SearchQuery) => Promise<JobListing[]>,
+    getJobImpl: (id: string) => Promise<JobListing | null> = async () => null,
+  ) {
     this.search = jest.fn(impl);
+    this.getJob = jest.fn(getJobImpl);
   }
 }
 
-class ProviderA extends StubProvider {}
-class ProviderB extends StubProvider {}
+class ProviderA extends StubProvider {
+  constructor(
+    impl: (query: SearchQuery) => Promise<JobListing[]>,
+    getJobImpl?: (id: string) => Promise<JobListing | null>,
+  ) {
+    super('provider-a', impl, getJobImpl);
+  }
+}
+
+class ProviderB extends StubProvider {
+  constructor(
+    impl: (query: SearchQuery) => Promise<JobListing[]>,
+    getJobImpl?: (id: string) => Promise<JobListing | null>,
+  ) {
+    super('provider-b', impl, getJobImpl);
+  }
+}
 
 interface Harness {
   service: JobSearchService;
   logger: ReturnType<typeof makeLogger>;
   prisma: { hiddenJob: { findMany: jest.Mock } };
   registry: ProviderRegistry;
+  cache: JobListingCacheService;
 }
 
 function buildHarness(providers: JobProvider[] = []): Harness {
@@ -66,15 +90,17 @@ function buildHarness(providers: JobProvider[] = []): Harness {
 
   const logger = makeLogger();
   const prisma = { hiddenJob: { findMany: jest.fn().mockResolvedValue([]) } };
+  const cache = new JobListingCacheService();
 
   const service = new JobSearchService(
     registry,
     new DeduplicationService(),
     prisma as never,
     logger as never,
+    cache,
   );
 
-  return { service, logger, prisma, registry };
+  return { service, logger, prisma, registry, cache };
 }
 
 describe('JobSearchService', () => {
@@ -203,15 +229,16 @@ describe('JobSearchService', () => {
       expect(result.jobs.map((job) => job.id)).toEqual(['ok-1']);
       expect(result.total).toBe(1);
       expect(result.degraded).toBe(true);
+      // Failures are reported by provider source id, not class name.
       expect(result.failures).toEqual([
         {
-          provider: 'ProviderB',
+          provider: 'provider-b',
           query: 'react',
           reason: 'upstream exploded',
         },
       ]);
       expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('ProviderB'),
+        expect.stringContaining('provider-b'),
       );
     });
 
@@ -229,7 +256,7 @@ describe('JobSearchService', () => {
 
       expect(result.jobs.map((job) => job.id)).toEqual(['ok-1']);
       expect(result.degraded).toBe(true);
-      expect(result.failures[0].provider).toBe('ProviderB');
+      expect(result.failures[0].provider).toBe('provider-b');
       expect(result.failures[0].reason).toContain('20ms');
     });
 
@@ -1000,6 +1027,589 @@ describe('JobSearchService', () => {
 
       expect(provider.search).not.toHaveBeenCalled();
       expect(result.total).toBe(0);
+    });
+  });
+
+  describe('provider remote flag', () => {
+    it('prefers the provider isRemote flag over location and title text', async () => {
+      const provider = new ProviderA(async () => [
+        listing({
+          id: 'flag-remote',
+          url: 'https://x.com/1',
+          location: 'Berlin, Germany',
+          isRemote: true,
+        }),
+        listing({
+          id: 'flag-onsite',
+          url: 'https://x.com/2',
+          title: 'Designer (Remote)',
+          location: 'Remote',
+          isRemote: false,
+        }),
+        listing({
+          id: 'text-remote',
+          url: 'https://x.com/3',
+          location: 'Remote',
+        }),
+      ]);
+      const { service } = buildHarness([provider]);
+
+      const remote = await service.search([{ query: 'q' }], undefined, {
+        filters: { remote: true },
+      });
+      const onSite = await service.search([{ query: 'q' }], undefined, {
+        filters: { remote: false },
+      });
+
+      expect(remote.jobs.map((job) => job.id)).toEqual([
+        'flag-remote',
+        'text-remote',
+      ]);
+      expect(onSite.jobs.map((job) => job.id)).toEqual(['flag-onsite']);
+    });
+  });
+
+  describe('search cache', () => {
+    it('serves a repeated (provider, query) from the cache without calling the provider', async () => {
+      const provider = new ProviderA(async () => [
+        listing({ id: 'a', url: 'https://x.com/a' }),
+      ]);
+      const { service } = buildHarness([provider]);
+
+      const first = await service.search([{ query: 'React' }], 'auth0|u1');
+      const second = await service.search([{ query: ' react ' }], 'auth0|u2', {
+        offset: 0,
+        limit: 5,
+      });
+
+      expect(provider.search).toHaveBeenCalledTimes(1);
+      expect(second.jobs.map((job) => job.id)).toEqual(['a']);
+      expect(second.total).toBe(first.total);
+    });
+
+    it('only calls the provider for queries that are not cached yet', async () => {
+      const provider = new ProviderA(async (query) => [
+        listing({ id: query.query, url: `https://x.com/${query.query}` }),
+      ]);
+      const { service } = buildHarness([provider]);
+
+      await service.search([{ query: 'react' }]);
+      const result = await service.search([
+        { query: 'react' },
+        { query: 'vue' },
+      ]);
+
+      expect(provider.search).toHaveBeenCalledTimes(2);
+      expect(provider.search).toHaveBeenLastCalledWith({ query: 'vue' });
+      expect(result.jobs.map((job) => job.id)).toEqual(['react', 'vue']);
+    });
+
+    it('bypasses and then refreshes the cache when refresh is set', async () => {
+      let call = 0;
+      const provider = new ProviderA(async () => {
+        call += 1;
+        return [listing({ id: `v${call}`, url: `https://x.com/v${call}` })];
+      });
+      const { service } = buildHarness([provider]);
+
+      await service.search([{ query: 'react' }]);
+      const refreshed = await service.search([{ query: 'react' }], undefined, {
+        refresh: true,
+      });
+      const afterRefresh = await service.search([{ query: 'react' }]);
+
+      expect(provider.search).toHaveBeenCalledTimes(2);
+      expect(refreshed.jobs.map((job) => job.id)).toEqual(['v2']);
+      expect(afterRefresh.jobs.map((job) => job.id)).toEqual(['v2']);
+    });
+
+    it('does not cache a failed provider call', async () => {
+      const provider = new ProviderA(async () => []);
+      provider.search
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockResolvedValueOnce([
+          listing({ id: 'ok', url: 'https://x.com/ok' }),
+        ]);
+      const { service } = buildHarness([provider]);
+
+      const failed = await service.search([{ query: 'react' }]);
+      const retried = await service.search([{ query: 'react' }]);
+
+      expect(failed.degraded).toBe(true);
+      expect(retried.degraded).toBe(false);
+      expect(retried.jobs.map((job) => job.id)).toEqual(['ok']);
+      expect(provider.search).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a non-array provider result', async () => {
+      const provider = new ProviderA(
+        async () => ({ data: [] }) as unknown as JobListing[],
+      );
+      const { service } = buildHarness([provider]);
+
+      await service.search([{ query: 'react' }]);
+      await service.search([{ query: 'react' }]);
+
+      expect(provider.search).toHaveBeenCalledTimes(2);
+    });
+
+    it('reports a provider timeout as a failure and caches nothing', async () => {
+      const hanging = new ProviderA(() => new Promise<JobListing[]>(() => {}));
+      const { service, cache } = buildHarness([hanging]);
+
+      const result = await service.aggregate([{ query: 'react' }], undefined, {
+        providerTimeoutMs: 10,
+      });
+
+      expect(result.failures).toEqual([
+        {
+          provider: 'provider-a',
+          query: 'react',
+          reason: 'Provider did not respond within 10ms',
+        },
+      ]);
+      expect(
+        cache.getSearchResults('provider-a', { query: 'react' }),
+      ).toBeUndefined();
+    });
+  });
+
+  describe('aggregate', () => {
+    it('returns deduplicated, hidden-filtered listings without applying filters or pagination', async () => {
+      const shared = 'https://boards.example.com/jobs/42';
+      const providerA = new ProviderA(async () => [
+        listing({ id: 'shared-a', url: shared, source: 'provider-a' }),
+        listing({ id: 'hidden', url: 'https://x.com/h', source: 'provider-a' }),
+        ...Array.from({ length: MAX_PAGE_SIZE + 5 }, (_unused, index) =>
+          listing({
+            id: `bulk-${index}`,
+            url: `https://x.com/bulk-${index}`,
+            source: 'provider-a',
+          }),
+        ),
+      ]);
+      const providerB = new ProviderB(async () => [
+        listing({ id: 'shared-b', url: shared, source: 'provider-b' }),
+      ]);
+      const { service, prisma } = buildHarness([providerA, providerB]);
+      prisma.hiddenJob.findMany.mockResolvedValue([
+        { source: 'provider-a', external_job_id: 'hidden' },
+      ]);
+
+      const result = await service.aggregate([{ query: 'react' }], 'auth0|u1');
+
+      expect(result.degraded).toBe(false);
+      expect(result.failures).toEqual([]);
+      expect(result.listings).toHaveLength(MAX_PAGE_SIZE + 6);
+      expect(result.listings[0]).toMatchObject({
+        id: 'shared-a',
+        sourceIds: { 'provider-a': 'shared-a', 'provider-b': 'shared-b' },
+      });
+      expect(result.listings.map((job) => job.id)).not.toContain('hidden');
+    });
+
+    it('indexes every deduplicated listing, including hidden ones, for later lookup', async () => {
+      const shared = 'https://boards.example.com/jobs/42';
+      const providerA = new ProviderA(async () => [
+        listing({ id: 'shared-a', url: shared, source: 'provider-a' }),
+      ]);
+      const providerB = new ProviderB(async () => [
+        listing({ id: 'shared-b', url: shared, source: 'provider-b' }),
+      ]);
+      const { service, prisma, cache } = buildHarness([providerA, providerB]);
+      prisma.hiddenJob.findMany.mockResolvedValue([
+        { source: 'provider-a', external_job_id: 'shared-a' },
+      ]);
+
+      const result = await service.aggregate([{ query: 'react' }], 'auth0|u1');
+
+      expect(result.listings).toEqual([]);
+      expect(cache.getListing('provider-a', 'shared-a')?.id).toBe('shared-a');
+      expect(cache.getListing('provider-b', 'shared-b')?.id).toBe('shared-a');
+    });
+  });
+
+  describe('sortListings', () => {
+    const jobs = [
+      listing({ id: 'old', postedDate: new Date('2026-01-01T00:00:00Z') }),
+      listing({ id: 'undated', postedDate: new Date('not a date') }),
+      listing({ id: 'new', postedDate: new Date('2026-03-01T00:00:00Z') }),
+      listing({ id: 'mid', postedDate: new Date('2026-02-01T00:00:00Z') }),
+    ];
+
+    it('keeps provider order for relevance (the default)', () => {
+      const { service } = buildHarness([]);
+
+      expect(service.sortListings(jobs)).toBe(jobs);
+      expect(service.sortListings(jobs, 'relevance')).toBe(jobs);
+    });
+
+    it('sorts by postedDate newest first, undated last, without mutating the input', () => {
+      const { service } = buildHarness([]);
+      const before = jobs.map((job) => job.id);
+
+      const sorted = service.sortListings(jobs, 'date');
+
+      expect(sorted.map((job) => job.id)).toEqual([
+        'new',
+        'mid',
+        'old',
+        'undated',
+      ]);
+      expect(jobs.map((job) => job.id)).toEqual(before);
+    });
+
+    it('sorts by match score descending with unscored listings last and ties stable', () => {
+      const { service } = buildHarness([]);
+      const scores: Record<string, number | undefined> = {
+        old: 70,
+        undated: undefined,
+        new: 90,
+        mid: 70,
+      };
+
+      const sorted = service.sortListings(
+        jobs,
+        'match',
+        (job) => scores[job.id],
+      );
+
+      expect(sorted.map((job) => job.id)).toEqual([
+        'new',
+        'old',
+        'mid',
+        'undated',
+      ]);
+    });
+
+    it('treats NaN scores as unscored', () => {
+      const { service } = buildHarness([]);
+
+      const sorted = service.sortListings(jobs, 'match', (job) =>
+        job.id === 'mid' ? 10 : NaN,
+      );
+
+      expect(sorted.map((job) => job.id)).toEqual([
+        'mid',
+        'old',
+        'undated',
+        'new',
+      ]);
+    });
+
+    it('keeps relevance order and warns when match sort has no resolver', () => {
+      const { service, logger } = buildHarness([]);
+
+      expect(service.sortListings(jobs, 'match')).toBe(jobs);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('matchScoreResolver'),
+      );
+    });
+
+    it('is applied by search before pagination', async () => {
+      const provider = new ProviderA(async () =>
+        jobs.map((job, index) => ({ ...job, url: `https://x.com/${index}` })),
+      );
+      const { service } = buildHarness([provider]);
+
+      const result = await service.search([{ query: 'q' }], undefined, {
+        sort: 'date',
+        limit: 2,
+      });
+
+      expect(result.jobs.map((job) => job.id)).toEqual(['new', 'mid']);
+      expect(result.total).toBe(4);
+    });
+  });
+
+  describe('paginate', () => {
+    const many = Array.from({ length: 7 }, (_unused, index) =>
+      listing({ id: `p${index}` }),
+    );
+
+    it('slices a page and reports total and hasMore', () => {
+      const { service } = buildHarness([]);
+
+      expect(service.paginate(many, 2, 3)).toEqual({
+        jobs: many.slice(2, 5),
+        total: 7,
+        offset: 2,
+        limit: 3,
+        hasMore: true,
+      });
+      expect(service.paginate(many, 4, 3).hasMore).toBe(false);
+    });
+
+    it('defaults and clamps offset and limit', () => {
+      const { service } = buildHarness([]);
+
+      expect(service.paginate(many)).toMatchObject({
+        offset: 0,
+        limit: DEFAULT_PAGE_SIZE,
+      });
+      expect(service.paginate(many, -3, 999)).toMatchObject({
+        offset: 0,
+        limit: MAX_PAGE_SIZE,
+      });
+    });
+  });
+
+  describe('getJob', () => {
+    it('serves a listing seen in a recent search from the cache', async () => {
+      const provider = new ProviderA(async () => [
+        listing({ id: 'abc', url: 'https://x.com/abc', source: 'provider-a' }),
+      ]);
+      const { service } = buildHarness([provider]);
+      await service.search([{ query: 'react' }]);
+
+      const job = await service.getJob('provider-a', 'abc');
+
+      expect(job?.id).toBe('abc');
+      expect(provider.getJob).not.toHaveBeenCalled();
+    });
+
+    it('resolves a merged listing under a dropped source id', async () => {
+      const shared = 'https://boards.example.com/jobs/42';
+      const providerA = new ProviderA(async () => [
+        listing({ id: 'shared-a', url: shared, source: 'provider-a' }),
+      ]);
+      const providerB = new ProviderB(async () => [
+        listing({ id: 'shared-b', url: shared, source: 'provider-b' }),
+      ]);
+      const { service } = buildHarness([providerA, providerB]);
+      await service.search([{ query: 'react' }]);
+
+      const job = await service.getJob('PROVIDER-B', 'shared-b');
+
+      expect(job?.id).toBe('shared-a');
+      expect(providerB.getJob).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the provider on a cache miss and caches the result', async () => {
+      const fetched = listing({ id: 'remote-1', source: 'provider-a' });
+      const provider = new ProviderA(
+        async () => [],
+        async () => fetched,
+      );
+      const { service } = buildHarness([provider]);
+
+      const first = await service.getJob('provider-a', 'remote-1');
+      const second = await service.getJob('provider-a', 'remote-1');
+
+      expect(first).toBe(fetched);
+      expect(second).toBe(fetched);
+      expect(provider.getJob).toHaveBeenCalledTimes(1);
+      expect(provider.getJob).toHaveBeenCalledWith('remote-1');
+    });
+
+    it('returns null when the provider does not know the id', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider]);
+
+      await expect(service.getJob('provider-a', 'nope')).resolves.toBeNull();
+    });
+
+    it('throws UnknownJobSourceError for an unregistered source', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider]);
+
+      await expect(service.getJob('nope', 'x')).rejects.toBeInstanceOf(
+        UnknownJobSourceError,
+      );
+      expect(provider.getJob).not.toHaveBeenCalled();
+    });
+
+    it('rethrows a JobProviderError from the provider', async () => {
+      const failure = new JobProviderError(
+        'provider-a',
+        'rate_limited',
+        '429',
+        {
+          status: 429,
+        },
+      );
+      const provider = new ProviderA(
+        async () => [],
+        async () => {
+          throw failure;
+        },
+      );
+      const { service } = buildHarness([provider]);
+
+      await expect(service.getJob('provider-a', 'x')).rejects.toBe(failure);
+    });
+
+    it('wraps any other provider error in a JobProviderError', async () => {
+      const provider = new ProviderA(
+        async () => [],
+        async () => {
+          throw new TypeError('bad payload');
+        },
+      );
+      const { service } = buildHarness([provider]);
+
+      await expect(service.getJob('provider-a', 'x')).rejects.toMatchObject({
+        name: 'JobProviderError',
+        provider: 'provider-a',
+        kind: 'http',
+        message: 'bad payload',
+      });
+    });
+
+    it('times out a hanging provider', async () => {
+      const provider = new ProviderA(
+        async () => [],
+        () => new Promise<JobListing | null>(() => {}),
+      );
+      const { service } = buildHarness([provider]);
+
+      await expect(
+        service.getJob('provider-a', 'x', { providerTimeoutMs: 10 }),
+      ).rejects.toMatchObject({ kind: 'timeout', provider: 'provider-a' });
+    });
+  });
+
+  describe('resolveJobs', () => {
+    it('resolves cached refs without provider calls and reports unknown ones as missing', async () => {
+      const provider = new ProviderA(async () => [
+        listing({ id: 'a', url: 'https://x.com/a', source: 'provider-a' }),
+      ]);
+      const { service } = buildHarness([provider]);
+      await service.search([{ query: 'react' }]);
+
+      const result = await service.resolveJobs([
+        { source: 'provider-a', jobId: 'a' },
+        { source: 'unknown', jobId: 'a' },
+        { source: 'provider-a', jobId: 'gone' },
+      ]);
+
+      expect(result.found.map((job) => job.id)).toEqual(['a']);
+      expect(result.missing).toEqual([
+        { source: 'unknown', jobId: 'a' },
+        { source: 'provider-a', jobId: 'gone' },
+      ]);
+      expect(provider.getJob).toHaveBeenCalledTimes(1);
+      expect(provider.getJob).toHaveBeenCalledWith('gone');
+    });
+
+    it('fetches cache misses from the provider', async () => {
+      const provider = new ProviderA(
+        async () => [],
+        async (id) => (id === 'x' ? listing({ id: 'x' }) : null),
+      );
+      const { service } = buildHarness([provider]);
+
+      const result = await service.resolveJobs([
+        { source: 'provider-a', jobId: 'x' },
+        { source: 'provider-a', jobId: 'y' },
+      ]);
+
+      expect(result.found.map((job) => job.id)).toEqual(['x']);
+      expect(result.missing).toEqual([{ source: 'provider-a', jobId: 'y' }]);
+    });
+
+    it('makes no provider call when allowProviderFetch is false', async () => {
+      const provider = new ProviderA(
+        async () => [],
+        async () => listing({ id: 'x' }),
+      );
+      const { service } = buildHarness([provider]);
+
+      const result = await service.resolveJobs(
+        [{ source: 'provider-a', jobId: 'x' }],
+        { allowProviderFetch: false },
+      );
+
+      expect(result).toEqual({
+        found: [],
+        missing: [{ source: 'provider-a', jobId: 'x' }],
+      });
+      expect(provider.getJob).not.toHaveBeenCalled();
+    });
+
+    it('reports refs whose provider call fails as missing and logs them', async () => {
+      const provider = new ProviderA(
+        async () => [],
+        async () => {
+          throw new JobProviderError('provider-a', 'http', 'down');
+        },
+      );
+      const { service, logger } = buildHarness([provider]);
+
+      const result = await service.resolveJobs([
+        { source: 'provider-a', jobId: 'x' },
+      ]);
+
+      expect(result).toEqual({
+        found: [],
+        missing: [{ source: 'provider-a', jobId: 'x' }],
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('provider-a:x'),
+      );
+    });
+
+    it('collapses repeated refs and refs to the same merged listing', async () => {
+      const shared = 'https://boards.example.com/jobs/42';
+      const providerA = new ProviderA(async () => [
+        listing({ id: 'shared-a', url: shared, source: 'provider-a' }),
+      ]);
+      const providerB = new ProviderB(async () => [
+        listing({ id: 'shared-b', url: shared, source: 'provider-b' }),
+      ]);
+      const { service } = buildHarness([providerA, providerB]);
+      await service.search([{ query: 'react' }]);
+
+      const result = await service.resolveJobs([
+        { source: 'provider-a', jobId: 'shared-a' },
+        { source: 'Provider-A', jobId: 'shared-a' },
+        { source: 'provider-b', jobId: 'shared-b' },
+      ]);
+
+      expect(result.found.map((job) => job.id)).toEqual(['shared-a']);
+      expect(result.missing).toEqual([]);
+    });
+
+    it('runs at most 4 provider fetches at a time', async () => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const provider = new ProviderA(
+        async () => [],
+        async (id) => {
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          inFlight -= 1;
+          return listing({ id, source: 'provider-a' });
+        },
+      );
+      const { service } = buildHarness([provider]);
+
+      const refs = Array.from({ length: 10 }, (_unused, index) => ({
+        source: 'provider-a',
+        jobId: `j${index}`,
+      }));
+      const result = await service.resolveJobs(refs);
+
+      expect(result.found.map((job) => job.id)).toEqual(
+        refs.map((ref) => ref.jobId),
+      );
+      expect(provider.getJob).toHaveBeenCalledTimes(10);
+      expect(maxInFlight).toBe(4);
+    });
+  });
+
+  describe('getRegisteredSources', () => {
+    it('lists the registered provider sources in order', () => {
+      const { service } = buildHarness([
+        new ProviderB(async () => []),
+        new ProviderA(async () => []),
+      ]);
+
+      expect(service.getRegisteredSources()).toEqual([
+        'provider-b',
+        'provider-a',
+      ]);
     });
   });
 });

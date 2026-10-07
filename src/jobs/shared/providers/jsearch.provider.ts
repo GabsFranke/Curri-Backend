@@ -1,8 +1,9 @@
-import axios, { AxiosError, AxiosInstance } from 'axios';
+import axios, { AxiosInstance } from 'axios';
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
 import { JobProvider } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
+import { JobProviderError } from '../errors/job-errors';
 
 /**
  * Raw response shape from the JSearch API (RapidAPI).
@@ -28,9 +29,17 @@ interface JSearchJobData {
   job_min_salary?: number;
   job_max_salary?: number;
   job_salary_currency?: string;
+  /** Period the salary amounts are quoted in: HOUR, DAY, WEEK, MONTH or YEAR. */
+  job_salary_period?: string;
   employer_logo?: string;
   job_employment_type?: string;
 }
+
+/** Source id of every listing this provider returns. */
+export const JSEARCH_SOURCE = 'jsearch';
+
+/** Full descriptions are kept, capped at this many characters. */
+export const JSEARCH_MAX_DESCRIPTION_LENGTH = 12000;
 
 /** Retry configuration */
 const MAX_RETRIES = 2;
@@ -38,18 +47,36 @@ const INITIAL_RETRY_DELAY_MS = 1000;
 const REQUEST_TIMEOUT_MS = 10000;
 
 /**
+ * Multipliers that turn a per-period salary into an annual amount.
+ * Hourly assumes 2080 working hours (52 weeks of 40 hours), daily 260 days.
+ */
+const SALARY_PERIOD_TO_ANNUAL: Record<string, number> = {
+  HOUR: 2080,
+  DAY: 260,
+  WEEK: 52,
+  MONTH: 12,
+  YEAR: 1,
+};
+
+/**
  * JSearch job board provider.
  *
  * Integrates with the JSearch API via RapidAPI to search for job listings
  * and normalizes them into the unified JobListing shape.
  *
+ * Failures are thrown as {@link JobProviderError}; the search service turns
+ * them into `degraded` results.
+ *
  * @remarks
  * Requires the following environment variables:
- * - `JSEARCH_API_KEY` — Your RapidAPI API key
- * - `JSEARCH_API_HOST` — The JSearch API host (default: jsearch.p.rapidapi.com)
+ * - `JSEARCH_API_KEY`: your RapidAPI API key (the provider is only registered
+ *   when it is set)
+ * - `JSEARCH_API_HOST`: the JSearch API host (default: jsearch.p.rapidapi.com)
  */
 @Injectable()
 export class JSearchProvider implements JobProvider {
+  readonly source = JSEARCH_SOURCE;
+
   private readonly logger = new LoggerService(JSearchProvider.name);
   private readonly httpClient: AxiosInstance;
   private readonly apiKey: string;
@@ -73,118 +100,249 @@ export class JSearchProvider implements JobProvider {
    * Search for jobs via the JSearch API.
    *
    * @param query - The search query with optional filters
-   * @returns Normalized JobListing array. Returns empty array on any error.
+   * @returns Normalized JobListing array (empty when nothing matched)
+   * @throws JobProviderError when the key is missing, the API fails after
+   *   retries, or the response has an unexpected shape
    */
   async search(query: SearchQuery): Promise<JobListing[]> {
-    if (!this.apiKey) {
-      this.logger.warn(
-        'JSEARCH_API_KEY is not set — returning empty results',
-      );
-      return [];
-    }
-
-    try {
-      const response = await this.fetchWithRetry(query);
-      return this.transformResponse(response);
-    } catch (error) {
-      this.handleError(error as Error);
-      return [];
-    }
+    this.assertConfigured();
+    const response = await this.requestWithRetry(
+      '/search',
+      this.buildSearchParams(query),
+    );
+    return this.transformResponse(response);
   }
 
   /**
-   * Fetch from JSearch API with retry and exponential backoff.
+   * Fetch one job via `GET /job-details?job_id=<id>`.
+   *
+   * @returns The listing, or `null` when JSearch does not know the id
+   * @throws JobProviderError on any other failure
    */
-  private async fetchWithRetry(
-    query: SearchQuery,
-  ): Promise<JSearchApiResponse> {
-    let lastError: Error | null = null;
+  async getJob(externalId: string): Promise<JobListing | null> {
+    this.assertConfigured();
 
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      try {
-        const params: Record<string, unknown> = {
-          query: query.query,
-          page: '1',
-          num_pages: '1',
-        };
+    let response: JSearchApiResponse;
+    try {
+      response = await this.requestWithRetry('/job-details', {
+        job_id: externalId,
+      });
+    } catch (error) {
+      if (error instanceof JobProviderError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
 
-        // Map filters to JSearch API parameters
-        if (query.filters) {
-          if (query.filters.location) {
-            params.location = query.filters.location;
-          }
-          if (query.filters.remote !== undefined) {
-            params.remote_jobs_only = query.filters.remote;
-          }
-          if (query.filters.datePosted && query.filters.datePosted !== 'any') {
-            params.date_posted = query.filters.datePosted;
-          }
-          if (
-            query.filters.employmentType &&
-            query.filters.employmentType.length > 0
-          ) {
-            params.employment_types =
-              query.filters.employmentType.join(',');
-          }
-        }
+    const [job] = this.transformResponse(response);
+    // The lookup was by this id, so the returned job is that job even when
+    // the payload omits `job_id` (which would otherwise get a generated id).
+    return job ? { ...job, id: externalId } : null;
+  }
 
-        const { data } = await this.httpClient.get<JSearchApiResponse>(
-          '/search',
-          { params },
-        );
+  private assertConfigured(): void {
+    if (!this.apiKey) {
+      this.logger.warn(
+        'JSEARCH_API_KEY is not set: JSearch calls are disabled',
+      );
+      throw new JobProviderError(
+        JSEARCH_SOURCE,
+        'not_configured',
+        'JSEARCH_API_KEY is not set',
+      );
+    }
+  }
 
-        return data;
-      } catch (error) {
-        lastError = error as Error;
+  /** Map the query and its filters to JSearch API parameters. */
+  private buildSearchParams(query: SearchQuery): Record<string, unknown> {
+    const params: Record<string, unknown> = {
+      query: query.query,
+      page: '1',
+      num_pages: '1',
+    };
 
-        if (attempt < MAX_RETRIES) {
-          const delay = INITIAL_RETRY_DELAY_MS * Math.pow(2, attempt);
-          this.logger.warn(
-            `JSearch API request failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms...`,
-          );
-          await this.delay(delay);
-        }
+    if (query.filters) {
+      if (query.filters.location) {
+        params.location = query.filters.location;
+      }
+      if (query.filters.remote !== undefined) {
+        params.remote_jobs_only = query.filters.remote;
+      }
+      if (query.filters.datePosted && query.filters.datePosted !== 'any') {
+        params.date_posted = query.filters.datePosted;
+      }
+      if (
+        query.filters.employmentType &&
+        query.filters.employmentType.length > 0
+      ) {
+        params.employment_types = query.filters.employmentType.join(',');
       }
     }
 
-    throw lastError;
+    return params;
+  }
+
+  /**
+   * GET from the JSearch API with retry and exponential backoff.
+   *
+   * Only transient failures are retried (network errors, timeouts, HTTP 408,
+   * 429 and 5xx). A 4xx such as 404 fails fast.
+   */
+  private async requestWithRetry(
+    path: string,
+    params: Record<string, unknown>,
+  ): Promise<JSearchApiResponse> {
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const { data } = await this.httpClient.get<JSearchApiResponse>(path, {
+          params,
+        });
+        return data;
+      } catch (error) {
+        lastError = error;
+
+        if (attempt === MAX_RETRIES || !this.isRetryable(error)) {
+          break;
+        }
+
+        const delay = INITIAL_RETRY_DELAY_MS * Math.pow(2, attempt);
+        this.logger.warn(
+          `JSearch API request failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms...`,
+        );
+        await this.delay(delay);
+      }
+    }
+
+    throw this.toProviderError(lastError);
+  }
+
+  private isRetryable(error: unknown): boolean {
+    if (!axios.isAxiosError(error)) {
+      return true;
+    }
+    const status = error.response?.status;
+    return (
+      status === undefined || status === 408 || status === 429 || status >= 500
+    );
+  }
+
+  /**
+   * Classify a request failure as a {@link JobProviderError} and log it.
+   */
+  private toProviderError(error: unknown): JobProviderError {
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status;
+
+      if (status === 429) {
+        this.logger.warn('JSearch API rate limit exceeded (HTTP 429)');
+        return new JobProviderError(
+          JSEARCH_SOURCE,
+          'rate_limited',
+          'JSearch API rate limit exceeded (HTTP 429)',
+          { status, cause: error },
+        );
+      }
+
+      if (
+        status === undefined &&
+        (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+      ) {
+        this.logger.warn(`JSearch API request timed out: ${error.message}`);
+        return new JobProviderError(
+          JSEARCH_SOURCE,
+          'timeout',
+          'JSearch API request timed out',
+          { cause: error },
+        );
+      }
+
+      const message = `JSearch API error: HTTP ${status ?? 'unknown'}: ${error.message}`;
+      this.logger.warn(message);
+      return new JobProviderError(JSEARCH_SOURCE, 'http', message, {
+        status,
+        cause: error,
+      });
+    }
+
+    const reason = error instanceof Error ? error.message : 'unknown error';
+    const message = `JSearch API error: ${reason}`;
+    this.logger.warn(message);
+    return new JobProviderError(JSEARCH_SOURCE, 'http', message, {
+      cause: error,
+    });
   }
 
   /**
    * Transform raw JSearch API response into normalized JobListing array.
+   *
+   * @throws JobProviderError (`invalid_response`) when `data` is not an array
    */
   private transformResponse(response: JSearchApiResponse): JobListing[] {
     if (!response?.data || !Array.isArray(response.data)) {
-      this.logger.warn(
+      this.logger.warn('JSearch API returned unexpected response structure');
+      throw new JobProviderError(
+        JSEARCH_SOURCE,
+        'invalid_response',
         'JSearch API returned unexpected response structure',
       );
-      return [];
     }
 
-    return response.data.map((job) => this.normalizeJob(job));
+    return response.data
+      .filter((job) => !!job && typeof job === 'object')
+      .map((job) => this.normalizeJob(job));
   }
 
   /**
    * Normalize a single JSearch job entry into a JobListing.
    */
   private normalizeJob(job: JSearchJobData): JobListing {
+    const toAnnual = this.annualMultiplier(job.job_salary_period);
+
     return {
-      id: job.job_id || `jsearch-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+      id:
+        job.job_id ||
+        `jsearch-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
       title: job.job_title?.trim() || 'Untitled Position',
       company: job.employer_name?.trim() || 'Unknown Company',
-      description: this.truncateDescription(
+      description: this.capDescription(
         job.job_description || 'No description available.',
       ),
       url: job.job_apply_link || '',
       location: this.buildLocation(job),
-      salaryMin: job.job_min_salary ?? undefined,
-      salaryMax: job.job_max_salary ?? undefined,
+      isRemote:
+        typeof job.job_is_remote === 'boolean' ? job.job_is_remote : undefined,
+      employmentType: job.job_employment_type?.trim() || undefined,
+      salaryMin: this.annualize(job.job_min_salary, toAnnual),
+      salaryMax: this.annualize(job.job_max_salary, toAnnual),
       salaryCurrency: job.job_salary_currency ?? undefined,
       postedDate: job.job_posted_at_datetime_utc
         ? new Date(job.job_posted_at_datetime_utc)
         : new Date(),
-      source: 'jsearch',
+      source: JSEARCH_SOURCE,
     };
+  }
+
+  /**
+   * Multiplier for the salary period, or `undefined` when the period is
+   * missing or unrecognized (amounts are then left as reported).
+   */
+  private annualMultiplier(period: string | undefined): number | undefined {
+    if (typeof period !== 'string') {
+      return undefined;
+    }
+    return SALARY_PERIOD_TO_ANNUAL[period.trim().toUpperCase()];
+  }
+
+  private annualize(
+    amount: number | undefined,
+    multiplier: number | undefined,
+  ): number | undefined {
+    if (typeof amount !== 'number' || !Number.isFinite(amount)) {
+      return undefined;
+    }
+    return multiplier === undefined ? amount : Math.round(amount * multiplier);
   }
 
   /**
@@ -213,38 +371,16 @@ export class JSearchProvider implements JobProvider {
   }
 
   /**
-   * Truncate job description to a reasonable snippet length.
+   * Cap the description at {@link JSEARCH_MAX_DESCRIPTION_LENGTH} characters,
+   * including the trailing ellipsis when it is cut.
    */
-  private truncateDescription(description: string, maxLength = 500): string {
-    if (description.length <= maxLength) {
+  private capDescription(description: string): string {
+    if (description.length <= JSEARCH_MAX_DESCRIPTION_LENGTH) {
       return description;
     }
-    return description.substring(0, maxLength).trimEnd() + '…';
-  }
-
-  /**
-   * Centralized error handling: logs warnings and checks for rate limiting.
-   */
-  private handleError(error: Error): void {
-    if (axios.isAxiosError(error)) {
-      const axiosError = error as AxiosError;
-      const status = axiosError.response?.status;
-
-      if (status === 429) {
-        this.logger.warn(
-          'JSearch API rate limit exceeded (HTTP 429)',
-        );
-        return;
-      }
-
-      this.logger.warn(
-        `JSearch API error: HTTP ${status || 'unknown'} — ${axiosError.message}`,
-      );
-      return;
-    }
-
-    this.logger.warn(
-      `JSearch API error: ${error.message}`,
+    return (
+      description.substring(0, JSEARCH_MAX_DESCRIPTION_LENGTH - 1).trimEnd() +
+      '…'
     );
   }
 

@@ -46,9 +46,9 @@ export interface JobSearchPostFilters {
    * `undefined` applies no remote filter.
    *
    * @remarks
-   * Providers expose no reliable remote boolean on the normalized
-   * {@link JobListing}, so remoteness is inferred from the location and title
-   * text. See {@link JobSearchService.isRemoteListing}.
+   * The provider's {@link JobListing.isRemote} flag is used when present;
+   * otherwise remoteness is inferred from the location and title text. See
+   * {@link JobSearchService.isRemoteListing}.
    */
   remote?: boolean;
   /** Keep listings whose salary range reaches at least this amount. */
@@ -67,11 +67,87 @@ export interface JobSearchPostFilters {
 }
 
 /**
+ * Result ordering.
+ *
+ * - `relevance`: provider order (registration order, then query order).
+ * - `date`: newest `postedDate` first.
+ * - `match`: highest stored match score first, unscored listings last.
+ */
+export type JobSort = 'relevance' | 'date' | 'match';
+
+/** Identifies one listing by its provider source and external job id. */
+export interface JobRef {
+  source: string;
+  jobId: string;
+}
+
+/**
+ * Options for {@link JobSearchService.aggregate}.
+ */
+export interface JobAggregateOptions {
+  /** `true` bypasses the per-(provider, query) search cache. */
+  refresh?: boolean;
+  /**
+   * Per-provider-call timeout in milliseconds.
+   * Default {@link DEFAULT_PROVIDER_TIMEOUT_MS}.
+   */
+  providerTimeoutMs?: number;
+}
+
+/**
+ * Fan-out output before post-search filters, sorting and pagination.
+ */
+export interface JobAggregateResult {
+  /** Deduplicated listings with the user's hidden jobs removed. */
+  listings: JobListing[];
+  /** `true` when at least one provider/query pair failed. */
+  degraded: boolean;
+  /** Details of every failed provider/query pair. */
+  failures: JobSearchProviderFailure[];
+}
+
+/** Options for {@link JobSearchService.resolveJobs}. */
+export interface ResolveJobsOptions {
+  /**
+   * When `false`, refs are resolved from the in-memory listing cache only and
+   * no provider call is made. Default `true`.
+   */
+  allowProviderFetch?: boolean;
+}
+
+/** Output of {@link JobSearchService.resolveJobs}. */
+export interface ResolveJobsResult {
+  /**
+   * Resolved listings in input order, one per distinct listing. Two refs that
+   * point at the same merged listing yield it once.
+   */
+  found: JobListing[];
+  /**
+   * Refs that could not be resolved: unknown source, not in the cache and
+   * not found upstream, or the provider call failed.
+   */
+  missing: JobRef[];
+}
+
+/** One page of already-filtered listings. */
+export interface JobPage {
+  jobs: JobListing[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+/**
  * Per-call options for {@link JobSearchService.search}.
  */
 export interface JobSearchOptions {
   /** Post-search filters. */
   filters?: JobSearchPostFilters;
+  /** Result ordering. Default `relevance`. */
+  sort?: JobSort;
+  /** `true` bypasses the per-(provider, query) search cache. */
+  refresh?: boolean;
   /** Zero-based index of the first returned listing. Default `0`. */
   offset?: number;
   /**
@@ -86,15 +162,16 @@ export interface JobSearchOptions {
   providerTimeoutMs?: number;
   /**
    * Supplies the overall match percentage (0-100) for a listing, enabling
-   * {@link JobSearchPostFilters.matchTier}. Return `undefined` for unscored
-   * listings — they are excluded when a tier filter is active.
+   * {@link JobSearchPostFilters.matchTier} and the `match` sort. Return
+   * `undefined` for unscored listings: they are excluded when a tier filter is
+   * active and sorted last by `match`.
    */
   matchScoreResolver?: (job: JobListing) => number | undefined;
 }
 
 /** A single provider/query pair that failed during fan-out. */
 export interface JobSearchProviderFailure {
-  /** Provider class name (e.g. `"JSearchProvider"`). */
+  /** Provider source id (e.g. `"jsearch"`). */
   provider: string;
   /** The query string that failed. */
   query: string;

@@ -1,0 +1,58 @@
+/**
+ * Why a provider call failed.
+ *
+ * - `rate_limited`: the upstream API answered HTTP 429.
+ * - `timeout`: the request (or the search service's per-call guard) timed out.
+ * - `http`: any other transport or HTTP failure.
+ * - `invalid_response`: the upstream answered, but not in the expected shape.
+ * - `not_configured`: the provider is missing required configuration
+ *   (for example an API key) and cannot make calls at all.
+ */
+export type JobProviderErrorKind =
+  | 'rate_limited'
+  | 'timeout'
+  | 'http'
+  | 'invalid_response'
+  | 'not_configured';
+
+/**
+ * Thrown by a {@link JobProvider} when a call fails.
+ *
+ * Providers never swallow failures into an empty result: an outage and
+ * "nothing matched" must look different to the search service, which reports
+ * provider failures as `degraded` results.
+ */
+export class JobProviderError extends Error {
+  /** Source id of the provider that failed (e.g. `"jsearch"`). */
+  readonly provider: string;
+  readonly kind: JobProviderErrorKind;
+  /** Upstream HTTP status, when there was one. */
+  readonly status?: number;
+
+  constructor(
+    provider: string,
+    kind: JobProviderErrorKind,
+    message: string,
+    options: { status?: number; cause?: unknown } = {},
+  ) {
+    super(
+      message,
+      options.cause !== undefined ? { cause: options.cause } : undefined,
+    );
+    this.name = 'JobProviderError';
+    this.provider = provider;
+    this.kind = kind;
+    this.status = options.status;
+  }
+}
+
+/** Thrown when a job is requested from a source no provider is registered for. */
+export class UnknownJobSourceError extends Error {
+  readonly source: string;
+
+  constructor(source: string) {
+    super(`Unknown job source: ${source}`);
+    this.name = 'UnknownJobSourceError';
+    this.source = source;
+  }
+}
