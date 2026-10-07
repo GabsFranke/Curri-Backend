@@ -661,7 +661,6 @@ model JobRequirementsCache {
   created_at           DateTime @default(now()) @map("created_at")
   updated_at           DateTime @updatedAt @map("updated_at")
 
-  @@index([job_hash])
   @@map("job_requirements_cache")
   @@schema("user_content")
 }
