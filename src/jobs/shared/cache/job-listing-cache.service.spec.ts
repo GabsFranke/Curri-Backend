@@ -48,6 +48,14 @@ describe('JobListingCacheService', () => {
       ).toHaveLength(1);
     });
 
+    it('collapses inner whitespace in the query text', () => {
+      cache.setSearchResults('jsearch', query, [listing()]);
+
+      expect(
+        cache.getSearchResults('jsearch', { query: 'react \n  developer' }),
+      ).toHaveLength(1);
+    });
+
     it('keeps providers, filters and provider config apart', () => {
       cache.setSearchResults('jsearch', query, [listing()]);
 

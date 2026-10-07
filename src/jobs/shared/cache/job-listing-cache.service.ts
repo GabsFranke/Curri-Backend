@@ -99,12 +99,13 @@ export class JobListingCacheService {
   }
 
   /**
-   * Search cache key: provider source plus the normalized query text and the
-   * provider-side filters and config that change what the provider returns.
+   * Search cache key: provider source plus the normalized query text
+   * (lowercased, whitespace collapsed) and the provider-side filters and
+   * config that change what the provider returns.
    */
   static searchKey(source: string, query: SearchQuery): string {
     return `${normalizeSource(source)}|${JSON.stringify([
-      query.query.trim().toLowerCase(),
+      query.query.replace(/\s+/g, ' ').trim().toLowerCase(),
       query.filters ?? null,
       query.providerConfig ?? null,
     ])}`;
