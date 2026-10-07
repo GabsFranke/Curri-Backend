@@ -399,7 +399,7 @@ export class JobSearchService {
     try {
       job = await this.withTimeout(
         provider.source,
-        () => provider.getJob(id),
+        (signal) => provider.getJob(id, { signal }),
         options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS,
       );
     } catch (error) {
@@ -610,7 +610,7 @@ export class JobSearchService {
 
     const listings = await this.withTimeout(
       provider.source,
-      () => provider.search(query),
+      (signal) => provider.search(query, { signal }),
       timeoutMs,
     );
 
@@ -627,7 +627,8 @@ export class JobSearchService {
 
   /**
    * Rejects with a `timeout` {@link JobProviderError} if the provider call
-   * does not settle in time.
+   * does not settle in time, and aborts the signal handed to the call so the
+   * provider stops its request and any retries.
    *
    * `Promise.allSettled` waits for every task, so an unbounded provider call
    * would stall the whole search. The timer is always cleared so a fast
@@ -635,27 +636,30 @@ export class JobSearchService {
    */
   private async withTimeout<T>(
     source: string,
-    call: () => Promise<T>,
+    call: (signal: AbortSignal) => Promise<T>,
     timeoutMs: number,
   ): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
+    const controller = new AbortController();
 
     const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(
-        () =>
-          reject(
-            new JobProviderError(
-              source,
-              'timeout',
-              `Provider did not respond within ${timeoutMs}ms`,
-            ),
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(
+          new JobProviderError(
+            source,
+            'timeout',
+            `Provider did not respond within ${timeoutMs}ms`,
           ),
-        timeoutMs,
-      );
+        );
+      }, timeoutMs);
     });
 
     try {
-      return await Promise.race([Promise.resolve().then(call), timeout]);
+      return await Promise.race([
+        Promise.resolve().then(() => call(controller.signal)),
+        timeout,
+      ]);
     } finally {
       if (timer) {
         clearTimeout(timer);

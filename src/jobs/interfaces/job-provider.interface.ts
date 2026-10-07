@@ -1,5 +1,14 @@
 import { JobListing, SearchQuery } from '../types/job.types';
 
+/** Per-call options the search service passes to a provider. */
+export interface ProviderCallOptions {
+  /**
+   * Aborted when the caller stops waiting (the per-call timeout fired).
+   * Providers pass it to their HTTP client and stop retrying once aborted.
+   */
+  signal?: AbortSignal;
+}
+
 /**
  * Contract for job board provider implementations.
  * Each provider (JSearch, the dev fixture provider, ...) implements this
@@ -19,17 +28,25 @@ export interface JobProvider {
    * Search for jobs using the provider's API.
    *
    * @param query - The search query with optional filters and provider config
+   * @param options - Abort signal of the caller's timeout
    * @returns Normalized JobListing array (empty when nothing matched)
    * @throws JobProviderError when the call fails
    */
-  search(query: SearchQuery): Promise<JobListing[]>;
+  search(
+    query: SearchQuery,
+    options?: ProviderCallOptions,
+  ): Promise<JobListing[]>;
 
   /**
    * Fetch one job by the provider's external id.
    *
    * @param externalId - The id the provider issued (`JobListing.id`)
+   * @param options - Abort signal of the caller's timeout
    * @returns The listing, or `null` when the provider does not know the id
    * @throws JobProviderError when the call fails
    */
-  getJob(externalId: string): Promise<JobListing | null>;
+  getJob(
+    externalId: string,
+    options?: ProviderCallOptions,
+  ): Promise<JobListing | null>;
 }

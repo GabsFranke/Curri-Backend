@@ -1,7 +1,10 @@
 import axios, { AxiosInstance } from 'axios';
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
-import { JobProvider } from '../../interfaces/job-provider.interface';
+import {
+  JobProvider,
+  ProviderCallOptions,
+} from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { JobProviderError } from '../errors/job-errors';
 import { httpUrlOrEmpty } from './safe-url.util';
@@ -101,15 +104,20 @@ export class JSearchProvider implements JobProvider {
    * Search for jobs via the JSearch API.
    *
    * @param query - The search query with optional filters
+   * @param options - Abort signal; an aborted call stops retrying
    * @returns Normalized JobListing array (empty when nothing matched)
    * @throws JobProviderError when the key is missing, the API fails after
    *   retries, or the response has an unexpected shape
    */
-  async search(query: SearchQuery): Promise<JobListing[]> {
+  async search(
+    query: SearchQuery,
+    options: ProviderCallOptions = {},
+  ): Promise<JobListing[]> {
     this.assertConfigured();
     const response = await this.requestWithRetry(
       '/search',
       this.buildSearchParams(query),
+      options.signal,
     );
     return this.transformResponse(response);
   }
@@ -120,14 +128,19 @@ export class JSearchProvider implements JobProvider {
    * @returns The listing, or `null` when JSearch does not know the id
    * @throws JobProviderError on any other failure
    */
-  async getJob(externalId: string): Promise<JobListing | null> {
+  async getJob(
+    externalId: string,
+    options: ProviderCallOptions = {},
+  ): Promise<JobListing | null> {
     this.assertConfigured();
 
     let response: JSearchApiResponse;
     try {
-      response = await this.requestWithRetry('/job-details', {
-        job_id: externalId,
-      });
+      response = await this.requestWithRetry(
+        '/job-details',
+        { job_id: externalId },
+        options.signal,
+      );
     } catch (error) {
       if (error instanceof JobProviderError && error.status === 404) {
         return null;
@@ -186,12 +199,15 @@ export class JSearchProvider implements JobProvider {
   /**
    * GET from the JSearch API with retry and exponential backoff.
    *
-   * Only transient failures are retried (network errors, timeouts, HTTP 408,
-   * 429 and 5xx). A 4xx such as 404 fails fast.
+   * Only transient failures are retried (network errors, timeouts, HTTP 408
+   * and 5xx). A 4xx such as 404 fails fast, and so does 429: retrying a rate
+   * limit inside one search only spends more quota. Once `signal` is aborted
+   * the request is cancelled and no further attempt is made.
    */
   private async requestWithRetry(
     path: string,
     params: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<JSearchApiResponse> {
     let lastError: unknown;
 
@@ -199,12 +215,17 @@ export class JSearchProvider implements JobProvider {
       try {
         const { data } = await this.httpClient.get<JSearchApiResponse>(path, {
           params,
+          signal,
         });
         return data;
       } catch (error) {
         lastError = error;
 
-        if (attempt === MAX_RETRIES || !this.isRetryable(error)) {
+        if (
+          signal?.aborted ||
+          attempt === MAX_RETRIES ||
+          !this.isRetryable(error)
+        ) {
           break;
         }
 
@@ -212,10 +233,21 @@ export class JSearchProvider implements JobProvider {
         this.logger.warn(
           `JSearch API request failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms...`,
         );
-        await this.delay(delay);
+        await this.delay(delay, signal);
+        if (signal?.aborted) {
+          break;
+        }
       }
     }
 
+    if (signal?.aborted) {
+      throw new JobProviderError(
+        JSEARCH_SOURCE,
+        'timeout',
+        'JSearch API request was aborted',
+        { cause: lastError },
+      );
+    }
     throw this.toProviderError(lastError);
   }
 
@@ -224,9 +256,7 @@ export class JSearchProvider implements JobProvider {
       return true;
     }
     const status = error.response?.status;
-    return (
-      status === undefined || status === 408 || status === 429 || status >= 500
-    );
+    return status === undefined || status === 408 || status >= 500;
   }
 
   /**
@@ -386,9 +416,22 @@ export class JSearchProvider implements JobProvider {
   }
 
   /**
-   * Promise-based delay for retry backoff.
+   * Promise-based delay for retry backoff. Resolves early, and clears its
+   * timer, when `signal` is aborted.
    */
-  private delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  private delay(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      if (signal?.aborted) {
+        resolve();
+        return;
+      }
+      const done = (): void => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      signal?.addEventListener('abort', done, { once: true });
+    });
   }
 }

@@ -447,7 +447,7 @@ describe('JSearchProvider', () => {
       );
     });
 
-    it('should classify HTTP 429 as rate_limited after retrying', async () => {
+    it('should classify HTTP 429 as rate_limited without retrying', async () => {
       mockGet.mockRejectedValue(
         axiosError('Too Many Requests', { status: 429 }),
       );
@@ -459,7 +459,7 @@ describe('JSearchProvider', () => {
         kind: 'rate_limited',
         status: 429,
       });
-      expect(mockGet).toHaveBeenCalledTimes(3);
+      expect(mockGet).toHaveBeenCalledTimes(1);
       expect(mockWarn).toHaveBeenLastCalledWith(
         expect.stringContaining('rate limit'),
       );
@@ -540,6 +540,53 @@ describe('JSearchProvider', () => {
       expect(error).toBeInstanceOf(JobProviderError);
       expect((error as Error).message).toContain('Failure 3');
       expect(mockWarn).toHaveBeenCalledTimes(3); // 2 retry warnings + 1 error
+    });
+
+    it('passes the abort signal to the HTTP client', async () => {
+      const controller = new AbortController();
+      mockGet.mockResolvedValueOnce({ data: mockJSearchSuccessResponse });
+
+      await provider.search(baseSearchQuery, { signal: controller.signal });
+
+      expect(mockGet).toHaveBeenCalledWith('/search', {
+        params: expect.any(Object),
+        signal: controller.signal,
+      });
+    });
+
+    it('stops retrying once the signal is aborted during the backoff', async () => {
+      const controller = new AbortController();
+      mockGet.mockRejectedValue(new Error('Connection reset'));
+
+      const pending = provider
+        .search(baseSearchQuery, { signal: controller.signal })
+        .catch((error: unknown) => error);
+      await jest.advanceTimersByTimeAsync(500);
+      controller.abort();
+      await jest.advanceTimersByTimeAsync(10_000);
+      const error = await pending;
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(error).toMatchObject({
+        name: 'JobProviderError',
+        kind: 'timeout',
+      });
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('makes no retry when the request itself was aborted', async () => {
+      const controller = new AbortController();
+      mockGet.mockImplementation(() => {
+        controller.abort();
+        return Promise.reject(axiosError('canceled', { code: 'ERR_CANCELED' }));
+      });
+
+      const error = await settleWithTimers(
+        provider.getJob('abc123', { signal: controller.signal }),
+      );
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(error).toMatchObject({ kind: 'timeout' });
     });
 
     it('should use exponential backoff for retries', async () => {

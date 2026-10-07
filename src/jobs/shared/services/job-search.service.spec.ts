@@ -1,7 +1,10 @@
 import { JobSearchService } from './job-search.service';
 import { DeduplicationService } from '../providers/deduplication.service';
 import { ProviderRegistry } from '../providers/provider-registry';
-import { JobProvider } from '../../interfaces/job-provider.interface';
+import {
+  JobProvider,
+  ProviderCallOptions,
+} from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE } from '../../types/job-search.types';
 import { JobListingCacheService } from '../cache/job-listing-cache.service';
@@ -45,8 +48,14 @@ function listing(overrides: Partial<JobListing> = {}): JobListing {
 
 /** Provider whose `search` and `getJob` are jest mocks around the given impls. */
 class StubProvider implements JobProvider {
-  readonly search: jest.Mock<Promise<JobListing[]>, [SearchQuery]>;
-  readonly getJob: jest.Mock<Promise<JobListing | null>, [string]>;
+  readonly search: jest.Mock<
+    Promise<JobListing[]>,
+    [SearchQuery, ProviderCallOptions?]
+  >;
+  readonly getJob: jest.Mock<
+    Promise<JobListing | null>,
+    [string, ProviderCallOptions?]
+  >;
 
   constructor(
     readonly source: string,
@@ -177,7 +186,9 @@ describe('JobSearchService', () => {
       };
       await service.search([query]);
 
-      expect(provider.search).toHaveBeenCalledWith(query);
+      expect(provider.search).toHaveBeenCalledWith(query, {
+        signal: expect.any(AbortSignal),
+      });
     });
 
     it('preserves provider registration order, then query order', async () => {
@@ -258,6 +269,41 @@ describe('JobSearchService', () => {
       expect(result.degraded).toBe(true);
       expect(result.failures[0].provider).toBe('provider-b');
       expect(result.failures[0].reason).toContain('20ms');
+    });
+
+    it('aborts the signal of a provider call that timed out', async () => {
+      let signal: AbortSignal | undefined;
+      const hanging = new ProviderA(() => new Promise<JobListing[]>(() => {}));
+      hanging.search.mockImplementation(
+        (_query: SearchQuery, options?: ProviderCallOptions) => {
+          signal = options?.signal;
+          return new Promise<JobListing[]>(() => {});
+        },
+      );
+      const { service } = buildHarness([hanging]);
+
+      await service.search([{ query: 'react' }], undefined, {
+        providerTimeoutMs: 20,
+      });
+
+      expect(signal).toBeDefined();
+      expect(signal?.aborted).toBe(true);
+    });
+
+    it('leaves the signal of a provider call that answered in time untouched', async () => {
+      let signal: AbortSignal | undefined;
+      const fast = new ProviderA(async () => []);
+      fast.search.mockImplementation(
+        async (_query: SearchQuery, options?: ProviderCallOptions) => {
+          signal = options?.signal;
+          return [];
+        },
+      );
+      const { service } = buildHarness([fast]);
+
+      await service.search([{ query: 'react' }]);
+
+      expect(signal?.aborted).toBe(false);
     });
 
     it('ignores a provider that returns a non-array result', async () => {
@@ -999,7 +1045,10 @@ describe('JobSearchService', () => {
       await service.search([{ query: 'react' }, { query: '  ' }]);
 
       expect(provider.search).toHaveBeenCalledTimes(1);
-      expect(provider.search).toHaveBeenCalledWith({ query: 'react' });
+      expect(provider.search).toHaveBeenCalledWith(
+        { query: 'react' },
+        { signal: expect.any(AbortSignal) },
+      );
     });
 
     it('reports a degraded result when no providers are registered', async () => {
@@ -1129,7 +1178,10 @@ describe('JobSearchService', () => {
       ]);
 
       expect(provider.search).toHaveBeenCalledTimes(2);
-      expect(provider.search).toHaveBeenLastCalledWith({ query: 'vue' });
+      expect(provider.search).toHaveBeenLastCalledWith(
+        { query: 'vue' },
+        { signal: expect.any(AbortSignal) },
+      );
       expect(result.jobs.map((job) => job.id)).toEqual(['react', 'vue']);
     });
 
@@ -1428,7 +1480,9 @@ describe('JobSearchService', () => {
       expect(first).toBe(fetched);
       expect(second).toBe(fetched);
       expect(provider.getJob).toHaveBeenCalledTimes(1);
-      expect(provider.getJob).toHaveBeenCalledWith('remote-1');
+      expect(provider.getJob).toHaveBeenCalledWith('remote-1', {
+        signal: expect.any(AbortSignal),
+      });
     });
 
     it('returns null when the provider does not know the id', async () => {
@@ -1518,7 +1572,9 @@ describe('JobSearchService', () => {
         { source: 'provider-a', jobId: 'gone' },
       ]);
       expect(provider.getJob).toHaveBeenCalledTimes(1);
-      expect(provider.getJob).toHaveBeenCalledWith('gone');
+      expect(provider.getJob).toHaveBeenCalledWith('gone', {
+        signal: expect.any(AbortSignal),
+      });
     });
 
     it('fetches cache misses from the provider', async () => {
