@@ -720,3 +720,11 @@ model JobMatchResult {
   @@map("job_match_results")
   @@schema("user_content")
 }
+
+model JobsFreeMatchClaim {
+  auth0_user_id String   @id @map("auth0_user_id")
+  claimed_at    DateTime @default(now()) @map("claimed_at")
+
+  @@map("jobs_free_match_claims")
+  @@schema("user_content")
+}
