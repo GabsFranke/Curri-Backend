@@ -12,8 +12,13 @@ import {
   extractionPromptChars,
 } from '../shared/extraction/requirement-extractor.service';
 import { insightPromptChars } from '../shared/matching/matching.service';
+import type { UserMatchProfile } from '../shared/matching/matching.types';
 import type { JobListing } from '../types/job.types';
 import { JobsBillingService } from './jobs-billing.service';
+import {
+  buildQueriesFromProfile,
+  suggestPromptChars,
+} from './query-builder.service';
 
 const USER = 'auth0|user-1';
 
@@ -292,9 +297,64 @@ describe('JobsBillingService', () => {
       expect(billing.calculateCostInCents).not.toHaveBeenCalled();
     });
 
-    it('prices a suggestion call on the fast model', () => {
-      // (800/1000 + 150/100) / 10
-      expect(service.estimateSuggestCostCents()).toBe(0.23);
+    describe('suggestions', () => {
+      /** A profile at the suggest prompt's title and skill limits. */
+      const fullProfile: UserMatchProfile = {
+        skills: [
+          'TypeScript',
+          'React',
+          'Next.js',
+          'Node.js',
+          'GraphQL',
+          'PostgreSQL',
+          'Jest',
+          'Docker',
+          'AWS',
+          'Tailwind CSS',
+        ],
+        yearsOfExperience: 6,
+        currentRoleTitle: 'Senior Frontend Engineer',
+        roleTitles: [
+          'Senior Frontend Engineer',
+          'Frontend Engineer',
+          'Web Developer',
+        ],
+        employers: ['Acme Payments', 'Shopwise'],
+        domainKeywords: ['payments', 'banking'],
+      };
+      /** The five profile queries the user starts from. */
+      const existing = buildQueriesFromProfile(fullProfile);
+
+      it('sizes a suggestion call from its prompt plus 80 completion tokens, each plus 25%', () => {
+        service.estimateSuggestCostCents(fullProfile, existing);
+
+        expect(pricedOn('fast-model')).toEqual([
+          {
+            model: 'fast-model',
+            promptTokens: tokensOf(suggestPromptChars(fullProfile, existing)),
+            completionTokens: 100,
+          },
+        ]);
+      });
+
+      it('grows with the existing queries', () => {
+        service.estimateSuggestCostCents(fullProfile, []);
+        service.estimateSuggestCostCents(fullProfile, existing);
+
+        const [none, five] = pricedOn('fast-model');
+        expect(five.promptTokens).toBeGreaterThan(none.promptTokens);
+      });
+
+      it('keeps a full profile within 2x of the observed call (279 prompt, 64 completion tokens)', () => {
+        service.estimateSuggestCostCents(fullProfile, existing);
+
+        const [estimate] = pricedOn('fast-model');
+        expect(existing).toHaveLength(5);
+        expect(estimate.promptTokens).toBeGreaterThanOrEqual(279);
+        expect(estimate.promptTokens).toBeLessThanOrEqual(2 * 279);
+        expect(estimate.completionTokens).toBeGreaterThanOrEqual(64);
+        expect(estimate.completionTokens).toBeLessThanOrEqual(2 * 64);
+      });
     });
   });
 

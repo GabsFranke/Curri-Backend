@@ -25,6 +25,7 @@ import {
 import {
   JobMatchScore,
   MatchJobsResult,
+  UserMatchProfile,
 } from '../shared/matching/matching.types';
 import { DeduplicationService } from '../shared/providers/deduplication.service';
 import { ProviderRegistry } from '../shared/providers/provider-registry';
@@ -46,7 +47,10 @@ import {
   JobsUserStateService,
   LAST_SEARCH_PREFERENCE,
 } from './jobs-user-state.service';
-import { QueryBuilderService } from './query-builder.service';
+import {
+  QueryBuilderService,
+  suggestPromptChars,
+} from './query-builder.service';
 
 const USER = 'auth0|user-1';
 const PUBLIC_TEMPLATE = '6f1c2f4e-8d2b-4c55-9a51-1d3c5b7e9f01';
@@ -1152,6 +1156,33 @@ describe('DashboardJobsService', () => {
         promptTokens: 700,
         completionTokens: 40,
       });
+    });
+
+    it('pre-checks an estimate sized from the profile and existing queries, reading the profile once', async () => {
+      const existing = ['UI Engineer React', 'frontend engineer remote'];
+
+      await service.suggestQueries(USER, existing);
+
+      expect(matching.buildUserProfile).toHaveBeenCalledTimes(1);
+      const profile = (await matching.buildUserProfile.mock.results[0]
+        .value) as UserMatchProfile;
+      const [estimate] = billing.calculateCostInCents.mock.calls.map(
+        ([usage]) => usage as TokenUsage,
+      );
+      expect(estimate).toEqual({
+        model: 'fast-model',
+        promptTokens: Math.ceil(
+          Math.ceil(suggestPromptChars(profile, existing) / 4) * 1.25,
+        ),
+        // 80 expected completion tokens plus 25%.
+        completionTokens: 100,
+      });
+      expect(billing.checkSufficientBalance).toHaveBeenCalledWith(
+        USER,
+        (billing.calculateCostInCents.mock.results[0].value as Decimal)
+          .toDecimalPlaces(4)
+          .toNumber(),
+      );
     });
 
     it('fails with 402 before calling the model when the balance is too low', async () => {

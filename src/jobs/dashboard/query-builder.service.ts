@@ -255,14 +255,16 @@ export class QueryBuilderService {
    * query or to each other. Unusable model output yields no suggestions, but
    * the consumed tokens are still reported for billing.
    *
+   * Takes the profile rather than reading it, so a caller that sizes the
+   * billing estimate from it (see {@link suggestPromptChars}) reads it once.
+   *
    * @throws when the model call itself fails (nothing was consumed)
    */
   async suggestQueries(
-    userId: string,
+    profile: UserMatchProfile,
     existing: string[],
     count = MAX_SUGGESTIONS,
   ): Promise<QuerySuggestions> {
-    const profile = await this.matchingService.buildUserProfile(userId);
     return this.generateSuggestions(profile, existing, count);
   }
 
@@ -442,6 +444,20 @@ function readCachedAiQueries(
   }
   const aiQueries = value.aiQueries;
   return Array.isArray(aiQueries) ? dedupeQueries(aiQueries) : null;
+}
+
+/**
+ * Characters one suggest call sends for `profile` and `existing`: the system
+ * prompt plus the user message, built by the same sanitize and cap path as
+ * the call. Sizes the billing estimate without an LLM call.
+ */
+export function suggestPromptChars(
+  profile: UserMatchProfile,
+  existing: string[],
+): number {
+  return (
+    SUGGEST_SYSTEM_PROMPT.length + buildSuggestPrompt(profile, existing).length
+  );
 }
 
 /** The sanitized, fenced suggest prompt. */

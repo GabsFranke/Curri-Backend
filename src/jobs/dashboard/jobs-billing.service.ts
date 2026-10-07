@@ -18,14 +18,16 @@ import {
   resolveModelName,
 } from '../shared/llm/llm-usage.util';
 import { insightPromptChars } from '../shared/matching/matching.service';
+import type { UserMatchProfile } from '../shared/matching/matching.types';
 import type { JobListing } from '../types/job.types';
+import { suggestPromptChars } from './query-builder.service';
 
 /*
- * Match estimates are sized per job from the prompts the match will send:
- * ceil(chars / 4) tokens of the system prompt plus the user message, built
- * by the same sanitize and cap path as the calls, plus the expected
- * completion, each with 25% headroom. The actual usage is what gets
- * deducted.
+ * Estimates are sized from the prompts the calls will send (per job for a
+ * match): ceil(chars / 4) tokens of the system prompt plus the user
+ * message, built by the same sanitize and cap path as the calls, plus the
+ * expected completion, each with 25% headroom. The actual usage is what
+ * gets deducted.
  */
 
 /** Margin on every estimated token count. */
@@ -53,6 +55,12 @@ function tokensOf(chars: number): number {
   return withHeadroom(Math.ceil(chars / CHARS_PER_TOKEN));
 }
 
+/**
+ * Expected completion tokens of one suggest call, a JSON array of at most
+ * three short queries: a real call used 64.
+ */
+const SUGGEST_COMPLETION_TOKENS = 80;
+
 /** The jobs of a match as known before it runs. */
 export interface MatchJobsToPrice {
   /** Listings whose requirements are cached: no extraction call. */
@@ -62,9 +70,6 @@ export interface MatchJobsToPrice {
   /** Refs whose listing is not at hand; each needs an extraction. */
   unresolved: number;
 }
-
-/** Estimated tokens of one query-suggestion call (fast model). */
-export const SUGGEST_ESTIMATE = { promptTokens: 800, completionTokens: 150 };
 
 /** What a request cost (contract 3.1 `ChargeSummary`). */
 export interface ChargeSummary {
@@ -146,12 +151,20 @@ export class JobsBillingService {
     return cost.toDecimalPlaces(4).toNumber();
   }
 
-  /** Estimated cost of one query-suggestion call. */
-  estimateSuggestCostCents(): number {
+  /**
+   * Estimated cost of one fast-model query-suggestion call for `profile`
+   * and the user's `existing` queries, sized from the prompt the call will
+   * send. Makes no LLM call.
+   */
+  estimateSuggestCostCents(
+    profile: UserMatchProfile,
+    existing: string[],
+  ): number {
     return this.billingService
       .calculateCostInCents({
         model: this.modelName('fast'),
-        ...SUGGEST_ESTIMATE,
+        promptTokens: tokensOf(suggestPromptChars(profile, existing)),
+        completionTokens: withHeadroom(SUGGEST_COMPLETION_TOKENS),
       })
       .toDecimalPlaces(4)
       .toNumber();

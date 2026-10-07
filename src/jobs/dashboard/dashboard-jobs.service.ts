@@ -177,14 +177,15 @@ export class DashboardJobsService {
     userId: string,
     existingQueries: string[],
   ): Promise<SuggestQueriesResponseDto> {
+    const profile = await this.matchingService.buildUserProfile(userId);
     await this.billing.assertSufficientBalance(
       userId,
-      this.billing.estimateSuggestCostCents(),
+      this.billing.estimateSuggestCostCents(profile, existingQueries),
     );
 
     let result: QuerySuggestions;
     try {
-      result = await this.queryBuilder.suggestQueries(userId, existingQueries);
+      result = await this.queryBuilder.suggestQueries(profile, existingQueries);
     } catch (error) {
       this.logger.error(
         `Query suggestions failed for user ${userId}: ${(error as Error).message}`,
