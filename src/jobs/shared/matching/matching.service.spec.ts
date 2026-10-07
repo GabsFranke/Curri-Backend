@@ -829,6 +829,24 @@ describe('MatchingService', () => {
       expect(result.domain).toBe(100);
     });
 
+    it('scores a short acronym domain such as AI instead of ignoring it', async () => {
+      mockProfileVersion.getActiveProfile.mockResolvedValue([
+        experienceSection({
+          company_name: 'Acme',
+          description: 'Built payment rails.',
+        }),
+      ]);
+      mockExtractor.extractRequirementsWithUsage.mockResolvedValue(
+        extraction(createRequirements({ domain: 'AI' })),
+      );
+
+      const {
+        matches: [result],
+      } = await service.matchJobs(USER_ID, [createJob()]);
+
+      expect(result.domain).toBe(0);
+    });
+
     it('scores 0 for a domain absent from the candidate history', async () => {
       mockProfileVersion.getActiveProfile.mockResolvedValue([
         experienceSection({

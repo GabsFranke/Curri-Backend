@@ -21,6 +21,18 @@ describe('tokenize', () => {
     expect(tokenize('eng data')).toEqual(['data']);
   });
 
+  it('keeps short domain and role acronyms such as AI, ML, QA and UX', () => {
+    expect(tokenize('AI')).toEqual(['ai']);
+    expect(tokenize('AI/ML Platform')).toEqual(['ai', 'ml', 'platform']);
+    expect(tokenize('QA')).toEqual(['qa']);
+    expect(tokenize('UX Research')).toEqual(['ux', 'research']);
+    expect(tokenize('B2B SaaS')).toEqual(['b2b', 'saas']);
+  });
+
+  it('still drops short words that are not allowlisted acronyms', () => {
+    expect(tokenize('big eng api')).toEqual([]);
+  });
+
   it('drops purely numeric tokens but keeps alphanumeric ones', () => {
     expect(tokenize('2024 10000 web3 fintech')).toEqual(['web3', 'fintech']);
   });
@@ -79,6 +91,11 @@ describe('tokenOverlapScore', () => {
   it('prefix-matches at MIN_TOKEN_LENGTH (4 characters)', () => {
     expect(tokenOverlapScore(['engi'], ['engineer'])).toBe(100);
     expect(tokenOverlapScore(['engineer'], ['engi'])).toBe(100);
+  });
+
+  it('matches a short acronym exactly, never by prefix', () => {
+    expect(tokenOverlapScore(['ai'], ['ai', 'platform'])).toBe(100);
+    expect(tokenOverlapScore(['ai'], ['aid', 'airline'])).toBe(0);
   });
 
   it('does not match tokens that only share a middle substring', () => {
