@@ -103,10 +103,15 @@ interface ResolvedInterval {
   end: number;
 }
 
+/** The first instant of the month after `date`, in UTC. */
+function startOfNextMonth(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+}
+
 /**
  * Resolve raw profile periods into concrete intervals.
  *
- * Two judgement calls matter here:
+ * Three judgement calls matter here:
  *
  * - A period with an **absent or blank** end date is treated as ongoing, since
  *   that is how "I still work here" is usually recorded.
@@ -114,6 +119,10 @@ interface ResolvedInterval {
  *   rather than assumed ongoing. Assuming ongoing would silently inflate the
  *   candidate's experience by years whenever a date is malformed, and
  *   over-reporting experience is worse than under-reporting it.
+ * - A parsed end date names the **last month worked**, so the interval runs to
+ *   the start of the following month (capped at now). "2020-03 to 2020-08" is
+ *   six months, and a role that starts and ends in the same month counts as
+ *   one month instead of being dropped.
  */
 function resolveIntervals(
   periods: ExperiencePeriod[],
@@ -132,7 +141,8 @@ function resolveIntervals(
 
     if (hasEndText && !parsedEnd) continue;
 
-    const end = parsedEnd ?? now;
+    // "Present" parses to now, and the cap below brings its next month back.
+    const end = parsedEnd ? startOfNextMonth(parsedEnd) : now;
     const startMs = start.getTime();
     const endMs = Math.min(end.getTime(), nowMs);
 

@@ -776,9 +776,9 @@ describe('MatchingService', () => {
     };
 
     beforeEach(() => {
-      // Exactly four years of recorded experience.
+      // Exactly four years of recorded experience (end month inclusive).
       mockProfileVersion.getActiveProfile.mockResolvedValue([
-        experienceSection({ start_date: '2020-01', end_date: '2024-01' }),
+        experienceSection({ start_date: '2020-01', end_date: '2023-12' }),
       ]);
     });
 

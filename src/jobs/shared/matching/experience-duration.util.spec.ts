@@ -72,13 +72,55 @@ describe('calculateYearsOfExperience', () => {
     expect(calculateYearsOfExperience([], NOW)).toBe(0);
   });
 
-  it('measures a single closed period', () => {
+  it('measures a single closed period, counting the end month in full', () => {
+    // January 2020 through December 2023 inclusive is 48 months.
     expect(
       calculateYearsOfExperience(
-        [{ start_date: '2020-01', end_date: '2024-01' }],
+        [{ start_date: '2020-01', end_date: '2023-12' }],
         NOW,
       ),
     ).toBe(4);
+  });
+
+  it('counts a non-January end month as worked', () => {
+    // March through August inclusive is six months, not five.
+    expect(
+      calculateYearsOfExperience(
+        [{ start_date: '2020-03', end_date: '2020-08' }],
+        NOW,
+      ),
+    ).toBe(0.5);
+  });
+
+  it('keeps a role that starts and ends in the same month', () => {
+    expect(
+      calculateYearsOfExperience(
+        [{ start_date: '2021-06', end_date: '2021-06' }],
+        NOW,
+      ),
+    ).toBe(0.1);
+  });
+
+  it('treats a day-precision end date as the end of its month', () => {
+    // October 2020 through December 2021 inclusive is 15 months.
+    expect(
+      calculateYearsOfExperience(
+        [{ start_date: '2020-10-01', end_date: '2021-12-31' }],
+        NOW,
+      ),
+    ).toBe(1.3);
+  });
+
+  it('joins back-to-back roles without losing the month between them', () => {
+    expect(
+      calculateYearsOfExperience(
+        [
+          { start_date: '2020-01', end_date: '2020-12' },
+          { start_date: '2021-01', end_date: '2021-12' },
+        ],
+        NOW,
+      ),
+    ).toBe(2);
   });
 
   it('treats an absent end date as ongoing', () => {
@@ -98,8 +140,8 @@ describe('calculateYearsOfExperience', () => {
     expect(
       calculateYearsOfExperience(
         [
-          { start_date: '2016-01', end_date: '2018-01' },
-          { start_date: '2020-01', end_date: '2023-01' },
+          { start_date: '2016-01', end_date: '2017-12' },
+          { start_date: '2020-01', end_date: '2022-12' },
         ],
         NOW,
       ),
@@ -111,8 +153,8 @@ describe('calculateYearsOfExperience', () => {
     // is four years of experience, not seven.
     const years = calculateYearsOfExperience(
       [
-        { start_date: '2020-01', end_date: '2024-01' },
-        { start_date: '2021-01', end_date: '2024-01' },
+        { start_date: '2020-01', end_date: '2023-12' },
+        { start_date: '2021-01', end_date: '2023-12' },
       ],
       NOW,
     );
@@ -123,8 +165,8 @@ describe('calculateYearsOfExperience', () => {
   it('merges partially overlapping roles into one span', () => {
     const years = calculateYearsOfExperience(
       [
-        { start_date: '2018-01', end_date: '2021-01' },
-        { start_date: '2020-01', end_date: '2023-01' },
+        { start_date: '2018-01', end_date: '2020-12' },
+        { start_date: '2020-01', end_date: '2022-12' },
       ],
       NOW,
     );
@@ -166,6 +208,14 @@ describe('calculateYearsOfExperience', () => {
     expect(
       calculateYearsOfExperience(
         [{ start_date: '2024-01', end_date: '2030-01' }],
+        NOW,
+      ),
+    ).toBe(2);
+
+    // The inclusive end month is capped too: December 2025 ends at "now".
+    expect(
+      calculateYearsOfExperience(
+        [{ start_date: '2024-01', end_date: '2025-12' }],
         NOW,
       ),
     ).toBe(2);
