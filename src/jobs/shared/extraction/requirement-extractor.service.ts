@@ -98,6 +98,17 @@ function collapseWhitespace(text: string | null | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Whether `job` has the {@link MIN_DESCRIPTION_CHARS} of real description
+ * text the extractor needs before it calls the LLM. A job without it makes
+ * no call and is never scored.
+ */
+export function hasExtractableDescription(
+  job: Pick<JobListing, 'description'>,
+): boolean {
+  return collapseWhitespace(job.description).length >= MIN_DESCRIPTION_CHARS;
+}
+
 /** The job fields the extraction prompt reads. */
 type ExtractionPromptFields = Pick<
   JobListing,
@@ -201,7 +212,7 @@ export class RequirementExtractorService {
   ): Promise<RequirementExtraction> {
     const jobHash = this.hashFor(job);
 
-    if (collapseWhitespace(job.description).length < MIN_DESCRIPTION_CHARS) {
+    if (!hasExtractableDescription(job)) {
       this.logger.warn(
         `Description of "${job.title}" at ${job.company} is too short to extract requirements; skipping the LLM`,
       );

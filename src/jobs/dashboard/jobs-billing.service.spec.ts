@@ -7,7 +7,10 @@ import {
 import { TokenUsage } from '../../billing/dto/token-usage.dto';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
-import { EXTRACTION_SYSTEM_PROMPT } from '../shared/extraction/requirement-extractor.service';
+import {
+  EXTRACTION_SYSTEM_PROMPT,
+  extractionPromptChars,
+} from '../shared/extraction/requirement-extractor.service';
 import { insightPromptChars } from '../shared/matching/matching.service';
 import type { JobListing } from '../types/job.types';
 import { JobsBillingService } from './jobs-billing.service';
@@ -236,6 +239,46 @@ describe('JobsBillingService', () => {
           .toDecimalPlaces(4)
           .toNumber(),
       );
+    });
+
+    it('prices postings the extractor skips for a short description at nothing', () => {
+      // A placeholder padded with whitespace is still short once the
+      // whitespace is collapsed.
+      const placeholder = posting(0, {
+        description: `${' '.repeat(100)}No description available.${'\n'.repeat(20)}`,
+      });
+
+      expect(
+        service.estimateMatchCostCents({
+          cached: [posting(79)],
+          uncached: [placeholder],
+          unresolved: 0,
+        }),
+      ).toBe(0);
+      expect(billing.calculateCostInCents).not.toHaveBeenCalled();
+    });
+
+    it('leaves skipped postings out of the extractions and the insight call', () => {
+      const extracted = posting(80);
+
+      service.estimateMatchCostCents({
+        cached: [posting(79)],
+        uncached: [extracted, posting(40)],
+        unresolved: 0,
+      });
+
+      expect(pricedOn('quality-model')).toEqual([
+        expect.objectContaining({
+          promptTokens: tokensOf(extractionPromptChars(extracted)),
+        }),
+      ]);
+      expect(pricedOn('fast-model')).toEqual([
+        {
+          model: 'fast-model',
+          promptTokens: tokensOf(insightPromptChars([extracted])),
+          completionTokens: tokensOf(175),
+        },
+      ]);
     });
 
     it('is 0 for no jobs', () => {

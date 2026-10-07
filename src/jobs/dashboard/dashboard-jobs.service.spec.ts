@@ -59,7 +59,7 @@ function listing(id: string, overrides: Partial<JobListing> = {}): JobListing {
     source: 'fixture',
     title: `Engineer ${id}`,
     company: `Company ${id}`,
-    description: `Build things at ${id}. Requires TypeScript.`,
+    description: `Build and ship product features at ${id} with a small team. Requires TypeScript and React.`,
     url: `https://jobs.example.com/${id}`,
     location: 'Remote',
     postedDate: new Date('2026-10-01T00:00:00.000Z'),

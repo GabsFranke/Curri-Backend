@@ -10,6 +10,7 @@ import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
 import {
   extractionPromptChars,
+  hasExtractableDescription,
   MAX_EXTRACTION_PROMPT_CHARS,
 } from '../shared/extraction/requirement-extractor.service';
 import {
@@ -99,8 +100,9 @@ export class JobsBillingService {
   /**
    * Estimated cost of a paid match: one quality-model extraction per uncached
    * job, sized from its listing (an unresolved ref at the extractor's field
-   * caps), plus one batched fast-model insight call over every job. Makes no
-   * LLM call.
+   * caps), plus one batched fast-model insight call over every job. A listing
+   * the extractor skips for a short description costs nothing: it makes no
+   * call and is never scored, so it gets no insight. Makes no LLM call.
    */
   estimateMatchCostCents(jobs: MatchJobsToPrice): number {
     const quality = this.modelName('quality');
@@ -111,9 +113,11 @@ export class JobsBillingService {
         promptTokens: tokensOf(promptChars),
         completionTokens: withHeadroom(EXTRACTION_COMPLETION_TOKENS),
       });
+    const cached = jobs.cached.filter(hasExtractableDescription);
+    const uncached = jobs.uncached.filter(hasExtractableDescription);
 
     let cost = new Decimal(0);
-    for (const job of jobs.uncached) {
+    for (const job of uncached) {
       cost = cost.plus(extractionCost(extractionPromptChars(job)));
     }
     if (jobs.unresolved > 0) {
@@ -123,8 +127,8 @@ export class JobsBillingService {
     }
 
     const insightJobs: Array<JobListing | null> = [
-      ...jobs.cached,
-      ...jobs.uncached,
+      ...cached,
+      ...uncached,
       ...Array<null>(jobs.unresolved).fill(null),
     ];
     if (insightJobs.length > 0) {
