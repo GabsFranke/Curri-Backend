@@ -8,7 +8,10 @@ import { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { ProfileItemVersion } from '../../../profile-data/types/profile-version.types';
 import { JobListing } from '../../types/job.types';
-import { ExtractedRequirements } from '../types/job-requirements.types';
+import {
+  ExtractedRequirements,
+  MAX_MUST_HAVE_SKILLS,
+} from '../types/job-requirements.types';
 import {
   RequirementExtraction,
   RequirementExtractorService,
@@ -105,6 +108,94 @@ interface JobOutcome {
   scored: ScoredJob | null;
   usage: TokenUsage | null;
   fromCache: boolean;
+}
+
+/** What the insight prompt reads of one scored job. */
+interface InsightPromptJob {
+  jobTitle: string;
+  company: string;
+  overall: number;
+  matchedMustHaveSkills: string[];
+  missingMustHaveSkills: string[];
+  minYearsExperience: number;
+}
+
+/** Prompt id of the job at `index` in the batch. */
+function insightId(index: number): string {
+  return String(index + 1);
+}
+
+/**
+ * The batched insight prompt.
+ *
+ * Every string in it is sanitized and capped. Job ids are positions in the
+ * batch rather than provider ids, which keeps third-party identifiers out
+ * of the prompt and makes duplicates across providers impossible.
+ */
+function buildInsightPrompt(
+  jobs: InsightPromptJob[],
+  profile: Pick<UserMatchProfile, 'yearsOfExperience' | 'currentRoleTitle'>,
+): string {
+  const capSkills = (skills: string[]): string[] =>
+    skills
+      .slice(0, INSIGHT_SKILL_LIST_MAX)
+      .map((skill) => sanitizeUntrustedText(skill, INSIGHT_SKILL_MAX_CHARS))
+      .filter(Boolean);
+
+  const role =
+    sanitizeUntrustedText(profile.currentRoleTitle, INSIGHT_TEXT_MAX_CHARS) ||
+    'unknown';
+  const candidate = `Years of experience: ${profile.yearsOfExperience}. Current role: ${role}.`;
+
+  const entries = jobs.map((job, index) => ({
+    id: insightId(index),
+    title: sanitizeUntrustedText(job.jobTitle, INSIGHT_TEXT_MAX_CHARS),
+    company: sanitizeUntrustedText(job.company, INSIGHT_TEXT_MAX_CHARS),
+    overall: job.overall,
+    matchedMustHave: capSkills(job.matchedMustHaveSkills),
+    missingMustHave: capSkills(job.missingMustHaveSkills),
+    minYears: job.minYearsExperience,
+  }));
+
+  return [
+    wrapUntrusted('candidate', candidate),
+    wrapUntrusted('jobs', JSON.stringify(entries)),
+  ].join('\n\n');
+}
+
+/**
+ * Characters the insight call sends for these jobs: the system prompt plus
+ * the user message built by {@link buildInsightPrompt}. Sizes the billing
+ * estimate before the match runs, so what only the match produces is taken
+ * at its largest: the candidate's role at its cap and years at 99.9 (a
+ * career rounded to a tenth prints in at most four characters), a score of
+ * 100, the 50-year minimum the extraction schema allows, and
+ * {@link MAX_MUST_HAVE_SKILLS} skills at their cap. A null job, whose
+ * listing is not at hand, also has its title and company at the cap.
+ */
+export function insightPromptChars(
+  jobs: Array<Pick<JobListing, 'title' | 'company'> | null>,
+): number {
+  const atCap = (chars: number): string => 'x'.repeat(chars);
+  const skills = Array.from({ length: MAX_MUST_HAVE_SKILLS }, () =>
+    atCap(INSIGHT_SKILL_MAX_CHARS),
+  );
+
+  const prompt = buildInsightPrompt(
+    jobs.map((job) => ({
+      jobTitle: job?.title ?? atCap(INSIGHT_TEXT_MAX_CHARS),
+      company: job?.company ?? atCap(INSIGHT_TEXT_MAX_CHARS),
+      overall: 100,
+      matchedMustHaveSkills: [],
+      missingMustHaveSkills: skills,
+      minYearsExperience: 50,
+    })),
+    {
+      yearsOfExperience: 99.9,
+      currentRoleTitle: atCap(INSIGHT_TEXT_MAX_CHARS),
+    },
+  );
+  return INSIGHT_SYSTEM_PROMPT.length + prompt.length;
 }
 
 @Injectable()
@@ -608,7 +699,13 @@ export class MatchingService {
     try {
       const model = this.llmProxyService.getChatModel('fast');
       const modelName = resolveModelName(model);
-      const prompt = this.buildInsightPrompt(scored, profile);
+      const prompt = buildInsightPrompt(
+        scored.map(({ score, requirements }) => ({
+          ...score,
+          minYearsExperience: requirements.minYearsExperience,
+        })),
+        profile,
+      );
 
       const response = await model.invoke([
         new SystemMessage(INSIGHT_SYSTEM_PROMPT),
@@ -629,7 +726,7 @@ export class MatchingService {
 
     let fallbacks = 0;
     scored.forEach(({ score }, index) => {
-      const sentence = sentences.get(this.insightId(index));
+      const sentence = sentences.get(insightId(index));
       if (sentence) {
         score.fitInsight = sentence;
       } else {
@@ -645,49 +742,6 @@ export class MatchingService {
     }
 
     return usage;
-  }
-
-  /** Prompt id of the job at `index` in the batch. */
-  private insightId(index: number): string {
-    return String(index + 1);
-  }
-
-  /**
-   * The batched insight prompt.
-   *
-   * Every string in it is sanitized and capped. Job ids are positions in the
-   * batch rather than provider ids, which keeps third-party identifiers out
-   * of the prompt and makes duplicates across providers impossible.
-   */
-  private buildInsightPrompt(
-    scored: ScoredJob[],
-    profile: UserMatchProfile,
-  ): string {
-    const capSkills = (skills: string[]): string[] =>
-      skills
-        .slice(0, INSIGHT_SKILL_LIST_MAX)
-        .map((skill) => sanitizeUntrustedText(skill, INSIGHT_SKILL_MAX_CHARS))
-        .filter(Boolean);
-
-    const role =
-      sanitizeUntrustedText(profile.currentRoleTitle, INSIGHT_TEXT_MAX_CHARS) ||
-      'unknown';
-    const candidate = `Years of experience: ${profile.yearsOfExperience}. Current role: ${role}.`;
-
-    const jobs = scored.map(({ score, requirements }, index) => ({
-      id: this.insightId(index),
-      title: sanitizeUntrustedText(score.jobTitle, INSIGHT_TEXT_MAX_CHARS),
-      company: sanitizeUntrustedText(score.company, INSIGHT_TEXT_MAX_CHARS),
-      overall: score.overall,
-      matchedMustHave: capSkills(score.matchedMustHaveSkills),
-      missingMustHave: capSkills(score.missingMustHaveSkills),
-      minYears: requirements.minYearsExperience,
-    }));
-
-    return [
-      wrapUntrusted('candidate', candidate),
-      wrapUntrusted('jobs', JSON.stringify(jobs)),
-    ].join('\n\n');
   }
 
   /**

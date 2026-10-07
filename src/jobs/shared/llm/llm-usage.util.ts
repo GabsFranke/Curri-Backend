@@ -1,11 +1,11 @@
 import { TokenUsage } from '../../../billing/dto/token-usage.dto';
 
 /**
- * Rough characters-per-token ratio used only when a provider reports no
- * usage at all. It errs on the high side for English text, so an estimated
- * charge is never wildly below the real one.
+ * Rough characters-per-token ratio, used when a provider reports no usage at
+ * all and by the match cost estimate. It errs on the high side for English
+ * text, so an estimated charge is never wildly below the real one.
  */
-const CHARS_PER_TOKEN = 4;
+export const CHARS_PER_TOKEN = 4;
 
 /** A non-negative finite number, or null for anything else. */
 function readCount(value: unknown): number | null {

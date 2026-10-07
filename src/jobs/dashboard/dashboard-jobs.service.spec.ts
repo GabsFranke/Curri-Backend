@@ -13,8 +13,15 @@ import { LoggerService } from '../../logger/logger.service';
 import { JobProvider } from '../interfaces/job-provider.interface';
 import { JobCacheService } from '../shared/cache/job-cache.service';
 import { JobListingCacheService } from '../shared/cache/job-listing-cache.service';
-import { RequirementExtractorService } from '../shared/extraction/requirement-extractor.service';
-import { MatchingService } from '../shared/matching/matching.service';
+import {
+  extractionPromptChars,
+  MAX_EXTRACTION_PROMPT_CHARS,
+  RequirementExtractorService,
+} from '../shared/extraction/requirement-extractor.service';
+import {
+  insightPromptChars,
+  MatchingService,
+} from '../shared/matching/matching.service';
 import {
   JobMatchScore,
   MatchJobsResult,
@@ -695,19 +702,50 @@ describe('DashboardJobsService', () => {
       expect(matching.matchJobs).not.toHaveBeenCalled();
     });
 
-    it('prices a paid match: extraction per uncached job plus one insight call', async () => {
+    it('prices a paid match: an extraction sized per uncached job, the cap default per unresolved ref, one insight call', async () => {
       await searchOnce();
       prisma.claims.add(USER);
       cachedHashes.add('hash-fx-1');
       balance = new Decimal(2.5);
 
-      const estimate = await service.estimate(USER, refs('fx-1', 'fx-2'));
+      const estimate = await service.estimate(
+        USER,
+        refs('fx-1', 'fx-2', 'unknown'),
+      );
 
-      // 1 uncached x (1500/1000 + 155/500) + insight (370 + 2 x 90)/1000 + (2 x 55)/500
+      const priced = billing.calculateCostInCents.mock.calls.map(
+        ([usage]) => usage as TokenUsage,
+      );
+      const tokensOf = (chars: number) =>
+        Math.ceil(Math.ceil(chars / 4) * 1.25);
+      expect(priced).toEqual([
+        // fx-1 is cached: no extraction.
+        expect.objectContaining({
+          model: 'quality-model',
+          promptTokens: tokensOf(extractionPromptChars(catalog[1])),
+        }),
+        expect.objectContaining({
+          model: 'quality-model',
+          promptTokens: tokensOf(MAX_EXTRACTION_PROMPT_CHARS),
+        }),
+        expect.objectContaining({
+          model: 'fast-model',
+          promptTokens: tokensOf(
+            insightPromptChars([catalog[0], catalog[1], null]),
+          ),
+        }),
+      ]);
+      const total = billing.calculateCostInCents.mock.results.reduce(
+        (sum, result) => sum.plus(result.value as Decimal),
+        new Decimal(0),
+      );
       expect(estimate).toMatchObject({
+        totalJobs: 3,
+        cachedJobs: 1,
+        uncachedJobs: 2,
         free: false,
         maxJobs: 50,
-        estimatedCostCents: 2.58,
+        estimatedCostCents: total.toNumber(),
         balanceCents: 2.5,
         sufficientBalance: false,
       });
@@ -879,6 +917,10 @@ describe('DashboardJobsService', () => {
       await searchOnce();
       prisma.claims.add(USER);
       balance = new Decimal(1);
+      const { estimatedCostCents } = await service.estimate(
+        USER,
+        refs('fx-1', 'fx-2'),
+      );
 
       const error: unknown = await service
         .match(USER, refs('fx-1', 'fx-2'))
@@ -890,11 +932,13 @@ describe('DashboardJobsService', () => {
         any
       >;
       expect((error as HttpException).getStatus()).toBe(402);
+      // The pre-check requires what match/estimate quotes.
+      expect(estimatedCostCents).toBeGreaterThan(1);
       expect(body.details).toEqual({
-        requiredCents: 4.39,
+        requiredCents: estimatedCostCents,
         availableCents: 1,
         // InsufficientFundsException subtracts in floating point.
-        shortfallCents: expect.closeTo(3.39, 6),
+        shortfallCents: expect.closeTo(estimatedCostCents - 1, 6),
       });
       expect(matching.matchJobs).not.toHaveBeenCalled();
       expect(billing.deductBalance).not.toHaveBeenCalled();

@@ -7,6 +7,9 @@ import {
 import { TokenUsage } from '../../billing/dto/token-usage.dto';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
+import { EXTRACTION_SYSTEM_PROMPT } from '../shared/extraction/requirement-extractor.service';
+import { insightPromptChars } from '../shared/matching/matching.service';
+import type { JobListing } from '../types/job.types';
 import { JobsBillingService } from './jobs-billing.service';
 
 const USER = 'auth0|user-1';
@@ -59,25 +62,190 @@ describe('JobsBillingService', () => {
   });
 
   describe('estimates', () => {
-    it('prices one quality-model extraction per uncached job plus one fast insight call', () => {
-      const cents = service.estimateMatchCostCents(3, 5);
+    /** A JSearch-like listing whose description has `chars` characters. */
+    const posting = (
+      chars: number,
+      overrides: Partial<JobListing> = {},
+    ): JobListing => ({
+      id: `job-${chars}`,
+      source: 'jsearch',
+      title: 'Senior Frontend Engineer',
+      company: 'Acme Payments',
+      description: 'x'.repeat(chars),
+      url: 'https://jobs.example.com/1',
+      location: 'Remote',
+      postedDate: new Date('2026-10-01T00:00:00.000Z'),
+      ...overrides,
+    });
 
-      expect(billing.calculateCostInCents).toHaveBeenCalledWith({
+    /** ceil(chars / 4) tokens plus 25% headroom. */
+    const tokensOf = (chars: number) => Math.ceil(Math.ceil(chars / 4) * 1.25);
+
+    /** The usages priced on `model`, in call order. */
+    const pricedOn = (model: string): TokenUsage[] =>
+      billing.calculateCostInCents.mock.calls
+        .map(([usage]) => usage as TokenUsage)
+        .filter((usage) => usage.model === model);
+
+    it('sizes an extraction at ceil(chars / 4) of its system prompt and user message, plus 25%', () => {
+      const job = posting(800);
+      const userMessage = [
+        'Extract the structured job requirements from the following job posting:',
+        '',
+        '<job_posting>',
+        'Job Title: Senior Frontend Engineer',
+        'Company: Acme Payments',
+        '',
+        'Description:',
+        job.description,
+        '</job_posting>',
+      ].join('\n');
+
+      service.estimateMatchCostCents({
+        cached: [],
+        uncached: [job],
+        unresolved: 0,
+      });
+
+      expect(pricedOn('quality-model')).toEqual([
+        {
+          model: 'quality-model',
+          promptTokens: tokensOf(
+            EXTRACTION_SYSTEM_PROMPT.length + userMessage.length,
+          ),
+          // 160 expected completion tokens plus 25%.
+          completionTokens: 200,
+        },
+      ]);
+    });
+
+    it('prices a long description above a short one by its extra characters', () => {
+      service.estimateMatchCostCents({
+        cached: [],
+        uncached: [posting(800), posting(6000)],
+        unresolved: 0,
+      });
+
+      const [short, long] = pricedOn('quality-model');
+      // 5200 more characters: 1300 tokens, 1625 with headroom, give or take
+      // one token of rounding.
+      expect(long.promptTokens - short.promptTokens).toBeGreaterThanOrEqual(
+        1624,
+      );
+      expect(long.promptTokens - short.promptTokens).toBeLessThanOrEqual(1626);
+      expect(long.completionTokens).toBe(short.completionTokens);
+    });
+
+    it('prices an unresolved ref like a posting with every field over its cap', () => {
+      service.estimateMatchCostCents({
+        cached: [],
+        uncached: [
+          posting(20000, { title: 'T'.repeat(500), company: 'C'.repeat(500) }),
+          posting(6000),
+        ],
+        unresolved: 1,
+      });
+
+      const [overCap, sixThousand, unresolved] = pricedOn('quality-model');
+      expect(unresolved).toEqual(overCap);
+      expect(unresolved.promptTokens).toBeGreaterThan(sixThousand.promptTokens);
+    });
+
+    it('covers the smoke-test extraction of an 800-char posting (1050 prompt, 160 completion tokens) within 2x', () => {
+      service.estimateMatchCostCents({
+        cached: [],
+        uncached: [posting(800)],
+        unresolved: 0,
+      });
+
+      const [estimate] = pricedOn('quality-model');
+      const observed: TokenUsage = {
         model: 'quality-model',
-        promptTokens: 1500,
-        completionTokens: 155,
+        promptTokens: 1050,
+        completionTokens: 160,
+      };
+      const price = (usage: TokenUsage) =>
+        billing.calculateCostInCents(usage) as Decimal;
+      expect(price(estimate).greaterThanOrEqualTo(price(observed))).toBe(true);
+      expect(price(estimate).lessThanOrEqualTo(price(observed).times(2))).toBe(
+        true,
+      );
+      // Each count on its own is within 1x to 2x, so the bound holds at any
+      // per-token prices.
+      expect(estimate.promptTokens).toBeGreaterThanOrEqual(1050);
+      expect(estimate.promptTokens).toBeLessThanOrEqual(2100);
+      expect(estimate.completionTokens).toBeGreaterThanOrEqual(160);
+      expect(estimate.completionTokens).toBeLessThanOrEqual(320);
+    });
+
+    it('sizes one insight call over every job, an unresolved ref at the caps', () => {
+      const job = posting(800);
+
+      service.estimateMatchCostCents({
+        cached: [job],
+        uncached: [],
+        unresolved: 1,
       });
-      expect(billing.calculateCostInCents).toHaveBeenCalledWith({
-        model: 'fast-model',
-        promptTokens: 370 + 90 * 5,
-        completionTokens: 55 * 5,
+
+      expect(pricedOn('fast-model')).toEqual([
+        {
+          model: 'fast-model',
+          promptTokens: tokensOf(insightPromptChars([job, null])),
+          // One sentence of at most 30 words per job, about 175 characters.
+          completionTokens: tokensOf(175 * 2),
+        },
+      ]);
+    });
+
+    it('grows the insight prompt with each job title', () => {
+      for (const title of ['a'.repeat(20), 'a'.repeat(180)]) {
+        service.estimateMatchCostCents({
+          cached: [posting(800, { title })],
+          uncached: [],
+          unresolved: 0,
+        });
+      }
+
+      const [short, long] = pricedOn('fast-model');
+      // 160 more characters: 40 tokens, 50 with headroom, give or take one.
+      expect(long.promptTokens - short.promptTokens).toBeGreaterThanOrEqual(49);
+      expect(long.promptTokens - short.promptTokens).toBeLessThanOrEqual(51);
+      // A cached job needs no extraction.
+      expect(pricedOn('quality-model')).toEqual([]);
+    });
+
+    it('sums one extraction per uncached job and unresolved ref plus the insight call', () => {
+      const cents = service.estimateMatchCostCents({
+        cached: [posting(800)],
+        uncached: [posting(800), posting(6000)],
+        unresolved: 2,
       });
-      // extraction: 3 x (1500/1000 + 155/100) = 9.15; insight: (820/1000 + 275/100) / 10 = 0.357
-      expect(cents).toBe(9.507);
+
+      const costs = billing.calculateCostInCents.mock.results.map(
+        (result) => result.value as Decimal,
+      );
+      // Two sized extractions, the unresolved default (priced once, counted
+      // twice), then the insight call.
+      expect(costs).toHaveLength(4);
+      const [short, long, unresolved, insight] = costs;
+      expect(cents).toBe(
+        short
+          .plus(long)
+          .plus(unresolved.times(2))
+          .plus(insight)
+          .toDecimalPlaces(4)
+          .toNumber(),
+      );
     });
 
     it('is 0 for no jobs', () => {
-      expect(service.estimateMatchCostCents(0, 0)).toBe(0);
+      expect(
+        service.estimateMatchCostCents({
+          cached: [],
+          uncached: [],
+          unresolved: 0,
+        }),
+      ).toBe(0);
       expect(billing.calculateCostInCents).not.toHaveBeenCalled();
     });
 

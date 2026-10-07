@@ -58,7 +58,11 @@ import {
 import { HiddenJobsService } from './hidden-jobs.service';
 import { isJsonObject } from './json-object.util';
 import { JobMatchResultsService } from './job-match-results.service';
-import { ChargeSummary, JobsBillingService } from './jobs-billing.service';
+import {
+  ChargeSummary,
+  JobsBillingService,
+  MatchJobsToPrice,
+} from './jobs-billing.service';
 import {
   JobsUserStateService,
   LAST_SEARCH_PREFERENCE,
@@ -306,7 +310,8 @@ export class DashboardJobsService {
         this.matchResults.getForJobs(userId, refs),
         this.billing.getBalanceCents(userId),
       ]);
-    const cachedJobs = await this.countCachedRequirements(resolved.found);
+    const toPrice = await this.jobsToPrice(resolved.found, refs.length);
+    const cachedJobs = toPrice.cached.length;
 
     const freeMatchEligible =
       profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
@@ -314,7 +319,7 @@ export class DashboardJobsService {
     const uncachedJobs = Math.max(0, refs.length - cachedJobs);
     const estimatedCostCents = free
       ? 0
-      : this.billing.estimateMatchCostCents(uncachedJobs, refs.length);
+      : this.billing.estimateMatchCostCents(toPrice);
 
     return {
       totalJobs: refs.length,
@@ -646,12 +651,10 @@ export class DashboardJobsService {
     resolved: JobListing[],
     totalJobs: number,
   ): Promise<void> {
-    const cachedJobs = await this.countCachedRequirements(resolved);
     await this.billing.assertSufficientBalance(
       userId,
       this.billing.estimateMatchCostCents(
-        Math.max(0, totalJobs - cachedJobs),
-        totalJobs,
+        await this.jobsToPrice(resolved, totalJobs),
       ),
     );
   }
@@ -714,19 +717,34 @@ export class DashboardJobsService {
   }
 
   /**
-   * Jobs whose requirements are cached (fresh, not a keyword fallback: the
-   * extractor treats a fallback row as a miss, so the estimate does too).
+   * A match's jobs as the estimate prices them: the `resolved` listings
+   * split by whether their requirements are cached (fresh, not a keyword
+   * fallback: the extractor treats a fallback row as a miss, so the estimate
+   * does too), and the rest of `totalJobs` as unresolved refs.
    */
-  private async countCachedRequirements(jobs: JobListing[]): Promise<number> {
-    if (jobs.length === 0) {
-      return 0;
+  private async jobsToPrice(
+    resolved: JobListing[],
+    totalJobs: number,
+  ): Promise<MatchJobsToPrice> {
+    const toPrice: MatchJobsToPrice = {
+      cached: [],
+      uncached: [],
+      unresolved: Math.max(0, totalJobs - resolved.length),
+    };
+    if (resolved.length === 0) {
+      return toPrice;
     }
-    const hashes = jobs.map((job) => this.requirementExtractor.hashFor(job));
+    const hashes = resolved.map((job) =>
+      this.requirementExtractor.hashFor(job),
+    );
     const cached = await this.jobCache.getByHashes(hashes);
-    return hashes.filter((hash) => {
-      const entry = cached.get(hash);
-      return !!entry && entry.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL;
-    }).length;
+    resolved.forEach((job, index) => {
+      const entry = cached.get(hashes[index]);
+      const isCached =
+        !!entry && entry.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL;
+      (isCached ? toPrice.cached : toPrice.uncached).push(job);
+    });
+    return toPrice;
   }
 
   /** Records page 1 of a search; a failure is logged, never thrown. */

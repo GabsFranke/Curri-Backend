@@ -8,40 +8,59 @@ import {
 import { TokenUsage } from '../../billing/dto/token-usage.dto';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
-import { resolveModelName } from '../shared/llm/llm-usage.util';
+import {
+  extractionPromptChars,
+  MAX_EXTRACTION_PROMPT_CHARS,
+} from '../shared/extraction/requirement-extractor.service';
+import {
+  CHARS_PER_TOKEN,
+  resolveModelName,
+} from '../shared/llm/llm-usage.util';
+import { insightPromptChars } from '../shared/matching/matching.service';
+import type { JobListing } from '../types/job.types';
 
 /*
- * Match estimates come from the real prompt sizes at 4 chars per token plus
- * 25% headroom (measured 2026-10-07):
- * - Extraction prompt: EXTRACTION_SYSTEM_PROMPT (3108 chars) + user prompt
- *   framing with title and company (about 200 chars) + a 1500-char
- *   description (the bound the fixture postings are held to; they measure
- *   600 to 793 chars) = 4808 chars, 1202 tokens, 1500 with headroom.
- *   JSearch postings can be longer, and one near the extractor's 8000-char
- *   description cap costs more; the actual usage is what gets deducted.
- * - Extraction reply: the JSON object at the prompt's caps (10 must-have,
- *   8 nice-to-have skills), about 490 chars, 122 tokens, 155 with headroom.
- * - Insight call: INSIGHT_SYSTEM_PROMPT plus the candidate and jobs fences,
- *   about 1170 chars (370 tokens with headroom); per job a JSON entry with
- *   title, company and 10 skills, about 285 chars (90), and one sentence of
- *   at most 30 words in the reply, about 175 chars (55).
+ * Match estimates are sized per job from the prompts the match will send:
+ * ceil(chars / 4) tokens of the system prompt plus the user message, built
+ * by the same sanitize and cap path as the calls, plus the expected
+ * completion, each with 25% headroom. The actual usage is what gets
+ * deducted.
  */
 
-/** Estimated tokens of one requirement extraction (quality model). */
-export const EXTRACTION_ESTIMATE = {
-  promptTokens: 1500,
-  completionTokens: 155,
-};
+/** Margin on every estimated token count. */
+const ESTIMATE_HEADROOM = 1.25;
 
 /**
- * Estimated tokens of the batched fit-insight call (fast model): a fixed
- * prompt plus a per-job share of prompt and completion.
+ * Expected completion tokens of one extraction: the smoke test measured 160
+ * for an 800-char posting (with 1050 prompt tokens).
  */
-export const INSIGHT_ESTIMATE = {
-  basePromptTokens: 370,
-  promptTokensPerJob: 90,
-  completionTokensPerJob: 55,
-};
+const EXTRACTION_COMPLETION_TOKENS = 160;
+
+/**
+ * Expected reply characters per job of the insight call: one sentence of at
+ * most 30 words in its JSON entry.
+ */
+const INSIGHT_REPLY_CHARS_PER_JOB = 175;
+
+/** `tokens` with {@link ESTIMATE_HEADROOM}. */
+function withHeadroom(tokens: number): number {
+  return Math.ceil(tokens * ESTIMATE_HEADROOM);
+}
+
+/** Estimated tokens of `chars` characters, with headroom. */
+function tokensOf(chars: number): number {
+  return withHeadroom(Math.ceil(chars / CHARS_PER_TOKEN));
+}
+
+/** The jobs of a match as known before it runs. */
+export interface MatchJobsToPrice {
+  /** Listings whose requirements are cached: no extraction call. */
+  cached: JobListing[];
+  /** Listings whose requirements will be extracted. */
+  uncached: JobListing[];
+  /** Refs whose listing is not at hand; each needs an extraction. */
+  unresolved: number;
+}
 
 /** Estimated tokens of one query-suggestion call (fast model). */
 export const SUGGEST_ESTIMATE = { promptTokens: 800, completionTokens: 150 };
@@ -79,27 +98,43 @@ export class JobsBillingService {
 
   /**
    * Estimated cost of a paid match: one quality-model extraction per uncached
-   * job plus one batched fast-model insight call over every job.
+   * job, sized from its listing (an unresolved ref at the extractor's field
+   * caps), plus one batched fast-model insight call over every job. Makes no
+   * LLM call.
    */
-  estimateMatchCostCents(uncachedJobs: number, totalJobs: number): number {
-    let cost = new Decimal(0);
-
-    if (uncachedJobs > 0) {
-      const perJob = this.billingService.calculateCostInCents({
-        model: this.modelName('quality'),
-        ...EXTRACTION_ESTIMATE,
+  estimateMatchCostCents(jobs: MatchJobsToPrice): number {
+    const quality = this.modelName('quality');
+    // Priced call by call: a tiered price depends on one call's prompt size.
+    const extractionCost = (promptChars: number): Decimal =>
+      this.billingService.calculateCostInCents({
+        model: quality,
+        promptTokens: tokensOf(promptChars),
+        completionTokens: withHeadroom(EXTRACTION_COMPLETION_TOKENS),
       });
-      cost = cost.plus(perJob.times(uncachedJobs));
+
+    let cost = new Decimal(0);
+    for (const job of jobs.uncached) {
+      cost = cost.plus(extractionCost(extractionPromptChars(job)));
+    }
+    if (jobs.unresolved > 0) {
+      cost = cost.plus(
+        extractionCost(MAX_EXTRACTION_PROMPT_CHARS).times(jobs.unresolved),
+      );
     }
 
-    if (totalJobs > 0) {
+    const insightJobs: Array<JobListing | null> = [
+      ...jobs.cached,
+      ...jobs.uncached,
+      ...Array<null>(jobs.unresolved).fill(null),
+    ];
+    if (insightJobs.length > 0) {
       cost = cost.plus(
         this.billingService.calculateCostInCents({
           model: this.modelName('fast'),
-          promptTokens:
-            INSIGHT_ESTIMATE.basePromptTokens +
-            INSIGHT_ESTIMATE.promptTokensPerJob * totalJobs,
-          completionTokens: INSIGHT_ESTIMATE.completionTokensPerJob * totalJobs,
+          promptTokens: tokensOf(insightPromptChars(insightJobs)),
+          completionTokens: tokensOf(
+            INSIGHT_REPLY_CHARS_PER_JOB * insightJobs.length,
+          ),
         }),
       );
     }

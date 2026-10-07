@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { RequirementExtractorService } from './requirement-extractor.service';
+import {
+  extractionPromptChars,
+  MAX_EXTRACTION_PROMPT_CHARS,
+  RequirementExtractorService,
+} from './requirement-extractor.service';
 import { JobCacheService } from '../cache/job-cache.service';
 import { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../../logger/logger.service';
@@ -836,6 +840,32 @@ describe('RequirementExtractorService', () => {
       expect(user).not.toContain('C'.repeat(201));
       expect(user).toContain('D'.repeat(8000));
       expect(user).not.toContain('D'.repeat(8001));
+    });
+
+    it('sizes extractionPromptChars from the system prompt and user message the call sends', async () => {
+      const job = createMockJob({
+        title: 'Dev\u0007 Lead',
+        description: `${'Build React apps for clinics. '.repeat(30)}\r\n\r\n\r\n\r\nThanks`,
+      });
+
+      const { system, user } = await promptsFor(job);
+
+      expect(extractionPromptChars(job)).toBe(system.length + user.length);
+    });
+
+    it('sizes MAX_EXTRACTION_PROMPT_CHARS with every field at its cap', async () => {
+      const overCap = createMockJob({
+        title: 'T'.repeat(500),
+        company: 'C'.repeat(500),
+        description: 'D'.repeat(20000),
+      });
+
+      const { system, user } = await promptsFor(overCap);
+
+      expect(MAX_EXTRACTION_PROMPT_CHARS).toBe(system.length + user.length);
+      expect(
+        extractionPromptChars(createMockJob({ description: 'D'.repeat(6000) })),
+      ).toBeLessThan(MAX_EXTRACTION_PROMPT_CHARS);
     });
   });
 });

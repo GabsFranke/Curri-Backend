@@ -98,6 +98,55 @@ function collapseWhitespace(text: string | null | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
+/** The job fields the extraction prompt reads. */
+type ExtractionPromptFields = Pick<
+  JobListing,
+  'title' | 'company' | 'description'
+>;
+
+/**
+ * Build the extraction prompt. Every job field is sanitized and capped, and
+ * the whole posting is fenced in `<job_posting>` so the system prompt can
+ * mark it as data.
+ */
+function buildUserPrompt(job: ExtractionPromptFields): string {
+  const title = sanitizeUntrustedText(job.title, MAX_TITLE_CHARS);
+  const company = sanitizeUntrustedText(job.company, MAX_COMPANY_CHARS);
+  const description = sanitizeUntrustedText(
+    job.description,
+    MAX_DESCRIPTION_CHARS,
+  );
+
+  const posting = [
+    `Job Title: ${title}`,
+    `Company: ${company}`,
+    '',
+    'Description:',
+    description,
+  ].join('\n');
+
+  return `${EXTRACTION_USER_PROMPT_PREFIX}\n\n${wrapUntrusted('job_posting', posting)}`;
+}
+
+/**
+ * Characters one extraction call sends for `job`: the system prompt plus the
+ * user message, built by the same sanitize and cap path as the call. Sizes
+ * the billing estimate without an LLM call.
+ */
+export function extractionPromptChars(job: ExtractionPromptFields): number {
+  return EXTRACTION_SYSTEM_PROMPT.length + buildUserPrompt(job).length;
+}
+
+/**
+ * {@link extractionPromptChars} of a job with every field at its cap: the
+ * billing estimate's default for a job whose listing is not at hand.
+ */
+export const MAX_EXTRACTION_PROMPT_CHARS = extractionPromptChars({
+  title: 'x'.repeat(MAX_TITLE_CHARS),
+  company: 'x'.repeat(MAX_COMPANY_CHARS),
+  description: 'x'.repeat(MAX_DESCRIPTION_CHARS),
+});
+
 /** Result of {@link RequirementExtractorService.extractRequirementsWithUsage}. */
 export interface RequirementExtraction {
   /**
@@ -267,30 +316,6 @@ export class RequirementExtractorService {
   }
 
   /**
-   * Build the extraction prompt. Every job field is sanitized and capped, and
-   * the whole posting is fenced in `<job_posting>` so the system prompt can
-   * mark it as data.
-   */
-  private buildUserPrompt(job: JobListing): string {
-    const title = sanitizeUntrustedText(job.title, MAX_TITLE_CHARS);
-    const company = sanitizeUntrustedText(job.company, MAX_COMPANY_CHARS);
-    const description = sanitizeUntrustedText(
-      job.description,
-      MAX_DESCRIPTION_CHARS,
-    );
-
-    const posting = [
-      `Job Title: ${title}`,
-      `Company: ${company}`,
-      '',
-      'Description:',
-      description,
-    ].join('\n');
-
-    return `${EXTRACTION_USER_PROMPT_PREFIX}\n\n${wrapUntrusted('job_posting', posting)}`;
-  }
-
-  /**
    * Run the quality model over the job posting.
    *
    * Usage is read from the response before parsing, so it is reported even
@@ -304,7 +329,7 @@ export class RequirementExtractorService {
     const model = this.llmProxyService.getChatModel('quality');
     const modelName = resolveModelName(model);
 
-    const userPrompt = this.buildUserPrompt(job);
+    const userPrompt = buildUserPrompt(job);
     const systemMessage = new SystemMessage(EXTRACTION_SYSTEM_PROMPT);
     const userMessage = new HumanMessage(userPrompt);
 
