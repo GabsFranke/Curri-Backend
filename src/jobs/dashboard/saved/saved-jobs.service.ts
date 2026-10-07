@@ -9,9 +9,14 @@ import {
   matchResultRowToDto,
   toJobListingDto,
 } from '../../dto/job.mappers';
-import { jobNotFoundError, jobsHttpError } from '../../dto/jobs-http-errors';
+import {
+  jobNotFoundError,
+  jobsHttpError,
+  mapJobsError,
+} from '../../dto/jobs-http-errors';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import type { JobRef } from '../../types/job-search.types';
+import type { JobListing } from '../../types/job.types';
 import { SavedJobDto } from './dto/saved-responses.dto';
 
 /** Most saved jobs one user may keep (contract `SAVED_JOBS_LIMIT`). */
@@ -96,9 +101,16 @@ export class SavedJobsService {
    * @throws 404 `JOB_NOT_FOUND` when the ref cannot be resolved (unknown
    * source, unknown job, or the provider call failed).
    * @throws 409 `SAVED_JOBS_LIMIT` when this would insert the 201st row.
+   * @throws 429 `PROVIDER_BUDGET_EXCEEDED` when a provider lookup is needed
+   * and the user's provider budget is spent.
    */
   async save(userId: string, ref: JobRef): Promise<SavedJobDto> {
-    const { found } = await this.jobSearchService.resolveJobs([ref]);
+    let found: JobListing[];
+    try {
+      ({ found } = await this.jobSearchService.resolveJobs([ref], { userId }));
+    } catch (error) {
+      throw mapJobsError(error);
+    }
     const listing = found[0];
     if (!listing) {
       throw jobNotFoundError();

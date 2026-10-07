@@ -56,3 +56,19 @@ export class UnknownJobSourceError extends Error {
     this.source = source;
   }
 }
+
+/**
+ * Thrown when a user has used up their provider call budget: too many
+ * metered provider requests (search cache misses, job lookups) in the
+ * current window. Cached results never count.
+ */
+export class ProviderBudgetExceededError extends Error {
+  /** Seconds until the user's current budget window ends. */
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    super('Provider call budget exceeded');
+    this.name = 'ProviderBudgetExceededError';
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}

@@ -21,7 +21,10 @@ import {
 } from '../shared/matching/matching.types';
 import { DeduplicationService } from '../shared/providers/deduplication.service';
 import { ProviderRegistry } from '../shared/providers/provider-registry';
-import { JobSearchService } from '../shared/services/job-search.service';
+import {
+  JobSearchService,
+  PROVIDER_BUDGET_MAX_CALLS,
+} from '../shared/services/job-search.service';
 import { JobListing } from '../types/job.types';
 import {
   DashboardJobsService,
@@ -563,6 +566,26 @@ describe('DashboardJobsService', () => {
       expect(JSON.stringify(response)).not.toContain('secret');
     });
 
+    it('answers 429 PROVIDER_BUDGET_EXCEEDED once the provider budget is spent', async () => {
+      await service.search(USER, {
+        queries: Array.from(
+          { length: PROVIDER_BUDGET_MAX_CALLS },
+          (_, i) => `query ${i}`,
+        ),
+      });
+
+      await expectHttpError(
+        service.search(USER, { queries: ['engineer'], refresh: true }),
+        HttpStatus.TOO_MANY_REQUESTS,
+        'PROVIDER_BUDGET_EXCEEDED',
+      );
+      expect(provider.search).toHaveBeenCalledTimes(PROVIDER_BUDGET_MAX_CALLS);
+      // Cached pages stay free.
+      await expect(
+        service.search(USER, { queries: ['query 0'], page: 2 }),
+      ).resolves.toBeDefined();
+    });
+
     it('rejects an unregistered source filter with 400 UNKNOWN_SOURCE', async () => {
       await expectHttpError(
         service.search(USER, {
@@ -835,6 +858,49 @@ describe('DashboardJobsService', () => {
       });
       expect(matching.matchJobs).not.toHaveBeenCalled();
       expect(billing.deductBalance).not.toHaveBeenCalled();
+    });
+
+    it('checks the balance before looking uncached refs up at the provider', async () => {
+      prisma.claims.add(USER);
+      balance = new Decimal(0.5);
+
+      await expect(
+        service.match(USER, refs('fx-1', 'fx-2')),
+      ).rejects.toBeInstanceOf(InsufficientFundsException);
+      expect(provider.getJob).not.toHaveBeenCalled();
+      expect(matching.matchJobs).not.toHaveBeenCalled();
+    });
+
+    it('fetches only the refs missing from the listing cache', async () => {
+      await searchOnce();
+      catalog.push(listing('fx-9'));
+
+      const response = await service.match(USER, refs('fx-1', 'fx-9'));
+
+      expect(provider.getJob).toHaveBeenCalledTimes(1);
+      expect(provider.getJob.mock.calls[0][0]).toBe('fx-9');
+      expect(response.matches.map((match) => match.jobId).sort()).toEqual([
+        'fx-1',
+        'fx-9',
+      ]);
+    });
+
+    it('answers 429 PROVIDER_BUDGET_EXCEEDED before claiming when the lookups exceed the budget', async () => {
+      await service.search(USER, {
+        queries: Array.from(
+          { length: PROVIDER_BUDGET_MAX_CALLS },
+          (_, i) => `query ${i}`,
+        ),
+      });
+
+      await expectHttpError(
+        service.match(USER, refs('not-cached')),
+        HttpStatus.TOO_MANY_REQUESTS,
+        'PROVIDER_BUDGET_EXCEEDED',
+      );
+      expect(provider.getJob).not.toHaveBeenCalled();
+      expect(prisma.jobsFreeMatchClaim.create).not.toHaveBeenCalled();
+      expect(matching.matchJobs).not.toHaveBeenCalled();
     });
 
     it('rejects a concurrent match for the same user with 409 MATCH_IN_PROGRESS', async () => {
@@ -1129,6 +1195,26 @@ describe('DashboardJobsService', () => {
         service.tailor(USER, { source: 'fixture', jobId: 'fx-1' }, body),
         HttpStatus.BAD_REQUEST,
         'TAILOR_TARGET_INVALID',
+      );
+      expect(provider.getJob).not.toHaveBeenCalled();
+    });
+
+    it('counts the job lookup against the provider budget', async () => {
+      await service.search(USER, {
+        queries: Array.from(
+          { length: PROVIDER_BUDGET_MAX_CALLS },
+          (_, i) => `query ${i}`,
+        ),
+      });
+
+      await expectHttpError(
+        service.tailor(
+          USER,
+          { source: 'fixture', jobId: 'not-cached' },
+          { cvId: '0b4f7c1e-2a3d-4e5f-8a9b-0c1d2e3f4a5b' },
+        ),
+        HttpStatus.TOO_MANY_REQUESTS,
+        'PROVIDER_BUDGET_EXCEEDED',
       );
       expect(provider.getJob).not.toHaveBeenCalled();
     });

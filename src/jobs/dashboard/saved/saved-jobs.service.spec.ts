@@ -1,6 +1,7 @@
 import { HttpException } from '@nestjs/common';
 import { JobMatchResult, SavedJob } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import { ProviderBudgetExceededError } from '../../shared/errors/job-errors';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import type { JobListing } from '../../types/job.types';
 import { MAX_SAVED_JOBS, SavedJobsService } from './saved-jobs.service';
@@ -137,9 +138,10 @@ describe('SavedJobsService', () => {
         jobId: 'fx-01',
       });
 
-      expect(jobSearch.resolveJobs).toHaveBeenCalledWith([
-        { source: 'fixture', jobId: 'fx-01' },
-      ]);
+      expect(jobSearch.resolveJobs).toHaveBeenCalledWith(
+        [{ source: 'fixture', jobId: 'fx-01' }],
+        { userId: USER },
+      );
       const call = prisma.savedJob.upsert.mock.calls[0][0];
       expect(call.where).toEqual({
         auth0_user_id_source_external_job_id: {
@@ -233,6 +235,22 @@ describe('SavedJobsService', () => {
           code: 'SAVED_JOBS_LIMIT',
           details: { maxSavedJobs: 200 },
         }),
+      );
+      expect(prisma.savedJob.upsert).not.toHaveBeenCalled();
+    });
+
+    it('returns 429 PROVIDER_BUDGET_EXCEEDED when the provider budget is spent', async () => {
+      jobSearch.resolveJobs.mockRejectedValue(
+        new ProviderBudgetExceededError(300),
+      );
+
+      const { status, body } = await errorOf(
+        service.save(USER, { source: 'fixture', jobId: 'fx-01' }),
+      );
+
+      expect(status).toBe(429);
+      expect(body).toEqual(
+        expect.objectContaining({ code: 'PROVIDER_BUDGET_EXCEEDED' }),
       );
       expect(prisma.savedJob.upsert).not.toHaveBeenCalled();
     });

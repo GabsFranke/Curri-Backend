@@ -2,6 +2,7 @@ import { HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import {
   JobProviderError,
   JobProviderErrorKind,
+  ProviderBudgetExceededError,
   UnknownJobSourceError,
 } from '../shared/errors/job-errors';
 import {
@@ -98,6 +99,20 @@ describe('mapJobsError', () => {
       expect(JSON.stringify(mapped.getResponse())).not.toContain('abc123');
     },
   );
+
+  it('maps ProviderBudgetExceededError to 429 PROVIDER_BUDGET_EXCEEDED', () => {
+    const mapped = mapJobsError(
+      new ProviderBudgetExceededError(120),
+    ) as HttpException;
+
+    expect(mapped.getStatus()).toBe(429);
+    expect(mapped.getResponse()).toMatchObject({
+      statusCode: 429,
+      error: 'Too Many Requests',
+      code: 'PROVIDER_BUDGET_EXCEEDED',
+      details: { retryAfterSeconds: 120 },
+    });
+  });
 
   it('returns other errors unchanged', () => {
     const plain = new Error('boom');

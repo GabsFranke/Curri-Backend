@@ -1,4 +1,9 @@
-import { JobSearchService } from './job-search.service';
+import {
+  JobSearchService,
+  PROVIDER_BUDGET_MAX_CALLS,
+  PROVIDER_BUDGET_MAX_USERS,
+  PROVIDER_BUDGET_WINDOW_MS,
+} from './job-search.service';
 import { DeduplicationService } from '../providers/deduplication.service';
 import { ProviderRegistry } from '../providers/provider-registry';
 import {
@@ -8,7 +13,11 @@ import {
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE } from '../../types/job-search.types';
 import { JobListingCacheService } from '../cache/job-listing-cache.service';
-import { JobProviderError, UnknownJobSourceError } from '../errors/job-errors';
+import {
+  JobProviderError,
+  ProviderBudgetExceededError,
+  UnknownJobSourceError,
+} from '../errors/job-errors';
 
 // Suppress winston output from the real ProviderRegistry / DeduplicationService,
 // which construct their own loggers internally.
@@ -1715,6 +1724,163 @@ describe('JobSearchService', () => {
       );
       expect(provider.getJob).toHaveBeenCalledTimes(10);
       expect(maxInFlight).toBe(4);
+    });
+  });
+
+  describe('provider budget', () => {
+    const USER = 'auth0|budget-user';
+    const queries = (count: number, prefix = 'q') =>
+      Array.from({ length: count }, (_, i) => ({ query: `${prefix}${i}` }));
+    const refs = (count: number, prefix = 'job') =>
+      Array.from({ length: count }, (_, i) => ({
+        source: 'provider-a',
+        jobId: `${prefix}${i}`,
+      }));
+    let now: number;
+
+    beforeEach(() => {
+      now = 1_000_000;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('rejects a search whose cache misses exceed the user budget, without calling the provider', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider]);
+
+      await service.aggregate(queries(PROVIDER_BUDGET_MAX_CALLS), USER);
+      expect(provider.search).toHaveBeenCalledTimes(PROVIDER_BUDGET_MAX_CALLS);
+
+      await expect(
+        service.aggregate([{ query: 'one more' }], USER),
+      ).rejects.toBeInstanceOf(ProviderBudgetExceededError);
+      expect(provider.search).toHaveBeenCalledTimes(PROVIDER_BUDGET_MAX_CALLS);
+    });
+
+    it('never counts cached search results', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider]);
+
+      for (let i = 0; i < 100; i++) {
+        await service.aggregate([{ query: 'react' }], USER);
+      }
+      await service.aggregate(
+        queries(PROVIDER_BUDGET_MAX_CALLS - 1, 'new'),
+        USER,
+      );
+
+      expect(provider.search).toHaveBeenCalledTimes(PROVIDER_BUDGET_MAX_CALLS);
+      await expect(
+        service.aggregate([{ query: 'react' }], USER, { refresh: true }),
+      ).rejects.toBeInstanceOf(ProviderBudgetExceededError);
+    });
+
+    it('does not budget anonymous searches', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider]);
+
+      await service.aggregate(queries(PROVIDER_BUDGET_MAX_CALLS + 5));
+
+      expect(provider.search).toHaveBeenCalledTimes(
+        PROVIDER_BUDGET_MAX_CALLS + 5,
+      );
+    });
+
+    it('keeps budgets per user', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider]);
+
+      await service.aggregate(queries(PROVIDER_BUDGET_MAX_CALLS), USER);
+
+      await expect(
+        service.aggregate([{ query: 'other' }], 'auth0|someone-else'),
+      ).resolves.toBeDefined();
+    });
+
+    it('starts a new window after 10 minutes and reports when to retry', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider]);
+      await service.aggregate(queries(PROVIDER_BUDGET_MAX_CALLS), USER);
+
+      now += 60_000;
+      const error: unknown = await service
+        .aggregate([{ query: 'late' }], USER)
+        .catch((reason: unknown) => reason);
+      expect(error).toBeInstanceOf(ProviderBudgetExceededError);
+      expect((error as ProviderBudgetExceededError).retryAfterSeconds).toBe(
+        (PROVIDER_BUDGET_WINDOW_MS - 60_000) / 1000,
+      );
+
+      now += PROVIDER_BUDGET_WINDOW_MS;
+      await expect(
+        service.aggregate([{ query: 'late' }], USER),
+      ).resolves.toBeDefined();
+    });
+
+    it('counts resolveJobs provider fetches but not cache hits', async () => {
+      const provider = new ProviderA(
+        async () => [listing({ id: 'cached', url: 'https://x.com/cached' })],
+        async (id) => listing({ id, url: `https://x.com/${id}` }),
+      );
+      const { service } = buildHarness([provider]);
+      await service.search([{ query: 'react' }]);
+
+      await service.resolveJobs(
+        [
+          { source: 'provider-a', jobId: 'cached' },
+          ...refs(PROVIDER_BUDGET_MAX_CALLS),
+        ],
+        { userId: USER },
+      );
+      expect(provider.getJob).toHaveBeenCalledTimes(PROVIDER_BUDGET_MAX_CALLS);
+
+      await expect(
+        service.resolveJobs(refs(1, 'extra'), { userId: USER }),
+      ).rejects.toBeInstanceOf(ProviderBudgetExceededError);
+      await expect(
+        service.resolveJobs([{ source: 'provider-a', jobId: 'cached' }], {
+          userId: USER,
+        }),
+      ).resolves.toMatchObject({ found: [{ id: 'cached' }] });
+      expect(provider.getJob).toHaveBeenCalledTimes(PROVIDER_BUDGET_MAX_CALLS);
+    });
+
+    it('counts getJob provider calls made for a user', async () => {
+      const provider = new ProviderA(
+        async () => [],
+        async () => null,
+      );
+      const { service } = buildHarness([provider]);
+
+      for (let i = 0; i < PROVIDER_BUDGET_MAX_CALLS; i++) {
+        await service.getJob('provider-a', `id-${i}`, { userId: USER });
+      }
+
+      await expect(
+        service.getJob('provider-a', 'id-last', { userId: USER }),
+      ).rejects.toBeInstanceOf(ProviderBudgetExceededError);
+      expect(provider.getJob).toHaveBeenCalledTimes(PROVIDER_BUDGET_MAX_CALLS);
+    });
+
+    it('tracks a bounded number of users, forgetting the least recently active', async () => {
+      const provider = new ProviderA(
+        async () => [],
+        async () => null,
+      );
+      const { service } = buildHarness([provider]);
+      await service.aggregate(queries(PROVIDER_BUDGET_MAX_CALLS), USER);
+
+      for (let i = 0; i < PROVIDER_BUDGET_MAX_USERS; i++) {
+        await service.getJob('provider-a', `id-${i}`, { userId: `u-${i}` });
+      }
+
+      // USER's exhausted budget was evicted, so USER starts over.
+      await expect(
+        service.aggregate([{ query: 'after eviction' }], USER),
+      ).resolves.toBeDefined();
     });
   });
 

@@ -32,8 +32,10 @@ import { JobSearchService } from '../shared/services/job-search.service';
 import type { JobListing } from '../types/job.types';
 import {
   DEFAULT_PAGE_SIZE,
+  JobAggregateResult,
   JobRef,
   JobSearchOptions,
+  ResolveJobsResult,
 } from '../types/job-search.types';
 import {
   DashboardSearchRequestDto,
@@ -204,8 +206,9 @@ export class DashboardJobsService {
     const limit = request.limit ?? DEFAULT_PAGE_SIZE;
     const searchedAt = new Date().toISOString();
 
-    const { listings, degraded, failures } =
-      await this.jobSearchService.aggregate(
+    let aggregated: JobAggregateResult;
+    try {
+      aggregated = await this.jobSearchService.aggregate(
         // Only `remote: true` narrows the provider call; `false` is applied by
         // the post-filter so it shares the unfiltered cache entry.
         queries.map((query) => ({
@@ -215,6 +218,10 @@ export class DashboardJobsService {
         userId,
         { refresh: request.refresh === true },
       );
+    } catch (error) {
+      throw mapJobsError(error);
+    }
+    const { listings, degraded, failures } = aggregated;
 
     const scores = await this.matchResults.getForJobs(
       userId,
@@ -326,6 +333,9 @@ export class DashboardJobsService {
    * - Paid path: 402 when the estimate exceeds the balance, then ONE
    *   deduction of the summed cost of every LLM call, including calls for
    *   jobs whose extraction failed.
+   * - Refs come from the listing cache first; the rest are looked up at the
+   *   provider only after the checks above, counted against the user's
+   *   provider budget (429 `PROVIDER_BUDGET_EXCEEDED`).
    */
   async match(
     userId: string,
@@ -378,7 +388,9 @@ export class DashboardJobsService {
 
     let job: JobListing | null;
     try {
-      job = await this.jobSearchService.getJob(ref.source, ref.jobId);
+      job = await this.jobSearchService.getJob(ref.source, ref.jobId, {
+        userId,
+      });
     } catch (error) {
       throw mapJobsError(error);
     }
@@ -472,8 +484,17 @@ export class DashboardJobsService {
       );
     }
 
-    const { found, missing } = await this.jobSearchService.resolveJobs(refs);
-    const skipped: SkippedJobDto[] = missing.map((ref) => ({
+    // Cache first: nothing reaches a provider before the eligibility checks
+    // above and, on the paid path, the balance pre-check.
+    const cached = await this.jobSearchService.resolveJobs(refs, {
+      allowProviderFetch: false,
+    });
+    if (!freeEligible) {
+      await this.assertMatchAffordable(userId, cached.found, refs.length);
+    }
+    const fetched = await this.resolveFromProviders(userId, cached.missing);
+    const found = [...cached.found, ...fetched.found];
+    const skipped: SkippedJobDto[] = fetched.missing.map((ref) => ({
       source: ref.source,
       jobId: ref.jobId,
       reason: 'NOT_FOUND',
@@ -500,16 +521,7 @@ export class DashboardJobsService {
         throw freeMatchUnavailable('The free match has already been used.');
       }
       free = false;
-    }
-    if (!free) {
-      const cached = await this.countCachedRequirements(found);
-      await this.billing.assertSufficientBalance(
-        userId,
-        this.billing.estimateMatchCostCents(
-          found.length - cached,
-          found.length,
-        ),
-      );
+      await this.assertMatchAffordable(userId, found, found.length);
     }
 
     let result: MatchJobsResult;
@@ -567,6 +579,44 @@ export class DashboardJobsService {
       skipped,
       charge: { ...charge, jobsMatched, cachedJobs: result.cachedJobs },
     };
+  }
+
+  /**
+   * 402 when the estimated cost of matching `totalJobs` jobs exceeds the
+   * balance. Jobs not among `resolved` count as needing extraction, as in
+   * {@link estimate}.
+   */
+  private async assertMatchAffordable(
+    userId: string,
+    resolved: JobListing[],
+    totalJobs: number,
+  ): Promise<void> {
+    const cachedJobs = await this.countCachedRequirements(resolved);
+    await this.billing.assertSufficientBalance(
+      userId,
+      this.billing.estimateMatchCostCents(
+        Math.max(0, totalJobs - cachedJobs),
+        totalJobs,
+      ),
+    );
+  }
+
+  /**
+   * Looks refs up at their providers, counted against the user's provider
+   * budget (429 `PROVIDER_BUDGET_EXCEEDED` when spent).
+   */
+  private async resolveFromProviders(
+    userId: string,
+    refs: JobRef[],
+  ): Promise<ResolveJobsResult> {
+    if (refs.length === 0) {
+      return { found: [], missing: [] };
+    }
+    try {
+      return await this.jobSearchService.resolveJobs(refs, { userId });
+    } catch (error) {
+      throw mapJobsError(error);
+    }
   }
 
   /**

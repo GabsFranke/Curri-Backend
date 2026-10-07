@@ -1,14 +1,16 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import {
   JobProviderError,
+  ProviderBudgetExceededError,
   UnknownJobSourceError,
 } from '../shared/errors/job-errors';
 
-/** Machine-readable jobs error codes (contract 3.1 plus critic fix C6). */
+/** Machine-readable jobs error codes (contract 3.1, C6 and section 11). */
 export type JobsErrorCode =
   | 'JOB_NOT_FOUND'
   | 'UNKNOWN_SOURCE'
   | 'PROVIDER_UNAVAILABLE'
+  | 'PROVIDER_BUDGET_EXCEEDED'
   | 'MATCH_LIMIT_EXCEEDED'
   | 'MATCH_IN_PROGRESS'
   | 'FREE_MATCH_UNAVAILABLE'
@@ -65,8 +67,18 @@ export function jobNotFoundError(): HttpException {
  * - `UnknownJobSourceError` -> 400 `UNKNOWN_SOURCE`
  * - `JobProviderError` (every kind) -> 503 `PROVIDER_UNAVAILABLE`. The
  *   upstream message is not exposed; only the provider source id is.
+ * - `ProviderBudgetExceededError` -> 429 `PROVIDER_BUDGET_EXCEEDED`, with
+ *   `details.retryAfterSeconds`.
  */
 export function mapJobsError(error: unknown): unknown {
+  if (error instanceof ProviderBudgetExceededError) {
+    return jobsHttpError(
+      'PROVIDER_BUDGET_EXCEEDED',
+      HttpStatus.TOO_MANY_REQUESTS,
+      'Too many job lookups in a short time. Try again in a few minutes.',
+      { retryAfterSeconds: error.retryAfterSeconds },
+    );
+  }
   if (error instanceof UnknownJobSourceError) {
     return jobsHttpError(
       'UNKNOWN_SOURCE',

@@ -113,6 +113,11 @@ export interface ResolveJobsOptions {
    * no provider call is made. Default `true`.
    */
   allowProviderFetch?: boolean;
+  /**
+   * The user the lookups are made for: provider calls count toward this
+   * user's provider budget. Omit for anonymous lookups.
+   */
+  userId?: string;
 }
 
 /** Output of {@link JobSearchService.resolveJobs}. */

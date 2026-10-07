@@ -22,7 +22,11 @@ import {
   toMatchTier,
 } from '../../types/job-search.types';
 import { JobListingCacheService } from '../cache/job-listing-cache.service';
-import { JobProviderError, UnknownJobSourceError } from '../errors/job-errors';
+import {
+  JobProviderError,
+  ProviderBudgetExceededError,
+  UnknownJobSourceError,
+} from '../errors/job-errors';
 import { DeduplicationService } from '../providers/deduplication.service';
 import { ProviderRegistry } from '../providers/provider-registry';
 
@@ -49,6 +53,27 @@ const REMOTE_TITLE_PATTERN =
 
 /** Maximum concurrent `provider.getJob` calls made by {@link JobSearchService.resolveJobs}. */
 const RESOLVE_CONCURRENCY = 4;
+
+/**
+ * Per-user provider budget: at most this many provider requests per user in
+ * one {@link PROVIDER_BUDGET_WINDOW_MS} window (search cache misses and job
+ * lookups made on the user's behalf). Cached results never count.
+ */
+export const PROVIDER_BUDGET_MAX_CALLS = 60;
+export const PROVIDER_BUDGET_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * Most users whose budget is tracked at once. Past it the least recently
+ * active user is forgotten (their budget starts over), so memory stays
+ * bounded.
+ */
+export const PROVIDER_BUDGET_MAX_USERS = 10_000;
+
+/** Provider requests one user has made in their current budget window. */
+interface ProviderBudget {
+  windowStart: number;
+  used: number;
+}
 
 /** A single unit of fan-out work: one query against one provider. */
 interface FanOutTask {
@@ -93,6 +118,10 @@ interface FanOutTask {
  */
 @Injectable()
 export class JobSearchService {
+  /** Provider budgets by user id, least recently active first. */
+  private readonly providerBudgets = new Map<string, ProviderBudget>();
+  private lastBudgetSweep = 0;
+
   constructor(
     private readonly providerRegistry: ProviderRegistry,
     private readonly deduplicationService: DeduplicationService,
@@ -169,8 +198,11 @@ export class JobSearchService {
    * listing cache for later ref resolution.
    *
    * @param queries - Search queries; blank and repeated queries are dropped.
-   * @param userId - When supplied, the user's hidden jobs are excluded.
+   * @param userId - When supplied, the user's hidden jobs are excluded and
+   *   the provider calls this search needs count toward the user's budget.
    * @param options - Cache bypass and per-call timeout.
+   * @throws ProviderBudgetExceededError when the cache misses would exceed
+   *   the user's provider budget (no provider call is made)
    */
   async aggregate(
     queries: SearchQuery[],
@@ -215,9 +247,19 @@ export class JobSearchService {
     );
 
     const timeoutMs = options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
-    const refresh = options.refresh === true;
+    const cachedResults = tasks.map((task) =>
+      options.refresh === true
+        ? undefined
+        : this.listingCache.getSearchResults(task.provider.source, task.query),
+    );
+    this.reserveProviderCalls(
+      userId,
+      cachedResults.filter((cached) => !cached).length,
+    );
     const settled = await Promise.allSettled(
-      tasks.map((task) => this.runTask(task, timeoutMs, refresh)),
+      tasks.map((task, index) =>
+        this.runTask(task, timeoutMs, cachedResults[index]),
+      ),
     );
 
     const listings: JobListing[] = [];
@@ -376,14 +418,17 @@ export class JobSearchService {
    * then the provider's `getJob`. A provider hit is added to the listing
    * cache.
    *
+   * @param options - `userId` makes a provider call count toward that
+   *   user's budget
    * @returns The listing, or `null` when the provider does not know the id
    * @throws UnknownJobSourceError when no provider is registered for `source`
+   * @throws ProviderBudgetExceededError when the user's budget is spent
    * @throws JobProviderError when the provider call fails or times out
    */
   async getJob(
     source: string,
     id: string,
-    options: { providerTimeoutMs?: number } = {},
+    options: { providerTimeoutMs?: number; userId?: string } = {},
   ): Promise<JobListing | null> {
     const provider = this.providerRegistry.get(source);
     if (!provider) {
@@ -394,6 +439,7 @@ export class JobSearchService {
     if (cached) {
       return cached;
     }
+    this.reserveProviderCalls(options.userId, 1);
 
     let job: JobListing | null;
     try {
@@ -427,10 +473,14 @@ export class JobSearchService {
    * `allowProviderFetch` is `false`) from the providers, at most
    * {@link RESOLVE_CONCURRENCY} provider calls at a time.
    *
-   * Never throws: refs with an unknown source, refs nobody knows, and refs
-   * whose provider call failed all end up in `missing`. Repeated refs are
-   * looked up once, and two refs that resolve to the same merged listing
-   * yield it once in `found`.
+   * Refs with an unknown source, refs nobody knows, and refs whose provider
+   * call failed all end up in `missing`. Repeated refs are looked up once,
+   * and two refs that resolve to the same merged listing yield it once in
+   * `found`.
+   *
+   * @throws ProviderBudgetExceededError when `options.userId` is set and the
+   *   cache misses would exceed that user's provider budget (no provider
+   *   call is made)
    */
   async resolveJobs(
     refs: JobRef[],
@@ -466,6 +516,7 @@ export class JobSearchService {
         toFetch.push(index);
       }
     });
+    this.reserveProviderCalls(options.userId, toFetch.length);
 
     let next = 0;
     const worker = async (): Promise<void> => {
@@ -586,7 +637,7 @@ export class JobSearchService {
   }
 
   /**
-   * Runs one provider/query pair, from the search cache when possible.
+   * Runs one provider/query pair, or returns its search cache hit.
    *
    * Only successful array results are cached, so a failure or a malformed
    * response is retried on the next search.
@@ -594,18 +645,15 @@ export class JobSearchService {
   private async runTask(
     task: FanOutTask,
     timeoutMs: number,
-    refresh: boolean,
+    cached: JobListing[] | undefined,
   ): Promise<JobListing[]> {
     const { provider, query } = task;
 
-    if (!refresh) {
-      const cached = this.listingCache.getSearchResults(provider.source, query);
-      if (cached) {
-        this.logger.debug(
-          `Search cache hit: ${provider.source} "${query.query}" (${cached.length} listings)`,
-        );
-        return cached;
-      }
+    if (cached) {
+      this.logger.debug(
+        `Search cache hit: ${provider.source} "${query.query}" (${cached.length} listings)`,
+      );
+      return cached;
     }
 
     const listings = await this.withTimeout(
@@ -623,6 +671,64 @@ export class JobSearchService {
     }
 
     return listings;
+  }
+
+  /**
+   * Counts `calls` provider requests against the user's budget, or throws
+   * {@link ProviderBudgetExceededError} (counting nothing) when they would
+   * exceed it. Anonymous calls (no `userId`) are not budgeted here; the
+   * public endpoints are rate limited per client instead.
+   */
+  private reserveProviderCalls(
+    userId: string | undefined,
+    calls: number,
+  ): void {
+    if (!userId || calls <= 0) {
+      return;
+    }
+
+    const now = Date.now();
+    this.sweepProviderBudgets(now);
+
+    const current = this.providerBudgets.get(userId);
+    const budget =
+      current && now - current.windowStart < PROVIDER_BUDGET_WINDOW_MS
+        ? current
+        : { windowStart: now, used: 0 };
+
+    if (budget.used + calls > PROVIDER_BUDGET_MAX_CALLS) {
+      const retryAfterMs = budget.windowStart + PROVIDER_BUDGET_WINDOW_MS - now;
+      this.logger.warn(
+        `Provider budget exceeded for user ${userId}: ${budget.used} of ${PROVIDER_BUDGET_MAX_CALLS} calls used, ${calls} more requested`,
+      );
+      throw new ProviderBudgetExceededError(Math.ceil(retryAfterMs / 1000));
+    }
+
+    budget.used += calls;
+    // Re-insert so the map stays ordered by last activity.
+    this.providerBudgets.delete(userId);
+    this.providerBudgets.set(userId, budget);
+  }
+
+  /**
+   * Drops expired budgets (at most once per window) and, past
+   * {@link PROVIDER_BUDGET_MAX_USERS}, the least recently active ones.
+   */
+  private sweepProviderBudgets(now: number): void {
+    if (now - this.lastBudgetSweep >= PROVIDER_BUDGET_WINDOW_MS) {
+      this.lastBudgetSweep = now;
+      for (const [userId, budget] of this.providerBudgets) {
+        if (now - budget.windowStart >= PROVIDER_BUDGET_WINDOW_MS) {
+          this.providerBudgets.delete(userId);
+        }
+      }
+    }
+    for (const userId of this.providerBudgets.keys()) {
+      if (this.providerBudgets.size < PROVIDER_BUDGET_MAX_USERS) {
+        break;
+      }
+      this.providerBudgets.delete(userId);
+    }
   }
 
   /**
