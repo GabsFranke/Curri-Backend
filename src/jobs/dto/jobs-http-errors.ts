@@ -17,7 +17,8 @@ export type JobsErrorCode =
   | 'SAVED_SEARCHES_LIMIT'
   | 'SAVED_SEARCH_NOT_FOUND'
   | 'SAVED_JOBS_LIMIT'
-  | 'TAILOR_TARGET_INVALID';
+  | 'TAILOR_TARGET_INVALID'
+  | 'TEMPLATE_NOT_FOUND';
 
 /**
  * Body of a jobs domain error. `AllExceptionsFilter` nests it whole under the

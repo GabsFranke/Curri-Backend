@@ -373,8 +373,9 @@ export class DashboardJobsService {
 
   /**
    * `POST :source/:jobId/tailor`. Writes the job onto a new CV (from
-   * `templateId`) or an existing one (`cvId`). Does not create a
-   * `CvApplication` (A2): applying is a separate action.
+   * `templateId`, which must be public or the user's own: 404
+   * `TEMPLATE_NOT_FOUND` otherwise) or an existing one (`cvId`). Does not
+   * create a `CvApplication` (A2): applying is a separate action.
    */
   async tailor(
     userId: string,
@@ -387,6 +388,10 @@ export class DashboardJobsService {
         HttpStatus.BAD_REQUEST,
         'Send exactly one of templateId and cvId',
       );
+    }
+
+    if (request.templateId) {
+      await this.assertTemplateUsable(userId, request.templateId);
     }
 
     let job: JobListing | null;
@@ -582,6 +587,30 @@ export class DashboardJobsService {
       skipped,
       charge: { ...charge, jobsMatched, cachedJobs: result.cachedJobs },
     };
+  }
+
+  /**
+   * 404 `TEMPLATE_NOT_FOUND` unless the template exists and is public or
+   * owned by the user. `CvService.createCvDraft` only checks existence.
+   */
+  private async assertTemplateUsable(
+    userId: string,
+    templateId: string,
+  ): Promise<void> {
+    const template = await this.prisma.template.findFirst({
+      where: {
+        id: templateId,
+        OR: [{ is_public: true }, { auth0_user_id: userId }],
+      },
+      select: { id: true },
+    });
+    if (!template) {
+      throw jobsHttpError(
+        'TEMPLATE_NOT_FOUND',
+        HttpStatus.NOT_FOUND,
+        'Template not found',
+      );
+    }
   }
 
   /**

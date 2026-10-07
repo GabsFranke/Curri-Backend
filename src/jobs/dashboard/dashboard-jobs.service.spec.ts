@@ -42,6 +42,9 @@ import {
 import { QueryBuilderService } from './query-builder.service';
 
 const USER = 'auth0|user-1';
+const PUBLIC_TEMPLATE = '6f1c2f4e-8d2b-4c55-9a51-1d3c5b7e9f01';
+const OWN_TEMPLATE = '7a2d3e4f-5b6c-4d7e-8f90-a1b2c3d4e5f6';
+const FOREIGN_TEMPLATE = '8b3e4f50-6c7d-4e8f-9a01-b2c3d4e5f6a7';
 
 function listing(id: string, overrides: Partial<JobListing> = {}): JobListing {
   return {
@@ -122,6 +125,11 @@ function createPrisma() {
       SectionType.SKILLS,
       SectionType.EDUCATION,
     ] as SectionType[],
+    templates: [
+      { id: PUBLIC_TEMPLATE, is_public: true, auth0_user_id: null },
+      { id: OWN_TEMPLATE, is_public: false, auth0_user_id: USER },
+      { id: FOREIGN_TEMPLATE, is_public: false, auth0_user_id: 'auth0|other' },
+    ] as Row[],
   };
 
   const prisma = {
@@ -202,6 +210,21 @@ function createPrisma() {
             where.external_job_id.in.includes(row.external_job_id),
         ),
       ),
+    },
+    template: {
+      findFirst: jest.fn(async ({ where }: any) => {
+        const row = state.templates.find(
+          (template) =>
+            template.id === where.id &&
+            where.OR.some(
+              (condition: Row) =>
+                (condition.is_public === true && template.is_public) ||
+                (condition.auth0_user_id !== undefined &&
+                  condition.auth0_user_id === template.auth0_user_id),
+            ),
+        );
+        return row ? { id: row.id } : null;
+      }),
     },
     savedJobSearch: { count: jest.fn().mockResolvedValue(2) },
     savedJob: { count: jest.fn().mockResolvedValue(4) },
@@ -1176,13 +1199,13 @@ describe('DashboardJobsService', () => {
       const response = await service.tailor(
         USER,
         { source: 'fixture', jobId: 'fx-1' },
-        { templateId: '6f1c2f4e-8d2b-4c55-9a51-1d3c5b7e9f01' },
+        { templateId: PUBLIC_TEMPLATE },
       );
 
       const expectedDescription = longDescription.replace('\u0007', '');
       expect(cv.createCvDraft).toHaveBeenCalledWith(
         USER,
-        '6f1c2f4e-8d2b-4c55-9a51-1d3c5b7e9f01',
+        PUBLIC_TEMPLATE,
         'Senior Frontend Engineer at Quillberry',
         expectedDescription,
         'Senior Frontend Engineer',
@@ -1205,12 +1228,49 @@ describe('DashboardJobsService', () => {
       expect(prisma.cvApplication.create).not.toHaveBeenCalled();
     });
 
+    it('creates a CV from a template the user owns', async () => {
+      await service.tailor(
+        USER,
+        { source: 'fixture', jobId: 'fx-1' },
+        { templateId: OWN_TEMPLATE },
+      );
+
+      expect(cv.createCvDraft.mock.calls[0][1]).toBe(OWN_TEMPLATE);
+    });
+
+    it.each([
+      ['a private template of another user', FOREIGN_TEMPLATE],
+      ['an unknown template', '9c4f5061-7d8e-4f90-a012-c3d4e5f6a7b8'],
+    ])(
+      'answers 404 TEMPLATE_NOT_FOUND for %s before any lookup',
+      async (_label, templateId) => {
+        await expectHttpError(
+          service.tailor(
+            USER,
+            { source: 'fixture', jobId: 'fx-1' },
+            { templateId },
+          ),
+          HttpStatus.NOT_FOUND,
+          'TEMPLATE_NOT_FOUND',
+        );
+        expect(prisma.template.findFirst).toHaveBeenCalledWith({
+          where: {
+            id: templateId,
+            OR: [{ is_public: true }, { auth0_user_id: USER }],
+          },
+          select: { id: true },
+        });
+        expect(cv.createCvDraft).not.toHaveBeenCalled();
+        expect(provider.getJob).not.toHaveBeenCalled();
+      },
+    );
+
     it('uses the given cvName for a new CV', async () => {
       await service.tailor(
         USER,
         { source: 'fixture', jobId: 'fx-1' },
         {
-          templateId: '6f1c2f4e-8d2b-4c55-9a51-1d3c5b7e9f01',
+          templateId: PUBLIC_TEMPLATE,
           cvName: 'Quillberry CV',
         },
       );
@@ -1248,7 +1308,7 @@ describe('DashboardJobsService', () => {
       [{}],
       [
         {
-          templateId: '6f1c2f4e-8d2b-4c55-9a51-1d3c5b7e9f01',
+          templateId: PUBLIC_TEMPLATE,
           cvId: '0b4f7c1e-2a3d-4e5f-8a9b-0c1d2e3f4a5b',
         },
       ],
@@ -1304,7 +1364,7 @@ describe('DashboardJobsService', () => {
         service.tailor(
           USER,
           { source: 'fixture', jobId: 'fx-1' },
-          { templateId: '6f1c2f4e-8d2b-4c55-9a51-1d3c5b7e9f01' },
+          { templateId: PUBLIC_TEMPLATE },
         ),
       ).rejects.toBe(notFound);
     });

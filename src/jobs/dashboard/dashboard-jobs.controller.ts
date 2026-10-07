@@ -187,7 +187,7 @@ export class DashboardJobsController {
     description: 'Invalid input, TAILOR_TARGET_INVALID, or UNKNOWN_SOURCE',
   })
   @ApiNotFoundResponse({
-    description: 'JOB_NOT_FOUND, or CV/template not found',
+    description: 'JOB_NOT_FOUND, TEMPLATE_NOT_FOUND, or CV not found',
   })
   tailor(
     @Req() req: AuthenticatedRequest,
