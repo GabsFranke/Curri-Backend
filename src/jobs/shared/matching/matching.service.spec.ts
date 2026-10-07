@@ -515,6 +515,120 @@ describe('MatchingService', () => {
     });
   });
 
+  describe('real-shape ranking', () => {
+    /** The smoke-test candidate: senior frontend, full stack before. */
+    const smokeProfile = () => [
+      experienceSection({
+        job_title: 'Senior Frontend Engineer',
+        company_name: 'Brightlane Software',
+        start_date: '2022-01-01',
+        end_date: null,
+        description:
+          'Lead frontend engineer for a B2B analytics SaaS. Built the React/TypeScript component library.',
+        highlights: ['Built a GraphQL BFF in Node.js'],
+      }),
+      experienceSection({
+        job_title: 'Full Stack Developer',
+        company_name: 'Tallgrass Labs',
+        start_date: '2019-10-01',
+        end_date: '2021-12-31',
+        description:
+          'Built React dashboards and Node.js services on PostgreSQL for an e-commerce platform.',
+        highlights: ['Shipped with Docker'],
+      }),
+      ...skillItems(
+        'React',
+        'TypeScript',
+        'Node.js',
+        'PostgreSQL',
+        'Docker',
+        'GraphQL',
+        'Next.js',
+      ),
+    ];
+
+    it('ranks the senior React role above a junior role and a Python backend role', async () => {
+      mockProfileVersion.getActiveProfile.mockResolvedValue(smokeProfile());
+      extractionsById({
+        'fx-01': extraction(
+          createRequirements({
+            mustHaveSkills: [
+              'React',
+              'TypeScript',
+              'HTML',
+              'CSS',
+              'JavaScript',
+              'Redux or Zustand',
+              'REST APIs',
+              'Jest',
+              'React Testing Library',
+            ],
+            niceToHaveSkills: [
+              'Next.js',
+              'GraphQL',
+              'Storybook',
+              'Cypress or Playwright',
+            ],
+            minYearsExperience: 5,
+            seniorityLevel: 'senior',
+            domain: 'Healthcare',
+            roleCategory: 'frontend',
+          }),
+        ),
+        'fx-03': extraction(
+          createRequirements({
+            mustHaveSkills: ['JavaScript', 'HTML', 'CSS', 'React', 'Git'],
+            niceToHaveSkills: ['TypeScript', 'Figma'],
+            minYearsExperience: 1,
+            seniorityLevel: 'junior',
+            domain: 'EdTech',
+            roleCategory: 'frontend',
+          }),
+        ),
+        'fx-07': extraction(
+          createRequirements({
+            mustHaveSkills: [
+              'Python',
+              'Django or FastAPI',
+              'PostgreSQL',
+              'Celery',
+            ],
+            niceToHaveSkills: ['Redis', 'Kubernetes'],
+            minYearsExperience: 6,
+            seniorityLevel: 'senior',
+            domain: 'FinTech',
+            roleCategory: 'backend',
+          }),
+        ),
+      });
+
+      const { matches } = await service.matchJobs(USER_ID, [
+        createJob({ id: 'fx-07', title: 'Senior Python Backend Engineer' }),
+        createJob({ id: 'fx-03', title: 'Junior Frontend Developer' }),
+        createJob({
+          id: 'fx-01',
+          title: 'Senior Frontend Engineer (React, TypeScript)',
+        }),
+      ]);
+      const byId = Object.fromEntries(matches.map((m) => [m.jobId, m]));
+
+      expect(matches.map((m) => m.jobId)).toEqual(['fx-01', 'fx-03', 'fx-07']);
+      expect(byId['fx-01'].matchedMustHaveSkills).toEqual([
+        'React',
+        'TypeScript',
+        'HTML',
+        'CSS',
+        'JavaScript',
+      ]);
+      expect(byId['fx-01'].roleFit).toBe(100);
+      expect(byId['fx-03'].roleFit).toBe(40);
+      expect(byId['fx-03'].experience).toBe(40);
+      expect(byId['fx-07'].roleFit).toBe(80);
+      expect(byId['fx-07'].overall).toBeLessThan(60);
+      expect(byId['fx-01'].overall - byId['fx-07'].overall).toBeGreaterThan(20);
+    });
+  });
+
   describe('fit insights', () => {
     it('makes ONE fast-model call for the whole batch', async () => {
       const jobs = ['a', 'b', 'c', 'd', 'e'].map((id) => createJob({ id }));
@@ -895,7 +1009,7 @@ describe('MatchingService', () => {
       expect(result.roleFit).toBe(100);
     });
 
-    it('matches "Engineering" against an engineer job title', async () => {
+    it('treats a legacy generic "Engineering" category as neutral', async () => {
       mockProfileVersion.getActiveProfile.mockResolvedValue([
         experienceSection({ job_title: 'Senior Software Engineer' }),
       ]);
@@ -910,10 +1024,57 @@ describe('MatchingService', () => {
       expect(result.roleFit).toBe(100);
     });
 
+    it('scores the job category against the candidate titles and skills', async () => {
+      mockProfileVersion.getActiveProfile.mockResolvedValue([
+        experienceSection({ job_title: 'Senior Frontend Engineer' }),
+        ...skillItems('React'),
+      ]);
+      extractionsById({
+        frontend: extraction(createRequirements({ roleCategory: 'frontend' })),
+        fullstack: extraction(
+          createRequirements({ roleCategory: 'fullstack' }),
+        ),
+        data: extraction(createRequirements({ roleCategory: 'data' })),
+      });
+
+      const { matches } = await service.matchJobs(USER_ID, [
+        createJob({ id: 'frontend' }),
+        createJob({ id: 'fullstack' }),
+        createJob({ id: 'data' }),
+      ]);
+      const roleFit = Object.fromEntries(
+        matches.map((match) => [match.jobId, match.roleFit]),
+      );
+
+      expect(roleFit).toEqual({ frontend: 100, fullstack: 60, data: 0 });
+    });
+
+    it('lowers role fit and experience for a role two levels away', async () => {
+      mockProfileVersion.getActiveProfile.mockResolvedValue([
+        experienceSection({ job_title: 'Senior Frontend Engineer' }),
+      ]);
+      mockExtractor.extractRequirementsWithUsage.mockResolvedValue(
+        extraction(
+          createRequirements({
+            roleCategory: 'frontend',
+            seniorityLevel: 'junior',
+            minYearsExperience: 1,
+          }),
+        ),
+      );
+
+      const {
+        matches: [result],
+      } = await service.matchJobs(USER_ID, [createJob()]);
+
+      expect(result.roleFit).toBe(40);
+      expect(result.experience).toBe(40);
+    });
+
     it('scores 0 when the candidate has no role title at all', async () => {
       mockProfileVersion.getActiveProfile.mockResolvedValue([]);
       mockExtractor.extractRequirementsWithUsage.mockResolvedValue(
-        extraction(createRequirements({ roleCategory: 'Engineering' })),
+        extraction(createRequirements({ roleCategory: 'frontend' })),
       );
 
       const {

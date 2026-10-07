@@ -34,6 +34,12 @@ import {
   ExperiencePeriod,
 } from './experience-duration.util';
 import { tokenize, tokenOverlapScore } from './text-similarity.util';
+import {
+  CandidateRole,
+  describeCandidateRole,
+  levelFitScore,
+  roleCategoryFitScore,
+} from './role-fit.util';
 
 /**
  * How many jobs have their requirements extracted at once.
@@ -157,10 +163,12 @@ export class MatchingService {
         `${profile.skills.length} skills, ${profile.yearsOfExperience}y experience`,
     );
 
+    const candidate = describeCandidateRole(profile);
+
     const outcomes = await this.mapWithConcurrency(
       jobs,
       MATCH_CONCURRENCY,
-      (job) => this.evaluateJob(profile, job),
+      (job) => this.evaluateJob(profile, candidate, job),
     );
 
     const scored: ScoredJob[] = [];
@@ -416,6 +424,7 @@ export class MatchingService {
    */
   private async evaluateJob(
     profile: UserMatchProfile,
+    candidate: CandidateRole,
     job: JobListing,
   ): Promise<JobOutcome> {
     let extraction: RequirementExtraction;
@@ -441,7 +450,7 @@ export class MatchingService {
 
     try {
       const requirements = extraction.requirements.requirements;
-      const score = this.scoreJob(profile, job, requirements);
+      const score = this.scoreJob(profile, candidate, job, requirements);
       return { scored: { score, requirements }, usage, fromCache };
     } catch (error) {
       this.logger.error(
@@ -452,9 +461,16 @@ export class MatchingService {
     }
   }
 
-  /** Compute every sub-score. The insight is attached later, in one batch. */
+  /**
+   * Compute every sub-score. The insight is attached later, in one batch.
+   *
+   * A seniority gap of two or more levels (see {@link levelFitScore}) caps
+   * both experience and role fit: a senior candidate has the years a junior
+   * posting asks for, but it is neither the experience nor the role they fit.
+   */
   private scoreJob(
     profile: UserMatchProfile,
+    candidate: CandidateRole,
     job: JobListing,
     requirements: ExtractedRequirements,
   ): JobMatchScore {
@@ -467,17 +483,21 @@ export class MatchingService {
       requirements.niceToHaveSkills,
     );
 
-    const experience = this.scoreExperience(
-      profile.yearsOfExperience,
-      requirements.minYearsExperience,
+    const levelFit = levelFitScore(requirements.seniorityLevel, candidate);
+    const experience = Math.min(
+      this.scoreExperience(
+        profile.yearsOfExperience,
+        requirements.minYearsExperience,
+      ),
+      levelFit,
     );
     const domain = this.scoreDomain(
       requirements.domain,
       profile.domainKeywords,
     );
-    const roleFit = this.scoreRoleFit(
-      requirements.roleCategory,
-      profile.currentRoleTitle,
+    const roleFit = Math.round(
+      (roleCategoryFitScore(requirements.roleCategory, candidate) * levelFit) /
+        100,
     );
 
     const overall = this.combineScores({
@@ -530,18 +550,6 @@ export class MatchingService {
     if (!requiredTokens.length) return NO_REQUIREMENT_SCORE;
 
     return tokenOverlapScore(requiredTokens, domainKeywords);
-  }
-
-  /** Overlap between the job's role category and the candidate's title. */
-  private scoreRoleFit(
-    roleCategory: string,
-    currentRoleTitle: string | null,
-  ): number {
-    const requiredTokens = tokenize(roleCategory);
-    if (!requiredTokens.length) return NO_REQUIREMENT_SCORE;
-    if (!currentRoleTitle) return 0;
-
-    return tokenOverlapScore(requiredTokens, tokenize(currentRoleTitle));
   }
 
   /** Apply {@link MATCH_WEIGHTS} to the sub-scores. */

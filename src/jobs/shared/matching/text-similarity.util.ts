@@ -1,10 +1,9 @@
 /**
- * Lightweight token overlap used by the domain and role-fit sub-scores.
+ * Lightweight token overlap used by the domain sub-score.
  *
- * These two categories compare short, noisy free text ("FinTech" against a
- * candidate's employment history; "Engineering" against "Senior Software
- * Engineer"). Exact string equality is far too strict, and full semantic
- * similarity would mean an embedding call per job per category. Token overlap
+ * It compares short, noisy free text ("FinTech" against a candidate's
+ * employment history). Exact string equality is far too strict, and full
+ * semantic similarity would mean an embedding call per job. Token overlap
  * with a prefix rule sits between the two: cheap, deterministic, and good
  * enough to separate a real domain match from an unrelated one.
  */
