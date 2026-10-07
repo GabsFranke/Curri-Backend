@@ -32,7 +32,7 @@ export const SKILL_SYNONYMS: Record<string, string[]> = {
   'google cloud platform': ['gcp', 'google cloud'],
   'microsoft azure': ['azure', 'ms azure'],
   graphql: ['gql'],
-  rest: ['restful', 'rest api'],
+  rest: ['restful', 'rest api', 'rest apis', 'restful api', 'restful apis'],
   'continuous integration': [
     'ci',
     'continuous integration/continuous deployment',
@@ -61,7 +61,53 @@ export const SKILL_SYNONYMS: Record<string, string[]> = {
   terraform: ['hashicorp terraform'],
   linux: ['unix', 'gnu/linux'],
   git: ['git version control'],
+  vue: ['vue.js', 'vuejs'],
+  'next.js': ['nextjs'],
+  nestjs: ['nest.js'],
+  express: ['express.js', 'expressjs'],
+  'ruby on rails': ['rails', 'ror'],
+  containers: ['container', 'containerization', 'containerisation'],
 };
+
+/**
+ * Skills a candidate is credited with because a skill they list presupposes
+ * them: a React developer writes JavaScript, HTML and CSS, and Django is
+ * Python. Keys and values are canonical forms (see {@link SKILL_SYNONYMS}).
+ * Implications are followed transitively ("next.js" implies "react", which
+ * implies "javascript") and only in the stated direction: JavaScript does
+ * not imply React.
+ */
+export const SKILL_IMPLICATIONS: Record<string, string[]> = {
+  react: ['javascript', 'html', 'css'],
+  'react native': ['javascript'],
+  'next.js': ['react'],
+  vue: ['javascript', 'html', 'css'],
+  nuxt: ['vue'],
+  angular: ['typescript', 'javascript', 'html', 'css'],
+  svelte: ['javascript', 'html', 'css'],
+  typescript: ['javascript'],
+  'node.js': ['javascript'],
+  express: ['node.js', 'rest'],
+  nestjs: ['node.js', 'typescript', 'rest'],
+  django: ['python'],
+  fastapi: ['python', 'rest'],
+  flask: ['python'],
+  spring: ['java'],
+  'spring boot': ['spring'],
+  'ruby on rails': ['ruby'],
+  laravel: ['php'],
+  kubernetes: ['docker', 'containers'],
+  docker: ['containers'],
+  postgresql: ['sql'],
+  mysql: ['sql'],
+  mariadb: ['sql'],
+  sqlite: ['sql'],
+  sass: ['css'],
+  'tailwind css': ['css'],
+};
+
+/** {@link SKILL_IMPLICATIONS} as a Map, so inherited keys never match. */
+const IMPLICATIONS = new Map(Object.entries(SKILL_IMPLICATIONS));
 
 /**
  * Pre-built reverse synonym lookup: maps every synonym to its canonical form.
@@ -111,6 +157,74 @@ function normalizeForLookup(skill: string): string {
  * and shared across all service instances.
  */
 const CANONICAL_MAP: Map<string, string> = buildCanonicalMap(SKILL_SYNONYMS);
+
+/**
+ * The key a skill is compared by: its canonical synonym-group name when it
+ * has one ("Postgres" is "postgresql"), else its normalized form.
+ */
+export function canonicalSkillKey(skill: string): string {
+  const normalized = normalizeForLookup(skill);
+  return CANONICAL_MAP.get(normalized) ?? normalized;
+}
+
+/** Every skill implied, directly or transitively, by the given skill keys. */
+function impliedSkillKeys(keys: string[]): Set<string> {
+  const implied = new Set<string>();
+  const pending = [...keys];
+  for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
+    for (const next of IMPLICATIONS.get(key) ?? []) {
+      if (implied.has(next)) continue;
+      implied.add(next);
+      pending.push(next);
+    }
+  }
+  return implied;
+}
+
+/**
+ * Words that end a list of alternatives without naming one: "Celery or
+ * similar task queues" accepts Celery, not a skill called "similar".
+ */
+const ALTERNATIVE_FILLER_WORDS = new Set([
+  'similar',
+  'equivalent',
+  'other',
+  'others',
+  'etc',
+  'comparable',
+  'related',
+]);
+
+/**
+ * The alternatives a requirement accepts, or [] when it names one skill.
+ *
+ * "Redux or Zustand" and "Kafka, RabbitMQ or SQS" list alternatives; so does
+ * a parenthetical, where the outer text counts too ("State management (Redux
+ * or Zustand)" accepts State management, Redux or Zustand). A requirement
+ * without " or " or parentheses is never split, so "CI/CD" stays one skill.
+ */
+function splitAlternatives(skill: string): string[] {
+  const parts: string[] = [];
+  let list = skill;
+
+  const parenthetical = /^(.*?)\s*\((.*)\)\s*$/.exec(skill);
+  if (parenthetical) {
+    parts.push(parenthetical[1]);
+    list = parenthetical[2];
+  } else if (!/\s+or\s+/i.test(skill)) {
+    return [];
+  }
+
+  parts.push(...list.split(/\s*,\s*|\s+or\s+/i));
+
+  return parts
+    .map((part) => part.trim())
+    .filter(
+      (part) =>
+        part &&
+        !ALTERNATIVE_FILLER_WORDS.has(normalizeForLookup(part).split(' ')[0]),
+    );
+}
 
 /**
  * Minimum length required on both sides before a substring match is allowed.
@@ -185,6 +299,24 @@ interface IndexedUserSkill {
   canonical: string | undefined;
 }
 
+/** One accepted form of a requirement: the whole text or one alternative. */
+interface RequirementForm {
+  original: string;
+  normalized: string;
+  canonical: string | undefined;
+}
+
+/** A requirement being matched, and what satisfied it so far. */
+interface RequirementSlot {
+  skill: string;
+  /** The requirement as written. */
+  whole: RequirementForm;
+  /** Its alternatives; empty when it names a single skill. */
+  alternatives: RequirementForm[];
+  /** The skill name credited for it, once matched. */
+  match?: string;
+}
+
 /** Append `index` to the bucket for `key`, creating the bucket if needed. */
 function addToBucket(
   buckets: Map<string, number[]>,
@@ -228,25 +360,32 @@ export class SkillMatcherService {
   }
 
   /**
-   * Match user skills against required skills using a multi-level strategy.
-   * Within a single required skill, every level is tried in order before the
-   * next one, so a weaker match on an earlier user skill can never shadow a
-   * stronger match on a later one:
+   * Match user skills against required skills.
    *
-   * 1. **Exact match**: case-insensitive comparison of normalized forms
-   * 2. **Synonym match**: both sides resolve to the same canonical form
-   * 3. **Word-boundary substring match**: one normalized form contains the other
-   *    as a whole word (both sides at least {@link MIN_SUBSTRING_LENGTH} chars)
+   * Every requirement is tried in passes, and a later pass only sees the
+   * requirements no earlier pass satisfied, so a strong match always claims a
+   * user skill before a weak one can:
    *
-   * Each user skill is consumed by at most one required skill, so duplicated
+   * 1. **Exact or synonym match** of the requirement as written:
+   *    case-insensitive normalized equality, or both sides resolving to the
+   *    same canonical form in {@link SKILL_SYNONYMS}
+   * 2. **Exact or synonym match of an alternative**: "Redux or Zustand" is
+   *    met by either (see {@link splitAlternatives})
+   * 3. **Implied match**: a skill the user's skills presuppose
+   *    ({@link SKILL_IMPLICATIONS}), credited under the requirement's name
+   * 4. **Word-boundary substring match**: one normalized form contains the
+   *    other as a whole word (both sides at least
+   *    {@link MIN_SUBSTRING_LENGTH} chars)
+   *
+   * Each user skill is consumed by at most one requirement, so duplicated
    * requirements cannot be satisfied by a single entry in the user's profile.
+   * An implied skill consumes nothing (React implies JavaScript, HTML and CSS
+   * at once) but is credited once.
    *
-   * Note that assignment stays greedy in required-skill order — this is not a
-   * maximum bipartite matching. An earlier requirement can consume the only
-   * user skill a later requirement could have reached, so a globally better
-   * pairing is occasionally missed. That is an accepted trade-off: the greedy
-   * pass is O(n·m) worst case and predictable, and the ambiguity only arises
-   * when one profile entry plausibly satisfies two distinct requirements.
+   * Within a pass, assignment is greedy in required-skill order rather than a
+   * maximum bipartite matching. That is an accepted trade-off: it is O(n·m)
+   * worst case and predictable, and ambiguity only arises when one profile
+   * entry plausibly satisfies two distinct requirements of the same strength.
    *
    * @param userSkills - Skills from the user's profile inventory
    * @param requiredSkills - Skills required by the job posting
@@ -303,51 +442,90 @@ export class SkillMatcherService {
       }
     }
 
-    const matched: string[] = [];
-    const missing: string[] = [];
+    const implied = impliedSkillKeys(userSkills.map(canonicalSkillKey));
     const usedUserSkills = new Set<number>(); // Track which user skills were consumed
+    const usedImplied = new Set<string>();
 
     /** First still-unconsumed index in a bucket, if any. */
     const firstUnused = (indices: number[] | undefined): number | undefined =>
       indices?.find((index) => !usedUserSkills.has(index));
 
-    for (const requiredSkill of requiredSkills) {
-      const normalizedRequired = this.normalizeSkill(requiredSkill);
-      const requiredCanonical = this.getSynonymGroup(requiredSkill);
+    /** Consume a user skill and return the name it is credited under. */
+    const consume = (index: number | undefined): string | undefined => {
+      if (index === undefined) return undefined;
+      usedUserSkills.add(index);
+      return indexedUserSkills[index].original;
+    };
 
-      // A requirement that normalizes to nothing can never be satisfied.
-      if (!normalizedRequired) {
-        missing.push(requiredSkill);
-        continue;
-      }
+    const exactOrSynonym = (form: RequirementForm): string | undefined =>
+      consume(
+        firstUnused(byNormalized.get(form.normalized)) ??
+          (form.canonical
+            ? firstUnused(byCanonical.get(form.canonical))
+            : undefined),
+      );
 
-      // Level 1: Exact match (case-insensitive, normalized)
-      let matchIndex = firstUnused(byNormalized.get(normalizedRequired));
+    const impliedBy = (form: RequirementForm): string | undefined => {
+      const key = form.canonical ?? form.normalized;
+      if (!implied.has(key) || usedImplied.has(key)) return undefined;
+      usedImplied.add(key);
+      return form.original;
+    };
 
-      // Level 2: Synonym match — both sides resolve to the same canonical form
-      if (matchIndex === undefined && requiredCanonical) {
-        matchIndex = firstUnused(byCanonical.get(requiredCanonical));
-      }
-
-      // Level 3: Word-boundary substring match
-      if (
-        matchIndex === undefined &&
-        normalizedRequired.length >= MIN_SUBSTRING_LENGTH
-      ) {
-        matchIndex = indexedUserSkills.find(
+    const substring = (form: RequirementForm): string | undefined => {
+      if (form.normalized.length < MIN_SUBSTRING_LENGTH) return undefined;
+      return consume(
+        indexedUserSkills.find(
           (userSkill) =>
             !usedUserSkills.has(userSkill.index) &&
             userSkill.normalized.length >= MIN_SUBSTRING_LENGTH &&
-            (containsAsWord(userSkill.normalized, normalizedRequired) ||
-              containsAsWord(normalizedRequired, userSkill.normalized)),
-        )?.index;
-      }
+            (containsAsWord(userSkill.normalized, form.normalized) ||
+              containsAsWord(form.normalized, userSkill.normalized)),
+        )?.index,
+      );
+    };
 
-      if (matchIndex === undefined) {
-        missing.push(requiredSkill);
+    const slots: RequirementSlot[] = requiredSkills.map((skill) => ({
+      skill,
+      whole: this.toForm(skill),
+      alternatives: splitAlternatives(skill).map((alternative) =>
+        this.toForm(alternative),
+      ),
+    }));
+
+    /** Run one pass over the still-unmatched requirements. */
+    const pass = (
+      formsOf: (slot: RequirementSlot) => RequirementForm[],
+      attempt: (form: RequirementForm) => string | undefined,
+    ): void => {
+      for (const slot of slots) {
+        if (slot.match !== undefined) continue;
+        for (const form of formsOf(slot)) {
+          // A form that normalizes to nothing can never be satisfied.
+          if (!form.normalized) continue;
+          slot.match = attempt(form);
+          if (slot.match !== undefined) break;
+        }
+      }
+    };
+
+    pass((slot) => [slot.whole], exactOrSynonym);
+    pass((slot) => slot.alternatives, exactOrSynonym);
+    pass((slot) => [slot.whole, ...slot.alternatives], impliedBy);
+    // A requirement with alternatives is substring-matched per alternative,
+    // never as a whole: "Celery or similar" must not match a skill "similar".
+    pass(
+      (slot) => (slot.alternatives.length ? slot.alternatives : [slot.whole]),
+      substring,
+    );
+
+    const matched: string[] = [];
+    const missing: string[] = [];
+    for (const slot of slots) {
+      if (slot.match === undefined) {
+        missing.push(slot.skill);
       } else {
-        usedUserSkills.add(matchIndex);
-        matched.push(indexedUserSkills[matchIndex].original);
+        matched.push(slot.match);
       }
     }
 
@@ -355,5 +533,14 @@ export class SkillMatcherService {
     const score = Math.round((matched.length / total) * 100);
 
     return { matched, missing, score };
+  }
+
+  /** The lookup forms of one requirement or alternative. */
+  private toForm(skill: string): RequirementForm {
+    return {
+      original: skill,
+      normalized: this.normalizeSkill(skill),
+      canonical: this.getSynonymGroup(skill),
+    };
   }
 }

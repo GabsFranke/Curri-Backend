@@ -1,5 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { SkillMatcherService, SKILL_SYNONYMS } from './skill-matcher.service';
+import {
+  SkillMatcherService,
+  SKILL_IMPLICATIONS,
+  SKILL_SYNONYMS,
+} from './skill-matcher.service';
+
+/** The smoke-test profile: a senior frontend engineer's listed skills. */
+const SMOKE_PROFILE_SKILLS = [
+  'React',
+  'TypeScript',
+  'Node.js',
+  'PostgreSQL',
+  'Docker',
+  'GraphQL',
+  'Next.js',
+];
 
 describe('SkillMatcherService', () => {
   let service: SkillMatcherService;
@@ -394,6 +409,149 @@ describe('SkillMatcherService', () => {
         expect(service.getSynonymGroup('tf')).toBeUndefined();
         expect(service.matchSkills(['Terraform'], ['tf']).matched).toEqual([]);
         expect(service.matchSkills(['TensorFlow'], ['tf']).matched).toEqual([]);
+      });
+    });
+
+    describe('implied skills', () => {
+      it('credits fundamentals a listed framework presupposes', () => {
+        // Real-shape must-haves of a senior React/TypeScript posting.
+        const result = service.matchSkills(SMOKE_PROFILE_SKILLS, [
+          'React',
+          'TypeScript',
+          'HTML',
+          'CSS',
+          'JavaScript',
+          'Redux or Zustand',
+          'REST APIs',
+          'Jest',
+          'React Testing Library',
+        ]);
+
+        expect(result.matched).toEqual([
+          'React',
+          'TypeScript',
+          'HTML',
+          'CSS',
+          'JavaScript',
+        ]);
+        expect(result.missing).toEqual([
+          'Redux or Zustand',
+          'REST APIs',
+          'Jest',
+          'React Testing Library',
+        ]);
+        expect(result.score).toBe(56);
+      });
+
+      it.each([
+        [['Next.js'], 'React'],
+        [['Next.js'], 'JavaScript'],
+        [['Vue'], 'HTML'],
+        [['Angular'], 'TypeScript'],
+        [['TypeScript'], 'JavaScript'],
+        [['NestJS'], 'Node.js'],
+        [['NestJS'], 'TypeScript'],
+        [['Django'], 'Python'],
+        [['FastAPI'], 'Python'],
+        [['Flask'], 'Python'],
+        [['Spring Boot'], 'Java'],
+        [['Kubernetes'], 'Docker'],
+        [['k8s'], 'Containers'],
+        [['Postgres'], 'SQL'],
+        [['MySQL'], 'SQL'],
+      ])('credits %p with %p', (userSkills, required) => {
+        const result = service.matchSkills(userSkills, [required]);
+
+        expect(result.matched).toEqual([required]);
+        expect(result.score).toBe(100);
+      });
+
+      it('never implies in the reverse direction', () => {
+        expect(service.matchSkills(['JavaScript'], ['React']).score).toBe(0);
+        expect(service.matchSkills(['Docker'], ['Kubernetes']).score).toBe(0);
+        expect(service.matchSkills(['SQL'], ['PostgreSQL']).score).toBe(0);
+      });
+
+      it('does not consume the user skill that implies a requirement', () => {
+        const result = service.matchSkills(
+          ['React'],
+          ['HTML', 'CSS', 'JavaScript', 'React'],
+        );
+
+        expect(result.matched).toEqual(['HTML', 'CSS', 'JavaScript', 'React']);
+        expect(result.score).toBe(100);
+      });
+
+      it('credits each implied skill once', () => {
+        const result = service.matchSkills(
+          ['React'],
+          ['JavaScript', 'javascript'],
+        );
+
+        expect(result.matched).toEqual(['JavaScript']);
+        expect(result.missing).toEqual(['javascript']);
+      });
+
+      it('has canonical keys and values only', () => {
+        const synonyms = new Set(
+          Object.values(SKILL_SYNONYMS)
+            .flat()
+            .map((synonym) => service.normalizeSkill(synonym)),
+        );
+        for (const [skill, implied] of Object.entries(SKILL_IMPLICATIONS)) {
+          for (const name of [skill, ...implied]) {
+            expect(name).toBe(service.normalizeSkill(name));
+            expect(synonyms.has(name)).toBe(false);
+          }
+        }
+      });
+    });
+
+    describe('alternatives', () => {
+      it.each([
+        [['Zustand'], 'Redux or Zustand', 'Zustand'],
+        [['Redux'], 'Redux or Zustand', 'Redux'],
+        [['RabbitMQ'], 'Kafka, RabbitMQ or SQS', 'RabbitMQ'],
+        [['Zustand'], 'State management (Redux or Zustand)', 'Zustand'],
+        [['GraphQL'], 'GraphQL (Apollo or similar)', 'GraphQL'],
+        [['Celery'], 'Celery or similar task queues', 'Celery'],
+      ])('matches %p against %p', (userSkills, required, expected) => {
+        const result = service.matchSkills(userSkills, [required]);
+
+        expect(result.matched).toEqual([expected]);
+        expect(result.score).toBe(100);
+      });
+
+      it('credits an implied alternative', () => {
+        // FastAPI implies Python, which satisfies "Python or Go".
+        expect(
+          service.matchSkills(['FastAPI'], ['Python or Go']).matched,
+        ).toEqual(['Python']);
+      });
+
+      it('does not match a filler word such as "similar"', () => {
+        expect(
+          service.matchSkills(['Similar'], ['Celery or similar']).score,
+        ).toBe(0);
+      });
+
+      it('leaves a requirement without alternatives untouched', () => {
+        // "CI/CD" is one skill, not "CI" or "CD".
+        expect(service.matchSkills(['CD'], ['CI/CD']).score).toBe(0);
+      });
+    });
+
+    describe('assignment order', () => {
+      it('lets an exact match claim a user skill before a substring match can', () => {
+        // "React Testing Library" contains "react", but the posting's own
+        // "React" requirement is the exact match for the user's React.
+        const result = service.matchSkills(
+          ['React'],
+          ['React Testing Library', 'React'],
+        );
+
+        expect(result.matched).toEqual(['React']);
+        expect(result.missing).toEqual(['React Testing Library']);
       });
     });
 
