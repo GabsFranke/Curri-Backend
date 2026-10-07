@@ -13,6 +13,12 @@ import {
  */
 export const REQUIREMENTS_TTL_DAYS = 30;
 
+/**
+ * `modelUsed` marker of a keyword-fallback extraction. Fallbacks are no
+ * longer cached; a row with this marker (cached before that) is a miss.
+ */
+export const KEYWORD_FALLBACK_MODEL = 'keyword-fallback';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function mapToDomain(row: {

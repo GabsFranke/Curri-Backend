@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { TokenUsage } from '../../billing/dto/token-usage.dto';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
+import { readResponseText } from '../shared/llm/llm-response.util';
 import { readTokenUsage, resolveModelName } from '../shared/llm/llm-usage.util';
 import {
   sanitizeUntrustedText,
@@ -17,6 +18,8 @@ import {
   INITIAL_QUERIES_PREFERENCE,
   JobsUserStateService,
 } from './jobs-user-state.service';
+import { isJsonObject } from './json-object.util';
+import { queryKey } from './query-dedupe.util';
 
 /** Most deterministic profile queries; leaves room for AI suggestions. */
 export const MAX_PROFILE_QUERIES = 5;
@@ -118,11 +121,6 @@ const SuggestionArraySchema = z.array(z.unknown());
 export interface QuerySuggestions {
   suggestions: string[];
   usage: TokenUsage | null;
-}
-
-/** Dedupe key of a query: lowercased, whitespace-collapsed, trimmed. */
-export function queryKey(query: string): string {
-  return query.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 /**
@@ -439,7 +437,7 @@ function hasProfileSignal(profile: UserMatchProfile): boolean {
 function readCachedAiQueries(
   value: Prisma.JsonValue | undefined,
 ): string[] | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isJsonObject(value)) {
     return null;
   }
   const aiQueries = value.aiQueries;
@@ -492,20 +490,4 @@ function parseSuggestionArray(text: string): unknown[] {
   }
   const parsed: unknown = JSON.parse(body.slice(start, end + 1));
   return SuggestionArraySchema.parse(parsed);
-}
-
-/** Plain text of a LangChain message content (a string or typed blocks). */
-function readResponseText(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content
-    .map((block: unknown) => {
-      if (typeof block === 'string') return block;
-      if (block && typeof block === 'object' && 'text' in block) {
-        const text = (block as { text: unknown }).text;
-        return typeof text === 'string' ? text : '';
-      }
-      return '';
-    })
-    .join('');
 }

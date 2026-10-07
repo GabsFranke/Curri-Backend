@@ -7,6 +7,7 @@ import {
 } from '../../dto/job-search-filters.dto';
 import { jobsHttpError } from '../../dto/jobs-http-errors';
 import type { MatchTier } from '../../types/job-search.types';
+import { dedupeSearchQueries } from '../query-dedupe.util';
 import { CreateSavedSearchDto } from './dto/create-saved-search.dto';
 import { SavedJobSearchDto } from './dto/saved-responses.dto';
 
@@ -66,7 +67,7 @@ export class SavedSearchesService {
       }
     }
 
-    const queries = dedupeQueries(request.queries);
+    const queries = dedupeSearchQueries(request.queries);
     const filters = request.filters
       ? toFiltersJson(request.filters)
       : Prisma.DbNull;
@@ -116,19 +117,6 @@ export function toSavedJobSearchDto(row: SavedJobSearch): SavedJobSearchDto {
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
-}
-
-/** Drops case-insensitive, whitespace-collapsed duplicates, keeping the first. */
-function dedupeQueries(queries: string[]): string[] {
-  const seen = new Set<string>();
-  return queries.filter((query) => {
-    const key = query.replace(/\s+/g, ' ').toLowerCase();
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  });
 }
 
 /** The set filter fields as a plain JSON object. */

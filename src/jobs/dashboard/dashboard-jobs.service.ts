@@ -19,7 +19,10 @@ import {
   jobsHttpError,
   mapJobsError,
 } from '../dto/jobs-http-errors';
-import { JobCacheService } from '../shared/cache/job-cache.service';
+import {
+  JobCacheService,
+  KEYWORD_FALLBACK_MODEL,
+} from '../shared/cache/job-cache.service';
 import { RequirementExtractorService } from '../shared/extraction/requirement-extractor.service';
 import { sanitizeUntrustedText } from '../shared/llm/untrusted-text.util';
 import { MatchingService } from '../shared/matching/matching.service';
@@ -53,6 +56,7 @@ import {
   TailorCvResponseDto,
 } from './dto/dashboard-responses.dto';
 import { HiddenJobsService } from './hidden-jobs.service';
+import { isJsonObject } from './json-object.util';
 import { JobMatchResultsService } from './job-match-results.service';
 import { ChargeSummary, JobsBillingService } from './jobs-billing.service';
 import {
@@ -60,6 +64,7 @@ import {
   LAST_SEARCH_PREFERENCE,
 } from './jobs-user-state.service';
 import { QueryBuilderService, QuerySuggestions } from './query-builder.service';
+import { dedupeSearchQueries } from './query-dedupe.util';
 
 /** Most jobs the one-time free match scores (A6). */
 export const FREE_MATCH_JOB_LIMIT = 25;
@@ -80,12 +85,6 @@ export const SUGGEST_CHARGE_DESCRIPTION = 'Jobs For You: query suggestions';
 const TAILOR_CV_NAME_MAX_CHARS = 120;
 const TAILOR_FIELD_MAX_CHARS = 500;
 const TAILOR_URL_MAX_CHARS = 2048;
-
-/**
- * `modelUsed` of a keyword-fallback row cached before fallbacks stopped being
- * cached. The extractor treats such a row as a miss, so the estimate does too.
- */
-const KEYWORD_FALLBACK_MODEL = 'keyword-fallback';
 
 /**
  * Orchestrates the authenticated Jobs For You endpoints (contract 3.4):
@@ -714,7 +713,10 @@ export class DashboardJobsService {
     }
   }
 
-  /** Jobs whose requirements are cached (fresh, not a keyword fallback). */
+  /**
+   * Jobs whose requirements are cached (fresh, not a keyword fallback: the
+   * extractor treats a fallback row as a miss, so the estimate does too).
+   */
   private async countCachedRequirements(jobs: JobListing[]): Promise<number> {
     if (jobs.length === 0) {
       return 0;
@@ -784,21 +786,6 @@ function uniqueRefs(refs: JobRef[]): JobRef[] {
   return unique;
 }
 
-/** Search queries with case-insensitive, whitespace-collapsed repeats removed. */
-function dedupeSearchQueries(queries: string[]): string[] {
-  const seen = new Set<string>();
-  const unique: string[] = [];
-  for (const raw of queries) {
-    const query = raw.replace(/\s+/g, ' ').trim();
-    const key = query.toLowerCase();
-    if (query && !seen.has(key)) {
-      seen.add(key);
-      unique.push(query);
-    }
-  }
-  return unique;
-}
-
 function toRef(job: JobListing): JobRef {
   return { source: job.source, jobId: job.id };
 }
@@ -839,12 +826,6 @@ function readLastSearch(
     filters: isJsonObject(filters) ? (filters as JobSearchFiltersDto) : {},
     searchedAt,
   };
-}
-
-function isJsonObject(
-  value: Prisma.JsonValue | undefined,
-): value is Prisma.JsonObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** One line of untrusted text: control chars stripped, whitespace collapsed. */

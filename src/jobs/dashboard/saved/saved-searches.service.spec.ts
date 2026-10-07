@@ -110,15 +110,15 @@ describe('SavedSearchesService', () => {
         create: {
           auth0_user_id: USER,
           name: 'Remote React',
-          queries: ['React  Developer', 'frontend engineer'],
+          queries: ['React Developer', 'frontend engineer'],
           filters: { remote: true, sources: ['fixture'], matchTier: 'strong' },
         },
         update: {
-          queries: ['React  Developer', 'frontend engineer'],
+          queries: ['React Developer', 'frontend engineer'],
           filters: { remote: true, sources: ['fixture'], matchTier: 'strong' },
         },
       });
-      expect(result.queries).toEqual(['React  Developer', 'frontend engineer']);
+      expect(result.queries).toEqual(['React Developer', 'frontend engineer']);
     });
 
     it('stores DbNull filters when none are sent and returns filters: null', async () => {

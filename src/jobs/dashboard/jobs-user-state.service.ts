@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, ProfileItemStatus, SectionType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerService } from '../../logger/logger.service';
+import { isJsonObject } from './json-object.util';
 
 /** `AppUser.preferences` key holding the most recent page-1 search. */
 export const LAST_SEARCH_PREFERENCE = 'jobs_last_search';
@@ -193,12 +194,6 @@ export class JobsUserStateService {
         AND preferences -> ${key}::text ->> 'pending' = 'true'
     `;
   }
-}
-
-function isJsonObject(
-  value: Prisma.JsonValue | undefined,
-): value is Prisma.JsonObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Whether a section payload has at least one non-blank top-level string. */
