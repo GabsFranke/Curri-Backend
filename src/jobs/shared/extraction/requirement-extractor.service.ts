@@ -15,6 +15,7 @@ import {
   SeniorityLevel,
 } from '../types/job-requirements.types';
 import { readTokenUsage, resolveModelName } from '../llm/llm-usage.util';
+import { readResponseText } from '../llm/llm-response.util';
 import {
   sanitizeUntrustedText,
   wrapUntrusted,
@@ -257,20 +258,7 @@ export class RequirementExtractorService {
     const userMessage = new HumanMessage(userPrompt);
 
     const response = await model.invoke([systemMessage, userMessage]);
-    const responseText =
-      typeof response.content === 'string'
-        ? response.content
-        : Array.isArray(response.content)
-          ? response.content
-              .map((block: Record<string, unknown>) =>
-                typeof block === 'string'
-                  ? block
-                  : block && 'text' in block
-                    ? String(block.text)
-                    : '',
-              )
-              .join('')
-          : '';
+    const responseText = readResponseText(response.content);
 
     const usage = readTokenUsage(response, modelName, {
       prompt: `${EXTRACTION_SYSTEM_PROMPT}\n${userPrompt}`,

@@ -14,6 +14,7 @@ import {
   RequirementExtractorService,
 } from '../extraction/requirement-extractor.service';
 import { readTokenUsage, resolveModelName } from '../llm/llm-usage.util';
+import { readResponseText } from '../llm/llm-response.util';
 import {
   sanitizeUntrustedText,
   wrapUntrusted,
@@ -593,7 +594,7 @@ export class MatchingService {
         new HumanMessage(prompt),
       ]);
 
-      const text = this.readResponseText(response.content);
+      const text = readResponseText(response.content);
       usage = readTokenUsage(response, modelName, {
         prompt: `${INSIGHT_SYSTEM_PROMPT}\n${prompt}`,
         completion: text,
@@ -696,31 +697,6 @@ export class MatchingService {
     }
 
     return sentences;
-  }
-
-  /**
-   * Flatten a LangChain message content payload into plain text.
-   *
-   * Content is a string for most providers but an array of typed blocks for
-   * others, so both shapes are handled.
-   */
-  private readResponseText(content: unknown): string {
-    if (typeof content === 'string') return content;
-
-    if (Array.isArray(content)) {
-      return content
-        .map((block) => {
-          if (typeof block === 'string') return block;
-          if (block && typeof block === 'object' && 'text' in block) {
-            const text = (block as { text: unknown }).text;
-            return typeof text === 'string' ? text : '';
-          }
-          return '';
-        })
-        .join('');
-    }
-
-    return '';
   }
 
   /**
