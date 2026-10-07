@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SectionType, ProfileItemStatus, CreatorType } from '@prisma/client';
 import { JsonValue } from '@prisma/client/runtime/library';
-import { MatchingService } from './matching.service';
+import { DOMAIN_MISMATCH_FLOOR, MatchingService } from './matching.service';
 import { SkillMatcherService } from './skill-matcher.service';
 import { MATCH_WEIGHTS, MAX_JOBS_PER_MATCH } from './matching.types';
 import {
@@ -974,10 +974,11 @@ describe('MatchingService', () => {
         matches: [result],
       } = await service.matchJobs(USER_ID, [createJob()]);
 
-      expect(result.domain).toBe(0);
+      // An ignored acronym would score NO_REQUIREMENT_SCORE (100).
+      expect(result.domain).toBe(DOMAIN_MISMATCH_FLOOR);
     });
 
-    it('scores 0 for a domain absent from the candidate history', async () => {
+    it('keeps partial credit for a domain absent from the candidate history', async () => {
       mockProfileVersion.getActiveProfile.mockResolvedValue([
         experienceSection({
           company_name: 'Acme',
@@ -992,7 +993,8 @@ describe('MatchingService', () => {
         matches: [result],
       } = await service.matchJobs(USER_ID, [createJob()]);
 
-      expect(result.domain).toBe(0);
+      expect(result.domain).toBe(DOMAIN_MISMATCH_FLOOR);
+      expect(DOMAIN_MISMATCH_FLOOR).toBe(40);
     });
   });
 

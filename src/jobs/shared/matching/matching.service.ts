@@ -53,6 +53,9 @@ const MATCH_CONCURRENCY = 4;
 /** Cap on keywords retained for domain inference, to bound prompt/CPU cost. */
 const MAX_DOMAIN_KEYWORDS = 200;
 
+/** Domain sub-score when the job's industry is not in the candidate's history. */
+export const DOMAIN_MISMATCH_FLOOR = 40;
+
 /** Hard cap on a fit insight, in characters. */
 const MAX_INSIGHT_CHARS = 240;
 
@@ -544,12 +547,21 @@ export class MatchingService {
     return Math.round((userYears / minYears) * 100);
   }
 
-  /** Overlap between the job's stated domain and the candidate's history. */
+  /**
+   * Overlap between the job's stated domain and the candidate's history.
+   *
+   * Industry experience transfers, so a mismatch keeps partial credit
+   * ({@link DOMAIN_MISMATCH_FLOOR}, the design's "SaaS to Fintech = 40%")
+   * instead of zeroing the category.
+   */
   private scoreDomain(domain: string, domainKeywords: string[]): number {
     const requiredTokens = tokenize(domain);
     if (!requiredTokens.length) return NO_REQUIREMENT_SCORE;
 
-    return tokenOverlapScore(requiredTokens, domainKeywords);
+    return Math.max(
+      DOMAIN_MISMATCH_FLOOR,
+      tokenOverlapScore(requiredTokens, domainKeywords),
+    );
   }
 
   /** Apply {@link MATCH_WEIGHTS} to the sub-scores. */
