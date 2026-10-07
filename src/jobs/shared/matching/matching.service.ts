@@ -22,7 +22,7 @@ import {
   sanitizeUntrustedText,
   wrapUntrusted,
 } from '../llm/untrusted-text.util';
-import { SkillMatcherService } from './skill-matcher.service';
+import { SKILL_SYNONYMS, SkillMatcherService } from './skill-matcher.service';
 import {
   JobMatchScore,
   MatchJobsResult,
@@ -83,6 +83,8 @@ For EVERY job, write EXACTLY ONE sentence (max 30 words) explaining why the job 
 Rules:
 - Address the candidate as "you".
 - Name the single most decisive factor: a strong skill overlap, or the most important missing requirement.
+- Only a skill listed in missingMustHave may be described as lacking, missing or needed. Never describe a skill from matchedMustHave as missing.
+- When missingMustHave is empty, do not invent a skill gap.
 - Be honest about weak matches. Do not oversell.
 - No preamble, quotes or bullet points inside a sentence.
 
@@ -95,6 +97,46 @@ const InsightEntrySchema = z.object({
   id: z.union([z.string(), z.number()]),
   sentence: z.string(),
 });
+
+/**
+ * Where one clause of an insight ends: punctuation (a period only before a
+ * space or the end, so "Node.js" stays whole), a spaced dash, or a
+ * contrasting conjunction ("you have React but lack Go").
+ */
+const CLAUSE_BREAK =
+  /[,;:()]|[.!?](?=\s|$)|\s[-\u2013]\s|\b(?:but|though|although|while|whereas|however|yet)\b/i;
+
+const GAP_WORDS = 'lack|lacks|lacking|missing|without|no|need|needs|gap|gaps';
+
+/** A word that describes what follows it in its clause as absent. */
+const GAP_CUE = new RegExp(`\\b(?:${GAP_WORDS})\\b`);
+
+/** A gap cue with a word after it: "lack GraphQL", not "all it needs". */
+const GAP_CLAIM = new RegExp(`\\b(?:${GAP_WORDS}) \\w`);
+
+/**
+ * Phrases saying there is no gap: "no gaps", "nothing missing", "everything
+ * you need".
+ */
+const NO_GAP_PHRASE =
+  /\b(?:(?:no|without(?: any)?|nothing|zero) (?:\w+ )?(?:gaps?|missing|lacking)|(?:everything|all) (?:\w+ ){0,2}needs?)\b/g;
+
+/** A clause about tenure or seniority, whose shortfall is no skill gap. */
+const NON_SKILL_GAP = /\b(?:years?|yrs?|seniority|senior|junior|level)\b/;
+
+/** A pattern of `name` as a whole word of text normalized for lookup. */
+function wordPattern(name: string): RegExp {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w.#+])${escaped}(?![\\w#+]|\\.\\w)`, 'g');
+}
+
+/** A model sentence with every em dash turned into a comma. */
+function replaceEmDashes(text: string): string {
+  return text
+    .replace(/\s*\u2014+\s*/g, ', ')
+    .replace(/,\s*(?=[,.!?;:])/g, '')
+    .replace(/^[\s,]+|[\s,]+$/g, '');
+}
 
 /** A job that scored deterministically, awaiting its insight. */
 interface ScoredJob {
@@ -680,7 +722,8 @@ export class MatchingService {
    * fast-model call.
    *
    * The insight is presentation, not data, so it never sinks a match: a job
-   * whose sentence is missing, empty or invalid gets the deterministic
+   * whose sentence is missing, empty, invalid or contradicts its scored
+   * skills (see {@link contradictsSkills}) gets the deterministic
    * {@link buildFallbackInsight}, and a failed call gives every job the
    * fallback.
    *
@@ -727,7 +770,7 @@ export class MatchingService {
     let fallbacks = 0;
     scored.forEach(({ score }, index) => {
       const sentence = sentences.get(insightId(index));
-      if (sentence) {
+      if (sentence && !this.contradictsSkills(sentence, score)) {
         score.fitInsight = sentence;
       } else {
         score.fitInsight = this.buildFallbackInsight(score);
@@ -737,11 +780,67 @@ export class MatchingService {
 
     if (fallbacks && sentences.size) {
       this.logger.warn(
-        `${fallbacks}/${scored.length} fit insight(s) missing or invalid. Using fallback insights for them.`,
+        `${fallbacks}/${scored.length} fit insight(s) missing, invalid or contradicting the scored skills. Using fallback insights for them.`,
       );
     }
 
     return usage;
+  }
+
+  /**
+   * Whether a model sentence contradicts the scored skills.
+   *
+   * It does when a clause puts a gap cue ({@link GAP_CUE}) before a matched
+   * skill, must-have or nice-to-have, by any name of its synonym group. A
+   * missing skill's name is cut out first, so "lack React Native" does not
+   * deny a matched React. It also does when the job has no missing skill
+   * at all and a clause still claims a gap, unless the clause is about
+   * years or seniority.
+   */
+  private contradictsSkills(sentence: string, score: JobMatchScore): boolean {
+    const skillNames = (skills: string[]): string[] =>
+      skills
+        .flatMap((skill) => {
+          const group = this.skillMatcher.getSynonymGroup(skill);
+          return group ? [skill, group, ...SKILL_SYNONYMS[group]] : [skill];
+        })
+        .map((name) => this.skillMatcher.normalizeSkill(name))
+        .filter(Boolean);
+
+    const missing = [
+      ...score.missingMustHaveSkills,
+      ...score.missingNiceToHaveSkills,
+    ];
+    const missingNames = skillNames(missing).sort(
+      (a, b) => b.length - a.length,
+    );
+    const matchedNames = skillNames([
+      ...score.matchedMustHaveSkills,
+      ...score.matchedNiceToHaveSkills,
+    ]);
+
+    const clauses = sentence
+      .split(CLAUSE_BREAK)
+      .map((clause) =>
+        missingNames.reduce(
+          (text, name) => text.replace(wordPattern(name), ' '),
+          this.skillMatcher.normalizeSkill(clause).replace(NO_GAP_PHRASE, ' '),
+        ),
+      );
+
+    const deniesMatched = clauses.some((clause) => {
+      const cue = GAP_CUE.exec(clause);
+      const after = cue ? clause.slice(cue.index + cue[0].length) : '';
+      return matchedNames.some((name) => after.search(wordPattern(name)) >= 0);
+    });
+    if (deniesMatched) return true;
+
+    return (
+      missing.length === 0 &&
+      clauses.some(
+        (clause) => GAP_CLAIM.test(clause) && !NON_SKILL_GAP.test(clause),
+      )
+    );
   }
 
   /**
@@ -766,7 +865,9 @@ export class MatchingService {
       if (sentences.has(id)) continue;
 
       const sentence = this.toSingleSentence(
-        sanitizeUntrustedText(parsed.data.sentence, INSIGHT_RAW_MAX_CHARS),
+        replaceEmDashes(
+          sanitizeUntrustedText(parsed.data.sentence, INSIGHT_RAW_MAX_CHARS),
+        ),
       );
       if (sentence) sentences.set(id, sentence);
     }
