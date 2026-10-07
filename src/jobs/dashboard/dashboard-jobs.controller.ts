@@ -154,6 +154,7 @@ export class DashboardJobsController {
   @ApiParam({ name: 'jobId', description: 'External job id, URL-encoded' })
   @ApiNoContentResponse({ description: 'Hidden' })
   @ApiBadRequestResponse({ description: 'Invalid params, or UNKNOWN_SOURCE' })
+  @ApiConflictResponse({ description: 'HIDDEN_JOBS_LIMIT (2000 per user)' })
   hide(
     @Req() req: AuthenticatedRequest,
     @Param() params: JobRefDto,

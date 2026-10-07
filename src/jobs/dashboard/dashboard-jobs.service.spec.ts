@@ -161,6 +161,22 @@ function createPrisma() {
       })),
     },
     hiddenJob: {
+      findUnique: jest.fn(async ({ where }: any) => {
+        const id = where.auth0_user_id_source_external_job_id;
+        return (
+          hidden.find(
+            (row) =>
+              row.auth0_user_id === id.auth0_user_id &&
+              row.source === id.source &&
+              row.external_job_id === id.external_job_id,
+          ) ?? null
+        );
+      }),
+      count: jest.fn(
+        async ({ where }: any) =>
+          hidden.filter((row) => row.auth0_user_id === where.auth0_user_id)
+            .length,
+      ),
       findMany: jest.fn(async ({ where }: any) =>
         hidden.filter(
           (row) =>
