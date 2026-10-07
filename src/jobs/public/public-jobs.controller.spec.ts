@@ -1,0 +1,424 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { APP_GUARD, HttpAdapterHost } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
+import request from 'supertest';
+import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
+import { CustomThrottlerGuard } from '../../common/guards/throttle.guard';
+import {
+  JobProviderError,
+  UnknownJobSourceError,
+} from '../shared/errors/job-errors';
+import { JobSearchService } from '../shared/services/job-search.service';
+import { JobListing } from '../types/job.types';
+import { JobSearchResponse } from '../types/job-search.types';
+import {
+  EMPTY_QUERY_MESSAGE,
+  NO_RESULTS_MESSAGE,
+  PUBLIC_DETAIL_CACHE_CONTROL,
+  PUBLIC_SEARCH_CACHE_CONTROL,
+  PublicJobsController,
+} from './public-jobs.controller';
+import {
+  JOBS_CLIENT_IP_HEADER,
+  JOBS_SSR_KEY_HEADER,
+} from './public-throttle.util';
+
+const LONG_DESCRIPTION = 'Build accessible React interfaces.\n\n'.repeat(60);
+
+function listing(overrides: Partial<JobListing> = {}): JobListing {
+  return {
+    id: 'fx-01',
+    source: 'fixture',
+    title: 'Senior React Engineer',
+    company: 'Quillberry Health',
+    description: LONG_DESCRIPTION,
+    url: 'https://jobs.example.com/fx-01',
+    location: 'Remote (US)',
+    isRemote: true,
+    employmentType: 'FULLTIME',
+    salaryMin: 140000,
+    salaryMax: 170000,
+    salaryCurrency: 'USD',
+    postedDate: new Date('2026-10-01T12:00:00.000Z'),
+    sourceIds: { fixture: 'fx-01' },
+    ...overrides,
+  };
+}
+
+function searchResult(
+  overrides: Partial<JobSearchResponse> = {},
+): JobSearchResponse {
+  return {
+    jobs: [listing()],
+    total: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+    degraded: false,
+    failures: [],
+    ...overrides,
+  };
+}
+
+type SearchServiceMock = {
+  search: jest.Mock;
+  getJob: jest.Mock;
+  getRegisteredSources: jest.Mock;
+};
+
+function createSearchService(): SearchServiceMock {
+  return {
+    search: jest.fn().mockResolvedValue(searchResult()),
+    getJob: jest.fn().mockResolvedValue(listing()),
+    getRegisteredSources: jest.fn().mockReturnValue(['fixture']),
+  };
+}
+
+/** Same pipeline as `main.ts` (pipe options, filter, prefix) plus the global throttler guard. */
+async function createApp(
+  searchService: SearchServiceMock,
+): Promise<INestApplication> {
+  const moduleRef = await Test.createTestingModule({
+    imports: [
+      ThrottlerModule.forRoot([{ name: 'long', ttl: 60_000, limit: 200 }]),
+    ],
+    controllers: [PublicJobsController],
+    providers: [
+      { provide: APP_GUARD, useClass: CustomThrottlerGuard },
+      { provide: JobSearchService, useValue: searchService },
+    ],
+  }).compile();
+
+  const app = moduleRef.createNestApplication();
+  app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost)));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    }),
+  );
+  app.setGlobalPrefix('api/v1');
+  await app.init();
+  return app;
+}
+
+describe('PublicJobsController (HTTP)', () => {
+  let app: INestApplication;
+  let searchService: SearchServiceMock;
+
+  beforeEach(async () => {
+    searchService = createSearchService();
+    app = await createApp(searchService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    delete process.env.JOBS_SSR_SHARED_KEY;
+  });
+
+  const get = (path: string) =>
+    request(app.getHttpServer()).get(`/api/v1/jobs${path}`);
+
+  describe('GET /jobs/search', () => {
+    it('returns snippet listings without auth and sets the search Cache-Control', async () => {
+      const res = await get('/search?q=react').expect(200);
+
+      expect(res.headers['cache-control']).toBe(PUBLIC_SEARCH_CACHE_CONTROL);
+      expect(res.body).toEqual({
+        jobs: [
+          expect.objectContaining({
+            id: 'fx-01',
+            source: 'fixture',
+            postedDate: '2026-10-01T12:00:00.000Z',
+          }),
+        ],
+        total: 1,
+        page: 1,
+        limit: 20,
+        hasMore: false,
+        degraded: false,
+        providers: ['fixture'],
+      });
+      const [job] = res.body.jobs;
+      expect(job.description.length).toBeLessThanOrEqual(500);
+      expect(job.description).not.toContain('\n');
+      expect(job.sourceIds).toBeUndefined();
+
+      expect(searchService.search).toHaveBeenCalledWith(
+        [{ query: 'react', filters: undefined }],
+        undefined,
+        {
+          filters: { remote: undefined, sources: undefined },
+          offset: 0,
+          limit: 20,
+        },
+      );
+    });
+
+    it.each([['/search'], ['/search?q='], ['/search?q=%20%20%20']])(
+      'returns the hint message for an empty q without searching (%s)',
+      async (path) => {
+        const res = await get(path).expect(200);
+
+        expect(res.body).toEqual({
+          jobs: [],
+          total: 0,
+          page: 1,
+          limit: 20,
+          hasMore: false,
+          degraded: false,
+          message: EMPTY_QUERY_MESSAGE,
+          providers: ['fixture'],
+        });
+        expect(res.headers['cache-control']).toBe(PUBLIC_SEARCH_CACHE_CONTROL);
+        expect(searchService.search).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps remote=false as false despite implicit conversion', async () => {
+      await get('/search?q=react&remote=false').expect(200);
+
+      const [queries, , options] = searchService.search.mock.calls[0];
+      expect(options.filters.remote).toBe(false);
+      // false is a post-filter only, so it shares the unfiltered cache entry.
+      expect(queries).toEqual([{ query: 'react', filters: undefined }]);
+    });
+
+    it('passes remote=true to the provider query and the post-filter', async () => {
+      await get('/search?q=react&remote=true').expect(200);
+
+      const [queries, , options] = searchService.search.mock.calls[0];
+      expect(options.filters.remote).toBe(true);
+      expect(queries).toEqual([{ query: 'react', filters: { remote: true } }]);
+    });
+
+    it('trims q before searching', async () => {
+      await get('/search?q=%20react%20dev%20').expect(200);
+
+      expect(searchService.search.mock.calls[0][0]).toEqual([
+        { query: 'react dev', filters: undefined },
+      ]);
+    });
+
+    it('maps page and limit to offset and echoes the page', async () => {
+      searchService.search.mockResolvedValue(
+        searchResult({ total: 45, offset: 20, limit: 10, hasMore: true }),
+      );
+
+      const res = await get('/search?q=react&page=3&limit=10').expect(200);
+
+      expect(searchService.search.mock.calls[0][2]).toMatchObject({
+        offset: 20,
+        limit: 10,
+      });
+      expect(res.body).toMatchObject({
+        page: 3,
+        limit: 10,
+        total: 45,
+        hasMore: true,
+      });
+    });
+
+    it.each([
+      ['remote=yes'],
+      ['remote=1'],
+      ['limit=500'],
+      ['limit=0'],
+      ['page=0'],
+      ['page=51'],
+      ['page=abc'],
+      [`q=${'a'.repeat(201)}`],
+      ['source=Fixture'],
+      ['q=a&q=b'],
+      ['unexpected=1'],
+    ])('returns 400 for invalid query %s', async (query) => {
+      const res = await get(`/search?q=react&${query}`).expect(400);
+
+      expect(res.body.statusCode).toBe(400);
+      expect(searchService.search).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 UNKNOWN_SOURCE for an unregistered source without searching', async () => {
+      const res = await get('/search?q=react&source=jsearch').expect(400);
+
+      expect(res.body.message).toMatchObject({
+        statusCode: 400,
+        error: 'Bad Request',
+        code: 'UNKNOWN_SOURCE',
+      });
+      expect(searchService.search).not.toHaveBeenCalled();
+    });
+
+    it('filters by a registered source', async () => {
+      await get('/search?q=react&source=fixture').expect(200);
+
+      expect(searchService.search.mock.calls[0][2].filters).toEqual({
+        remote: undefined,
+        sources: ['fixture'],
+      });
+    });
+
+    it('adds the no-results message when nothing matched', async () => {
+      searchService.search.mockResolvedValue(
+        searchResult({ jobs: [], total: 0 }),
+      );
+
+      const res = await get('/search?q=zzzz').expect(200);
+
+      expect(res.body.message).toBe(NO_RESULTS_MESSAGE);
+      expect(res.body.jobs).toEqual([]);
+    });
+
+    it('reports degraded without exposing provider failure details', async () => {
+      searchService.search.mockResolvedValue(
+        searchResult({
+          degraded: true,
+          failures: [
+            { provider: 'fixture', query: 'react', reason: 'upstream detail' },
+          ],
+        }),
+      );
+
+      const res = await get('/search?q=react').expect(200);
+
+      expect(res.body.degraded).toBe(true);
+      expect(res.body.failures).toBeUndefined();
+      expect(JSON.stringify(res.body)).not.toContain('upstream detail');
+    });
+  });
+
+  describe('GET /jobs/:source/:jobId', () => {
+    it('returns the full description and sets the detail Cache-Control', async () => {
+      const res = await get('/fixture/fx-01').expect(200);
+
+      expect(res.headers['cache-control']).toBe(PUBLIC_DETAIL_CACHE_CONTROL);
+      expect(res.body.job).toMatchObject({
+        id: 'fx-01',
+        source: 'fixture',
+        description: LONG_DESCRIPTION,
+        isRemote: true,
+        salaryMin: 140000,
+      });
+      expect(res.body.job.sourceIds).toBeUndefined();
+      expect(searchService.getJob).toHaveBeenCalledWith('fixture', 'fx-01');
+    });
+
+    it('passes the URL-decoded job id', async () => {
+      const id = 'Ab/c+d==';
+
+      await get(`/fixture/${encodeURIComponent(id)}`).expect(200);
+
+      expect(searchService.getJob).toHaveBeenCalledWith('fixture', id);
+    });
+
+    it('returns 404 JOB_NOT_FOUND without a public Cache-Control', async () => {
+      searchService.getJob.mockResolvedValue(null);
+
+      const res = await get('/fixture/missing').expect(404);
+
+      expect(res.body.message).toEqual({
+        statusCode: 404,
+        error: 'Not Found',
+        code: 'JOB_NOT_FOUND',
+        message: 'Job not found',
+      });
+      expect(res.headers['cache-control']).toBeUndefined();
+    });
+
+    it('returns 400 UNKNOWN_SOURCE when no provider serves the source', async () => {
+      searchService.getJob.mockRejectedValue(
+        new UnknownJobSourceError('jsearch'),
+      );
+
+      const res = await get('/jsearch/abc').expect(400);
+
+      expect(res.body.message).toMatchObject({ code: 'UNKNOWN_SOURCE' });
+    });
+
+    it('returns 503 PROVIDER_UNAVAILABLE when the provider is down', async () => {
+      searchService.getJob.mockRejectedValue(
+        new JobProviderError(
+          'fixture',
+          'timeout',
+          'socket hang up at 10.0.0.1',
+        ),
+      );
+
+      const res = await get('/fixture/fx-01').expect(503);
+
+      expect(res.body.message).toMatchObject({
+        statusCode: 503,
+        error: 'Service Unavailable',
+        code: 'PROVIDER_UNAVAILABLE',
+      });
+      expect(JSON.stringify(res.body)).not.toContain('10.0.0.1');
+      expect(res.headers['cache-control']).toBeUndefined();
+    });
+
+    it.each([
+      ['an uppercase source', '/Fixture/fx-01'],
+      ['a source starting with a digit', '/1fixture/fx-01'],
+      ['a job id over 512 chars', `/fixture/${'x'.repeat(513)}`],
+      ['a control character in the job id', '/fixture/fx%0A01'],
+    ])('returns 400 for %s', async (_label, path) => {
+      await get(path).expect(400);
+
+      expect(searchService.getJob).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('rate limit (60/min per tracked client)', () => {
+    async function hit(times: number, headers: Record<string, string> = {}) {
+      const statuses: number[] = [];
+      for (let i = 0; i < times; i++) {
+        const res = await get('/search').set(headers);
+        statuses.push(res.status);
+      }
+      return statuses;
+    }
+
+    it('answers the 61st request from one client with 429', async () => {
+      const statuses = await hit(60);
+      expect(statuses.every((status) => status === 200)).toBe(true);
+
+      const res = await get('/search');
+
+      expect(res.status).toBe(429);
+      expect(res.body.message).toBe('ThrottlerException: Too Many Requests');
+    });
+
+    it('tracks SSR requests per forwarded client IP when the key matches', async () => {
+      process.env.JOBS_SSR_SHARED_KEY = 'ssr-secret';
+      const ssr = (ip: string) => ({
+        [JOBS_SSR_KEY_HEADER]: 'ssr-secret',
+        [JOBS_CLIENT_IP_HEADER]: ip,
+      });
+
+      expect(await hit(60, ssr('203.0.113.7'))).not.toContain(429);
+      expect(await hit(1, ssr('198.51.100.9'))).toEqual([200]);
+      expect(await hit(1, ssr('203.0.113.7'))).toEqual([429]);
+    });
+
+    it('ignores a forwarded client IP sent without the SSR key', async () => {
+      process.env.JOBS_SSR_SHARED_KEY = 'ssr-secret';
+      const statuses: number[] = [];
+      for (let i = 0; i < 60; i++) {
+        const res = await get('/search').set(
+          JOBS_CLIENT_IP_HEADER,
+          `192.0.2.${i}`,
+        );
+        statuses.push(res.status);
+      }
+      expect(statuses).not.toContain(429);
+
+      const spoofed = await get('/search')
+        .set(JOBS_SSR_KEY_HEADER, 'wrong-key')
+        .set(JOBS_CLIENT_IP_HEADER, '192.0.2.200');
+
+      expect(spoofed.status).toBe(429);
+    });
+  });
+});
