@@ -95,12 +95,13 @@ export type LlmExtractedRequirements = z.infer<
 
 /**
  * Cached job requirements — stored in the database and returned by RequirementExtractorService.
- * Keyed by SHA-256 hash of the job description for cross-user deduplication.
+ * Keyed by `RequirementExtractorService.hashFor` (title, company and
+ * description) for cross-user deduplication.
  */
 export interface CachedJobRequirements {
   /** Unique cache entry ID */
   id: string;
-  /** SHA-256 hash of the job description */
+  /** Cache key from `RequirementExtractorService.hashFor` */
   jobHash: string;
   /** The extracted requirements */
   requirements: ExtractedRequirements;

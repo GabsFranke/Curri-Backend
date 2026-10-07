@@ -59,8 +59,22 @@ const MAX_TITLE_CHARS = 200;
 const MAX_COMPANY_CHARS = 200;
 const MAX_DESCRIPTION_CHARS = 8000;
 
+/**
+ * Least real text (whitespace collapsed) a description needs before it is
+ * sent to the LLM. Below it there is nothing to extract, and empty
+ * descriptions arrive from providers as a placeholder such as JSearch's
+ * "No description available.", so such jobs are reported as failed
+ * extractions without spending tokens.
+ */
+const MIN_DESCRIPTION_CHARS = 80;
+
 /** `modelUsed` marker of a keyword-fallback extraction. */
 const KEYWORD_FALLBACK_MODEL = 'keyword-fallback';
+
+/** Trim and collapse every whitespace run to one space. */
+function collapseWhitespace(text: string | null | undefined): string {
+  return (text ?? '').replace(/\s+/g, ' ').trim();
+}
 
 /** Result of {@link RequirementExtractorService.extractRequirementsWithUsage}. */
 export interface RequirementExtraction {
@@ -115,6 +129,21 @@ export class RequirementExtractorService {
     job: JobListing,
   ): Promise<RequirementExtraction> {
     const jobHash = this.hashFor(job);
+
+    if (collapseWhitespace(job.description).length < MIN_DESCRIPTION_CHARS) {
+      this.logger.warn(
+        `Description of "${job.title}" at ${job.company} is too short to extract requirements; skipping the LLM`,
+      );
+      return {
+        requirements: this.toUncachedResult(
+          jobHash,
+          this.extractWithKeywords(job),
+        ),
+        usage: null,
+        fallback: true,
+        fromCache: false,
+      };
+    }
 
     this.logger.log(
       `Extracting requirements for job "${job.title}" at ${job.company} [hash: ${jobHash.substring(0, 16)}...]`,
@@ -193,17 +222,17 @@ export class RequirementExtractorService {
   }
 
   /**
-   * The requirements-cache key for a job: SHA-256 of the trimmed, lowercased
-   * raw description. Exposed so callers can look up or persist by the same key.
+   * The requirements-cache key for a job: SHA-256 of the JSON array of its
+   * title, company and description, each lowercased with whitespace
+   * collapsed. The prompt reads all three, so all three key the cache: two
+   * postings that share a boilerplate description no longer share
+   * requirements. Exposed so callers can look up or persist by the same key.
    */
   hashFor(job: JobListing): string {
-    return this.hashDescription(job.description);
-  }
-
-  private hashDescription(description: string): string {
-    return createHash('sha256')
-      .update(description.trim().toLowerCase())
-      .digest('hex');
+    const fields = [job.title, job.company, job.description].map((field) =>
+      collapseWhitespace(field).toLowerCase(),
+    );
+    return createHash('sha256').update(JSON.stringify(fields)).digest('hex');
   }
 
   /** Shape requirements that were not persisted like a cache entry. */
