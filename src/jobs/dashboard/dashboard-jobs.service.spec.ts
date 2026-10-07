@@ -549,6 +549,20 @@ describe('DashboardJobsService', () => {
       );
     });
 
+    it('reports a failed provider call as a reason code, never the upstream message', async () => {
+      provider.search.mockRejectedValueOnce(
+        new Error('ECONNREFUSED 10.0.0.12:443 api-key=secret'),
+      );
+
+      const response = await service.search(USER, { queries: ['engineer'] });
+
+      expect(response.degraded).toBe(true);
+      expect(response.failures).toEqual([
+        { provider: 'fixture', query: 'engineer', reason: 'unavailable' },
+      ]);
+      expect(JSON.stringify(response)).not.toContain('secret');
+    });
+
     it('rejects an unregistered source filter with 400 UNKNOWN_SOURCE', async () => {
       await expectHttpError(
         service.search(USER, {

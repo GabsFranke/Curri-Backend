@@ -78,7 +78,6 @@ export const SUGGEST_CHARGE_DESCRIPTION = 'Jobs For You: query suggestions';
 const TAILOR_CV_NAME_MAX_CHARS = 120;
 const TAILOR_FIELD_MAX_CHARS = 500;
 const TAILOR_URL_MAX_CHARS = 2048;
-const FAILURE_REASON_MAX_CHARS = 200;
 
 /**
  * `modelUsed` of a keyword-fallback row cached before fallbacks stopped being
@@ -267,7 +266,7 @@ export class DashboardJobsService {
       failures: failures.map((failure) => ({
         provider: failure.provider,
         query: failure.query,
-        reason: failure.reason.slice(0, FAILURE_REASON_MAX_CHARS),
+        reason: failure.reason,
       })),
       matches,
       searchedAt,

@@ -277,7 +277,7 @@ describe('PublicJobsController (HTTP)', () => {
         searchResult({
           degraded: true,
           failures: [
-            { provider: 'fixture', query: 'react', reason: 'upstream detail' },
+            { provider: 'fixture', query: 'react', reason: 'rate_limited' },
           ],
         }),
       );
@@ -286,7 +286,7 @@ describe('PublicJobsController (HTTP)', () => {
 
       expect(res.body.degraded).toBe(true);
       expect(res.body.failures).toBeUndefined();
-      expect(JSON.stringify(res.body)).not.toContain('upstream detail');
+      expect(JSON.stringify(res.body)).not.toContain('rate_limited');
     });
   });
 

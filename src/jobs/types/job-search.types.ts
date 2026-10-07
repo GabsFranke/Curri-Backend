@@ -169,14 +169,29 @@ export interface JobSearchOptions {
   matchScoreResolver?: (job: JobListing) => number | undefined;
 }
 
+/**
+ * Why a provider/query pair failed, as reported to clients. The upstream
+ * detail is only logged.
+ *
+ * - `timeout`: the provider did not answer in time.
+ * - `rate_limited`: the provider answered HTTP 429.
+ * - `not_configured`: the provider lacks configuration, or none is registered.
+ * - `unavailable`: any other failure.
+ */
+export type ProviderFailureReason =
+  | 'timeout'
+  | 'rate_limited'
+  | 'unavailable'
+  | 'not_configured';
+
 /** A single provider/query pair that failed during fan-out. */
 export interface JobSearchProviderFailure {
   /** Provider source id (e.g. `"jsearch"`). */
   provider: string;
   /** The query string that failed. */
   query: string;
-  /** Failure reason, suitable for logs. */
-  reason: string;
+  /** Failure code; the detailed cause is in the server logs only. */
+  reason: ProviderFailureReason;
 }
 
 /**

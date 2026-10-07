@@ -16,6 +16,7 @@ import {
   JobSearchResponse,
   JobSort,
   MAX_PAGE_SIZE,
+  ProviderFailureReason,
   ResolveJobsOptions,
   ResolveJobsResult,
   toMatchTier,
@@ -196,7 +197,7 @@ export class JobSearchService {
           {
             provider: 'none',
             query: '',
-            reason: 'No job providers are registered',
+            reason: 'not_configured',
           },
         ],
       };
@@ -226,14 +227,13 @@ export class JobSearchService {
       const { provider, query } = tasks[index];
 
       if (outcome.status === 'rejected') {
-        const reason = this.describeError(outcome.reason);
         failures.push({
           provider: provider.source,
           query: query.query,
-          reason,
+          reason: failureReason(outcome.reason),
         });
         this.logger.warn(
-          `Provider ${provider.source} failed for query "${query.query}": ${reason}; continuing with degraded results`,
+          `Provider ${provider.source} failed for query "${query.query}": ${this.describeError(outcome.reason)}; continuing with degraded results`,
         );
         return;
       }
@@ -242,7 +242,7 @@ export class JobSearchService {
         failures.push({
           provider: provider.source,
           query: query.query,
-          reason: 'Provider returned a non-array result',
+          reason: 'unavailable',
         });
         this.logger.warn(
           `Provider ${provider.source} returned a non-array result for query "${query.query}"; ignoring`,
@@ -883,6 +883,23 @@ export class JobSearchService {
     }
     return 'Unknown error';
   }
+}
+
+/**
+ * Client-facing code for a failed provider call. The full error goes to the
+ * logs only, so upstream messages never reach a response.
+ */
+function failureReason(error: unknown): ProviderFailureReason {
+  if (error instanceof JobProviderError) {
+    if (
+      error.kind === 'timeout' ||
+      error.kind === 'rate_limited' ||
+      error.kind === 'not_configured'
+    ) {
+      return error.kind;
+    }
+  }
+  return 'unavailable';
 }
 
 /** A usable 0-100 score, or `undefined` for missing and NaN values. */

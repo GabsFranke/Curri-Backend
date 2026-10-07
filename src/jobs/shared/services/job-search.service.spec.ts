@@ -245,11 +245,15 @@ describe('JobSearchService', () => {
         {
           provider: 'provider-b',
           query: 'react',
-          reason: 'upstream exploded',
+          reason: 'unavailable',
         },
       ]);
+      // The upstream detail is logged, never returned.
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('provider-b'),
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('upstream exploded'),
       );
     });
 
@@ -268,8 +272,38 @@ describe('JobSearchService', () => {
       expect(result.jobs.map((job) => job.id)).toEqual(['ok-1']);
       expect(result.degraded).toBe(true);
       expect(result.failures[0].provider).toBe('provider-b');
-      expect(result.failures[0].reason).toContain('20ms');
+      expect(result.failures[0].reason).toBe('timeout');
     });
+
+    it.each([
+      ['rate_limited', 'rate_limited'],
+      ['not_configured', 'not_configured'],
+      ['timeout', 'timeout'],
+      ['http', 'unavailable'],
+      ['invalid_response', 'unavailable'],
+    ] as const)(
+      'reports a %s JobProviderError as the %s code without its message',
+      async (kind, code) => {
+        const failing = new ProviderA(async () => {
+          throw new JobProviderError(
+            'provider-a',
+            kind,
+            'secret upstream detail https://internal/api?key=abc',
+          );
+        });
+        const { service, logger } = buildHarness([failing]);
+
+        const result = await service.search([{ query: 'react' }]);
+
+        expect(result.failures).toEqual([
+          { provider: 'provider-a', query: 'react', reason: code },
+        ]);
+        expect(JSON.stringify(result)).not.toContain('secret upstream detail');
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('secret upstream detail'),
+        );
+      },
+    );
 
     it('aborts the signal of a provider call that timed out', async () => {
       let signal: AbortSignal | undefined;
@@ -1063,7 +1097,7 @@ describe('JobSearchService', () => {
         {
           provider: 'none',
           query: '',
-          reason: 'No job providers are registered',
+          reason: 'not_configured',
         },
       ]);
       expect(logger.error).toHaveBeenCalledWith(
@@ -1246,7 +1280,7 @@ describe('JobSearchService', () => {
         {
           provider: 'provider-a',
           query: 'react',
-          reason: 'Provider did not respond within 10ms',
+          reason: 'timeout',
         },
       ]);
       expect(

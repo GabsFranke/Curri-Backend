@@ -2,6 +2,7 @@ import { ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import { JobListingDto } from '../../dto/job-listing.dto';
 import { JobMatchScoreDto } from '../../dto/job-match-score.dto';
 import { JobSearchFiltersDto } from '../../dto/job-search-filters.dto';
+import type { ProviderFailureReason } from '../../types/job-search.types';
 
 /** One provider/query pair that failed during the search fan-out. */
 export class ProviderFailureDto {
@@ -11,8 +12,12 @@ export class ProviderFailureDto {
   @ApiProperty({ example: 'frontend engineer react' })
   query: string;
 
-  @ApiProperty({ example: 'JSearch API rate limit exceeded (HTTP 429)' })
-  reason: string;
+  @ApiProperty({
+    enum: ['timeout', 'rate_limited', 'unavailable', 'not_configured'],
+    example: 'rate_limited',
+    description: 'Failure code; the upstream detail is only logged',
+  })
+  reason: ProviderFailureReason;
 }
 
 /** The most recent page-1 dashboard search. */
