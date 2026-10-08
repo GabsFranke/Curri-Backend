@@ -1,0 +1,151 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  Length,
+  ValidateNested,
+} from 'class-validator';
+import { ChargeSummaryDto } from '../../../dto/charge-summary.dto';
+import { trimStringItems } from '../../../dto/dto-transforms';
+import { JobSearchFiltersDto } from '../../../dto/job-search-filters.dto';
+import { FEED_SORTS } from '../../feed/dto/feed.dto';
+import type { FeedSort } from '../../feed/dto/feed.dto';
+
+/** Most queries a search draft (and so a search run or saved search) may hold. */
+export const MAX_DRAFT_QUERIES = 10;
+
+/** Shortest draft query after trimming. */
+export const MIN_DRAFT_QUERY_LENGTH = 2;
+
+/** Longest draft query after trimming. */
+export const MAX_DRAFT_QUERY_LENGTH = 200;
+
+/**
+ * Query build modes (contract 3.2 `BuildQueriesRequest.mode`):
+ * - `seed`: write the built queries into the draft only when it has none
+ * - `replace`: overwrite the draft queries, keeping filters and sort
+ */
+export const BUILD_QUERIES_MODES = ['seed', 'replace'] as const;
+export type BuildQueriesMode = (typeof BUILD_QUERIES_MODES)[number];
+
+/** The user's server-side search draft (contract 3.1 `SearchDraft`). */
+export class SearchDraftDto {
+  @ApiProperty({
+    type: [String],
+    description: `0 to ${MAX_DRAFT_QUERIES}, deduped case-insensitively`,
+  })
+  queries: string[];
+
+  @ApiProperty({ type: JobSearchFiltersDto })
+  filters: JobSearchFiltersDto;
+
+  @ApiProperty({ enum: [...FEED_SORTS] })
+  sort: FeedSort;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'queryKey() of the draft queries that came from AI (suggest or the initial build)',
+  })
+  aiQueryKeys: string[];
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'null when the user never saved a draft',
+  })
+  updatedAt: string | null;
+
+  @ApiProperty({
+    description:
+      'Draft queries x registered providers that are not fresh in the query log (remote filter of the draft)',
+  })
+  providerRequests: number;
+}
+
+/** Built search queries (contract 3.1 `BuiltQueries`). */
+export class BuiltQueriesDto {
+  @ApiProperty({
+    type: [String],
+    description:
+      'profileQueries then aiQueries, deduped case-insensitively, at most 7',
+  })
+  queries: string[];
+
+  @ApiProperty({ type: [String], description: 'Deterministic, from profile' })
+  profileQueries: string[];
+
+  @ApiProperty({
+    type: [String],
+    description:
+      '0-3 fast-model suggestions, generated once before the free match is used',
+  })
+  aiQueries: string[];
+}
+
+/** `POST /dashboard/jobs/queries/build` response (contract 3.1 `BuildQueriesResponse`). */
+export class BuildQueriesResponseDto {
+  @ApiProperty({ type: BuiltQueriesDto })
+  built: BuiltQueriesDto;
+
+  @ApiProperty({ type: SearchDraftDto })
+  draft: SearchDraftDto;
+}
+
+/** `POST /dashboard/jobs/search-draft/suggest` response (contract 3.1 `SuggestQueriesResponse`). */
+export class SuggestQueriesResponseDto {
+  @ApiProperty({
+    type: [String],
+    description: '0-3 suggestions, already appended to the draft',
+  })
+  suggestions: string[];
+
+  @ApiProperty({ type: ChargeSummaryDto })
+  charge: ChargeSummaryDto;
+
+  @ApiProperty({ type: SearchDraftDto })
+  draft: SearchDraftDto;
+}
+
+/** `PUT /dashboard/jobs/search-draft` body (contract 3.2 `PutSearchDraftRequest`). */
+export class PutSearchDraftRequestDto {
+  @ApiProperty({
+    type: [String],
+    maxItems: MAX_DRAFT_QUERIES,
+    description: `Each trimmed, ${MIN_DRAFT_QUERY_LENGTH} to ${MAX_DRAFT_QUERY_LENGTH} chars. Whitespace is collapsed and case-insensitive duplicates are dropped server-side.`,
+    example: ['frontend engineer react', 'ui engineer remote'],
+  })
+  @Transform(trimStringItems)
+  @IsArray()
+  @ArrayMaxSize(MAX_DRAFT_QUERIES)
+  @IsString({ each: true })
+  @Length(MIN_DRAFT_QUERY_LENGTH, MAX_DRAFT_QUERY_LENGTH, { each: true })
+  queries: string[];
+
+  @ApiPropertyOptional({ type: JobSearchFiltersDto, default: {} })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => JobSearchFiltersDto)
+  filters?: JobSearchFiltersDto;
+
+  @ApiPropertyOptional({
+    enum: [...FEED_SORTS],
+    description: 'Absent: keep the current draft sort',
+  })
+  @IsOptional()
+  @IsIn(FEED_SORTS)
+  sort?: FeedSort;
+}
+
+/** `POST /dashboard/jobs/queries/build` body (contract 3.2 `BuildQueriesRequest`). */
+export class BuildQueriesRequestDto {
+  @ApiPropertyOptional({ enum: [...BUILD_QUERIES_MODES], default: 'seed' })
+  @IsOptional()
+  @IsIn(BUILD_QUERIES_MODES)
+  mode?: BuildQueriesMode;
+}

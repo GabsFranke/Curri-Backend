@@ -14,7 +14,7 @@ import {
 } from '../shared/llm/untrusted-text.util';
 import { MatchingService } from '../shared/matching/matching.service';
 import type { UserMatchProfile } from '../shared/matching/matching.types';
-import { BuiltQueriesDto } from './dto/dashboard-responses.dto';
+import { BuiltQueriesDto } from './draft/dto/draft.dto';
 import {
   INITIAL_QUERIES_PREFERENCE,
   JobsUserStateService,

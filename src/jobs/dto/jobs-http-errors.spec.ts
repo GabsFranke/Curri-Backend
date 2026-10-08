@@ -7,6 +7,7 @@ import {
 } from '../shared/errors/job-errors';
 import {
   jobNotFoundError,
+  JobsErrorCode,
   jobsHttpError,
   mapJobsError,
 } from './jobs-http-errors';
@@ -44,6 +45,39 @@ describe('jobsHttpError', () => {
       code: 'MATCH_IN_PROGRESS',
       message: 'Busy',
     });
+  });
+
+  // Every row has 4 items: jest treats a 4th parameter missing from a row as `done`.
+  it.each<
+    [JobsErrorCode, HttpStatus, string, Record<string, unknown> | undefined]
+  >([
+    ['SEARCH_IN_PROGRESS', HttpStatus.CONFLICT, 'Conflict', { runId: 'r-1' }],
+    ['DRAFT_EMPTY', HttpStatus.BAD_REQUEST, 'Bad Request', undefined],
+    ['RUN_NOT_FOUND', HttpStatus.NOT_FOUND, 'Not Found', undefined],
+    ['TAILOR_IN_PROGRESS', HttpStatus.CONFLICT, 'Conflict', undefined],
+  ])(
+    'builds the v2 code %s with status %i',
+    (code, status, reason, details) => {
+      const error = jobsHttpError(code, status, 'msg', details);
+
+      expect(error.getStatus()).toBe(status);
+      expect(error.getResponse()).toEqual({
+        statusCode: status,
+        error: reason,
+        code,
+        message: 'msg',
+        ...(details ? { details } : {}),
+      });
+    },
+  );
+
+  it('no longer accepts the removed v1 limit codes', () => {
+    // @ts-expect-error SAVED_JOBS_LIMIT is not a v2 code (checked by tsc)
+    const savedLimitCode: JobsErrorCode = 'SAVED_JOBS_LIMIT';
+    // @ts-expect-error HIDDEN_JOBS_LIMIT is not a v2 code (checked by tsc)
+    const hiddenLimitCode: JobsErrorCode = 'HIDDEN_JOBS_LIMIT';
+
+    expect([savedLimitCode, hiddenLimitCode]).toHaveLength(2);
   });
 
   it('builds the 404 JOB_NOT_FOUND error', () => {

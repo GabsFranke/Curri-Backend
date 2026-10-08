@@ -6,10 +6,12 @@ import {
   MATCH_TIERS,
 } from '../../dto/job-search-filters.dto';
 import { jobsHttpError } from '../../dto/jobs-http-errors';
+import { jsonStringArray } from '../../dto/job.mappers';
 import type { MatchTier } from '../../types/job-search.types';
+import { isFeedSort } from '../feed/dto/feed.dto';
 import { dedupeSearchQueries } from '../query-dedupe.util';
 import { CreateSavedSearchDto } from './dto/create-saved-search.dto';
-import { SavedJobSearchDto } from './dto/saved-responses.dto';
+import { SavedJobSearchDto } from './dto/saved-search.dto';
 
 /** Most saved searches one user may keep (contract `SAVED_SEARCHES_LIMIT`). */
 export const MAX_SAVED_SEARCHES = 20;
@@ -114,6 +116,8 @@ export function toSavedJobSearchDto(row: SavedJobSearch): SavedJobSearchDto {
       ? row.queries.filter((item): item is string => typeof item === 'string')
       : [],
     filters: toFiltersDto(row.filters),
+    sort: isFeedSort(row.sort) ? row.sort : null,
+    aiQueryKeys: jsonStringArray(row.ai_query_keys),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };

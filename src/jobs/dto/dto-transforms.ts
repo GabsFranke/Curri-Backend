@@ -43,3 +43,34 @@ export function trimString({ obj, key }: RawTransformParams): unknown {
   const raw = obj[key];
   return typeof raw === 'string' ? raw.trim() : raw;
 }
+
+/**
+ * Trims every string item of an array field. Non-arrays and non-string items
+ * pass through unchanged so the validators reject them.
+ */
+export function trimStringItems({ obj, key }: RawTransformParams): unknown {
+  const raw = obj[key];
+  return Array.isArray(raw)
+    ? raw.map((item: unknown) =>
+        typeof item === 'string' ? item.trim() : item,
+      )
+    : raw;
+}
+
+/**
+ * Splits a comma-separated query string value into trimmed, non-empty items.
+ * Anything that is not a string (for example an array from a repeated query
+ * parameter) passes through unchanged for the validators.
+ *
+ * @example `?sources=jsearch, fixture` becomes `['jsearch', 'fixture']`
+ */
+export function splitCommaList({ obj, key }: RawTransformParams): unknown {
+  const raw = obj[key];
+  if (typeof raw !== 'string') {
+    return raw;
+  }
+  return raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
+}

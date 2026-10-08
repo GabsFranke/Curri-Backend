@@ -5,7 +5,24 @@ import {
   UnknownJobSourceError,
 } from '../shared/errors/job-errors';
 
-/** Machine-readable jobs error codes (contract 3.1, C6 and section 11). */
+/**
+ * Machine-readable jobs error codes (v2 contract 3.1):
+ * - `JOB_NOT_FOUND` 404: posting not in the user's feed; public: unknown job
+ * - `UNKNOWN_SOURCE` 400: public endpoints only
+ * - `PROVIDER_UNAVAILABLE` 503: public detail provider fallback failed
+ * - `PROVIDER_BUDGET_EXCEEDED` 429: `details.retryAfterSeconds`
+ * - `MATCH_LIMIT_EXCEEDED` 400: `details.maxJobs`
+ * - `MATCH_IN_PROGRESS` 409: an active match run (`details.runId`) or a
+ *   billed suggestion is running
+ * - `FREE_MATCH_UNAVAILABLE` 409: `expectFree` could not be honoured
+ * - `SEARCH_IN_PROGRESS` 409: `details.runId` of the active search run
+ * - `DRAFT_EMPTY` 400: search run or saved search with no draft queries
+ * - `RUN_NOT_FOUND` 404: run id unknown or owned by another user
+ * - `TAILOR_IN_PROGRESS` 409: another tailor for the same posting is running
+ * - `SAVED_SEARCHES_LIMIT` 409, `SAVED_SEARCH_NOT_FOUND` 404
+ * - `TAILOR_TARGET_INVALID` 400: exactly one of templateId / cvId
+ * - `TEMPLATE_NOT_FOUND` 404
+ */
 export type JobsErrorCode =
   | 'JOB_NOT_FOUND'
   | 'UNKNOWN_SOURCE'
@@ -14,10 +31,12 @@ export type JobsErrorCode =
   | 'MATCH_LIMIT_EXCEEDED'
   | 'MATCH_IN_PROGRESS'
   | 'FREE_MATCH_UNAVAILABLE'
+  | 'SEARCH_IN_PROGRESS'
+  | 'DRAFT_EMPTY'
+  | 'RUN_NOT_FOUND'
+  | 'TAILOR_IN_PROGRESS'
   | 'SAVED_SEARCHES_LIMIT'
   | 'SAVED_SEARCH_NOT_FOUND'
-  | 'SAVED_JOBS_LIMIT'
-  | 'HIDDEN_JOBS_LIMIT'
   | 'TAILOR_TARGET_INVALID'
   | 'TEMPLATE_NOT_FOUND';
 

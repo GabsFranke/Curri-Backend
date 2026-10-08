@@ -4,7 +4,6 @@ import { LoggerService } from '../../logger/logger.service';
 import {
   INITIAL_QUERIES_PREFERENCE,
   JobsUserStateService,
-  LAST_SEARCH_PREFERENCE,
 } from './jobs-user-state.service';
 
 const USER = 'auth0|user-1';
@@ -19,6 +18,7 @@ describe('JobsUserStateService', () => {
       deleteMany: jest.Mock;
     };
     $executeRaw: jest.Mock;
+    $transaction: jest.Mock;
   };
   let service: JobsUserStateService;
 
@@ -38,6 +38,7 @@ describe('JobsUserStateService', () => {
         deleteMany: jest.fn(),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
+      $transaction: jest.fn(),
     };
     service = new JobsUserStateService(
       prisma as unknown as PrismaService,
@@ -151,9 +152,9 @@ describe('JobsUserStateService', () => {
 
   describe('setPreference', () => {
     it('merges one key atomically with parameterized jsonb', async () => {
-      const value = { queries: ['react'], filters: {}, searchedAt: 'now' };
+      const value = { profileQueries: ['react'], aiQueries: [] };
 
-      await service.setPreference(USER, LAST_SEARCH_PREFERENCE, value);
+      await service.setPreference(USER, INITIAL_QUERIES_PREFERENCE, value);
 
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
       const [strings, key, json, user] = prisma.$executeRaw.mock.calls[0];
@@ -161,7 +162,7 @@ describe('JobsUserStateService', () => {
       expect(sql).toContain('"identity_billing"."app_users"');
       expect(sql).toContain('|| jsonb_build_object(?::text, ?::jsonb)');
       expect(sql).toContain("jsonb_typeof(preferences) = 'object'");
-      expect(key).toBe(LAST_SEARCH_PREFERENCE);
+      expect(key).toBe(INITIAL_QUERIES_PREFERENCE);
       expect(JSON.parse(json as string)).toEqual(value);
       expect(user).toBe(USER);
     });
@@ -169,7 +170,7 @@ describe('JobsUserStateService', () => {
     it('logs when no user row was updated', async () => {
       prisma.$executeRaw.mockResolvedValue(0);
 
-      await service.setPreference(USER, LAST_SEARCH_PREFERENCE, {});
+      await service.setPreference(USER, INITIAL_QUERIES_PREFERENCE, {});
 
       expect(logger.warn).toHaveBeenCalled();
     });
@@ -229,6 +230,122 @@ describe('JobsUserStateService', () => {
       expect(params).toEqual(
         expect.arrayContaining([USER, INITIAL_QUERIES_PREFERENCE]),
       );
+    });
+  });
+
+  describe('withBilledOperationLock', () => {
+    function lockTx(order: string[]) {
+      return {
+        $executeRaw: jest.fn().mockImplementation(() => {
+          order.push('insert');
+          return Promise.resolve(1);
+        }),
+        $queryRaw: jest.fn().mockImplementation(() => {
+          order.push('lock');
+          return Promise.resolve([{ '?column?': 1 }]);
+        }),
+      };
+    }
+
+    it('creates the settings row if missing, locks it FOR UPDATE, then runs fn with the transaction', async () => {
+      const order: string[] = [];
+      const tx = lockTx(order);
+      prisma.$transaction.mockImplementation(
+        (callback: (client: unknown) => Promise<unknown>) => callback(tx),
+      );
+      const fn = jest.fn().mockImplementation(() => {
+        order.push('fn');
+        return Promise.resolve('result');
+      });
+
+      await expect(service.withBilledOperationLock(USER, fn)).resolves.toBe(
+        'result',
+      );
+
+      expect(order).toEqual(['insert', 'lock', 'fn']);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      // A race-free create: concurrent first-time callers must not hit P2002.
+      const [insertStrings, ...insertParams] = tx.$executeRaw.mock.calls[0];
+      const insertSql = (insertStrings as string[]).join('?');
+      expect(insertSql).toContain(
+        'INSERT INTO "user_content"."jobs_user_settings"',
+      );
+      expect(insertSql).toContain('ON CONFLICT (auth0_user_id) DO NOTHING');
+      expect(insertParams).toEqual([USER]);
+      const [strings, ...params] = tx.$queryRaw.mock.calls[0];
+      const sql = (strings as string[]).join('?');
+      expect(sql).toContain('FROM "user_content"."jobs_user_settings"');
+      expect(sql).toContain('WHERE auth0_user_id = ?');
+      expect(sql).toContain('FOR UPDATE');
+      expect(params).toEqual([USER]);
+      expect(fn).toHaveBeenCalledWith(tx);
+    });
+
+    it('rethrows an error from fn without catching it inside the transaction', async () => {
+      const tx = lockTx([]);
+      prisma.$transaction.mockImplementation(
+        (callback: (client: unknown) => Promise<unknown>) => callback(tx),
+      );
+      const conflict = new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint failed',
+        { code: 'P2002', clientVersion: 'test' },
+      );
+
+      await expect(
+        service.withBilledOperationLock(USER, () => Promise.reject(conflict)),
+      ).rejects.toBe(conflict);
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('activeMatchRun', () => {
+    it('finds the newest queued or running run whose lease has not expired', async () => {
+      const now = new Date('2026-10-08T12:00:00.000Z');
+      const run = { id: 'mrun-1', status: 'running' };
+      const tx = { jobMatchRun: { findFirst: jest.fn() } };
+      tx.jobMatchRun.findFirst.mockResolvedValue(run);
+
+      await expect(
+        service.activeMatchRun(
+          tx as unknown as Prisma.TransactionClient,
+          USER,
+          now,
+        ),
+      ).resolves.toBe(run);
+      expect(tx.jobMatchRun.findFirst).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: USER,
+          status: { in: ['queued', 'running'] },
+          lease_expires_at: { gte: now },
+        },
+        orderBy: { created_at: 'desc' },
+      });
+    });
+  });
+
+  describe('suggestionInFlight', () => {
+    const now = new Date('2026-10-08T12:00:00.000Z');
+
+    it.each([
+      ['no settings row', null, false],
+      ['no suggestion started', { suggest_started_at: null }, false],
+      [
+        'a suggestion started 30 s ago',
+        { suggest_started_at: new Date('2026-10-08T11:59:30.000Z') },
+        true,
+      ],
+      [
+        'a suggestion started exactly 2 min ago',
+        { suggest_started_at: new Date('2026-10-08T11:58:00.000Z') },
+        false,
+      ],
+      [
+        'a suggestion started 5 min ago',
+        { suggest_started_at: new Date('2026-10-08T11:55:00.000Z') },
+        false,
+      ],
+    ])('with %s returns %p', (_label, row, expected) => {
+      expect(service.suggestionInFlight(row, now)).toBe(expected);
     });
   });
 });

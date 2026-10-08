@@ -1,12 +1,22 @@
+import { JobMatchRun, JobSearchRun, Prisma } from '@prisma/client';
 import { JobMatchScore } from '../shared/matching/matching.types';
 import { JobListing } from '../types/job.types';
 import {
-  JobMatchResultRow,
   jobKey,
-  matchResultRowToDto,
+  JobStateRow,
+  jsonStringArray,
+  postingToJobListingDto,
+  PostingListingRow,
+  stateMatchToDto,
+  StateMatchRow,
   toDescriptionSnippet,
   toJobListingDto,
   toJobMatchScoreDto,
+  toJobStateDto,
+  toMatchRunDto,
+  toSearchFiltersDto,
+  toSearchRunDto,
+  toStoredScore,
 } from './job.mappers';
 
 function listing(overrides: Partial<JobListing> = {}): JobListing {
@@ -264,62 +274,371 @@ describe('toJobMatchScoreDto', () => {
   });
 });
 
-describe('matchResultRowToDto', () => {
-  const row = (
-    overrides: Partial<JobMatchResultRow> = {},
-  ): JobMatchResultRow => ({
+describe('jsonStringArray', () => {
+  it('keeps string items of an array and returns [] otherwise', () => {
+    expect(jsonStringArray(['a', 1, null, 'b'])).toEqual(['a', 'b']);
+    expect(jsonStringArray({ a: 1 })).toEqual([]);
+    expect(jsonStringArray(undefined)).toEqual([]);
+  });
+});
+
+describe('toSearchFiltersDto', () => {
+  it('keeps only well-typed filter fields', () => {
+    expect(
+      toSearchFiltersDto({
+        remote: 'yes',
+        salaryMin: 90000,
+        sources: ['fixture', 7],
+        matchTier: 'excellent',
+      }),
+    ).toEqual({ salaryMin: 90000, sources: ['fixture'] });
+    expect(toSearchFiltersDto({ remote: false, matchTier: 'strong' })).toEqual({
+      remote: false,
+      matchTier: 'strong',
+    });
+  });
+
+  it('returns null for a non-object', () => {
+    expect(toSearchFiltersDto(['remote'])).toBeNull();
+    expect(toSearchFiltersDto(null)).toBeNull();
+  });
+});
+
+function postingRow(
+  overrides: Partial<PostingListingRow> = {},
+): PostingListingRow {
+  return {
     source: 'fixture',
-    external_job_id: 'fx-02',
-    overall: 85,
-    score: score({
-      jobId: 'stale',
-      overall: 10,
-    }) as unknown as JobMatchResultRow['score'],
-    fit_insight: 'Stored insight.',
-    scored_at: new Date('2026-10-06T09:30:00.000Z'),
+    external_id: 'fx-07',
+    title: 'Platform Engineer',
+    company: 'Northwind Labs',
+    description: 'Build things. '.repeat(100),
+    url: 'https://jobs.example.com/fx-07',
+    location: 'Remote (EU)',
+    is_remote: true,
+    employment_type: 'FULLTIME',
+    salary_min: 70000,
+    salary_max: null,
+    salary_currency: 'EUR',
+    posted_at: new Date('2026-09-20T00:00:00.000Z'),
     ...overrides,
-  });
+  };
+}
 
-  it('takes identity, overall, insight and time from the columns', () => {
-    const dto = matchResultRowToDto(row());
+describe('postingToJobListingDto', () => {
+  it('uses the external id and maps the columns, with a snippet', () => {
+    const dto = postingToJobListingDto(postingRow(), { snippet: true });
 
-    expect(dto).toMatchObject({
-      jobId: 'fx-02',
+    expect(dto).toEqual({
+      id: 'fx-07',
       source: 'fixture',
-      overall: 85,
-      tier: 'strong',
-      fitInsight: 'Stored insight.',
-      scoredAt: '2026-10-06T09:30:00.000Z',
-      jobTitle: 'Backend Engineer',
-      mustHaveSkills: 80,
-      missingNiceToHaveSkills: ['Kafka'],
+      title: 'Platform Engineer',
+      company: 'Northwind Labs',
+      description: expect.any(String),
+      url: 'https://jobs.example.com/fx-07',
+      location: 'Remote (EU)',
+      isRemote: true,
+      employmentType: 'FULLTIME',
+      salaryMin: 70000,
+      salaryCurrency: 'EUR',
+      postedDate: '2026-09-20T00:00:00.000Z',
     });
-    expect(dto.breakdown).toHaveLength(5);
+    expect(dto.description.length).toBeLessThanOrEqual(500);
+    expect(dto).not.toHaveProperty('salaryMax');
   });
 
-  it('tolerates a malformed score JSON', () => {
-    const dto = matchResultRowToDto(
-      row({ score: ['not', 'an', 'object'] as JobMatchResultRow['score'] }),
+  it('keeps the full description when snippet is false', () => {
+    const row = postingRow();
+
+    expect(postingToJobListingDto(row, { snippet: false }).description).toBe(
+      row.description,
     );
-
-    expect(dto).toMatchObject({
-      jobTitle: '',
-      company: '',
-      mustHaveSkills: 0,
-      matchedMustHaveSkills: [],
-      overall: 85,
-    });
   });
 
-  it('drops non-string entries from stored skill lists', () => {
-    const dto = matchResultRowToDto(
-      row({
-        score: {
-          matchedMustHaveSkills: ['SQL', 3, null],
-        } as JobMatchResultRow['score'],
+  it('reports a missing posted date as an empty string', () => {
+    expect(
+      postingToJobListingDto(postingRow({ posted_at: null }), {
+        snippet: true,
+      }).postedDate,
+    ).toBe('');
+  });
+});
+
+describe('stateMatchToDto', () => {
+  const scoredAt = new Date('2026-10-08T09:00:00.000Z');
+  const posting = {
+    source: 'fixture',
+    external_id: 'fx-01',
+    title: 'Backend Engineer',
+    company: 'Lumen Freight',
+  };
+
+  function stateRow(overrides: Partial<StateMatchRow> = {}): StateMatchRow {
+    return {
+      match_overall: 79,
+      match_score: toStoredScore(score()) as Prisma.JsonValue,
+      match_scored_at: scoredAt,
+      posting,
+      ...overrides,
+    };
+  }
+
+  it('round-trips a stored score to the same wire score', () => {
+    expect(stateMatchToDto(stateRow())).toEqual(
+      toJobMatchScoreDto(score(), scoredAt),
+    );
+  });
+
+  it('returns null for an unscored posting', () => {
+    expect(stateMatchToDto(stateRow({ match_score: null }))).toBeNull();
+    expect(stateMatchToDto(stateRow({ match_scored_at: null }))).toBeNull();
+  });
+
+  it('takes identity from the posting and overall from the column', () => {
+    const dto = stateMatchToDto(
+      stateRow({
+        match_overall: 85,
+        match_score: toStoredScore(
+          score({ jobId: 'stale', source: 'other', overall: 10 }),
+        ) as Prisma.JsonValue,
       }),
     );
 
-    expect(dto.matchedMustHaveSkills).toEqual(['SQL']);
+    expect(dto).toMatchObject({
+      jobId: 'fx-01',
+      source: 'fixture',
+      overall: 85,
+      tier: 'strong',
+    });
+  });
+
+  it('tolerates a malformed score JSON', () => {
+    const dto = stateMatchToDto(
+      stateRow({ match_score: ['not', 'an', 'object'] }),
+    );
+
+    expect(dto).toMatchObject({
+      jobTitle: 'Backend Engineer',
+      company: 'Lumen Freight',
+      mustHaveSkills: 0,
+      matchedMustHaveSkills: [],
+      fitInsight: '',
+      overall: 79,
+    });
+    expect(dto?.breakdown).toHaveLength(5);
+  });
+});
+
+describe('toJobStateDto', () => {
+  const row: JobStateRow = {
+    first_found_at: new Date('2026-10-01T10:00:00.000Z'),
+    last_found_at: new Date('2026-10-08T10:00:00.000Z'),
+    seen_at: new Date('2026-10-02T10:00:00.000Z'),
+    saved_at: null,
+    hidden_at: null,
+    applied_at: new Date('2026-10-03T10:00:00.000Z'),
+    tailored_cv_id: '0b6f0b8e-3a2c-4d1e-9f00-000000000001',
+  };
+
+  it('maps timestamps to ISO strings and nulls', () => {
+    expect(toJobStateDto(row, true)).toEqual({
+      firstFoundAt: '2026-10-01T10:00:00.000Z',
+      lastFoundAt: '2026-10-08T10:00:00.000Z',
+      seenAt: '2026-10-02T10:00:00.000Z',
+      savedAt: null,
+      hiddenAt: null,
+      appliedAt: '2026-10-03T10:00:00.000Z',
+      tailoredCvId: '0b6f0b8e-3a2c-4d1e-9f00-000000000001',
+    });
+  });
+
+  it('reports tailoredCvId null when the CV no longer exists', () => {
+    expect(toJobStateDto(row, false).tailoredCvId).toBeNull();
+  });
+});
+
+describe('toSearchRunDto', () => {
+  function searchRun(overrides: Partial<JobSearchRun> = {}): JobSearchRun {
+    return {
+      id: 'run-1',
+      auth0_user_id: 'auth0|user-1',
+      status: 'partial',
+      queries: ['react developer', 3],
+      filters: { remote: true },
+      refresh: false,
+      auto_free_match: false,
+      free_match_outcome: null,
+      provider_calls: 2,
+      postings_found: 14,
+      new_postings: 9,
+      failures: [
+        { provider: 'jsearch', query: 'react developer', reason: 'timeout' },
+        { provider: 'jsearch', query: 'x', reason: 'exploded' },
+      ],
+      error: null,
+      lease_expires_at: null,
+      started_at: new Date('2026-10-08T10:00:00.000Z'),
+      finished_at: new Date('2026-10-08T10:00:05.000Z'),
+      created_at: new Date('2026-10-08T09:59:59.000Z'),
+      updated_at: new Date('2026-10-08T10:00:05.000Z'),
+      ...overrides,
+    };
+  }
+
+  it('maps a finished run and drops malformed JSON items', () => {
+    expect(toSearchRunDto(searchRun())).toEqual({
+      id: 'run-1',
+      status: 'partial',
+      queries: ['react developer'],
+      filters: { remote: true },
+      refresh: false,
+      providerCalls: 2,
+      postingsFound: 14,
+      newPostings: 9,
+      failures: [
+        { provider: 'jsearch', query: 'react developer', reason: 'timeout' },
+      ],
+      error: null,
+      freeMatch: null,
+      createdAt: '2026-10-08T09:59:59.000Z',
+      startedAt: '2026-10-08T10:00:00.000Z',
+      finishedAt: '2026-10-08T10:00:05.000Z',
+    });
+  });
+
+  it('reports a requested free match until the worker stores an outcome', () => {
+    expect(
+      toSearchRunDto(
+        searchRun({
+          status: 'queued',
+          auto_free_match: true,
+          started_at: null,
+        }),
+      ).freeMatch,
+    ).toEqual({
+      status: 'requested',
+      matchRunId: null,
+      postingIds: [],
+      reason: null,
+    });
+  });
+
+  it('maps a stored free match outcome and the error code', () => {
+    const dto = toSearchRunDto(
+      searchRun({
+        status: 'failed',
+        error: 'INTERRUPTED',
+        auto_free_match: true,
+        free_match_outcome: {
+          status: 'unavailable',
+          matchRunId: null,
+          postingIds: ['p-1', 'p-2'],
+          reason: 'MATCH_IN_PROGRESS',
+        },
+      }),
+    );
+
+    expect(dto.error).toBe('INTERRUPTED');
+    expect(dto.freeMatch).toEqual({
+      status: 'unavailable',
+      matchRunId: null,
+      postingIds: ['p-1', 'p-2'],
+      reason: 'MATCH_IN_PROGRESS',
+    });
+  });
+
+  it('defaults malformed filters to {}', () => {
+    expect(toSearchRunDto(searchRun({ filters: 'remote' })).filters).toEqual(
+      {},
+    );
+  });
+});
+
+describe('toMatchRunDto', () => {
+  function matchRun(overrides: Partial<JobMatchRun> = {}): JobMatchRun {
+    return {
+      id: 'mrun-1',
+      auth0_user_id: 'auth0|user-1',
+      status: 'running',
+      posting_ids: ['p-1', 'p-2', 'p-3'],
+      total: 3,
+      scored: 1,
+      skipped: [
+        { postingId: 'p-3', reason: 'EXTRACTION_FAILED' },
+        { postingId: 'p-9', reason: 'GONE' },
+      ],
+      free: false,
+      usage: [],
+      cached_jobs: 1,
+      cost_cents: null,
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      charged_at: null,
+      charge_error: null,
+      error: null,
+      lease_expires_at: new Date('2026-10-08T10:01:00.000Z'),
+      started_at: new Date('2026-10-08T10:00:00.000Z'),
+      finished_at: null,
+      created_at: new Date('2026-10-08T09:59:59.000Z'),
+      updated_at: new Date('2026-10-08T10:00:10.000Z'),
+      ...overrides,
+    };
+  }
+
+  it('reports progress with a null charge while active', () => {
+    expect(toMatchRunDto(matchRun())).toEqual({
+      id: 'mrun-1',
+      status: 'running',
+      free: false,
+      postingIds: ['p-1', 'p-2', 'p-3'],
+      total: 3,
+      scored: 1,
+      skipped: [{ postingId: 'p-3', reason: 'EXTRACTION_FAILED' }],
+      charge: null,
+      error: null,
+      createdAt: '2026-10-08T09:59:59.000Z',
+      startedAt: '2026-10-08T10:00:00.000Z',
+      finishedAt: null,
+    });
+  });
+
+  it('reports the stored charge of a terminal paid run', () => {
+    const dto = toMatchRunDto(
+      matchRun({
+        status: 'completed',
+        scored: 2,
+        cost_cents: new Prisma.Decimal('1.2345'),
+        prompt_tokens: 1200,
+        completion_tokens: 300,
+        finished_at: new Date('2026-10-08T10:00:30.000Z'),
+      }),
+    );
+
+    expect(dto.charge).toEqual({
+      free: false,
+      costCents: 1.2345,
+      promptTokens: 1200,
+      completionTokens: 300,
+      jobsMatched: 2,
+      cachedJobs: 1,
+    });
+  });
+
+  it('reports costCents 0 for a free run and an uncharged failed run', () => {
+    expect(
+      toMatchRunDto(
+        matchRun({
+          status: 'completed',
+          free: true,
+          cost_cents: new Prisma.Decimal('0.5'),
+        }),
+      ).charge,
+    ).toMatchObject({ free: true, costCents: 0 });
+    expect(
+      toMatchRunDto(matchRun({ status: 'failed', error: 'INTERRUPTED' })),
+    ).toMatchObject({
+      error: 'INTERRUPTED',
+      charge: { free: false, costCents: 0 },
+    });
   });
 });

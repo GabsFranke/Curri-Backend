@@ -1,0 +1,370 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
+import {
+  splitCommaList,
+  toBooleanFlag,
+  trimString,
+} from '../../../dto/dto-transforms';
+import { JobListingDto } from '../../../dto/job-listing.dto';
+import { JobMatchScoreDto } from '../../../dto/job-match-score.dto';
+import { JOB_SOURCE_PATTERN } from '../../../dto/job-ref.dto';
+import { MATCH_TIERS } from '../../../dto/job-search-filters.dto';
+import type { MatchTier } from '../../../types/job-search.types';
+
+/**
+ * Feed sort orders (contract 3.1 `FeedSort`):
+ * - `found`: newest found first (default)
+ * - `posted`: newest posted first
+ * - `match`: best match first, unscored last
+ * - `relevance`: latest run first, in provider order
+ */
+export const FEED_SORTS = ['found', 'posted', 'match', 'relevance'] as const;
+export type FeedSort = (typeof FEED_SORTS)[number];
+
+/** Default feed sort, also the draft sort of a user who never saved one. */
+export const DEFAULT_FEED_SORT: FeedSort = 'found';
+
+/** Feed views (contract 3.1 `FeedView`). */
+export const FEED_VIEWS = ['all', 'saved', 'applied', 'hidden'] as const;
+export type FeedView = (typeof FEED_VIEWS)[number];
+
+/**
+ * Feed age conditions (contract 3.1 `FeedAge`):
+ * - `default`: excludes postings posted more than 60 days ago (no posted
+ *   date is included)
+ * - `fresh`: also excludes stale postings
+ * - `all`: no age condition
+ */
+export const FEED_AGES = ['default', 'fresh', 'all'] as const;
+export type FeedAge = (typeof FEED_AGES)[number];
+
+/** Highest feed page (the frontend pagination cap). */
+export const MAX_FEED_PAGE = 50;
+
+/** Largest feed page size. */
+export const MAX_FEED_LIMIT = 50;
+
+/** Feed page size when `limit` is absent. */
+export const DEFAULT_FEED_LIMIT = 20;
+
+/** Most sources one feed request may filter on. */
+export const MAX_FEED_SOURCES = 10;
+
+/** Whether a value is a {@link FeedSort}. */
+export function isFeedSort(value: unknown): value is FeedSort {
+  return (FEED_SORTS as readonly unknown[]).includes(value);
+}
+
+/** The age a feed request uses when it sends none: `default` for `all`, else `all`. */
+export function defaultFeedAge(view: FeedView): FeedAge {
+  return view === 'all' ? 'default' : 'all';
+}
+
+/**
+ * `GET /dashboard/jobs/feed` query string (contract 3.2 `FeedQuery`).
+ * Absent fields take the defaults documented on each property.
+ */
+export class FeedQueryDto {
+  @ApiPropertyOptional({ enum: [...FEED_VIEWS], default: 'all' })
+  @IsOptional()
+  @IsIn(FEED_VIEWS)
+  view?: FeedView;
+
+  @ApiPropertyOptional({ enum: [...FEED_SORTS], default: DEFAULT_FEED_SORT })
+  @IsOptional()
+  @IsIn(FEED_SORTS)
+  sort?: FeedSort;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: MAX_FEED_PAGE, default: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_FEED_PAGE)
+  page?: number;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_FEED_LIMIT,
+    default: DEFAULT_FEED_LIMIT,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_FEED_LIMIT)
+  limit?: number;
+
+  @ApiPropertyOptional({
+    description: "'true' = remote only, 'false' = on-site only",
+    type: String,
+    enum: ['true', 'false'],
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  remote?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Minimum annual salary; postings without a salary are excluded',
+    minimum: 0,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  salaryMin?: number;
+
+  @ApiPropertyOptional({
+    description: `Comma-separated provider source ids, at most ${MAX_FEED_SOURCES}`,
+    type: String,
+    example: 'jsearch,fixture',
+  })
+  @IsOptional()
+  @Transform(splitCommaList)
+  @IsArray()
+  @ArrayMaxSize(MAX_FEED_SOURCES)
+  @IsString({ each: true })
+  @Matches(JOB_SOURCE_PATTERN, {
+    each: true,
+    message: 'each source must be a lowercase provider id',
+  })
+  sources?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Scored postings of this tier only (unscored are excluded)',
+    enum: [...MATCH_TIERS],
+  })
+  @IsOptional()
+  @IsIn(MATCH_TIERS)
+  matchTier?: MatchTier;
+
+  @ApiPropertyOptional({
+    enum: [...FEED_AGES],
+    description: "Default 'default' for view=all, 'all' for other views",
+  })
+  @IsOptional()
+  @IsIn(FEED_AGES)
+  age?: FeedAge;
+}
+
+/** The user's state of one posting (contract 3.1 `JobState`). */
+export class JobStateDto {
+  @ApiProperty({ format: 'date-time' })
+  firstFoundAt: string;
+
+  @ApiProperty({ format: 'date-time' })
+  lastFoundAt: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  seenAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  savedAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  hiddenAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  appliedAt: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'null when never tailored or that CV no longer exists',
+  })
+  tailoredCvId: string | null;
+}
+
+/** One posting in the user's feed (contract 3.1 `FeedItem`). */
+export class FeedItemDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'job_postings id: the dashboard identity of the posting',
+  })
+  postingId: string;
+
+  @ApiProperty({
+    type: JobListingDto,
+    description: 'Feed: description snippet. Detail: full description.',
+  })
+  job: JobListingDto;
+
+  @ApiProperty({ type: JobStateDto })
+  state: JobStateDto;
+
+  @ApiProperty({
+    description:
+      'Entered the feed with the latest completed or partial run, never opened, not hidden',
+  })
+  isNew: boolean;
+
+  @ApiProperty({
+    description:
+      '"May be closed": posted more than 30 days ago or not returned by any provider for 14 days',
+  })
+  isStale: boolean;
+
+  @ApiProperty({
+    format: 'date-time',
+    description: 'Last time any provider returned the posting',
+  })
+  providerLastSeenAt: string;
+
+  @ApiProperty({ type: JobMatchScoreDto, nullable: true })
+  match: JobMatchScoreDto | null;
+
+  @ApiProperty({
+    description:
+      'The profile or the posting changed since scoring; always false when match is null',
+  })
+  scoreOutdated: boolean;
+}
+
+/** Feed badge counts (contract 3.1 `FeedCounts`), independent of view and filters. */
+export class FeedCountsDto {
+  @ApiProperty({ description: 'Postings with isNew = true' })
+  new: number;
+
+  @ApiProperty()
+  saved: number;
+
+  @ApiProperty()
+  applied: number;
+
+  @ApiProperty()
+  hidden: number;
+}
+
+/** `GET /dashboard/jobs/feed` response (contract 3.1 `FeedResponse`). */
+export class FeedResponseDto {
+  @ApiProperty({ type: [FeedItemDto] })
+  items: FeedItemDto[];
+
+  @ApiProperty({ description: 'Rows matching view and filters, before paging' })
+  total: number;
+
+  @ApiProperty({ description: '1-based' })
+  page: number;
+
+  @ApiProperty()
+  limit: number;
+
+  @ApiProperty()
+  hasMore: boolean;
+
+  @ApiProperty({ type: FeedCountsDto })
+  counts: FeedCountsDto;
+}
+
+/** `GET /dashboard/jobs/postings/:postingId` response (contract 3.1 `PostingDetailResponse`). */
+export class PostingDetailResponseDto {
+  @ApiProperty({
+    type: FeedItemDto,
+    description: 'item.job.description is the full text',
+  })
+  item: FeedItemDto;
+}
+
+/** Response of every posting state mutation (contract 3.1 `JobStateResponse`). */
+export class JobStateResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  postingId: string;
+
+  @ApiProperty({ type: JobStateDto })
+  state: JobStateDto;
+}
+
+/**
+ * `POST /dashboard/jobs/postings/:postingId/tailor` body (contract 3.2
+ * `TailorCvRequest`). Exactly one of `templateId` and `cvId`.
+ */
+export class TailorCvRequestDto {
+  @ApiPropertyOptional({
+    description: 'Create a NEW CV from this template',
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsUUID()
+  templateId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Write the job fields onto this EXISTING CV',
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsUUID()
+  cvId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Name of the new CV (templateId only). Default "<title> at <company>".',
+    minLength: 1,
+    maxLength: 120,
+  })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @Length(1, 120)
+  cvName?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'true = skip the reuse check and always write (new CV or the given cvId)',
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  forceNew?: boolean;
+}
+
+/** Job fields written to the CV. */
+export class TailoredJobDto {
+  @ApiProperty()
+  jobTitle: string;
+
+  @ApiProperty()
+  companyName: string;
+
+  @ApiProperty({
+    description: 'Full plain-text description, at most 20000 chars',
+  })
+  jobDescription: string;
+
+  @ApiProperty({ description: "'' when the posting has no URL" })
+  jobPostUrl: string;
+}
+
+/** `POST /dashboard/jobs/postings/:postingId/tailor` response (contract 3.1 `TailorCvResponse`). */
+export class TailorCvResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  cvId: string;
+
+  @ApiProperty()
+  cvName: string;
+
+  @ApiProperty({ description: 'true = new CV created from the template' })
+  created: boolean;
+
+  @ApiProperty({
+    description:
+      'true = the existing tailored CV was returned and nothing was written',
+  })
+  reused: boolean;
+
+  @ApiProperty({ type: TailoredJobDto })
+  job: TailoredJobDto;
+}

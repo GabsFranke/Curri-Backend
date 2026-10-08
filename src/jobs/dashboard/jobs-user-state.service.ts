@@ -1,19 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, ProfileItemStatus, SectionType } from '@prisma/client';
+import {
+  JobMatchRun,
+  JobsUserSettings,
+  Prisma,
+  ProfileItemStatus,
+  SectionType,
+} from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerService } from '../../logger/logger.service';
+import { SUGGEST_LOCK_MS } from './core/jobs-dashboard.constants';
 import { isJsonObject } from './json-object.util';
-
-/** `AppUser.preferences` key holding the most recent page-1 search. */
-export const LAST_SEARCH_PREFERENCE = 'jobs_last_search';
+import { ACTIVE_RUN_STATUSES } from './runs/dto/runs.dto';
 
 /** `AppUser.preferences` key caching the first-time query build. */
 export const INITIAL_QUERIES_PREFERENCE = 'jobs_initial_queries';
 
 /** Preference keys this service may write. */
-export type JobsPreferenceKey =
-  | typeof LAST_SEARCH_PREFERENCE
-  | typeof INITIAL_QUERIES_PREFERENCE;
+export type JobsPreferenceKey = typeof INITIAL_QUERIES_PREFERENCE;
 
 /**
  * Single-item sections that exist with empty fields until the user fills
@@ -26,7 +29,8 @@ const CONTENT_CHECKED_SECTIONS = new Set<SectionType>([
 
 /**
  * Per-user Jobs For You state: the one-time free match claim, preference
- * entries (last search, cached initial queries) and profile completeness.
+ * entries (cached initial queries), profile completeness and the per-user
+ * billed-operation lock.
  */
 @Injectable()
 export class JobsUserStateService {
@@ -193,6 +197,86 @@ export class JobsUserStateService {
         AND jsonb_typeof(preferences) = 'object'
         AND preferences -> ${key}::text ->> 'pending' = 'true'
     `;
+  }
+
+  /**
+   * Runs `fn` while holding the user's billed-operation lock, so the billed
+   * operations of one user (match run starts, query suggestions) are
+   * serialized across instances.
+   *
+   * One transaction: create the user's `jobs_user_settings` row if missing
+   * (so there is a row to lock), lock it `FOR UPDATE`, then run `fn` with the
+   * transaction client. `fn` must do every read and write of the operation
+   * through `tx`; the lock is released when the transaction commits or rolls
+   * back. The row is created with `INSERT ... ON CONFLICT DO NOTHING`, not a
+   * Prisma `upsert`: Prisma runs `upsert({ update: {} })` as a SELECT then an
+   * INSERT, so two first-time callers race and one fails with `P2002`. A row
+   * created here holds the column defaults (an empty draft) with
+   * `updated_at = created_at`.
+   *
+   * Errors are never caught here: an error thrown by `fn` rolls everything
+   * back and is rethrown. A Postgres transaction that hit an error (for
+   * example a `P2002` on `job_match_runs_one_active_per_user`) cannot run
+   * another statement, so:
+   * - inside `fn`, read the conflicting run first (see
+   *   {@link activeMatchRun}) and throw the 409 with `details.runId` from
+   *   that read, before inserting;
+   * - handle a `P2002` only around this call, with a fresh query outside the
+   *   transaction.
+   */
+  async withBilledOperationLock<T>(
+    userId: string,
+    fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        INSERT INTO "user_content"."jobs_user_settings" (auth0_user_id, updated_at)
+        VALUES (${userId}, CURRENT_TIMESTAMP)
+        ON CONFLICT (auth0_user_id) DO NOTHING
+      `;
+      await tx.$queryRaw`
+        SELECT 1 FROM "user_content"."jobs_user_settings"
+        WHERE auth0_user_id = ${userId}
+        FOR UPDATE
+      `;
+      return fn(tx);
+    });
+  }
+
+  /**
+   * The user's active match run: `queued` or `running` with a lease that has
+   * not expired (newest first). A run whose lease expired is left to
+   * recovery and does not count. Pass the transaction client of
+   * {@link withBilledOperationLock} when checking under the lock.
+   */
+  async activeMatchRun(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<JobMatchRun | null> {
+    return tx.jobMatchRun.findFirst({
+      where: {
+        auth0_user_id: userId,
+        status: { in: [...ACTIVE_RUN_STATUSES] },
+        lease_expires_at: { gte: now },
+      },
+      orderBy: { created_at: 'desc' },
+    });
+  }
+
+  /**
+   * Whether a billed suggestion is in flight: `suggest_started_at` is set
+   * and less than {@link SUGGEST_LOCK_MS} old. A missing row has none.
+   */
+  suggestionInFlight(
+    row: Pick<JobsUserSettings, 'suggest_started_at'> | null,
+    now: Date = new Date(),
+  ): boolean {
+    const startedAt = row?.suggest_started_at;
+    return (
+      startedAt instanceof Date &&
+      now.getTime() - startedAt.getTime() < SUGGEST_LOCK_MS
+    );
   }
 }
 

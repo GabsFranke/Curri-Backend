@@ -1,10 +1,31 @@
-import type { JobMatchResult, Prisma } from '@prisma/client';
+import type {
+  JobMatchRun,
+  JobPosting,
+  JobSearchRun,
+  Prisma,
+  UserJobState,
+} from '@prisma/client';
+import type { JobStateDto } from '../dashboard/feed/dto/feed.dto';
+import {
+  FREE_MATCH_OUTCOME_STATUSES,
+  FREE_MATCH_UNAVAILABLE_REASONS,
+  FreeMatchOutcomeDto,
+  MATCH_RUN_STATUSES,
+  MatchRunDto,
+  PROVIDER_FAILURE_REASONS,
+  ProviderFailureDto,
+  RUN_ERROR_CODES,
+  SEARCH_RUN_STATUSES,
+  SearchRunDto,
+  SKIPPED_POSTING_REASONS,
+  SkippedPostingDto,
+} from '../dashboard/runs/dto/runs.dto';
 import {
   JobMatchScore,
   MATCH_WEIGHTS,
 } from '../shared/matching/matching.types';
 import type { JobListing } from '../types/job.types';
-import { toMatchTier } from '../types/job-search.types';
+import { MatchTier, toMatchTier } from '../types/job-search.types';
 import { JobListingDto } from './job-listing.dto';
 import {
   JobMatchScoreDto,
@@ -12,6 +33,7 @@ import {
   MATCH_BREAKDOWN_LABELS,
   MatchBreakdownKey,
 } from './job-match-score.dto';
+import { JobSearchFiltersDto, MATCH_TIERS } from './job-search-filters.dto';
 
 /** Longest description snippet on list endpoints. */
 export const DESCRIPTION_SNIPPET_LENGTH = 500;
@@ -27,18 +49,45 @@ export type MappableJobListing = Omit<JobListing, 'postedDate'> & {
   postedDate: Date | string;
 };
 
-/** The `JobMatchResult` columns {@link matchResultRowToDto} reads. */
-export type JobMatchResultRow = Pick<
-  JobMatchResult,
+/** The `job_postings` columns {@link postingToJobListingDto} reads. */
+export type PostingListingRow = Pick<
+  JobPosting,
   | 'source'
-  | 'external_job_id'
-  | 'overall'
-  | 'score'
-  | 'fit_insight'
-  | 'scored_at'
+  | 'external_id'
+  | 'title'
+  | 'company'
+  | 'description'
+  | 'url'
+  | 'location'
+  | 'is_remote'
+  | 'employment_type'
+  | 'salary_min'
+  | 'salary_max'
+  | 'salary_currency'
+  | 'posted_at'
 >;
 
-/** Key of `JobSearchResponse.matches` and of in-memory score maps. */
+/** The `user_job_states` match columns plus the posting identity {@link stateMatchToDto} reads. */
+export type StateMatchRow = Pick<
+  UserJobState,
+  'match_overall' | 'match_score' | 'match_scored_at'
+> & {
+  posting: Pick<JobPosting, 'source' | 'external_id' | 'title' | 'company'>;
+};
+
+/** The `user_job_states` columns {@link toJobStateDto} reads. */
+export type JobStateRow = Pick<
+  UserJobState,
+  | 'first_found_at'
+  | 'last_found_at'
+  | 'seen_at'
+  | 'saved_at'
+  | 'hidden_at'
+  | 'applied_at'
+  | 'tailored_cv_id'
+>;
+
+/** Key of in-memory maps of listings: `${source}:${jobId}`. */
 export function jobKey(source: string, jobId: string): string {
   return `${source}:${jobId}`;
 }
@@ -117,6 +166,36 @@ export function toJobListingDto(
 }
 
 /**
+ * Stored posting to wire `JobListing`: `id` is the provider external id (as
+ * on the public board), `postedDate` is `''` when the posting has no date,
+ * and the description is a snippet or the full text as in
+ * {@link toJobListingDto}.
+ */
+export function postingToJobListingDto(
+  row: PostingListingRow,
+  options: { snippet: boolean },
+): JobListingDto {
+  return toJobListingDto(
+    {
+      id: row.external_id,
+      source: row.source,
+      title: row.title,
+      company: row.company,
+      description: row.description,
+      url: row.url,
+      location: row.location,
+      isRemote: row.is_remote,
+      employmentType: row.employment_type ?? undefined,
+      salaryMin: row.salary_min ?? undefined,
+      salaryMax: row.salary_max ?? undefined,
+      salaryCurrency: row.salary_currency ?? undefined,
+      postedDate: row.posted_at ?? '',
+    },
+    options,
+  );
+}
+
+/**
  * Domain match score to wire `JobMatchScore`: scores are rounded to integers
  * in 0..100, and `tier`, the 5-item `breakdown` (weights from
  * {@link MATCH_WEIGHTS}) and `scoredAt` are added.
@@ -162,42 +241,181 @@ export function toJobMatchScoreDto(
   };
 }
 
+/** The domain score as stored in `user_job_states.match_score`. */
+export function toStoredScore(match: JobMatchScore): Prisma.InputJsonObject {
+  return {
+    jobId: match.jobId,
+    source: match.source,
+    jobTitle: match.jobTitle,
+    company: match.company,
+    overall: match.overall,
+    mustHaveSkills: match.mustHaveSkills,
+    niceToHaveSkills: match.niceToHaveSkills,
+    experience: match.experience,
+    domain: match.domain,
+    roleFit: match.roleFit,
+    matchedMustHaveSkills: match.matchedMustHaveSkills,
+    missingMustHaveSkills: match.missingMustHaveSkills,
+    matchedNiceToHaveSkills: match.matchedNiceToHaveSkills,
+    missingNiceToHaveSkills: match.missingNiceToHaveSkills,
+    fitInsight: match.fitInsight,
+  };
+}
+
 /**
- * Stored `JobMatchResult` row to wire `JobMatchScore`.
+ * The stored match of a `user_job_states` row on the wire; `null` when the
+ * posting was never scored (`match_score` or `match_scored_at` is null).
  *
- * The identity, `overall`, `fit_insight` and `scored_at` columns are
- * authoritative; the remaining fields are read defensively from the `score`
- * JSON (a domain `JobMatchScore`), so a malformed value yields zeros and
- * empty lists rather than an exception.
+ * `jobId` and `source` come from the posting. `match_overall` is
+ * authoritative for `overall`; every other field is read defensively from
+ * the `match_score` JSON (written by {@link toStoredScore}), so a malformed
+ * value yields zeros and empty lists rather than an exception.
  */
-export function matchResultRowToDto(row: JobMatchResultRow): JobMatchScoreDto {
-  const stored: Prisma.JsonObject =
-    typeof row.score === 'object' &&
-    row.score !== null &&
-    !Array.isArray(row.score)
-      ? row.score
-      : {};
+export function stateMatchToDto(row: StateMatchRow): JobMatchScoreDto | null {
+  if (row.match_score === null || row.match_scored_at === null) {
+    return null;
+  }
+  const stored: Prisma.JsonObject = isJsonObject(row.match_score)
+    ? row.match_score
+    : {};
 
   return toJobMatchScoreDto(
     {
-      jobId: row.external_job_id,
-      source: row.source,
-      jobTitle: jsonString(stored.jobTitle),
-      company: jsonString(stored.company),
-      overall: row.overall,
+      jobId: row.posting.external_id,
+      source: row.posting.source,
+      jobTitle: jsonString(stored.jobTitle) || row.posting.title,
+      company: jsonString(stored.company) || row.posting.company,
+      overall: row.match_overall ?? jsonNumber(stored.overall),
       mustHaveSkills: jsonNumber(stored.mustHaveSkills),
       niceToHaveSkills: jsonNumber(stored.niceToHaveSkills),
       experience: jsonNumber(stored.experience),
       domain: jsonNumber(stored.domain),
       roleFit: jsonNumber(stored.roleFit),
-      matchedMustHaveSkills: jsonStrings(stored.matchedMustHaveSkills),
-      missingMustHaveSkills: jsonStrings(stored.missingMustHaveSkills),
-      matchedNiceToHaveSkills: jsonStrings(stored.matchedNiceToHaveSkills),
-      missingNiceToHaveSkills: jsonStrings(stored.missingNiceToHaveSkills),
-      fitInsight: row.fit_insight,
+      matchedMustHaveSkills: jsonStringArray(stored.matchedMustHaveSkills),
+      missingMustHaveSkills: jsonStringArray(stored.missingMustHaveSkills),
+      matchedNiceToHaveSkills: jsonStringArray(stored.matchedNiceToHaveSkills),
+      missingNiceToHaveSkills: jsonStringArray(stored.missingNiceToHaveSkills),
+      fitInsight: jsonString(stored.fitInsight),
     },
-    row.scored_at,
+    row.match_scored_at,
   );
+}
+
+/**
+ * A `user_job_states` row to wire `JobState`.
+ *
+ * @param cvExists - whether `tailored_cv_id` still names a CV of the user;
+ * when false, `tailoredCvId` is null
+ */
+export function toJobStateDto(
+  row: JobStateRow,
+  cvExists: boolean,
+): JobStateDto {
+  return {
+    firstFoundAt: row.first_found_at.toISOString(),
+    lastFoundAt: row.last_found_at.toISOString(),
+    seenAt: toIsoOrNull(row.seen_at),
+    savedAt: toIsoOrNull(row.saved_at),
+    hiddenAt: toIsoOrNull(row.hidden_at),
+    appliedAt: toIsoOrNull(row.applied_at),
+    tailoredCvId: cvExists ? row.tailored_cv_id : null,
+  };
+}
+
+/**
+ * A `job_search_runs` row to wire `SearchRun`. JSON columns are read
+ * defensively (malformed items are dropped). A run that requested the free
+ * match but has no stored outcome yet reports `freeMatch.status: 'requested'`.
+ */
+export function toSearchRunDto(row: JobSearchRun): SearchRunDto {
+  return {
+    id: row.id,
+    status: oneOf(SEARCH_RUN_STATUSES, row.status) ?? 'failed',
+    queries: jsonStringArray(row.queries),
+    filters: toSearchFiltersDto(row.filters) ?? {},
+    refresh: row.refresh,
+    providerCalls: row.provider_calls,
+    postingsFound: row.postings_found,
+    newPostings: row.new_postings,
+    failures: toProviderFailures(row.failures),
+    error: oneOf(RUN_ERROR_CODES, row.error),
+    freeMatch:
+      toFreeMatchOutcome(row.free_match_outcome) ??
+      (row.auto_free_match ? requestedFreeMatch() : null),
+    createdAt: row.created_at.toISOString(),
+    startedAt: toIsoOrNull(row.started_at),
+    finishedAt: toIsoOrNull(row.finished_at),
+  };
+}
+
+/**
+ * A `job_match_runs` row to wire `MatchRun`. `charge` is null until the run
+ * is terminal (`completed` or `failed`); it then reports the stored cost and
+ * token columns, and `costCents: 0` for a free run.
+ */
+export function toMatchRunDto(row: JobMatchRun): MatchRunDto {
+  const status = oneOf(MATCH_RUN_STATUSES, row.status) ?? 'failed';
+  const terminal = status === 'completed' || status === 'failed';
+
+  return {
+    id: row.id,
+    status,
+    free: row.free,
+    postingIds: [...row.posting_ids],
+    total: row.total,
+    scored: row.scored,
+    skipped: toSkippedPostings(row.skipped),
+    charge: terminal
+      ? {
+          free: row.free,
+          costCents:
+            row.free || row.cost_cents === null ? 0 : row.cost_cents.toNumber(),
+          promptTokens: row.prompt_tokens,
+          completionTokens: row.completion_tokens,
+          jobsMatched: row.scored,
+          cachedJobs: row.cached_jobs,
+        }
+      : null,
+    error: oneOf(RUN_ERROR_CODES, row.error),
+    createdAt: row.created_at.toISOString(),
+    startedAt: toIsoOrNull(row.started_at),
+    finishedAt: toIsoOrNull(row.finished_at),
+  };
+}
+
+/**
+ * Stored `JobSearchFilters` JSON (draft, run or saved search) to the wire
+ * shape, keeping only well-typed fields. `null` when the value is not an
+ * object.
+ */
+export function toSearchFiltersDto(
+  value: Prisma.JsonValue,
+): JobSearchFiltersDto | null {
+  if (!isJsonObject(value)) {
+    return null;
+  }
+  const filters: JobSearchFiltersDto = {};
+  if (typeof value.remote === 'boolean') {
+    filters.remote = value.remote;
+  }
+  if (typeof value.salaryMin === 'number') {
+    filters.salaryMin = value.salaryMin;
+  }
+  if (Array.isArray(value.sources)) {
+    filters.sources = jsonStringArray(value.sources);
+  }
+  const matchTier = oneOf<MatchTier>(MATCH_TIERS, value.matchTier);
+  if (matchTier) {
+    filters.matchTier = matchTier;
+  }
+  return filters;
+}
+
+/** The string items of a stored JSON array; `[]` when it is not an array. */
+export function jsonStringArray(value: Prisma.JsonValue | undefined): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
 }
 
 /** Integer percentage in 0..100; non-numbers become 0. */
@@ -214,6 +432,24 @@ function toIsoString(value: Date | string): string {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString();
 }
 
+function toIsoOrNull(value: Date | null): string | null {
+  return value ? value.toISOString() : null;
+}
+
+function isJsonObject(
+  value: Prisma.JsonValue | undefined,
+): value is Prisma.JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** `value` when it is one of `allowed`, else null. */
+function oneOf<T extends string>(
+  allowed: readonly T[],
+  value: unknown,
+): T | null {
+  return (allowed as readonly unknown[]).includes(value) ? (value as T) : null;
+}
+
 function jsonString(value: Prisma.JsonValue | undefined): string {
   return typeof value === 'string' ? value : '';
 }
@@ -222,8 +458,66 @@ function jsonNumber(value: Prisma.JsonValue | undefined): number {
   return typeof value === 'number' ? value : 0;
 }
 
-function jsonStrings(value: Prisma.JsonValue | undefined): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string')
-    : [];
+function toProviderFailures(value: Prisma.JsonValue): ProviderFailureDto[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const failures: ProviderFailureDto[] = [];
+  for (const item of value) {
+    const reason = isJsonObject(item)
+      ? oneOf(PROVIDER_FAILURE_REASONS, item.reason)
+      : null;
+    if (
+      isJsonObject(item) &&
+      reason &&
+      typeof item.provider === 'string' &&
+      typeof item.query === 'string'
+    ) {
+      failures.push({ provider: item.provider, query: item.query, reason });
+    }
+  }
+  return failures;
+}
+
+function toSkippedPostings(value: Prisma.JsonValue): SkippedPostingDto[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const skipped: SkippedPostingDto[] = [];
+  for (const item of value) {
+    const reason = isJsonObject(item)
+      ? oneOf(SKIPPED_POSTING_REASONS, item.reason)
+      : null;
+    if (isJsonObject(item) && reason && typeof item.postingId === 'string') {
+      skipped.push({ postingId: item.postingId, reason });
+    }
+  }
+  return skipped;
+}
+
+function toFreeMatchOutcome(
+  value: Prisma.JsonValue,
+): FreeMatchOutcomeDto | null {
+  if (!isJsonObject(value)) {
+    return null;
+  }
+  const status = oneOf(FREE_MATCH_OUTCOME_STATUSES, value.status);
+  if (!status) {
+    return null;
+  }
+  return {
+    status,
+    matchRunId: typeof value.matchRunId === 'string' ? value.matchRunId : null,
+    postingIds: jsonStringArray(value.postingIds),
+    reason: oneOf(FREE_MATCH_UNAVAILABLE_REASONS, value.reason),
+  };
+}
+
+function requestedFreeMatch(): FreeMatchOutcomeDto {
+  return {
+    status: 'requested',
+    matchRunId: null,
+    postingIds: [],
+    reason: null,
+  };
 }

@@ -86,6 +86,8 @@ describe('SavedSearchesService', () => {
           name: 'Remote React',
           queries: ['react developer remote'],
           filters: { remote: true },
+          sort: null,
+          aiQueryKeys: [],
           createdAt: '2026-10-01T10:00:00.000Z',
           updatedAt: '2026-10-02T10:00:00.000Z',
         },

@@ -1,23 +1,23 @@
 import { Module } from '@nestjs/common';
-import { DashboardJobsModule } from './dashboard/dashboard-jobs.module';
-import { SavedJobsModule } from './dashboard/saved/saved-jobs.module';
+import { SearchDraftModule } from './dashboard/draft/search-draft.module';
+import { JobsFeedModule } from './dashboard/feed/jobs-feed.module';
+import { JobRunsModule } from './dashboard/runs/job-runs.module';
+import { SavedSearchesModule } from './dashboard/saved/saved-searches.module';
 import { PublicJobsModule } from './public/public-jobs.module';
 import { JobsSharedModule } from './shared/jobs-shared.module';
 
 /**
- * Root of the Jobs For You feature.
- *
- * Import order matters: Nest registers routes module by module, and
- * `SavedJobsModule` must come before `DashboardJobsModule` so the literal
- * `dashboard/jobs/saved-jobs/...` routes win over the parameterized
- * `dashboard/jobs/:source/:jobId/...` routes with the same segment count.
+ * Root of the Jobs For You feature: the public board and the authenticated
+ * dashboard modules (feed, runs, search draft, saved searches).
  */
 @Module({
   imports: [
     JobsSharedModule,
     PublicJobsModule,
-    SavedJobsModule,
-    DashboardJobsModule,
+    JobsFeedModule,
+    JobRunsModule,
+    SearchDraftModule,
+    SavedSearchesModule,
   ],
   exports: [JobsSharedModule],
 })
