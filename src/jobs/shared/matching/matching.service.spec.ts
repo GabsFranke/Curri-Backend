@@ -28,7 +28,11 @@ describe('matchConcurrency', () => {
   });
 });
 import { SkillMatcherService } from './skill-matcher.service';
-import { MATCH_WEIGHTS, MAX_JOBS_PER_MATCH } from './matching.types';
+import {
+  JobEvaluatedEvent,
+  MATCH_WEIGHTS,
+  MAX_JOBS_PER_MATCH,
+} from './matching.types';
 import {
   RequirementExtraction,
   RequirementExtractorService,
@@ -537,6 +541,196 @@ describe('MatchingService', () => {
         extractionUsage,
         { promptTokens: 321, completionTokens: 45, model: 'fast-model' },
       ]);
+    });
+  });
+
+  describe('onJobEvaluated hook', () => {
+    const extractionUsage: TokenUsage = {
+      promptTokens: 1000,
+      completionTokens: 100,
+      model: 'quality-model',
+    };
+    const fallbackUsage: TokenUsage = {
+      promptTokens: 900,
+      completionTokens: 20,
+      model: 'quality-model',
+    };
+
+    /**
+     * One job per outcome: a cache hit, a fresh extraction, a keyword
+     * fallback and a throwing extraction.
+     */
+    const mixedBatch = (): JobListing[] => {
+      mockProfileVersion.getActiveProfile.mockResolvedValue([
+        ...skillItems('React', 'TypeScript'),
+        experienceSection(),
+      ]);
+      const byId: Record<string, RequirementExtraction> = {
+        cached: extraction(),
+        extracted: extraction(
+          createRequirements({ mustHaveSkills: ['React', 'Go'] }),
+          { fromCache: false, usage: extractionUsage },
+        ),
+        fallback: extraction(createRequirements({ confidence: 0 }), {
+          fallback: true,
+          fromCache: false,
+          usage: fallbackUsage,
+        }),
+      };
+      mockExtractor.extractRequirementsWithUsage.mockImplementation(
+        (job: JobListing) =>
+          job.id === 'broken'
+            ? Promise.reject(new Error('extraction failed'))
+            : Promise.resolve(byId[job.id]),
+      );
+      return ['cached', 'extracted', 'fallback', 'broken'].map((id) =>
+        createJob({ id, title: `Job ${id}` }),
+      );
+    };
+
+    it('reports each job once with its provisional score, usage and cache flag', async () => {
+      const jobs = mixedBatch();
+      const events: JobEvaluatedEvent[] = [];
+
+      const result = await service.matchJobs(USER_ID, jobs, {
+        onJobEvaluated: (event) => {
+          events.push(event);
+        },
+      });
+
+      expect(events.map((event) => event.job.id).sort()).toEqual([
+        'broken',
+        'cached',
+        'extracted',
+        'fallback',
+      ]);
+      const eventOf = (id: string): JobEvaluatedEvent =>
+        events.find((event) => event.job.id === id)!;
+      const finalOf = (id: string) =>
+        result.matches.find((match) => match.jobId === id)!;
+
+      // A scored job carries the deterministic insight, never the model's
+      // sentence, even after the batched insight call has run.
+      expect(eventOf('cached')).toEqual({
+        job: jobs[0],
+        score: {
+          ...finalOf('cached'),
+          fitInsight: `Strong ${finalOf('cached').overall}% match: you meet all 2 of the required skills for this role.`,
+        },
+        usage: null,
+        fromCache: true,
+      });
+      expect(eventOf('extracted')).toEqual({
+        job: jobs[1],
+        score: {
+          ...finalOf('extracted'),
+          fitInsight: `A ${finalOf('extracted').overall}% match: you have 1 of 2 required skills, but the role also asks for Go.`,
+        },
+        usage: extractionUsage,
+        fromCache: false,
+      });
+      expect(eventOf('fallback')).toEqual({
+        job: jobs[2],
+        score: null,
+        usage: fallbackUsage,
+        fromCache: false,
+      });
+      expect(eventOf('broken')).toEqual({
+        job: jobs[3],
+        score: null,
+        usage: null,
+        fromCache: false,
+      });
+      expect(result.matches.map((match) => match.fitInsight)).toEqual([
+        DEFAULT_INSIGHT,
+        DEFAULT_INSIGHT,
+      ]);
+    });
+
+    it('fires in completion order and resolves only after every hook settled', async () => {
+      const previous = process.env.JOBS_MATCH_CONCURRENCY;
+      process.env.JOBS_MATCH_CONCURRENCY = '2';
+      try {
+        let releaseSlow!: () => void;
+        const slowGate = new Promise<void>((resolve) => {
+          releaseSlow = resolve;
+        });
+        mockExtractor.extractRequirementsWithUsage.mockImplementation(
+          async (job: JobListing) => {
+            if (job.id === 'slow') await slowGate;
+            return extraction();
+          },
+        );
+        const order: string[] = [];
+        let settled = 0;
+
+        await service.matchJobs(
+          USER_ID,
+          ['slow', 'quick-1', 'quick-2'].map((id) => createJob({ id })),
+          {
+            onJobEvaluated: async ({ job }) => {
+              order.push(job.id);
+              if (job.id === 'quick-2') releaseSlow();
+              await new Promise((resolve) => setImmediate(resolve));
+              settled++;
+            },
+          },
+        );
+
+        expect(order).toEqual(['quick-1', 'quick-2', 'slow']);
+        expect(settled).toBe(3);
+      } finally {
+        if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
+        else process.env.JOBS_MATCH_CONCURRENCY = previous;
+      }
+    });
+
+    it('returns exactly the result of a match without hooks', async () => {
+      const jobs = mixedBatch();
+
+      const without = await service.matchJobs(USER_ID, jobs);
+      const withHook = await service.matchJobs(USER_ID, jobs, {
+        onJobEvaluated: (event) => {
+          if (event.score) event.score.overall = 0;
+        },
+      });
+
+      expect(withHook).toStrictEqual(without);
+      expect(JSON.stringify(withHook)).toBe(JSON.stringify(without));
+    });
+
+    it('logs a throwing or rejecting hook and still completes the match', async () => {
+      const jobs = mixedBatch();
+      const without = await service.matchJobs(USER_ID, jobs);
+      mockLogger.error.mockClear();
+      const seen: string[] = [];
+
+      const result = await service.matchJobs(USER_ID, jobs, {
+        onJobEvaluated: ({ job }) => {
+          seen.push(job.id);
+          if (job.id === 'cached') throw new Error('state store down');
+          if (job.id === 'extracted') {
+            return Promise.reject(new Error('state write timed out'));
+          }
+        },
+      });
+
+      expect(result).toStrictEqual(without);
+      expect(seen.sort()).toEqual([
+        'broken',
+        'cached',
+        'extracted',
+        'fallback',
+      ]);
+      const logged = mockLogger.error.mock.calls.map(([message]) =>
+        String(message),
+      );
+      expect(logged).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/cached.*state store down/),
+          expect.stringMatching(/extracted.*state write timed out/),
+        ]),
+      );
     });
   });
 

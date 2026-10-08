@@ -26,6 +26,7 @@ import {
 import { SKILL_SYNONYMS, SkillMatcherService } from './skill-matcher.service';
 import {
   JobMatchScore,
+  MatchJobsHooks,
   MatchJobsResult,
   UserMatchProfile,
   MATCH_WEIGHTS,
@@ -283,11 +284,13 @@ export class MatchingService {
    *
    * @param userId - Auth0 user ID whose profile is scored
    * @param jobs - listings to score, at most {@link MAX_JOBS_PER_MATCH}
+   * @param hooks - progress callbacks; the result is the same without them
    * @throws RangeError when more than {@link MAX_JOBS_PER_MATCH} jobs are given
    */
   async matchJobs(
     userId: string,
     jobs: JobListing[],
+    hooks: MatchJobsHooks = {},
   ): Promise<MatchJobsResult> {
     if (jobs.length > MAX_JOBS_PER_MATCH) {
       throw new RangeError(
@@ -320,7 +323,29 @@ export class MatchingService {
     const outcomes = await this.mapWithConcurrency(
       jobs,
       matchConcurrency(),
-      (job) => this.evaluateJob(profile, candidate, job),
+      async (job) => {
+        const outcome = await this.evaluateJob(profile, candidate, job);
+        if (!hooks.onJobEvaluated) return outcome;
+
+        const score = outcome.scored && {
+          ...outcome.scored.score,
+          fitInsight: this.buildFallbackInsight(outcome.scored.score),
+        };
+        try {
+          await hooks.onJobEvaluated({
+            job,
+            score,
+            usage: outcome.usage,
+            fromCache: outcome.fromCache,
+          });
+        } catch (error) {
+          this.logger.error(
+            `onJobEvaluated hook failed for job "${job.title}" (${job.id}): ${(error as Error).message}`,
+            (error as Error).stack,
+          );
+        }
+        return outcome;
+      },
     );
 
     const scored: ScoredJob[] = [];

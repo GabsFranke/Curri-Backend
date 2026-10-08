@@ -86,6 +86,31 @@ export interface MatchJobsResult {
   extractedJobs: number;
 }
 
+/** One job of a {@link MatchingService.matchJobs} batch, just evaluated. */
+export interface JobEvaluatedEvent {
+  job: JobListing;
+  /**
+   * A copy of the job's score with the provisional, deterministic fit
+   * insight; the batched insight call later replaces it in the result only.
+   * Null when the job could not be scored (it ends up in `failed`).
+   */
+  score: JobMatchScore | null;
+  /** Tokens of the job's extraction call, null when none returned. */
+  usage: TokenUsage | null;
+  /** Whether the requirements came from the requirements cache. */
+  fromCache: boolean;
+}
+
+/** Optional callbacks of {@link MatchingService.matchJobs}. */
+export interface MatchJobsHooks {
+  /**
+   * Called once per job as soon as it is evaluated, in completion order,
+   * and awaited before that worker takes its next job. A hook that throws
+   * or rejects is logged and never changes the match result.
+   */
+  onJobEvaluated?(event: JobEvaluatedEvent): Promise<void> | void;
+}
+
 /**
  * Most jobs one {@link MatchingService.matchJobs} call accepts. Every uncached
  * job costs a quality-model extraction, so the batch size bounds the cost of a
