@@ -271,6 +271,7 @@ function buildHarness() {
     matchRuns,
     searchRuns,
     feed,
+    writer,
   };
 }
 
@@ -608,6 +609,58 @@ describe('job runs on a real database (5899)', () => {
       ).toBe(0);
       expect(await chargesOf(userId)).toHaveLength(0);
       expect(await balanceOf(userId)).toBe(1000);
+    });
+
+    it('moves re-found postings to the run in one update, keeping first_found_at and user state, in any session time zone', async () => {
+      const userId = await createUser();
+      const [a, b, c] = await seedFeed(userId, 3);
+      const earlier = new Date('2026-09-01T08:00:00.000Z');
+      const marked = new Date('2026-09-02T09:30:00.000Z');
+      await h.prisma.userJobState.updateMany({
+        where: { auth0_user_id: userId },
+        data: {
+          first_found_at: earlier,
+          last_found_at: earlier,
+          seen_at: marked,
+          saved_at: marked,
+          hidden_at: marked,
+          applied_at: marked,
+        },
+      });
+      const run = await h.prisma.jobSearchRun.create({
+        data: { auth0_user_id: userId, status: 'running', queries: ['x'] },
+      });
+      const foundAt = new Date('2026-10-08T10:00:00.123Z');
+
+      const added = await h.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL TIME ZONE 'America/New_York'`;
+        return h.writer.recordSearchResults(
+          tx,
+          userId,
+          run.id,
+          [c, a, b],
+          foundAt,
+        );
+      });
+
+      expect(added).toBe(0);
+      const rows = await h.prisma.userJobState.findMany({
+        where: { auth0_user_id: userId },
+      });
+      const byId = new Map(rows.map((row) => [row.posting_id, row]));
+      for (const [rank, postingId] of [c, a, b].entries()) {
+        const row = byId.get(postingId);
+        expect(row).toMatchObject({
+          first_found_at: earlier,
+          last_found_at: foundAt,
+          last_run_id: run.id,
+          relevance_rank: rank,
+          seen_at: marked,
+          saved_at: marked,
+          hidden_at: marked,
+          applied_at: marked,
+        });
+      }
     });
   });
 

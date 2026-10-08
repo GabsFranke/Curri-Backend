@@ -33,7 +33,7 @@ export class RunResultsWriter {
    * for `isNew`). Existing rows keep `first_found_at` and every user
    * timestamp and get `last_found_at = foundAt`. Every row gets
    * `last_run_id` and `relevance_rank` (its 0-based position in
-   * `postingIds`).
+   * `postingIds`). Existing rows are updated in one statement.
    *
    * @param postingIds - the run's deduplicated postings in provider order
    * @returns how many postings entered the feed with this run
@@ -74,18 +74,27 @@ export class RunResultsWriter {
       skipDuplicates: true,
     });
 
+    const refoundIds: string[] = [];
+    const refoundRanks: number[] = [];
     for (const [rank, postingId] of ids.entries()) {
-      if (!known.has(postingId)) {
-        continue;
+      if (known.has(postingId)) {
+        refoundIds.push(postingId);
+        refoundRanks.push(rank);
       }
-      await tx.userJobState.updateMany({
-        where: { auth0_user_id: userId, posting_id: postingId },
-        data: {
-          last_found_at: foundAt,
-          last_run_id: runId,
-          relevance_rank: rank,
-        },
-      });
+    }
+    if (refoundIds.length > 0) {
+      // Prisma binds a Date as timestamptz; the columns hold UTC timestamps.
+      await tx.$executeRaw`
+        UPDATE "user_content"."user_job_states" AS s
+        SET last_found_at = ${foundAt}::timestamptz AT TIME ZONE 'UTC',
+            last_run_id = ${runId},
+            relevance_rank = found.rank,
+            updated_at = now() AT TIME ZONE 'UTC'
+        FROM unnest(${refoundIds}::text[], ${refoundRanks}::int[])
+          AS found(posting_id, rank)
+        WHERE s.auth0_user_id = ${userId}
+          AND s.posting_id = found.posting_id
+      `;
     }
 
     return created.count;

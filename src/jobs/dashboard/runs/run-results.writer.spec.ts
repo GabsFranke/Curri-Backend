@@ -7,6 +7,7 @@ const USER = 'auth0|writer';
 describe('RunResultsWriter', () => {
   let tx: {
     userJobState: Record<'findMany' | 'createMany' | 'updateMany', jest.Mock>;
+    $executeRaw: jest.Mock;
   };
   const writer = new RunResultsWriter();
   const asTx = () => tx as unknown as Prisma.TransactionClient;
@@ -22,6 +23,7 @@ describe('RunResultsWriter', () => {
           ),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
+      $executeRaw: jest.fn().mockResolvedValue(1),
     };
   });
 
@@ -60,35 +62,51 @@ describe('RunResultsWriter', () => {
         skipDuplicates: true,
       });
       expect(tx.userJobState.updateMany).not.toHaveBeenCalled();
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
     });
 
-    it('moves known postings to this run without touching first_found_at or user state', async () => {
-      tx.userJobState.findMany.mockResolvedValue([{ posting_id: 'old' }]);
+    it('moves every known posting to this run in one statement, without touching first_found_at or user state', async () => {
+      tx.userJobState.findMany.mockResolvedValue([
+        { posting_id: 'old-a' },
+        { posting_id: 'old-b' },
+      ]);
 
       const added = await writer.recordSearchResults(
         asTx(),
         USER,
         'run-2',
-        ['new', 'old'],
+        ['old-a', 'new', 'old-b'],
         foundAt,
       );
 
       expect(added).toBe(1);
       expect(tx.userJobState.createMany).toHaveBeenCalledWith({
         data: [
-          expect.objectContaining({ posting_id: 'new', relevance_rank: 0 }),
+          expect.objectContaining({ posting_id: 'new', relevance_rank: 1 }),
         ],
         skipDuplicates: true,
       });
-      expect(tx.userJobState.updateMany).toHaveBeenCalledTimes(1);
-      expect(tx.userJobState.updateMany).toHaveBeenCalledWith({
-        where: { auth0_user_id: USER, posting_id: 'old' },
-        data: {
-          last_found_at: foundAt,
-          last_run_id: 'run-2',
-          relevance_rank: 1,
-        },
-      });
+      expect(tx.userJobState.updateMany).not.toHaveBeenCalled();
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+      const [strings, ...params] = tx.$executeRaw.mock.calls[0] as [
+        string[],
+        ...unknown[],
+      ];
+      const sql = strings.join('?');
+      expect(sql).toContain('UPDATE "user_content"."user_job_states"');
+      expect(sql).toContain('unnest(?::text[], ?::int[])');
+      expect(sql).toContain('last_found_at = ?');
+      expect(sql).toContain('last_run_id = ?');
+      expect(sql).not.toMatch(
+        /first_found_at|seen_at|saved_at|hidden_at|applied_at|tailor/,
+      );
+      expect(params).toEqual([
+        foundAt,
+        'run-2',
+        ['old-a', 'old-b'],
+        [0, 2],
+        USER,
+      ]);
     });
 
     it('writes nothing for an empty run', async () => {
