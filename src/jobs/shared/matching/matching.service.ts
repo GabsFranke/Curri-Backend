@@ -284,8 +284,10 @@ export class MatchingService {
    *
    * @param userId - Auth0 user ID whose profile is scored
    * @param jobs - listings to score, at most {@link MAX_JOBS_PER_MATCH}
-   * @param hooks - progress callbacks; the result is the same without them
+   * @param hooks - progress callbacks and a cancel signal; the result is the
+   *   same without them
    * @throws RangeError when more than {@link MAX_JOBS_PER_MATCH} jobs are given
+   * @throws the reason of `hooks.signal` once it is aborted
    */
   async matchJobs(
     userId: string,
@@ -346,7 +348,11 @@ export class MatchingService {
         }
         return outcome;
       },
+      () => hooks.signal?.aborted === true,
     );
+
+    // A cancelled match makes no insight call and returns no result.
+    hooks.signal?.throwIfAborted();
 
     const scored: ScoredJob[] = [];
     const failed: JobListing[] = [];
@@ -983,12 +989,15 @@ export class MatchingService {
    * Map over items with a bounded number of in-flight operations.
    *
    * Results are written back by index, so output order always mirrors input
-   * order regardless of which jobs finish first.
+   * order regardless of which jobs finish first. Once `shouldStop` returns
+   * true no runner takes another item (items in flight finish), and the
+   * indexes never taken stay empty.
    */
   private async mapWithConcurrency<T, R>(
     items: T[],
     limit: number,
     worker: (item: T) => Promise<R>,
+    shouldStop: () => boolean = () => false,
   ): Promise<R[]> {
     const results = new Array<R>(items.length);
     let cursor = 0;
@@ -997,6 +1006,7 @@ export class MatchingService {
       { length: Math.min(limit, items.length) },
       async () => {
         for (;;) {
+          if (shouldStop()) return;
           const index = cursor++;
           if (index >= items.length) return;
           results[index] = await worker(items[index]);

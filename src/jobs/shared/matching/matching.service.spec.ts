@@ -734,6 +734,102 @@ describe('MatchingService', () => {
     });
   });
 
+  describe('cancel signal', () => {
+    const withConcurrency = async (
+      value: string,
+      run: () => Promise<void>,
+    ): Promise<void> => {
+      const previous = process.env.JOBS_MATCH_CONCURRENCY;
+      process.env.JOBS_MATCH_CONCURRENCY = value;
+      try {
+        await run();
+      } finally {
+        if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
+        else process.env.JOBS_MATCH_CONCURRENCY = previous;
+      }
+    };
+
+    it('stops extracting and skips the insight call once aborted', async () => {
+      await withConcurrency('1', async () => {
+        const controller = new AbortController();
+        const reason = new Error('lease lost');
+        const evaluated: string[] = [];
+
+        await expect(
+          service.matchJobs(
+            USER_ID,
+            ['job-1', 'job-2', 'job-3'].map((id) => createJob({ id })),
+            {
+              signal: controller.signal,
+              onJobEvaluated: ({ job }) => {
+                evaluated.push(job.id);
+                controller.abort(reason);
+              },
+            },
+          ),
+        ).rejects.toBe(reason);
+
+        expect(evaluated).toEqual(['job-1']);
+        expect(
+          mockExtractor.extractRequirementsWithUsage,
+        ).toHaveBeenCalledTimes(1);
+        expect(mockInvoke).not.toHaveBeenCalled();
+      });
+    });
+
+    it('lets jobs already in flight finish before rejecting', async () => {
+      await withConcurrency('2', async () => {
+        const controller = new AbortController();
+        let releaseSlow!: () => void;
+        const slowGate = new Promise<void>((resolve) => {
+          releaseSlow = resolve;
+        });
+        mockExtractor.extractRequirementsWithUsage.mockImplementation(
+          async (job: JobListing) => {
+            if (job.id === 'slow') await slowGate;
+            return extraction();
+          },
+        );
+        const evaluated: string[] = [];
+
+        const match = service.matchJobs(
+          USER_ID,
+          ['slow', 'quick', 'never'].map((id) => createJob({ id })),
+          {
+            signal: controller.signal,
+            onJobEvaluated: ({ job }) => {
+              evaluated.push(job.id);
+              if (job.id === 'quick') {
+                controller.abort();
+                releaseSlow();
+              }
+            },
+          },
+        );
+
+        await expect(match).rejects.toThrow();
+        expect(evaluated).toEqual(['quick', 'slow']);
+        expect(
+          mockExtractor.extractRequirementsWithUsage.mock.calls.map(
+            ([job]: [JobListing]) => job.id,
+          ),
+        ).toEqual(['slow', 'quick']);
+        expect(mockInvoke).not.toHaveBeenCalled();
+      });
+    });
+
+    it('returns the normal result when the signal is never aborted', async () => {
+      const jobs = ['job-1', 'job-2'].map((id) => createJob({ id }));
+      const without = await service.matchJobs(USER_ID, jobs);
+
+      const withSignal = await service.matchJobs(USER_ID, jobs, {
+        signal: new AbortController().signal,
+      });
+
+      expect(withSignal).toStrictEqual(without);
+    });
+  });
+
   describe('real-shape ranking', () => {
     /** The smoke-test candidate: senior frontend, full stack before. */
     const smokeProfile = () => [

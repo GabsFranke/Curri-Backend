@@ -109,6 +109,13 @@ export interface MatchJobsHooks {
    * or rejects is logged and never changes the match result.
    */
   onJobEvaluated?(event: JobEvaluatedEvent): Promise<void> | void;
+  /**
+   * Cancels the match. It is checked before each job's evaluation and
+   * before the batched insight call: once aborted, no further job is
+   * evaluated, jobs already in flight finish (and are reported), and
+   * `matchJobs` rejects with the signal's reason instead of returning.
+   */
+  signal?: AbortSignal;
 }
 
 /**
