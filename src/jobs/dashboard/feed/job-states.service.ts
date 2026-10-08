@@ -1,0 +1,120 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { PrismaService } from '../../../database/prisma.service';
+import { toJobStateDto } from '../../dto/job.mappers';
+import { jobNotFoundError } from '../../dto/jobs-http-errors';
+import { JobStateResponseDto } from './dto/feed.dto';
+
+/** The user timestamps the state routes set and clear. */
+type StateTimestamp = 'seen_at' | 'saved_at' | 'hidden_at' | 'applied_at';
+
+/**
+ * The user's own marks on a posting of their feed (contract 3.4 state
+ * mutations). Every mutation is idempotent: setting keeps the first time,
+ * clearing an unset mark changes nothing. Each returns the full state, or
+ * 404 `JOB_NOT_FOUND` when the user has no state row for the posting, so a
+ * user can only act on postings in their own feed.
+ */
+@Injectable()
+export class JobStatesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** `POST postings/:postingId/seen` (opening the detail drawer). */
+  markSeen(userId: string, postingId: string): Promise<JobStateResponseDto> {
+    return this.setOnce(userId, postingId, 'seen_at');
+  }
+
+  /** `POST postings/:postingId/save`. */
+  save(userId: string, postingId: string): Promise<JobStateResponseDto> {
+    return this.setOnce(userId, postingId, 'saved_at');
+  }
+
+  /** `DELETE postings/:postingId/save`. */
+  unsave(userId: string, postingId: string): Promise<JobStateResponseDto> {
+    return this.clear(userId, postingId, 'saved_at');
+  }
+
+  /** `POST postings/:postingId/hide`. */
+  hide(userId: string, postingId: string): Promise<JobStateResponseDto> {
+    return this.setOnce(userId, postingId, 'hidden_at');
+  }
+
+  /** `DELETE postings/:postingId/hide`. */
+  unhide(userId: string, postingId: string): Promise<JobStateResponseDto> {
+    return this.clear(userId, postingId, 'hidden_at');
+  }
+
+  /** `POST postings/:postingId/applied`. */
+  markApplied(userId: string, postingId: string): Promise<JobStateResponseDto> {
+    return this.setOnce(userId, postingId, 'applied_at');
+  }
+
+  /** Sets `field` to now only while it is null, then reads the state back. */
+  private async setOnce(
+    userId: string,
+    postingId: string,
+    field: StateTimestamp,
+  ): Promise<JobStateResponseDto> {
+    const where: Prisma.UserJobStateWhereInput = {
+      auth0_user_id: userId,
+      posting_id: postingId,
+    };
+    where[field] = null;
+    const data: Prisma.UserJobStateUpdateManyMutationInput = {};
+    data[field] = new Date();
+
+    await this.prisma.userJobState.updateMany({ where, data });
+    return this.readState(userId, postingId);
+  }
+
+  /** Sets `field` to null when it is set, then reads the state back. */
+  private async clear(
+    userId: string,
+    postingId: string,
+    field: StateTimestamp,
+  ): Promise<JobStateResponseDto> {
+    const where: Prisma.UserJobStateWhereInput = {
+      auth0_user_id: userId,
+      posting_id: postingId,
+    };
+    where[field] = { not: null };
+    const data: Prisma.UserJobStateUpdateManyMutationInput = {};
+    data[field] = null;
+
+    await this.prisma.userJobState.updateMany({ where, data });
+    return this.readState(userId, postingId);
+  }
+
+  private async readState(
+    userId: string,
+    postingId: string,
+  ): Promise<JobStateResponseDto> {
+    const row = await this.prisma.userJobState.findUnique({
+      where: {
+        auth0_user_id_posting_id: {
+          auth0_user_id: userId,
+          posting_id: postingId,
+        },
+      },
+      select: {
+        first_found_at: true,
+        last_found_at: true,
+        seen_at: true,
+        saved_at: true,
+        hidden_at: true,
+        applied_at: true,
+        tailored_cv_id: true,
+      },
+    });
+    if (!row) {
+      throw jobNotFoundError();
+    }
+
+    const cvExists =
+      row.tailored_cv_id !== null &&
+      (await this.prisma.cvMetadata.count({
+        where: { id: row.tailored_cv_id, auth0_user_id: userId },
+      })) > 0;
+    return { postingId, state: toJobStateDto(row, cvExists) };
+  }
+}

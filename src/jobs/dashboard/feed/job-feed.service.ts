@@ -1,0 +1,187 @@
+import { Injectable } from '@nestjs/common';
+import type { JobPosting, UserJobState } from '@prisma/client';
+import { PrismaService } from '../../../database/prisma.service';
+import {
+  postingToJobListingDto,
+  stateMatchToDto,
+  toJobStateDto,
+} from '../../dto/job.mappers';
+import { jobNotFoundError } from '../../dto/jobs-http-errors';
+import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
+import {
+  FeedItemDto,
+  FeedQueryDto,
+  FeedResponseDto,
+  PostingDetailResponseDto,
+} from './dto/feed.dto';
+import {
+  buildFeedQuery,
+  feedCountWheres,
+  isNewState,
+  isScoreOutdated,
+  isStalePosting,
+  newCountWhere,
+} from './feed-query.builder';
+import { JobsStatusService } from './jobs-status.service';
+
+/** A `user_job_states` row with its posting. */
+export type FeedRow = UserJobState & { posting: JobPosting };
+
+/** Per-request inputs of {@link toFeedItem}. */
+export interface FeedItemContext {
+  now: Date;
+  /** `started_at` of the latest completed or partial run, null when none. */
+  latestRunStartedAt: Date | null;
+  /** The user's current profile fingerprint. */
+  fingerprint: string;
+  /** Ids among the rows' `tailored_cv_id` that are still CVs of the user. */
+  existingCvIds: ReadonlySet<string>;
+  /** true = description snippet (feed), false = full text (detail). */
+  snippet: boolean;
+}
+
+/**
+ * Reads the user's feed and posting detail (contract 3.3/3.4). Database reads
+ * only: no provider or model call (D3).
+ */
+@Injectable()
+export class JobFeedService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly fingerprints: ProfileFingerprintService,
+    private readonly status: JobsStatusService,
+  ) {}
+
+  /**
+   * `GET feed`: one page of the view, filtered and sorted in SQL, with the
+   * badge counts (independent of view and filters). A page past the end
+   * returns no items and `hasMore: false`.
+   */
+  async getFeed(userId: string, query: FeedQueryDto): Promise<FeedResponseDto> {
+    const now = new Date();
+    const feed = buildFeedQuery(query, { userId, now });
+    const counts = feedCountWheres(userId);
+
+    const [rows, total, saved, applied, hidden, latestRun, fingerprint] =
+      await Promise.all([
+        this.prisma.userJobState.findMany({
+          where: feed.where,
+          orderBy: feed.orderBy,
+          skip: feed.skip,
+          take: feed.take,
+          include: { posting: true },
+        }),
+        this.prisma.userJobState.count({ where: feed.where }),
+        this.prisma.userJobState.count({ where: counts.saved }),
+        this.prisma.userJobState.count({ where: counts.applied }),
+        this.prisma.userJobState.count({ where: counts.hidden }),
+        this.status.latestCompletedRun(userId),
+        this.fingerprints.compute(userId),
+      ]);
+
+    const latestRunStartedAt = latestRun?.started_at ?? null;
+    const [newCount, existingCvIds] = await Promise.all([
+      latestRunStartedAt
+        ? this.prisma.userJobState.count({
+            where: newCountWhere(userId, latestRunStartedAt),
+          })
+        : 0,
+      this.existingCvIds(userId, rows),
+    ]);
+
+    const context: FeedItemContext = {
+      now,
+      latestRunStartedAt,
+      fingerprint,
+      existingCvIds,
+      snippet: true,
+    };
+    return {
+      items: rows.map((row) => toFeedItem(row, context)),
+      total,
+      page: feed.page,
+      limit: feed.limit,
+      hasMore: feed.skip + rows.length < total,
+      counts: { new: newCount, saved, applied, hidden },
+    };
+  }
+
+  /**
+   * `GET postings/:postingId`: one posting of the user's feed with the full
+   * description. 404 `JOB_NOT_FOUND` when the user has no state row for it.
+   * Reading does not mark it seen (`POST postings/:postingId/seen` does).
+   */
+  async getDetail(
+    userId: string,
+    postingId: string,
+  ): Promise<PostingDetailResponseDto> {
+    const now = new Date();
+    const [row, latestRun, fingerprint] = await Promise.all([
+      this.prisma.userJobState.findUnique({
+        where: {
+          auth0_user_id_posting_id: {
+            auth0_user_id: userId,
+            posting_id: postingId,
+          },
+        },
+        include: { posting: true },
+      }),
+      this.status.latestCompletedRun(userId),
+      this.fingerprints.compute(userId),
+    ]);
+    if (!row) {
+      throw jobNotFoundError();
+    }
+
+    const existingCvIds = await this.existingCvIds(userId, [row]);
+    return {
+      item: toFeedItem(row, {
+        now,
+        latestRunStartedAt: latestRun?.started_at ?? null,
+        fingerprint,
+        existingCvIds,
+        snippet: false,
+      }),
+    };
+  }
+
+  /** The rows' `tailored_cv_id` values that still name a CV of the user. */
+  private async existingCvIds(
+    userId: string,
+    rows: Array<Pick<UserJobState, 'tailored_cv_id'>>,
+  ): Promise<Set<string>> {
+    const ids = [
+      ...new Set(
+        rows
+          .map((row) => row.tailored_cv_id)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    if (ids.length === 0) {
+      return new Set();
+    }
+    const cvs = await this.prisma.cvMetadata.findMany({
+      where: { id: { in: ids }, auth0_user_id: userId },
+      select: { id: true },
+    });
+    return new Set(cvs.map((cv) => cv.id));
+  }
+}
+
+/** A state row with its posting as a wire `FeedItem` (contract 3.1). */
+export function toFeedItem(row: FeedRow, ctx: FeedItemContext): FeedItemDto {
+  const match = stateMatchToDto(row);
+  return {
+    postingId: row.posting_id,
+    job: postingToJobListingDto(row.posting, { snippet: ctx.snippet }),
+    state: toJobStateDto(
+      row,
+      row.tailored_cv_id !== null && ctx.existingCvIds.has(row.tailored_cv_id),
+    ),
+    isNew: isNewState(row, ctx.latestRunStartedAt),
+    isStale: isStalePosting(row.posting, ctx.now),
+    providerLastSeenAt: row.posting.last_seen_at.toISOString(),
+    match,
+    scoreOutdated: match !== null && isScoreOutdated(row, ctx.fingerprint),
+  };
+}

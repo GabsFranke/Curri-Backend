@@ -1,0 +1,205 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
+import { SearchStatusDto } from '../core/dto/status.dto';
+import {
+  FeedQueryDto,
+  FeedResponseDto,
+  JobStateResponseDto,
+  PostingDetailResponseDto,
+  TailorCvRequestDto,
+  TailorCvResponseDto,
+} from './dto/feed.dto';
+import { JobFeedService } from './job-feed.service';
+import { JobStatesService } from './job-states.service';
+import { JobTailorService } from './job-tailor.service';
+import { JobsStatusService } from './jobs-status.service';
+
+const POSTING_PARAM = {
+  name: 'postingId',
+  format: 'uuid',
+  description: 'job_postings id (FeedItem.postingId)',
+};
+
+/**
+ * Authenticated feed routes under `dashboard/jobs` (contract 3.3):
+ * `search-status`, `feed`, `postings/:postingId` with its state mutations,
+ * and tailor. The user id always comes from the JWT.
+ */
+@ApiTags('Jobs (dashboard)')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
+@UseGuards(AuthGuard('jwt'))
+@Controller('dashboard/jobs')
+export class JobsFeedController {
+  constructor(
+    private readonly statusService: JobsStatusService,
+    private readonly feedService: JobFeedService,
+    private readonly statesService: JobStatesService,
+    private readonly tailorService: JobTailorService,
+  ) {}
+
+  @Get('search-status')
+  @ApiOperation({
+    summary:
+      'Free-match state, profile completeness, latest finished search run, providers',
+  })
+  @ApiOkResponse({ type: SearchStatusDto })
+  getStatus(@Req() req: AuthenticatedRequest): Promise<SearchStatusDto> {
+    return this.statusService.getStatus(req.user.auth0_user_id);
+  }
+
+  @Get('feed')
+  @ApiOperation({
+    summary: 'One page of the job feed (database read, no provider call)',
+  })
+  @ApiOkResponse({ type: FeedResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid query' })
+  getFeed(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: FeedQueryDto,
+  ): Promise<FeedResponseDto> {
+    return this.feedService.getFeed(req.user.auth0_user_id, query);
+  }
+
+  @Get('postings/:postingId')
+  @ApiOperation({
+    summary: 'One posting of the feed with the full description',
+  })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: PostingDetailResponseDto })
+  @ApiBadRequestResponse({ description: 'postingId is not a UUID' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  getPosting(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<PostingDetailResponseDto> {
+    return this.feedService.getDetail(req.user.auth0_user_id, postingId);
+  }
+
+  @Post('postings/:postingId/seen')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Mark the posting seen (idempotent)' })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  markSeen(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.markSeen(req.user.auth0_user_id, postingId);
+  }
+
+  @Post('postings/:postingId/save')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Save the posting (idempotent)' })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  save(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.save(req.user.auth0_user_id, postingId);
+  }
+
+  @Delete('postings/:postingId/save')
+  @ApiOperation({ summary: 'Unsave the posting (idempotent)' })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  unsave(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.unsave(req.user.auth0_user_id, postingId);
+  }
+
+  @Post('postings/:postingId/hide')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Hide the posting (idempotent)' })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  hide(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.hide(req.user.auth0_user_id, postingId);
+  }
+
+  @Delete('postings/:postingId/hide')
+  @ApiOperation({ summary: 'Unhide the posting (idempotent)' })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  unhide(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.unhide(req.user.auth0_user_id, postingId);
+  }
+
+  @Post('postings/:postingId/applied')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Record that the user applied (idempotent)' })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  markApplied(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.markApplied(req.user.auth0_user_id, postingId);
+  }
+
+  @Post('postings/:postingId/tailor')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Write the posting onto a new CV (templateId) or an existing CV (cvId); reuses an earlier tailored CV unless forceNew',
+  })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: TailorCvResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Invalid body, or TAILOR_TARGET_INVALID',
+  })
+  @ApiNotFoundResponse({
+    description: 'JOB_NOT_FOUND, TEMPLATE_NOT_FOUND, or CV not found',
+  })
+  @ApiConflictResponse({
+    description:
+      'TAILOR_IN_PROGRESS: another tailor of this posting is running',
+  })
+  tailor(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+    @Body() body: TailorCvRequestDto,
+  ): Promise<TailorCvResponseDto> {
+    return this.tailorService.tailor(req.user.auth0_user_id, postingId, body);
+  }
+}

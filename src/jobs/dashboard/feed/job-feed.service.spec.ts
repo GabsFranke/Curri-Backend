@@ -1,0 +1,395 @@
+import { HttpException, HttpStatus } from '@nestjs/common';
+import type { JobSearchRun, Prisma } from '@prisma/client';
+import { PrismaService } from '../../../database/prisma.service';
+import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
+import { buildFeedQuery } from './feed-query.builder';
+import { FeedRow, JobFeedService } from './job-feed.service';
+import { JobsStatusService } from './jobs-status.service';
+
+const USER = 'auth0|user-1';
+const POSTING_A = '11111111-1111-4111-8111-111111111111';
+const POSTING_B = '22222222-2222-4222-8222-222222222222';
+const DAY = 24 * 60 * 60 * 1000;
+const LONG_DESCRIPTION = `${'Build accessible interfaces. '.repeat(40)}End.`;
+
+function daysAgo(days: number): Date {
+  return new Date(Date.now() - days * DAY);
+}
+
+function stateRow(overrides: Partial<FeedRow> = {}): FeedRow {
+  const postingId = overrides.posting_id ?? POSTING_A;
+  return {
+    id: `state-${postingId}`,
+    auth0_user_id: USER,
+    posting_id: postingId,
+    first_found_at: daysAgo(0.5),
+    last_found_at: daysAgo(0.5),
+    last_run_id: 'run-1',
+    relevance_rank: 0,
+    seen_at: null,
+    saved_at: null,
+    hidden_at: null,
+    applied_at: null,
+    tailored_cv_id: null,
+    tailor_started_at: null,
+    match_overall: null,
+    match_tier: null,
+    match_score: null,
+    match_scored_at: null,
+    match_profile_fingerprint: null,
+    match_content_hash: null,
+    created_at: daysAgo(0.5),
+    updated_at: daysAgo(0.5),
+    ...overrides,
+    posting: {
+      id: postingId,
+      source: 'fixture',
+      external_id: `fx-${postingId.slice(0, 4)}`,
+      title: 'Frontend Engineer',
+      company: 'Quillberry',
+      description: LONG_DESCRIPTION,
+      url: 'https://jobs.example.com/fx-1',
+      location: 'Remote',
+      is_remote: true,
+      employment_type: null,
+      salary_min: 90000,
+      salary_max: null,
+      salary_currency: 'USD',
+      posted_at: daysAgo(3),
+      content_hash: 'hash-1',
+      first_seen_at: daysAgo(3),
+      last_seen_at: daysAgo(0.5),
+      created_at: daysAgo(3),
+      updated_at: daysAgo(0.5),
+      ...overrides.posting,
+    },
+  };
+}
+
+function scoredOverrides(fingerprint: string): Partial<FeedRow> {
+  return {
+    match_overall: 82,
+    match_tier: 'strong',
+    match_score: {
+      overall: 82,
+      mustHaveSkills: 90,
+      niceToHaveSkills: 50,
+      experience: 80,
+      domain: 70,
+      roleFit: 85,
+      matchedMustHaveSkills: ['react'],
+      missingMustHaveSkills: [],
+      matchedNiceToHaveSkills: [],
+      missingNiceToHaveSkills: ['graphql'],
+      fitInsight: 'Strong React match.',
+    },
+    match_scored_at: daysAgo(0.2),
+    match_profile_fingerprint: fingerprint,
+    match_content_hash: 'hash-1',
+  };
+}
+
+function run(startedAt: Date): JobSearchRun {
+  return {
+    id: 'run-1',
+    status: 'completed',
+    started_at: startedAt,
+    finished_at: startedAt,
+    created_at: startedAt,
+  } as JobSearchRun;
+}
+
+type CountArgs = { where: Prisma.UserJobStateWhereInput };
+
+describe('JobFeedService', () => {
+  let prisma: {
+    userJobState: {
+      findMany: jest.Mock;
+      count: jest.Mock;
+      findUnique: jest.Mock;
+    };
+    cvMetadata: { findMany: jest.Mock };
+  };
+  let fingerprints: { compute: jest.Mock };
+  let status: { latestCompletedRun: jest.Mock };
+  let service: JobFeedService;
+  let total: number;
+
+  beforeEach(() => {
+    total = 1;
+    prisma = {
+      userJobState: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn((args: CountArgs) => {
+          const where = args.where;
+          if ('saved_at' in where) return Promise.resolve(2);
+          if ('applied_at' in where) return Promise.resolve(1);
+          if ('first_found_at' in where) return Promise.resolve(4);
+          if ('hidden_at' in where) return Promise.resolve(3);
+          return Promise.resolve(total);
+        }),
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
+      cvMetadata: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    fingerprints = { compute: jest.fn().mockResolvedValue('fp-current') };
+    status = { latestCompletedRun: jest.fn().mockResolvedValue(null) };
+    service = new JobFeedService(
+      prisma as unknown as PrismaService,
+      fingerprints as unknown as ProfileFingerprintService,
+      status as unknown as JobsStatusService,
+    );
+  });
+
+  describe('getFeed', () => {
+    it('reads one page with the builder where/orderBy and counts the same where', async () => {
+      const query = { view: 'saved' as const, sort: 'match' as const };
+
+      await service.getFeed(USER, { ...query, page: 2, limit: 5 });
+
+      const args = prisma.userJobState.findMany.mock.calls[0][0];
+      const expected = buildFeedQuery(
+        { ...query, page: 2, limit: 5 },
+        { userId: USER, now: new Date() },
+      );
+      expect(args).toMatchObject({
+        orderBy: expected.orderBy,
+        skip: 5,
+        take: 5,
+        include: { posting: true },
+      });
+      expect(args.where.auth0_user_id).toBe(USER);
+      expect(args.where.AND).toEqual(expected.where.AND);
+      expect(prisma.userJobState.count).toHaveBeenCalledWith({
+        where: args.where,
+      });
+    });
+
+    it('maps rows to feed items with a snippet, state, flags and the stored match', async () => {
+      const startedAt = daysAgo(1);
+      status.latestCompletedRun.mockResolvedValue(run(startedAt));
+      const row = stateRow({ ...scoredOverrides('fp-current') });
+      prisma.userJobState.findMany.mockResolvedValue([row]);
+
+      const response = await service.getFeed(USER, {});
+
+      expect(response.items).toHaveLength(1);
+      const [item] = response.items;
+      expect(item.postingId).toBe(POSTING_A);
+      expect(item.job).toMatchObject({
+        id: 'fx-1111',
+        source: 'fixture',
+        title: 'Frontend Engineer',
+        isRemote: true,
+        salaryMin: 90000,
+      });
+      expect(item.job.description.length).toBeLessThanOrEqual(500);
+      expect(item.job.description.endsWith('…')).toBe(true);
+      expect(item.state).toMatchObject({
+        seenAt: null,
+        savedAt: null,
+        tailoredCvId: null,
+      });
+      expect(item.isNew).toBe(true);
+      expect(item.isStale).toBe(false);
+      expect(item.match).toMatchObject({
+        jobId: 'fx-1111',
+        overall: 82,
+        tier: 'strong',
+        fitInsight: 'Strong React match.',
+      });
+      expect(item.scoreOutdated).toBe(false);
+      expect(item.providerLastSeenAt).toBe(
+        row.posting.last_seen_at.toISOString(),
+      );
+    });
+
+    it('flags an outdated score, a stale posting and a seen posting', async () => {
+      status.latestCompletedRun.mockResolvedValue(run(daysAgo(1)));
+      prisma.userJobState.findMany.mockResolvedValue([
+        stateRow({
+          ...scoredOverrides('fp-old'),
+          seen_at: daysAgo(0.1),
+          posting: { posted_at: daysAgo(45) } as FeedRow['posting'],
+        }),
+      ]);
+
+      const [item] = (await service.getFeed(USER, {})).items;
+
+      expect(item.scoreOutdated).toBe(true);
+      expect(item.isStale).toBe(true);
+      expect(item.isNew).toBe(false);
+    });
+
+    it('an unscored posting has no match and is never outdated', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([stateRow()]);
+
+      const [item] = (await service.getFeed(USER, {})).items;
+
+      expect(item.match).toBeNull();
+      expect(item.scoreOutdated).toBe(false);
+    });
+
+    it('counts saved, applied, hidden and new independently of the view and filters', async () => {
+      const startedAt = daysAgo(1);
+      status.latestCompletedRun.mockResolvedValue(run(startedAt));
+
+      const response = await service.getFeed(USER, {
+        view: 'hidden',
+        remote: true,
+        matchTier: 'weak',
+      });
+
+      expect(response.counts).toEqual({
+        new: 4,
+        saved: 2,
+        applied: 1,
+        hidden: 3,
+      });
+      const wheres = prisma.userJobState.count.mock.calls.map(
+        ([args]: [CountArgs]) => args.where,
+      );
+      expect(wheres).toEqual(
+        expect.arrayContaining([
+          { auth0_user_id: USER, saved_at: { not: null } },
+          { auth0_user_id: USER, applied_at: { not: null } },
+          { auth0_user_id: USER, hidden_at: { not: null } },
+          {
+            auth0_user_id: USER,
+            first_found_at: { gte: startedAt },
+            seen_at: null,
+            hidden_at: null,
+          },
+        ]),
+      );
+    });
+
+    it('without a finished run nothing is new and the new count makes no query', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([stateRow()]);
+
+      const response = await service.getFeed(USER, {});
+
+      expect(response.counts.new).toBe(0);
+      expect(response.items[0].isNew).toBe(false);
+      expect(prisma.userJobState.count).toHaveBeenCalledTimes(4);
+    });
+
+    it('computes the profile fingerprint once per request', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([
+        stateRow({ ...scoredOverrides('fp-current') }),
+        stateRow({ posting_id: POSTING_B, ...scoredOverrides('fp-current') }),
+      ]);
+
+      await service.getFeed(USER, {});
+
+      expect(fingerprints.compute).toHaveBeenCalledTimes(1);
+      expect(fingerprints.compute).toHaveBeenCalledWith(USER);
+    });
+
+    it('reports tailoredCvId only while the CV still exists for the user', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([
+        stateRow({ tailored_cv_id: 'cv-kept' }),
+        stateRow({ posting_id: POSTING_B, tailored_cv_id: 'cv-deleted' }),
+      ]);
+      prisma.cvMetadata.findMany.mockResolvedValue([{ id: 'cv-kept' }]);
+
+      const response = await service.getFeed(USER, {});
+
+      expect(prisma.cvMetadata.findMany).toHaveBeenCalledWith({
+        where: { id: { in: ['cv-kept', 'cv-deleted'] }, auth0_user_id: USER },
+        select: { id: true },
+      });
+      expect(response.items.map((item) => item.state.tailoredCvId)).toEqual([
+        'cv-kept',
+        null,
+      ]);
+    });
+
+    it('makes no CV query when no row was tailored', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([stateRow()]);
+
+      await service.getFeed(USER, {});
+
+      expect(prisma.cvMetadata.findMany).not.toHaveBeenCalled();
+    });
+
+    it('reports paging: hasMore while rows remain', async () => {
+      total = 3;
+      prisma.userJobState.findMany.mockResolvedValue([
+        stateRow(),
+        stateRow({ posting_id: POSTING_B }),
+      ]);
+
+      const response = await service.getFeed(USER, { page: 1, limit: 2 });
+
+      expect(response).toMatchObject({
+        total: 3,
+        page: 1,
+        limit: 2,
+        hasMore: true,
+      });
+    });
+
+    it('a page past the end returns no items and hasMore false', async () => {
+      total = 3;
+
+      const response = await service.getFeed(USER, { page: 5, limit: 2 });
+
+      expect(prisma.userJobState.findMany.mock.calls[0][0]).toMatchObject({
+        skip: 8,
+        take: 2,
+      });
+      expect(response).toMatchObject({
+        items: [],
+        total: 3,
+        page: 5,
+        hasMore: false,
+      });
+    });
+  });
+
+  describe('getDetail', () => {
+    it('returns the posting with the full description', async () => {
+      prisma.userJobState.findUnique.mockResolvedValue(
+        stateRow({ ...scoredOverrides('fp-current') }),
+      );
+
+      const { item } = await service.getDetail(USER, POSTING_A);
+
+      expect(prisma.userJobState.findUnique).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id_posting_id: {
+            auth0_user_id: USER,
+            posting_id: POSTING_A,
+          },
+        },
+        include: { posting: true },
+      });
+      expect(item.job.description).toBe(LONG_DESCRIPTION);
+      expect(item.match?.overall).toBe(82);
+      expect(item.scoreOutdated).toBe(false);
+    });
+
+    it('answers 404 JOB_NOT_FOUND when the posting is not in the user feed', async () => {
+      const error = await service
+        .getDetail(USER, POSTING_B)
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(HttpStatus.NOT_FOUND);
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'JOB_NOT_FOUND',
+      });
+    });
+
+    it('reports a deleted tailored CV as null', async () => {
+      prisma.userJobState.findUnique.mockResolvedValue(
+        stateRow({ tailored_cv_id: 'cv-deleted' }),
+      );
+
+      const { item } = await service.getDetail(USER, POSTING_A);
+
+      expect(item.state.tailoredCvId).toBeNull();
+    });
+  });
+});
