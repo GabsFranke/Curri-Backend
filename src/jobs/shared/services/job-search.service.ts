@@ -301,6 +301,12 @@ export class JobSearchService {
    * (registered provider, query) pairs with no fresh query-log entry, or
    * every pair when `refresh` is set (D16).
    *
+   * Accepted risk (security review L2): the query log is shared across
+   * users, so a count below the number of pairs tells the caller that
+   * someone, possibly another user, searched the same query and filter
+   * within the log TTL (15 minutes by default). The log holds no user ids,
+   * so nothing says who, and the signal is of low value.
+   *
    * @param queries - Query texts; blanks and case/whitespace repeats collapse
    *   exactly as in {@link fetchPostings}.
    * @param filters - Only `remote === true` is part of the log key.

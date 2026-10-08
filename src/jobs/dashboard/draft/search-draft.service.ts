@@ -423,6 +423,8 @@ export class SearchDraftService {
     return {
       ...draft,
       updatedAt: draftUpdatedAt(row),
+      // Reveals recent identical searches by other users: an accepted risk,
+      // see JobSearchService.countProviderMisses.
       providerRequests: await this.jobSearch.countProviderMisses(
         draft.queries,
         draft.filters,
