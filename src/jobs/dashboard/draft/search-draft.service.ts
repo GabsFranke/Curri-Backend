@@ -21,7 +21,7 @@ import {
   QueryBuilderService,
   QuerySuggestions,
 } from '../query-builder.service';
-import { dedupeSearchQueries, queryKey } from '../query-dedupe.util';
+import { dedupeSearchQueries, queryKey } from '../../shared/query-dedupe.util';
 import {
   BuildQueriesMode,
   BuildQueriesResponseDto,

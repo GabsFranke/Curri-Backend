@@ -20,7 +20,7 @@ import {
   JobsUserStateService,
 } from './jobs-user-state.service';
 import { isJsonObject } from './json-object.util';
-import { queryKey } from './query-dedupe.util';
+import { queryKey } from '../shared/query-dedupe.util';
 
 /** Most deterministic profile queries; leaves room for AI suggestions. */
 export const MAX_PROFILE_QUERIES = 5;

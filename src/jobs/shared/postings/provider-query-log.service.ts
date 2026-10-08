@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ProviderQueryFetch } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
-import { queryKey as toQueryKey } from '../../dashboard/query-dedupe.util';
+import { queryKey as toQueryKey } from '../query-dedupe.util';
 import { isUniqueViolation } from './job-postings.service';
 import { queryLogTtlMs } from './posting.constants';
 import { normalizeSource } from './posting.mapper';
