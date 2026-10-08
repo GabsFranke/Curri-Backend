@@ -13,10 +13,11 @@
  * source, and is deleted afterwards. No LLM or job provider is called.
  */
 import { randomUUID } from 'crypto';
-import { HttpException } from '@nestjs/common';
+import { HttpException, NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import {
   CreatorType,
+  Prisma,
   PrismaClient,
   ProfileItemStatus,
   SectionType,
@@ -304,7 +305,8 @@ describe('job runs on a real database (5899)', () => {
     await prisma.jobMatchRun.deleteMany({ where });
     await prisma.jobsUserSettings.deleteMany({ where });
     await prisma.jobsFreeMatchClaim.deleteMany({ where });
-    // Cascades to transactions and profile item versions.
+    await prisma.savedJobSearch.deleteMany({ where });
+    // Cascades to transactions, profile item versions and the jobs rows.
     await prisma.appUser.deleteMany({ where });
     await prisma.providerQueryFetch.deleteMany({ where: { source: SOURCE } });
     await prisma.jobPosting.deleteMany({ where: { source: SOURCE } });
@@ -888,6 +890,68 @@ describe('job runs on a real database (5899)', () => {
         if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
         else process.env.JOBS_MATCH_CONCURRENCY = previous;
       }
+    });
+  });
+
+  describe('account deletion', () => {
+    /** The user's rows in every per-user jobs table. */
+    const jobsRowsOf = async (userId: string): Promise<number[]> => {
+      const where = { auth0_user_id: userId };
+      return Promise.all([
+        h.prisma.jobsUserSettings.count({ where }),
+        h.prisma.savedJobSearch.count({ where }),
+        h.prisma.jobsFreeMatchClaim.count({ where }),
+        h.prisma.userJobState.count({ where }),
+        h.prisma.jobSearchRun.count({ where }),
+        h.prisma.jobMatchRun.count({ where }),
+      ]);
+    };
+
+    it('deleting the app user deletes the jobs rows of every per-user table', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      await setDraft(userId, ['gdpr check']);
+      await h.prisma.savedJobSearch.create({
+        data: { auth0_user_id: userId, name: 'kept search', queries: ['x'] },
+      });
+      await h.userState.claimFreeMatch(userId);
+      await insertMatchRun(userId, { status: 'completed' });
+      await h.prisma.jobSearchRun.create({
+        data: { auth0_user_id: userId, status: 'completed', queries: ['x'] },
+      });
+      expect(await jobsRowsOf(userId)).toEqual([1, 1, 1, 1, 1, 1]);
+
+      await h.prisma.appUser.delete({ where: { auth0_user_id: userId } });
+
+      expect(await jobsRowsOf(userId)).toEqual([0, 0, 0, 0, 0, 0]);
+    });
+
+    it('rejects the inserts of requests still in flight after the deletion', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      await seedFeed(userId, 2);
+      await setDraft(userId, ['in flight']);
+      const search = await h.searchRuns.start(userId, {});
+
+      await h.prisma.appUser.delete({ where: { auth0_user_id: userId } });
+
+      // The queued search run is gone with the user: its worker records nothing.
+      await h.scheduler.drain();
+      expect(
+        await h.prisma.jobSearchRun.count({ where: { id: search.id } }),
+      ).toBe(0);
+
+      // The billed-operation lock cannot recreate the settings row: 404.
+      const fn = jest.fn(() => Promise.resolve('ran'));
+      const error: unknown = await h.userState
+        .withBilledOperationLock(userId, fn)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect((error as NotFoundException).getStatus()).toBe(404);
+      expect(fn).not.toHaveBeenCalled();
+
+      await expect(h.userState.claimFreeMatch(userId)).rejects.toBeInstanceOf(
+        Prisma.PrismaClientKnownRequestError,
+      );
+      expect(await jobsRowsOf(userId)).toEqual([0, 0, 0, 0, 0, 0]);
     });
   });
 

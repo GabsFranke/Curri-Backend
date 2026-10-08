@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   JobMatchRun,
   JobsUserSettings,
@@ -212,7 +212,10 @@ export class JobsUserStateService {
    * Prisma `upsert`: Prisma runs `upsert({ update: {} })` as a SELECT then an
    * INSERT, so two first-time callers race and one fails with `P2002`. A row
    * created here holds the column defaults (an empty draft) with
-   * `updated_at = created_at`.
+   * `updated_at = created_at`. The row references `app_users`, so for a
+   * user without one (an account deleted while the request was in flight)
+   * the insert fails and this throws a 404 `NotFoundException` without
+   * running `fn`.
    *
    * Errors are never caught here: an error thrown by `fn` rolls everything
    * back and is rethrown. A Postgres transaction that hit an error (for
@@ -229,11 +232,18 @@ export class JobsUserStateService {
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`
-        INSERT INTO "user_content"."jobs_user_settings" (auth0_user_id, updated_at)
-        VALUES (${userId}, CURRENT_TIMESTAMP)
-        ON CONFLICT (auth0_user_id) DO NOTHING
-      `;
+      try {
+        await tx.$executeRaw`
+          INSERT INTO "user_content"."jobs_user_settings" (auth0_user_id, updated_at)
+          VALUES (${userId}, CURRENT_TIMESTAMP)
+          ON CONFLICT (auth0_user_id) DO NOTHING
+        `;
+      } catch (error) {
+        if (isForeignKeyViolation(error)) {
+          throw new NotFoundException(`User with Auth0 ID ${userId} not found`);
+        }
+        throw error;
+      }
       await tx.$queryRaw`
         SELECT 1 FROM "user_content"."jobs_user_settings"
         WHERE auth0_user_id = ${userId}
@@ -278,6 +288,15 @@ export class JobsUserStateService {
       now.getTime() - startedAt.getTime() < SUGGEST_LOCK_MS
     );
   }
+}
+
+/** A raw query rejected by a foreign key (Postgres `23503`). */
+function isForeignKeyViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2010' &&
+    error.meta?.code === '23503'
+  );
 }
 
 /** Whether a section payload has at least one non-blank top-level string. */

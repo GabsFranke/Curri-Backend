@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { Prisma, ProfileItemStatus, SectionType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerService } from '../../logger/logger.service';
@@ -295,6 +296,43 @@ describe('JobsUserStateService', () => {
         service.withBilledOperationLock(USER, () => Promise.reject(conflict)),
       ).rejects.toBe(conflict);
       expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers a missing app user (foreign key violation) with 404, without running fn', async () => {
+      const tx = lockTx([]);
+      tx.$executeRaw.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Raw query failed', {
+          code: 'P2010',
+          clientVersion: 'test',
+          meta: { code: '23503', message: 'violates foreign key constraint' },
+        }),
+      );
+      prisma.$transaction.mockImplementation(
+        (callback: (client: unknown) => Promise<unknown>) => callback(tx),
+      );
+      const fn = jest.fn();
+
+      await expect(
+        service.withBilledOperationLock(USER, fn),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(tx.$queryRaw).not.toHaveBeenCalled();
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('rethrows any other error of the settings insert', async () => {
+      const tx = lockTx([]);
+      const failure = new Prisma.PrismaClientKnownRequestError(
+        'Raw query failed',
+        { code: 'P2010', clientVersion: 'test', meta: { code: '40001' } },
+      );
+      tx.$executeRaw.mockRejectedValue(failure);
+      prisma.$transaction.mockImplementation(
+        (callback: (client: unknown) => Promise<unknown>) => callback(tx),
+      );
+
+      await expect(
+        service.withBilledOperationLock(USER, jest.fn()),
+      ).rejects.toBe(failure);
     });
   });
 

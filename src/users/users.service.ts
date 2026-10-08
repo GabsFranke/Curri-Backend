@@ -572,11 +572,12 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
-      // Delete Jobs For You data (keyed by auth0_user_id, no relation to
-      // app_users). Runs go first: a worker writes job states only after its
-      // run row passes the status/lease guard, so once the runs are gone no
-      // worker can re-insert job states behind this delete. job_postings and
-      // the provider query log hold no user data and are left untouched.
+      // Delete Jobs For You data. These tables also cascade from app_users;
+      // deleting them here removes them even if a later step fails. Runs go
+      // first: a worker writes job states only after its run row passes the
+      // status/lease guard, so once the runs are gone no worker can re-insert
+      // job states behind this delete. job_postings and the provider query
+      // log hold no user data and are left untouched.
       await this.prisma.jobSearchRun.deleteMany({
         where: { auth0_user_id: auth0UserId },
       });

@@ -201,6 +201,13 @@ describe('jobs feed on a real database (5899)', () => {
     if (db !== 'curri_jobs_test') {
       throw new Error(`Refusing to run against ${db}`);
     }
+    // Job states and runs reference app_users.
+    await prisma.appUser.createMany({
+      data: [
+        { auth0_user_id: USER, email: `${TAG}@feed-db.invalid` },
+        { auth0_user_id: OTHER, email: `${TAG}-other@feed-db.invalid` },
+      ],
+    });
     const fingerprint = await fingerprints.compute(USER);
 
     for (const [runStatus, startedAt] of [
@@ -282,9 +289,6 @@ describe('jobs feed on a real database (5899)', () => {
       data: { auth0_user_id: OTHER, posting_id: ids[1], saved_at: new Date() },
     });
 
-    await prisma.appUser.create({
-      data: { auth0_user_id: USER, email: `${TAG}@feed-db.invalid` },
-    });
     templateId = (
       await prisma.template.create({
         data: { name: `feed-db ${TAG}`, auth0_user_id: USER },
@@ -312,7 +316,9 @@ describe('jobs feed on a real database (5899)', () => {
     await prisma.jobSearchRun.deleteMany({ where: { auth0_user_id: USER } });
     await prisma.cvMetadata.deleteMany({ where: { auth0_user_id: USER } });
     await prisma.template.deleteMany({ where: { auth0_user_id: USER } });
-    await prisma.appUser.deleteMany({ where: { auth0_user_id: USER } });
+    await prisma.appUser.deleteMany({
+      where: { auth0_user_id: { in: [USER, OTHER] } },
+    });
     await prisma.$disconnect();
   });
 

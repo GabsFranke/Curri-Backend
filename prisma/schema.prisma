@@ -205,6 +205,12 @@ model AppUser {
   ChatSession           ChatSession[]
   templates             Template[]
   profile_item_versions ProfileItemVersion[]
+  saved_job_searches    SavedJobSearch[]
+  jobs_free_match_claim JobsFreeMatchClaim?
+  user_job_states       UserJobState[]
+  job_search_runs       JobSearchRun[]
+  job_match_runs        JobMatchRun[]
+  jobs_user_settings    JobsUserSettings?
 
   @@index([welcome_bonus_granted])
   @@map("app_users")
@@ -668,6 +674,7 @@ model JobRequirementsCache {
 model SavedJobSearch {
   id            String   @id @default(uuid())
   auth0_user_id String   @map("auth0_user_id")
+  app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   name          String
   queries       Json // string[]
   filters       Json? // JobSearchFilters
@@ -683,6 +690,7 @@ model SavedJobSearch {
 
 model JobsFreeMatchClaim {
   auth0_user_id String   @id @map("auth0_user_id")
+  app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   claimed_at    DateTime @default(now()) @map("claimed_at")
 
   @@map("jobs_free_match_claims")
@@ -739,6 +747,7 @@ model ProviderQueryFetch {
 model UserJobState {
   id                        String     @id @default(uuid())
   auth0_user_id             String     @map("auth0_user_id")
+  app_user                  AppUser    @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   posting_id                String     @map("posting_id")
   posting                   JobPosting @relation(fields: [posting_id], references: [id], onDelete: Cascade)
   first_found_at            DateTime   @default(now()) @map("first_found_at")
@@ -772,6 +781,7 @@ model UserJobState {
 model JobSearchRun {
   id                 String    @id @default(uuid())
   auth0_user_id      String    @map("auth0_user_id")
+  app_user           AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   status             String // 'queued' | 'running' | 'completed' | 'partial' | 'failed'
   queries            Json // string[] snapshot of the draft
   filters            Json      @default("{}") // JobSearchFilters snapshot (only remote=true reaches providers)
@@ -798,6 +808,7 @@ model JobSearchRun {
 model JobMatchRun {
   id                String    @id @default(uuid())
   auth0_user_id     String    @map("auth0_user_id")
+  app_user          AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   status            String // 'queued' | 'running' | 'completed' | 'failed'
   posting_ids       String[]  @map("posting_ids")
   total             Int
@@ -827,6 +838,7 @@ model JobMatchRun {
 /// Server-side search draft (D7) and the per-user billed-operation lock row.
 model JobsUserSettings {
   auth0_user_id      String    @id @map("auth0_user_id")
+  app_user           AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   draft_queries      Json      @default("[]") @map("draft_queries") // string[]
   draft_filters      Json      @default("{}") @map("draft_filters") // JobSearchFilters
   draft_sort         String    @default("found") @map("draft_sort") // FeedSort
