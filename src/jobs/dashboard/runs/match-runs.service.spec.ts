@@ -378,6 +378,20 @@ describe('MatchRunsService', () => {
       });
       expect(scheduler.schedule).not.toHaveBeenCalled();
     });
+
+    it('deletes the run and rethrows when the free claim fails with another error', async () => {
+      eligibleForFree();
+      const dbError = new Error('connection reset');
+      userState.claimFreeMatch.mockRejectedValue(dbError);
+
+      await expect(
+        service.start(USER, { postingIds: [ID(1)], expectFree: true }),
+      ).rejects.toBe(dbError);
+      expect(prisma.jobMatchRun.deleteMany).toHaveBeenCalledWith({
+        where: { id: 'run-new', status: 'queued' },
+      });
+      expect(scheduler.schedule).not.toHaveBeenCalled();
+    });
   });
 
   describe('estimate', () => {

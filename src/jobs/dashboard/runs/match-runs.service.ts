@@ -178,23 +178,24 @@ export class MatchRunsService {
       free: freeEligible,
     });
 
-    if (run.free && !(await this.userState.claimFreeMatch(userId))) {
-      // Claimed concurrently (another tab or instance) since the check.
-      if (input.expectFree) {
-        await this.deleteQueued(run.id);
-        throw freeMatchUnavailable('The free match has already been used.');
-      }
-      // Paid from here on, before anything can recover the run as free.
-      run = await this.prisma.jobMatchRun.update({
-        where: { id: run.id },
-        data: { free: false },
-      });
-      try {
+    // Any failure from here on deletes the run, which would otherwise stay
+    // queued with no worker until recovery.
+    try {
+      if (run.free && !(await this.userState.claimFreeMatch(userId))) {
+        // Claimed concurrently (another tab or instance) since the check.
+        if (input.expectFree) {
+          throw freeMatchUnavailable('The free match has already been used.');
+        }
+        // Paid from here on, before anything can recover the run as free.
+        run = await this.prisma.jobMatchRun.update({
+          where: { id: run.id },
+          data: { free: false },
+        });
         await this.assertAffordable(userId, postings);
-      } catch (error) {
-        await this.deleteQueued(run.id);
-        throw error;
       }
+    } catch (error) {
+      await this.deleteQueued(run.id);
+      throw error;
     }
 
     const runId = run.id;
