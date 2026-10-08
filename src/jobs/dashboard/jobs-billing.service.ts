@@ -205,12 +205,17 @@ export class JobsBillingService {
    * deducted.
    *
    * @param extra - feature fields merged into the transaction metadata
+   * @param options.idempotencyKey - stored on the DEDUCTION transaction,
+   *   whose key is unique: a repeated charge with the same key fails with
+   *   Prisma `P2002` (propagated) instead of deducting twice. The shortfall
+   *   retry reuses it, since the failed first attempt rolled back.
    */
   async chargeUsage(
     userId: string,
     usages: TokenUsage[],
     description: string,
     extra: Prisma.InputJsonObject = {},
+    options: { idempotencyKey?: string } = {},
   ): Promise<ChargeSummary> {
     const byModel = new Map<string, ModelUsage>();
     let promptTokens = 0;
@@ -254,6 +259,7 @@ export class JobsBillingService {
       modelName,
       promptTokens,
       completionTokens,
+      idempotencyKey: options.idempotencyKey,
       extra: {
         ...extra,
         model: modelName,

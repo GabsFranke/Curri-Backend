@@ -334,7 +334,10 @@ export class BillingService {
    * Deducts from subscription credits first, then purchased credits
    * @param auth0UserId The Auth0 user ID
    * @param amountCents The amount to deduct in cents (must be positive, accepts Decimal or number)
-   * @param metadata Optional transaction metadata
+   * @param metadata Optional transaction metadata. Its `idempotencyKey` is
+   *   stored on the DEDUCTION row, which is unique: a second deduction with
+   *   the same key fails with Prisma `P2002` and rolls back, so the caller
+   *   can treat it as already charged.
    * @throws InsufficientFundsException if user doesn't have enough balance
    */
   async deductBalance(
@@ -424,6 +427,7 @@ export class BillingService {
             description: metadata?.description || 'Balance deducted for usage',
             order_id: metadata?.lemonSqueezyOrderId,
             subscription_id: metadata?.lemonSqueezySubscriptionId,
+            idempotency_key: metadata?.idempotencyKey,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata

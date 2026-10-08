@@ -493,6 +493,53 @@ describe('BillingService', () => {
       });
     });
 
+    describe('idempotency key', () => {
+      const deductCapturing = async (
+        metadata?: TransactionMetadata,
+      ): Promise<any> => {
+        let captured: any;
+        prismaService.$transaction.mockImplementation(async (callback: any) =>
+          callback({
+            appUser: {
+              findUnique: jest.fn().mockResolvedValue(mockUser),
+              update: jest.fn().mockResolvedValue({
+                ...mockUser,
+                balance_usd_cents: mockUser.balance_usd_cents.minus(10),
+              }),
+            },
+            transaction: {
+              create: jest.fn().mockImplementation((args) => {
+                captured = args.data;
+                return Promise.resolve({});
+              }),
+            },
+          }),
+        );
+        await service.deductBalance(mockUser.auth0_user_id, 10, metadata);
+        return captured;
+      };
+
+      it('stores metadata.idempotencyKey on the DEDUCTION row', async () => {
+        const data = await deductCapturing({
+          description: 'Jobs For You: job matching',
+          idempotencyKey: 'jobs-match-run:run-1',
+        });
+
+        expect(data.type).toBe(TransactionType.DEDUCTION);
+        expect(data.idempotency_key).toBe('jobs-match-run:run-1');
+      });
+
+      it('leaves the key unset for a deduction without one, as agent usage', async () => {
+        const data = await deductCapturing({
+          description: 'AI agent usage',
+          agentTaskId: 'task_123',
+        });
+
+        expect(data.idempotency_key).toBeUndefined();
+        expect((await deductCapturing()).idempotency_key).toBeUndefined();
+      });
+    });
+
     it('should allow deducting exact balance amount', async () => {
       const amountCents = mockUser.balance_usd_cents;
       const updatedUser = {

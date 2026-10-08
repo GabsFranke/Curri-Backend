@@ -493,6 +493,54 @@ describe('JobsBillingService', () => {
       expect(summary.costCents).toBe(0);
     });
 
+    it('passes no idempotency key when none is given', async () => {
+      await service.chargeUsage(USER, usages, 'matching');
+
+      const [, , metadata] = billing.deductBalance.mock.calls[0];
+      expect(metadata.idempotencyKey).toBeUndefined();
+    });
+
+    it('forwards the idempotency key to the deduction', async () => {
+      const summary = await service.chargeUsage(
+        USER,
+        usages,
+        'matching',
+        {},
+        {
+          idempotencyKey: 'jobs-match-run:run-1',
+        },
+      );
+
+      expect(billing.deductBalance).toHaveBeenCalledTimes(1);
+      const [, , metadata] = billing.deductBalance.mock.calls[0];
+      expect(metadata.idempotencyKey).toBe('jobs-match-run:run-1');
+      expect(summary.costCents).toBe(5.1);
+    });
+
+    it('reuses the idempotency key on the shortfall deduction', async () => {
+      // The first attempt rolled back, so its key was never stored.
+      balance = new Decimal(4);
+      billing.deductBalance.mockRejectedValueOnce(
+        new InsufficientFundsException(5.1, 4),
+      );
+
+      const summary = await service.chargeUsage(
+        USER,
+        usages,
+        'matching',
+        {},
+        {
+          idempotencyKey: 'jobs-match-run:run-1',
+        },
+      );
+
+      expect(billing.deductBalance).toHaveBeenCalledTimes(2);
+      for (const [, , metadata] of billing.deductBalance.mock.calls) {
+        expect(metadata.idempotencyKey).toBe('jobs-match-run:run-1');
+      }
+      expect(summary.costCents).toBe(4);
+    });
+
     it('propagates billing errors other than insufficient funds', async () => {
       billing.deductBalance.mockRejectedValueOnce(
         new NotFoundException('no user'),
