@@ -228,5 +228,9 @@ export const DEFAULT_PAGE_SIZE = 20;
 /** Hard upper bound on page size, enforced for all callers. */
 export const MAX_PAGE_SIZE = 50;
 
-/** Default per-provider-call timeout. */
-export const DEFAULT_PROVIDER_TIMEOUT_MS = 15_000;
+/**
+ * Default per-provider-call timeout, counted from when the call is queued.
+ * JSearch answers in 6 to 8 seconds and spaces request starts about a second
+ * apart, so the last of a 7-query search starts after ~7s and needs headroom.
+ */
+export const DEFAULT_PROVIDER_TIMEOUT_MS = 30_000;

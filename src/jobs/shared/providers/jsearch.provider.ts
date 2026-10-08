@@ -16,7 +16,11 @@ import { httpUrlOrEmpty } from './safe-url.util';
  */
 interface JSearchApiResponse {
   status: string;
-  data: JSearchJobData[];
+  /**
+   * `/search-v2` wraps the jobs as `{ jobs, cursor }`; `/job-details` (and the
+   * retired `/search`) return the array directly.
+   */
+  data: JSearchJobData[] | { jobs?: JSearchJobData[]; cursor?: string };
 }
 
 interface JSearchJobData {
@@ -36,7 +40,9 @@ interface JSearchJobData {
   /** Period the salary amounts are quoted in: HOUR, DAY, WEEK, MONTH or YEAR. */
   job_salary_period?: string;
   employer_logo?: string;
+  /** v2 returns a label such as "Full-time" or "Full-time and Contractor". */
   job_employment_type?: string;
+  job_employment_types?: string[];
 }
 
 /** Source id of every listing this provider returns. */
@@ -45,10 +51,30 @@ export const JSEARCH_SOURCE = 'jsearch';
 /** Full descriptions are kept, capped at this many characters. */
 export const JSEARCH_MAX_DESCRIPTION_LENGTH = 12000;
 
+/** Job search endpoint. The original `/search` now answers 404. */
+const SEARCH_PATH = '/search-v2';
+
 /** Retry configuration */
 const MAX_RETRIES = 2;
 const INITIAL_RETRY_DELAY_MS = 1000;
-const REQUEST_TIMEOUT_MS = 10000;
+// Per-attempt HTTP timeout; observed JSearch latency is 6 to 8 seconds.
+const REQUEST_TIMEOUT_MS = 20000;
+
+/**
+ * Default minimum gap between JSearch request starts. The RapidAPI free plan
+ * answers 429 to bursts (5 of 6 parallel calls in one second), so a search's
+ * queries are spaced out rather than fired together. Override with
+ * `JSEARCH_MIN_INTERVAL_MS` (0 disables spacing on plans with higher limits).
+ */
+const DEFAULT_MIN_INTERVAL_MS = 1100;
+
+/** Employment type labels from the API, mapped to the enum the app uses. */
+const EMPLOYMENT_TYPE_PATTERNS: ReadonlyArray<[RegExp, string]> = [
+  [/^FULLTIME$|FULL.?TIME/i, 'FULLTIME'],
+  [/^PARTTIME$|PART.?TIME/i, 'PARTTIME'],
+  [/CONTRACT/i, 'CONTRACTOR'],
+  [/INTERN/i, 'INTERN'],
+];
 
 /**
  * Multipliers that turn a per-period salary into an annual amount.
@@ -76,6 +102,8 @@ const SALARY_PERIOD_TO_ANNUAL: Record<string, number> = {
  * - `JSEARCH_API_KEY`: your RapidAPI API key (the provider is only registered
  *   when it is set)
  * - `JSEARCH_API_HOST`: the JSearch API host (default: jsearch.p.rapidapi.com)
+ * - `JSEARCH_MIN_INTERVAL_MS`: minimum gap between request starts
+ *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)
  */
 @Injectable()
 export class JSearchProvider implements JobProvider {
@@ -85,10 +113,16 @@ export class JSearchProvider implements JobProvider {
   private readonly httpClient: AxiosInstance;
   private readonly apiKey: string;
   private readonly apiHost: string;
+  private readonly minIntervalMs: number;
+  /** Earliest time (epoch ms) the next request may start. */
+  private nextRequestAt = 0;
 
   constructor() {
     this.apiKey = process.env.JSEARCH_API_KEY || '';
     this.apiHost = process.env.JSEARCH_API_HOST || 'jsearch.p.rapidapi.com';
+    this.minIntervalMs = this.readMinInterval(
+      process.env.JSEARCH_MIN_INTERVAL_MS,
+    );
 
     this.httpClient = axios.create({
       baseURL: `https://${this.apiHost}`,
@@ -115,7 +149,7 @@ export class JSearchProvider implements JobProvider {
   ): Promise<JobListing[]> {
     this.assertConfigured();
     const response = await this.requestWithRetry(
-      '/search',
+      SEARCH_PATH,
       this.buildSearchParams(query),
       options.signal,
     );
@@ -169,9 +203,10 @@ export class JSearchProvider implements JobProvider {
 
   /** Map the query and its filters to JSearch API parameters. */
   private buildSearchParams(query: SearchQuery): Record<string, unknown> {
+    // `/search-v2` paginates with a cursor and ignores `page`; the first
+    // page is all a search uses.
     const params: Record<string, unknown> = {
       query: query.query,
-      page: '1',
       num_pages: '1',
     };
 
@@ -179,8 +214,11 @@ export class JSearchProvider implements JobProvider {
       if (query.filters.location) {
         params.location = query.filters.location;
       }
-      if (query.filters.remote !== undefined) {
-        params.remote_jobs_only = query.filters.remote;
+      // v2 renamed `remote_jobs_only` to `work_from_home` and silently
+      // ignores the old name. Only `true` narrows the search; on-site-only
+      // filtering is applied to the results instead.
+      if (query.filters.remote === true) {
+        params.work_from_home = true;
       }
       if (query.filters.datePosted && query.filters.datePosted !== 'any') {
         params.date_posted = query.filters.datePosted;
@@ -212,6 +250,10 @@ export class JSearchProvider implements JobProvider {
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      await this.waitForRequestSlot(signal);
+      if (signal?.aborted) {
+        break;
+      }
       try {
         const { data } = await this.httpClient.get<JSearchApiResponse>(path, {
           params,
@@ -249,6 +291,34 @@ export class JSearchProvider implements JobProvider {
       );
     }
     throw this.toProviderError(lastError);
+  }
+
+  /**
+   * Waits until this request may start, keeping request starts at least
+   * {@link minIntervalMs} apart across every concurrent caller. The slot is
+   * reserved synchronously, so parallel callers queue in call order. An
+   * aborted signal ends the wait early.
+   */
+  private async waitForRequestSlot(signal?: AbortSignal): Promise<void> {
+    if (this.minIntervalMs <= 0) {
+      return;
+    }
+    const now = Date.now();
+    const startAt = Math.max(now, this.nextRequestAt);
+    this.nextRequestAt = startAt + this.minIntervalMs;
+    if (startAt > now) {
+      await this.delay(startAt - now, signal);
+    }
+  }
+
+  private readMinInterval(raw: string | undefined): number {
+    if (raw === undefined || raw.trim() === '') {
+      return DEFAULT_MIN_INTERVAL_MS;
+    }
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0
+      ? Math.floor(parsed)
+      : DEFAULT_MIN_INTERVAL_MS;
   }
 
   private isRetryable(error: unknown): boolean {
@@ -311,7 +381,14 @@ export class JSearchProvider implements JobProvider {
    * @throws JobProviderError (`invalid_response`) when `data` is not an array
    */
   private transformResponse(response: JSearchApiResponse): JobListing[] {
-    if (!response?.data || !Array.isArray(response.data)) {
+    const data = response?.data;
+    const jobs = Array.isArray(data)
+      ? data
+      : data && typeof data === 'object' && Array.isArray(data.jobs)
+        ? data.jobs
+        : undefined;
+
+    if (!jobs) {
       this.logger.warn('JSearch API returned unexpected response structure');
       throw new JobProviderError(
         JSEARCH_SOURCE,
@@ -320,7 +397,7 @@ export class JSearchProvider implements JobProvider {
       );
     }
 
-    return response.data
+    return jobs
       .filter((job) => !!job && typeof job === 'object')
       .map((job) => this.normalizeJob(job));
   }
@@ -344,7 +421,7 @@ export class JSearchProvider implements JobProvider {
       location: this.buildLocation(job),
       isRemote:
         typeof job.job_is_remote === 'boolean' ? job.job_is_remote : undefined,
-      employmentType: job.job_employment_type?.trim() || undefined,
+      employmentType: this.normalizeEmploymentType(job),
       salaryMin: this.annualize(job.job_min_salary, toAnnual),
       salaryMax: this.annualize(job.job_max_salary, toAnnual),
       salaryCurrency: job.job_salary_currency ?? undefined,
@@ -353,6 +430,34 @@ export class JSearchProvider implements JobProvider {
         : new Date(),
       source: JSEARCH_SOURCE,
     };
+  }
+
+  /**
+   * The job's primary employment type as `FULLTIME`, `PARTTIME`,
+   * `CONTRACTOR` or `INTERN`. v2 reports labels ("Full-time and
+   * Contractor"), so the first recognizable one wins; an unrecognized label
+   * is kept as reported.
+   */
+  private normalizeEmploymentType(job: JSearchJobData): string | undefined {
+    const candidates = [
+      ...(Array.isArray(job.job_employment_types)
+        ? job.job_employment_types
+        : []),
+      job.job_employment_type,
+    ].filter(
+      (value): value is string =>
+        typeof value === 'string' && value.trim() !== '',
+    );
+
+    for (const candidate of candidates) {
+      const match = EMPLOYMENT_TYPE_PATTERNS.find(([pattern]) =>
+        pattern.test(candidate),
+      );
+      if (match) {
+        return match[1];
+      }
+    }
+    return candidates[0]?.trim();
   }
 
   /**

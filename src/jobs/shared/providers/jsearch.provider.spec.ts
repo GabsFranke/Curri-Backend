@@ -136,6 +136,8 @@ describe('JSearchProvider', () => {
     originalEnv = { ...process.env };
     process.env.JSEARCH_API_KEY = 'test-api-key';
     process.env.JSEARCH_API_HOST = 'jsearch.p.rapidapi.com';
+    // Request spacing has its own tests; keep the rest immediate.
+    process.env.JSEARCH_MIN_INTERVAL_MS = '0';
 
     mockWarn.mockClear();
 
@@ -275,11 +277,11 @@ describe('JSearchProvider', () => {
         },
       });
 
-      expect(mockGet).toHaveBeenCalledWith('/search', {
+      expect(mockGet).toHaveBeenCalledWith('/search-v2', {
         params: expect.objectContaining({
           query: 'backend developer',
           location: 'New York',
-          remote_jobs_only: true,
+          work_from_home: true,
           date_posted: 'month',
           employment_types: 'FULLTIME,CONTRACTOR',
         }),
@@ -296,7 +298,7 @@ describe('JSearchProvider', () => {
         filters: { datePosted: 'any' },
       });
 
-      expect(mockGet).toHaveBeenCalledWith('/search', {
+      expect(mockGet).toHaveBeenCalledWith('/search-v2', {
         params: expect.not.objectContaining({
           date_posted: expect.anything(),
         }),
@@ -314,6 +316,131 @@ describe('JSearchProvider', () => {
       const results = await provider.search(baseSearchQuery);
 
       expect(results.map((job) => job.id)).toEqual(['abc123']);
+    });
+
+    it('reads jobs from the search-v2 { jobs, cursor } envelope', async () => {
+      mockGet.mockResolvedValueOnce({
+        data: {
+          status: 'OK',
+          data: {
+            jobs: [mockJSearchSuccessResponse.data[0]],
+            cursor: 'next-page-cursor',
+          },
+        },
+      });
+
+      const results = await provider.search(baseSearchQuery);
+
+      expect(results.map((job) => job.id)).toEqual(['abc123']);
+    });
+
+    it('sends work_from_home only for remote searches and never page', async () => {
+      mockGet.mockResolvedValue({ data: { status: 'OK', data: { jobs: [] } } });
+
+      await provider.search({ query: 'remote dev', filters: { remote: true } });
+      await provider.search({
+        query: 'onsite dev',
+        filters: { remote: false },
+      });
+
+      const calls = mockGet.mock.calls as Array<
+        [string, { params: Record<string, unknown> }]
+      >;
+      const [remoteParams, onsiteParams] = calls.map(([, config]) => {
+        return config.params;
+      });
+      expect(remoteParams).toMatchObject({ work_from_home: true });
+      expect(remoteParams).not.toHaveProperty('remote_jobs_only');
+      expect(remoteParams).not.toHaveProperty('page');
+      expect(onsiteParams).not.toHaveProperty('work_from_home');
+    });
+
+    it.each<[Record<string, unknown>, string]>([
+      [{ job_employment_type: 'Full-time and Contractor' }, 'FULLTIME'],
+      [{ job_employment_type: 'Contractor' }, 'CONTRACTOR'],
+      [{ job_employment_type: 'Part-time' }, 'PARTTIME'],
+      [{ job_employment_type: 'Internship' }, 'INTERN'],
+      [{ job_employment_type: 'FULLTIME' }, 'FULLTIME'],
+      [
+        {
+          job_employment_types: ['CONTRACTOR'],
+          job_employment_type: 'Full-time',
+        },
+        'CONTRACTOR',
+      ],
+      [{ job_employment_type: 'Temporary' }, 'Temporary'],
+    ])('normalizes employment type %p to %s', async (overrides, expected) => {
+      mockGet.mockResolvedValueOnce(singleJobResponse(overrides));
+
+      const [job] = await provider.search(baseSearchQuery);
+
+      expect(job.employmentType).toBe(expected);
+    });
+  });
+
+  // ─── Request Spacing ──────────────────────────────────────────
+
+  describe('request spacing', () => {
+    const emptyResponse = { data: { status: 'OK', data: { jobs: [] } } };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    it('starts concurrent requests at least JSEARCH_MIN_INTERVAL_MS apart', async () => {
+      process.env.JSEARCH_MIN_INTERVAL_MS = '1000';
+      const spaced = new JSearchProvider();
+      mockGet.mockResolvedValue(emptyResponse);
+
+      const first = spaced.search({ query: 'one' });
+      const second = spaced.search({ query: 'two' });
+
+      await jest.advanceTimersByTimeAsync(0);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      await jest.advanceTimersByTimeAsync(999);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+
+      await Promise.all([first, second]);
+    });
+
+    it('uses the default spacing when the setting is not a number', async () => {
+      process.env.JSEARCH_MIN_INTERVAL_MS = 'fast';
+      const spaced = new JSearchProvider();
+      mockGet.mockResolvedValue(emptyResponse);
+
+      const first = spaced.search({ query: 'one' });
+      const second = spaced.search({ query: 'two' });
+
+      await jest.advanceTimersByTimeAsync(1099);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+
+      await Promise.all([first, second]);
+    });
+
+    it('stops waiting for a slot once the call is aborted', async () => {
+      process.env.JSEARCH_MIN_INTERVAL_MS = '1000';
+      const spaced = new JSearchProvider();
+      mockGet.mockResolvedValue(emptyResponse);
+      await spaced.search({ query: 'one' });
+
+      const controller = new AbortController();
+      const pending = spaced.search(
+        { query: 'two' },
+        { signal: controller.signal },
+      );
+      controller.abort();
+      const outcome = await settleWithTimers(pending);
+
+      expect(outcome).toBeInstanceOf(JobProviderError);
+      expect((outcome as JobProviderError).kind).toBe('timeout');
+      expect(mockGet).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -548,7 +675,7 @@ describe('JSearchProvider', () => {
 
       await provider.search(baseSearchQuery, { signal: controller.signal });
 
-      expect(mockGet).toHaveBeenCalledWith('/search', {
+      expect(mockGet).toHaveBeenCalledWith('/search-v2', {
         params: expect.any(Object),
         signal: controller.signal,
       });
@@ -834,7 +961,7 @@ describe('JSearchProvider', () => {
 
       await provider.search({ query: 'developer' });
 
-      expect(mockGet).toHaveBeenCalledWith('/search', {
+      expect(mockGet).toHaveBeenCalledWith('/search-v2', {
         params: expect.objectContaining({
           query: 'developer',
         }),
