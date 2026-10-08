@@ -47,6 +47,8 @@ import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import type { JobListing, SearchQuery } from '../../types/job.types';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
+import { JobFeedService } from '../feed/job-feed.service';
+import { JobsStatusService } from '../feed/jobs-status.service';
 import { JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import type { JobRunScheduler } from './job-run.scheduler';
@@ -118,7 +120,8 @@ const listingsFor = (query: string): JobListing[] =>
     description: `${LONG_TEXT} (${query} ${index})`,
     url: `https://example.com/${slug(query)}/${index}`,
     location: 'Berlin',
-    postedDate: new Date('2026-10-01T00:00:00Z'),
+    // Recent, so the default feed (posted in the last 60 days) shows it.
+    postedDate: new Date(Date.now() - 24 * 60 * 60 * 1000),
   }));
 
 function buildHarness() {
@@ -247,6 +250,11 @@ function buildHarness() {
     scheduler as unknown as JobRunScheduler,
     logger,
   );
+  const feed = new JobFeedService(
+    prisma,
+    new ProfileFingerprintService(prisma),
+    new JobsStatusService(prisma, userState, jobSearch),
+  );
 
   return {
     prisma,
@@ -262,6 +270,7 @@ function buildHarness() {
     scheduler,
     matchRuns,
     searchRuns,
+    feed,
   };
 }
 
@@ -436,16 +445,17 @@ describe('job runs on a real database (5899)', () => {
       expect(h.provider.search.mock.calls.length - callsBefore).toBe(2);
 
       const firstStarted = new Date(first.startedAt as string);
-      const isNewSince = (startedAt: Date) =>
-        h.prisma.userJobState.findMany({
-          where: {
-            auth0_user_id: userId,
-            first_found_at: { gte: startedAt },
-            seen_at: null,
-            hidden_at: null,
-          },
-          select: { posting_id: true },
-        });
+      /** The feed's `isNew` postings and `counts.new`, as the dashboard reads them. */
+      const newInFeed = async () => {
+        const page = await h.feed.getFeed(userId, {});
+        return {
+          ids: page.items
+            .filter((item) => item.isNew)
+            .map((item) => item.postingId)
+            .sort(),
+          count: page.counts.new,
+        };
+      };
       const states = await h.prisma.userJobState.findMany({
         where: { auth0_user_id: userId },
       });
@@ -455,7 +465,10 @@ describe('job runs on a real database (5899)', () => {
         expect(state.first_found_at.getTime()).toBe(firstStarted.getTime());
         expect(state.last_run_id).toBe(queued.id);
       }
-      expect(await isNewSince(firstStarted)).toHaveLength(6);
+      expect(await newInFeed()).toEqual({
+        ids: states.map((state) => state.posting_id).sort(),
+        count: 6,
+      });
 
       // The user hides one posting; a later run must not unhide it.
       const hidden = states[0].posting_id;
@@ -475,8 +488,7 @@ describe('job runs on a real database (5899)', () => {
         newPostings: 0,
       });
       expect(h.provider.search.mock.calls.length - callsBefore).toBe(2);
-      const secondStarted = new Date(secondDone.startedAt as string);
-      expect(await isNewSince(secondStarted)).toHaveLength(0);
+      expect(await newInFeed()).toEqual({ ids: [], count: 0 });
 
       // One more query: only its postings are new.
       await setDraft(userId, ['react developer', 'node engineer', 'go dev']);
@@ -489,14 +501,14 @@ describe('job runs on a real database (5899)', () => {
         postingsFound: 9,
         newPostings: 3,
       });
-      const fresh = await isNewSince(new Date(thirdDone.startedAt as string));
       const goPostings = await h.prisma.jobPosting.findMany({
         where: { source: SOURCE, external_id: { startsWith: 'go-dev-' } },
         select: { id: true },
       });
-      expect(fresh.map((row) => row.posting_id).sort()).toEqual(
-        goPostings.map((row) => row.id).sort(),
-      );
+      expect(await newInFeed()).toEqual({
+        ids: goPostings.map((row) => row.id).sort(),
+        count: 3,
+      });
 
       const after = await h.prisma.userJobState.findMany({
         where: {
