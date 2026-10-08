@@ -441,22 +441,37 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
-      // Get Jobs For You data
+      // Get Jobs For You data (job_postings and the provider query log
+      // hold no user data and are not exported)
       const savedJobSearches = await this.prisma.savedJobSearch.findMany({
         where: { auth0_user_id: auth0UserId },
         orderBy: { updated_at: 'desc' },
       });
-      const savedJobs = await this.prisma.savedJob.findMany({
+      const jobsUserSettings = await this.prisma.jobsUserSettings.findUnique({
         where: { auth0_user_id: auth0UserId },
-        orderBy: { saved_at: 'desc' },
       });
-      const hiddenJobs = await this.prisma.hiddenJob.findMany({
+      const jobSearchRuns = await this.prisma.jobSearchRun.findMany({
         where: { auth0_user_id: auth0UserId },
-        orderBy: { hidden_at: 'desc' },
+        orderBy: { created_at: 'desc' },
       });
-      const jobMatchResults = await this.prisma.jobMatchResult.findMany({
+      const jobMatchRuns = await this.prisma.jobMatchRun.findMany({
         where: { auth0_user_id: auth0UserId },
-        orderBy: { scored_at: 'desc' },
+        orderBy: { created_at: 'desc' },
+      });
+      const userJobStates = await this.prisma.userJobState.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { first_found_at: 'desc' },
+        include: {
+          posting: {
+            select: {
+              source: true,
+              external_id: true,
+              title: true,
+              company: true,
+              url: true,
+            },
+          },
+        },
       });
       const jobsFreeMatchClaim =
         await this.prisma.jobsFreeMatchClaim.findUnique({
@@ -481,9 +496,19 @@ export class UsersService {
         usage: usageCounters,
         jobs: {
           savedSearches: savedJobSearches,
-          savedJobs: savedJobs,
-          hiddenJobs: hiddenJobs,
-          matchResults: jobMatchResults,
+          settings: jobsUserSettings,
+          searchRuns: jobSearchRuns,
+          matchRuns: jobMatchRuns,
+          jobStates: userJobStates.map(({ posting, ...state }) => ({
+            ...state,
+            posting: {
+              source: posting.source,
+              externalId: posting.external_id,
+              title: posting.title,
+              company: posting.company,
+              url: posting.url,
+            },
+          })),
           freeMatchClaim: jobsFreeMatchClaim,
         },
       };
@@ -547,17 +572,24 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
-      // Delete Jobs For You data (keyed by auth0_user_id, no relations)
+      // Delete Jobs For You data (keyed by auth0_user_id, no relation to
+      // app_users). Runs go first: a worker writes job states only after its
+      // run row passes the status/lease guard, so once the runs are gone no
+      // worker can re-insert job states behind this delete. job_postings and
+      // the provider query log hold no user data and are left untouched.
+      await this.prisma.jobSearchRun.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.jobMatchRun.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.userJobState.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.jobsUserSettings.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
       await this.prisma.savedJobSearch.deleteMany({
-        where: { auth0_user_id: auth0UserId },
-      });
-      await this.prisma.savedJob.deleteMany({
-        where: { auth0_user_id: auth0UserId },
-      });
-      await this.prisma.hiddenJob.deleteMany({
-        where: { auth0_user_id: auth0UserId },
-      });
-      await this.prisma.jobMatchResult.deleteMany({
         where: { auth0_user_id: auth0UserId },
       });
       await this.prisma.jobsFreeMatchClaim.deleteMany({
