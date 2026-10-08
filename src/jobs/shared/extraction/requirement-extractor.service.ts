@@ -110,6 +110,22 @@ export function hasExtractableDescription(
   return collapseWhitespace(job.description).length >= MIN_DESCRIPTION_CHARS;
 }
 
+/**
+ * The requirements-cache key for a job: SHA-256 of the JSON array of its
+ * title, company and description, each lowercased with whitespace
+ * collapsed. The prompt reads all three, so all three key the cache: two
+ * postings that share a boilerplate description no longer share
+ * requirements. Stored postings keep it as their content hash.
+ */
+export function jobContentHash(
+  job: Pick<JobListing, 'title' | 'company' | 'description'>,
+): string {
+  const fields = [job.title, job.company, job.description].map((field) =>
+    collapseWhitespace(field).toLowerCase(),
+  );
+  return createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+}
+
 /** The job fields the extraction prompt reads. */
 type ExtractionPromptFields = Pick<
   JobListing,
@@ -305,17 +321,11 @@ export class RequirementExtractorService {
   }
 
   /**
-   * The requirements-cache key for a job: SHA-256 of the JSON array of its
-   * title, company and description, each lowercased with whitespace
-   * collapsed. The prompt reads all three, so all three key the cache: two
-   * postings that share a boilerplate description no longer share
-   * requirements. Exposed so callers can look up or persist by the same key.
+   * The requirements-cache key for a job ({@link jobContentHash}). Exposed
+   * so callers can look up or persist by the same key.
    */
   hashFor(job: JobListing): string {
-    const fields = [job.title, job.company, job.description].map((field) =>
-      collapseWhitespace(field).toLowerCase(),
-    );
-    return createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+    return jobContentHash(job);
   }
 
   /** Shape requirements that were not persisted like a cache entry. */

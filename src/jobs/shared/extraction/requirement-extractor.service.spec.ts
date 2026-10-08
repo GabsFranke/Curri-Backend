@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   extractionPromptChars,
+  jobContentHash,
   MAX_EXTRACTION_PROMPT_CHARS,
   RequirementExtractorService,
 } from './requirement-extractor.service';
@@ -165,6 +166,42 @@ describe('RequirementExtractorService', () => {
           createMockJob({ company: 'Globex', description: placeholder }),
         ),
       );
+    });
+  });
+
+  describe('jobContentHash', () => {
+    it.each<[string, Partial<JobListing>]>([
+      ['a plain posting', {}],
+      [
+        'messy case and whitespace',
+        {
+          title: '  Senior   Frontend Developer ',
+          company: 'Tech  CORP',
+          description: '  Build\n\n  React   apps  ',
+        },
+      ],
+      ['an empty description', { description: '' }],
+    ])('equals hashFor for %s', (_label, overrides) => {
+      const job = createMockJob(overrides);
+
+      expect(jobContentHash(job)).toBe(service.hashFor(job));
+    });
+
+    it('reads only the title, company and description', () => {
+      const job = createMockJob();
+
+      expect(
+        jobContentHash({
+          title: job.title,
+          company: job.company,
+          description: job.description,
+        }),
+      ).toBe(service.hashFor(job));
+      expect(
+        jobContentHash(
+          createMockJob({ id: 'other', url: 'https://example.com/other' }),
+        ),
+      ).toBe(service.hashFor(job));
     });
   });
 
