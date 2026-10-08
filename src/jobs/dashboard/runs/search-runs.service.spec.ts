@@ -1,0 +1,274 @@
+import { HttpException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import type { PrismaService } from '../../../database/prisma.service';
+import type { LoggerService } from '../../../logger/logger.service';
+import { ProviderBudgetExceededError } from '../../shared/errors/job-errors';
+import type { JobSearchService } from '../../shared/services/job-search.service';
+import type { JobRunScheduler } from './job-run.scheduler';
+import { RUN_LEASE_MS } from './run-lease';
+import type { SearchRunWorker } from './search-run.worker';
+import { SearchRunsService } from './search-runs.service';
+
+const USER = 'auth0|search-runs';
+
+const runRow = (overrides: Record<string, unknown> = {}) => ({
+  id: 'run-new',
+  auth0_user_id: USER,
+  status: 'queued',
+  queries: ['react'],
+  filters: {},
+  refresh: false,
+  auto_free_match: false,
+  free_match_outcome: null,
+  provider_calls: 0,
+  postings_found: 0,
+  new_postings: 0,
+  failures: [],
+  error: null,
+  lease_expires_at: new Date(),
+  started_at: null,
+  finished_at: null,
+  created_at: new Date('2026-10-08T10:00:00Z'),
+  updated_at: new Date('2026-10-08T10:00:00Z'),
+  ...overrides,
+});
+
+async function failure(promise: Promise<unknown>) {
+  const error = await promise.then(
+    () => {
+      throw new Error('expected a rejection');
+    },
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(HttpException);
+  const http = error as HttpException;
+  return {
+    status: http.getStatus(),
+    ...(http.getResponse() as {
+      code?: string;
+      details?: Record<string, unknown>;
+    }),
+  };
+}
+
+describe('SearchRunsService', () => {
+  let prisma: {
+    jobsUserSettings: { findUnique: jest.Mock };
+    jobSearchRun: Record<
+      'findFirst' | 'findMany' | 'create' | 'deleteMany' | 'updateMany',
+      jest.Mock
+    >;
+  };
+  let jobSearch: {
+    countProviderMisses: jest.Mock;
+    reserveProviderCalls: jest.Mock;
+  };
+  let worker: { run: jest.Mock };
+  let scheduler: { schedule: jest.Mock };
+  let service: SearchRunsService;
+
+  beforeEach(() => {
+    prisma = {
+      jobsUserSettings: {
+        findUnique: jest.fn().mockResolvedValue({
+          draft_queries: ['react developer', '  ', 'node'],
+          draft_filters: { remote: true, salaryMin: 60000, bogus: 1 },
+        }),
+      },
+      jobSearchRun: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest
+          .fn()
+          .mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+            Promise.resolve(runRow(data)),
+          ),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    jobSearch = {
+      countProviderMisses: jest.fn().mockResolvedValue(2),
+      reserveProviderCalls: jest.fn(),
+    };
+    worker = { run: jest.fn().mockResolvedValue(undefined) };
+    scheduler = { schedule: jest.fn() };
+    service = new SearchRunsService(
+      prisma as unknown as PrismaService,
+      jobSearch as unknown as JobSearchService,
+      worker as unknown as SearchRunWorker,
+      scheduler as unknown as JobRunScheduler,
+      { warn: jest.fn() } as unknown as LoggerService,
+    );
+  });
+
+  describe('start', () => {
+    it('snapshots the draft, reserves the provider misses and schedules the worker (202)', async () => {
+      const before = Date.now();
+
+      const dto = await service.start(USER, {
+        refresh: true,
+        autoFreeMatch: true,
+      });
+
+      const { data } = prisma.jobSearchRun.create.mock.calls[0][0] as {
+        data: Record<string, unknown> & { lease_expires_at: Date };
+      };
+      expect(data).toMatchObject({
+        auth0_user_id: USER,
+        status: 'queued',
+        queries: ['react developer', 'node'],
+        filters: { remote: true, salaryMin: 60000 },
+        refresh: true,
+        auto_free_match: true,
+      });
+      expect(data.lease_expires_at.getTime()).toBeGreaterThanOrEqual(
+        before + RUN_LEASE_MS,
+      );
+      expect(jobSearch.countProviderMisses).toHaveBeenCalledWith(
+        ['react developer', 'node'],
+        { remote: true, salaryMin: 60000 },
+        true,
+      );
+      expect(jobSearch.reserveProviderCalls).toHaveBeenCalledWith(USER, 2);
+      expect(dto).toMatchObject({
+        status: 'queued',
+        freeMatch: { status: 'requested' },
+      });
+      await (scheduler.schedule.mock.calls[0][1] as () => Promise<void>)();
+      expect(worker.run).toHaveBeenCalledWith('run-new');
+    });
+
+    it.each([
+      ['no draft row', null],
+      ['an empty draft', { draft_queries: [' '], draft_filters: {} }],
+    ])('returns 400 DRAFT_EMPTY for %s', async (_label, settings) => {
+      prisma.jobsUserSettings.findUnique.mockResolvedValue(settings);
+
+      expect(await failure(service.start(USER, {}))).toMatchObject({
+        status: 400,
+        code: 'DRAFT_EMPTY',
+      });
+      expect(prisma.jobSearchRun.create).not.toHaveBeenCalled();
+    });
+
+    it('answers an active run with 409 SEARCH_IN_PROGRESS and its id', async () => {
+      prisma.jobSearchRun.findFirst.mockResolvedValue({ id: 'run-active' });
+
+      expect(await failure(service.start(USER, {}))).toMatchObject({
+        status: 409,
+        code: 'SEARCH_IN_PROGRESS',
+        details: { runId: 'run-active' },
+      });
+      expect(prisma.jobSearchRun.create).not.toHaveBeenCalled();
+    });
+
+    it('maps a P2002 from a concurrent insert to 409 with the winner id', async () => {
+      prisma.jobSearchRun.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      prisma.jobSearchRun.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'run-winner' });
+
+      expect(await failure(service.start(USER, {}))).toMatchObject({
+        status: 409,
+        code: 'SEARCH_IN_PROGRESS',
+        details: { runId: 'run-winner' },
+      });
+    });
+
+    it('deletes the run and returns 429 when the provider budget is spent', async () => {
+      jobSearch.reserveProviderCalls.mockImplementation(() => {
+        throw new ProviderBudgetExceededError(120);
+      });
+
+      expect(await failure(service.start(USER, {}))).toMatchObject({
+        status: 429,
+        code: 'PROVIDER_BUDGET_EXCEEDED',
+        details: { retryAfterSeconds: 120 },
+      });
+      expect(prisma.jobSearchRun.deleteMany).toHaveBeenCalledWith({
+        where: { id: 'run-new', status: 'queued' },
+      });
+      expect(scheduler.schedule).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reads and recovery', () => {
+    const now = new Date('2026-10-08T10:00:00Z');
+
+    it('fails lapsed runs as INTERRUPTED and closes a pending free match', async () => {
+      prisma.jobSearchRun.findMany.mockResolvedValue([
+        { id: 'auto', auto_free_match: true, free_match_outcome: null },
+        {
+          id: 'done-chain',
+          auto_free_match: true,
+          free_match_outcome: { status: 'started' },
+        },
+        { id: 'plain', auto_free_match: false, free_match_outcome: null },
+      ]);
+
+      await service.recoverExpired(USER, now);
+
+      const lapsed = {
+        status: { in: ['queued', 'running'] },
+        OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
+      };
+      expect(prisma.jobSearchRun.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER, ...lapsed },
+        select: { id: true, auto_free_match: true, free_match_outcome: true },
+      });
+      const interrupted = {
+        status: 'failed',
+        error: 'INTERRUPTED',
+        finished_at: now,
+        lease_expires_at: null,
+      };
+      expect(prisma.jobSearchRun.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { id: 'auto', ...lapsed },
+            data: {
+              ...interrupted,
+              free_match_outcome: {
+                status: 'no_results',
+                matchRunId: null,
+                postingIds: [],
+                reason: null,
+              },
+            },
+          },
+        ],
+        [{ where: { id: 'done-chain', ...lapsed }, data: interrupted }],
+        [{ where: { id: 'plain', ...lapsed }, data: interrupted }],
+      ]);
+    });
+
+    it('returns the newest run after recovery, or null', async () => {
+      await expect(service.getLatest(USER)).resolves.toBeNull();
+      prisma.jobSearchRun.findFirst.mockResolvedValue(runRow({ id: 'run-1' }));
+      await expect(service.getLatest(USER)).resolves.toMatchObject({
+        id: 'run-1',
+      });
+      expect(prisma.jobSearchRun.findFirst).toHaveBeenLastCalledWith({
+        where: { auth0_user_id: USER },
+        orderBy: { created_at: 'desc' },
+      });
+      expect(prisma.jobSearchRun.findMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns 404 RUN_NOT_FOUND for an unknown or foreign run', async () => {
+      expect(await failure(service.get(USER, 'run-x'))).toMatchObject({
+        status: 404,
+        code: 'RUN_NOT_FOUND',
+      });
+      expect(prisma.jobSearchRun.findFirst).toHaveBeenCalledWith({
+        where: { id: 'run-x', auth0_user_id: USER },
+      });
+    });
+  });
+});

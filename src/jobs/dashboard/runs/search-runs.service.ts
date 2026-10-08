@@ -1,0 +1,223 @@
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import type { JobSearchRun, Prisma } from '@prisma/client';
+import { PrismaService } from '../../../database/prisma.service';
+import { LoggerService } from '../../../logger/logger.service';
+import {
+  jsonStringArray,
+  toSearchFiltersDto,
+  toSearchRunDto,
+} from '../../dto/job.mappers';
+import { jobsHttpError, mapJobsError } from '../../dto/jobs-http-errors';
+import { isUniqueViolation } from '../../shared/postings/job-postings.service';
+import { JobSearchService } from '../../shared/services/job-search.service';
+import { ACTIVE_RUN_STATUSES, SearchRunDto } from './dto/runs.dto';
+import { JobRunScheduler } from './job-run.scheduler';
+import { runNotFound } from './match-runs.service';
+import { leaseExpiry, leaseLapsed } from './run-lease';
+import { noResultsFreeMatch, SearchRunWorker } from './search-run.worker';
+
+/** `POST search-runs` input (contract 3.2 `StartSearchRunRequest`). */
+export interface StartSearchRunInput {
+  refresh?: boolean;
+  autoFreeMatch?: boolean;
+}
+
+/**
+ * Search runs (contract 3.3, 3.4; D3, D5): start and read. A run snapshots
+ * the server-side draft, reserves the user's provider budget for the
+ * query-log misses and runs {@link SearchRunWorker} in the background.
+ * Every read and start first recovers the user's runs whose worker died.
+ */
+@Injectable()
+export class SearchRunsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jobSearch: JobSearchService,
+    private readonly worker: SearchRunWorker,
+    private readonly scheduler: JobRunScheduler,
+    private readonly logger: LoggerService,
+  ) {}
+
+  /**
+   * `POST search-runs`: returns the `queued` run (202).
+   *
+   * 1. Recovers the user's stale runs.
+   * 2. 400 `DRAFT_EMPTY` when the draft has no query.
+   * 3. 409 `SEARCH_IN_PROGRESS` (`details.runId`) when a run is active:
+   *    read before the insert, and on a `P2002` from the one-active index.
+   * 4. Inserts the `queued` run with a lease and snapshots of the draft
+   *    queries and filters.
+   * 5. Reserves the provider budget for the query-log misses (every task
+   *    with `refresh`). Over budget the run is deleted: 429
+   *    `PROVIDER_BUDGET_EXCEEDED` with `details.retryAfterSeconds`.
+   */
+  async start(
+    userId: string,
+    input: StartSearchRunInput,
+  ): Promise<SearchRunDto> {
+    await this.recoverExpired(userId);
+
+    const settings = await this.prisma.jobsUserSettings.findUnique({
+      where: { auth0_user_id: userId },
+      select: { draft_queries: true, draft_filters: true },
+    });
+    const queries = jsonStringArray(settings?.draft_queries ?? []).filter(
+      (query) => query.trim() !== '',
+    );
+    if (queries.length === 0) {
+      throw jobsHttpError(
+        'DRAFT_EMPTY',
+        HttpStatus.BAD_REQUEST,
+        'Add at least one search query before searching.',
+      );
+    }
+    const filters = toSearchFiltersDto(settings?.draft_filters ?? {}) ?? {};
+    const refresh = input.refresh === true;
+
+    const run = await this.insertRun(userId, {
+      queries,
+      filters: { ...filters },
+      refresh,
+      autoFreeMatch: input.autoFreeMatch === true,
+    });
+
+    try {
+      const misses = await this.jobSearch.countProviderMisses(
+        queries,
+        filters,
+        refresh,
+      );
+      this.jobSearch.reserveProviderCalls(userId, misses);
+    } catch (error) {
+      await this.prisma.jobSearchRun.deleteMany({
+        where: { id: run.id, status: 'queued' },
+      });
+      throw mapJobsError(error);
+    }
+
+    const runId = run.id;
+    this.scheduler.schedule(`Search run ${runId}`, () =>
+      this.worker.run(runId),
+    );
+    return toSearchRunDto(run);
+  }
+
+  /** `GET search-runs/latest`: the user's newest run, or null. */
+  async getLatest(userId: string): Promise<SearchRunDto | null> {
+    await this.recoverExpired(userId);
+    const run = await this.prisma.jobSearchRun.findFirst({
+      where: { auth0_user_id: userId },
+      orderBy: { created_at: 'desc' },
+    });
+    return run ? toSearchRunDto(run) : null;
+  }
+
+  /**
+   * `GET search-runs/:runId`.
+   *
+   * @throws 404 `RUN_NOT_FOUND` for an unknown run or another user's
+   */
+  async get(userId: string, runId: string): Promise<SearchRunDto> {
+    await this.recoverExpired(userId);
+    const run = await this.prisma.jobSearchRun.findFirst({
+      where: { id: runId, auth0_user_id: userId },
+    });
+    if (!run) {
+      throw runNotFound();
+    }
+    return toSearchRunDto(run);
+  }
+
+  /**
+   * Marks the user's `queued`/`running` runs whose lease is missing or
+   * expired as `failed` with `INTERRUPTED` (per-run compare-and-set). A run
+   * that requested the free match and has no outcome yet gets `no_results`,
+   * so clients never wait on it.
+   */
+  async recoverExpired(userId: string, now: Date = new Date()): Promise<void> {
+    const lapsed = await this.prisma.jobSearchRun.findMany({
+      where: { auth0_user_id: userId, ...leaseLapsed(now) },
+      select: { id: true, auto_free_match: true, free_match_outcome: true },
+    });
+    for (const run of lapsed) {
+      const recovered = await this.prisma.jobSearchRun.updateMany({
+        where: { id: run.id, ...leaseLapsed(now) },
+        data: {
+          status: 'failed',
+          error: 'INTERRUPTED',
+          finished_at: now,
+          lease_expires_at: null,
+          ...(run.auto_free_match && run.free_match_outcome === null
+            ? { free_match_outcome: noResultsFreeMatch() }
+            : {}),
+        },
+      });
+      if (recovered.count === 1) {
+        this.logger.warn(
+          `Search run ${run.id} of user ${userId} was interrupted`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Inserts the `queued` run. The active run is read first so the 409
+   * carries its id; a concurrent insert that wins the one-active index
+   * surfaces as `P2002` and is answered with a fresh read.
+   */
+  private async insertRun(
+    userId: string,
+    snapshot: {
+      queries: string[];
+      filters: Prisma.InputJsonObject;
+      refresh: boolean;
+      autoFreeMatch: boolean;
+    },
+  ): Promise<JobSearchRun> {
+    const active = await this.findActiveId(userId);
+    if (active) {
+      throw searchInProgress(active);
+    }
+    const now = new Date();
+    try {
+      return await this.prisma.jobSearchRun.create({
+        data: {
+          auth0_user_id: userId,
+          status: 'queued',
+          queries: snapshot.queries,
+          filters: snapshot.filters,
+          refresh: snapshot.refresh,
+          auto_free_match: snapshot.autoFreeMatch,
+          lease_expires_at: leaseExpiry(now),
+        },
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) {
+        throw error;
+      }
+      throw searchInProgress(await this.findActiveId(userId));
+    }
+  }
+
+  private async findActiveId(userId: string): Promise<string | null> {
+    const active = await this.prisma.jobSearchRun.findFirst({
+      where: {
+        auth0_user_id: userId,
+        status: { in: [...ACTIVE_RUN_STATUSES] },
+      },
+      orderBy: { created_at: 'desc' },
+      select: { id: true },
+    });
+    return active?.id ?? null;
+  }
+}
+
+/** 409 `SEARCH_IN_PROGRESS`, with `details.runId` of the active run. */
+function searchInProgress(runId: string | null): HttpException {
+  return jobsHttpError(
+    'SEARCH_IN_PROGRESS',
+    HttpStatus.CONFLICT,
+    'A search is already running for this account.',
+    runId ? { runId } : undefined,
+  );
+}

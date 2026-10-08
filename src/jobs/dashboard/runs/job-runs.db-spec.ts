@@ -1,0 +1,937 @@
+/**
+ * Real-database checks of the run lifecycle: the concurrency and
+ * compare-and-set cases mocks cannot prove (unique indexes, row locks,
+ * the unique transaction idempotency key).
+ *
+ * Not part of the default suite (the file name does not end in
+ * `.spec.ts`). Run it against the throwaway database only:
+ *
+ *   JOBS_RUNS_TEST_DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
+ *     npx jest src/jobs/dashboard/runs --testRegex='db-spec\.ts$' --coverage=false --runInBand
+ *
+ * Every row it writes belongs to its own random users and its own provider
+ * source, and is deleted afterwards. No LLM or job provider is called.
+ */
+import { randomUUID } from 'crypto';
+import { HttpException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import {
+  CreatorType,
+  PrismaClient,
+  ProfileItemStatus,
+  SectionType,
+} from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
+import {
+  BillingService,
+  InsufficientFundsException,
+} from '../../../billing/billing.service';
+import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
+import type { PrismaService } from '../../../database/prisma.service';
+import type { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
+import type { LoggerService } from '../../../logger/logger.service';
+import type { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import type { JobProvider } from '../../interfaces/job-provider.interface';
+import { JobCacheService } from '../../shared/cache/job-cache.service';
+import type {
+  RequirementExtraction,
+  RequirementExtractorService,
+} from '../../shared/extraction/requirement-extractor.service';
+import { MatchingService } from '../../shared/matching/matching.service';
+import { SkillMatcherService } from '../../shared/matching/skill-matcher.service';
+import { JobPostingsService } from '../../shared/postings/job-postings.service';
+import { ProviderQueryLogService } from '../../shared/postings/provider-query-log.service';
+import { DeduplicationService } from '../../shared/providers/deduplication.service';
+import { ProviderRegistry } from '../../shared/providers/provider-registry';
+import { JobSearchService } from '../../shared/services/job-search.service';
+import type { JobListing, SearchQuery } from '../../types/job.types';
+import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
+import { JobsBillingService } from '../jobs-billing.service';
+import { JobsUserStateService } from '../jobs-user-state.service';
+import type { JobRunScheduler } from './job-run.scheduler';
+import {
+  MatchRunSettlementService,
+  matchRunChargeKey,
+} from './match-run-settlement.service';
+import { MatchRunWorker } from './match-run.worker';
+import { MatchRunsService } from './match-runs.service';
+import { RunResultsWriter } from './run-results.writer';
+import { SearchRunWorker } from './search-run.worker';
+import { SearchRunsService } from './search-runs.service';
+
+const DB_URL = process.env.JOBS_RUNS_TEST_DATABASE_URL ?? '';
+if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
+  throw new Error(
+    'Set JOBS_RUNS_TEST_DATABASE_URL to the throwaway 5899 curri_jobs_test database',
+  );
+}
+
+const SOURCE = `runs-test-${randomUUID().slice(0, 8)}`;
+const LONG_TEXT =
+  'Build and ship product features with React and TypeScript, review code, ' +
+  'mentor engineers and own services end to end in a small team.';
+const EXTRACTION_USAGE: TokenUsage = {
+  model: 'quality-model',
+  promptTokens: 1000,
+  completionTokens: 100,
+};
+const INSIGHT_USAGE = { input_tokens: 400, output_tokens: 60 };
+
+jest.setTimeout(60_000);
+
+/** Collects scheduled worker runs; tests run them explicitly. */
+class TestScheduler {
+  private readonly queue: Array<() => Promise<void>> = [];
+
+  schedule(_label: string, work: () => Promise<void>): void {
+    this.queue.push(work);
+  }
+
+  /** The next scheduled work item. */
+  take(): () => Promise<void> {
+    const work = this.queue.shift();
+    if (!work) {
+      throw new Error('Nothing was scheduled');
+    }
+    return work;
+  }
+
+  /** Runs every scheduled item, including items scheduled meanwhile. */
+  async drain(): Promise<void> {
+    while (this.queue.length > 0) {
+      await this.take()();
+    }
+  }
+}
+
+const slug = (text: string): string =>
+  text.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+/** Three distinct listings per query. */
+const listingsFor = (query: string): JobListing[] =>
+  [0, 1, 2].map((index) => ({
+    id: `${slug(query)}-${index}`,
+    source: SOURCE,
+    title: `${query} ${index}`,
+    company: `Company ${slug(query)} ${index}`,
+    description: `${LONG_TEXT} (${query} ${index})`,
+    url: `https://example.com/${slug(query)}/${index}`,
+    location: 'Berlin',
+    postedDate: new Date('2026-10-01T00:00:00Z'),
+  }));
+
+function buildHarness() {
+  const prisma = new PrismaClient({
+    datasources: { db: { url: DB_URL } },
+  }) as unknown as PrismaService;
+  const logger = {
+    log: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn(),
+  } as unknown as LoggerService;
+
+  const provider = {
+    source: SOURCE,
+    search: jest.fn((query: SearchQuery) =>
+      Promise.resolve(listingsFor(query.query)),
+    ),
+    getJob: jest.fn(() => Promise.resolve(null)),
+  } satisfies JobProvider;
+  const registry = new ProviderRegistry();
+  registry.register(provider);
+  const postings = new JobPostingsService(prisma, logger);
+  const jobSearch = new JobSearchService(
+    registry,
+    new DeduplicationService(),
+    postings,
+    new ProviderQueryLogService(prisma),
+    logger,
+  );
+
+  const insightInvoke = jest.fn((messages: Array<{ content: unknown }>) => {
+    const block = /<jobs>\n([\s\S]*)\n<\/jobs>/.exec(
+      String(messages[1].content),
+    );
+    const ids = (JSON.parse(block?.[1] ?? '[]') as Array<{ id: string }>).map(
+      (job) => job.id,
+    );
+    return Promise.resolve({
+      content: JSON.stringify({
+        insights: ids.map((id) => ({ id, sentence: 'A final model insight.' })),
+      }),
+      usage_metadata: INSIGHT_USAGE,
+    });
+  });
+  const llmProxy = {
+    getChatModel: jest.fn(() => ({
+      invoke: insightInvoke,
+      modelName: 'fast-model',
+    })),
+  } as unknown as LlmProxyService;
+  const extractor = {
+    extractRequirementsWithUsage: jest.fn(
+      (): Promise<RequirementExtraction> =>
+        Promise.resolve({
+          requirements: {
+            id: '',
+            jobHash: 'hash',
+            requirements: {
+              mustHaveSkills: ['React'],
+              niceToHaveSkills: [],
+              minYearsExperience: 0,
+              seniorityLevel: 'mid',
+              domain: '',
+              roleCategory: '',
+              confidence: 0.9,
+              extractedAt: new Date(),
+              modelUsed: 'quality-model',
+            },
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          usage: { ...EXTRACTION_USAGE },
+          fallback: false,
+          fromCache: false,
+        }),
+    ),
+  };
+  const matching = new MatchingService(
+    {
+      getActiveProfile: jest.fn(() => Promise.resolve([])),
+    } as unknown as ProfileVersionService,
+    extractor as unknown as RequirementExtractorService,
+    new SkillMatcherService(),
+    llmProxy,
+    logger,
+  );
+
+  const billingService = new BillingService(
+    prisma,
+    { get: () => undefined } as unknown as ConfigService,
+    logger,
+  );
+  const billing = new JobsBillingService(billingService, llmProxy, logger);
+  const userState = new JobsUserStateService(prisma, logger);
+  const writer = new RunResultsWriter();
+  const settlement = new MatchRunSettlementService(
+    prisma,
+    billing,
+    userState,
+    logger,
+  );
+  const scheduler = new TestScheduler();
+  const matchWorker = new MatchRunWorker(
+    prisma,
+    matching,
+    postings,
+    new ProfileFingerprintService(prisma),
+    writer,
+    settlement,
+    logger,
+  );
+  const matchRuns = new MatchRunsService(
+    prisma,
+    userState,
+    billing,
+    new JobCacheService(prisma, logger),
+    settlement,
+    matchWorker,
+    scheduler as unknown as JobRunScheduler,
+  );
+  const searchRuns = new SearchRunsService(
+    prisma,
+    jobSearch,
+    new SearchRunWorker(prisma, jobSearch, writer, matchRuns, logger),
+    scheduler as unknown as JobRunScheduler,
+    logger,
+  );
+
+  return {
+    prisma,
+    provider,
+    jobSearch,
+    postings,
+    insightInvoke,
+    extractor,
+    billingService,
+    billing,
+    userState,
+    settlement,
+    scheduler,
+    matchRuns,
+    searchRuns,
+  };
+}
+
+type Harness = ReturnType<typeof buildHarness>;
+
+/** The error body of a jobs domain error (`code`, `details`). */
+function errorBody(error: unknown): {
+  code?: string;
+  details?: Record<string, unknown>;
+} {
+  expect(error).toBeInstanceOf(HttpException);
+  return (error as HttpException).getResponse() as {
+    code?: string;
+    details?: Record<string, unknown>;
+  };
+}
+
+async function waitFor(condition: () => Promise<boolean> | boolean) {
+  for (let attempt = 0; attempt < 400; attempt++) {
+    if (await condition()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error('Condition not met in time');
+}
+
+describe('job runs on a real database (5899)', () => {
+  let h: Harness;
+  const users: string[] = [];
+
+  beforeAll(() => {
+    h = buildHarness();
+  });
+
+  afterAll(async () => {
+    const { prisma } = h;
+    const where = { auth0_user_id: { in: users } };
+    await prisma.userJobState.deleteMany({ where });
+    await prisma.jobSearchRun.deleteMany({ where });
+    await prisma.jobMatchRun.deleteMany({ where });
+    await prisma.jobsUserSettings.deleteMany({ where });
+    await prisma.jobsFreeMatchClaim.deleteMany({ where });
+    // Cascades to transactions and profile item versions.
+    await prisma.appUser.deleteMany({ where });
+    await prisma.providerQueryFetch.deleteMany({ where: { source: SOURCE } });
+    await prisma.jobPosting.deleteMany({ where: { source: SOURCE } });
+    await prisma.$disconnect();
+  });
+
+  /** A new user with `balanceCents` and, when `freeEligible`, 3 filled sections. */
+  async function createUser(
+    options: { balanceCents?: number; freeEligible?: boolean } = {},
+  ): Promise<string> {
+    const userId = `auth0|runs-test-${randomUUID()}`;
+    users.push(userId);
+    const balance = options.balanceCents ?? 0;
+    await h.prisma.appUser.create({
+      data: {
+        auth0_user_id: userId,
+        email: `${randomUUID()}@runs-test.local`,
+        balance_usd_cents: balance,
+        purchased_balance_usd_cents: balance,
+      },
+    });
+    if (options.freeEligible) {
+      await h.prisma.profileItemVersion.createMany({
+        data: [
+          SectionType.SKILLS,
+          SectionType.EXPERIENCE,
+          SectionType.EDUCATION,
+        ].map((section) => ({
+          auth0_user_id: userId,
+          canonical_id: randomUUID(),
+          section_type: section,
+          version: 1,
+          status: ProfileItemStatus.ACTIVE,
+          created_by: CreatorType.USER,
+          data: { name: 'filled' },
+        })),
+      });
+    }
+    return userId;
+  }
+
+  async function setDraft(userId: string, queries: string[]): Promise<void> {
+    await h.prisma.jobsUserSettings.upsert({
+      where: { auth0_user_id: userId },
+      create: { auth0_user_id: userId, draft_queries: queries },
+      update: { draft_queries: queries },
+    });
+  }
+
+  /** `count` postings in the user's feed. */
+  async function seedFeed(userId: string, count: number): Promise<string[]> {
+    const rows = await h.postings.upsertListings(
+      listingsFor(`seed ${randomUUID().slice(0, 8)}`).slice(0, count),
+    );
+    await h.prisma.userJobState.createMany({
+      data: rows.map((row, rank) => ({
+        auth0_user_id: userId,
+        posting_id: row.id,
+        relevance_rank: rank,
+      })),
+    });
+    return rows.map((row) => row.id);
+  }
+
+  const balanceOf = async (userId: string): Promise<number> =>
+    (await h.billingService.getBalance(userId)).toNumber();
+
+  const chargesOf = (userId: string) =>
+    h.prisma.transaction.findMany({ where: { auth0_user_id: userId } });
+
+  const costOf = (usages: TokenUsage[]): number =>
+    usages
+      .reduce(
+        (total, usage) =>
+          total.plus(h.billingService.calculateCostInCents(usage)),
+        new Decimal(0),
+      )
+      .toDecimalPlaces(4)
+      .toNumber();
+
+  /** A paid match run row in `status`, with `usage` recorded. */
+  async function insertMatchRun(
+    userId: string,
+    data: {
+      status: string;
+      usage?: TokenUsage[];
+      free?: boolean;
+      scored?: number;
+      leaseExpiresAt?: Date | null;
+    },
+  ) {
+    const [postingId] = await seedFeed(userId, 1);
+    return h.prisma.jobMatchRun.create({
+      data: {
+        auth0_user_id: userId,
+        status: data.status,
+        posting_ids: [postingId],
+        total: 1,
+        scored: data.scored ?? 0,
+        free: data.free ?? false,
+        usage: (data.usage ?? []).map((usage) => ({ ...usage })),
+        lease_expires_at:
+          data.leaseExpiresAt === undefined ? null : data.leaseExpiresAt,
+      },
+    });
+  }
+
+  describe('search runs', () => {
+    it('records new postings, reuses the query log, keeps user state and flags only the latest run as new', async () => {
+      const userId = await createUser();
+      await setDraft(userId, ['react developer', 'node engineer']);
+      const callsBefore = h.provider.search.mock.calls.length;
+
+      const queued = await h.searchRuns.start(userId, {});
+      expect(queued).toMatchObject({ status: 'queued', providerCalls: 0 });
+      await h.scheduler.drain();
+
+      const first = await h.searchRuns.get(userId, queued.id);
+      expect(first).toMatchObject({
+        status: 'completed',
+        providerCalls: 2,
+        postingsFound: 6,
+        newPostings: 6,
+        failures: [],
+        error: null,
+      });
+      expect(h.provider.search.mock.calls.length - callsBefore).toBe(2);
+
+      const firstStarted = new Date(first.startedAt as string);
+      const isNewSince = (startedAt: Date) =>
+        h.prisma.userJobState.findMany({
+          where: {
+            auth0_user_id: userId,
+            first_found_at: { gte: startedAt },
+            seen_at: null,
+            hidden_at: null,
+          },
+          select: { posting_id: true },
+        });
+      const states = await h.prisma.userJobState.findMany({
+        where: { auth0_user_id: userId },
+      });
+      expect(states).toHaveLength(6);
+      for (const state of states) {
+        // V11: the same Date as the run's started_at.
+        expect(state.first_found_at.getTime()).toBe(firstStarted.getTime());
+        expect(state.last_run_id).toBe(queued.id);
+      }
+      expect(await isNewSince(firstStarted)).toHaveLength(6);
+
+      // The user hides one posting; a later run must not unhide it.
+      const hidden = states[0].posting_id;
+      await h.prisma.userJobState.updateMany({
+        where: { auth0_user_id: userId, posting_id: hidden },
+        data: { hidden_at: new Date() },
+      });
+
+      // Same draft within the TTL: no provider call, nothing new.
+      const second = await h.searchRuns.start(userId, {});
+      await h.scheduler.drain();
+      const secondDone = await h.searchRuns.get(userId, second.id);
+      expect(secondDone).toMatchObject({
+        status: 'completed',
+        providerCalls: 0,
+        postingsFound: 6,
+        newPostings: 0,
+      });
+      expect(h.provider.search.mock.calls.length - callsBefore).toBe(2);
+      const secondStarted = new Date(secondDone.startedAt as string);
+      expect(await isNewSince(secondStarted)).toHaveLength(0);
+
+      // One more query: only its postings are new.
+      await setDraft(userId, ['react developer', 'node engineer', 'go dev']);
+      const third = await h.searchRuns.start(userId, {});
+      await h.scheduler.drain();
+      const thirdDone = await h.searchRuns.get(userId, third.id);
+      expect(thirdDone).toMatchObject({
+        status: 'completed',
+        providerCalls: 1,
+        postingsFound: 9,
+        newPostings: 3,
+      });
+      const fresh = await isNewSince(new Date(thirdDone.startedAt as string));
+      const goPostings = await h.prisma.jobPosting.findMany({
+        where: { source: SOURCE, external_id: { startsWith: 'go-dev-' } },
+        select: { id: true },
+      });
+      expect(fresh.map((row) => row.posting_id).sort()).toEqual(
+        goPostings.map((row) => row.id).sort(),
+      );
+
+      const after = await h.prisma.userJobState.findMany({
+        where: {
+          auth0_user_id: userId,
+          posting_id: { in: states.map((s) => s.posting_id) },
+        },
+      });
+      for (const state of after) {
+        expect(state.first_found_at.getTime()).toBe(firstStarted.getTime());
+        expect(state.last_run_id).toBe(third.id);
+      }
+      expect(
+        after.find((s) => s.posting_id === hidden)?.hidden_at,
+      ).not.toBeNull();
+    });
+
+    it('answers a second tab with 409 SEARCH_IN_PROGRESS and the first run id', async () => {
+      const userId = await createUser();
+      await setDraft(userId, ['double click']);
+
+      const results = await Promise.allSettled([
+        h.searchRuns.start(userId, {}),
+        h.searchRuns.start(userId, {}),
+      ]);
+
+      const started = results.filter((r) => r.status === 'fulfilled');
+      const refused = results.filter((r) => r.status === 'rejected');
+      expect(started).toHaveLength(1);
+      expect(refused).toHaveLength(1);
+      const body = errorBody(refused[0].reason);
+      expect(body.code).toBe('SEARCH_IN_PROGRESS');
+      expect(body.details?.runId).toBe(
+        (started[0] as PromiseFulfilledResult<{ id: string }>).value.id,
+      );
+      expect(
+        await h.prisma.jobSearchRun.count({ where: { auth0_user_id: userId } }),
+      ).toBe(1);
+      await h.scheduler.drain();
+    });
+
+    it('deletes the run when the provider budget is spent (429)', async () => {
+      const userId = await createUser();
+      await setDraft(userId, [`budget ${randomUUID()}`]);
+      h.jobSearch.reserveProviderCalls(userId, 60);
+
+      const error: unknown = await h.searchRuns
+        .start(userId, {})
+        .catch((e: unknown) => e);
+
+      expect(errorBody(error).code).toBe('PROVIDER_BUDGET_EXCEEDED');
+      expect((error as HttpException).getStatus()).toBe(429);
+      expect(
+        await h.prisma.jobSearchRun.count({ where: { auth0_user_id: userId } }),
+      ).toBe(0);
+    });
+
+    it('autoFreeMatch starts the free match on the run postings', async () => {
+      const userId = await createUser({ freeEligible: true });
+      await setDraft(userId, ['free chain']);
+
+      const queued = await h.searchRuns.start(userId, { autoFreeMatch: true });
+      expect(queued.freeMatch?.status).toBe('requested');
+      await h.scheduler.take()();
+
+      const done = await h.searchRuns.get(userId, queued.id);
+      expect(done.freeMatch).toMatchObject({ status: 'started', reason: null });
+      expect(done.freeMatch?.postingIds).toHaveLength(3);
+      const matchRun = await h.prisma.jobMatchRun.findUniqueOrThrow({
+        where: { id: done.freeMatch?.matchRunId as string },
+      });
+      expect(matchRun.free).toBe(true);
+      expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
+
+      await h.scheduler.drain();
+      expect(await chargesOf(userId)).toHaveLength(0);
+    });
+
+    it('autoFreeMatch never starts a paid match when the free match is used', async () => {
+      const userId = await createUser({
+        balanceCents: 1000,
+        freeEligible: true,
+      });
+      await h.userState.claimFreeMatch(userId);
+      await setDraft(userId, ['used free match']);
+
+      const queued = await h.searchRuns.start(userId, { autoFreeMatch: true });
+      await h.scheduler.drain();
+
+      const done = await h.searchRuns.get(userId, queued.id);
+      expect(done.freeMatch).toMatchObject({
+        status: 'unavailable',
+        matchRunId: null,
+        reason: 'FREE_MATCH_UNAVAILABLE',
+      });
+      expect(
+        await h.prisma.jobMatchRun.count({ where: { auth0_user_id: userId } }),
+      ).toBe(0);
+      expect(await chargesOf(userId)).toHaveLength(0);
+      expect(await balanceOf(userId)).toBe(1000);
+    });
+  });
+
+  describe('match runs', () => {
+    it('answers a second tab with 409 MATCH_IN_PROGRESS and the first run id', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      const postingIds = await seedFeed(userId, 2);
+
+      const results = await Promise.allSettled([
+        h.matchRuns.start(userId, { postingIds }),
+        h.matchRuns.start(userId, { postingIds }),
+      ]);
+
+      const started = results.filter((r) => r.status === 'fulfilled');
+      const refused = results.filter((r) => r.status === 'rejected');
+      expect(started).toHaveLength(1);
+      expect(refused).toHaveLength(1);
+      const body = errorBody(refused[0].reason);
+      expect(body.code).toBe('MATCH_IN_PROGRESS');
+      expect(body.details?.runId).toBe(
+        (started[0] as PromiseFulfilledResult<{ id: string }>).value.id,
+      );
+      await h.scheduler.drain();
+    });
+
+    it('a paid start with zero balance returns 402 and inserts nothing', async () => {
+      const userId = await createUser({ balanceCents: 0 });
+      const postingIds = await seedFeed(userId, 2);
+
+      await expect(
+        h.matchRuns.start(userId, { postingIds }),
+      ).rejects.toBeInstanceOf(InsufficientFundsException);
+
+      expect(
+        await h.prisma.jobMatchRun.count({ where: { auth0_user_id: userId } }),
+      ).toBe(0);
+    });
+
+    it('bills every LLM call including the insight call, exactly once', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      const postingIds = await seedFeed(userId, 2);
+
+      const queued = await h.matchRuns.start(userId, { postingIds });
+      expect(queued).toMatchObject({
+        status: 'queued',
+        free: false,
+        charge: null,
+      });
+      await h.scheduler.drain();
+
+      const run = await h.prisma.jobMatchRun.findUniqueOrThrow({
+        where: { id: queued.id },
+      });
+      const usage = run.usage as unknown as TokenUsage[];
+      expect(usage).toHaveLength(3);
+      expect(usage).toContainEqual({
+        model: 'fast-model',
+        promptTokens: INSIGHT_USAGE.input_tokens,
+        completionTokens: INSIGHT_USAGE.output_tokens,
+      });
+      const expected = costOf(usage);
+      expect(expected).toBeGreaterThan(0);
+
+      // Late duplicate finishers and recoveries charge nothing more.
+      await Promise.all([
+        h.settlement.chargeOnce(run.id),
+        h.settlement.chargeOnce(run.id),
+        h.settlement.recoverExpired(userId),
+      ]);
+
+      const charges = await chargesOf(userId);
+      expect(charges).toHaveLength(1);
+      expect(charges[0].idempotency_key).toBe(matchRunChargeKey(run.id));
+      expect(charges[0].amount_cents.toNumber()).toBe(-expected);
+      expect(await balanceOf(userId)).toBeCloseTo(1000 - expected, 4);
+
+      const dto = await h.matchRuns.get(userId, run.id);
+      expect(dto).toMatchObject({ status: 'completed', scored: 2 });
+      expect(dto.charge).toMatchObject({
+        free: false,
+        costCents: expected,
+        jobsMatched: 2,
+        promptTokens: 2000 + INSIGHT_USAGE.input_tokens,
+        completionTokens: 200 + INSIGHT_USAGE.output_tokens,
+      });
+
+      const states = await h.prisma.userJobState.findMany({
+        where: { auth0_user_id: userId, posting_id: { in: postingIds } },
+      });
+      for (const state of states) {
+        expect((state.match_score as { fitInsight?: string }).fitInsight).toBe(
+          'A final model insight.',
+        );
+      }
+    });
+
+    it('charges once when several finishers race on a finished run', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      const usage = [EXTRACTION_USAGE, EXTRACTION_USAGE];
+      const run = await insertMatchRun(userId, { status: 'completed', usage });
+
+      await Promise.all([
+        h.settlement.chargeOnce(run.id),
+        h.settlement.chargeOnce(run.id),
+        h.settlement.recoverExpired(userId),
+        h.settlement.recoverExpired(userId),
+      ]);
+
+      const charges = await chargesOf(userId);
+      expect(charges).toHaveLength(1);
+      expect(await balanceOf(userId)).toBeCloseTo(1000 - costOf(usage), 4);
+      const settled = await h.prisma.jobMatchRun.findUniqueOrThrow({
+        where: { id: run.id },
+      });
+      expect(settled.charged_at).not.toBeNull();
+      expect(settled.cost_cents?.toNumber()).toBe(costOf(usage));
+    });
+
+    it('a crash between the charge and charged_at charges nothing more on recovery', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      const usage = [EXTRACTION_USAGE];
+      const run = await insertMatchRun(userId, {
+        status: 'running',
+        usage,
+        leaseExpiresAt: new Date(Date.now() - 1000),
+      });
+      // The worker deducted, then died before writing charged_at.
+      await h.billing.chargeUsage(
+        userId,
+        usage,
+        'Jobs For You: job matching',
+        {},
+        {
+          idempotencyKey: matchRunChargeKey(run.id),
+        },
+      );
+
+      await h.settlement.recoverExpired(userId);
+
+      const charges = await chargesOf(userId);
+      expect(charges).toHaveLength(1);
+      expect(await balanceOf(userId)).toBeCloseTo(1000 - costOf(usage), 4);
+      const recovered = await h.prisma.jobMatchRun.findUniqueOrThrow({
+        where: { id: run.id },
+      });
+      expect(recovered).toMatchObject({
+        status: 'failed',
+        error: 'INTERRUPTED',
+      });
+      expect(recovered.charged_at).not.toBeNull();
+      expect(recovered.cost_cents?.toNumber()).toBe(costOf(usage));
+    });
+
+    it('a failed charge is retried by the next recovery', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      const usage = [EXTRACTION_USAGE];
+      const run = await insertMatchRun(userId, { status: 'completed', usage });
+      const deduct = jest
+        .spyOn(h.billingService, 'deductBalance')
+        .mockRejectedValueOnce(new Error('billing database unavailable'));
+
+      try {
+        await h.settlement.chargeOnce(run.id);
+        const failed = await h.prisma.jobMatchRun.findUniqueOrThrow({
+          where: { id: run.id },
+        });
+        expect(failed.charged_at).toBeNull();
+        expect(failed.charge_error).toBe('billing database unavailable');
+        expect(await chargesOf(userId)).toHaveLength(0);
+
+        await h.settlement.recoverExpired(userId);
+      } finally {
+        deduct.mockRestore();
+      }
+
+      const charged = await h.prisma.jobMatchRun.findUniqueOrThrow({
+        where: { id: run.id },
+      });
+      expect(charged.charged_at).not.toBeNull();
+      expect(charged.charge_error).toBeNull();
+      expect(await chargesOf(userId)).toHaveLength(1);
+      expect(await balanceOf(userId)).toBeCloseTo(1000 - costOf(usage), 4);
+    });
+
+    it('a zombie worker stops extracting and writes nothing after its run was recovered', async () => {
+      const previous = process.env.JOBS_MATCH_CONCURRENCY;
+      process.env.JOBS_MATCH_CONCURRENCY = '1';
+      const userId = await createUser({ balanceCents: 1000 });
+      const postingIds = await seedFeed(userId, 3);
+      const extract = h.extractor.extractRequirementsWithUsage;
+      const original = extract.getMockImplementation();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let calls = 0;
+      extract.mockImplementation(async () => {
+        calls += 1;
+        if (calls === 2) await gate;
+        return original!();
+      });
+      const insightCalls = h.insightInvoke.mock.calls.length;
+
+      try {
+        const queued = await h.matchRuns.start(userId, { postingIds });
+        const worker = h.scheduler.take()();
+
+        // Job 1 recorded, job 2 in flight.
+        await waitFor(async () => {
+          const run = await h.prisma.jobMatchRun.findUniqueOrThrow({
+            where: { id: queued.id },
+          });
+          return run.scored === 1 && calls === 2;
+        });
+
+        // The lease runs out and another request recovers the run.
+        await h.prisma.jobMatchRun.update({
+          where: { id: queued.id },
+          data: { lease_expires_at: new Date(Date.now() - 1000) },
+        });
+        await h.settlement.recoverExpired(userId);
+        const recovered = await h.prisma.jobMatchRun.findUniqueOrThrow({
+          where: { id: queued.id },
+        });
+        const statesBefore = await h.prisma.userJobState.findMany({
+          where: { auth0_user_id: userId },
+          orderBy: { posting_id: 'asc' },
+        });
+
+        release();
+        await worker;
+
+        expect(calls).toBe(2);
+        expect(h.insightInvoke.mock.calls.length).toBe(insightCalls);
+        const after = await h.prisma.jobMatchRun.findUniqueOrThrow({
+          where: { id: queued.id },
+        });
+        expect(after).toMatchObject({
+          status: 'failed',
+          error: 'INTERRUPTED',
+          scored: 1,
+        });
+        expect(after.usage).toEqual(recovered.usage);
+        expect(after.updated_at.getTime()).toBe(recovered.updated_at.getTime());
+        expect(
+          await h.prisma.userJobState.findMany({
+            where: { auth0_user_id: userId },
+            orderBy: { posting_id: 'asc' },
+          }),
+        ).toEqual(statesBefore);
+        expect(
+          statesBefore.filter((state) => state.match_score !== null),
+        ).toHaveLength(1);
+        // Recovery charged the one recorded extraction, once.
+        expect(await chargesOf(userId)).toHaveLength(1);
+        expect(await balanceOf(userId)).toBeCloseTo(
+          1000 - costOf([EXTRACTION_USAGE]),
+          4,
+        );
+      } finally {
+        release();
+        extract.mockImplementation(original);
+        if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
+        else process.env.JOBS_MATCH_CONCURRENCY = previous;
+      }
+    });
+  });
+
+  describe('recovery', () => {
+    it('only the compare-and-set winner releases the free claim of a run that used nothing', async () => {
+      const userId = await createUser();
+      await h.userState.claimFreeMatch(userId);
+      await insertMatchRun(userId, {
+        status: 'running',
+        free: true,
+        leaseExpiresAt: new Date(Date.now() - 1000),
+      });
+      const release = jest.spyOn(h.userState, 'releaseFreeMatch');
+
+      try {
+        await Promise.all([
+          h.settlement.recoverExpired(userId),
+          h.settlement.recoverExpired(userId),
+          h.settlement.recoverExpired(userId),
+        ]);
+        expect(release.mock.calls.filter(([id]) => id === userId)).toHaveLength(
+          1,
+        );
+      } finally {
+        release.mockRestore();
+      }
+      expect(await h.userState.isFreeMatchUsed(userId)).toBe(false);
+    });
+
+    it('a free run that scored cached postings keeps the claim', async () => {
+      const userId = await createUser();
+      await h.userState.claimFreeMatch(userId);
+      await insertMatchRun(userId, {
+        status: 'running',
+        free: true,
+        scored: 1,
+        leaseExpiresAt: new Date(Date.now() - 1000),
+      });
+
+      await h.settlement.recoverExpired(userId);
+
+      expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
+    });
+
+    it('recovers queued runs whose lease is NULL', async () => {
+      const userId = await createUser();
+      const search = await h.prisma.jobSearchRun.create({
+        data: {
+          auth0_user_id: userId,
+          status: 'queued',
+          queries: ['stuck'],
+          auto_free_match: true,
+        },
+      });
+      const match = await insertMatchRun(userId, {
+        status: 'queued',
+        leaseExpiresAt: null,
+      });
+
+      const searchDto = await h.searchRuns.get(userId, search.id);
+      const active = await h.matchRuns.getActive(userId);
+
+      expect(searchDto).toMatchObject({
+        status: 'failed',
+        error: 'INTERRUPTED',
+        freeMatch: { status: 'no_results' },
+      });
+      expect(active).toBeNull();
+      expect(
+        await h.prisma.jobMatchRun.findUniqueOrThrow({
+          where: { id: match.id },
+        }),
+      ).toMatchObject({ status: 'failed', error: 'INTERRUPTED' });
+    });
+  });
+});

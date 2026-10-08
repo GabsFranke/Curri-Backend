@@ -1,0 +1,304 @@
+import { HttpStatus } from '@nestjs/common';
+import type { JobPosting } from '@prisma/client';
+import type { PrismaService } from '../../../database/prisma.service';
+import type { LoggerService } from '../../../logger/logger.service';
+import { jobsHttpError } from '../../dto/jobs-http-errors';
+import type { JobSearchService } from '../../shared/services/job-search.service';
+import type { FetchPostingsResult } from '../../types/job-search.types';
+import type { MatchRunsService } from './match-runs.service';
+import type { RunResultsWriter } from './run-results.writer';
+import { SearchRunWorker, searchRunStatus } from './search-run.worker';
+
+const USER = 'auth0|search-worker';
+const rows = (...ids: string[]) => ids.map((id) => ({ id }) as JobPosting);
+const failure = {
+  provider: 'jsearch',
+  query: 'react',
+  reason: 'timeout' as const,
+};
+
+describe('searchRunStatus', () => {
+  it.each([
+    ['completed', rows('p1'), []],
+    ['completed', [], []],
+    ['partial', rows('p1'), [failure]],
+    ['failed', [], [failure]],
+    [
+      'failed',
+      [],
+      [{ provider: 'none', query: '', reason: 'not_configured' as const }],
+    ],
+  ])('is %s for %p postings and %p failures', (status, postings, failures) => {
+    expect(searchRunStatus({ postings, failures })).toBe(status);
+  });
+});
+
+describe('SearchRunWorker', () => {
+  let run: Record<string, unknown> & { status: string };
+  let prisma: {
+    jobSearchRun: Record<'updateMany' | 'findUnique', jest.Mock>;
+    userJobState: { findMany: jest.Mock };
+    $transaction: jest.Mock;
+  };
+  let jobSearch: { fetchPostings: jest.Mock };
+  let writer: { recordSearchResults: jest.Mock };
+  let matchRuns: { start: jest.Mock };
+  let worker: SearchRunWorker;
+  let fetched: FetchPostingsResult;
+
+  /** The data of the compare-and-set that finished the run. */
+  const finishData = (): Record<string, unknown> => {
+    const call = prisma.jobSearchRun.updateMany.mock.calls.find(
+      ([args]: [{ where: { status?: string } }]) =>
+        args.where.status === 'running' && !('lease_expires_at' in args.where),
+    ) as [{ data: Record<string, unknown> }] | undefined;
+    if (!call) throw new Error('The run was not finished');
+    return call[0].data;
+  };
+
+  beforeEach(() => {
+    run = {
+      id: 'run-1',
+      auth0_user_id: USER,
+      status: 'queued',
+      queries: ['react', 'node'],
+      filters: { remote: true, salaryMin: 50000 },
+      refresh: false,
+      auto_free_match: false,
+      free_match_outcome: null,
+    };
+    fetched = { postings: rows('p1', 'p2'), providerCalls: 2, failures: [] };
+    prisma = {
+      jobSearchRun: {
+        updateMany: jest.fn(
+          ({
+            where,
+            data,
+          }: {
+            where: { status: string };
+            data: Record<string, unknown>;
+          }) => {
+            if (where.status !== run.status) {
+              return Promise.resolve({ count: 0 });
+            }
+            Object.assign(run, data);
+            return Promise.resolve({ count: 1 });
+          },
+        ),
+        findUnique: jest.fn(() => Promise.resolve({ ...run })),
+      },
+      userJobState: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ posting_id: 'p1' }, { posting_id: 'p2' }]),
+      },
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
+        fn(prisma),
+      ),
+    };
+    jobSearch = { fetchPostings: jest.fn(() => Promise.resolve(fetched)) };
+    writer = { recordSearchResults: jest.fn().mockResolvedValue(2) };
+    matchRuns = {
+      start: jest.fn().mockResolvedValue({ id: 'match-1' }),
+    };
+    worker = new SearchRunWorker(
+      prisma as unknown as PrismaService,
+      jobSearch as unknown as JobSearchService,
+      writer as unknown as RunResultsWriter,
+      matchRuns as unknown as MatchRunsService,
+      {
+        log: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+      } as unknown as LoggerService,
+    );
+  });
+
+  it('fetches the snapshot queries, records postings with the run start time and completes', async () => {
+    await worker.run('run-1');
+
+    expect(jobSearch.fetchPostings).toHaveBeenCalledWith(
+      [
+        { query: 'react', filters: { remote: true } },
+        { query: 'node', filters: { remote: true } },
+      ],
+      { refresh: false },
+    );
+    const startedAt = run.started_at as Date;
+    expect(startedAt).toBeInstanceOf(Date);
+    const [, user, runId, postingIds, foundAt] = writer.recordSearchResults.mock
+      .calls[0] as [unknown, string, string, string[], Date];
+    expect([user, runId, postingIds]).toEqual([USER, 'run-1', ['p1', 'p2']]);
+    // V11: one Date for started_at and every first_found_at of the run.
+    expect(foundAt).toBe(startedAt);
+    expect(finishData()).toMatchObject({
+      status: 'completed',
+      provider_calls: 2,
+      postings_found: 2,
+      new_postings: 2,
+      failures: [],
+      lease_expires_at: null,
+    });
+    expect(matchRuns.start).not.toHaveBeenCalled();
+  });
+
+  it('records the results only while it still holds the lease', async () => {
+    await worker.run('run-1');
+
+    expect(prisma.jobSearchRun.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'run-1',
+        status: 'running',
+        lease_expires_at: { gt: expect.any(Date) },
+      },
+      data: { lease_expires_at: expect.any(Date) },
+    });
+  });
+
+  it('sends no remote filter when the draft is not remote-only', async () => {
+    run.filters = { remote: false };
+
+    await worker.run('run-1');
+
+    expect(jobSearch.fetchPostings).toHaveBeenCalledWith(
+      [
+        { query: 'react', filters: undefined },
+        { query: 'node', filters: undefined },
+      ],
+      { refresh: false },
+    );
+  });
+
+  it('is partial when some tasks failed but postings were found', async () => {
+    fetched = { postings: rows('p1'), providerCalls: 2, failures: [failure] };
+
+    await worker.run('run-1');
+
+    expect(finishData()).toMatchObject({
+      status: 'partial',
+      failures: [failure],
+    });
+  });
+
+  it('fails when no provider is registered', async () => {
+    fetched = {
+      postings: [],
+      providerCalls: 0,
+      failures: [{ provider: 'none', query: '', reason: 'not_configured' }],
+    };
+    writer.recordSearchResults.mockResolvedValue(0);
+
+    await worker.run('run-1');
+
+    expect(finishData()).toMatchObject({
+      status: 'failed',
+      postings_found: 0,
+      failures: [{ provider: 'none', query: '', reason: 'not_configured' }],
+    });
+    // A provider failure is reported in failures, not as a run error.
+    expect(finishData()).not.toHaveProperty('error');
+  });
+
+  it('writes nothing once its run was recovered elsewhere', async () => {
+    jobSearch.fetchPostings.mockImplementation(() => {
+      run.status = 'failed';
+      return Promise.resolve(fetched);
+    });
+
+    await worker.run('run-1');
+
+    expect(writer.recordSearchResults).not.toHaveBeenCalled();
+    expect(matchRuns.start).not.toHaveBeenCalled();
+    expect(run.status).toBe('failed');
+  });
+
+  it('marks an unexpected error INTERNAL', async () => {
+    run.auto_free_match = true;
+    jobSearch.fetchPostings.mockRejectedValue(new Error('db down'));
+
+    await worker.run('run-1');
+
+    expect(finishData()).toMatchObject({
+      status: 'failed',
+      error: 'INTERNAL',
+      free_match_outcome: { status: 'no_results' },
+    });
+  });
+
+  it('does nothing when the run is no longer queued', async () => {
+    run.status = 'running';
+
+    await worker.run('run-1');
+
+    expect(jobSearch.fetchPostings).not.toHaveBeenCalled();
+  });
+
+  describe('automatic free match', () => {
+    beforeEach(() => {
+      run.auto_free_match = true;
+    });
+
+    it('starts the free match on the top 25 visible postings of this run', async () => {
+      await worker.run('run-1');
+
+      expect(prisma.userJobState.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER, last_run_id: 'run-1', hidden_at: null },
+        orderBy: { relevance_rank: 'asc' },
+        take: 25,
+        select: { posting_id: true },
+      });
+      expect(matchRuns.start).toHaveBeenCalledWith(USER, {
+        postingIds: ['p1', 'p2'],
+        expectFree: true,
+      });
+      expect(finishData().free_match_outcome).toEqual({
+        status: 'started',
+        matchRunId: 'match-1',
+        postingIds: ['p1', 'p2'],
+        reason: null,
+      });
+    });
+
+    it.each([
+      ['FREE_MATCH_UNAVAILABLE', HttpStatus.CONFLICT],
+      ['MATCH_IN_PROGRESS', HttpStatus.CONFLICT],
+      ['MATCH_LIMIT_EXCEEDED', HttpStatus.BAD_REQUEST],
+    ] as const)('reports %s as unavailable', async (code, status) => {
+      matchRuns.start.mockRejectedValue(jobsHttpError(code, status, 'no'));
+
+      await worker.run('run-1');
+
+      expect(finishData().free_match_outcome).toEqual({
+        status: 'unavailable',
+        matchRunId: null,
+        postingIds: ['p1', 'p2'],
+        reason: code,
+      });
+    });
+
+    it('reports any other refusal as unavailable without a reason', async () => {
+      matchRuns.start.mockRejectedValue(new Error('db down'));
+
+      await worker.run('run-1');
+
+      expect(finishData()).toMatchObject({
+        status: 'completed',
+        free_match_outcome: { status: 'unavailable', reason: null },
+      });
+    });
+
+    it('reports no_results when the run found nothing visible', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([]);
+
+      await worker.run('run-1');
+
+      expect(matchRuns.start).not.toHaveBeenCalled();
+      expect(finishData().free_match_outcome).toEqual({
+        status: 'no_results',
+        matchRunId: null,
+        postingIds: [],
+        reason: null,
+      });
+    });
+  });
+});

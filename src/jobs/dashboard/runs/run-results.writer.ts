@@ -1,0 +1,118 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { toStoredScore } from '../../dto/job.mappers';
+import type { JobMatchScore } from '../../shared/matching/matching.types';
+import { toMatchTier } from '../../types/job-search.types';
+
+/** What a stored score was computed from (D13 `scoreOutdated`). */
+export interface ScoreContext {
+  /** `ProfileFingerprintService.compute` when the run started. */
+  fingerprint: string;
+  /** `job_postings.content_hash` of the scored posting. */
+  contentHash: string;
+  scoredAt: Date;
+}
+
+/**
+ * Writes run results into `user_job_states`. Runs own the found and match
+ * columns; the feed owns the user timestamps (`seen_at`, `saved_at`,
+ * `hidden_at`, `applied_at`) and the tailor columns, which are never
+ * written here.
+ *
+ * Every method takes the transaction client of the caller's lease-guarded
+ * transaction (see `leaseHeld`), so a worker that lost its run writes
+ * nothing.
+ */
+@Injectable()
+export class RunResultsWriter {
+  /**
+   * Records a search run's postings in the user's feed.
+   *
+   * New rows get `first_found_at = last_found_at = foundAt` (one timestamp
+   * for the whole run, equal to the run's `started_at`, so they count as new
+   * for `isNew`). Existing rows keep `first_found_at` and every user
+   * timestamp and get `last_found_at = foundAt`. Every row gets
+   * `last_run_id` and `relevance_rank` (its 0-based position in
+   * `postingIds`).
+   *
+   * @param postingIds - the run's deduplicated postings in provider order
+   * @returns how many postings entered the feed with this run
+   */
+  async recordSearchResults(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    runId: string,
+    postingIds: string[],
+    foundAt: Date,
+  ): Promise<number> {
+    const ids = [...new Set(postingIds)];
+    if (ids.length === 0) {
+      return 0;
+    }
+
+    const existing = await tx.userJobState.findMany({
+      where: { auth0_user_id: userId, posting_id: { in: ids } },
+      select: { posting_id: true },
+    });
+    const known = new Set(existing.map((row) => row.posting_id));
+
+    const created = await tx.userJobState.createMany({
+      data: ids.flatMap((postingId, rank) =>
+        known.has(postingId)
+          ? []
+          : [
+              {
+                auth0_user_id: userId,
+                posting_id: postingId,
+                first_found_at: foundAt,
+                last_found_at: foundAt,
+                last_run_id: runId,
+                relevance_rank: rank,
+              },
+            ],
+      ),
+      skipDuplicates: true,
+    });
+
+    for (const [rank, postingId] of ids.entries()) {
+      if (!known.has(postingId)) {
+        continue;
+      }
+      await tx.userJobState.updateMany({
+        where: { auth0_user_id: userId, posting_id: postingId },
+        data: {
+          last_found_at: foundAt,
+          last_run_id: runId,
+          relevance_rank: rank,
+        },
+      });
+    }
+
+    return created.count;
+  }
+
+  /**
+   * Stores one posting's match score (overwriting any earlier one). A
+   * posting no longer in the user's feed is skipped.
+   */
+  async writeScore(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    postingId: string,
+    score: JobMatchScore,
+    context: ScoreContext,
+  ): Promise<void> {
+    const overall = Math.round(score.overall);
+    await tx.userJobState.updateMany({
+      where: { auth0_user_id: userId, posting_id: postingId },
+      data: {
+        match_overall: overall,
+        match_tier: toMatchTier(overall),
+        match_score: toStoredScore(score),
+        match_scored_at: context.scoredAt,
+        match_profile_fingerprint: context.fingerprint,
+        match_content_hash: context.contentHash,
+      },
+    });
+  }
+}

@@ -1,0 +1,290 @@
+import { HttpException, Injectable } from '@nestjs/common';
+import type { JobSearchRun, Prisma } from '@prisma/client';
+import { PrismaService } from '../../../database/prisma.service';
+import { LoggerService } from '../../../logger/logger.service';
+import { jsonStringArray, toSearchFiltersDto } from '../../dto/job.mappers';
+import { JobSearchService } from '../../shared/services/job-search.service';
+import type { FetchPostingsResult } from '../../types/job-search.types';
+import { FREE_MATCH_JOB_LIMIT } from '../core/jobs-dashboard.constants';
+import {
+  FREE_MATCH_UNAVAILABLE_REASONS,
+  FreeMatchOutcomeDto,
+  FreeMatchUnavailableReason,
+  SearchRunStatus,
+} from './dto/runs.dto';
+import { MatchRunsService } from './match-runs.service';
+import {
+  leaseExpiry,
+  leaseHeld,
+  RUN_WRITE_TX_TIMEOUT_MS,
+  RunLeaseLostError,
+  startHeartbeat,
+} from './run-lease';
+import { RunResultsWriter } from './run-results.writer';
+
+/** The outcome stored when an automatic free match has nothing to score. */
+export function noResultsFreeMatch(): Prisma.InputJsonObject {
+  return {
+    status: 'no_results',
+    matchRunId: null,
+    postingIds: [],
+    reason: null,
+  };
+}
+
+/**
+ * Status of a search run from its fetch (contract 3.4):
+ * - `completed`: no provider task failed;
+ * - `partial`: some failed, but at least one posting was found;
+ * - `failed`: something failed and nothing was found (this covers "no
+ *   provider registered" and "every task failed").
+ */
+export function searchRunStatus(
+  result: Pick<FetchPostingsResult, 'postings' | 'failures'>,
+): SearchRunStatus {
+  if (result.failures.length === 0) {
+    return 'completed';
+  }
+  return result.postings.length > 0 ? 'partial' : 'failed';
+}
+
+/**
+ * Executes one search run (D5) in the background.
+ *
+ * 1. Claims the `queued` run (compare-and-set to `running`) with ONE
+ *    timestamp used as `started_at` and as the `foundAt` of every posting
+ *    it records (critic fix V11), and renews the lease every 15 s.
+ * 2. `JobSearchService.fetchPostings` over the snapshot queries: query-log
+ *    hits reuse stored postings, misses call the providers.
+ * 3. Records the postings in `user_job_states` in one lease-guarded
+ *    transaction, so a worker whose run was recovered (or deleted) writes
+ *    nothing.
+ * 4. `autoFreeMatch`: starts the one-time free match on the run's top
+ *    postings with `expectFree` semantics (never a paid match).
+ * 5. Compare-and-set to the terminal status with the run's counts.
+ */
+@Injectable()
+export class SearchRunWorker {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jobSearch: JobSearchService,
+    private readonly writer: RunResultsWriter,
+    private readonly matchRuns: MatchRunsService,
+    private readonly logger: LoggerService,
+  ) {}
+
+  /** Runs the search run `runId` if it is still `queued`. */
+  async run(runId: string): Promise<void> {
+    const startedAt = new Date();
+    const claimed = await this.prisma.jobSearchRun.updateMany({
+      where: { id: runId, status: 'queued' },
+      data: {
+        status: 'running',
+        started_at: startedAt,
+        lease_expires_at: leaseExpiry(startedAt),
+      },
+    });
+    if (claimed.count === 0) {
+      return;
+    }
+    const run = await this.prisma.jobSearchRun.findUnique({
+      where: { id: runId },
+    });
+    if (!run) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const heartbeat = startHeartbeat(() => this.renewLease(runId), {
+      onLost: () => controller.abort(new RunLeaseLostError(runId)),
+      onError: (error) =>
+        this.logger.warn(
+          `Lease renewal of search run ${runId} failed: ${errorMessage(error)}`,
+        ),
+    });
+
+    try {
+      await this.execute(run, startedAt, controller.signal);
+    } catch (error) {
+      this.logger.error(
+        `Search run ${runId} failed: ${errorMessage(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      await this.finish(run, {
+        status: 'failed',
+        error: 'INTERNAL',
+        ...(run.auto_free_match
+          ? { free_match_outcome: noResultsFreeMatch() }
+          : {}),
+      });
+    } finally {
+      heartbeat.stop();
+    }
+  }
+
+  private async execute(
+    run: JobSearchRun,
+    foundAt: Date,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const filters = toSearchFiltersDto(run.filters) ?? {};
+    const result = await this.jobSearch.fetchPostings(
+      jsonStringArray(run.queries).map((query) => ({
+        query,
+        filters: filters.remote === true ? { remote: true } : undefined,
+      })),
+      { refresh: run.refresh },
+    );
+    if (signal.aborted) {
+      this.logger.warn(`Search run ${run.id} stopped: its lease was lost`);
+      return;
+    }
+
+    const postingIds = result.postings.map((posting) => posting.id);
+    const newPostings = await this.prisma.$transaction(
+      async (tx) => {
+        const now = new Date();
+        const guard = await tx.jobSearchRun.updateMany({
+          where: { id: run.id, ...leaseHeld(now) },
+          data: { lease_expires_at: leaseExpiry(now) },
+        });
+        if (guard.count === 0) {
+          return null;
+        }
+        return this.writer.recordSearchResults(
+          tx,
+          run.auth0_user_id,
+          run.id,
+          postingIds,
+          foundAt,
+        );
+      },
+      { timeout: RUN_WRITE_TX_TIMEOUT_MS },
+    );
+    if (newPostings === null) {
+      this.logger.warn(
+        `Search run ${run.id} stopped before recording results: its lease was lost`,
+      );
+      return;
+    }
+
+    if (signal.aborted) {
+      this.logger.warn(`Search run ${run.id} stopped: its lease was lost`);
+      return;
+    }
+    const freeMatch = run.auto_free_match
+      ? await this.startFreeMatch(run)
+      : undefined;
+
+    await this.finish(run, {
+      status: searchRunStatus(result),
+      provider_calls: result.providerCalls,
+      postings_found: postingIds.length,
+      new_postings: newPostings,
+      failures: result.failures.map((failure) => ({
+        provider: failure.provider,
+        query: failure.query,
+        reason: failure.reason,
+      })),
+      ...(freeMatch ? { free_match_outcome: { ...freeMatch } } : {}),
+    });
+  }
+
+  /**
+   * The automatic free match: the run's top {@link FREE_MATCH_JOB_LIMIT}
+   * postings by relevance that are not hidden, through
+   * `MatchRunsService.start` with `expectFree`, so it never starts a paid
+   * match. A refusal becomes `unavailable` with its reason.
+   */
+  private async startFreeMatch(
+    run: JobSearchRun,
+  ): Promise<FreeMatchOutcomeDto> {
+    const chosen = await this.prisma.userJobState.findMany({
+      where: {
+        auth0_user_id: run.auth0_user_id,
+        last_run_id: run.id,
+        hidden_at: null,
+      },
+      orderBy: { relevance_rank: 'asc' },
+      take: FREE_MATCH_JOB_LIMIT,
+      select: { posting_id: true },
+    });
+    const postingIds = chosen.map((row) => row.posting_id);
+    if (postingIds.length === 0) {
+      return {
+        status: 'no_results',
+        matchRunId: null,
+        postingIds: [],
+        reason: null,
+      };
+    }
+
+    try {
+      const matchRun = await this.matchRuns.start(run.auth0_user_id, {
+        postingIds,
+        expectFree: true,
+      });
+      return {
+        status: 'started',
+        matchRunId: matchRun.id,
+        postingIds,
+        reason: null,
+      };
+    } catch (error) {
+      const reason = unavailableReason(error);
+      if (!reason) {
+        this.logger.error(
+          `Search run ${run.id}: the free match could not start: ${errorMessage(error)}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+      return { status: 'unavailable', matchRunId: null, postingIds, reason };
+    }
+  }
+
+  /** Compare-and-set from `running` to the terminal status in `data`. */
+  private async finish(
+    run: JobSearchRun,
+    data: Prisma.JobSearchRunUpdateManyMutationInput & {
+      status: SearchRunStatus;
+    },
+  ): Promise<void> {
+    const finished = await this.prisma.jobSearchRun.updateMany({
+      where: { id: run.id, status: 'running' },
+      data: { ...data, finished_at: new Date(), lease_expires_at: null },
+    });
+    if (finished.count === 0) {
+      this.logger.warn(
+        `Search run ${run.id} finished after it was recovered; result dropped`,
+      );
+    }
+  }
+
+  private async renewLease(runId: string): Promise<number> {
+    const now = new Date();
+    const renewed = await this.prisma.jobSearchRun.updateMany({
+      where: { id: runId, ...leaseHeld(now) },
+      data: { lease_expires_at: leaseExpiry(now) },
+    });
+    return renewed.count;
+  }
+}
+
+/** The `FreeMatchOutcome.reason` of a jobs error, or null for others. */
+function unavailableReason(error: unknown): FreeMatchUnavailableReason | null {
+  if (!(error instanceof HttpException)) {
+    return null;
+  }
+  const body = error.getResponse();
+  const code =
+    typeof body === 'object' && body !== null && 'code' in body
+      ? (body as { code: unknown }).code
+      : null;
+  return (
+    FREE_MATCH_UNAVAILABLE_REASONS.find((reason) => reason === code) ?? null
+  );
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

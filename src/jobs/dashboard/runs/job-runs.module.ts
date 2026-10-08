@@ -1,14 +1,32 @@
 import { Module } from '@nestjs/common';
+import { DatabaseModule } from '../../../database/database.module';
 import { JobsSharedModule } from '../../shared/jobs-shared.module';
 import { JobsDashboardCoreModule } from '../core/jobs-dashboard-core.module';
+import { JobRunScheduler } from './job-run.scheduler';
+import { JobRunsController } from './job-runs.controller';
+import { MatchRunSettlementService } from './match-run-settlement.service';
+import { MatchRunWorker } from './match-run.worker';
+import { MatchRunsService } from './match-runs.service';
+import { RunResultsWriter } from './run-results.writer';
+import { SearchRunWorker } from './search-run.worker';
+import { SearchRunsService } from './search-runs.service';
 
 /**
  * Authenticated background run routes under `dashboard/jobs` (contract 3.3):
  * `search-runs` and `match-runs`, with their in-process workers.
  */
 @Module({
-  imports: [JobsDashboardCoreModule, JobsSharedModule],
-  controllers: [],
-  providers: [],
+  imports: [JobsDashboardCoreModule, JobsSharedModule, DatabaseModule],
+  controllers: [JobRunsController],
+  providers: [
+    JobRunScheduler,
+    RunResultsWriter,
+    MatchRunSettlementService,
+    MatchRunWorker,
+    MatchRunsService,
+    SearchRunWorker,
+    SearchRunsService,
+  ],
+  exports: [SearchRunsService, MatchRunsService],
 })
 export class JobRunsModule {}
