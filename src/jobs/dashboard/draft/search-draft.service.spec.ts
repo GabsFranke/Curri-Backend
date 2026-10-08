@@ -1,0 +1,718 @@
+import { HttpException } from '@nestjs/common';
+import type { JobsUserSettings } from '@prisma/client';
+import { InsufficientFundsException } from '../../../billing/billing.service';
+import { PrismaService } from '../../../database/prisma.service';
+import { LoggerService } from '../../../logger/logger.service';
+import type { UserMatchProfile } from '../../shared/matching/matching.types';
+import { MatchingService } from '../../shared/matching/matching.service';
+import { JobSearchService } from '../../shared/services/job-search.service';
+import { SUGGEST_CHARGE_DESCRIPTION } from '../core/jobs-dashboard.constants';
+import { JobsBillingService } from '../jobs-billing.service';
+import { JobsUserStateService } from '../jobs-user-state.service';
+import { QueryBuilderService } from '../query-builder.service';
+import { SearchDraftService, toDraftFields } from './search-draft.service';
+
+const USER = 'auth0|user-a';
+const CREATED = new Date('2026-10-01T10:00:00.000Z');
+const SAVED = new Date('2026-10-02T10:00:00.000Z');
+const PROFILE = { skills: ['react'] } as unknown as UserMatchProfile;
+const USAGE = { promptTokens: 300, completionTokens: 40, model: 'fast-model' };
+
+function settings(overrides: Partial<JobsUserSettings> = {}): JobsUserSettings {
+  return {
+    auth0_user_id: USER,
+    draft_queries: [],
+    draft_filters: {},
+    draft_sort: 'found',
+    ai_query_keys: [],
+    suggest_started_at: null,
+    created_at: CREATED,
+    updated_at: CREATED,
+    ...overrides,
+  };
+}
+
+function tenQueries(): string[] {
+  return Array.from({ length: 10 }, (_, index) => `query number ${index}`);
+}
+
+/**
+ * Prisma stand-in holding one `jobs_user_settings` row. The lock's
+ * `INSERT ... ON CONFLICT DO NOTHING` creates it with
+ * `updated_at = created_at`, and `update` sets `updated_at` to now unless
+ * the write sets it, as Prisma's `@updatedAt` does.
+ */
+function createDb(initial: JobsUserSettings | null) {
+  const db: { row: JobsUserSettings | null } = { row: initial };
+  const copy = (): JobsUserSettings | null => (db.row ? { ...db.row } : null);
+  const jobsUserSettings = {
+    findUnique: jest.fn(() => Promise.resolve(copy())),
+    findUniqueOrThrow: jest.fn(() => {
+      const row = copy();
+      return row ? Promise.resolve(row) : Promise.reject(new Error('no row'));
+    }),
+    update: jest.fn(({ data }: { data: Partial<JobsUserSettings> }) => {
+      db.row = {
+        ...(db.row as JobsUserSettings),
+        updated_at: new Date(),
+        ...data,
+      };
+      return Promise.resolve(copy());
+    }),
+  };
+  const tx = {
+    $executeRaw: jest.fn(() => {
+      if (!db.row) {
+        const now = new Date();
+        db.row = settings({ created_at: now, updated_at: now });
+      }
+      return Promise.resolve(1);
+    }),
+    $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+    jobsUserSettings,
+    jobMatchRun: { findFirst: jest.fn().mockResolvedValue(null) },
+  };
+  const prisma = {
+    ...tx,
+    jobsFreeMatchClaim: { findUnique: jest.fn().mockResolvedValue(null) },
+    $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) =>
+      fn(tx),
+    ),
+  };
+  return { db, tx, prisma };
+}
+
+/** The status and body of a thrown HTTP error. */
+async function httpError(promise: Promise<unknown>) {
+  const error: unknown = await promise.then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  );
+  expect(error).toBeInstanceOf(HttpException);
+  const http = error as HttpException;
+  return { status: http.getStatus(), body: http.getResponse() };
+}
+
+describe('SearchDraftService', () => {
+  let db: ReturnType<typeof createDb>['db'];
+  let tx: ReturnType<typeof createDb>['tx'];
+  let prisma: ReturnType<typeof createDb>['prisma'];
+  let billing: {
+    estimateSuggestCostCents: jest.Mock;
+    assertSufficientBalance: jest.Mock;
+    chargeUsage: jest.Mock;
+  };
+  let queryBuilder: {
+    suggestQueries: jest.Mock;
+    buildInitialQueries: jest.Mock;
+  };
+  let matching: { buildUserProfile: jest.Mock };
+  let jobSearch: { countProviderMisses: jest.Mock };
+  let logger: { log: jest.Mock; warn: jest.Mock; error: jest.Mock };
+  let service: SearchDraftService;
+
+  function setUp(initial: JobsUserSettings | null) {
+    ({ db, tx, prisma } = createDb(initial));
+    logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    billing = {
+      estimateSuggestCostCents: jest.fn().mockReturnValue(0.25),
+      assertSufficientBalance: jest.fn().mockResolvedValue(undefined),
+      chargeUsage: jest.fn().mockResolvedValue({
+        free: false,
+        costCents: 0.12,
+        promptTokens: 300,
+        completionTokens: 40,
+      }),
+    };
+    queryBuilder = {
+      suggestQueries: jest.fn().mockResolvedValue({
+        suggestions: ['ui engineer typescript', 'frontend architect'],
+        usage: USAGE,
+      }),
+      buildInitialQueries: jest.fn(),
+    };
+    matching = { buildUserProfile: jest.fn().mockResolvedValue(PROFILE) };
+    jobSearch = { countProviderMisses: jest.fn().mockResolvedValue(0) };
+    const userState = new JobsUserStateService(
+      prisma as unknown as PrismaService,
+      logger as unknown as LoggerService,
+    );
+    service = new SearchDraftService(
+      prisma as unknown as PrismaService,
+      userState,
+      billing as unknown as JobsBillingService,
+      queryBuilder as unknown as QueryBuilderService,
+      matching as unknown as MatchingService,
+      jobSearch as unknown as JobSearchService,
+      logger as unknown as LoggerService,
+    );
+  }
+
+  describe('get', () => {
+    it('returns the defaults without creating a row when the user has none', async () => {
+      setUp(null);
+
+      await expect(service.get(USER)).resolves.toEqual({
+        queries: [],
+        filters: {},
+        sort: 'found',
+        aiQueryKeys: [],
+        updatedAt: null,
+        providerRequests: 0,
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(db.row).toBeNull();
+    });
+
+    it('maps the stored draft and counts the provider misses of its queries and remote filter', async () => {
+      setUp(
+        settings({
+          draft_queries: ['react developer', 'vue developer'],
+          draft_filters: { remote: true, salaryMin: 90000 },
+          draft_sort: 'posted',
+          ai_query_keys: ['vue developer'],
+          updated_at: SAVED,
+        }),
+      );
+      jobSearch.countProviderMisses.mockResolvedValue(3);
+
+      await expect(service.get(USER)).resolves.toEqual({
+        queries: ['react developer', 'vue developer'],
+        filters: { remote: true, salaryMin: 90000 },
+        sort: 'posted',
+        aiQueryKeys: ['vue developer'],
+        updatedAt: SAVED.toISOString(),
+        providerRequests: 3,
+      });
+      expect(jobSearch.countProviderMisses).toHaveBeenCalledWith(
+        ['react developer', 'vue developer'],
+        { remote: true, salaryMin: 90000 },
+      );
+    });
+
+    it('reports updatedAt null for a row the billed-operation lock created', async () => {
+      setUp(settings());
+
+      expect((await service.get(USER)).updatedAt).toBeNull();
+    });
+
+    it('degrades malformed columns to the defaults', () => {
+      expect(
+        toDraftFields(
+          settings({
+            draft_queries: { not: 'an array' },
+            draft_filters: ['x'],
+            draft_sort: 'nonsense',
+            ai_query_keys: 'x',
+          }),
+        ),
+      ).toEqual({ queries: [], filters: {}, sort: 'found', aiQueryKeys: [] });
+    });
+  });
+
+  describe('put', () => {
+    it('writes collapsed, deduped queries, the filters and the sort under the row lock', async () => {
+      setUp(null);
+
+      const draft = await service.put(USER, {
+        queries: ['React   Developer', 'react developer', 'go developer'],
+        filters: { remote: true, sources: ['fixture'] },
+        sort: 'match',
+      });
+
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(db.row).toEqual(
+        expect.objectContaining({
+          draft_queries: ['React Developer', 'go developer'],
+          draft_filters: { remote: true, sources: ['fixture'] },
+          draft_sort: 'match',
+          ai_query_keys: [],
+        }),
+      );
+      expect(draft).toEqual(
+        expect.objectContaining({
+          queries: ['React Developer', 'go developer'],
+          filters: { remote: true, sources: ['fixture'] },
+          sort: 'match',
+          aiQueryKeys: [],
+        }),
+      );
+      expect(draft.updatedAt).not.toBeNull();
+    });
+
+    it('drops the AI keys of removed queries and never adds one', async () => {
+      setUp(
+        settings({
+          draft_queries: ['react developer', 'ui engineer typescript'],
+          ai_query_keys: ['ui engineer typescript'],
+        }),
+      );
+
+      const kept = await service.put(USER, {
+        queries: ['UI Engineer  TypeScript', 'frontend architect'],
+      });
+      expect(kept.aiQueryKeys).toEqual(['ui engineer typescript']);
+
+      const dropped = await service.put(USER, {
+        queries: ['frontend architect', 'react developer'],
+      });
+      expect(dropped.aiQueryKeys).toEqual([]);
+      expect(db.row?.ai_query_keys).toEqual([]);
+    });
+
+    it('resets absent filters, keeps the current sort when none is sent, and the last write wins', async () => {
+      setUp(
+        settings({
+          draft_queries: ['react developer'],
+          draft_filters: { remote: true },
+          draft_sort: 'posted',
+        }),
+      );
+
+      await service.put(USER, { queries: ['first write'] });
+      const draft = await service.put(USER, { queries: ['second write'] });
+
+      expect(draft).toEqual(
+        expect.objectContaining({
+          queries: ['second write'],
+          filters: {},
+          sort: 'posted',
+        }),
+      );
+    });
+
+    it('reports updatedAt after a write even when the clock is not past created_at', async () => {
+      const future = new Date(Date.now() + 60_000);
+      setUp(settings({ created_at: future, updated_at: future }));
+
+      const draft = await service.put(USER, { queries: ['react developer'] });
+
+      expect(draft.updatedAt).toBe(
+        new Date(future.getTime() + 1).toISOString(),
+      );
+    });
+  });
+
+  describe('suggest', () => {
+    it('appends the suggestions, marks them as AI and persists the draft before charging once', async () => {
+      setUp(
+        settings({ draft_queries: ['react developer'], updated_at: SAVED }),
+      );
+      let storedAtCharge: unknown;
+      billing.chargeUsage.mockImplementation(() => {
+        storedAtCharge = {
+          queries: db.row?.draft_queries,
+          aiQueryKeys: db.row?.ai_query_keys,
+        };
+        return Promise.resolve({
+          free: false,
+          costCents: 0.12,
+          promptTokens: 300,
+          completionTokens: 40,
+        });
+      });
+
+      const result = await service.suggest(USER);
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE,
+        ['react developer'],
+        3,
+      );
+      expect(storedAtCharge).toEqual({
+        queries: [
+          'react developer',
+          'ui engineer typescript',
+          'frontend architect',
+        ],
+        aiQueryKeys: ['ui engineer typescript', 'frontend architect'],
+      });
+      expect(billing.chargeUsage).toHaveBeenCalledTimes(1);
+      expect(billing.chargeUsage).toHaveBeenCalledWith(
+        USER,
+        [USAGE],
+        SUGGEST_CHARGE_DESCRIPTION,
+        { suggestions: 2 },
+      );
+      expect(result).toEqual({
+        suggestions: ['ui engineer typescript', 'frontend architect'],
+        charge: {
+          free: false,
+          costCents: 0.12,
+          promptTokens: 300,
+          completionTokens: 40,
+        },
+        draft: expect.objectContaining({
+          queries: [
+            'react developer',
+            'ui engineer typescript',
+            'frontend architect',
+          ],
+          aiQueryKeys: ['ui engineer typescript', 'frontend architect'],
+        }),
+      });
+      expect(db.row?.suggest_started_at).toBeNull();
+
+      const reloaded = await service.get(USER);
+      expect(reloaded.queries).toContain('frontend architect');
+      expect(reloaded.updatedAt).not.toBe(SAVED.toISOString());
+    });
+
+    it('asks for min(3, 10 - queries) suggestions and pre-checks the estimate first', async () => {
+      const queries = tenQueries().slice(0, 8);
+      setUp(settings({ draft_queries: queries }));
+
+      await service.suggest(USER);
+
+      expect(billing.estimateSuggestCostCents).toHaveBeenCalledWith(
+        PROFILE,
+        queries,
+      );
+      expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 0.25);
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE,
+        queries,
+        2,
+      );
+      expect(
+        billing.assertSufficientBalance.mock.invocationCallOrder[0],
+      ).toBeLessThan(queryBuilder.suggestQueries.mock.invocationCallOrder[0]);
+    });
+
+    it('makes no LLM call and charges nothing for a full draft', async () => {
+      setUp(settings({ draft_queries: tenQueries() }));
+
+      const result = await service.suggest(USER);
+
+      expect(result.suggestions).toEqual([]);
+      expect(result.charge).toEqual({
+        free: false,
+        costCents: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+      });
+      expect(result.draft.queries).toHaveLength(10);
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(billing.assertSufficientBalance).not.toHaveBeenCalled();
+      expect(billing.chargeUsage).not.toHaveBeenCalled();
+      expect(tx.jobsUserSettings.update).not.toHaveBeenCalled();
+    });
+
+    it('returns 402 before the LLM call, charges nothing and releases the lock', async () => {
+      setUp(settings({ draft_queries: ['react developer'] }));
+      billing.assertSufficientBalance.mockRejectedValue(
+        new InsufficientFundsException(0.25, 0.1),
+      );
+
+      const { status } = await httpError(service.suggest(USER));
+
+      expect(status).toBe(402);
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(billing.chargeUsage).not.toHaveBeenCalled();
+      expect(db.row?.suggest_started_at).toBeNull();
+    });
+
+    it('returns 503 on a model failure with no charge, an unchanged draft and the lock released', async () => {
+      setUp(
+        settings({ draft_queries: ['react developer'], updated_at: SAVED }),
+      );
+      queryBuilder.suggestQueries.mockRejectedValue(new Error('model down'));
+
+      const { status } = await httpError(service.suggest(USER));
+
+      expect(status).toBe(503);
+      expect(billing.chargeUsage).not.toHaveBeenCalled();
+      expect(db.row).toEqual(
+        expect.objectContaining({
+          draft_queries: ['react developer'],
+          suggest_started_at: null,
+          updated_at: SAVED,
+        }),
+      );
+    });
+
+    it('holds suggest_started_at during the model call without touching updated_at', async () => {
+      setUp(
+        settings({ draft_queries: ['react developer'], updated_at: SAVED }),
+      );
+      let duringCall: Partial<JobsUserSettings> = {};
+      queryBuilder.suggestQueries.mockImplementation(() => {
+        duringCall = { ...db.row };
+        return Promise.resolve({ suggestions: [], usage: null });
+      });
+
+      await service.suggest(USER);
+
+      expect(duringCall.suggest_started_at).toBeInstanceOf(Date);
+      expect(duringCall.updated_at).toEqual(SAVED);
+    });
+
+    it('returns 409 MATCH_IN_PROGRESS with the runId while a match run is active', async () => {
+      setUp(settings({ draft_queries: ['react developer'] }));
+      tx.jobMatchRun.findFirst.mockResolvedValue({ id: 'run-1' });
+
+      const { status, body } = await httpError(service.suggest(USER));
+
+      expect(status).toBe(409);
+      expect(body).toEqual(
+        expect.objectContaining({
+          code: 'MATCH_IN_PROGRESS',
+          details: { runId: 'run-1' },
+        }),
+      );
+      expect(tx.jobMatchRun.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            auth0_user_id: USER,
+            status: { in: ['queued', 'running'] },
+          }),
+        }),
+      );
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(db.row?.suggest_started_at).toBeNull();
+    });
+
+    it('returns 409 MATCH_IN_PROGRESS while another suggestion holds the lease, and keeps it', async () => {
+      const otherStart = new Date(Date.now() - 30_000);
+      setUp(
+        settings({
+          draft_queries: ['react developer'],
+          suggest_started_at: otherStart,
+        }),
+      );
+
+      const { status, body } = await httpError(service.suggest(USER));
+
+      expect(status).toBe(409);
+      expect(body).toEqual(
+        expect.objectContaining({ code: 'MATCH_IN_PROGRESS' }),
+      );
+      expect(body).not.toHaveProperty('details');
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(db.row?.suggest_started_at).toEqual(otherStart);
+    });
+
+    it('ignores a suggestion lease older than two minutes', async () => {
+      setUp(
+        settings({
+          draft_queries: ['react developer'],
+          suggest_started_at: new Date(Date.now() - 3 * 60_000),
+        }),
+      );
+
+      await service.suggest(USER);
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledTimes(1);
+      expect(db.row?.suggest_started_at).toBeNull();
+    });
+
+    it('appends to the draft as it is after the model call, skipping queries it already has', async () => {
+      setUp(settings({ draft_queries: ['react developer'] }));
+      queryBuilder.suggestQueries.mockImplementation(() => {
+        // An autosave lands while the model runs.
+        db.row = {
+          ...(db.row as JobsUserSettings),
+          draft_queries: ['go developer', 'Frontend Architect'],
+        };
+        return Promise.resolve({
+          suggestions: ['ui engineer typescript', 'frontend architect'],
+          usage: USAGE,
+        });
+      });
+
+      const result = await service.suggest(USER);
+
+      expect(result.suggestions).toEqual(['ui engineer typescript']);
+      expect(result.draft.queries).toEqual([
+        'go developer',
+        'Frontend Architect',
+        'ui engineer typescript',
+      ]);
+      expect(result.draft.aiQueryKeys).toEqual(['ui engineer typescript']);
+      expect(billing.chargeUsage).toHaveBeenCalledWith(
+        USER,
+        [USAGE],
+        SUGGEST_CHARGE_DESCRIPTION,
+        { suggestions: 1 },
+      );
+    });
+
+    it('keeps the suggestions in the draft and releases the lock when the charge fails', async () => {
+      setUp(settings({ draft_queries: ['react developer'] }));
+      billing.chargeUsage.mockRejectedValue(new Error('billing down'));
+
+      await expect(service.suggest(USER)).rejects.toThrow('billing down');
+
+      expect(db.row?.draft_queries).toEqual([
+        'react developer',
+        'ui engineer typescript',
+        'frontend architect',
+      ]);
+      expect(db.row?.suggest_started_at).toBeNull();
+    });
+
+    it('charges the usage of an unusable reply that yields no suggestions', async () => {
+      setUp(settings({ draft_queries: ['react developer'] }));
+      queryBuilder.suggestQueries.mockResolvedValue({
+        suggestions: [],
+        usage: USAGE,
+      });
+
+      const result = await service.suggest(USER);
+
+      expect(result.suggestions).toEqual([]);
+      expect(result.draft.queries).toEqual(['react developer']);
+      expect(billing.chargeUsage).toHaveBeenCalledWith(
+        USER,
+        [USAGE],
+        SUGGEST_CHARGE_DESCRIPTION,
+        { suggestions: 0 },
+      );
+    });
+
+    it('leaves a lease another suggestion took over after this one expired', async () => {
+      setUp(settings({ draft_queries: ['react developer'] }));
+      const takeover = new Date(Date.now() + 1_000);
+      queryBuilder.suggestQueries.mockImplementation(() => {
+        db.row = {
+          ...(db.row as JobsUserSettings),
+          suggest_started_at: takeover,
+        };
+        return Promise.resolve({ suggestions: [], usage: null });
+      });
+
+      await service.suggest(USER);
+
+      expect(db.row?.suggest_started_at).toEqual(takeover);
+    });
+  });
+
+  describe('build', () => {
+    const built = {
+      queries: [
+        'senior react engineer',
+        'react engineer remote',
+        'ui engineer typescript',
+      ],
+      profileQueries: ['senior react engineer', 'react engineer remote'],
+      aiQueries: ['ui engineer typescript'],
+    };
+
+    it('seeds an empty draft, marks the built AI queries and keeps filters and sort', async () => {
+      setUp(
+        settings({ draft_filters: { remote: true }, draft_sort: 'posted' }),
+      );
+      queryBuilder.buildInitialQueries.mockResolvedValue(built);
+
+      const result = await service.build(USER, 'seed');
+
+      expect(queryBuilder.buildInitialQueries).toHaveBeenCalledWith(
+        USER,
+        false,
+      );
+      expect(result.built).toEqual(built);
+      expect(result.draft).toEqual(
+        expect.objectContaining({
+          queries: built.queries,
+          filters: { remote: true },
+          sort: 'posted',
+          aiQueryKeys: ['ui engineer typescript'],
+        }),
+      );
+      expect(result.draft.updatedAt).not.toBeNull();
+    });
+
+    it('seed leaves a draft that has queries unchanged', async () => {
+      setUp(settings({ draft_queries: ['go developer'], updated_at: SAVED }));
+      queryBuilder.buildInitialQueries.mockResolvedValue(built);
+
+      const result = await service.build(USER);
+
+      expect(tx.jobsUserSettings.update).not.toHaveBeenCalled();
+      expect(result.draft.queries).toEqual(['go developer']);
+      expect(result.draft.aiQueryKeys).toEqual([]);
+    });
+
+    it('seed writes nothing when nothing was built, so the draft stays unsaved', async () => {
+      setUp(null);
+      queryBuilder.buildInitialQueries.mockResolvedValue({
+        queries: [],
+        profileQueries: [],
+        aiQueries: [],
+      });
+
+      const result = await service.build(USER, 'seed');
+
+      expect(tx.jobsUserSettings.update).not.toHaveBeenCalled();
+      expect(result.draft.updatedAt).toBeNull();
+    });
+
+    it('replace overwrites the queries, keeps filters, sort and the AI keys of kept queries', async () => {
+      setUp(
+        settings({
+          draft_queries: ['frontend architect', 'react engineer remote'],
+          draft_filters: { salaryMin: 100000 },
+          draft_sort: 'match',
+          ai_query_keys: ['frontend architect', 'react engineer remote'],
+        }),
+      );
+      queryBuilder.buildInitialQueries.mockResolvedValue(built);
+      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
+        auth0_user_id: USER,
+      });
+
+      const result = await service.build(USER, 'replace');
+
+      expect(queryBuilder.buildInitialQueries).toHaveBeenCalledWith(USER, true);
+      expect(result.draft).toEqual(
+        expect.objectContaining({
+          queries: built.queries,
+          filters: { salaryMin: 100000 },
+          sort: 'match',
+          aiQueryKeys: ['react engineer remote', 'ui engineer typescript'],
+        }),
+      );
+    });
+  });
+
+  describe('applySearch', () => {
+    it('copies the queries, filters, sort and AI keys into the draft', async () => {
+      setUp(
+        settings({ draft_queries: ['go developer'], draft_sort: 'posted' }),
+      );
+
+      const draft = await service.applySearch(USER, {
+        queries: ['react developer', 'ui engineer typescript'],
+        filters: { remote: true },
+        sort: 'match',
+        aiQueryKeys: ['ui engineer typescript', 'not in the queries'],
+      });
+
+      expect(draft).toEqual(
+        expect.objectContaining({
+          queries: ['react developer', 'ui engineer typescript'],
+          filters: { remote: true },
+          sort: 'match',
+          aiQueryKeys: ['ui engineer typescript'],
+        }),
+      );
+      expect(db.row?.ai_query_keys).toEqual(['ui engineer typescript']);
+    });
+
+    it('uses no filters for null and keeps the current sort for a search without one', async () => {
+      setUp(
+        settings({ draft_filters: { remote: true }, draft_sort: 'posted' }),
+      );
+
+      const draft = await service.applySearch(USER, {
+        queries: ['react developer'],
+        filters: null,
+        sort: null,
+        aiQueryKeys: [],
+      });
+
+      expect(draft.filters).toEqual({});
+      expect(draft.sort).toBe('posted');
+    });
+  });
+});

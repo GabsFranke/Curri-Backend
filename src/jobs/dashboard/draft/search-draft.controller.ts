@@ -1,0 +1,104 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiPaymentRequiredResponse,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
+import {
+  BuildQueriesRequestDto,
+  BuildQueriesResponseDto,
+  PutSearchDraftRequestDto,
+  SearchDraftDto,
+  SuggestQueriesResponseDto,
+} from './dto/draft.dto';
+import { SearchDraftService } from './search-draft.service';
+
+/**
+ * The server-side search draft (contract 3.3): `search-draft`,
+ * `search-draft/suggest` and `queries/build`.
+ */
+@ApiTags('Jobs (dashboard)')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
+@UseGuards(AuthGuard('jwt'))
+@Controller('dashboard/jobs')
+export class SearchDraftController {
+  constructor(private readonly searchDraftService: SearchDraftService) {}
+
+  @Get('search-draft')
+  @ApiOperation({
+    summary: 'The search draft; defaults (updatedAt: null) when never saved',
+  })
+  @ApiOkResponse({ type: SearchDraftDto })
+  getDraft(@Req() req: AuthenticatedRequest): Promise<SearchDraftDto> {
+    return this.searchDraftService.get(req.user.auth0_user_id);
+  }
+
+  @Put('search-draft')
+  @ApiOperation({
+    summary:
+      'Replace the search draft (last write wins; AI keys of removed queries are dropped)',
+  })
+  @ApiOkResponse({ type: SearchDraftDto })
+  @ApiBadRequestResponse({ description: 'Invalid body' })
+  putDraft(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: PutSearchDraftRequestDto,
+  ): Promise<SearchDraftDto> {
+    return this.searchDraftService.put(req.user.auth0_user_id, body);
+  }
+
+  @Post('search-draft/suggest')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Append up to 3 AI query suggestions to the draft (billed per token)',
+  })
+  @ApiOkResponse({ type: SuggestQueriesResponseDto })
+  @ApiPaymentRequiredResponse({ description: 'Insufficient balance' })
+  @ApiConflictResponse({
+    description:
+      'MATCH_IN_PROGRESS: a match run or another suggestion is running',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'The model call failed; nothing was charged',
+  })
+  suggest(
+    @Req() req: AuthenticatedRequest,
+  ): Promise<SuggestQueriesResponseDto> {
+    return this.searchDraftService.suggest(req.user.auth0_user_id);
+  }
+
+  @Post('queries/build')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Build queries from the profile into the draft (free; AI queries generated once before the free match)',
+  })
+  @ApiOkResponse({ type: BuildQueriesResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid body' })
+  build(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: BuildQueriesRequestDto,
+  ): Promise<BuildQueriesResponseDto> {
+    return this.searchDraftService.build(req.user.auth0_user_id, body.mode);
+  }
+}

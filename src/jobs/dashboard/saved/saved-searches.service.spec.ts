@@ -1,6 +1,7 @@
 import { HttpException } from '@nestjs/common';
-import { Prisma, SavedJobSearch } from '@prisma/client';
+import { JobsUserSettings, SavedJobSearch } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import { SearchDraftService } from '../draft/search-draft.service';
 import {
   MAX_SAVED_SEARCHES,
   SavedSearchesService,
@@ -8,10 +9,11 @@ import {
 } from './saved-searches.service';
 
 const USER = 'auth0|user-a';
+const SEARCH_ID = '7f1c2a9e-0000-4000-8000-000000000001';
 
 function row(overrides: Partial<SavedJobSearch> = {}): SavedJobSearch {
   return {
-    id: '7f1c2a9e-0000-4000-8000-000000000001',
+    id: SEARCH_ID,
     auth0_user_id: USER,
     name: 'Remote React',
     queries: ['react developer remote'],
@@ -24,33 +26,42 @@ function row(overrides: Partial<SavedJobSearch> = {}): SavedJobSearch {
   };
 }
 
+function settings(overrides: Partial<JobsUserSettings> = {}): JobsUserSettings {
+  return {
+    auth0_user_id: USER,
+    draft_queries: ['react developer', 'ui engineer typescript'],
+    draft_filters: { remote: true, salaryMin: 90000 },
+    draft_sort: 'match',
+    ai_query_keys: ['ui engineer typescript'],
+    suggest_started_at: null,
+    created_at: new Date('2026-10-01T10:00:00.000Z'),
+    updated_at: new Date('2026-10-02T10:00:00.000Z'),
+    ...overrides,
+  };
+}
+
 function createPrisma() {
   return {
+    jobsUserSettings: {
+      findUnique: jest.fn().mockResolvedValue(settings()),
+    },
     savedJobSearch: {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue(null),
+      findFirst: jest.fn().mockResolvedValue(null),
       count: jest.fn().mockResolvedValue(0),
-      // Echoes the create branch back as the stored row, as Postgres would
-      // store `Prisma.DbNull` (SQL NULL).
+      // Echoes the create branch back as the stored row.
       upsert: jest
         .fn()
-        .mockImplementation(({ create }: { create: Record<string, unknown> }) =>
-          Promise.resolve(
-            row({
-              ...(create as Partial<SavedJobSearch>),
-              filters:
-                create.filters === Prisma.DbNull
-                  ? null
-                  : (create.filters as Prisma.JsonValue),
-            }),
-          ),
+        .mockImplementation(({ create }: { create: Partial<SavedJobSearch> }) =>
+          Promise.resolve(row(create)),
         ),
       deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
   };
 }
 
-/** The `message` object of a thrown jobs domain error. */
+/** The status and body of a thrown jobs domain error. */
 async function errorBody(promise: Promise<unknown>) {
   const error: unknown = await promise.then(
     () => undefined,
@@ -63,16 +74,23 @@ async function errorBody(promise: Promise<unknown>) {
 
 describe('SavedSearchesService', () => {
   let prisma: ReturnType<typeof createPrisma>;
+  let searchDraft: { applySearch: jest.Mock };
   let service: SavedSearchesService;
 
   beforeEach(() => {
     prisma = createPrisma();
-    service = new SavedSearchesService(prisma as unknown as PrismaService);
+    searchDraft = { applySearch: jest.fn().mockResolvedValue({ queries: [] }) };
+    service = new SavedSearchesService(
+      prisma as unknown as PrismaService,
+      searchDraft as unknown as SearchDraftService,
+    );
   });
 
   describe('list', () => {
     it("returns the caller's searches, most recently updated first, in camelCase", async () => {
-      prisma.savedJobSearch.findMany.mockResolvedValue([row()]);
+      prisma.savedJobSearch.findMany.mockResolvedValue([
+        row({ sort: 'posted', ai_query_keys: ['react developer remote'] }),
+      ]);
 
       const result = await service.list(USER);
 
@@ -82,12 +100,12 @@ describe('SavedSearchesService', () => {
       });
       expect(result).toEqual([
         {
-          id: '7f1c2a9e-0000-4000-8000-000000000001',
+          id: SEARCH_ID,
           name: 'Remote React',
           queries: ['react developer remote'],
           filters: { remote: true },
-          sort: null,
-          aiQueryKeys: [],
+          sort: 'posted',
+          aiQueryKeys: ['react developer remote'],
           createdAt: '2026-10-01T10:00:00.000Z',
           updatedAt: '2026-10-02T10:00:00.000Z',
         },
@@ -96,68 +114,68 @@ describe('SavedSearchesService', () => {
   });
 
   describe('upsertByName', () => {
-    it('creates a new search with deduped queries and plain filters', async () => {
-      const result = await service.upsertByName(USER, {
-        name: 'Remote React',
-        queries: ['React  Developer', 'react developer', 'frontend engineer'],
-        filters: { remote: true, sources: ['fixture'], matchTier: 'strong' },
-      });
+    const snapshot = {
+      queries: ['react developer', 'ui engineer typescript'],
+      filters: { remote: true, salaryMin: 90000 },
+      sort: 'match',
+      ai_query_keys: ['ui engineer typescript'],
+    };
 
-      const where = {
-        auth0_user_id_name: { auth0_user_id: USER, name: 'Remote React' },
-      };
-      expect(prisma.savedJobSearch.count).toHaveBeenCalledWith({
+    it('snapshots the server draft: queries, filters, sort and AI keys', async () => {
+      const result = await service.upsertByName(USER, 'Remote React');
+
+      expect(prisma.jobsUserSettings.findUnique).toHaveBeenCalledWith({
         where: { auth0_user_id: USER },
       });
       expect(prisma.savedJobSearch.upsert).toHaveBeenCalledWith({
-        where,
-        create: {
-          auth0_user_id: USER,
-          name: 'Remote React',
-          queries: ['React Developer', 'frontend engineer'],
-          filters: { remote: true, sources: ['fixture'], matchTier: 'strong' },
+        where: {
+          auth0_user_id_name: { auth0_user_id: USER, name: 'Remote React' },
         },
-        update: {
-          queries: ['React Developer', 'frontend engineer'],
-          filters: { remote: true, sources: ['fixture'], matchTier: 'strong' },
-        },
+        create: { auth0_user_id: USER, name: 'Remote React', ...snapshot },
+        update: snapshot,
       });
-      expect(result.queries).toEqual(['React Developer', 'frontend engineer']);
+      expect(result).toEqual(
+        expect.objectContaining({
+          name: 'Remote React',
+          queries: ['react developer', 'ui engineer typescript'],
+          filters: { remote: true, salaryMin: 90000 },
+          sort: 'match',
+          aiQueryKeys: ['ui engineer typescript'],
+        }),
+      );
     });
 
-    it('stores DbNull filters when none are sent and returns filters: null', async () => {
-      const result = await service.upsertByName(USER, {
-        name: 'No filters',
-        queries: ['react developer'],
-      });
+    it.each([
+      ['no draft row', null],
+      ['a draft with no queries', settings({ draft_queries: [] })],
+    ])('returns 400 DRAFT_EMPTY for %s', async (_label, draftRow) => {
+      prisma.jobsUserSettings.findUnique.mockResolvedValue(draftRow);
 
-      const call = prisma.savedJobSearch.upsert.mock.calls[0][0];
-      expect(call.create.filters).toBe(Prisma.DbNull);
-      expect(call.update.filters).toBe(Prisma.DbNull);
-      expect(result.filters).toBeNull();
+      const { status, body } = await errorBody(
+        service.upsertByName(USER, 'Empty'),
+      );
+
+      expect(status).toBe(400);
+      expect(body).toEqual(expect.objectContaining({ code: 'DRAFT_EMPTY' }));
+      expect(prisma.savedJobSearch.upsert).not.toHaveBeenCalled();
     });
 
     it('overwrites an existing name without checking the limit, even at the limit', async () => {
-      prisma.savedJobSearch.findUnique.mockResolvedValue({ id: 'existing' });
+      prisma.savedJobSearch.findUnique.mockResolvedValue({ id: SEARCH_ID });
       prisma.savedJobSearch.count.mockResolvedValue(MAX_SAVED_SEARCHES);
 
-      await service.upsertByName(USER, {
-        name: 'Remote React',
-        queries: ['vue developer'],
-      });
+      await service.upsertByName(USER, 'Remote React');
 
       expect(prisma.savedJobSearch.count).not.toHaveBeenCalled();
       expect(prisma.savedJobSearch.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          update: { queries: ['vue developer'], filters: Prisma.DbNull },
-        }),
+        expect.objectContaining({ update: snapshot }),
       );
     });
 
     it('allows the 20th search', async () => {
       prisma.savedJobSearch.count.mockResolvedValue(MAX_SAVED_SEARCHES - 1);
 
-      await service.upsertByName(USER, { name: 'n20', queries: ['react'] });
+      await service.upsertByName(USER, 'n20');
 
       expect(prisma.savedJobSearch.upsert).toHaveBeenCalledTimes(1);
     });
@@ -166,7 +184,7 @@ describe('SavedSearchesService', () => {
       prisma.savedJobSearch.count.mockResolvedValue(MAX_SAVED_SEARCHES);
 
       const { status, body } = await errorBody(
-        service.upsertByName(USER, { name: 'n21', queries: ['react'] }),
+        service.upsertByName(USER, 'n21'),
       );
 
       expect(status).toBe(409);
@@ -177,6 +195,47 @@ describe('SavedSearchesService', () => {
         }),
       );
       expect(prisma.savedJobSearch.upsert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('apply', () => {
+    it('copies the saved search, AI keys included, into the draft and returns it', async () => {
+      prisma.savedJobSearch.findFirst.mockResolvedValue(
+        row({
+          queries: ['react developer', 'ui engineer typescript'],
+          sort: 'posted',
+          ai_query_keys: ['ui engineer typescript'],
+        }),
+      );
+      const draft = { queries: ['react developer', 'ui engineer typescript'] };
+      searchDraft.applySearch.mockResolvedValue(draft);
+
+      await expect(service.apply(USER, SEARCH_ID)).resolves.toBe(draft);
+
+      expect(prisma.savedJobSearch.findFirst).toHaveBeenCalledWith({
+        where: { id: SEARCH_ID, auth0_user_id: USER },
+      });
+      expect(searchDraft.applySearch).toHaveBeenCalledWith(
+        USER,
+        expect.objectContaining({
+          queries: ['react developer', 'ui engineer typescript'],
+          filters: { remote: true },
+          sort: 'posted',
+          aiQueryKeys: ['ui engineer typescript'],
+        }),
+      );
+    });
+
+    it("returns 404 SAVED_SEARCH_NOT_FOUND for a missing or another user's id", async () => {
+      const { status, body } = await errorBody(
+        service.apply(USER, 'someone-elses-id'),
+      );
+
+      expect(status).toBe(404);
+      expect(body).toEqual(
+        expect.objectContaining({ code: 'SAVED_SEARCH_NOT_FOUND' }),
+      );
+      expect(searchDraft.applySearch).not.toHaveBeenCalled();
     });
   });
 
@@ -204,16 +263,20 @@ describe('SavedSearchesService', () => {
   });
 
   describe('toSavedJobSearchDto', () => {
-    it('degrades malformed JSON columns to empty values', () => {
+    it('degrades malformed JSON columns and an unknown sort to empty values', () => {
       const dto = toSavedJobSearchDto(
         row({
           queries: { not: 'an array' },
           filters: ['not', 'an', 'object'],
+          sort: 'newest',
+          ai_query_keys: 'x',
         }),
       );
 
       expect(dto.queries).toEqual([]);
       expect(dto.filters).toBeNull();
+      expect(dto.sort).toBeNull();
+      expect(dto.aiQueryKeys).toEqual([]);
     });
 
     it('keeps only well-typed filter fields', () => {
