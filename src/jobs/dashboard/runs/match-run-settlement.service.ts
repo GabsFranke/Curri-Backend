@@ -80,12 +80,15 @@ export class MatchRunSettlementService {
    * Exactly-once comes from the transaction's unique idempotency key
    * ({@link matchRunChargeKey}), not from `charged_at`: the deduction is
    * made first, and `charged_at`, `cost_cents` and the token counts are set
-   * afterwards with `WHERE charged_at IS NULL`. So
-   * - concurrent callers (the worker, recovery on several requests) all try
-   *   the deduction, one succeeds and the others hit `P2002`, which means
-   *   "already charged" (the amount is read back from that transaction);
-   * - a crash between the deduction and `charged_at` is repaired by the
-   *   next sweep, which hits `P2002` and charges nothing more;
+   * afterwards with `WHERE charged_at IS NULL`. The recorded cost is always
+   * the amount of the transaction under the key. So
+   * - a transaction already under the key (a crash between the deduction
+   *   and `charged_at`, or a caller that lost a race) is recorded as is,
+   *   without trying another deduction;
+   * - concurrent callers that all try the deduction: one succeeds, the
+   *   others hit `P2002`, or find no balance left when the winner's charge
+   *   emptied it (`chargeUsage` then deducts 0); either way they read the
+   *   amount back from the winner's transaction;
    * - any other billing error leaves `charged_at` NULL and stores
    *   `charge_error`, so the next sweep tries again.
    *
@@ -197,32 +200,39 @@ export class MatchRunSettlementService {
     let costCents = 0;
 
     if (usages.length > 0) {
-      try {
-        const summary = await this.billing.chargeUsage(
-          run.auth0_user_id,
-          usages,
-          MATCH_CHARGE_DESCRIPTION,
-          {
-            matchRunId: run.id,
-            jobsMatched: run.scored,
-            cachedJobs: run.cached_jobs,
-            extractedJobs: Math.max(0, run.scored - run.cached_jobs),
-          },
-          { idempotencyKey: key },
-        );
-        costCents = summary.costCents;
-      } catch (error) {
-        const charged = isUniqueViolation(error)
-          ? await this.prisma.transaction.findUnique({
-              where: { idempotency_key: key },
-              select: { amount_cents: true },
-            })
-          : null;
-        if (!charged) {
-          await this.recordChargeError(run.id, error);
-          return;
+      const existing = await this.chargedCents(key);
+      if (existing !== null) {
+        costCents = existing;
+      } else {
+        try {
+          const summary = await this.billing.chargeUsage(
+            run.auth0_user_id,
+            usages,
+            MATCH_CHARGE_DESCRIPTION,
+            {
+              matchRunId: run.id,
+              jobsMatched: run.scored,
+              cachedJobs: run.cached_jobs,
+              extractedJobs: Math.max(0, run.scored - run.cached_jobs),
+            },
+            { idempotencyKey: key },
+          );
+          // 0 for real usage: nothing was deducted because the balance was
+          // empty, possibly emptied by a concurrent charge of this run.
+          costCents =
+            summary.costCents > 0
+              ? summary.costCents
+              : ((await this.chargedCents(key)) ?? 0);
+        } catch (error) {
+          const charged = isUniqueViolation(error)
+            ? await this.chargedCents(key)
+            : null;
+          if (charged === null) {
+            await this.recordChargeError(run.id, error);
+            return;
+          }
+          costCents = charged;
         }
-        costCents = new Decimal(charged.amount_cents).negated().toNumber();
       }
     }
 
@@ -236,6 +246,17 @@ export class MatchRunSettlementService {
         charge_error: null,
       },
     });
+  }
+
+  /** Cents deducted by the transaction under `key`, or null when none exists. */
+  private async chargedCents(key: string): Promise<number | null> {
+    const charged = await this.prisma.transaction.findUnique({
+      where: { idempotency_key: key },
+      select: { amount_cents: true },
+    });
+    return charged
+      ? new Decimal(charged.amount_cents).negated().toNumber()
+      : null;
   }
 
   private async recordChargeError(

@@ -207,8 +207,10 @@ export class JobsBillingService {
    * @param extra - feature fields merged into the transaction metadata
    * @param options.idempotencyKey - stored on the DEDUCTION transaction,
    *   whose key is unique: a repeated charge with the same key fails with
-   *   Prisma `P2002` (propagated) instead of deducting twice. The shortfall
-   *   retry reuses it, since the failed first attempt rolled back.
+   *   Prisma `P2002` (propagated) instead of deducting twice, unless the
+   *   balance is already too low, in which case it deducts nothing and
+   *   reports 0. The shortfall retry reuses it, since the failed first
+   *   attempt rolled back.
    */
   async chargeUsage(
     userId: string,

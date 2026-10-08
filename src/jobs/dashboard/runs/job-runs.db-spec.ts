@@ -747,6 +747,35 @@ describe('job runs on a real database (5899)', () => {
       expect(recovered.cost_cents?.toNumber()).toBe(costOf(usage));
     });
 
+    it('a crash after a charge that emptied the balance records that charge on recovery', async () => {
+      const usage = [EXTRACTION_USAGE];
+      const userId = await createUser({ balanceCents: costOf(usage) });
+      const run = await insertMatchRun(userId, {
+        status: 'running',
+        usage,
+        leaseExpiresAt: new Date(Date.now() - 1000),
+      });
+      // The worker's deduction took the whole balance, then it died.
+      await h.billing.chargeUsage(
+        userId,
+        usage,
+        'Jobs For You: job matching',
+        {},
+        { idempotencyKey: matchRunChargeKey(run.id) },
+      );
+      expect(await balanceOf(userId)).toBe(0);
+
+      await h.settlement.recoverExpired(userId);
+
+      expect(await chargesOf(userId)).toHaveLength(1);
+      expect(await balanceOf(userId)).toBe(0);
+      const recovered = await h.prisma.jobMatchRun.findUniqueOrThrow({
+        where: { id: run.id },
+      });
+      expect(recovered.charged_at).not.toBeNull();
+      expect(recovered.cost_cents?.toNumber()).toBe(costOf(usage));
+    });
+
     it('a failed charge is retried by the next recovery', async () => {
       const userId = await createUser({ balanceCents: 1000 });
       const usage = [EXTRACTION_USAGE];
