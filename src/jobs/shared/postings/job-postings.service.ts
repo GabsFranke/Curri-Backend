@@ -1,0 +1,144 @@
+import { Injectable } from '@nestjs/common';
+import { JobPosting, Prisma } from '@prisma/client';
+import { PrismaService } from '../../../database/prisma.service';
+import { LoggerService } from '../../../logger/logger.service';
+import type { JobListing } from '../../types/job.types';
+import {
+  PostingData,
+  listingToPostingData,
+  normalizeSource,
+  postingKey,
+  postingToListing,
+} from './posting.mapper';
+
+/**
+ * Shared, public posting data (`job_postings`, no user id).
+ *
+ * Every provider result is upserted here, keyed by `(source, external_id)`,
+ * so the dashboard and the public detail page read postings from the DB
+ * instead of calling a provider again.
+ */
+@Injectable()
+export class JobPostingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly logger: LoggerService,
+  ) {}
+
+  /**
+   * Upserts provider listings in one transaction and returns their rows, one
+   * per distinct `(source, external_id)` in first-seen input order.
+   *
+   * Every provider column is overwritten, `last_seen_at` becomes `seenAt` and
+   * `first_seen_at` is kept. Listings without a source or id are skipped.
+   * Rows are written in key order, so two concurrent upserts of overlapping
+   * listings lock them in the same order and cannot deadlock.
+   *
+   * A unique violation means a parallel upsert inserted one of the rows
+   * first; the transaction rolled back, so it is run once more and takes the
+   * update path for that row.
+   *
+   * @param listings - Listings straight from a provider.
+   * @param seenAt - When the provider returned them. Default now.
+   */
+  async upsertListings(
+    listings: JobListing[],
+    seenAt: Date = new Date(),
+  ): Promise<JobPosting[]> {
+    const byKey = new Map<string, PostingData>();
+    for (const listing of listings ?? []) {
+      const data = listing ? listingToPostingData(listing, seenAt) : null;
+      if (!data) {
+        continue;
+      }
+      const key = postingKey(data.source, data.external_id);
+      if (!byKey.has(key)) {
+        byKey.set(key, data);
+      }
+    }
+    if (byKey.size === 0) {
+      return [];
+    }
+
+    const writes = [...byKey.entries()].sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+    const upsertAll = () =>
+      this.prisma.$transaction(
+        writes.map(([, data]) => {
+          const { source, external_id, ...columns } = data;
+          return this.prisma.jobPosting.upsert({
+            where: { source_external_id: { source, external_id } },
+            create: data,
+            update: columns,
+          });
+        }),
+      );
+
+    let rows: JobPosting[];
+    try {
+      rows = await upsertAll();
+    } catch (error) {
+      if (!isUniqueViolation(error)) {
+        throw error;
+      }
+      this.logger.warn(
+        `Posting upsert raced a parallel insert; retrying ${writes.length} row(s) once`,
+      );
+      rows = await upsertAll();
+    }
+
+    const rowByKey = new Map(
+      rows.map((row) => [postingKey(row.source, row.external_id), row]),
+    );
+    return [...byKey.keys()]
+      .map((key) => rowByKey.get(key))
+      .filter((row): row is JobPosting => !!row);
+  }
+
+  /**
+   * Rows for these posting ids, one per distinct id in first-seen input
+   * order. Unknown ids are skipped.
+   */
+  async findByIds(ids: string[]): Promise<JobPosting[]> {
+    const unique = [...new Set(ids ?? [])];
+    if (unique.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.jobPosting.findMany({
+      where: { id: { in: unique } },
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return unique
+      .map((id) => byId.get(id))
+      .filter((row): row is JobPosting => !!row);
+  }
+
+  /** The posting a provider issued `externalId` for, or `null`. */
+  findBySourceExternalId(
+    source: string,
+    externalId: string,
+  ): Promise<JobPosting | null> {
+    return this.prisma.jobPosting.findUnique({
+      where: {
+        source_external_id: {
+          source: normalizeSource(source),
+          external_id: externalId,
+        },
+      },
+    });
+  }
+
+  /** A stored posting as a domain listing; see {@link postingToListing}. */
+  postingToListing(row: JobPosting): JobListing {
+    return postingToListing(row);
+  }
+}
+
+/** Prisma `P2002`: a unique constraint rejected the write. */
+export function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
+}

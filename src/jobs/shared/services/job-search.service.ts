@@ -1,15 +1,14 @@
 import { Injectable } from '@nestjs/common';
+import type { JobPosting } from '@prisma/client';
 import { LoggerService } from '../../../logger/logger.service';
-import { PrismaService } from '../../../database/prisma.service';
 import { JobProvider } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import {
   DEFAULT_PAGE_SIZE,
   DEFAULT_PROVIDER_TIMEOUT_MS,
-  JobAggregateOptions,
-  JobAggregateResult,
+  FetchPostingsOptions,
+  FetchPostingsResult,
   JobPage,
-  JobRef,
   JobSearchOptions,
   JobSearchPostFilters,
   JobSearchProviderFailure,
@@ -17,47 +16,25 @@ import {
   JobSort,
   MAX_PAGE_SIZE,
   ProviderFailureReason,
-  ResolveJobsOptions,
-  ResolveJobsResult,
-  toMatchTier,
 } from '../../types/job-search.types';
-import { JobListingCacheService } from '../cache/job-listing-cache.service';
 import {
   JobProviderError,
   ProviderBudgetExceededError,
   UnknownJobSourceError,
 } from '../errors/job-errors';
+import { JobPostingsService } from '../postings/job-postings.service';
+import { postingKey, postingToListing } from '../postings/posting.mapper';
+import {
+  ProviderQueryLogService,
+  QueryFilterKey,
+} from '../postings/provider-query-log.service';
 import { DeduplicationService } from '../providers/deduplication.service';
 import { ProviderRegistry } from '../providers/provider-registry';
 
 /**
- * Matches a *location* that indicates a remote position.
- *
- * Location strings are written to describe where the work happens, so the
- * looser vocabulary ("anywhere", "distributed") is safe here.
- */
-const REMOTE_LOCATION_PATTERN =
-  /\b(remote|anywhere|work\s*from\s*home|wfh|distributed|telecommute)\b/i;
-
-/**
- * Matches a *title* that indicates a remote position.
- *
- * Deliberately narrower than {@link REMOTE_LOCATION_PATTERN}: in a job title
- * these words are usually describing the work, not the arrangement. "Senior
- * Distributed Systems Engineer" and "Remote Sensing Engineer" are on-site roles
- * that the location vocabulary would misread, so `distributed` and a bare
- * `remote` are excluded and only explicit arrangement phrasing counts.
- */
-const REMOTE_TITLE_PATTERN =
-  /(\bremote\s*(-|\s)?\s*(role|position|job|based|first|friendly|only)\b|\(\s*remote\s*\)|\bwork\s*from\s*home\b|\bwfh\b|\btelecommute\b|\b100%\s*remote\b|\bfully\s*remote\b)/i;
-
-/** Maximum concurrent `provider.getJob` calls made by {@link JobSearchService.resolveJobs}. */
-const RESOLVE_CONCURRENCY = 4;
-
-/**
  * Per-user provider budget: at most this many provider requests per user in
- * one {@link PROVIDER_BUDGET_WINDOW_MS} window (search cache misses and job
- * lookups made on the user's behalf). Cached results never count.
+ * one {@link PROVIDER_BUDGET_WINDOW_MS} window (query-log misses of the
+ * user's search runs). Query-log hits never count.
  */
 export const PROVIDER_BUDGET_MAX_CALLS = 60;
 export const PROVIDER_BUDGET_WINDOW_MS = 10 * 60 * 1000;
@@ -75,46 +52,47 @@ interface ProviderBudget {
   used: number;
 }
 
+/** One distinct search: the query text and the query-log keys it maps to. */
+interface FetchQuery {
+  /** Trimmed query text sent to the provider. */
+  text: string;
+  filterKey: QueryFilterKey;
+}
+
 /** A single unit of fan-out work: one query against one provider. */
 interface FanOutTask {
   provider: JobProvider;
-  query: SearchQuery;
+  query: FetchQuery;
+}
+
+/** A task's postings: fresh from the provider, or log-hit ids to load. */
+type TaskOutcome = { rows: JobPosting[] } | { cachedIds: string[] };
+
+/** A deduplicated posting and its listing (with merged source tags). */
+interface FetchedEntry {
+  posting: JobPosting;
+  listing: JobListing;
 }
 
 /**
- * Core job search orchestrator for the "Jobs For You" feature.
+ * Job search orchestrator over the shared posting store.
  *
- * Fans every query out to every registered {@link JobProvider} concurrently,
- * then aggregates the results:
+ * {@link fetchPostings} fans every query out to every registered
+ * {@link JobProvider}:
  *
- * 1. **Fan-out**: `queries × providers` concurrent calls via
- *    `Promise.allSettled`, each guarded by a timeout. A call whose
- *    (provider, query) pair was answered in the last 15 minutes is served
- *    from {@link JobListingCacheService} instead (unless `refresh`).
- * 2. **Degradation**: a provider that throws or hangs is logged and skipped;
- *    the remaining results are still returned with `degraded: true`.
+ * 1. **Query log**: a (provider, query, remote filter) fetched within the TTL
+ *    reuses the posting ids stored in `provider_query_fetches` (unless
+ *    `refresh`), across instances and restarts.
+ * 2. **Fetch**: the misses call the provider concurrently, each guarded by a
+ *    timeout. Results are upserted into `job_postings` (bumping
+ *    `last_seen_at`) and logged. A provider that throws or hangs is reported
+ *    in `failures` and not logged, so the next search retries it.
  * 3. **Deduplication**: cross-provider duplicates are merged by
- *    {@link DeduplicationService}, and the merged listings are indexed in the
- *    listing cache so job refs can be resolved later.
- * 4. **Hidden jobs**: listings the user has dismissed are removed when a
- *    `userId` is supplied.
- * 5. **Post-search filters**: remote, salary range, source and match tier.
- * 6. **Sort**: provider relevance (default), date, or stored match score.
- * 7. **Pagination**: `offset`/`limit`, clamped to {@link MAX_PAGE_SIZE}.
+ *    {@link DeduplicationService} and mapped back to the surviving rows.
  *
- * Steps 1 to 4 are {@link aggregate}; callers that need to filter or sort
- * with their own data (for example stored match scores) can run the steps
- * separately with {@link applyFilters}, {@link sortListings} and
- * {@link paginate}.
- *
- * @example
- * ```typescript
- * const { jobs, total, degraded } = await jobSearchService.search(
- *   [{ query: 'react developer' }, { query: 'frontend engineer remote' }],
- *   'auth0|123',
- *   { filters: { remote: true, salaryMin: 100_000 }, offset: 0, limit: 20 },
- * );
- * ```
+ * {@link search} (public board) adds the remote, source and salary
+ * post-filters, sorting and pagination in memory. {@link getJob} reads the
+ * stored posting first and calls the provider only for an unknown one.
  */
 @Injectable()
 export class JobSearchService {
@@ -125,205 +103,79 @@ export class JobSearchService {
   constructor(
     private readonly providerRegistry: ProviderRegistry,
     private readonly deduplicationService: DeduplicationService,
-    private readonly prisma: PrismaService,
+    private readonly postings: JobPostingsService,
+    private readonly queryLog: ProviderQueryLogService,
     private readonly logger: LoggerService,
-    private readonly listingCache: JobListingCacheService,
   ) {}
 
   /**
-   * Runs every query against every registered provider and returns one
-   * aggregated, deduplicated, filtered, sorted page of listings.
+   * Fetches postings for every query from every registered provider, through
+   * the shared query log.
    *
    * Never throws for provider-level problems: a provider that fails, returns
-   * garbage or hangs is dropped from the aggregate and reported through
-   * {@link JobSearchResponse.degraded} and
-   * {@link JobSearchResponse.failures}.
+   * garbage or hangs is dropped and reported in `failures`. With no provider
+   * registered the result is empty with one `not_configured` failure.
    *
-   * @param queries - Search queries. Blank queries are ignored. Each query's
-   *   own `filters` are forwarded to the provider API; post-search filters
-   *   live in `options.filters`.
-   * @param userId - Auth0 user id. When supplied, listings the user has hidden
-   *   are excluded.
-   * @param options - Filters, sort, pagination, cache bypass and timeout
-   *   overrides.
-   *
-   * @remarks
-   * The issue specifies `search(queries, userId?): Promise<JobListing[]>`.
-   * A bare array cannot express the total count a paginated caller needs, nor
-   * signal that results are partial because a provider failed; both are
-   * required by the public and dashboard search endpoints. The listings are on
-   * {@link JobSearchResponse.jobs}.
+   * @param queries - Blank queries are dropped and repeats (same text up to
+   *   case and whitespace, same remote filter) collapse into one task. Only
+   *   `filters.remote === true` reaches the provider.
+   * @param options - Query-log bypass and per-call timeout.
    */
-  async search(
+  async fetchPostings(
     queries: SearchQuery[],
-    userId?: string,
-    options?: JobSearchOptions,
-  ): Promise<JobSearchResponse> {
-    const { listings, degraded, failures } = await this.aggregate(
+    options: FetchPostingsOptions = {},
+  ): Promise<FetchPostingsResult> {
+    const { entries, providerCalls, failures } = await this.fetchEntries(
       queries,
-      userId,
-      {
-        refresh: options?.refresh,
-        providerTimeoutMs: options?.providerTimeoutMs,
-      },
+      options,
     );
-
-    const filtered = this.applyFilters(listings, options);
-    const sorted = this.sortListings(
-      filtered,
-      options?.sort,
-      options?.matchScoreResolver,
-    );
-
-    if (listings.length > 0) {
-      this.logger.log(
-        `Job search: ${listings.length} visible -> ${filtered.length} after filters`,
-      );
-    }
-
     return {
-      ...this.paginate(sorted, options?.offset, options?.limit),
-      degraded,
+      postings: entries.map((entry) => entry.posting),
+      providerCalls,
       failures,
     };
   }
 
   /**
-   * Fan-out, deduplication and hidden-job exclusion, without filters,
-   * sorting or pagination.
-   *
-   * Provider results are read from the 15-minute search cache unless
-   * `options.refresh` is set; only successful provider results are written
-   * back. Every deduplicated listing (hidden or not) is indexed in the
-   * listing cache for later ref resolution.
-   *
-   * @param queries - Search queries; blank and repeated queries are dropped.
-   * @param userId - When supplied, the user's hidden jobs are excluded and
-   *   the provider calls this search needs count toward the user's budget.
-   * @param options - Cache bypass and per-call timeout.
-   * @throws ProviderBudgetExceededError when the cache misses would exceed
-   *   the user's provider budget (no provider call is made)
+   * Public board search: {@link fetchPostings}, then the post-filters,
+   * sorting and one page, in memory.
    */
-  async aggregate(
+  async search(
     queries: SearchQuery[],
-    userId?: string,
-    options: JobAggregateOptions = {},
-  ): Promise<JobAggregateResult> {
-    const validQueries = this.validQueries(queries);
-
-    if (validQueries.length === 0) {
-      this.logger.warn('Job search called with no usable queries');
-      return { listings: [], degraded: false, failures: [] };
-    }
-
-    const providers = this.providerRegistry.getAll();
-    if (providers.length === 0) {
-      this.logger.error('Job search called with no registered providers');
-      // Reported as degraded, not as a healthy empty result: "the app is
-      // misconfigured" and "nothing matched your search" must not look alike
-      // to the caller.
-      return {
-        listings: [],
-        degraded: true,
-        failures: [
-          {
-            provider: 'none',
-            query: '',
-            reason: 'not_configured',
-          },
-        ],
-      };
-    }
-
-    const tasks: FanOutTask[] = [];
-    for (const provider of providers) {
-      for (const query of validQueries) {
-        tasks.push({ provider, query });
-      }
-    }
-
-    this.logger.log(
-      `Job search fan-out: ${validQueries.length} queries × ${providers.length} providers = ${tasks.length} calls${options.refresh ? ' (cache bypassed)' : ''}`,
-    );
-
-    const timeoutMs = options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
-    const cachedResults = tasks.map((task) =>
-      options.refresh === true
-        ? undefined
-        : this.listingCache.getSearchResults(task.provider.source, task.query),
-    );
-    this.reserveProviderCalls(
-      userId,
-      cachedResults.filter((cached) => !cached).length,
-    );
-    const settled = await Promise.allSettled(
-      tasks.map((task, index) =>
-        this.runTask(task, timeoutMs, cachedResults[index]),
-      ),
-    );
-
-    const listings: JobListing[] = [];
-    const failures: JobSearchProviderFailure[] = [];
-
-    settled.forEach((outcome, index) => {
-      const { provider, query } = tasks[index];
-
-      if (outcome.status === 'rejected') {
-        failures.push({
-          provider: provider.source,
-          query: query.query,
-          reason: failureReason(outcome.reason),
-        });
-        this.logger.warn(
-          `Provider ${provider.source} failed for query "${query.query}": ${this.describeError(outcome.reason)}; continuing with degraded results`,
-        );
-        return;
-      }
-
-      if (!Array.isArray(outcome.value)) {
-        failures.push({
-          provider: provider.source,
-          query: query.query,
-          reason: 'unavailable',
-        });
-        this.logger.warn(
-          `Provider ${provider.source} returned a non-array result for query "${query.query}"; ignoring`,
-        );
-        return;
-      }
-
-      listings.push(...outcome.value.filter((listing) => !!listing));
+    options?: JobSearchOptions,
+  ): Promise<JobSearchResponse> {
+    const { entries, failures } = await this.fetchEntries(queries, {
+      refresh: options?.refresh,
+      providerTimeoutMs: options?.providerTimeoutMs,
     });
+    const listings = entries.map((entry) => entry.listing);
 
-    const deduplicated = this.deduplicationService.deduplicate(listings);
-    this.listingCache.putListings(deduplicated);
-    const visible = await this.excludeHiddenJobs(deduplicated, userId);
+    const filtered = this.applyFilters(listings, options?.filters);
+    const sorted = this.sortListings(filtered, options?.sort);
 
-    this.logger.log(
-      `Job search results: ${listings.length} raw -> ${deduplicated.length} unique -> ${visible.length} visible (${failures.length} provider failures)`,
-    );
+    if (listings.length > 0) {
+      this.logger.log(
+        `Job search: ${listings.length} unique -> ${filtered.length} after filters`,
+      );
+    }
 
     return {
-      listings: visible,
+      ...this.paginate(sorted, options?.offset, options?.limit),
       degraded: failures.length > 0,
       failures,
     };
   }
 
   /**
-   * Applies post-search filters to already-aggregated listings.
-   *
-   * Exposed separately so callers that have cached listings (or have just
-   * scored them) can re-filter without re-hitting provider APIs.
+   * Applies post-search filters to listings.
    *
    * @param listings - Listings to narrow.
-   * @param options - Filters plus the optional match-score resolver.
+   * @param filters - Remote, source and salary filters; all optional.
    */
   applyFilters(
     listings: JobListing[],
-    options?: JobSearchOptions,
+    filters?: JobSearchPostFilters,
   ): JobListing[] {
-    const filters = options?.filters;
     if (!filters) {
       return listings;
     }
@@ -348,10 +200,6 @@ export class JobSearchService {
       result = result.filter((job) => this.matchesSalary(job, filters));
     }
 
-    if (filters.matchTier) {
-      result = this.filterByMatchTier(result, options);
-    }
-
     return result;
   }
 
@@ -360,8 +208,6 @@ export class JobSearchService {
    *
    * - `relevance` (default): returns the input unchanged (provider order).
    * - `date`: newest `postedDate` first; listings without a valid date last.
-   * - `match`: highest resolver score first; unscored listings last. Without
-   *   a resolver the input is returned unchanged and a warning is logged.
    *
    * Sorting is stable, so ties keep provider order. The input array is never
    * mutated.
@@ -369,29 +215,12 @@ export class JobSearchService {
   sortListings(
     listings: JobListing[],
     sort: JobSort = 'relevance',
-    matchScoreResolver?: (job: JobListing) => number | undefined,
   ): JobListing[] {
     if (sort === 'date') {
       return [...listings].sort((a, b) =>
         compareDescending(postedTime(a), postedTime(b)),
       );
     }
-
-    if (sort === 'match') {
-      if (!matchScoreResolver) {
-        this.logger.warn(
-          'match sort requested without a matchScoreResolver; keeping relevance order',
-        );
-        return listings;
-      }
-      const scores = new Map(
-        listings.map((job) => [job, validScore(matchScoreResolver(job))]),
-      );
-      return [...listings].sort((a, b) =>
-        compareDescending(scores.get(a), scores.get(b)),
-      );
-    }
-
     return listings;
   }
 
@@ -414,32 +243,31 @@ export class JobSearchService {
   }
 
   /**
-   * Looks one job up by its source and external id: listing cache first,
-   * then the provider's `getJob`. A provider hit is added to the listing
-   * cache.
+   * Looks one job up by its source and external id: the stored posting
+   * first (no provider call), then the provider's `getJob`, whose result is
+   * upserted.
    *
-   * @param options - `userId` makes a provider call count toward that
-   *   user's budget
    * @returns The listing, or `null` when the provider does not know the id
    * @throws UnknownJobSourceError when no provider is registered for `source`
-   * @throws ProviderBudgetExceededError when the user's budget is spent
    * @throws JobProviderError when the provider call fails or times out
    */
   async getJob(
     source: string,
     id: string,
-    options: { providerTimeoutMs?: number; userId?: string } = {},
+    options: { providerTimeoutMs?: number } = {},
   ): Promise<JobListing | null> {
     const provider = this.providerRegistry.get(source);
     if (!provider) {
       throw new UnknownJobSourceError(source);
     }
 
-    const cached = this.listingCache.getListing(provider.source, id);
-    if (cached) {
-      return cached;
+    const known = await this.postings.findBySourceExternalId(
+      provider.source,
+      id,
+    );
+    if (known) {
+      return postingToListing(known);
     }
-    this.reserveProviderCalls(options.userId, 1);
 
     let job: JobListing | null;
     try {
@@ -464,98 +292,30 @@ export class JobSearchService {
       return null;
     }
 
-    this.listingCache.putListings([job]);
-    return job;
+    const [row] = await this.postings.upsertListings([job]);
+    return row ? postingToListing(row) : job;
   }
 
   /**
-   * Resolves job refs to listings, from the listing cache and then (unless
-   * `allowProviderFetch` is `false`) from the providers, at most
-   * {@link RESOLVE_CONCURRENCY} provider calls at a time.
+   * How many provider requests a search of `queries` would make now: the
+   * (registered provider, query) pairs with no fresh query-log entry, or
+   * every pair when `refresh` is set (D16).
    *
-   * Refs with an unknown source, refs nobody knows, and refs whose provider
-   * call failed all end up in `missing`. Repeated refs are looked up once,
-   * and two refs that resolve to the same merged listing yield it once in
-   * `found`.
-   *
-   * @throws ProviderBudgetExceededError when `options.userId` is set and the
-   *   cache misses would exceed that user's provider budget (no provider
-   *   call is made)
+   * @param queries - Query texts; blanks and case/whitespace repeats collapse
+   *   exactly as in {@link fetchPostings}.
+   * @param filters - Only `remote === true` is part of the log key.
    */
-  async resolveJobs(
-    refs: JobRef[],
-    options: ResolveJobsOptions = {},
-  ): Promise<ResolveJobsResult> {
-    const allowProviderFetch = options.allowProviderFetch !== false;
-
-    const uniqueRefs: JobRef[] = [];
-    const seenRefs = new Set<string>();
-    for (const ref of refs ?? []) {
-      if (typeof ref?.source !== 'string' || typeof ref.jobId !== 'string') {
-        continue;
-      }
-      const key = `${ref.source.trim().toLowerCase()}:${ref.jobId}`;
-      if (!seenRefs.has(key)) {
-        seenRefs.add(key);
-        uniqueRefs.push(ref);
-      }
-    }
-
-    const resolved: Array<JobListing | null> = uniqueRefs.map(() => null);
-    const toFetch: number[] = [];
-
-    uniqueRefs.forEach((ref, index) => {
-      const provider = this.providerRegistry.get(ref.source);
-      if (!provider) {
-        return;
-      }
-      const cached = this.listingCache.getListing(provider.source, ref.jobId);
-      if (cached) {
-        resolved[index] = cached;
-      } else if (allowProviderFetch) {
-        toFetch.push(index);
-      }
-    });
-    this.reserveProviderCalls(options.userId, toFetch.length);
-
-    let next = 0;
-    const worker = async (): Promise<void> => {
-      while (next < toFetch.length) {
-        const index = toFetch[next++];
-        const ref = uniqueRefs[index];
-        try {
-          resolved[index] = await this.getJob(ref.source, ref.jobId);
-        } catch (error) {
-          this.logger.warn(
-            `Could not resolve job ${ref.source}:${ref.jobId}: ${this.describeError(error)}`,
-          );
-        }
-      }
-    };
-    await Promise.all(
-      Array.from(
-        { length: Math.min(RESOLVE_CONCURRENCY, toFetch.length) },
-        worker,
-      ),
+  countProviderMisses(
+    queries: string[],
+    filters?: { remote?: boolean } | null,
+    refresh = false,
+  ): Promise<number> {
+    return this.queryLog.countMisses(
+      queries,
+      this.providerRegistry.getSources(),
+      this.queryLog.filterKey(filters),
+      refresh,
     );
-
-    const found: JobListing[] = [];
-    const missing: JobRef[] = [];
-    const seenListings = new Set<JobListing>();
-
-    uniqueRefs.forEach((ref, index) => {
-      const job = resolved[index];
-      if (!job) {
-        missing.push(ref);
-        return;
-      }
-      if (!seenListings.has(job)) {
-        seenListings.add(job);
-        found.push(job);
-      }
-    });
-
-    return { found, missing };
   }
 
   /** Source ids of the registered providers, in registration order. */
@@ -564,125 +324,12 @@ export class JobSearchService {
   }
 
   /**
-   * Removes listings the user has permanently hidden.
-   *
-   * A hidden-job lookup failure degrades to showing everything rather than
-   * failing the search: a stale dismissal reappearing is a far smaller cost
-   * than an empty job board.
-   *
-   * @param listings - Deduplicated listings.
-   * @param userId - Auth0 user id. Omitted for the public (unauthenticated)
-   *   board, where nothing is hidden.
-   */
-  private async excludeHiddenJobs(
-    listings: JobListing[],
-    userId?: string,
-  ): Promise<JobListing[]> {
-    if (!userId || listings.length === 0) {
-      return listings;
-    }
-
-    // Narrow the lookup to the external ids actually in hand. A user who has
-    // dismissed thousands of jobs would otherwise transfer their whole hidden
-    // set on every search just to filter one page of candidates.
-    const candidateIds = [
-      ...new Set(
-        listings.flatMap((job) =>
-          this.sourceIdPairs(job).map(([, externalId]) => externalId),
-        ),
-      ),
-    ];
-
-    if (candidateIds.length === 0) {
-      return listings;
-    }
-
-    let hiddenKeys: Set<string>;
-    try {
-      const hidden = await this.prisma.hiddenJob.findMany({
-        where: {
-          auth0_user_id: userId,
-          external_job_id: { in: candidateIds },
-        },
-        select: { source: true, external_job_id: true },
-      });
-      hiddenKeys = new Set(
-        hidden.map((row) => this.hiddenKey(row.source, row.external_job_id)),
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to load hidden jobs for user ${userId}: ${this.describeError(error)}; returning unfiltered results`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      return listings;
-    }
-
-    if (hiddenKeys.size === 0) {
-      return listings;
-    }
-
-    const visible = listings.filter(
-      (job) =>
-        !this.sourceIdPairs(job).some(([source, externalId]) =>
-          hiddenKeys.has(this.hiddenKey(source, externalId)),
-        ),
-    );
-
-    const removed = listings.length - visible.length;
-    if (removed > 0) {
-      this.logger.log(`Excluded ${removed} hidden job(s) for user ${userId}`);
-    }
-
-    return visible;
-  }
-
-  /**
-   * Runs one provider/query pair, or returns its search cache hit.
-   *
-   * Only successful array results are cached, so a failure or a malformed
-   * response is retried on the next search.
-   */
-  private async runTask(
-    task: FanOutTask,
-    timeoutMs: number,
-    cached: JobListing[] | undefined,
-  ): Promise<JobListing[]> {
-    const { provider, query } = task;
-
-    if (cached) {
-      this.logger.debug(
-        `Search cache hit: ${provider.source} "${query.query}" (${cached.length} listings)`,
-      );
-      return cached;
-    }
-
-    const listings = await this.withTimeout(
-      provider.source,
-      (signal) => provider.search(query, { signal }),
-      timeoutMs,
-    );
-
-    if (Array.isArray(listings)) {
-      this.listingCache.setSearchResults(
-        provider.source,
-        query,
-        listings.filter((listing) => !!listing),
-      );
-    }
-
-    return listings;
-  }
-
-  /**
    * Counts `calls` provider requests against the user's budget, or throws
    * {@link ProviderBudgetExceededError} (counting nothing) when they would
    * exceed it. Anonymous calls (no `userId`) are not budgeted here; the
    * public endpoints are rate limited per client instead.
    */
-  private reserveProviderCalls(
-    userId: string | undefined,
-    calls: number,
-  ): void {
+  reserveProviderCalls(userId: string | undefined, calls: number): void {
     if (!userId || calls <= 0) {
       return;
     }
@@ -708,6 +355,218 @@ export class JobSearchService {
     // Re-insert so the map stays ordered by last activity.
     this.providerBudgets.delete(userId);
     this.providerBudgets.set(userId, budget);
+  }
+
+  /**
+   * Fan-out through the query log, then deduplication. Each surviving
+   * posting comes with its listing, which carries the merged `sourceTags`.
+   */
+  private async fetchEntries(
+    queries: SearchQuery[],
+    options: FetchPostingsOptions,
+  ): Promise<{
+    entries: FetchedEntry[];
+    providerCalls: number;
+    failures: JobSearchProviderFailure[];
+  }> {
+    const fetchQueries = this.fetchQueries(queries);
+
+    if (fetchQueries.length === 0) {
+      this.logger.warn('Job search called with no usable queries');
+      return { entries: [], providerCalls: 0, failures: [] };
+    }
+
+    const providers = this.providerRegistry.getAll();
+    if (providers.length === 0) {
+      this.logger.error('Job search called with no registered providers');
+      // Reported as a failure, not as a healthy empty result: "the app is
+      // misconfigured" and "nothing matched your search" must not look alike
+      // to the caller.
+      return {
+        entries: [],
+        providerCalls: 0,
+        failures: [{ provider: 'none', query: '', reason: 'not_configured' }],
+      };
+    }
+
+    const tasks: FanOutTask[] = [];
+    for (const provider of providers) {
+      for (const query of fetchQueries) {
+        tasks.push({ provider, query });
+      }
+    }
+
+    this.logger.log(
+      `Job search fan-out: ${fetchQueries.length} queries × ${providers.length} providers = ${tasks.length} tasks${options.refresh ? ' (query log bypassed)' : ''}`,
+    );
+
+    const timeoutMs = options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
+    const now = new Date();
+    let providerCalls = 0;
+    const settled = await Promise.allSettled(
+      tasks.map(async (task): Promise<TaskOutcome> => {
+        if (options.refresh !== true) {
+          const fresh = await this.queryLog.getFresh(
+            task.provider.source,
+            task.query.text,
+            task.query.filterKey,
+            now,
+          );
+          if (fresh) {
+            return { cachedIds: fresh.posting_ids };
+          }
+        }
+        providerCalls += 1;
+        return { rows: await this.runTask(task, timeoutMs) };
+      }),
+    );
+
+    const cachedIds = settled.flatMap((outcome) =>
+      outcome.status === 'fulfilled' && 'cachedIds' in outcome.value
+        ? outcome.value.cachedIds
+        : [],
+    );
+    const cachedRows = new Map(
+      (await this.postings.findByIds(cachedIds)).map((row) => [row.id, row]),
+    );
+
+    const rows: JobPosting[] = [];
+    const failures: JobSearchProviderFailure[] = [];
+
+    settled.forEach((outcome, index) => {
+      const { provider, query } = tasks[index];
+
+      if (outcome.status === 'rejected') {
+        failures.push({
+          provider: provider.source,
+          query: query.text,
+          reason: failureReason(outcome.reason),
+        });
+        this.logger.warn(
+          `Provider ${provider.source} failed for query "${query.text}": ${this.describeError(outcome.reason)}; continuing with degraded results`,
+        );
+        return;
+      }
+
+      if ('rows' in outcome.value) {
+        rows.push(...outcome.value.rows);
+        return;
+      }
+      this.logger.debug(
+        `Query log hit: ${provider.source} "${query.text}" (${outcome.value.cachedIds.length} postings)`,
+      );
+      for (const id of outcome.value.cachedIds) {
+        const row = cachedRows.get(id);
+        if (row) {
+          rows.push(row);
+        }
+      }
+    });
+
+    const rowByKey = new Map(
+      rows.map((row) => [postingKey(row.source, row.external_id), row]),
+    );
+    const entries: FetchedEntry[] = [];
+    for (const listing of this.deduplicationService.deduplicate(
+      rows.map(postingToListing),
+    )) {
+      const posting = rowByKey.get(postingKey(listing.source, listing.id));
+      if (posting) {
+        entries.push({ posting, listing });
+      }
+    }
+
+    this.logger.log(
+      `Job search results: ${rows.length} raw -> ${entries.length} unique (${providerCalls} provider calls, ${failures.length} failures)`,
+    );
+
+    return { entries, providerCalls, failures };
+  }
+
+  /**
+   * Calls the provider for one query-log miss, upserts the postings and logs
+   * the fetch. Only a successful array result is logged, so a failure or a
+   * malformed response is retried on the next search.
+   */
+  private async runTask(
+    task: FanOutTask,
+    timeoutMs: number,
+  ): Promise<JobPosting[]> {
+    const { provider, query } = task;
+
+    const listings = await this.withTimeout(
+      provider.source,
+      (signal) =>
+        provider.search(
+          query.filterKey
+            ? { query: query.text, filters: { remote: true } }
+            : { query: query.text },
+          { signal },
+        ),
+      timeoutMs,
+    );
+
+    if (!Array.isArray(listings)) {
+      throw new JobProviderError(
+        provider.source,
+        'invalid_response',
+        'Provider returned a non-array result',
+      );
+    }
+
+    const rows = await this.postings.upsertListings(
+      listings.filter((listing) => !!listing),
+    );
+    try {
+      await this.queryLog.record(
+        provider.source,
+        query.text,
+        query.filterKey,
+        rows.map((row) => row.id),
+      );
+    } catch (error) {
+      // The postings are stored and returned; without the log entry the next
+      // identical search just calls the provider again.
+      this.logger.warn(
+        `Could not log ${provider.source} query "${query.text}": ${this.describeError(error)}`,
+      );
+    }
+    return rows;
+  }
+
+  /**
+   * Drops queries that would send an empty search to a provider, and
+   * collapses repeats.
+   *
+   * Repeats are worth removing rather than tolerating: provider calls are
+   * metered, and two identical queries buy two billed calls whose results
+   * deduplication then throws away. Queries are identical when their
+   * query-log keys are: the same text up to case and whitespace, and the same
+   * remote filter.
+   */
+  private fetchQueries(queries: SearchQuery[]): FetchQuery[] {
+    if (!Array.isArray(queries)) {
+      return [];
+    }
+
+    const seen = new Set<string>();
+    const unique: FetchQuery[] = [];
+
+    for (const query of queries) {
+      if (typeof query?.query !== 'string' || query.query.trim() === '') {
+        continue;
+      }
+
+      const filterKey = this.queryLog.filterKey(query.filters);
+      const key = `${this.queryLog.queryKey(query.query)}|${filterKey}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      unique.push({ text: query.query.trim(), filterKey });
+    }
+
+    return unique;
   }
 
   /**
@@ -774,20 +633,11 @@ export class JobSearchService {
   }
 
   /**
-   * Whether a listing is remote.
-   *
-   * The provider's own {@link JobListing.isRemote} flag wins when present.
-   * Otherwise remoteness is inferred from the location and title text:
-   * providers without a flag fold it into the location string.
+   * Whether a listing is remote. Stored listings always carry the flag (the
+   * provider's, else inferred at upsert); a listing without one is not.
    */
   private isRemoteListing(job: JobListing): boolean {
-    if (typeof job.isRemote === 'boolean') {
-      return job.isRemote;
-    }
-    return (
-      REMOTE_LOCATION_PATTERN.test(job.location ?? '') ||
-      REMOTE_TITLE_PATTERN.test(job.title ?? '')
-    );
+    return job.isRemote === true;
   }
 
   /** Every source a listing is attributable to, lowercased. */
@@ -796,48 +646,6 @@ export class JobSearchService {
     return sources
       .filter((source): source is string => typeof source === 'string')
       .map((source) => source.trim().toLowerCase());
-  }
-
-  /**
-   * Every `(source, external job id)` identity this listing is known by.
-   *
-   * A merged listing keeps only the surviving provider's `id`, so pairing every
-   * source tag with that one id would look for the job under ids the other
-   * providers never issued. {@link JobListing.sourceIds} carries the real per
-   * source ids. The listing's own `source`/`id` pair is always included too,
-   * and without `sourceIds` every source tag is paired with `id` (listings
-   * that never went through deduplication).
-   */
-  private sourceIdPairs(job: JobListing): Array<[string, string]> {
-    const pairs = new Map<string, [string, string]>();
-    const add = (source: unknown, externalId: unknown): boolean => {
-      if (typeof source !== 'string' || !source.trim()) return false;
-      if (typeof externalId !== 'string' || !externalId) return false;
-      const normalized = source.trim().toLowerCase();
-      pairs.set(this.hiddenKey(normalized, externalId), [
-        normalized,
-        externalId,
-      ]);
-      return true;
-    };
-
-    add(job.source, job.id);
-    let hasSourceIds = false;
-    for (const [source, externalId] of Object.entries(job.sourceIds ?? {})) {
-      hasSourceIds = add(source, externalId) || hasSourceIds;
-    }
-    if (!hasSourceIds) {
-      for (const source of this.sourcesOf(job)) {
-        add(source, job.id);
-      }
-    }
-
-    return [...pairs.values()];
-  }
-
-  /** Composite key matching the `HiddenJob` unique constraint. */
-  private hiddenKey(source: string, externalJobId: string): string {
-    return `${source.trim().toLowerCase()}:${externalJobId}`;
   }
 
   private hasSalaryFilter(filters: JobSearchPostFilters): boolean {
@@ -887,78 +695,6 @@ export class JobSearchService {
     return true;
   }
 
-  /**
-   * Narrows listings to a single match tier using the caller-supplied score
-   * resolver.
-   *
-   * Search runs before (and independently of) the token-metered matching
-   * step, so this service holds no scores of its own. Without a resolver the
-   * filter cannot be honoured, and silently returning everything would show
-   * "weak" matches under a "strong matches only" filter, so the filter is
-   * skipped loudly instead.
-   */
-  private filterByMatchTier(
-    listings: JobListing[],
-    options?: JobSearchOptions,
-  ): JobListing[] {
-    const tier = options?.filters?.matchTier;
-    const resolver = options?.matchScoreResolver;
-
-    if (!tier) {
-      return listings;
-    }
-
-    if (!resolver) {
-      this.logger.warn(
-        `matchTier filter "${tier}" requested without a matchScoreResolver; skipping tier filter`,
-      );
-      return listings;
-    }
-
-    return listings.filter((job) => {
-      const score = validScore(resolver(job));
-      return score !== undefined && toMatchTier(score) === tier;
-    });
-  }
-
-  /**
-   * Drops queries that would send an empty search to a provider, and collapses
-   * exact repeats.
-   *
-   * Repeats are worth removing rather than tolerating: provider calls are
-   * metered, and two identical queries buy two billed calls whose results
-   * deduplication then throws away. Queries differing only in `filters` or
-   * `providerConfig` return different results, so they are kept apart.
-   */
-  private validQueries(queries: SearchQuery[]): SearchQuery[] {
-    if (!Array.isArray(queries)) {
-      return [];
-    }
-
-    const seen = new Set<string>();
-    const unique: SearchQuery[] = [];
-
-    for (const query of queries) {
-      if (typeof query?.query !== 'string' || query.query.trim() === '') {
-        continue;
-      }
-
-      const key = JSON.stringify([
-        query.query.trim().toLowerCase(),
-        query.filters ?? null,
-        query.providerConfig ?? null,
-      ]);
-
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      unique.push(query);
-    }
-
-    return unique;
-  }
-
   /** Normalizes and clamps pagination inputs. */
   private resolvePagination(
     rawOffset?: number,
@@ -1006,11 +742,6 @@ function failureReason(error: unknown): ProviderFailureReason {
     }
   }
   return 'unavailable';
-}
-
-/** A usable 0-100 score, or `undefined` for missing and NaN values. */
-function validScore(score: number | undefined): number | undefined {
-  return typeof score === 'number' && !Number.isNaN(score) ? score : undefined;
 }
 
 /** `postedDate` as epoch millis, or `undefined` when missing or invalid. */

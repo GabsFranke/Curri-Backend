@@ -9,6 +9,10 @@ import {
   JobProviderError,
   UnknownJobSourceError,
 } from '../shared/errors/job-errors';
+import { JobPostingsService } from '../shared/postings/job-postings.service';
+import { listingToPostingData } from '../shared/postings/posting.mapper';
+import { DeduplicationService } from '../shared/providers/deduplication.service';
+import { ProviderRegistry } from '../shared/providers/provider-registry';
 import { JobSearchService } from '../shared/services/job-search.service';
 import { JobListing } from '../types/job.types';
 import { JobSearchResponse } from '../types/job-search.types';
@@ -149,7 +153,6 @@ describe('PublicJobsController (HTTP)', () => {
 
       expect(searchService.search).toHaveBeenCalledWith(
         [{ query: 'react', filters: undefined }],
-        undefined,
         {
           filters: { remote: undefined, sources: undefined },
           offset: 0,
@@ -181,16 +184,16 @@ describe('PublicJobsController (HTTP)', () => {
     it('keeps remote=false as false despite implicit conversion', async () => {
       await get('/search?q=react&remote=false').expect(200);
 
-      const [queries, , options] = searchService.search.mock.calls[0];
+      const [queries, options] = searchService.search.mock.calls[0];
       expect(options.filters.remote).toBe(false);
-      // false is a post-filter only, so it shares the unfiltered cache entry.
+      // false is a post-filter only, so it shares the unfiltered log entry.
       expect(queries).toEqual([{ query: 'react', filters: undefined }]);
     });
 
     it('passes remote=true to the provider query and the post-filter', async () => {
       await get('/search?q=react&remote=true').expect(200);
 
-      const [queries, , options] = searchService.search.mock.calls[0];
+      const [queries, options] = searchService.search.mock.calls[0];
       expect(options.filters.remote).toBe(true);
       expect(queries).toEqual([{ query: 'react', filters: { remote: true } }]);
     });
@@ -210,7 +213,7 @@ describe('PublicJobsController (HTTP)', () => {
 
       const res = await get('/search?q=react&page=3&limit=10').expect(200);
 
-      expect(searchService.search.mock.calls[0][2]).toMatchObject({
+      expect(searchService.search.mock.calls[0][1]).toMatchObject({
         offset: 20,
         limit: 10,
       });
@@ -255,7 +258,7 @@ describe('PublicJobsController (HTTP)', () => {
     it('filters by a registered source', async () => {
       await get('/search?q=react&source=fixture').expect(200);
 
-      expect(searchService.search.mock.calls[0][2].filters).toEqual({
+      expect(searchService.search.mock.calls[0][1].filters).toEqual({
         remote: undefined,
         sources: ['fixture'],
       });
@@ -420,5 +423,106 @@ describe('PublicJobsController (HTTP)', () => {
 
       expect(spoofed.status).toBe(429);
     });
+  });
+});
+
+describe('GET /jobs/:source/:jobId over the posting store (D17)', () => {
+  /** The real search service over a stubbed posting store and provider. */
+  async function createStoreApp(stored: JobListing[]) {
+    const rows = stored.map((job, index) => ({
+      id: `posting-${index}`,
+      first_seen_at: new Date(),
+      created_at: new Date(),
+      updated_at: new Date(),
+      ...listingToPostingData(job, new Date())!,
+    }));
+    const postings = {
+      findBySourceExternalId: jest.fn(
+        async (source: string, externalId: string) =>
+          rows.find(
+            (row) => row.source === source && row.external_id === externalId,
+          ) ?? null,
+      ),
+      upsertListings: jest.fn(async (listings: JobListing[]) =>
+        listings.map((job) => ({
+          id: `posting-new-${job.id}`,
+          first_seen_at: new Date(),
+          created_at: new Date(),
+          updated_at: new Date(),
+          ...listingToPostingData(job, new Date())!,
+        })),
+      ),
+    };
+    const provider = {
+      source: 'fixture',
+      search: jest.fn(),
+      getJob: jest.fn(async (id: string) =>
+        id === 'fx-99' ? listing({ id: 'fx-99' }) : null,
+      ),
+    };
+    const registry = new ProviderRegistry();
+    registry.register(provider);
+    const logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    const service = new JobSearchService(
+      registry,
+      new DeduplicationService(),
+      postings as unknown as JobPostingsService,
+      {} as never,
+      logger as never,
+    );
+    const app = await createApp(service as unknown as SearchServiceMock);
+    return { app, postings, provider };
+  }
+
+  let app: INestApplication | undefined;
+
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+  });
+
+  it('serves a stored posting with no provider call', async () => {
+    const store = await createStoreApp([listing()]);
+    app = store.app;
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/jobs/fixture/fx-01')
+      .expect(200);
+
+    expect(res.body.job).toMatchObject({
+      id: 'fx-01',
+      source: 'fixture',
+      description: LONG_DESCRIPTION,
+      postedDate: '2026-10-01T12:00:00.000Z',
+    });
+    expect(store.provider.getJob).not.toHaveBeenCalled();
+    expect(store.postings.upsertListings).not.toHaveBeenCalled();
+  });
+
+  it('calls the provider for an unknown posting and stores it', async () => {
+    const store = await createStoreApp([]);
+    app = store.app;
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/jobs/fixture/fx-99')
+      .expect(200);
+
+    expect(res.body.job).toMatchObject({ id: 'fx-99', source: 'fixture' });
+    expect(store.provider.getJob).toHaveBeenCalledTimes(1);
+    expect(store.postings.upsertListings).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'fx-99' }),
+    ]);
+  });
+
+  it('returns 404 JOB_NOT_FOUND when neither the store nor the provider knows it', async () => {
+    const store = await createStoreApp([]);
+    app = store.app;
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/jobs/fixture/missing')
+      .expect(404);
+
+    expect(res.body.message).toMatchObject({ code: 'JOB_NOT_FOUND' });
+    expect(store.postings.upsertListings).not.toHaveBeenCalled();
   });
 });

@@ -43,6 +43,10 @@ export const PUBLIC_JOBS_RATE_LIMIT = 60;
 /**
  * Unauthenticated job board API (contract 3.3).
  *
+ * Search goes through the shared query log and upserts every provider result
+ * into `job_postings`; detail reads the stored posting first and calls the
+ * provider only for an unknown one (D17).
+ *
  * Rate limit: the `long` throttler is lowered to 60 requests per minute, and
  * every throttler (including the global `short` and `medium` limits, which
  * keep their values) tracks clients with {@link publicJobsTracker}, so SSR
@@ -110,10 +114,9 @@ export class PublicJobsController {
 
     const result = await this.jobSearchService.search(
       // Only `remote: true` narrows the provider call. `false` is applied by
-      // the post-filter alone, so it shares the unfiltered (provider, query)
-      // cache entry instead of costing another metered call.
+      // the post-filter alone, so it shares the unfiltered query-log entry
+      // instead of costing another metered call.
       [{ query: q, filters: remote === true ? { remote: true } : undefined }],
-      undefined,
       {
         filters: { remote, sources: source ? [source] : undefined },
         offset: (page - 1) * limit,
