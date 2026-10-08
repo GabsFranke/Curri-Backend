@@ -1,8 +1,10 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import cron, { type ScheduledTask } from 'node-cron';
 import { LoggerService } from '../../../logger/logger.service';
+import { JobPostingsService } from '../postings/job-postings.service';
 import {
   DAY_MS,
+  POSTING_RETENTION_DAYS,
   QUERY_LOG_RETENTION_DAYS,
 } from '../postings/posting.constants';
 import { ProviderQueryLogService } from '../postings/provider-query-log.service';
@@ -14,12 +16,13 @@ export const JOBS_MAINTENANCE_CRON = '15 3 * * *';
 /**
  * Best-effort housekeeping for the jobs caches.
  *
- * Once a day it deletes expired job requirement rows and query-log entries
- * older than {@link QUERY_LOG_RETENTION_DAYS} days. Nothing depends on this
- * running: freshness is enforced on read, so on hosts where an in-process
- * timer may not fire (for example an idle, CPU-throttled Cloud Run instance)
- * the only cost is larger tables. Skipped entirely when
- * `NODE_ENV === 'test'`.
+ * Once a day it deletes expired job requirement rows, query-log entries
+ * older than {@link QUERY_LOG_RETENTION_DAYS} days, and postings no provider
+ * returned for {@link POSTING_RETENTION_DAYS} days that no user's feed
+ * holds. Nothing depends on this running: freshness is enforced on read, so
+ * on hosts where an in-process timer may not fire (for example an idle,
+ * CPU-throttled Cloud Run instance) the only cost is larger tables.
+ * Skipped entirely when `NODE_ENV === 'test'`.
  */
 @Injectable()
 export class JobsMaintenanceService implements OnModuleInit, OnModuleDestroy {
@@ -28,6 +31,7 @@ export class JobsMaintenanceService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly jobCache: JobCacheService,
     private readonly queryLog: ProviderQueryLogService,
+    private readonly postings: JobPostingsService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -48,10 +52,11 @@ export class JobsMaintenanceService implements OnModuleInit, OnModuleDestroy {
     await this.task?.stop();
   }
 
-  /** Both cleanups; each logs its own failure, so this never throws. */
+  /** Every cleanup; each logs its own failure, so this never throws. */
   async runDailyCleanup(): Promise<void> {
     await this.cleanExpiredRequirements();
     await this.cleanOldQueryLog();
+    await this.cleanUnusedPostings();
   }
 
   /**
@@ -82,6 +87,24 @@ export class JobsMaintenanceService implements OnModuleInit, OnModuleDestroy {
       );
     } catch (error) {
       this.logFailure('Query log cleanup', error);
+      return null;
+    }
+  }
+
+  /**
+   * Deletes postings no provider returned for {@link POSTING_RETENTION_DAYS}
+   * days before `now` that no user's feed holds, logging instead of
+   * throwing.
+   *
+   * @returns Deleted row count, or `null` when the cleanup failed
+   */
+  async cleanUnusedPostings(now: Date = new Date()): Promise<number | null> {
+    try {
+      return await this.postings.deleteUnusedSeenBefore(
+        new Date(now.getTime() - POSTING_RETENTION_DAYS * DAY_MS),
+      );
+    } catch (error) {
+      this.logFailure('Unused posting cleanup', error);
       return null;
     }
   }

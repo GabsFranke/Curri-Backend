@@ -41,7 +41,7 @@ describe('SearchRunWorker', () => {
     $transaction: jest.Mock;
   };
   let jobSearch: { fetchPostings: jest.Mock };
-  let writer: { recordSearchResults: jest.Mock };
+  let writer: { recordSearchResults: jest.Mock; pruneFeed: jest.Mock };
   let matchRuns: { start: jest.Mock };
   let worker: SearchRunWorker;
   let fetched: FetchPostingsResult;
@@ -97,7 +97,10 @@ describe('SearchRunWorker', () => {
       ),
     };
     jobSearch = { fetchPostings: jest.fn(() => Promise.resolve(fetched)) };
-    writer = { recordSearchResults: jest.fn().mockResolvedValue(2) };
+    writer = {
+      recordSearchResults: jest.fn().mockResolvedValue(2),
+      pruneFeed: jest.fn().mockResolvedValue(0),
+    };
     matchRuns = {
       start: jest.fn().mockResolvedValue({ id: 'match-1' }),
     };
@@ -140,6 +143,16 @@ describe('SearchRunWorker', () => {
       lease_expires_at: null,
     });
     expect(matchRuns.start).not.toHaveBeenCalled();
+  });
+
+  it('prunes the feed of the user after recording, in the same transaction', async () => {
+    await worker.run('run-1');
+
+    expect(writer.pruneFeed).toHaveBeenCalledTimes(1);
+    expect(writer.pruneFeed).toHaveBeenCalledWith(prisma, USER);
+    expect(writer.recordSearchResults.mock.invocationCallOrder[0]).toBeLessThan(
+      writer.pruneFeed.mock.invocationCallOrder[0],
+    );
   });
 
   it('records the results only while it still holds the lease', async () => {
@@ -208,6 +221,7 @@ describe('SearchRunWorker', () => {
     await worker.run('run-1');
 
     expect(writer.recordSearchResults).not.toHaveBeenCalled();
+    expect(writer.pruneFeed).not.toHaveBeenCalled();
     expect(matchRuns.start).not.toHaveBeenCalled();
     expect(run.status).toBe('failed');
   });

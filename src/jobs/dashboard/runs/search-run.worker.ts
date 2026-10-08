@@ -56,9 +56,9 @@ export function searchRunStatus(
  *    it records (critic fix V11), and renews the lease every 15 s.
  * 2. `JobSearchService.fetchPostings` over the snapshot queries: query-log
  *    hits reuse stored postings, misses call the providers.
- * 3. Records the postings in `user_job_states` in one lease-guarded
- *    transaction, so a worker whose run was recovered (or deleted) writes
- *    nothing.
+ * 3. Records the postings in `user_job_states` and caps the user's feed
+ *    (`RunResultsWriter.pruneFeed`) in one lease-guarded transaction, so a
+ *    worker whose run was recovered (or deleted) writes nothing.
  * 4. `autoFreeMatch`: starts the one-time free match on the run's top
  *    postings with `expectFree` semantics (never a paid match).
  * 5. Compare-and-set to the terminal status with the run's counts.
@@ -151,13 +151,15 @@ export class SearchRunWorker {
         if (guard.count === 0) {
           return null;
         }
-        return this.writer.recordSearchResults(
+        const added = await this.writer.recordSearchResults(
           tx,
           run.auth0_user_id,
           run.id,
           postingIds,
           foundAt,
         );
+        await this.writer.pruneFeed(tx, run.auth0_user_id);
+        return added;
       },
       { timeout: RUN_WRITE_TX_TIMEOUT_MS },
     );

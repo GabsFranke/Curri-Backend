@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { JobMatchScore } from '../../shared/matching/matching.types';
+import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 import { RunResultsWriter } from './run-results.writer';
 
 const USER = 'auth0|writer';
@@ -115,6 +116,36 @@ describe('RunResultsWriter', () => {
       ).resolves.toBe(0);
       expect(tx.userJobState.findMany).not.toHaveBeenCalled();
       expect(tx.userJobState.createMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('pruneFeed', () => {
+    it('deletes the rows beyond the newest FEED_MAX_POSTINGS that hold no user action or score', async () => {
+      tx.$executeRaw.mockResolvedValue(4);
+
+      await expect(writer.pruneFeed(asTx(), USER)).resolves.toBe(4);
+
+      expect(FEED_MAX_POSTINGS).toBe(2000);
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+      const [strings, ...params] = tx.$executeRaw.mock.calls[0] as [
+        string[],
+        ...unknown[],
+      ];
+      const sql = strings.join('?').replace(/\s+/g, ' ');
+      expect(sql).toContain('DELETE FROM "user_content"."user_job_states"');
+      expect(sql).toContain(
+        'ORDER BY last_found_at DESC, relevance_rank ASC NULLS LAST, id ASC OFFSET ?',
+      );
+      for (const column of [
+        'saved_at',
+        'applied_at',
+        'tailored_cv_id',
+        'hidden_at',
+        'match_score',
+      ]) {
+        expect(sql).toContain(`s.${column} IS NULL`);
+      }
+      expect(params).toEqual([USER, FEED_MAX_POSTINGS]);
     });
   });
 

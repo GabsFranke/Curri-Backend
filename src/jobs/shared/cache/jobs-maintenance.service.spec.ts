@@ -12,13 +12,15 @@ jest.mock('node-cron', () => ({
 function build() {
   const jobCache = { cleanExpired: jest.fn().mockResolvedValue(3) };
   const queryLog = { deleteOlderThan: jest.fn().mockResolvedValue(5) };
+  const postings = { deleteUnusedSeenBefore: jest.fn().mockResolvedValue(2) };
   const logger = { log: jest.fn(), error: jest.fn(), warn: jest.fn() };
   const service = new JobsMaintenanceService(
     jobCache as never,
     queryLog as never,
+    postings as never,
     logger as never,
   );
-  return { service, jobCache, queryLog, logger };
+  return { service, jobCache, queryLog, postings, logger };
 }
 
 describe('JobsMaintenanceService', () => {
@@ -43,10 +45,10 @@ describe('JobsMaintenanceService', () => {
     expect(schedule).not.toHaveBeenCalled();
   });
 
-  it('schedules a daily cleanup at 03:15 of requirements and the query log', async () => {
+  it('schedules a daily cleanup at 03:15 of requirements, the query log and unused postings', async () => {
     process.env.NODE_ENV = 'production';
     schedule.mockReturnValue({ stop: jest.fn() });
-    const { service, jobCache, queryLog } = build();
+    const { service, jobCache, queryLog, postings } = build();
 
     service.onModuleInit();
 
@@ -57,6 +59,7 @@ describe('JobsMaintenanceService', () => {
     await expect(run()).resolves.toBeUndefined();
     expect(jobCache.cleanExpired).toHaveBeenCalledTimes(1);
     expect(queryLog.deleteOlderThan).toHaveBeenCalledTimes(1);
+    expect(postings.deleteUnusedSeenBefore).toHaveBeenCalledTimes(1);
   });
 
   it('stops the scheduled task on module destroy', async () => {
@@ -112,12 +115,34 @@ describe('JobsMaintenanceService', () => {
     );
   });
 
-  it('cleans the query log even when the requirements cleanup failed', async () => {
-    const { service, jobCache, queryLog } = build();
+  it('cleans the query log and postings even when the requirements cleanup failed', async () => {
+    const { service, jobCache, queryLog, postings } = build();
     jobCache.cleanExpired.mockRejectedValueOnce(new Error('db down'));
 
     await service.runDailyCleanup();
 
     expect(queryLog.deleteOlderThan).toHaveBeenCalledTimes(1);
+    expect(postings.deleteUnusedSeenBefore).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes postings unseen for 90 days that no feed holds', async () => {
+    const { service, postings } = build();
+    const now = new Date('2026-10-08T03:15:00.000Z');
+
+    await expect(service.cleanUnusedPostings(now)).resolves.toBe(2);
+    expect(postings.deleteUnusedSeenBefore).toHaveBeenCalledWith(
+      new Date('2026-07-10T03:15:00.000Z'),
+    );
+  });
+
+  it('logs a failed posting cleanup instead of throwing', async () => {
+    const { service, postings, logger } = build();
+    postings.deleteUnusedSeenBefore.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(service.cleanUnusedPostings()).resolves.toBeNull();
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('Unused posting cleanup failed: db down'),
+      expect.anything(),
+    );
   });
 });

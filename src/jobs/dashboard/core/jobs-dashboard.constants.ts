@@ -20,3 +20,9 @@ export const SUGGEST_LOCK_MS = 120_000;
 
 /** How long a tailor holds `user_job_states.tailor_started_at`. */
 export const TAILOR_LOCK_MS = 120_000;
+
+/**
+ * Feed rows kept per user: after each search run, older rows beyond this
+ * many are deleted unless they hold a user action or a match score.
+ */
+export const FEED_MAX_POSTINGS = 2000;

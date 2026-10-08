@@ -34,6 +34,7 @@ import type { LoggerService } from '../../../logger/logger.service';
 import type { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import type { JobProvider } from '../../interfaces/job-provider.interface';
 import { JobCacheService } from '../../shared/cache/job-cache.service';
+import { JobsMaintenanceService } from '../../shared/cache/jobs-maintenance.service';
 import type {
   RequirementExtraction,
   RequirementExtractorService,
@@ -46,6 +47,7 @@ import { DeduplicationService } from '../../shared/providers/deduplication.servi
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import type { JobListing, SearchQuery } from '../../types/job.types';
+import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobFeedService } from '../feed/job-feed.service';
 import { JobsStatusService } from '../feed/jobs-status.service';
@@ -955,6 +957,146 @@ describe('job runs on a real database (5899)', () => {
         if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
         else process.env.JOBS_MATCH_CONCURRENCY = previous;
       }
+    });
+  });
+
+  describe('growth limits', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    it('a search run prunes the oldest feed rows beyond FEED_MAX_POSTINGS that hold no user action or score', async () => {
+      const userId = await createUser();
+      const tag = randomUUID().slice(0, 8);
+      const key = (index: number) => `capped-${tag}-${index}`;
+      await h.prisma.jobPosting.createMany({
+        data: Array.from({ length: FEED_MAX_POSTINGS + 6 }, (_, index) => ({
+          source: SOURCE,
+          external_id: key(index),
+          title: 'Capped',
+          company: 'Cap Co',
+          description: 'Capped posting',
+          content_hash: key(index),
+        })),
+      });
+      const idOf = new Map(
+        (
+          await h.prisma.jobPosting.findMany({
+            where: {
+              source: SOURCE,
+              external_id: { startsWith: `capped-${tag}-` },
+            },
+            select: { id: true, external_id: true },
+          })
+        ).map((row) => [row.external_id, row.id]),
+      );
+      const dayAgo = new Date(Date.now() - DAY);
+      const tenDaysAgo = new Date(Date.now() - 10 * DAY);
+      // The six oldest rows: five that hold a user action or a score, one plain.
+      const kept = [
+        { saved_at: tenDaysAgo },
+        { applied_at: tenDaysAgo },
+        { tailored_cv_id: 'cv-kept' },
+        { hidden_at: tenDaysAgo },
+        { match_overall: 50, match_score: { overall: 50 } },
+      ];
+      await h.prisma.userJobState.createMany({
+        data: [
+          ...Array.from({ length: FEED_MAX_POSTINGS }, (_, index) => ({
+            auth0_user_id: userId,
+            posting_id: idOf.get(key(index)) as string,
+            first_found_at: dayAgo,
+            last_found_at: dayAgo,
+            relevance_rank: index,
+          })),
+          ...[...kept, {}].map((marks, index) => ({
+            auth0_user_id: userId,
+            posting_id: idOf.get(key(FEED_MAX_POSTINGS + index)) as string,
+            first_found_at: tenDaysAgo,
+            last_found_at: tenDaysAgo,
+            relevance_rank: index,
+            ...marks,
+          })),
+        ],
+      });
+      await setDraft(userId, [`cap ${tag}`]);
+
+      const queued = await h.searchRuns.start(userId, {});
+      await h.scheduler.drain();
+
+      expect(await h.searchRuns.get(userId, queued.id)).toMatchObject({
+        status: 'completed',
+        newPostings: 3,
+      });
+      const left = new Set(
+        (
+          await h.prisma.userJobState.findMany({
+            where: { auth0_user_id: userId },
+            select: { posting_id: true },
+          })
+        ).map((row) => row.posting_id),
+      );
+      // 2000 + 6 + 3 rows; beyond the newest 2000 are the last 3 fillers
+      // and the 6 old rows, of which only the plain old row can go.
+      const pruned = [
+        key(FEED_MAX_POSTINGS - 3),
+        key(FEED_MAX_POSTINGS - 2),
+        key(FEED_MAX_POSTINGS - 1),
+        key(FEED_MAX_POSTINGS + kept.length),
+      ].map((externalId) => idOf.get(externalId) as string);
+      expect(left.size).toBe(FEED_MAX_POSTINGS + 6 + 3 - pruned.length);
+      for (const postingId of pruned) {
+        expect(left.has(postingId)).toBe(false);
+      }
+      for (let index = 0; index < kept.length; index++) {
+        expect(
+          left.has(idOf.get(key(FEED_MAX_POSTINGS + index)) as string),
+        ).toBe(true);
+      }
+      expect(left.has(idOf.get(key(FEED_MAX_POSTINGS - 4)) as string)).toBe(
+        true,
+      );
+    });
+
+    it('the daily maintenance deletes postings unseen for 90 days that no feed holds', async () => {
+      const userId = await createUser();
+      const tag = randomUUID().slice(0, 8);
+      const posting = (name: string, daysUnseen: number) =>
+        h.prisma.jobPosting.create({
+          data: {
+            source: SOURCE,
+            external_id: `ret-${tag}-${name}`,
+            title: 'Retention',
+            company: 'Old Co',
+            description: 'Old posting',
+            content_hash: `ret-${tag}-${name}`,
+            last_seen_at: new Date(Date.now() - daysUnseen * DAY),
+          },
+        });
+      const unusedOld = await posting('unused-old', 91);
+      const heldOld = await posting('held-old', 91);
+      const unusedRecent = await posting('unused-recent', 89);
+      await h.prisma.userJobState.create({
+        data: { auth0_user_id: userId, posting_id: heldOld.id },
+      });
+      const logger = {
+        log: jest.fn(),
+        error: jest.fn(),
+      } as unknown as LoggerService;
+      const maintenance = new JobsMaintenanceService(
+        new JobCacheService(h.prisma, logger),
+        new ProviderQueryLogService(h.prisma),
+        h.postings,
+        logger,
+      );
+
+      expect(await maintenance.cleanUnusedPostings()).toBeGreaterThanOrEqual(1);
+
+      const left = await h.prisma.jobPosting.findMany({
+        where: { id: { in: [unusedOld.id, heldOld.id, unusedRecent.id] } },
+        select: { id: true },
+      });
+      expect(left.map((row) => row.id).sort()).toEqual(
+        [heldOld.id, unusedRecent.id].sort(),
+      );
     });
   });
 

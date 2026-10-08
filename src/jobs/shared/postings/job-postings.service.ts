@@ -114,6 +114,17 @@ export class JobPostingsService {
       .filter((row): row is JobPosting => !!row);
   }
 
+  /**
+   * Deletes postings last returned by a provider before `date` that no
+   * user's feed holds (no `user_job_states` row); returns how many.
+   */
+  async deleteUnusedSeenBefore(date: Date): Promise<number> {
+    const { count } = await this.prisma.jobPosting.deleteMany({
+      where: { last_seen_at: { lt: date }, user_states: { none: {} } },
+    });
+    return count;
+  }
+
   /** The posting a provider issued `externalId` for, or `null`. */
   findBySourceExternalId(
     source: string,

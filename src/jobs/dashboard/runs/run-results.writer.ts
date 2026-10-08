@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { toStoredScore } from '../../dto/job.mappers';
 import type { JobMatchScore } from '../../shared/matching/matching.types';
 import { toMatchTier } from '../../types/job-search.types';
+import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 
 /** What a stored score was computed from (D13 `scoreOutdated`). */
 export interface ScoreContext {
@@ -98,6 +99,36 @@ export class RunResultsWriter {
     }
 
     return created.count;
+  }
+
+  /**
+   * Caps the user's feed: of the rows beyond the newest
+   * {@link FEED_MAX_POSTINGS} (in the relevance order of the feed: latest
+   * `last_found_at` first), deletes those with no `saved_at`, `applied_at`,
+   * `tailored_cv_id`, `hidden_at` or match score. Hidden rows stay, so a
+   * hidden posting found again stays hidden.
+   *
+   * @returns how many rows were deleted
+   */
+  async pruneFeed(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<number> {
+    return tx.$executeRaw`
+      DELETE FROM "user_content"."user_job_states" AS s
+      USING (
+        SELECT id FROM "user_content"."user_job_states"
+        WHERE auth0_user_id = ${userId}
+        ORDER BY last_found_at DESC, relevance_rank ASC NULLS LAST, id ASC
+        OFFSET ${FEED_MAX_POSTINGS}
+      ) AS beyond
+      WHERE s.id = beyond.id
+        AND s.saved_at IS NULL
+        AND s.applied_at IS NULL
+        AND s.tailored_cv_id IS NULL
+        AND s.hidden_at IS NULL
+        AND s.match_score IS NULL
+    `;
   }
 
   /**

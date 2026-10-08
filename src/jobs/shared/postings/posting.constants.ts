@@ -30,6 +30,12 @@ export function queryLogTtlMs(
 /** Query-log rows older than this are deleted by the daily maintenance job. */
 export const QUERY_LOG_RETENTION_DAYS = 7;
 
+/**
+ * A posting no provider returned for this long, and that no user's feed
+ * holds, is deleted by the daily maintenance job.
+ */
+export const POSTING_RETENTION_DAYS = 90;
+
 /** A posting posted longer ago than this is "May be closed" (D12). */
 export const STALE_POSTED_DAYS = 30;
 
