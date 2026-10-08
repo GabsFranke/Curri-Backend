@@ -81,6 +81,11 @@ export function jobNotFoundError(): HttpException {
   return jobsHttpError('JOB_NOT_FOUND', HttpStatus.NOT_FOUND, 'Job not found');
 }
 
+/** The 404 `RUN_NOT_FOUND` error: run id unknown or owned by another user. */
+export function runNotFound(): HttpException {
+  return jobsHttpError('RUN_NOT_FOUND', HttpStatus.NOT_FOUND, 'Run not found');
+}
+
 /**
  * Translates shared jobs errors into HTTP errors; anything else is returned
  * unchanged. Use as `catch (error) { throw mapJobsError(error); }`.

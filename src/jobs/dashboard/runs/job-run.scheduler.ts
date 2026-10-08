@@ -13,6 +13,13 @@ import { LoggerService } from '../../../logger/logger.service';
  * request-based CPU allocation the worker is throttled once the response
  * is sent, its lease expires and the next read marks the run
  * `INTERRUPTED`. The deploy configuration is deliberately not changed here.
+ *
+ * Throttle note: clients poll an active run every 2 s, and the public jobs
+ * routes (like every unauthenticated request) are throttled by `req.ip`.
+ * Express sets `req.ip` from `X-Forwarded-For` only with `trust proxy`; the
+ * app does not set it, so behind a proxy `req.ip` is the connecting peer and
+ * visitors can share one rate-limit bucket. Set `trust proxy` to the proxy
+ * hop count when deploying behind one.
  */
 @Injectable()
 export class JobRunScheduler {

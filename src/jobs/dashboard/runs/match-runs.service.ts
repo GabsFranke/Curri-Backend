@@ -2,7 +2,11 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import type { JobMatchRun, JobPosting, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { toMatchRunDto } from '../../dto/job.mappers';
-import { jobNotFoundError, jobsHttpError } from '../../dto/jobs-http-errors';
+import {
+  jobNotFoundError,
+  jobsHttpError,
+  runNotFound,
+} from '../../dto/jobs-http-errors';
 import {
   JobCacheService,
   KEYWORD_FALLBACK_MODEL,
@@ -350,9 +354,4 @@ function matchInProgress(runId: string | null): HttpException {
 /** 409 `FREE_MATCH_UNAVAILABLE`. */
 function freeMatchUnavailable(message: string): HttpException {
   return jobsHttpError('FREE_MATCH_UNAVAILABLE', HttpStatus.CONFLICT, message);
-}
-
-/** 404 `RUN_NOT_FOUND`. */
-export function runNotFound(): HttpException {
-  return jobsHttpError('RUN_NOT_FOUND', HttpStatus.NOT_FOUND, 'Run not found');
 }

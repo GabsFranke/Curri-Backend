@@ -38,9 +38,3 @@ export const STALE_UNSEEN_DAYS = 14;
 
 /** The default feed hides postings posted longer ago than this. */
 export const DEFAULT_MAX_AGE_DAYS = 60;
-
-/** Lease of a billed query suggestion in flight. */
-export const SUGGEST_LOCK_MS = 120_000;
-
-/** Lease of a CV tailor in flight for one posting. */
-export const TAILOR_LOCK_MS = 120_000;

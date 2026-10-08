@@ -10,6 +10,7 @@ import {
   JobsErrorCode,
   jobsHttpError,
   mapJobsError,
+  runNotFound,
 } from './jobs-http-errors';
 
 describe('jobsHttpError', () => {
@@ -89,6 +90,18 @@ describe('jobsHttpError', () => {
       error: 'Not Found',
       code: 'JOB_NOT_FOUND',
       message: 'Job not found',
+    });
+  });
+
+  it('builds the 404 RUN_NOT_FOUND error', () => {
+    const error = runNotFound();
+
+    expect(error.getStatus()).toBe(404);
+    expect(error.getResponse()).toEqual({
+      statusCode: 404,
+      error: 'Not Found',
+      code: 'RUN_NOT_FOUND',
+      message: 'Run not found',
     });
   });
 });

@@ -7,12 +7,15 @@ import {
   toSearchFiltersDto,
   toSearchRunDto,
 } from '../../dto/job.mappers';
-import { jobsHttpError, mapJobsError } from '../../dto/jobs-http-errors';
+import {
+  jobsHttpError,
+  mapJobsError,
+  runNotFound,
+} from '../../dto/jobs-http-errors';
 import { isUniqueViolation } from '../../shared/postings/job-postings.service';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import { ACTIVE_RUN_STATUSES, SearchRunDto } from './dto/runs.dto';
 import { JobRunScheduler } from './job-run.scheduler';
-import { runNotFound } from './match-runs.service';
 import { leaseExpiry, leaseLapsed } from './run-lease';
 import { noResultsFreeMatch, SearchRunWorker } from './search-run.worker';
 
