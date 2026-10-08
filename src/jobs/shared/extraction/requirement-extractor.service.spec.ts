@@ -632,6 +632,42 @@ describe('RequirementExtractorService', () => {
       expect(usage?.promptTokens).toBeGreaterThan(0);
     });
 
+    it('retries a throttled extraction instead of falling back to keywords', async () => {
+      jest.useFakeTimers();
+      const throttle = Object.assign(
+        new Error('Too many requests, please wait before trying again.'),
+        { name: 'ThrottlingException' },
+      );
+      const invoke = jest
+        .fn()
+        .mockRejectedValueOnce(throttle)
+        .mockRejectedValueOnce(throttle)
+        .mockResolvedValue({
+          content: validLlmJson,
+          usage_metadata: { input_tokens: 900, output_tokens: 80 },
+        });
+      mockLlmProxy.getChatModel.mockReturnValue({
+        invoke,
+        modelName: 'quality-model',
+      });
+
+      try {
+        const pending = service.extractRequirementsWithUsage(createMockJob());
+        await jest.runAllTimersAsync();
+        const extraction = await pending;
+
+        expect(invoke).toHaveBeenCalledTimes(3);
+        expect(extraction.fallback).toBe(false);
+        expect(extraction.usage).toEqual({
+          promptTokens: 900,
+          completionTokens: 80,
+          model: 'quality-model',
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('returns an uncached fallback without usage when the LLM call throws', async () => {
       useModel(new Error('LLM service unavailable'));
 

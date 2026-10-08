@@ -6,6 +6,7 @@ import { TokenUsage } from '../../billing/dto/token-usage.dto';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
 import { readResponseText } from '../shared/llm/llm-response.util';
+import { withThrottleRetry } from '../shared/llm/llm-retry.util';
 import { readTokenUsage, resolveModelName } from '../shared/llm/llm-usage.util';
 import {
   sanitizeUntrustedText,
@@ -400,10 +401,19 @@ export class QueryBuilderService {
     const modelName = resolveModelName(model);
     const prompt = buildSuggestPrompt(profile, existing);
 
-    const response = await model.invoke([
-      new SystemMessage(SUGGEST_SYSTEM_PROMPT),
-      new HumanMessage(prompt),
-    ]);
+    const response = await withThrottleRetry(
+      () =>
+        model.invoke([
+          new SystemMessage(SUGGEST_SYSTEM_PROMPT),
+          new HumanMessage(prompt),
+        ]),
+      {
+        onRetry: (attempt, delayMs) =>
+          this.logger.warn(
+            `Query suggestion call was throttled; retry ${attempt} in ${delayMs}ms`,
+          ),
+      },
+    );
     const text = readResponseText(response.content);
     const usage = readTokenUsage(response, modelName, {
       prompt: `${SUGGEST_SYSTEM_PROMPT}\n${prompt}`,

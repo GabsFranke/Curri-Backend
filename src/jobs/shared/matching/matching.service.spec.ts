@@ -2,10 +2,31 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { SectionType, ProfileItemStatus, CreatorType } from '@prisma/client';
 import { JsonValue } from '@prisma/client/runtime/library';
 import {
+  DEFAULT_MATCH_CONCURRENCY,
   DOMAIN_MISMATCH_FLOOR,
   insightPromptChars,
+  matchConcurrency,
   MatchingService,
 } from './matching.service';
+
+describe('matchConcurrency', () => {
+  it.each<[string | undefined, number]>([
+    [undefined, DEFAULT_MATCH_CONCURRENCY],
+    ['', DEFAULT_MATCH_CONCURRENCY],
+    ['fast', DEFAULT_MATCH_CONCURRENCY],
+    ['2.5', DEFAULT_MATCH_CONCURRENCY],
+    ['3', 3],
+    ['0', 1],
+    ['-4', 1],
+    ['50', 8],
+  ])('reads %p as %p', (raw, expected) => {
+    expect(matchConcurrency(raw)).toBe(expected);
+  });
+
+  it('defaults to 2 so a low Bedrock quota is not flooded', () => {
+    expect(DEFAULT_MATCH_CONCURRENCY).toBe(2);
+  });
+});
 import { SkillMatcherService } from './skill-matcher.service';
 import { MATCH_WEIGHTS, MAX_JOBS_PER_MATCH } from './matching.types';
 import {

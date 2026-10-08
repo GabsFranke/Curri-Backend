@@ -21,6 +21,7 @@ import {
 } from '../types/job-requirements.types';
 import { readTokenUsage, resolveModelName } from '../llm/llm-usage.util';
 import { readResponseText } from '../llm/llm-response.util';
+import { withThrottleRetry } from '../llm/llm-retry.util';
 import {
   sanitizeUntrustedText,
   wrapUntrusted,
@@ -344,7 +345,15 @@ export class RequirementExtractorService {
     const systemMessage = new SystemMessage(EXTRACTION_SYSTEM_PROMPT);
     const userMessage = new HumanMessage(userPrompt);
 
-    const response = await model.invoke([systemMessage, userMessage]);
+    const response = await withThrottleRetry(
+      () => model.invoke([systemMessage, userMessage]),
+      {
+        onRetry: (attempt, delayMs) =>
+          this.logger.warn(
+            `Extraction for "${job.title}" was throttled; retry ${attempt} in ${delayMs}ms`,
+          ),
+      },
+    );
     const responseText = readResponseText(response.content);
 
     const usage = readTokenUsage(response, modelName, {

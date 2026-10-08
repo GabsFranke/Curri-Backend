@@ -18,6 +18,7 @@ import {
 } from '../extraction/requirement-extractor.service';
 import { readTokenUsage, resolveModelName } from '../llm/llm-usage.util';
 import { readResponseText } from '../llm/llm-response.util';
+import { withThrottleRetry } from '../llm/llm-retry.util';
 import {
   sanitizeUntrustedText,
   wrapUntrusted,
@@ -49,9 +50,24 @@ import {
  *
  * Each uncached job costs one quality-model extraction call, so an unbounded
  * `Promise.all` over a large result set would open dozens of simultaneous LLM
- * requests and trip provider rate limits.
+ * requests and trip provider rate limits. Four in parallel already exceeded a
+ * Bedrock account's per-minute quota for the quality model, so the default is
+ * 2; set `JOBS_MATCH_CONCURRENCY` (1 to 8) for accounts with more headroom.
+ * Throttled calls are retried with backoff either way.
  */
-const MATCH_CONCURRENCY = 4;
+export const DEFAULT_MATCH_CONCURRENCY = 2;
+const MAX_MATCH_CONCURRENCY = 8;
+
+/** Extraction parallelism from `JOBS_MATCH_CONCURRENCY`, clamped to 1..8. */
+export function matchConcurrency(
+  raw: string | undefined = process.env.JOBS_MATCH_CONCURRENCY,
+): number {
+  const parsed = Number(raw);
+  if (raw === undefined || raw.trim() === '' || !Number.isInteger(parsed)) {
+    return DEFAULT_MATCH_CONCURRENCY;
+  }
+  return Math.min(MAX_MATCH_CONCURRENCY, Math.max(1, parsed));
+}
 
 /** Cap on keywords retained for domain inference, to bound prompt/CPU cost. */
 const MAX_DOMAIN_KEYWORDS = 200;
@@ -256,7 +272,7 @@ export class MatchingService {
    * Score a batch of job listings against a user's profile.
    *
    * The profile is loaded once and reused across the batch. Requirements are
-   * extracted concurrently (bounded by {@link MATCH_CONCURRENCY}) and each job
+   * extracted concurrently (bounded by {@link matchConcurrency}) and each job
    * is scored deterministically. One fast-model call then writes the fit
    * insights for every scored job together.
    *
@@ -303,7 +319,7 @@ export class MatchingService {
 
     const outcomes = await this.mapWithConcurrency(
       jobs,
-      MATCH_CONCURRENCY,
+      matchConcurrency(),
       (job) => this.evaluateJob(profile, candidate, job),
     );
 
@@ -750,10 +766,19 @@ export class MatchingService {
         profile,
       );
 
-      const response = await model.invoke([
-        new SystemMessage(INSIGHT_SYSTEM_PROMPT),
-        new HumanMessage(prompt),
-      ]);
+      const response = await withThrottleRetry(
+        () =>
+          model.invoke([
+            new SystemMessage(INSIGHT_SYSTEM_PROMPT),
+            new HumanMessage(prompt),
+          ]),
+        {
+          onRetry: (attempt, delayMs) =>
+            this.logger.warn(
+              `Fit insight call was throttled; retry ${attempt} in ${delayMs}ms`,
+            ),
+        },
+      );
 
       const text = readResponseText(response.content);
       usage = readTokenUsage(response, modelName, {
