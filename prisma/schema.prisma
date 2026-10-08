@@ -665,18 +665,6 @@ model JobRequirementsCache {
   @@schema("user_content")
 }
 
-model HiddenJob {
-  id              String   @id @default(uuid())
-  auth0_user_id   String   @map("auth0_user_id")
-  source          String
-  external_job_id String   @map("external_job_id")
-  hidden_at       DateTime @default(now()) @map("hidden_at")
-
-  @@unique([auth0_user_id, source, external_job_id])
-  @@map("hidden_jobs")
-  @@schema("user_content")
-}
-
 model SavedJobSearch {
   id            String   @id @default(uuid())
   auth0_user_id String   @map("auth0_user_id")
@@ -690,36 +678,6 @@ model SavedJobSearch {
 
   @@unique([auth0_user_id, name])
   @@map("saved_job_searches")
-  @@schema("user_content")
-}
-
-model SavedJob {
-  id              String   @id @default(uuid())
-  auth0_user_id   String   @map("auth0_user_id")
-  source          String
-  external_job_id String   @map("external_job_id")
-  job_snapshot    Json     @map("job_snapshot") // JobListing at save time
-  saved_at        DateTime @default(now()) @map("saved_at")
-
-  @@unique([auth0_user_id, source, external_job_id])
-  @@map("saved_jobs")
-  @@schema("user_content")
-}
-
-model JobMatchResult {
-  id              String   @id @default(uuid())
-  auth0_user_id   String   @map("auth0_user_id")
-  source          String
-  external_job_id String   @map("external_job_id")
-  job_hash        String   @map("job_hash") // requirements cache key used for this score
-  overall         Int
-  score           Json // JobMatchScore without scoredAt
-  fit_insight     String   @map("fit_insight") @db.Text
-  scored_at       DateTime @default(now()) @map("scored_at")
-  updated_at      DateTime @updatedAt @map("updated_at")
-
-  @@unique([auth0_user_id, source, external_job_id])
-  @@map("job_match_results")
   @@schema("user_content")
 }
 
