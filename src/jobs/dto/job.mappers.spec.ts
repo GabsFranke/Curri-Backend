@@ -2,7 +2,6 @@ import { JobMatchRun, JobSearchRun, Prisma } from '@prisma/client';
 import { JobMatchScore } from '../shared/matching/matching.types';
 import { JobListing } from '../types/job.types';
 import {
-  jobKey,
   JobStateRow,
   jsonStringArray,
   postingToJobListingDto,
@@ -53,12 +52,6 @@ function score(overrides: Partial<JobMatchScore> = {}): JobMatchScore {
     ...overrides,
   };
 }
-
-describe('jobKey', () => {
-  it('joins source and job id with a colon', () => {
-    expect(jobKey('jsearch', 'abc==')).toBe('jsearch:abc==');
-  });
-});
 
 describe('toDescriptionSnippet', () => {
   it('collapses whitespace and keeps short text whole', () => {

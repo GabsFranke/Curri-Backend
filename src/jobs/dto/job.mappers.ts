@@ -87,11 +87,6 @@ export type JobStateRow = Pick<
   | 'tailored_cv_id'
 >;
 
-/** Key of in-memory maps of listings: `${source}:${jobId}`. */
-export function jobKey(source: string, jobId: string): string {
-  return `${source}:${jobId}`;
-}
-
 /**
  * Whitespace-collapsed plain-text snippet of at most `maxLength` chars.
  * A cut prefers the last word boundary and ends with an ellipsis.

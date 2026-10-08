@@ -67,12 +67,6 @@ export interface JobSearchPostFilters {
  */
 export type JobSort = 'relevance' | 'date';
 
-/** Identifies one listing by its provider source and external job id. */
-export interface JobRef {
-  source: string;
-  jobId: string;
-}
-
 /** Options for {@link JobSearchService.fetchPostings}. */
 export interface FetchPostingsOptions {
   /** `true` bypasses the query log: every (provider, query) is fetched. */
