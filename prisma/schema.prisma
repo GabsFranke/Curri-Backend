@@ -683,6 +683,8 @@ model SavedJobSearch {
   name          String
   queries       Json // string[]
   filters       Json? // JobSearchFilters
+  sort          String? // FeedSort; null for searches saved by v1
+  ai_query_keys Json     @default("[]") @map("ai_query_keys")
   created_at    DateTime @default(now()) @map("created_at")
   updated_at    DateTime @updatedAt @map("updated_at")
 
@@ -726,5 +728,155 @@ model JobsFreeMatchClaim {
   claimed_at    DateTime @default(now()) @map("claimed_at")
 
   @@map("jobs_free_match_claims")
+  @@schema("user_content")
+}
+
+/// Shared, public posting data (no user id). Upserted on every provider result.
+model JobPosting {
+  id              String    @id @default(uuid())
+  source          String
+  external_id     String    @map("external_id")
+  title           String
+  company         String
+  description     String    @db.Text // full text, capped at 12000 chars
+  url             String    @default("") @db.Text // http(s) only, '' otherwise
+  location        String    @default("")
+  is_remote       Boolean   @default(false) @map("is_remote") // provider flag, else inferred from location/title at upsert
+  employment_type String?   @map("employment_type")
+  salary_min      Int?      @map("salary_min") // annualized, rounded
+  salary_max      Int?      @map("salary_max") // annualized, rounded
+  salary_currency String?   @map("salary_currency")
+  posted_at       DateTime? @map("posted_at")
+  content_hash    String    @map("content_hash") // requirements-cache key (jobContentHash)
+  first_seen_at   DateTime  @default(now()) @map("first_seen_at")
+  last_seen_at    DateTime  @default(now()) @map("last_seen_at") // last time any provider returned it
+  created_at      DateTime  @default(now()) @map("created_at")
+  updated_at      DateTime  @updatedAt @map("updated_at")
+
+  user_states UserJobState[]
+
+  @@unique([source, external_id])
+  @@map("job_postings")
+  @@schema("user_content")
+}
+
+/// Shared provider query log: the cross-instance, restart-safe search cache (no user id).
+model ProviderQueryFetch {
+  id          String   @id @default(uuid())
+  source      String
+  query_key   String   @map("query_key") // lowercased, whitespace-collapsed query text
+  filter_key  String   @default("") @map("filter_key") // '' or 'remote=true'
+  posting_ids String[] @map("posting_ids") // job_postings ids in provider order
+  fetched_at  DateTime @map("fetched_at")
+  created_at  DateTime @default(now()) @map("created_at")
+  updated_at  DateTime @updatedAt @map("updated_at")
+
+  @@unique([source, query_key, filter_key])
+  @@index([fetched_at])
+  @@map("provider_query_fetches")
+  @@schema("user_content")
+}
+
+/// Per user per posting. Feed membership = a row here. Replaces SavedJob, HiddenJob, JobMatchResult.
+model UserJobState {
+  id                        String     @id @default(uuid())
+  auth0_user_id             String     @map("auth0_user_id")
+  posting_id                String     @map("posting_id")
+  posting                   JobPosting @relation(fields: [posting_id], references: [id], onDelete: Cascade)
+  first_found_at            DateTime   @default(now()) @map("first_found_at")
+  last_found_at             DateTime   @default(now()) @map("last_found_at") // same value for every row of one run
+  last_run_id               String?    @map("last_run_id")
+  relevance_rank            Int?       @map("relevance_rank") // 0-based position in the latest run that found it
+  seen_at                   DateTime?  @map("seen_at")
+  saved_at                  DateTime?  @map("saved_at")
+  hidden_at                 DateTime?  @map("hidden_at")
+  applied_at                DateTime?  @map("applied_at")
+  tailored_cv_id            String?    @map("tailored_cv_id")
+  tailor_started_at         DateTime?  @map("tailor_started_at") // claim against duplicate tailors (2 min)
+  match_overall             Int?       @map("match_overall")
+  match_tier                String?    @map("match_tier") // 'strong' | 'moderate' | 'weak'
+  match_score               Json?      @map("match_score") // domain JobMatchScore incl. skills and fitInsight
+  match_scored_at           DateTime?  @map("match_scored_at")
+  match_profile_fingerprint String?    @map("match_profile_fingerprint")
+  match_content_hash        String?    @map("match_content_hash")
+  created_at                DateTime   @default(now()) @map("created_at")
+  updated_at                DateTime   @updatedAt @map("updated_at")
+
+  @@unique([auth0_user_id, posting_id])
+  @@index([auth0_user_id, first_found_at(sort: Desc)])
+  @@index([auth0_user_id, last_found_at(sort: Desc), relevance_rank])
+  @@index([auth0_user_id, match_overall(sort: Desc)])
+  @@index([posting_id])
+  @@map("user_job_states")
+  @@schema("user_content")
+}
+
+model JobSearchRun {
+  id                 String    @id @default(uuid())
+  auth0_user_id      String    @map("auth0_user_id")
+  status             String // 'queued' | 'running' | 'completed' | 'partial' | 'failed'
+  queries            Json // string[] snapshot of the draft
+  filters            Json      @default("{}") // JobSearchFilters snapshot (only remote=true reaches providers)
+  refresh            Boolean   @default(false)
+  auto_free_match    Boolean   @default(false) @map("auto_free_match")
+  free_match_outcome Json?     @map("free_match_outcome") // FreeMatchOutcome
+  provider_calls     Int       @default(0) @map("provider_calls")
+  postings_found     Int       @default(0) @map("postings_found")
+  new_postings       Int       @default(0) @map("new_postings")
+  failures           Json      @default("[]") // ProviderFailure[]
+  error              String? // 'INTERRUPTED' | 'PROVIDER_BUDGET_EXCEEDED' | 'INTERNAL'
+  lease_expires_at   DateTime? @map("lease_expires_at")
+  started_at         DateTime? @map("started_at")
+  finished_at        DateTime? @map("finished_at")
+  created_at         DateTime  @default(now()) @map("created_at")
+  updated_at         DateTime  @updatedAt @map("updated_at")
+
+  // Raw-SQL partial unique index job_search_runs_one_active_per_user (migration 20261008100200).
+  @@index([auth0_user_id, created_at(sort: Desc)])
+  @@map("job_search_runs")
+  @@schema("user_content")
+}
+
+model JobMatchRun {
+  id                String    @id @default(uuid())
+  auth0_user_id     String    @map("auth0_user_id")
+  status            String // 'queued' | 'running' | 'completed' | 'failed'
+  posting_ids       String[]  @map("posting_ids")
+  total             Int
+  scored            Int       @default(0)
+  skipped           Json      @default("[]") // SkippedPosting[]
+  free              Boolean   @default(false)
+  usage             Json      @default("[]") // TokenUsage[] (one per LLM call), appended as calls finish
+  cached_jobs       Int       @default(0) @map("cached_jobs")
+  cost_cents        Decimal?  @map("cost_cents") @db.Decimal(10, 4)
+  prompt_tokens     Int       @default(0) @map("prompt_tokens")
+  completion_tokens Int       @default(0) @map("completion_tokens")
+  charged_at        DateTime? @map("charged_at") // charge-once guard (D6)
+  charge_error      String?   @map("charge_error")
+  error             String? // 'INTERRUPTED' | 'INTERNAL'
+  lease_expires_at  DateTime? @map("lease_expires_at")
+  started_at        DateTime? @map("started_at")
+  finished_at       DateTime? @map("finished_at")
+  created_at        DateTime  @default(now()) @map("created_at")
+  updated_at        DateTime  @updatedAt @map("updated_at")
+
+  // Raw-SQL partial unique index job_match_runs_one_active_per_user (migration 20261008100200).
+  @@index([auth0_user_id, created_at(sort: Desc)])
+  @@map("job_match_runs")
+  @@schema("user_content")
+}
+
+/// Server-side search draft (D7) and the per-user billed-operation lock row.
+model JobsUserSettings {
+  auth0_user_id      String    @id @map("auth0_user_id")
+  draft_queries      Json      @default("[]") @map("draft_queries") // string[]
+  draft_filters      Json      @default("{}") @map("draft_filters") // JobSearchFilters
+  draft_sort         String    @default("found") @map("draft_sort") // FeedSort
+  ai_query_keys      Json      @default("[]") @map("ai_query_keys") // string[] of queryKey()
+  suggest_started_at DateTime? @map("suggest_started_at") // billed suggestion in flight (2 min lease)
+  created_at         DateTime  @default(now()) @map("created_at")
+  updated_at         DateTime  @updatedAt @map("updated_at")
+
+  @@map("jobs_user_settings")
   @@schema("user_content")
 }

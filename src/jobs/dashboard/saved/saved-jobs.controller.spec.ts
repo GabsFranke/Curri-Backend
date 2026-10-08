@@ -105,6 +105,8 @@ function searchRow(overrides: Partial<SavedJobSearch> = {}): SavedJobSearch {
     name: 'Remote React',
     queries: ['react developer remote'],
     filters: null,
+    sort: null,
+    ai_query_keys: [],
     created_at: new Date('2026-10-01T10:00:00.000Z'),
     updated_at: new Date('2026-10-02T10:00:00.000Z'),
     ...overrides,
