@@ -1,3 +1,4 @@
+import { isIP } from 'net';
 import type { Request } from 'express';
 import type { SearchClient } from '../../interfaces/job-provider.interface';
 
@@ -5,18 +6,38 @@ import type { SearchClient } from '../../interfaces/job-provider.interface';
 const MAX_USER_AGENT_LENGTH = 512;
 
 /**
+ * IPv4 ranges that are not a visitor's public address: private (10/8,
+ * 172.16/12, 192.168/16), loopback (127/8), link-local (169.254/16), CGNAT
+ * (100.64/10) and "this network" (0/8), as [first octets prefix, bits].
+ */
+const NON_PUBLIC_V4: ReadonlyArray<[number, number]> = [
+  [0x0a000000, 8],
+  [0xac100000, 12],
+  [0xc0a80000, 16],
+  [0x7f000000, 8],
+  [0xa9fe0000, 16],
+  [0x64400000, 10],
+  [0x00000000, 8],
+];
+
+/**
  * The end user a search is made for, from the HTTP request that starts it:
  * `req.ip` (an IPv4-mapped IPv6 address read as IPv4) and the
- * `User-Agent` header; undefined when either is missing.
- * It is passed in memory to the providers that need it (Careerjet) and is
- * never stored or logged.
+ * `User-Agent` header; undefined when either is missing, or when the IP is
+ * not a public address (private, loopback, link-local, CGNAT) unless
+ * `JOBS_ALLOW_PRIVATE_CLIENT_IP=true` (local development and smoke tests).
+ * It is passed in memory to the providers that need it (Careerjet, which
+ * is then skipped without it) and is never stored or logged.
  *
- * Behind a reverse proxy `req.ip` is the proxy's address unless Express
- * `trust proxy` is set (an open item of the deployment): set it to the
- * proxy hops so `req.ip` is the visitor's.
+ * Behind a reverse proxy (Cloud Run) `req.ip` is the proxy's address
+ * unless Express `trust proxy` is set to the proxy hops: production needs
+ * it, or every search reads as coming from a private address.
+ *
+ * @param env - Defaults to `process.env`; injectable for tests.
  */
 export function searchClientOf(
   req: Pick<Request, 'ip' | 'headers'>,
+  env: NodeJS.ProcessEnv = process.env,
 ): SearchClient | undefined {
   // An IPv4 address on a dual-stack socket reads "::ffff:203.0.113.7".
   const ip = (typeof req.ip === 'string' ? req.ip.trim() : '').replace(
@@ -25,7 +46,40 @@ export function searchClientOf(
   );
   const header: unknown = req.headers?.['user-agent'];
   const userAgent = typeof header === 'string' ? header.trim() : '';
-  return ip && userAgent
-    ? { ip, userAgent: userAgent.slice(0, MAX_USER_AGENT_LENGTH) }
-    : undefined;
+  if (!ip || !userAgent) {
+    return undefined;
+  }
+  if (!isPublicAddress(ip) && env.JOBS_ALLOW_PRIVATE_CLIENT_IP !== 'true') {
+    return undefined;
+  }
+  return { ip, userAgent: userAgent.slice(0, MAX_USER_AGENT_LENGTH) };
+}
+
+/**
+ * Whether `ip` is a public address: a valid IPv4 outside
+ * {@link NON_PUBLIC_V4}, or a valid IPv6 that is not unspecified,
+ * loopback, unique local (fc00::/7) or link-local (fe80::/10).
+ */
+export function isPublicAddress(ip: string): boolean {
+  const version = isIP(ip);
+  if (version === 4) {
+    const value = ip
+      .split('.')
+      .reduce((total, octet) => total * 256 + Number(octet), 0);
+    return !NON_PUBLIC_V4.some(
+      ([prefix, bits]) =>
+        Math.floor(value / 2 ** (32 - bits)) ===
+        Math.floor(prefix / 2 ** (32 - bits)),
+    );
+  }
+  if (version === 6) {
+    const lower = ip.toLowerCase();
+    return !(
+      lower === '::' ||
+      lower === '::1' ||
+      /^f[cd]/.test(lower) ||
+      /^fe[89ab]/.test(lower)
+    );
+  }
+  return false;
 }

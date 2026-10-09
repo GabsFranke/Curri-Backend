@@ -183,9 +183,15 @@ describe('PublicJobsController (HTTP)', () => {
     });
 
     it("passes the visitor's IP and User-Agent to the search, in memory", async () => {
-      await get('/search?q=react')
-        .set('User-Agent', 'Mozilla/5.0 (test)')
-        .expect(200);
+      // The test request comes from loopback, a non-public address.
+      process.env.JOBS_ALLOW_PRIVATE_CLIENT_IP = 'true';
+      try {
+        await get('/search?q=react')
+          .set('User-Agent', 'Mozilla/5.0 (test)')
+          .expect(200);
+      } finally {
+        delete process.env.JOBS_ALLOW_PRIVATE_CLIENT_IP;
+      }
 
       expect(searchService.search).toHaveBeenCalledWith(
         [{ query: 'react', filters: undefined }],
@@ -193,6 +199,18 @@ describe('PublicJobsController (HTTP)', () => {
           client: { ip: expect.any(String), userAgent: 'Mozilla/5.0 (test)' },
         }),
       );
+    });
+
+    it('passes no client from a non-public address (a proxy without trust proxy)', async () => {
+      await get('/search?q=react')
+        .set('User-Agent', 'Mozilla/5.0 (test)')
+        .expect(200);
+
+      const [, options] = searchService.search.mock.calls[0] as [
+        unknown,
+        { client?: unknown },
+      ];
+      expect(options.client).toBeUndefined();
     });
 
     it('credits the source of each listing and reports its reach and terms', async () => {
