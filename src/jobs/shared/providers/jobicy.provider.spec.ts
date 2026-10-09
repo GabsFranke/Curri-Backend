@@ -654,7 +654,8 @@ describe('JobicyProvider', () => {
   });
 
   describe('alongside Himalayas', () => {
-    it('is merged with the same posting found on Himalayas', async () => {
+    /** The real Enumerate job of both boards, the Jobicy one with overrides. */
+    async function bothBoards(jobicyOverrides: RawJob = {}) {
       process.env.HIMALAYAS_MIN_INTERVAL_MS = '0';
       const himalayas = new HimalayasProvider();
       const enumerate = HIMALAYAS_RESTRICTED.jobs.filter(
@@ -662,7 +663,9 @@ describe('JobicyProvider', () => {
       );
       mockGet
         .mockResolvedValueOnce(response(enumerate))
-        .mockResolvedValueOnce(response([ENUMERATE_JOB]));
+        .mockResolvedValueOnce(
+          response([{ ...ENUMERATE_JOB, ...jobicyOverrides }]),
+        );
 
       const fromHimalayas = await himalayas.search({
         query: 'php react',
@@ -672,8 +675,14 @@ describe('JobicyProvider', () => {
         query: 'php react',
         filters: { country: 'AR' },
       });
+      return { fromHimalayas, fromJobicy };
+    }
+
+    it('keeps the two copies apart when Jobicy names more countries', async () => {
+      const { fromHimalayas, fromJobicy } = await bothBoards();
 
       expect(fromHimalayas).toHaveLength(1);
+      expect(fromHimalayas[0].locationRestrictions).toHaveLength(20);
       expect(fromJobicy).toEqual([
         expect.objectContaining({
           id: '154461',
@@ -684,6 +693,24 @@ describe('JobicyProvider', () => {
           salaryMax: 42000,
         }),
       ]);
+
+      // LATAM (52 countries) is wider than Himalayas' 20: merging into the
+      // Himalayas copy would hide the job from candidates in the others.
+      const kept = new DeduplicationService().deduplicate([
+        ...fromHimalayas,
+        ...fromJobicy,
+      ]);
+
+      expect(kept.map((listing) => listing.source)).toEqual([
+        'himalayas',
+        'jobicy',
+      ]);
+    });
+
+    it('is merged with the Himalayas copy when that one covers its countries', async () => {
+      const { fromHimalayas, fromJobicy } = await bothBoards({
+        jobGeo: 'Argentina,  Brazil',
+      });
 
       const merged = new DeduplicationService().deduplicate([
         ...fromHimalayas,

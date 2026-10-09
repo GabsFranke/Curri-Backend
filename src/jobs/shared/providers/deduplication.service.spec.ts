@@ -458,6 +458,114 @@ describe('DeduplicationService', () => {
       expect(result).toHaveLength(5);
     });
 
+    describe('reach', () => {
+      const restricted = (...codes: string[]): Partial<JobListing> => ({
+        remoteScope: 'restricted',
+        locationRestrictions: codes,
+      });
+      const worldwide: Partial<JobListing> = { remoteScope: 'worldwide' };
+      const LATAM = ['AR', 'BR', 'CL', 'MX', 'UY'];
+
+      it('keeps a US-only copy and a LATAM copy apart', () => {
+        const result = service.deduplicate([
+          boardListing('himalayas', 'h1', restricted('US')),
+          boardListing('jobicy', 'j1', restricted(...LATAM)),
+        ]);
+
+        expect(result.map((listing) => listing.id)).toEqual(['h1', 'j1']);
+      });
+
+      it('keeps a worldwide copy and a restricted copy apart', () => {
+        expect(
+          service.deduplicate([
+            boardListing('himalayas', 'h1', worldwide),
+            boardListing('jobicy', 'j1', restricted('AR')),
+          ]),
+        ).toHaveLength(2);
+      });
+
+      it('keeps a copy naming more countries apart from a narrower kept one', () => {
+        expect(
+          service.deduplicate([
+            boardListing('himalayas', 'h1', restricted('AR', 'BR')),
+            boardListing('jobicy', 'j1', restricted(...LATAM)),
+          ]),
+        ).toHaveLength(2);
+      });
+
+      it('merges copies whose countries the kept one already covers', () => {
+        const result = service.deduplicate([
+          boardListing('himalayas', 'h1', restricted(...LATAM)),
+          boardListing('jobicy', 'j1', restricted('BR', 'AR')),
+          boardListing('remotive', 'r1', restricted(...LATAM)),
+        ]);
+
+        expect(result).toHaveLength(1);
+        expect(result[0]).toMatchObject({
+          id: 'h1',
+          locationRestrictions: LATAM,
+          sourceTags: ['himalayas', 'jobicy', 'remotive'],
+        });
+      });
+
+      it('merges two worldwide copies', () => {
+        expect(
+          service.deduplicate([
+            boardListing('himalayas', 'h1', worldwide),
+            boardListing('jobicy', 'j1', worldwide),
+          ]),
+        ).toHaveLength(1);
+      });
+
+      it('merges a copy of unknown reach into a known one', () => {
+        const result = service.deduplicate([
+          boardListing('himalayas', 'h1', restricted('AR')),
+          boardListing('jobicy', 'j1', { remoteScope: 'unknown' }),
+        ]);
+
+        expect(result).toHaveLength(1);
+        expect(result[0]).toMatchObject({ id: 'h1', source: 'himalayas' });
+      });
+
+      it('shows the copy that states its reach over a kept one of unknown reach', () => {
+        const result = service.deduplicate([
+          boardListing('himalayas', 'h1', { remoteScope: 'unknown' }),
+          boardListing('jobicy', 'j1', restricted('AR', 'CL')),
+        ]);
+
+        expect(result).toHaveLength(1);
+        expect(result[0]).toMatchObject({
+          id: 'j1',
+          source: 'jobicy',
+          remoteScope: 'restricted',
+          locationRestrictions: ['AR', 'CL'],
+          sourceTags: ['himalayas', 'jobicy'],
+          sourceIds: { himalayas: 'h1', jobicy: 'j1' },
+        });
+      });
+
+      it('picks the candidate whose reach best covers the new copy', () => {
+        // One board lists the job twice (two postings): US-only and LATAM.
+        const result = service.deduplicate([
+          boardListing('himalayas', 'h-us', restricted('US')),
+          boardListing('himalayas', 'h-unknown', { remoteScope: 'unknown' }),
+          boardListing('himalayas', 'h-latam', restricted(...LATAM)),
+          boardListing('jobicy', 'j1', restricted('AR')),
+        ]);
+
+        expect(result.map((listing) => listing.id)).toEqual([
+          'h-us',
+          'h-unknown',
+          'h-latam',
+        ]);
+        expect(result[2].sourceIds).toEqual({
+          himalayas: 'h-latam',
+          jobicy: 'j1',
+        });
+        expect(result[1].sourceTags).toBeUndefined();
+      });
+    });
+
     it('never merges listings without a known company', () => {
       const result = service.deduplicate([
         boardListing('himalayas', 'h1', { company: 'Unknown Company' }),

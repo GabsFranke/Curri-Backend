@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
-import { JobListing } from '../../types/job.types';
+import { JobListing, RemoteScope } from '../../types/job.types';
 
 /**
  * Query parameters that only track where a click came from. They are dropped
@@ -28,14 +28,20 @@ const TRACKING_PARAMS = new Set([
  *    match are one job. A URL match alone is not enough.
  * 3. **Same remote posting on two job boards**: remote listings
  *    (`isRemote`) from different sources whose company and title match
- *    (case, accents and punctuation ignored) are one job. Job boards
- *    (Himalayas, Jobicy) link to their own job pages, so their URLs never
- *    match, and a remote posting has no location that could tell two
- *    openings of the same title apart. Two listings of one source are never
- *    merged this way: the board lists them as two postings.
+ *    (case, accents and punctuation ignored) are one job when their reaches
+ *    agree ({@link reachMatch}). Job boards (Himalayas, Jobicy) link to their
+ *    own job pages, so their URLs never match, and a remote posting has no
+ *    location that could tell two openings of the same title apart. Two
+ *    listings of one source are never merged this way: the board lists them
+ *    as two postings. A merge never loses who may apply: listings whose
+ *    reaches differ (a US-only one and a LATAM one) stay apart, and of
+ *    several candidates the one whose reach best covers the new listing's
+ *    is chosen.
  *
  * When a duplicate is detected, the first occurrence's data is preserved and
- * the additional source tags are appended via {@link JobListing.sourceTags}.
+ * the additional source tags are appended via {@link JobListing.sourceTags};
+ * only a kept remote listing of unknown reach gives way to a duplicate that
+ * states its reach (rule 3).
  *
  * @example
  * ```typescript
@@ -69,7 +75,7 @@ export class DeduplicationService {
     // company+title of remote postings
     const seenById = new Map<string, number>();
     const seenByComposite = new Map<string, number>();
-    const seenByRemotePosting = new Map<string, number>();
+    const seenByRemotePosting = new Map<string, number[]>();
     const result: JobListing[] = [];
 
     for (const listing of listings) {
@@ -101,15 +107,17 @@ export class DeduplicationService {
         continue;
       }
 
-      // The same remote posting on another job board: company and title match
+      // The same remote posting on another job board: company and title
+      // match, and the reaches agree
       const sameRemotePosting = remoteKey
-        ? seenByRemotePosting.get(remoteKey)
+        ? this.bestRemoteMatch(
+            result,
+            seenByRemotePosting.get(remoteKey) ?? [],
+            listing,
+          )
         : undefined;
-      if (
-        sameRemotePosting !== undefined &&
-        !this.hasSource(result[sameRemotePosting], listing.source)
-      ) {
-        this.mergeSource(result[sameRemotePosting], listing);
+      if (sameRemotePosting !== undefined) {
+        this.mergeRemote(result, sameRemotePosting, listing);
         if (idKey) {
           seenById.set(idKey, sameRemotePosting);
         }
@@ -135,8 +143,11 @@ export class DeduplicationService {
       if (compositeKey) {
         seenByComposite.set(compositeKey, resultIndex);
       }
-      if (remoteKey && !seenByRemotePosting.has(remoteKey)) {
-        seenByRemotePosting.set(remoteKey, resultIndex);
+      if (remoteKey) {
+        seenByRemotePosting.set(remoteKey, [
+          ...(seenByRemotePosting.get(remoteKey) ?? []),
+          resultIndex,
+        ]);
       }
     }
 
@@ -170,6 +181,56 @@ export class DeduplicationService {
       sourceIds[source] ??= id;
     }
     existing.sourceIds = sourceIds;
+  }
+
+  /**
+   * Of the kept listings with the same company and title (`candidates`,
+   * indices into `result`), the one `listing` is merged into: not already
+   * holding a listing of its source, with the best {@link reachMatch}; none
+   * when no reach agrees.
+   */
+  private bestRemoteMatch(
+    result: JobListing[],
+    candidates: number[],
+    listing: JobListing,
+  ): number | undefined {
+    let best: number | undefined;
+    let bestScore = -1;
+    for (const index of candidates) {
+      if (this.hasSource(result[index], listing.source)) {
+        continue;
+      }
+      const score = reachMatch(result[index], listing);
+      if (score > bestScore) {
+        best = index;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Folds a remote duplicate into `result[index]`. A kept listing of unknown
+   * reach gives way to a duplicate that states its reach (its data is shown,
+   * with every source tag and id), so the merge does not hide who may apply.
+   */
+  private mergeRemote(
+    result: JobListing[],
+    index: number,
+    duplicate: JobListing,
+  ): void {
+    const kept = result[index];
+    if (reachOf(kept) === 'unknown' && reachOf(duplicate) !== 'unknown') {
+      const promoted: JobListing = {
+        ...duplicate,
+        sourceTags: [...(kept.sourceTags ?? [kept.source])],
+        sourceIds: { ...kept.sourceIds },
+      };
+      this.mergeSource(promoted, duplicate);
+      result[index] = promoted;
+      return;
+    }
+    this.mergeSource(kept, duplicate);
   }
 
   /** Whether a kept listing already includes a listing of `source`. */
@@ -284,6 +345,45 @@ export class DeduplicationService {
 
     return title.trim().toLowerCase().replace(/\s+/g, ' ');
   }
+}
+
+/**
+ * A remote listing's reach: its scope, with a restriction list that names
+ * no country read as unknown.
+ */
+function reachOf(listing: JobListing): RemoteScope {
+  const scope = listing.remoteScope ?? 'unknown';
+  return scope === 'restricted' &&
+    (listing.locationRestrictions ?? []).length === 0
+    ? 'unknown'
+    : scope;
+}
+
+/**
+ * How well a kept listing's reach covers a duplicate's, or -1 when merging
+ * them would lose who may apply:
+ * - unknown on either side: 0 (it says nothing to lose);
+ * - both worldwide: the best score;
+ * - both restricted: the size of the duplicate's list when every country
+ *   of it is in the kept list (then the kept list is already the union),
+ *   else -1;
+ * - worldwide and restricted: -1.
+ */
+function reachMatch(kept: JobListing, duplicate: JobListing): number {
+  const keptReach = reachOf(kept);
+  const duplicateReach = reachOf(duplicate);
+  if (keptReach === 'unknown' || duplicateReach === 'unknown') {
+    return 0;
+  }
+  if (keptReach === 'worldwide' && duplicateReach === 'worldwide') {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  if (keptReach === 'restricted' && duplicateReach === 'restricted') {
+    const keptCodes = new Set(kept.locationRestrictions);
+    const codes = duplicate.locationRestrictions ?? [];
+    return codes.every((code) => keptCodes.has(code)) ? codes.length : -1;
+  }
+  return -1;
 }
 
 /** Placeholder company of a listing without one, as compared. */
