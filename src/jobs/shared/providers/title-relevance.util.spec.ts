@@ -30,6 +30,16 @@ describe('titleMatchesQuery', () => {
       ['software developer', 'Linux devices software engineer - snapd'],
       ['remote jobs', 'Marketing Manager'],
       ['', 'Anything'],
+      ['software engineer', 'Senior Backend Engineer'],
+      ['software engineer', 'Full Stack Developer'],
+      ['software developer', 'React Developer'],
+      ['software developer', 'RevTech Senior Salesforce Developer - LATAM'],
+      ['desarrollador de software', 'Desarrollador Backend Java'],
+      ['web developer', 'Frontend Developer'],
+      ['desarrollador de aplicaciones', 'Mobile Developer'],
+      ['ingeniero de sistemas', 'Ingeniero DevOps'],
+      ['IT developer', 'Java Developer'],
+      ['software', 'Software Architect'],
     ])('query %p keeps %p', (query, title) => {
       expect(titleMatchesQuery(title, query)).toBe(true);
     });
@@ -41,7 +51,6 @@ describe('titleMatchesQuery', () => {
       ['developer', 'Development Manager'],
       ['marketing manager', 'Engineering Manager'],
       ['frontend engineer react', 'Support Engineer (AMER - Weekends)'],
-      ['software developer', 'RevTech Senior Salesforce Developer - LATAM'],
       ['script', 'JavaScript Developer'],
       ['react', 'Preact Engineer'],
       ['c++', 'C Engineer'],
@@ -49,6 +58,9 @@ describe('titleMatchesQuery', () => {
       ['r developer', 'R Analyst'],
       ['manager', 'Software Engineer'],
       ['data analyst', 'Business Analyst'],
+      ['software engineer', 'Marketing Manager'],
+      ['web developer', 'Web Designer'],
+      ['software', 'Product Manager'],
     ])('query %p drops %p', (query, title) => {
       expect(titleMatchesQuery(title, query)).toBe(false);
     });

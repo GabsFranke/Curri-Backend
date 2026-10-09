@@ -457,12 +457,23 @@ describe('JobicyProvider', () => {
     it('requires a specific query word when the query has one', async () => {
       mockGet.mockResolvedValueOnce({ data: ARGENTINA_DEVELOPER });
 
-      const listings = await provider.search({ query: 'software developer' });
+      const listings = await provider.search({ query: 'devops engineer' });
 
       expect(listings.map((listing) => listing.title)).toEqual([
-        'Senior Software Engineer, Frontend',
-        'Linux devices software engineer - snapd',
+        '1149 - Senior DevOps Engineer',
+        'Senior DevOps Engineer, Observability',
       ]);
+    });
+
+    it('reads "software developer" as any developer role', async () => {
+      mockGet.mockResolvedValueOnce({ data: ARGENTINA_DEVELOPER });
+
+      const listings = await provider.search({ query: 'software developer' });
+
+      expect(listings.map((listing) => listing.title)).toContain(
+        'RevTech Senior Salesforce Developer - LATAM',
+      );
+      expect(listings).toHaveLength(12);
     });
   });
 

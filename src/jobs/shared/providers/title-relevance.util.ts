@@ -79,6 +79,23 @@ const SYNONYMS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Qualifiers that do not narrow a developer role ("software engineer" is
+ * any engineer to a candidate): they count only when the query has nothing
+ * else, and then match themselves. Compared after synonyms and plural
+ * stripping ("sistemas" is "system", "aplicaciones" is "application").
+ */
+const NEUTRAL_QUALIFIERS = new Set([
+  'software',
+  'web',
+  'application',
+  'app',
+  'system',
+  'it',
+  'ti',
+  'digital',
+]);
+
+/**
  * Role nouns that do not say which job it is ("manager" of what?): they
  * count only when the query has nothing more specific, and then match the
  * same noun.
@@ -155,12 +172,15 @@ const IGNORED = new Set([
  * - One-letter words and {@link IGNORED} words (seniority words among
  *   them) do not count.
  * - When the query has a specific word (not a developer role word, not a
- *   generic role noun such as "manager"), at least one specific word must
- *   match: "marketing manager" drops "Engineering Manager", "frontend
- *   engineer react" drops "Support Engineer".
+ *   generic role noun such as "manager", not a neutral qualifier such as
+ *   "software" or "web"), at least one specific word must match:
+ *   "marketing manager" drops "Engineering Manager", "frontend engineer
+ *   react" drops "Support Engineer".
  * - Otherwise a developer role word (developer, engineer, programmer,
  *   desarrollador, desenvolvedor, ingeniero, programador) matches any of
- *   them, and a generic role noun matches itself.
+ *   them, and a generic role noun matches itself: "software engineer"
+ *   keeps "Senior Backend Engineer".
+ * - A query of neutral qualifiers only matches them.
  * - A query without any counted word keeps every job.
  */
 export function titleMatchesQuery(title: string, query: string): boolean {
@@ -180,15 +200,24 @@ export function titleMatchesQuery(title: string, query: string): boolean {
     [...titleWords].some((titleWord) => titleWord.startsWith(queryWord));
 
   const canonical = queryWords.map((word) => SYNONYMS[word] ?? word);
+  const roles = canonical.filter(
+    (word) => word === ROLE || GENERIC_ROLES.has(word),
+  );
   const specific = canonical.filter(
-    (word) => word !== ROLE && !GENERIC_ROLES.has(word),
+    (word) =>
+      word !== ROLE &&
+      !GENERIC_ROLES.has(word) &&
+      !NEUTRAL_QUALIFIERS.has(word),
   );
   if (specific.length > 0) {
     return specific.some(matches);
   }
-  return canonical.some((word) =>
-    word === ROLE ? titleWords.has(ROLE) : matches(word),
-  );
+  if (roles.length > 0) {
+    return roles.some((word) =>
+      word === ROLE ? titleWords.has(ROLE) : matches(word),
+    );
+  }
+  return canonical.some(matches);
 }
 
 /**
