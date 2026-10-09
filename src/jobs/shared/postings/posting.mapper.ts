@@ -7,6 +7,7 @@ import { isCountryCode } from '../countries/countries.util';
 import { jobContentHash } from '../extraction/requirement-extractor.service';
 import { httpUrlOrEmpty } from '../providers/safe-url.util';
 import {
+  MAX_YEARS_EXPERIENCE,
   classifySeniority,
   extractMinYearsExperience,
 } from './posting-classifier.util';
@@ -68,8 +69,10 @@ export function normalizeSource(source: string): string {
  * - `posted_at` and `expires_at` are `null` for a missing or invalid date.
  * - `seniority` is the provider's level when it is a known
  *   {@link Seniority}, else {@link classifySeniority} of the title;
- *   `min_years_experience` is {@link extractMinYearsExperience} of the title
- *   and the stored description.
+ *   `min_years_experience` is the provider's figure when it gives a whole
+ *   number in 0..{@link MAX_YEARS_EXPERIENCE}, else
+ *   {@link extractMinYearsExperience} of the title and the stored
+ *   description.
  * - Reach (contract L3): a remote posting stores its valid ISO
  *   `location_restrictions` (each once), its finite `timezone_restrictions`
  *   and its `remote_scope` (the provider's, else `unknown`; `restricted`
@@ -113,7 +116,9 @@ export function listingToPostingData(
     salary_currency: stringOr(listing.salaryCurrency, '') || null,
     posted_at: toDate(listing.postedDate),
     seniority: knownSeniority(listing.seniority) ?? classifySeniority(title),
-    min_years_experience: extractMinYearsExperience(`${title}\n${description}`),
+    min_years_experience:
+      knownYears(listing.minYearsExperience) ??
+      extractMinYearsExperience(`${title}\n${description}`),
     country:
       !isRemote && isCountryCode(listing.country) ? listing.country : null,
     location_restrictions: restrictions,
@@ -189,6 +194,16 @@ export function postingToListing(row: JobPosting): JobListing {
 /** A provider seniority when it is a known {@link Seniority}. */
 function knownSeniority(value: unknown): Seniority | undefined {
   return SENIORITIES.find((known) => known === value);
+}
+
+/** Provider years of experience when a whole number in range. */
+function knownYears(value: unknown): number | undefined {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_YEARS_EXPERIENCE
+    ? value
+    : undefined;
 }
 
 /**

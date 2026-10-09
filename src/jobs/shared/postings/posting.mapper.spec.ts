@@ -176,6 +176,33 @@ describe('posting.mapper', () => {
       ).toBeNull();
     });
 
+    it('prefers the provider years over the text, when a whole number in range', () => {
+      const text = {
+        description: 'You bring 3-5 years of experience with Go.',
+      };
+
+      expect(
+        listingToPostingData(
+          listing({ ...text, minYearsExperience: 0 }),
+          SEEN_AT,
+        )?.min_years_experience,
+      ).toBe(0);
+      expect(
+        listingToPostingData(
+          listing({ ...text, minYearsExperience: 5 }),
+          SEEN_AT,
+        )?.min_years_experience,
+      ).toBe(5);
+      for (const invalid of [2.5, -1, 31, Number.NaN]) {
+        expect(
+          listingToPostingData(
+            listing({ ...text, minYearsExperience: invalid }),
+            SEEN_AT,
+          )?.min_years_experience,
+        ).toBe(3);
+      }
+    });
+
     it('reads the years from the capped description only', () => {
       const description = `${'x'.repeat(12_000)} 2 years of experience`;
 

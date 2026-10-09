@@ -68,8 +68,9 @@ export interface JobListing {
   seniority?: string;
   /**
    * Minimum years of experience the posting asks for
-   * (`job_postings.min_years_experience`). Set only on listings read from a
-   * stored posting that states one.
+   * (`job_postings.min_years_experience`). From a provider: its own figure,
+   * which wins over the text extractor at upsert. From a stored posting:
+   * the stored value, when it states one.
    */
   minYearsExperience?: number;
   /** ISO 3166-1 alpha-2 code of an on-site posting's country. */
