@@ -27,9 +27,11 @@ const BLOCK_TAGS = new Set([
   'pre',
   'section',
   'table',
-  'tr',
   'ul',
 ]);
+
+/** Table cells: their text is kept apart by a space. */
+const CELL_TAGS = new Set(['td', 'th']);
 
 /** List elements: inside a list item they start a nested list of lines. */
 const LIST_TAGS = new Set(['dl', 'ol', 'ul']);
@@ -50,8 +52,9 @@ const SKIPPED_TAGS = new Set([
  * block is a line of its own with a blank line around it; each list item is
  * a line starting with "- " (no blank line between items), and blocks
  * inside it (`<li><p>...</p></li>`) stay on its line; `<br>` ends a line.
- * Whitespace inside a line collapses to one space. Script, style and
- * similar content is dropped.
+ * A table row is a line, its cells apart by a space. Whitespace inside a
+ * line collapses to one space. Script, style and similar content is
+ * dropped.
  */
 export function htmlToText(html: string): string {
   if (typeof html !== 'string' || html.trim() === '') {
@@ -96,8 +99,10 @@ export function htmlToText(html: string): string {
       onopentag(name) {
         if (SKIPPED_TAGS.has(name)) {
           skipDepth += 1;
-        } else if (name === 'br') {
+        } else if (name === 'br' || name === 'tr') {
           endLine();
+        } else if (CELL_TAGS.has(name)) {
+          current += ' ';
         } else if (name === 'li') {
           endLine();
           current = '- ';
@@ -114,6 +119,10 @@ export function htmlToText(html: string): string {
       onclosetag(name) {
         if (SKIPPED_TAGS.has(name)) {
           skipDepth = Math.max(0, skipDepth - 1);
+        } else if (name === 'tr') {
+          endLine();
+        } else if (CELL_TAGS.has(name)) {
+          current += ' ';
         } else if (name === 'li') {
           endLine();
           listItemDepth = Math.max(0, listItemDepth - 1);

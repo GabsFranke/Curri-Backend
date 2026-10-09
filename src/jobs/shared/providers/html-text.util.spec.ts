@@ -33,6 +33,14 @@ describe('htmlToText', () => {
     ).toBe('R&D team \'core\' <3 "x"');
   });
 
+  it('puts each table row on a line, its cells apart by a space', () => {
+    expect(
+      htmlToText(
+        '<table><tr><th>Role</th><th>Level</th></tr><tr><td>a</td><td>b</td></tr></table><p>After</p>',
+      ),
+    ).toBe('Role Level\na b\n\nAfter');
+  });
+
   it('ends a line at <br>', () => {
     expect(htmlToText('Line one<br>Line two<br/>Line three')).toBe(
       'Line one\nLine two\nLine three',
