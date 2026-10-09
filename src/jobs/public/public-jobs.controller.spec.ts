@@ -68,7 +68,7 @@ function searchResult(
 type SearchServiceMock = {
   search: jest.Mock;
   getJob: jest.Mock;
-  getRegisteredSources: jest.Mock;
+  getPublicBoardSources: jest.Mock;
   getListingTerms: jest.Mock;
 };
 
@@ -76,7 +76,7 @@ function createSearchService(): SearchServiceMock {
   return {
     search: jest.fn().mockResolvedValue(searchResult()),
     getJob: jest.fn().mockResolvedValue(listing()),
-    getRegisteredSources: jest.fn().mockReturnValue(['fixture']),
+    getPublicBoardSources: jest.fn().mockReturnValue(['fixture']),
     getListingTerms: jest.fn((source: string) =>
       source === 'himalayas'
         ? { attributionName: 'Himalayas', syndicationAllowed: false }

@@ -80,6 +80,13 @@ export interface JobProvider {
   readonly syndicationAllowed?: boolean;
 
   /**
+   * false keeps the provider out of the public board search (the anonymous
+   * `/jobs` page), for example when every request spends a metered quota.
+   * Dashboard search runs still use it. Default true.
+   */
+  readonly publicBoard?: boolean;
+
+  /**
    * Search for jobs using the provider's API.
    *
    * @param query - The search query with optional filters and provider config

@@ -33,7 +33,11 @@ import {
   UnknownJobSourceError,
 } from '../errors/job-errors';
 import { JobPostingsService } from '../postings/job-postings.service';
-import { postingKey, postingToListing } from '../postings/posting.mapper';
+import {
+  normalizeSource,
+  postingKey,
+  postingToListing,
+} from '../postings/posting.mapper';
 import {
   ProviderQueryLogService,
   QueryFilterKey,
@@ -167,7 +171,8 @@ export function searchesPerLocation(
  * 3. **Deduplication**: cross-provider duplicates are merged by
  *    {@link DeduplicationService} and mapped back to the surviving rows.
  *
- * {@link search} (public board) adds the remote, source and salary
+ * {@link search} (public board) searches only the providers whose
+ * `publicBoard` is not false, and adds the remote, source and salary
  * post-filters, sorting and pagination in memory. {@link getJob} reads the
  * stored posting first and calls the provider only for an unknown one.
  */
@@ -216,17 +221,22 @@ export class JobSearchService {
   }
 
   /**
-   * Public board search: {@link fetchPostings}, then the post-filters,
+   * Public board search: {@link fetchPostings} over the public board
+   * providers ({@link getPublicBoardSources}), then the post-filters,
    * sorting and one page, in memory.
    */
   async search(
     queries: SearchQuery[],
     options?: JobSearchOptions,
   ): Promise<JobSearchResponse> {
-    const { entries, failures } = await this.fetchEntries(queries, {
-      refresh: options?.refresh,
-      providerTimeoutMs: options?.providerTimeoutMs,
-    });
+    const { entries, failures } = await this.fetchEntries(
+      queries,
+      {
+        refresh: options?.refresh,
+        providerTimeoutMs: options?.providerTimeoutMs,
+      },
+      this.publicBoardProviders(),
+    );
     const listings = entries.map((entry) => entry.listing);
 
     const filtered = this.applyFilters(listings, options?.filters);
@@ -428,6 +438,16 @@ export class JobSearchService {
   }
 
   /**
+   * Source ids of the registered providers the public board searches (their
+   * `publicBoard` is not false), in registration order.
+   */
+  getPublicBoardSources(): string[] {
+    return this.publicBoardProviders().map((provider) =>
+      normalizeSource(provider.source),
+    );
+  }
+
+  /**
    * How postings of `source` may be shown and passed on (attribution,
    * syndication); defaults for a source no provider describes.
    */
@@ -469,13 +489,22 @@ export class JobSearchService {
     this.providerBudgets.set(userId, budget);
   }
 
+  /** The registered providers whose `publicBoard` is not false. */
+  private publicBoardProviders(): JobProvider[] {
+    return this.providerRegistry
+      .getAll()
+      .filter((provider) => provider.publicBoard !== false);
+  }
+
   /**
-   * Fan-out through the query log, then deduplication. Each surviving
-   * posting comes with its listing, which carries the merged `sourceTags`.
+   * Fan-out over `providers` (default: every registered one) through the
+   * query log, then deduplication. Each surviving posting comes with its
+   * listing, which carries the merged `sourceTags`.
    */
   private async fetchEntries(
     queries: SearchQuery[],
     options: FetchPostingsOptions,
+    providers: JobProvider[] = this.providerRegistry.getAll(),
   ): Promise<{
     entries: FetchedEntry[];
     providerCalls: number;
@@ -488,7 +517,6 @@ export class JobSearchService {
       return { entries: [], providerCalls: 0, failures: [] };
     }
 
-    const providers = this.providerRegistry.getAll();
     if (providers.length === 0) {
       this.logger.error('Job search called with no registered providers');
       // Reported as a failure, not as a healthy empty result: "the app is

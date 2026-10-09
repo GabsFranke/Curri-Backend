@@ -81,7 +81,7 @@ export class PublicJobsController {
     @Query() query: PublicSearchQueryDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<PublicJobSearchResponseDto> {
-    const providers = this.jobSearchService.getRegisteredSources();
+    const providers = this.jobSearchService.getPublicBoardSources();
     const {
       q = '',
       page = 1,

@@ -1952,6 +1952,74 @@ describe('JobSearchService', () => {
     });
   });
 
+  describe('public board providers', () => {
+    /** A provider kept off the public board (a metered quota). */
+    function dashboardOnly(source: string): StubProvider {
+      return Object.assign(
+        new StubProvider(source, async () => [
+          listing({ id: `${source}-1`, source, url: `https://${source}.x/1` }),
+        ]),
+        { publicBoard: false },
+      );
+    }
+
+    it('leaves providers with publicBoard false out of the public search', async () => {
+      const providerA = new ProviderA(async () => [listing({ id: 'a-1' })]);
+      const metered = dashboardOnly('metered');
+      const { service } = buildHarness([providerA, metered]);
+
+      const result = await service.search([{ query: 'react' }]);
+
+      expect(providerA.search).toHaveBeenCalledTimes(1);
+      expect(metered.search).not.toHaveBeenCalled();
+      expect(result.jobs.map((job) => job.source)).toEqual(['provider-a']);
+    });
+
+    it('still searches them in dashboard fetches', async () => {
+      const providerA = new ProviderA(async () => [listing({ id: 'a-1' })]);
+      const metered = dashboardOnly('metered');
+      const { service } = buildHarness([providerA, metered]);
+
+      const result = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(metered.search).toHaveBeenCalledTimes(1);
+      expect(result.postings.map((row) => row.source)).toEqual([
+        'provider-a',
+        'metered',
+      ]);
+    });
+
+    it('lists only the public board sources for the public page', () => {
+      const { service } = buildHarness([
+        new ProviderB(async () => []),
+        dashboardOnly('metered'),
+        new ProviderA(async () => []),
+      ]);
+
+      expect(service.getPublicBoardSources()).toEqual([
+        'provider-b',
+        'provider-a',
+      ]);
+      expect(service.getRegisteredSources()).toEqual([
+        'provider-b',
+        'metered',
+        'provider-a',
+      ]);
+    });
+
+    it('reports no public board provider as not_configured', async () => {
+      const metered = dashboardOnly('metered');
+      const { service } = buildHarness([metered]);
+
+      const result = await service.search([{ query: 'react' }]);
+
+      expect(metered.search).not.toHaveBeenCalled();
+      expect(result.failures).toEqual([
+        { provider: 'none', query: '', reason: 'not_configured' },
+      ]);
+    });
+  });
+
   describe('getRegisteredSources', () => {
     it('lists the registered provider sources in order', () => {
       const { service } = buildHarness([
