@@ -177,8 +177,15 @@ const SALARY_UNIT_TO_ANNUAL: Record<string, number> = {
   HOUR: 2080,
 };
 
-/** Remote location entries that open a job to everyone. */
-const WORLDWIDE = /\b(worldwide|anywhere|global|globally)\b/i;
+/**
+ * Remote location entries that open a job to everyone: "Worldwide",
+ * "Anywhere (in the world)", "Global", but not "Anywhere in Latin America".
+ */
+const WORLDWIDE =
+  /\b(worldwide|anywhere|global|globally)\b(?!\s+in\b(?!\s+the\s+world\b))/i;
+/** "Anywhere in" and the like before the place an entry is limited to. */
+const ANYWHERE_IN =
+  /^.*\b(worldwide|anywhere|global|globally)\s+in\s+(the\s+)?/i;
 
 /** Location restriction lists shown in full up to this many countries. */
 const MAX_NAMED_COUNTRIES = 3;
@@ -204,7 +211,9 @@ export function fantasticArrangement(
 /**
  * Who may apply to a remote job, from `ai_remote_location_derived` (else
  * `ai_remote_location`): never from the job's own office location. An
- * entry that says worldwide or anywhere makes it worldwide; a region name
+ * entry that says worldwide or anywhere makes it worldwide, unless it goes
+ * on "in <place>" ("Anywhere in Latin America" counts as that place); a
+ * region name
  * ("Latin America", "EMEA") expands to its countries; any other entry
  * counts by its last comma part as a country name ("Rosario, Santa Fe,
  * Argentina" is AR). Time zones ("CET time zone") and other entries are
@@ -233,7 +242,9 @@ export function fantasticReach(
   const codes = new Set<string>();
   const regions: string[] = [];
   const countries: string[] = [];
-  for (const entry of entries) {
+  for (const raw of entries) {
+    // "Anywhere in Latin America" is limited to Latin America.
+    const entry = raw.replace(ANYWHERE_IN, '').trim();
     const region = regionCountryCodes(entry);
     if (region) {
       region.forEach((code) => codes.add(code));

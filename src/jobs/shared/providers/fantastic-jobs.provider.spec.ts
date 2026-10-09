@@ -754,6 +754,22 @@ describe('fantasticReach', () => {
     [null, ['Mendoza, Argentina'], 'restricted', 'Remote: Argentina', ['AR']],
     [['Worldwide'], null, 'worldwide', 'Remote, worldwide', []],
     [null, ['Anywhere in the world'], 'worldwide', 'Remote, worldwide', []],
+    [['Global'], null, 'worldwide', 'Remote, worldwide', []],
+    [
+      null,
+      ['Anywhere in Latin America'],
+      'restricted',
+      'Remote: Latin America',
+      null,
+    ],
+    [
+      null,
+      ['Anywhere in the US'],
+      'restricted',
+      'Remote: United States',
+      ['US'],
+    ],
+    [['Global in Spain'], null, 'restricted', 'Remote: Spain', ['ES']],
     [null, ['CET time zone'], 'unknown', 'Remote', []],
     [null, null, 'unknown', 'Remote', []],
     [['Atlantis'], null, 'unknown', 'Remote', []],
@@ -765,11 +781,13 @@ describe('fantasticReach', () => {
         ai_remote_location: raw,
       });
 
-      expect(reach).toEqual({
-        remoteScope: scope,
-        location,
-        locationRestrictions: codes,
-      });
+      expect(reach).toMatchObject({ remoteScope: scope, location });
+      // null: a whole region, checked by its size.
+      if (codes === null) {
+        expect(reach.locationRestrictions.length).toBeGreaterThan(40);
+      } else {
+        expect(reach.locationRestrictions).toEqual(codes);
+      }
     },
   );
 
