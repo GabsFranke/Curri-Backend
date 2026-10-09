@@ -3,7 +3,9 @@ import type { JobPosting } from '@prisma/client';
 import { LoggerService } from '../../../logger/logger.service';
 import {
   JobProvider,
+  PROVIDER_SEARCH_FILTERS,
   ProviderListingTerms,
+  ProviderSearchFilter,
 } from '../../interfaces/job-provider.interface';
 import {
   JobListing,
@@ -62,6 +64,25 @@ interface ProviderBudget {
 
 /** The filters a provider call carries: `remote: true` and the country. */
 type ProviderFilters = Pick<JobSearchFilters, 'remote' | 'country'>;
+
+/**
+ * The provider-side filters of a search that a provider honours:
+ * `remote: true` and a valid ISO `country`, each only when `supported`
+ * lists it.
+ */
+function supportedFilters(
+  filters: ProviderFilters | null | undefined,
+  supported: readonly ProviderSearchFilter[],
+): ProviderFilters {
+  const kept: ProviderFilters = {};
+  if (supported.includes('remote') && filters?.remote === true) {
+    kept.remote = true;
+  }
+  if (supported.includes('country') && isCountryCode(filters?.country)) {
+    kept.country = filters.country;
+  }
+  return kept;
+}
 
 /** One distinct search: the query text and the query-log keys it maps to. */
 interface FetchQuery {
@@ -136,7 +157,9 @@ export function searchesPerLocation(
  * 1. **Query log**: a (provider, query, country and remote filter) fetched
  *    within the provider's TTL (`queryLogTtlMs`, else the log TTL) reuses
  *    the posting ids stored in `provider_query_fetches` (unless `refresh`),
- *    across instances and restarts.
+ *    across instances and restarts. Only the filters a provider honours
+ *    (`supportedSearchFilters`) reach it and its keys, so searches that
+ *    differ in a filter it ignores are one task for it.
  * 2. **Fetch**: the misses call the provider concurrently, each guarded by a
  *    timeout. Results are upserted into `job_postings` (bumping
  *    `last_seen_at`) and logged. A provider that throws or hangs is reported
@@ -171,9 +194,10 @@ export class JobSearchService {
    * registered the result is empty with one `not_configured` failure.
    *
    * @param queries - Blank queries are dropped and repeats (same text up to
-   *   case and whitespace, same country and remote filter) collapse into one
-   *   task. Only `filters.country` (an ISO code) and `filters.remote ===
-   *   true` reach the provider.
+   *   case and whitespace, same supported country and remote filter)
+   *   collapse into one task per provider. Only `filters.country` (an ISO
+   *   code) and `filters.remote === true` reach a provider, each only when
+   *   the provider supports it.
    * @param options - Query-log bypass and per-call timeout.
    */
   async fetchPostings(
@@ -299,11 +323,14 @@ export class JobSearchService {
 
   /**
    * Looks one job up by its source and external id: the stored posting
-   * first (no provider call), then the provider's `getJob`, whose result is
+   * first (no provider call, whether or not its provider is registered, so
+   * the pages of postings from a retired or disabled provider keep
+   * working), then the registered provider's `getJob`, whose result is
    * upserted.
    *
    * @returns The listing, or `null` when the provider does not know the id
-   * @throws UnknownJobSourceError when no provider is registered for `source`
+   * @throws UnknownJobSourceError when nothing is stored for the id and no
+   *   provider is registered for `source`
    * @throws JobProviderError when the provider call fails or times out
    */
   async getJob(
@@ -311,24 +338,21 @@ export class JobSearchService {
     id: string,
     options: { providerTimeoutMs?: number } = {},
   ): Promise<JobListing | null> {
+    const known = await this.postings.findBySourceExternalId(source, id);
+    if (known) {
+      return postingToListing(known);
+    }
+
     const provider = this.providerRegistry.get(source);
     if (!provider) {
       throw new UnknownJobSourceError(source);
-    }
-
-    const known = await this.postings.findBySourceExternalId(
-      provider.source,
-      id,
-    );
-    if (known) {
-      return postingToListing(known);
     }
 
     let job: JobListing | null;
     try {
       job = await this.withTimeout(
         provider.source,
-        (signal) => provider.getJob(id, { signal }),
+        (signal, deadline) => provider.getJob(id, { signal, deadline }),
         options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS,
       );
     } catch (error) {
@@ -369,23 +393,33 @@ export class JobSearchService {
    * @param filters - Only `remote === true` is part of the log key.
    * @param locations - ISO codes; each is part of the log key.
    */
-  countProviderMisses(
+  async countProviderMisses(
     queries: string[],
     filters?: { remote?: boolean } | null,
     refresh = false,
     locations: readonly string[] = [],
   ): Promise<number> {
-    return this.queryLog.countMisses(
-      queries,
-      this.providerRegistry.getAll().map((provider) => ({
-        source: provider.source,
-        ttlMs: this.queryLogTtlOf(provider),
-      })),
-      locationFilters(filters, locations).map((providerFilters) =>
-        this.queryLog.filterKey(providerFilters),
-      ),
-      refresh,
+    const perLocation = locationFilters(filters, locations);
+    const misses = await Promise.all(
+      this.providerRegistry.getAll().map((provider) => {
+        const supported = this.searchFiltersOf(provider);
+        return this.queryLog.countMisses(
+          queries,
+          [{ source: provider.source, ttlMs: this.queryLogTtlOf(provider) }],
+          [
+            ...new Set(
+              perLocation.map((providerFilters) =>
+                this.queryLog.filterKey(
+                  supportedFilters(providerFilters, supported),
+                ),
+              ),
+            ),
+          ],
+          refresh,
+        );
+      }),
     );
+    return misses.reduce((total, count) => total + count, 0);
   }
 
   /** Source ids of the registered providers, in registration order. */
@@ -447,9 +481,9 @@ export class JobSearchService {
     providerCalls: number;
     failures: JobSearchProviderFailure[];
   }> {
-    const fetchQueries = this.fetchQueries(queries);
+    const searches = this.fetchQueries(queries, PROVIDER_SEARCH_FILTERS);
 
-    if (fetchQueries.length === 0) {
+    if (searches.length === 0) {
       this.logger.warn('Job search called with no usable queries');
       return { entries: [], providerCalls: 0, failures: [] };
     }
@@ -469,13 +503,16 @@ export class JobSearchService {
 
     const tasks: FanOutTask[] = [];
     for (const provider of providers) {
-      for (const query of fetchQueries) {
+      for (const query of this.fetchQueries(
+        queries,
+        this.searchFiltersOf(provider),
+      )) {
         tasks.push({ provider, query });
       }
     }
 
     this.logger.log(
-      `Job search fan-out: ${fetchQueries.length} searches (queries × locations) × ${providers.length} providers = ${tasks.length} tasks${options.refresh ? ' (query log bypassed)' : ''}`,
+      `Job search fan-out: ${searches.length} searches (queries × locations) over ${providers.length} providers = ${tasks.length} tasks${options.refresh ? ' (query log bypassed)' : ''}`,
     );
 
     const timeoutMs = options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
@@ -575,12 +612,12 @@ export class JobSearchService {
 
     const listings = await this.withTimeout(
       provider.source,
-      (signal) =>
+      (signal, deadline) =>
         provider.search(
           Object.keys(query.filters).length > 0
             ? { query: query.text, filters: { ...query.filters } }
             : { query: query.text },
-          { signal },
+          { signal, deadline },
         ),
       timeoutMs,
     );
@@ -614,16 +651,21 @@ export class JobSearchService {
   }
 
   /**
-   * Drops queries that would send an empty search to a provider, and
-   * collapses repeats.
+   * The searches one provider gets: queries that would send an empty search
+   * dropped, the filters it does not honour removed, and repeats collapsed.
    *
    * Repeats are worth removing rather than tolerating: provider calls are
    * metered, and two identical queries buy two billed calls whose results
    * deduplication then throws away. Queries are identical when their
    * query-log keys are: the same text up to case and whitespace, and the same
-   * country and remote filter.
+   * supported country and remote filter.
+   *
+   * @param supported - The provider's `supportedSearchFilters`.
    */
-  private fetchQueries(queries: SearchQuery[]): FetchQuery[] {
+  private fetchQueries(
+    queries: SearchQuery[],
+    supported: readonly ProviderSearchFilter[],
+  ): FetchQuery[] {
     if (!Array.isArray(queries)) {
       return [];
     }
@@ -636,13 +678,7 @@ export class JobSearchService {
         continue;
       }
 
-      const filters: ProviderFilters = {};
-      if (query.filters?.remote === true) {
-        filters.remote = true;
-      }
-      if (isCountryCode(query.filters?.country)) {
-        filters.country = query.filters.country;
-      }
+      const filters = supportedFilters(query.filters, supported);
       const filterKey = this.queryLog.filterKey(filters);
       const key = `${this.queryLog.queryKey(query.query)}|${filterKey}`;
       if (seen.has(key)) {
@@ -653,6 +689,13 @@ export class JobSearchService {
     }
 
     return unique;
+  }
+
+  /** The search filters a provider honours; every one by default. */
+  private searchFiltersOf(
+    provider: JobProvider,
+  ): readonly ProviderSearchFilter[] {
+    return provider.supportedSearchFilters ?? PROVIDER_SEARCH_FILTERS;
   }
 
   /** Query-log freshness of a provider: its own TTL, else the log's. */
@@ -687,7 +730,9 @@ export class JobSearchService {
   /**
    * Rejects with a `timeout` {@link JobProviderError} if the provider call
    * does not settle in time, and aborts the signal handed to the call so the
-   * provider stops its request and any retries.
+   * provider stops its request and any retries. The call also gets the
+   * deadline (epoch ms) at which that happens, so a provider that queues
+   * requests can refuse one that could not start in time.
    *
    * `Promise.allSettled` waits for every task, so an unbounded provider call
    * would stall the whole search. The timer is always cleared so a fast
@@ -695,11 +740,12 @@ export class JobSearchService {
    */
   private async withTimeout<T>(
     source: string,
-    call: (signal: AbortSignal) => Promise<T>,
+    call: (signal: AbortSignal, deadline: number) => Promise<T>,
     timeoutMs: number,
   ): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
     const controller = new AbortController();
+    const deadline = Date.now() + timeoutMs;
 
     const timeout = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
@@ -716,7 +762,7 @@ export class JobSearchService {
 
     try {
       return await Promise.race([
-        Promise.resolve().then(() => call(controller.signal)),
+        Promise.resolve().then(() => call(controller.signal, deadline)),
         timeout,
       ]);
     } finally {

@@ -4,10 +4,12 @@ import { LoggerService } from '../../../logger/logger.service';
 import {
   JobProvider,
   ProviderCallOptions,
+  ProviderSearchFilter,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { isCountryCode } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
+import { RequestSpacer } from './request-spacer';
 import { httpUrlOrEmpty } from './safe-url.util';
 
 /**
@@ -109,20 +111,23 @@ const SALARY_PERIOD_TO_ANNUAL: Record<string, number> = {
 @Injectable()
 export class JSearchProvider implements JobProvider {
   readonly source = JSEARCH_SOURCE;
+  readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
+    'country',
+    'remote',
+  ];
 
   private readonly logger = new LoggerService(JSearchProvider.name);
   private readonly httpClient: AxiosInstance;
   private readonly apiKey: string;
   private readonly apiHost: string;
-  private readonly minIntervalMs: number;
-  /** Earliest time (epoch ms) the next request may start. */
-  private nextRequestAt = 0;
+  private readonly spacer: RequestSpacer;
 
   constructor() {
     this.apiKey = process.env.JSEARCH_API_KEY || '';
     this.apiHost = process.env.JSEARCH_API_HOST || 'jsearch.p.rapidapi.com';
-    this.minIntervalMs = this.readMinInterval(
-      process.env.JSEARCH_MIN_INTERVAL_MS,
+    this.spacer = new RequestSpacer(
+      JSEARCH_SOURCE,
+      this.readMinInterval(process.env.JSEARCH_MIN_INTERVAL_MS),
     );
 
     this.httpClient = axios.create({
@@ -152,7 +157,7 @@ export class JSearchProvider implements JobProvider {
     const response = await this.requestWithRetry(
       SEARCH_PATH,
       this.buildSearchParams(query),
-      options.signal,
+      options,
     );
     return this.transformResponse(response);
   }
@@ -174,7 +179,7 @@ export class JSearchProvider implements JobProvider {
       response = await this.requestWithRetry(
         '/job-details',
         { job_id: externalId },
-        options.signal,
+        options,
       );
     } catch (error) {
       if (error instanceof JobProviderError && error.status === 404) {
@@ -245,18 +250,20 @@ export class JSearchProvider implements JobProvider {
    *
    * Only transient failures are retried (network errors, timeouts, HTTP 408
    * and 5xx). A 4xx such as 404 fails fast, and so does 429: retrying a rate
-   * limit inside one search only spends more quota. Once `signal` is aborted
-   * the request is cancelled and no further attempt is made.
+   * limit inside one search only spends more quota. Every attempt waits for
+   * its turn in the shared {@link RequestSpacer}, which refuses it when it
+   * could not start before `deadline`. Once `signal` is aborted the request
+   * is cancelled and no further attempt is made.
    */
   private async requestWithRetry(
     path: string,
     params: Record<string, unknown>,
-    signal?: AbortSignal,
+    { signal, deadline }: ProviderCallOptions,
   ): Promise<JSearchApiResponse> {
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      await this.waitForRequestSlot(signal);
+      await this.spacer.acquire({ signal, deadline });
       if (signal?.aborted) {
         break;
       }
@@ -297,24 +304,6 @@ export class JSearchProvider implements JobProvider {
       );
     }
     throw this.toProviderError(lastError);
-  }
-
-  /**
-   * Waits until this request may start, keeping request starts at least
-   * {@link minIntervalMs} apart across every concurrent caller. The slot is
-   * reserved synchronously, so parallel callers queue in call order. An
-   * aborted signal ends the wait early.
-   */
-  private async waitForRequestSlot(signal?: AbortSignal): Promise<void> {
-    if (this.minIntervalMs <= 0) {
-      return;
-    }
-    const now = Date.now();
-    const startAt = Math.max(now, this.nextRequestAt);
-    this.nextRequestAt = startAt + this.minIntervalMs;
-    if (startAt > now) {
-      await this.delay(startAt - now, signal);
-    }
   }
 
   private readMinInterval(raw: string | undefined): number {

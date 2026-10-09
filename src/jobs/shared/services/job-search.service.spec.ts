@@ -42,6 +42,12 @@ jest.mock('../../../logger/logger.service', () => ({
   })),
 }));
 
+/** The options every provider call gets: its abort signal and deadline. */
+const CALL_OPTIONS = {
+  signal: expect.any(AbortSignal),
+  deadline: expect.any(Number),
+};
+
 function makeLogger() {
   return {
     warn: jest.fn(),
@@ -347,11 +353,11 @@ describe('JobSearchService', () => {
 
       expect(provider.search).toHaveBeenCalledWith(
         { query: 'react developer', filters: { remote: true } },
-        { signal: expect.any(AbortSignal) },
+        CALL_OPTIONS,
       );
       expect(provider.search).toHaveBeenCalledWith(
         { query: 'vue' },
-        { signal: expect.any(AbortSignal) },
+        CALL_OPTIONS,
       );
     });
 
@@ -1016,7 +1022,7 @@ describe('JobSearchService', () => {
       expect(provider.search).toHaveBeenCalledTimes(1);
       expect(provider.search).toHaveBeenCalledWith(
         { query: 'react' },
-        { signal: expect.any(AbortSignal) },
+        CALL_OPTIONS,
       );
     });
 
@@ -1173,7 +1179,7 @@ describe('JobSearchService', () => {
       expect(provider.search).toHaveBeenCalledTimes(2);
       expect(provider.search).toHaveBeenLastCalledWith(
         { query: 'vue' },
-        { signal: expect.any(AbortSignal) },
+        CALL_OPTIONS,
       );
       expect(result.providerCalls).toBe(1);
       expect(result.postings.map((row) => row.external_id)).toEqual([
@@ -1246,6 +1252,47 @@ describe('JobSearchService', () => {
       ]);
     });
 
+    it('keys and sends only the filters a provider supports', async () => {
+      const countryOnly = Object.assign(new ProviderA(async () => []), {
+        supportedSearchFilters: ['country'] as const,
+      });
+      const remoteOnly = Object.assign(new ProviderB(async () => []), {
+        supportedSearchFilters: ['remote'] as const,
+      });
+      const { service, db } = buildHarness([countryOnly, remoteOnly]);
+
+      const result = await service.fetchPostings(
+        searchesPerLocation(['react'], { remote: true }, ['AR', 'BR']),
+      );
+
+      expect(countryOnly.search.mock.calls.map(([search]) => search)).toEqual([
+        { query: 'react', filters: { country: 'AR' } },
+        { query: 'react', filters: { country: 'BR' } },
+      ]);
+      // The Locations collapse into one search for a provider without them.
+      expect(remoteOnly.search.mock.calls.map(([search]) => search)).toEqual([
+        { query: 'react', filters: { remote: true } },
+      ]);
+      expect(result.providerCalls).toBe(3);
+      expect(db.fetches.map((row) => [row.source, row.filter_key])).toEqual([
+        ['provider-a', 'country=AR'],
+        ['provider-a', 'country=BR'],
+        ['provider-b', 'remote=true'],
+      ]);
+      await expect(
+        service.countProviderMisses(['react'], { remote: true }, false, [
+          'AR',
+          'BR',
+        ]),
+      ).resolves.toBe(0);
+      await expect(
+        service.countProviderMisses(['react', 'vue'], { remote: true }, false, [
+          'AR',
+          'BR',
+        ]),
+      ).resolves.toBe(3);
+    });
+
     it('keys entries by the country, combined with the remote filter', async () => {
       const provider = new ProviderA(async () => []);
       const { service, db } = buildHarness([provider]);
@@ -1261,11 +1308,11 @@ describe('JobSearchService', () => {
       expect(provider.search).toHaveBeenCalledTimes(3);
       expect(provider.search).toHaveBeenCalledWith(
         { query: 'react', filters: { remote: true, country: 'AR' } },
-        { signal: expect.any(AbortSignal) },
+        CALL_OPTIONS,
       );
       expect(provider.search).toHaveBeenCalledWith(
         { query: 'react', filters: { country: 'AR' } },
-        { signal: expect.any(AbortSignal) },
+        CALL_OPTIONS,
       );
       expect(db.fetches.map((row) => row.filter_key)).toEqual([
         'country=AR&remote=true',
@@ -1601,9 +1648,7 @@ describe('JobSearchService', () => {
       expect(second).toEqual(first);
       expect(db.posting('provider-a', 'remote-1')).toBeDefined();
       expect(provider.getJob).toHaveBeenCalledTimes(1);
-      expect(provider.getJob).toHaveBeenCalledWith('remote-1', {
-        signal: expect.any(AbortSignal),
-      });
+      expect(provider.getJob).toHaveBeenCalledWith('remote-1', CALL_OPTIONS);
     });
 
     it('returns null and stores nothing when the provider does not know the id', async () => {
@@ -1614,15 +1659,32 @@ describe('JobSearchService', () => {
       expect(db.postings).toHaveLength(0);
     });
 
-    it('throws UnknownJobSourceError for an unregistered source', async () => {
+    it('throws UnknownJobSourceError for an unregistered source with nothing stored', async () => {
       const provider = new ProviderA(async () => []);
-      const { service, db } = buildHarness([provider]);
+      const { service } = buildHarness([provider]);
 
       await expect(service.getJob('nope', 'x')).rejects.toBeInstanceOf(
         UnknownJobSourceError,
       );
       expect(provider.getJob).not.toHaveBeenCalled();
-      expect(db.jobPosting.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('serves a stored posting whose provider is not registered (retired or disabled)', async () => {
+      const retired = new StubProvider('retired', async () => [
+        listing({ id: 'old-1', source: 'retired' }),
+      ]);
+      const db = new FakePostingsDb();
+      await buildHarness([retired], db).service.fetchPostings([
+        { query: 'react' },
+      ]);
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider], db);
+
+      await expect(service.getJob(' Retired ', 'old-1')).resolves.toMatchObject(
+        { id: 'old-1', source: 'retired' },
+      );
+      expect(retired.getJob).not.toHaveBeenCalled();
+      expect(provider.getJob).not.toHaveBeenCalled();
     });
 
     it('rethrows a JobProviderError from the provider', async () => {

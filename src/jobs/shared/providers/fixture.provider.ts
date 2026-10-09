@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { JobProvider } from '../../interfaces/job-provider.interface';
+import {
+  JobProvider,
+  ProviderSearchFilter,
+} from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { FIXTURE_JOBS, FixtureJob } from './fixture-jobs.data';
 import { httpUrlOrEmpty } from './safe-url.util';
@@ -47,12 +50,14 @@ function tokenize(text: string): string[] {
  * token match: each distinct query token scores 3 points when it appears in
  * the title and 1 point when it appears in the description. Postings are
  * returned best score first; a query with no hits returns an empty list.
- * `filters.remote` narrows the results; `filters.country` (a search
- * Location) does not, so every Location gets the same postings.
+ * `filters.remote` narrows the results; a search Location is not a
+ * supported filter (every Location would get the same postings), so it
+ * never reaches this provider or splits its query-log entries.
  */
 @Injectable()
 export class FixtureJobProvider implements JobProvider {
   readonly source = FIXTURE_SOURCE;
+  readonly supportedSearchFilters: readonly ProviderSearchFilter[] = ['remote'];
 
   search(query: SearchQuery): Promise<JobListing[]> {
     const tokens = [...new Set(tokenize(query.query ?? ''))];

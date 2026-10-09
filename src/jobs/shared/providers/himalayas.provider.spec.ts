@@ -51,13 +51,19 @@ function response(jobs: unknown[]) {
 /** Builds an error shaped like an AxiosError (recognized by the mocked guard). */
 function axiosError(
   message: string,
-  options: { status?: number; code?: string } = {},
+  options: {
+    status?: number;
+    code?: string;
+    headers?: Record<string, string>;
+  } = {},
 ): Error {
   return Object.assign(new Error(message), {
     isAxiosError: true,
     code: options.code,
     response:
-      options.status === undefined ? undefined : { status: options.status },
+      options.status === undefined
+        ? undefined
+        : { status: options.status, headers: options.headers ?? {} },
   });
 }
 
@@ -103,6 +109,10 @@ describe('HimalayasProvider', () => {
       expect(provider.source).toBe('himalayas');
       expect(provider.attributionName).toBe('Himalayas');
       expect(provider.syndicationAllowed).toBe(false);
+    });
+
+    it('supports the country search filter only (every job is remote)', () => {
+      expect(provider.supportedSearchFilters).toEqual(['country']);
     });
 
     it('calls the public API with a descriptive User-Agent and a 15 s timeout', () => {
@@ -346,15 +356,25 @@ describe('HimalayasProvider', () => {
       expect(listing.salaryCurrency).toBe('EUR');
     });
 
-    it('keeps amounts of an unknown period as reported and drops non-numbers', async () => {
-      const listing = await mapOne({
+    it('drops the amounts of an unknown period and non-numbers', async () => {
+      const unknownPeriod = await mapOne({
         minSalary: 5000,
-        maxSalary: 'a lot',
+        maxSalary: 6000,
         salaryPeriod: 'per project',
+        currency: 'USD',
+      });
+      const noPeriod = await mapOne({ minSalary: 5000, salaryPeriod: null });
+      const notANumber = await mapOne({
+        minSalary: 'a lot',
+        maxSalary: 90000,
+        salaryPeriod: 'annual',
       });
 
-      expect(listing.salaryMin).toBe(5000);
-      expect(listing.salaryMax).toBeUndefined();
+      expect(unknownPeriod.salaryMin).toBeUndefined();
+      expect(unknownPeriod.salaryMax).toBeUndefined();
+      expect(noPeriod.salaryMin).toBeUndefined();
+      expect(notANumber.salaryMin).toBeUndefined();
+      expect(notANumber.salaryMax).toBe(90000);
     });
 
     it('lists up to three countries by name, alphabetically', async () => {
@@ -433,6 +453,33 @@ describe('HimalayasProvider', () => {
         HIMALAYAS_MAX_DESCRIPTION_LENGTH,
       );
       expect(listing.description.endsWith('…')).toBe(true);
+    });
+
+    it('skips a job whose page is on another host', async () => {
+      mockGet.mockResolvedValueOnce(
+        response([
+          job({
+            guid: 'https://evil.example/companies/acme/jobs/dev',
+            applicationLink: 'https://evil.example/companies/acme/jobs/dev',
+          }),
+        ]),
+      );
+
+      await expect(provider.search({ query: 'q' })).resolves.toEqual([]);
+    });
+
+    it('also accepts job pages on the configured API host', async () => {
+      process.env.HIMALAYAS_API_BASE_URL = 'http://localhost:4010';
+      const local = new HimalayasProvider();
+      mockGet.mockResolvedValueOnce(
+        response([
+          job({ guid: 'http://localhost:4010/companies/acme/jobs/dev' }),
+        ]),
+      );
+
+      const [listing] = await local.search({ query: 'q' });
+
+      expect(listing.id).toBe('acme--dev');
     });
 
     it('takes the job page from applicationLink when guid is missing, and skips jobs without one', async () => {
@@ -533,6 +580,55 @@ describe('HimalayasProvider', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
+    it('pauses every request after a 429 for its Retry-After', async () => {
+      jest.useFakeTimers();
+      mockGet.mockRejectedValueOnce(
+        axiosError('Too Many', {
+          status: 429,
+          headers: { 'retry-after': '30' },
+        }),
+      );
+      await provider.search({ query: 'one' }).catch(() => undefined);
+      mockGet.mockResolvedValue(response([]));
+
+      // A caller that cannot wait 30 s is refused without a request.
+      const refused = await provider
+        .search({ query: 'two' }, { deadline: Date.now() + 10_000 })
+        .catch((e: unknown) => e);
+      expect((refused as JobProviderError).kind).toBe('rate_limited');
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      const patient = provider.search({ query: 'three' });
+      await jest.advanceTimersByTimeAsync(29_999);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      await expect(patient).resolves.toEqual([]);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('pauses 60 s after a 429 without Retry-After and refuses the queued calls', async () => {
+      jest.useFakeTimers();
+      process.env.HIMALAYAS_MIN_INTERVAL_MS = '1000';
+      const spaced = new HimalayasProvider();
+      mockGet
+        .mockRejectedValueOnce(axiosError('Too Many', { status: 429 }))
+        .mockResolvedValue(response([]));
+
+      const first = spaced.search({ query: 'one' }).catch((e: unknown) => e);
+      const queued = spaced.search({ query: 'two' }).catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(((await first) as JobProviderError).kind).toBe('rate_limited');
+      expect(((await queued) as JobProviderError).kind).toBe('rate_limited');
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      const later = spaced.search({ query: 'three' });
+      await jest.advanceTimersByTimeAsync(59_999);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      await expect(later).resolves.toEqual([]);
+    });
+
     it('passes the abort signal and stops retrying once it is aborted', async () => {
       jest.useFakeTimers();
       const controller = new AbortController();
@@ -557,6 +653,48 @@ describe('HimalayasProvider', () => {
   describe('request spacing', () => {
     beforeEach(() => {
       jest.useFakeTimers();
+    });
+
+    it('frees the turns of calls aborted while waiting', async () => {
+      process.env.HIMALAYAS_MIN_INTERVAL_MS = '1000';
+      const spaced = new HimalayasProvider();
+      mockGet.mockResolvedValue(response([]));
+      await spaced.search({ query: 'first' });
+
+      const controllers = [1, 2, 3, 4, 5].map(() => new AbortController());
+      const aborted = controllers.map((controller) =>
+        spaced
+          .search({ query: 'aborted' }, { signal: controller.signal })
+          .catch((e: unknown) => e),
+      );
+      await jest.advanceTimersByTimeAsync(100);
+      controllers.forEach((controller) => controller.abort());
+      for (const outcome of await Promise.all(aborted)) {
+        expect((outcome as JobProviderError).kind).toBe('timeout');
+      }
+
+      const next = spaced.search({ query: 'next' });
+      await jest.advanceTimersByTimeAsync(900);
+      await expect(next).resolves.toEqual([]);
+      // One request for "first", one for "next", none for the aborted calls.
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses a call that could not start before its deadline, without a request', async () => {
+      process.env.HIMALAYAS_MIN_INTERVAL_MS = '1000';
+      const spaced = new HimalayasProvider();
+      mockGet.mockResolvedValue(response([]));
+      await spaced.search({ query: 'first' });
+      const queued = spaced.search({ query: 'queued' });
+
+      const refused = await spaced
+        .search({ query: 'late' }, { deadline: Date.now() + 1500 })
+        .catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(1000);
+
+      expect((refused as JobProviderError).kind).toBe('timeout');
+      await expect(queued).resolves.toEqual([]);
+      expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
     it('starts concurrent requests a second apart by default', async () => {
@@ -625,9 +763,20 @@ describe('himalayasJobId', () => {
     'https://himalayas.app/companies/acme',
     'https://himalayas.app/companies/a--b/jobs/c',
     'https://himalayas.app/companies/acme/jobs/dev/extra',
+    'https://evil.example/companies/acme/jobs/dev',
+    'https://himalayas.app.evil.example/companies/acme/jobs/dev',
     'not a url',
   ])('returns null for %s', (url) => {
     expect(himalayasJobId(url)).toBeNull();
+  });
+
+  it('accepts the hosts it is given', () => {
+    expect(
+      himalayasJobId('http://localhost:4010/companies/acme/jobs/dev', [
+        'himalayas.app',
+        'localhost',
+      ]),
+    ).toBe('acme--dev');
   });
 });
 

@@ -4,6 +4,7 @@ import { LoggerService } from '../../../logger/logger.service';
 import {
   JobProvider,
   ProviderCallOptions,
+  ProviderSearchFilter,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
 import { SENIORITIES, Seniority } from '../../types/job-search.types';
@@ -14,6 +15,7 @@ import {
 } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
 import { htmlToText } from './html-text.util';
+import { RequestSpacer, retryAfterMs } from './request-spacer';
 import { httpUrlOrEmpty } from './safe-url.util';
 
 /**
@@ -75,8 +77,9 @@ const REQUEST_TIMEOUT_MS = 15000;
 
 /**
  * Default minimum gap between request starts. Himalayas publishes no rate
- * limit but answers 429 past it, so a search's queries are spaced out.
- * Override with `HIMALAYAS_MIN_INTERVAL_MS` (0 disables spacing).
+ * limit but answers 429 past it, so a search's queries are spaced out, and
+ * a 429 pauses every request for its `Retry-After` (default 60 s). Override
+ * the gap with `HIMALAYAS_MIN_INTERVAL_MS` (0 disables spacing).
  */
 const DEFAULT_MIN_INTERVAL_MS = 1000;
 
@@ -131,21 +134,30 @@ const MAX_NAMED_COUNTRIES = 3;
 /** Most distinct unknown country names logged; later ones are only dropped. */
 const MAX_LOGGED_UNKNOWN_COUNTRIES = 1000;
 
+/** Host of the Himalayas job pages. */
+const HIMALAYAS_HOST = 'himalayas.app';
+
 /**
  * The external id of a Himalayas job: its job page path
  * `/companies/<company>/jobs/<job>` as `<company>--<job>`, lowercase (e.g.
  * `canonical--software-developer-backend-saas`). Slugs never contain `--`,
  * so the id is unique per page, stable and URL-safe. `null` when `url` is
- * not a job page.
+ * not a job page on one of `hosts` (default himalayas.app).
  */
-export function himalayasJobId(url: string): string | null {
-  let pathname: string;
+export function himalayasJobId(
+  url: string,
+  hosts: readonly string[] = [HIMALAYAS_HOST],
+): string | null {
+  let parsed: URL;
   try {
-    pathname = new URL(url).pathname;
+    parsed = new URL(url);
   } catch {
     return null;
   }
-  const match = JOB_PAGE_PATH.exec(pathname);
+  if (!hosts.includes(parsed.hostname.toLowerCase())) {
+    return null;
+  }
+  const match = JOB_PAGE_PATH.exec(parsed.pathname);
   return match ? `${match[1]}--${match[2]}`.toLowerCase() : null;
 }
 
@@ -154,7 +166,8 @@ export function himalayasJobId(url: string): string | null {
  *
  * `search` calls `GET /jobs/api/search` with `q` and, when the query has
  * one, the ISO `country` the candidate can work from; only the first page
- * (20 jobs) is read. `getJob` always returns null: there is no single-job
+ * (20 jobs) is read. Every job is remote, so `filters.remote` is not a
+ * supported search filter. `getJob` always returns null: there is no single-job
  * endpoint, and the public detail page reads the stored posting first.
  *
  * Every job is remote and lists who may apply (`locationRestrictions`
@@ -180,20 +193,26 @@ export class HimalayasProvider implements JobProvider {
   readonly source = HIMALAYAS_SOURCE;
   readonly attributionName = HIMALAYAS_ATTRIBUTION_NAME;
   readonly syndicationAllowed = false;
+  readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
+    'country',
+  ];
   readonly queryLogTtlMs: number;
 
   private readonly logger = new LoggerService(HimalayasProvider.name);
   private readonly httpClient: AxiosInstance;
-  private readonly minIntervalMs: number;
-  /** Earliest time (epoch ms) the next request may start. */
-  private nextRequestAt = 0;
+  private readonly spacer: RequestSpacer;
+  /** Hosts a job page URL may have: himalayas.app and the API host. */
+  private readonly jobPageHosts: string[];
   /** Unknown country names already logged. */
   private readonly loggedUnknownCountries = new Set<string>();
 
   constructor() {
-    this.minIntervalMs = readNonNegativeInt(
-      process.env.HIMALAYAS_MIN_INTERVAL_MS,
-      DEFAULT_MIN_INTERVAL_MS,
+    this.spacer = new RequestSpacer(
+      HIMALAYAS_SOURCE,
+      readNonNegativeInt(
+        process.env.HIMALAYAS_MIN_INTERVAL_MS,
+        DEFAULT_MIN_INTERVAL_MS,
+      ),
     );
     const ttl = readNonNegativeInt(
       process.env.HIMALAYAS_QUERY_TTL_MS,
@@ -201,8 +220,13 @@ export class HimalayasProvider implements JobProvider {
     );
     this.queryLogTtlMs = ttl > 0 ? ttl : DEFAULT_HIMALAYAS_QUERY_TTL_MS;
 
+    const baseURL =
+      process.env.HIMALAYAS_API_BASE_URL?.trim() || DEFAULT_BASE_URL;
+    this.jobPageHosts = [HIMALAYAS_HOST, hostOf(baseURL)].filter(
+      (host): host is string => !!host,
+    );
     this.httpClient = axios.create({
-      baseURL: process.env.HIMALAYAS_API_BASE_URL?.trim() || DEFAULT_BASE_URL,
+      baseURL,
       timeout: REQUEST_TIMEOUT_MS,
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
     });
@@ -213,10 +237,13 @@ export class HimalayasProvider implements JobProvider {
    *
    * @param query - Query text; `filters.country` (ISO code) narrows it to
    *   jobs open to candidates in that country, worldwide ones included
-   * @param options - Abort signal; an aborted call stops retrying
+   * @param options - Abort signal and deadline; an aborted call stops
+   *   retrying, and a request that could not start by the deadline is not
+   *   queued
    * @returns Normalized listings (volunteer roles skipped)
-   * @throws JobProviderError when the API fails after the retry, or the
-   *   response has an unexpected shape
+   * @throws JobProviderError when the API fails after the retry, the
+   *   request queue refuses the call, or the response has an unexpected
+   *   shape
    */
   async search(
     query: SearchQuery,
@@ -227,7 +254,7 @@ export class HimalayasProvider implements JobProvider {
     if (isCountryCode(country)) {
       params.country = country;
     }
-    const response = await this.requestWithRetry(params, options.signal);
+    const response = await this.requestWithRetry(params, options);
     return this.transformResponse(response);
   }
 
@@ -238,17 +265,20 @@ export class HimalayasProvider implements JobProvider {
 
   /**
    * GET the search endpoint, retrying once after a network error, a timeout
-   * or a 5xx. A 429 or any other 4xx fails fast. Once `signal` is aborted
-   * the request is cancelled and no further attempt is made.
+   * or a 5xx. A 429 or any other 4xx fails fast (a 429 also pauses the
+   * request queue). Every attempt waits for its turn in the shared
+   * {@link RequestSpacer}, which refuses it when it could not start before
+   * `deadline`. Once `signal` is aborted the request is cancelled and no
+   * further attempt is made.
    */
   private async requestWithRetry(
     params: Record<string, string>,
-    signal?: AbortSignal,
+    { signal, deadline }: ProviderCallOptions,
   ): Promise<HimalayasSearchResponse> {
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      await this.waitForRequestSlot(signal);
+      await this.spacer.acquire({ signal, deadline });
       if (signal?.aborted) {
         break;
       }
@@ -288,24 +318,6 @@ export class HimalayasProvider implements JobProvider {
     throw this.toProviderError(lastError);
   }
 
-  /**
-   * Waits until this request may start, keeping request starts at least
-   * {@link minIntervalMs} apart across every concurrent caller. The slot is
-   * reserved synchronously, so parallel callers queue in call order. An
-   * aborted signal ends the wait early.
-   */
-  private async waitForRequestSlot(signal?: AbortSignal): Promise<void> {
-    if (this.minIntervalMs <= 0) {
-      return;
-    }
-    const now = Date.now();
-    const startAt = Math.max(now, this.nextRequestAt);
-    this.nextRequestAt = startAt + this.minIntervalMs;
-    if (startAt > now) {
-      await this.delay(startAt - now, signal);
-    }
-  }
-
   /** Network errors, timeouts and 5xx are retried; 4xx (429 too) are not. */
   private isRetryable(error: unknown): boolean {
     if (!axios.isAxiosError(error)) {
@@ -336,7 +348,11 @@ export class HimalayasProvider implements JobProvider {
       const status = error.response?.status;
 
       if (status === 429) {
-        this.logger.warn('Himalayas API rate limit exceeded (HTTP 429)');
+        const pauseMs = retryAfterMs(error.response?.headers?.['retry-after']);
+        this.spacer.pauseUntil(Date.now() + pauseMs);
+        this.logger.warn(
+          `Himalayas API rate limit exceeded (HTTP 429); requests paused for ${pauseMs}ms`,
+        );
         return new JobProviderError(
           HIMALAYAS_SOURCE,
           'rate_limited',
@@ -415,7 +431,7 @@ export class HimalayasProvider implements JobProvider {
     }
 
     const url = httpUrlOrEmpty(job.guid) || httpUrlOrEmpty(job.applicationLink);
-    const id = url ? himalayasJobId(url) : null;
+    const id = url ? himalayasJobId(url, this.jobPageHosts) : null;
     if (!id) {
       this.logger.debug(
         `Himalayas job without a job page URL skipped: ${String(job.guid)}`,
@@ -567,17 +583,31 @@ function numberArray(value: unknown): number[] {
 }
 
 /**
- * An amount times the period multiplier, rounded; as reported when the
- * period is unknown; undefined when it is not a finite number.
+ * An amount times the period multiplier, rounded; undefined when it is not
+ * a finite number or the period is unknown (an amount of unknown period
+ * cannot be compared with annual salaries).
  */
 function annualize(
   amount: unknown,
   multiplier: number | undefined,
 ): number | undefined {
-  if (typeof amount !== 'number' || !Number.isFinite(amount)) {
+  if (
+    typeof amount !== 'number' ||
+    !Number.isFinite(amount) ||
+    multiplier === undefined
+  ) {
     return undefined;
   }
-  return multiplier === undefined ? amount : Math.round(amount * multiplier);
+  return Math.round(amount * multiplier);
+}
+
+/** The lowercase hostname of a URL, or undefined when it is not one. */
+function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).hostname.toLowerCase() || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A Unix timestamp in seconds as a Date; undefined when not one. */

@@ -7,7 +7,20 @@ export interface ProviderCallOptions {
    * Providers pass it to their HTTP client and stop retrying once aborted.
    */
   signal?: AbortSignal;
+  /**
+   * Epoch ms at which the caller stops waiting (when `signal` will abort).
+   * A provider that queues requests refuses one that could not start by
+   * then instead of holding a turn for it.
+   */
+  deadline?: number;
 }
+
+/**
+ * Search filters a provider can apply on its side: the candidate's country
+ * (`filters.country`) and remote-only (`filters.remote === true`).
+ */
+export const PROVIDER_SEARCH_FILTERS = ['country', 'remote'] as const;
+export type ProviderSearchFilter = (typeof PROVIDER_SEARCH_FILTERS)[number];
 
 /**
  * How a provider's postings may be shown and passed on (contract L4),
@@ -40,6 +53,13 @@ export interface JobProvider {
    * Every listing the provider returns carries this value in `source`.
    */
   readonly source: string;
+
+  /**
+   * The search filters this provider honours. Only these reach its search
+   * calls and its query-log keys, so a filter it ignores neither splits its
+   * cache nor costs another call. Default: every {@link ProviderSearchFilter}.
+   */
+  readonly supportedSearchFilters?: readonly ProviderSearchFilter[];
 
   /**
    * How long a fetched (query, filters) stays fresh in the shared query log.

@@ -161,6 +161,10 @@ describe('FixtureJobProvider', () => {
       expect(onSiteOnly.every((job) => job.isRemote === false)).toBe(true);
     });
 
+    it('declares remote as its only supported search filter', () => {
+      expect(provider.supportedSearchFilters).toEqual(['remote']);
+    });
+
     it('returns the same postings for any country (no network, no narrowing)', async () => {
       const anywhere = await provider.search({ query: 'engineer' });
       const argentina = await provider.search({

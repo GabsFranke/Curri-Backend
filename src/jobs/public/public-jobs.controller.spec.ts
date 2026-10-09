@@ -492,7 +492,10 @@ describe('PublicJobsController (HTTP)', () => {
 
 describe('GET /jobs/:source/:jobId over the posting store (D17)', () => {
   /** The real search service over a stubbed posting store and provider. */
-  async function createStoreApp(stored: JobListing[]) {
+  async function createStoreApp(
+    stored: JobListing[],
+    setUpRegistry: (registry: ProviderRegistry) => void = () => undefined,
+  ) {
     const rows = stored.map((job, index) => ({
       id: `posting-${index}`,
       first_seen_at: new Date(),
@@ -526,6 +529,7 @@ describe('GET /jobs/:source/:jobId over the posting store (D17)', () => {
     };
     const registry = new ProviderRegistry();
     registry.register(provider);
+    setUpRegistry(registry);
     const logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
     const service = new JobSearchService(
       registry,
@@ -561,6 +565,74 @@ describe('GET /jobs/:source/:jobId over the posting store (D17)', () => {
     });
     expect(store.provider.getJob).not.toHaveBeenCalled();
     expect(store.postings.upsertListings).not.toHaveBeenCalled();
+  });
+
+  it('serves a stored posting whose provider is not registered (JSearch)', async () => {
+    const store = await createStoreApp([
+      listing({ id: 'js-1', source: 'jsearch', sourceIds: undefined }),
+    ]);
+    app = store.app;
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/jobs/jsearch/js-1')
+      .expect(200);
+
+    expect(res.body.job).toMatchObject({
+      id: 'js-1',
+      source: 'jsearch',
+      attribution: null,
+      syndicationAllowed: true,
+    });
+    expect(store.provider.getJob).not.toHaveBeenCalled();
+  });
+
+  it('keeps the attribution of a disabled (described) provider', async () => {
+    const store = await createStoreApp(
+      [
+        listing({
+          id: 'acme--dev',
+          source: 'himalayas',
+          url: 'https://himalayas.app/companies/acme/jobs/dev',
+          sourceIds: undefined,
+        }),
+      ],
+      (registry) =>
+        registry.describe({
+          source: 'himalayas',
+          attributionName: 'Himalayas',
+          syndicationAllowed: false,
+          search: jest.fn(),
+          getJob: jest.fn(),
+        }),
+    );
+    app = store.app;
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/jobs/himalayas/acme--dev')
+      .expect(200);
+
+    expect(res.body.job).toMatchObject({
+      attribution: {
+        name: 'Himalayas',
+        url: 'https://himalayas.app/companies/acme/jobs/dev',
+      },
+      syndicationAllowed: false,
+    });
+  });
+
+  it('answers 400 UNKNOWN_SOURCE for an unregistered source with nothing stored', async () => {
+    const store = await createStoreApp([]);
+    app = store.app;
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/jobs/jsearch/js-404')
+      .expect(400);
+
+    expect(res.body.message).toMatchObject({ code: 'UNKNOWN_SOURCE' });
+    expect(store.postings.findBySourceExternalId).toHaveBeenCalledWith(
+      'jsearch',
+      'js-404',
+    );
   });
 
   it('calls the provider for an unknown posting and stores it', async () => {

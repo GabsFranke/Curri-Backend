@@ -306,11 +306,22 @@ describe('JSearchProvider', () => {
       const [onSite, remote, empty] = await provider.search(baseSearchQuery);
       mockGet.mockResolvedValueOnce(singleJobResponse({ job_country: 'XX' }));
       const [invalid] = await provider.search(baseSearchQuery);
+      // Only job_country counts: a state code is never read as a country.
+      mockGet.mockResolvedValueOnce(
+        singleJobResponse({
+          job_city: 'Little Rock',
+          job_state: 'AR',
+          job_country: null,
+        }),
+      );
+      const [stateOnly] = await provider.search(baseSearchQuery);
 
       expect(onSite.country).toBe('US');
       expect(remote.country).toBeUndefined();
       expect(empty.country).toBeUndefined();
       expect(invalid.country).toBeUndefined();
+      expect(stateOnly.location).toBe('Little Rock, AR');
+      expect(stateOnly.country).toBeUndefined();
     });
 
     it('should not pass date_posted when filter is "any"', async () => {
@@ -447,6 +458,42 @@ describe('JSearchProvider', () => {
       expect(mockGet).toHaveBeenCalledTimes(2);
 
       await Promise.all([first, second]);
+    });
+
+    it('gives the turns of aborted calls to the next caller', async () => {
+      process.env.JSEARCH_MIN_INTERVAL_MS = '1000';
+      const spaced = new JSearchProvider();
+      mockGet.mockResolvedValue(emptyResponse);
+      await spaced.search({ query: 'one' });
+
+      const controllers = [1, 2, 3].map(() => new AbortController());
+      const aborted = controllers.map((controller) =>
+        spaced
+          .search({ query: 'aborted' }, { signal: controller.signal })
+          .catch((e: unknown) => e),
+      );
+      controllers.forEach((controller) => controller.abort());
+      await Promise.all(aborted);
+      const next = spaced.search({ query: 'two' });
+
+      await jest.advanceTimersByTimeAsync(1000);
+      await next;
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses a call that could not start before its deadline', async () => {
+      process.env.JSEARCH_MIN_INTERVAL_MS = '1000';
+      const spaced = new JSearchProvider();
+      mockGet.mockResolvedValue(emptyResponse);
+      await spaced.search({ query: 'one' });
+
+      const outcome = await spaced
+        .search({ query: 'two' }, { deadline: Date.now() + 500 })
+        .catch((e: unknown) => e);
+
+      expect(outcome).toBeInstanceOf(JobProviderError);
+      expect((outcome as JobProviderError).kind).toBe('timeout');
+      expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
     it('stops waiting for a slot once the call is aborted', async () => {
