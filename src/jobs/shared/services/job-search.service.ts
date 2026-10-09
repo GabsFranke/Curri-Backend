@@ -7,10 +7,12 @@ import {
   ProviderListingTerms,
   ProviderSearchFilter,
   SearchClient,
+  SearchPlanContext,
 } from '../../interfaces/job-provider.interface';
 import {
   JobListing,
   JobSearchFilters,
+  RemoteScope,
   SearchQuery,
 } from '../../types/job.types';
 import {
@@ -48,9 +50,11 @@ import { DeduplicationService } from '../providers/deduplication.service';
 import { ProviderRegistry } from '../providers/provider-registry';
 
 /**
- * Per-user provider budget: at most this many provider requests per user in
- * one {@link PROVIDER_BUDGET_WINDOW_MS} window (query-log misses of the
- * user's search runs). Query-log hits never count.
+ * Per-user, per-provider budget: by default at most this many requests to
+ * each provider per user in one {@link PROVIDER_BUDGET_WINDOW_MS} window
+ * (query-log misses of the user's search runs). Query-log hits and searches
+ * a provider would answer without a request never count. Override with
+ * `JOBS_PROVIDER_BUDGET_MAX_CALLS`.
  */
 export const PROVIDER_BUDGET_MAX_CALLS = 60;
 export const PROVIDER_BUDGET_WINDOW_MS = 10 * 60 * 1000;
@@ -184,9 +188,17 @@ export function searchesPerLocation(
  */
 @Injectable()
 export class JobSearchService {
-  /** Provider budgets by user id, least recently active first. */
-  private readonly providerBudgets = new Map<string, ProviderBudget>();
+  /**
+   * Provider budgets by user id (least recently active first), each by
+   * provider source.
+   */
+  private readonly providerBudgets = new Map<
+    string,
+    Map<string, ProviderBudget>
+  >();
   private lastBudgetSweep = 0;
+  /** Requests per provider, user and window (`JOBS_PROVIDER_BUDGET_MAX_CALLS`). */
+  private readonly budgetMaxCalls: number;
 
   constructor(
     private readonly providerRegistry: ProviderRegistry,
@@ -194,7 +206,13 @@ export class JobSearchService {
     private readonly postings: JobPostingsService,
     private readonly queryLog: ProviderQueryLogService,
     private readonly logger: LoggerService,
-  ) {}
+  ) {
+    const configured = Number(process.env.JOBS_PROVIDER_BUDGET_MAX_CALLS);
+    this.budgetMaxCalls =
+      Number.isInteger(configured) && configured > 0
+        ? configured
+        : PROVIDER_BUDGET_MAX_CALLS;
+  }
 
   /**
    * Fetches postings for every query from every registered provider, through
@@ -422,28 +440,71 @@ export class JobSearchService {
     filters?: { remote?: boolean } | null,
     refresh = false,
     locations: readonly string[] = [],
+    context: SearchPlanContext = { hasClient: false },
   ): Promise<number> {
-    const perLocation = locationFilters(filters, locations);
-    const misses = await Promise.all(
-      this.providerRegistry.getAll().map((provider) => {
-        const supported = this.searchFiltersOf(provider);
-        return this.queryLog.countMisses(
+    const bySource = await this.countProviderMissesBySource(
+      queries,
+      filters,
+      refresh,
+      locations,
+      context,
+    );
+    return Object.values(bySource).reduce((total, count) => total + count, 0);
+  }
+
+  /**
+   * {@link countProviderMisses} by provider source (lowercase): only the
+   * searches a provider would make a request for count (see
+   * `JobProvider.canSearch` and `requiresClient`).
+   *
+   * @param context - Whether the search will have an end user: a run
+   *   started by a request has one, and so does the estimate shown with the
+   *   draft (runs start from the app).
+   */
+  async countProviderMissesBySource(
+    queries: string[],
+    filters?: { remote?: boolean } | null,
+    refresh = false,
+    locations: readonly string[] = [],
+    context: SearchPlanContext = { hasClient: false },
+  ): Promise<Record<string, number>> {
+    const tasks = this.plannedTasks(
+      searchesPerLocation(queries, filters, locations),
+      this.providerRegistry.getAll(),
+      context,
+    );
+    const groups = new Map<
+      string,
+      { provider: JobProvider; filterKey: QueryFilterKey; queries: string[] }
+    >();
+    for (const { provider, query } of tasks) {
+      const key = `${normalizeSource(provider.source)} ${query.filterKey}`;
+      const group = groups.get(key) ?? {
+        provider,
+        filterKey: query.filterKey,
+        queries: [],
+      };
+      group.queries.push(query.text);
+      groups.set(key, group);
+    }
+
+    const counts: Record<string, number> = {};
+    for (const provider of this.providerRegistry.getAll()) {
+      counts[normalizeSource(provider.source)] = 0;
+    }
+    await Promise.all(
+      [...groups.values()].map(async ({ provider, filterKey, queries }) => {
+        const misses = await this.queryLog.countMisses(
           queries,
           [{ source: provider.source, ttlMs: this.queryLogTtlOf(provider) }],
-          [
-            ...new Set(
-              perLocation.map((providerFilters) =>
-                this.queryLog.filterKey(
-                  supportedFilters(providerFilters, supported),
-                ),
-              ),
-            ),
-          ],
+          [filterKey],
           refresh,
         );
+        // Read after the await: the groups of one provider run concurrently.
+        counts[normalizeSource(provider.source)] += misses;
       }),
     );
-    return misses.reduce((total, count) => total + count, 0);
+    return counts;
   }
 
   /** Source ids of the registered providers, in registration order. */
@@ -470,37 +531,61 @@ export class JobSearchService {
   }
 
   /**
-   * Counts `calls` provider requests against the user's budget, or throws
-   * {@link ProviderBudgetExceededError} (counting nothing) when they would
-   * exceed it. Anonymous calls (no `userId`) are not budgeted here; the
-   * public endpoints are rate limited per client instead.
+   * Counts provider requests (by provider source) against the user's
+   * budget of each provider, or throws {@link ProviderBudgetExceededError}
+   * (counting nothing) when any provider's would be exceeded; its
+   * `retryAfterSeconds` is when every exceeded window has reset. Anonymous
+   * calls (no `userId`) are not budgeted here; the public endpoints are
+   * rate limited per client instead.
    */
-  reserveProviderCalls(userId: string | undefined, calls: number): void {
-    if (!userId || calls <= 0) {
+  reserveProviderCalls(
+    userId: string | undefined,
+    callsBySource: Record<string, number>,
+  ): void {
+    const requested = Object.entries(callsBySource).filter(
+      ([, calls]) => calls > 0,
+    );
+    if (!userId || requested.length === 0) {
       return;
     }
 
     const now = Date.now();
     this.sweepProviderBudgets(now);
 
-    const current = this.providerBudgets.get(userId);
-    const budget =
-      current && now - current.windowStart < PROVIDER_BUDGET_WINDOW_MS
-        ? current
-        : { windowStart: now, used: 0 };
-
-    if (budget.used + calls > PROVIDER_BUDGET_MAX_CALLS) {
-      const retryAfterMs = budget.windowStart + PROVIDER_BUDGET_WINDOW_MS - now;
-      this.logger.warn(
-        `Provider budget exceeded for user ${userId}: ${budget.used} of ${PROVIDER_BUDGET_MAX_CALLS} calls used, ${calls} more requested`,
-      );
+    const budgets =
+      this.providerBudgets.get(userId) ?? new Map<string, ProviderBudget>();
+    const next = new Map<string, ProviderBudget>();
+    let retryAfterMs = 0;
+    for (const [source, calls] of requested) {
+      const current = budgets.get(source);
+      const budget =
+        current && now - current.windowStart < PROVIDER_BUDGET_WINDOW_MS
+          ? current
+          : { windowStart: now, used: 0 };
+      if (budget.used + calls > this.budgetMaxCalls) {
+        retryAfterMs = Math.max(
+          retryAfterMs,
+          budget.windowStart + PROVIDER_BUDGET_WINDOW_MS - now,
+        );
+        this.logger.warn(
+          `Provider budget exceeded for user ${userId}: ${source} ${budget.used} of ${this.budgetMaxCalls} calls used, ${calls} more requested`,
+        );
+      }
+      next.set(source, {
+        windowStart: budget.windowStart,
+        used: budget.used + calls,
+      });
+    }
+    if (retryAfterMs > 0) {
       throw new ProviderBudgetExceededError(Math.ceil(retryAfterMs / 1000));
     }
 
-    budget.used += calls;
+    for (const [source, budget] of next) {
+      budgets.set(source, budget);
+    }
     // Re-insert so the map stays ordered by last activity.
     this.providerBudgets.delete(userId);
-    this.providerBudgets.set(userId, budget);
+    this.providerBudgets.set(userId, budgets);
   }
 
   /** The registered providers whose `publicBoard` is not false. */
@@ -547,15 +632,9 @@ export class JobSearchService {
       };
     }
 
-    const tasks: FanOutTask[] = [];
-    for (const provider of providers) {
-      for (const query of this.fetchQueries(
-        queries,
-        this.searchFiltersOf(provider),
-      )) {
-        tasks.push({ provider, query });
-      }
-    }
+    const tasks = this.plannedTasks(queries, providers, {
+      hasClient: !!options.client,
+    });
 
     this.logger.log(
       `Job search fan-out: ${searches.length} searches (queries × locations) over ${providers.length} providers = ${tasks.length} tasks${options.refresh ? ' (query log bypassed)' : ''}`,
@@ -617,9 +696,12 @@ export class JobSearchService {
       this.logger.debug(
         `Query log hit: ${provider.source} "${query.text}" (${outcome.value.cachedIds.length} postings)`,
       );
+      // Entries logged before the per-Location rule (or by another task
+      // shape) may hold postings the Location cannot apply to.
+      const country = query.filters.country;
       for (const id of outcome.value.cachedIds) {
         const row = cachedRows.get(id);
-        if (row) {
+        if (row && (country === undefined || rowOpenToCountry(row, country))) {
           rows.push(row);
         }
       }
@@ -757,6 +839,37 @@ export class JobSearchService {
     return unique;
   }
 
+  /**
+   * The searches each provider would make a request for: its
+   * {@link fetchQueries}, without providers that require an end user when
+   * there is none, and without the searches its `canSearch` declines.
+   */
+  private plannedTasks(
+    queries: SearchQuery[],
+    providers: JobProvider[],
+    context: SearchPlanContext,
+  ): FanOutTask[] {
+    const tasks: FanOutTask[] = [];
+    for (const provider of providers) {
+      if (provider.requiresClient === true && !context.hasClient) {
+        continue;
+      }
+      for (const query of this.fetchQueries(
+        queries,
+        this.searchFiltersOf(provider),
+      )) {
+        const search: SearchQuery =
+          Object.keys(query.filters).length > 0
+            ? { query: query.text, filters: { ...query.filters } }
+            : { query: query.text };
+        if (provider.canSearch?.(search, context) !== false) {
+          tasks.push({ provider, query });
+        }
+      }
+    }
+    return tasks;
+  }
+
   /** The search filters a provider honours; every one by default. */
   private searchFiltersOf(
     provider: JobProvider,
@@ -779,8 +892,13 @@ export class JobSearchService {
   private sweepProviderBudgets(now: number): void {
     if (now - this.lastBudgetSweep >= PROVIDER_BUDGET_WINDOW_MS) {
       this.lastBudgetSweep = now;
-      for (const [userId, budget] of this.providerBudgets) {
-        if (now - budget.windowStart >= PROVIDER_BUDGET_WINDOW_MS) {
+      for (const [userId, budgets] of this.providerBudgets) {
+        for (const [source, budget] of budgets) {
+          if (now - budget.windowStart >= PROVIDER_BUDGET_WINDOW_MS) {
+            budgets.delete(source);
+          }
+        }
+        if (budgets.size === 0) {
           this.providerBudgets.delete(userId);
         }
       }
@@ -967,6 +1085,17 @@ function mergedCopies(
     }
   }
   return [...ids];
+}
+
+/** {@link isOpenToCountry} of a stored posting. */
+function rowOpenToCountry(row: JobPosting, country: string): boolean {
+  return isOpenToCountry(
+    {
+      remoteScope: (row.remote_scope ?? undefined) as RemoteScope | undefined,
+      locationRestrictions: row.location_restrictions,
+    },
+    country,
+  );
 }
 
 /** `postedDate` as epoch millis, or `undefined` when missing or invalid. */

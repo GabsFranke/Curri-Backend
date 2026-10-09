@@ -433,11 +433,13 @@ export class SearchDraftService {
       updatedAt: draftUpdatedAt(row),
       // Reveals recent identical searches by other users: an accepted risk,
       // see JobSearchService.countProviderMisses.
+      // A run is started from the app, so it has an end user.
       providerRequests: await this.jobSearch.countProviderMisses(
         draft.queries,
         draft.filters,
         false,
         draft.locations,
+        { hasClient: true },
       ),
     };
   }

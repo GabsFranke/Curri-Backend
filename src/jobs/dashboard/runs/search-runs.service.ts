@@ -54,10 +54,10 @@ export class SearchRunsService {
    *    read before the insert, and on a `P2002` from the one-active index.
    * 4. Inserts the `queued` run with a lease and snapshots of the draft
    *    queries, filters and Locations.
-   * 5. Reserves the provider budget for the query-log misses, one task per
-   *    provider, query and Location (every task with `refresh`). Over
-   *    budget the run is deleted: 429 `PROVIDER_BUDGET_EXCEEDED` with
-   *    `details.retryAfterSeconds`.
+   * 5. Reserves each provider's budget for its query-log misses, one task
+   *    per provider, query and Location (every task with `refresh`) that
+   *    would make a request. Over any budget the run is deleted: 429
+   *    `PROVIDER_BUDGET_EXCEEDED` with `details.retryAfterSeconds`.
    * 6. Schedules the worker with `client`, the end user who asked (in
    *    memory only, never stored).
    */
@@ -109,11 +109,12 @@ export class SearchRunsService {
     });
 
     try {
-      const misses = await this.jobSearch.countProviderMisses(
+      const misses = await this.jobSearch.countProviderMissesBySource(
         queries,
         filters,
         refresh,
         locations,
+        { hasClient: !!client },
       );
       this.jobSearch.reserveProviderCalls(userId, misses);
     } catch (error) {

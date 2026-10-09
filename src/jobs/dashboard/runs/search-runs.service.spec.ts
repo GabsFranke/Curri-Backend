@@ -61,7 +61,7 @@ describe('SearchRunsService', () => {
     >;
   };
   let jobSearch: {
-    countProviderMisses: jest.Mock;
+    countProviderMissesBySource: jest.Mock;
     reserveProviderCalls: jest.Mock;
   };
   let worker: { run: jest.Mock };
@@ -90,7 +90,9 @@ describe('SearchRunsService', () => {
       },
     };
     jobSearch = {
-      countProviderMisses: jest.fn().mockResolvedValue(2),
+      countProviderMissesBySource: jest
+        .fn()
+        .mockResolvedValue({ himalayas: 2, careerjet: 2 }),
       reserveProviderCalls: jest.fn(),
     };
     worker = { run: jest.fn().mockResolvedValue(undefined) };
@@ -130,13 +132,17 @@ describe('SearchRunsService', () => {
       expect(data.lease_expires_at.getTime()).toBeGreaterThanOrEqual(
         before + RUN_LEASE_MS,
       );
-      expect(jobSearch.countProviderMisses).toHaveBeenCalledWith(
+      expect(jobSearch.countProviderMissesBySource).toHaveBeenCalledWith(
         ['react developer', 'node'],
         { remote: true, salaryMin: 60000 },
         true,
         ['AR', 'BR'],
+        { hasClient: true },
       );
-      expect(jobSearch.reserveProviderCalls).toHaveBeenCalledWith(USER, 2);
+      expect(jobSearch.reserveProviderCalls).toHaveBeenCalledWith(USER, {
+        himalayas: 2,
+        careerjet: 2,
+      });
       expect(dto).toMatchObject({
         status: 'queued',
         locations: ['AR', 'BR'],

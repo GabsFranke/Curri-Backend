@@ -12,6 +12,12 @@ export interface SearchClient {
   userAgent: string;
 }
 
+/** What the search service knows when it plans a provider's searches. */
+export interface SearchPlanContext {
+  /** Whether the search has an end user ({@link ProviderCallOptions.client}). */
+  hasClient: boolean;
+}
+
 /** Per-call options the search service passes to a provider. */
 export interface ProviderCallOptions {
   /**
@@ -110,6 +116,14 @@ export interface JobProvider {
    * Default false.
    */
   readonly requiresClient?: boolean;
+
+  /**
+   * Whether `search` would make a request for this query at all (default
+   * true). A provider that answers some searches without one (a country it
+   * has no site for) says so here, so those searches are neither run,
+   * logged, nor counted as provider calls or against budgets.
+   */
+  canSearch?(query: SearchQuery, context: SearchPlanContext): boolean;
 
   /**
    * Search for jobs using the provider's API.

@@ -193,6 +193,8 @@ describe('SearchDraftService', () => {
         { remote: true, salaryMin: 90000 },
         false,
         ['AR', 'BR'],
+        // Runs start from the app, so they have an end user.
+        { hasClient: true },
       );
     });
 

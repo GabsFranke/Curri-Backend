@@ -630,7 +630,7 @@ describe('job runs on a real database (5899)', () => {
     it('deletes the run when the provider budget is spent (429)', async () => {
       const userId = await createUser();
       await setDraft(userId, [`budget ${randomUUID()}`]);
-      h.jobSearch.reserveProviderCalls(userId, 60);
+      h.jobSearch.reserveProviderCalls(userId, { [SOURCE]: 60 });
 
       const error: unknown = await h.searchRuns
         .start(userId, {})

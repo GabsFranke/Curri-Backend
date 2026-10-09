@@ -1891,12 +1891,12 @@ describe('JobSearchService', () => {
     it('rejects calls past the user budget and counts none of them', () => {
       const { service } = buildHarness([]);
 
-      service.reserveProviderCalls(USER, PROVIDER_BUDGET_MAX_CALLS - 1);
-      expect(() => service.reserveProviderCalls(USER, 2)).toThrow(
+      service.reserveProviderCalls(USER, { a: PROVIDER_BUDGET_MAX_CALLS - 1 });
+      expect(() => service.reserveProviderCalls(USER, { a: 2 })).toThrow(
         ProviderBudgetExceededError,
       );
-      expect(() => service.reserveProviderCalls(USER, 1)).not.toThrow();
-      expect(() => service.reserveProviderCalls(USER, 1)).toThrow(
+      expect(() => service.reserveProviderCalls(USER, { a: 1 })).not.toThrow();
+      expect(() => service.reserveProviderCalls(USER, { a: 1 })).toThrow(
         ProviderBudgetExceededError,
       );
     });
@@ -1905,30 +1905,32 @@ describe('JobSearchService', () => {
       const { service } = buildHarness([]);
 
       expect(() =>
-        service.reserveProviderCalls(undefined, PROVIDER_BUDGET_MAX_CALLS + 5),
+        service.reserveProviderCalls(undefined, {
+          a: PROVIDER_BUDGET_MAX_CALLS + 5,
+        }),
       ).not.toThrow();
-      service.reserveProviderCalls(USER, PROVIDER_BUDGET_MAX_CALLS);
-      expect(() => service.reserveProviderCalls(USER, 0)).not.toThrow();
+      service.reserveProviderCalls(USER, { a: PROVIDER_BUDGET_MAX_CALLS });
+      expect(() => service.reserveProviderCalls(USER, { a: 0 })).not.toThrow();
     });
 
     it('keeps budgets per user', () => {
       const { service } = buildHarness([]);
 
-      service.reserveProviderCalls(USER, PROVIDER_BUDGET_MAX_CALLS);
+      service.reserveProviderCalls(USER, { a: PROVIDER_BUDGET_MAX_CALLS });
 
       expect(() =>
-        service.reserveProviderCalls('auth0|someone-else', 1),
+        service.reserveProviderCalls('auth0|someone-else', { a: 1 }),
       ).not.toThrow();
     });
 
     it('starts a new window after 10 minutes and reports when to retry', () => {
       const { service } = buildHarness([]);
-      service.reserveProviderCalls(USER, PROVIDER_BUDGET_MAX_CALLS);
+      service.reserveProviderCalls(USER, { a: PROVIDER_BUDGET_MAX_CALLS });
 
       now += 60_000;
       let error: unknown;
       try {
-        service.reserveProviderCalls(USER, 1);
+        service.reserveProviderCalls(USER, { a: 1 });
       } catch (caught) {
         error = caught;
       }
@@ -1938,19 +1940,54 @@ describe('JobSearchService', () => {
       );
 
       now += PROVIDER_BUDGET_WINDOW_MS;
-      expect(() => service.reserveProviderCalls(USER, 1)).not.toThrow();
+      expect(() => service.reserveProviderCalls(USER, { a: 1 })).not.toThrow();
+    });
+
+    it('keeps a budget per provider and counts nothing when any is exceeded', () => {
+      const { service } = buildHarness([]);
+      service.reserveProviderCalls(USER, { a: PROVIDER_BUDGET_MAX_CALLS });
+
+      // Provider b has its own budget.
+      expect(() =>
+        service.reserveProviderCalls(USER, { b: PROVIDER_BUDGET_MAX_CALLS }),
+      ).not.toThrow();
+      expect(() => service.reserveProviderCalls(USER, { a: 1, c: 5 })).toThrow(
+        ProviderBudgetExceededError,
+      );
+      // c was not counted by the refused reservation.
+      expect(() =>
+        service.reserveProviderCalls(USER, { c: PROVIDER_BUDGET_MAX_CALLS }),
+      ).not.toThrow();
+    });
+
+    it('reads the per-provider cap from JOBS_PROVIDER_BUDGET_MAX_CALLS', () => {
+      const original = process.env.JOBS_PROVIDER_BUDGET_MAX_CALLS;
+      process.env.JOBS_PROVIDER_BUDGET_MAX_CALLS = '5';
+      try {
+        const { service } = buildHarness([]);
+        service.reserveProviderCalls(USER, { a: 5 });
+        expect(() => service.reserveProviderCalls(USER, { a: 1 })).toThrow(
+          ProviderBudgetExceededError,
+        );
+      } finally {
+        if (original === undefined) {
+          delete process.env.JOBS_PROVIDER_BUDGET_MAX_CALLS;
+        } else {
+          process.env.JOBS_PROVIDER_BUDGET_MAX_CALLS = original;
+        }
+      }
     });
 
     it('tracks a bounded number of users, forgetting the least recently active', () => {
       const { service } = buildHarness([]);
-      service.reserveProviderCalls(USER, PROVIDER_BUDGET_MAX_CALLS);
+      service.reserveProviderCalls(USER, { a: PROVIDER_BUDGET_MAX_CALLS });
 
       for (let i = 0; i < PROVIDER_BUDGET_MAX_USERS; i++) {
-        service.reserveProviderCalls(`u-${i}`, 1);
+        service.reserveProviderCalls(`u-${i}`, { a: 1 });
       }
 
       // USER's exhausted budget was evicted, so USER starts over.
-      expect(() => service.reserveProviderCalls(USER, 1)).not.toThrow();
+      expect(() => service.reserveProviderCalls(USER, { a: 1 })).not.toThrow();
     });
   });
 
@@ -2010,6 +2047,31 @@ describe('JobSearchService', () => {
       expect(db.fetches[0].posting_ids).toHaveLength(4);
     });
 
+    it('drops them from older query-log entries too', async () => {
+      const provider = new ProviderA(async () => reachListings());
+      const { service, db } = buildHarness([provider]);
+      await service.fetchPostings([{ query: 'react' }]);
+      // An entry for Chile logged before the rule, holding every posting.
+      db.fetches.push({
+        ...db.fetches[0],
+        id: 'old-chile-entry',
+        filter_key: 'country=CL',
+      });
+      provider.search.mockClear();
+
+      const result = await service.fetchPostings([
+        { query: 'react', filters: { country: 'CL' } },
+      ]);
+
+      expect(provider.search).not.toHaveBeenCalled();
+      expect(result.postings.map((row) => row.external_id)).toEqual([
+        'latam',
+        'worldwide',
+        'unknown',
+        'on-site',
+      ]);
+    });
+
     it('keeps every listing of a search without a Location', async () => {
       const provider = new ProviderA(async () => reachListings());
       const { service } = buildHarness([provider]);
@@ -2017,6 +2079,81 @@ describe('JobSearchService', () => {
       const result = await service.fetchPostings([{ query: 'react' }]);
 
       expect(result.postings).toHaveLength(5);
+    });
+  });
+
+  describe('planning', () => {
+    it('lets a 10-query, 3-Location draft through the budget of each of 3 providers', async () => {
+      const { service } = buildHarness(
+        ['himalayas', 'jobicy', 'careerjet'].map(
+          (source) => new StubProvider(source, async () => []),
+        ),
+      );
+      const queries = Array.from({ length: 10 }, (_, i) => `query ${i}`);
+      const locations = ['AR', 'CL', 'UY'];
+
+      const bySource = await service.countProviderMissesBySource(
+        queries,
+        null,
+        false,
+        locations,
+        { hasClient: true },
+      );
+
+      expect(bySource).toEqual({ himalayas: 30, jobicy: 30, careerjet: 30 });
+      await expect(
+        service.countProviderMisses(queries, null, false, locations, {
+          hasClient: true,
+        }),
+      ).resolves.toBe(90);
+      expect(() =>
+        service.reserveProviderCalls('auth0|draft-user', bySource),
+      ).not.toThrow();
+    });
+
+    it('neither counts, runs nor logs searches a provider would answer without a request', async () => {
+      const declining = Object.assign(
+        new StubProvider('declining', async () => [
+          listing({ id: 'd-1', source: 'declining' }),
+        ]),
+        {
+          canSearch: (query: SearchQuery) => query.filters?.country !== 'GL',
+        },
+      );
+      const clientOnly = Object.assign(
+        new StubProvider('client-only', async () => []),
+        { requiresClient: true },
+      );
+      const { service, db } = buildHarness([declining, clientOnly]);
+
+      await expect(
+        service.countProviderMissesBySource(['react'], null, false, [
+          'AR',
+          'GL',
+        ]),
+      ).resolves.toEqual({ declining: 1, 'client-only': 0 });
+      await expect(
+        service.countProviderMissesBySource(
+          ['react'],
+          null,
+          false,
+          ['AR', 'GL'],
+          { hasClient: true },
+        ),
+      ).resolves.toEqual({ declining: 1, 'client-only': 2 });
+
+      const result = await service.fetchPostings(
+        searchesPerLocation(['react'], null, ['AR', 'GL']),
+      );
+
+      expect(declining.search).toHaveBeenCalledTimes(1);
+      expect(declining.search).toHaveBeenCalledWith(
+        { query: 'react', filters: { country: 'AR' } },
+        CALL_OPTIONS,
+      );
+      expect(clientOnly.search).not.toHaveBeenCalled();
+      expect(result.providerCalls).toBe(1);
+      expect(db.fetches.map((row) => row.filter_key)).toEqual(['country=AR']);
     });
   });
 
