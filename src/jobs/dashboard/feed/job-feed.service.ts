@@ -186,7 +186,8 @@ export class JobFeedService {
 
   /**
    * `GET postings/:postingId`: one posting of the user's feed with the full
-   * description. 404 `JOB_NOT_FOUND` when the user has no state row for it.
+   * description, and the description the user pasted for it (null when
+   * none). 404 `JOB_NOT_FOUND` when the user has no state row for it.
    * Reading does not mark it seen (`POST postings/:postingId/seen` does).
    */
   async getDetail(
@@ -221,6 +222,7 @@ export class JobFeedService {
         snippet: false,
         listingTerms: (source) => this.providers.getListingTerms(source),
       }),
+      customDescription: row.custom_description,
     };
   }
 

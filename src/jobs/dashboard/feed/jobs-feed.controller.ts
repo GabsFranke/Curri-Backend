@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -33,6 +34,7 @@ import {
   FeedResponseDto,
   JobStateResponseDto,
   PostingDetailResponseDto,
+  PutPostingDescriptionRequestDto,
   TailorCvRequestDto,
   TailorCvResponseDto,
 } from './dto/feed.dto';
@@ -50,7 +52,7 @@ const POSTING_PARAM = {
 /**
  * Authenticated feed routes under `dashboard/jobs` (contract 3.3):
  * `search-status`, `feed`, `feed/facets`, `postings/:postingId` with its
- * state mutations, and tailor. The user id always comes from the JWT.
+ * state mutations and pasted description, and tailor. The user id always comes from the JWT.
  */
 @ApiTags('Jobs (dashboard)')
 @ApiBearerAuth()
@@ -194,6 +196,47 @@ export class JobsFeedController {
     @Param('postingId', ParseUUIDPipe) postingId: string,
   ): Promise<JobStateResponseDto> {
     return this.statesService.markApplied(req.user.auth0_user_id, postingId);
+  }
+
+  @Put('postings/:postingId/description')
+  @ApiOperation({
+    summary:
+      'Save the full description the user pasted for the posting (replaces an earlier one); used for scoring and tailoring',
+  })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'postingId is not a UUID, or text is not 200 to 12000 characters after trimming',
+  })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  putDescription(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+    @Body() body: PutPostingDescriptionRequestDto,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.setCustomDescription(
+      req.user.auth0_user_id,
+      postingId,
+      body.text,
+    );
+  }
+
+  @Delete('postings/:postingId/description')
+  @ApiOperation({
+    summary: 'Remove the pasted description (idempotent)',
+  })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  deleteDescription(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.clearCustomDescription(
+      req.user.auth0_user_id,
+      postingId,
+    );
   }
 
   @Post('postings/:postingId/tailor')

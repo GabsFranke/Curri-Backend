@@ -283,6 +283,8 @@ describe('UsersService', () => {
         first_found_at: foundAt,
         saved_at: foundAt,
         match_overall: 82,
+        custom_description: 'The full description the user pasted.',
+        custom_description_updated_at: foundAt,
         posting: {
           source: 'fixture',
           external_id: 'fx-01',
@@ -314,6 +316,8 @@ describe('UsersService', () => {
             first_found_at: foundAt,
             saved_at: foundAt,
             match_overall: 82,
+            custom_description: 'The full description the user pasted.',
+            custom_description_updated_at: foundAt,
             posting: {
               source: 'fixture',
               externalId: 'fx-01',

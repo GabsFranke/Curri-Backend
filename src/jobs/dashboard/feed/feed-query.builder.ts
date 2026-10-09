@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { JobPosting, UserJobState } from '@prisma/client';
 import { DATE_POSTED_DAYS } from '../../dto/job-search-filters.dto';
+import { contentHashForUser } from '../core/custom-description.util';
 import type {
   DatePosted,
   FilterTermList,
@@ -57,10 +58,16 @@ export type FeedFlagRow = Pick<
   | 'match_scored_at'
   | 'match_profile_fingerprint'
   | 'match_content_hash'
+  | 'custom_description'
 > & {
   posting: Pick<
     JobPosting,
-    'posted_at' | 'last_seen_at' | 'expires_at' | 'content_hash'
+    | 'posted_at'
+    | 'last_seen_at'
+    | 'expires_at'
+    | 'content_hash'
+    | 'title'
+    | 'company'
   >;
 };
 
@@ -274,7 +281,9 @@ export function eligibilityCondition(
 
 /**
  * "Score may be outdated" (D13): the posting has a stored score and either
- * the profile fingerprint or the posting content changed since scoring.
+ * the profile fingerprint or the content scored changed since: the
+ * posting's, or the description the user pasted
+ * ({@link contentHashForUser}; pasting, changing or removing it counts).
  * Always false without a score.
  */
 export function isScoreOutdated(
@@ -284,6 +293,7 @@ export function isScoreOutdated(
     | 'match_scored_at'
     | 'match_profile_fingerprint'
     | 'match_content_hash'
+    | 'custom_description'
     | 'posting'
   >,
   currentFingerprint: string,
@@ -293,7 +303,8 @@ export function isScoreOutdated(
   }
   return (
     row.match_profile_fingerprint !== currentFingerprint ||
-    row.match_content_hash !== row.posting.content_hash
+    row.match_content_hash !==
+      contentHashForUser(row.posting, row.custom_description)
   );
 }
 

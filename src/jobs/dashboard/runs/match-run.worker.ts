@@ -8,10 +8,11 @@ import type {
   MatchJobsResult,
 } from '../../shared/matching/matching.types';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
+import { postingKey } from '../../shared/postings/posting.mapper';
 import {
-  postingKey,
-  postingToListing,
-} from '../../shared/postings/posting.mapper';
+  contentHashForUser,
+  listingForUser,
+} from '../core/custom-description.util';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import type { RunErrorCode, SkippedPostingDto } from './dto/runs.dto';
 import {
@@ -34,6 +35,11 @@ interface MatchRunContext {
   postings: Map<string, JobPosting>;
   /** Requested postings that no longer exist. */
   missing: string[];
+  /**
+   * Content hash each score is recorded under, by posting id: of the
+   * description the user pasted, when there is one.
+   */
+  contentHashes: Map<string, string>;
   fingerprint: string;
   /** Aborted once the run's lease is lost. */
   controller: AbortController;
@@ -126,12 +132,22 @@ export class MatchRunWorker {
   ): Promise<void> {
     const rows = await this.postings.findByIds(run.posting_ids);
     const found = new Set(rows.map((row) => row.id));
+    const custom = await this.customDescriptions(
+      run.auth0_user_id,
+      rows.map((row) => row.id),
+    );
     const context: MatchRunContext = {
       run,
       postings: new Map(
         rows.map((row) => [postingKey(row.source, row.external_id), row]),
       ),
       missing: run.posting_ids.filter((id) => !found.has(id)),
+      contentHashes: new Map(
+        rows.map((row) => [
+          row.id,
+          contentHashForUser(row, custom.get(row.id)),
+        ]),
+      ),
       fingerprint: await this.fingerprints.compute(run.auth0_user_id),
       controller,
     };
@@ -141,7 +157,7 @@ export class MatchRunWorker {
     let writes = Promise.resolve();
     const result = await this.matching.matchJobs(
       run.auth0_user_id,
-      rows.map(postingToListing),
+      rows.map((row) => listingForUser(row, custom.get(row.id))),
       {
         signal: controller.signal,
         onJobEvaluated: (event) => {
@@ -228,7 +244,8 @@ export class MatchRunWorker {
           event.score,
           {
             fingerprint: context.fingerprint,
-            contentHash: posting.content_hash,
+            contentHash:
+              context.contentHashes.get(posting.id) ?? posting.content_hash,
             scoredAt: now,
           },
         );
@@ -239,6 +256,35 @@ export class MatchRunWorker {
     if (!owned) {
       context.controller.abort(new RunLeaseLostError(run.id));
     }
+  }
+
+  /**
+   * The descriptions the user pasted for these postings, by posting id
+   * (only those with one): they replace the posting description when
+   * scoring, so the score reads the full text.
+   */
+  private async customDescriptions(
+    userId: string,
+    postingIds: string[],
+  ): Promise<Map<string, string>> {
+    if (postingIds.length === 0) {
+      return new Map();
+    }
+    const states = await this.prisma.userJobState.findMany({
+      where: {
+        auth0_user_id: userId,
+        posting_id: { in: postingIds },
+        custom_description: { not: null },
+      },
+      select: { posting_id: true, custom_description: true },
+    });
+    return new Map(
+      states.flatMap((state) =>
+        state.custom_description
+          ? [[state.posting_id, state.custom_description] as const]
+          : [],
+      ),
+    );
   }
 
   /**
@@ -291,7 +337,8 @@ export class MatchRunWorker {
               match,
               {
                 fingerprint: context.fingerprint,
-                contentHash: posting.content_hash,
+                contentHash:
+                  context.contentHashes.get(posting.id) ?? posting.content_hash,
                 scoredAt: now,
               },
             );

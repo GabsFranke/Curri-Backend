@@ -18,6 +18,7 @@ const CLEAN_DESCRIPTION = DESCRIPTION.replace('\u0007', '');
 interface StateRow {
   tailored_cv_id: string | null;
   tailor_started_at: Date | null;
+  custom_description?: string | null;
 }
 
 type UpdateArgs = {
@@ -61,6 +62,7 @@ describe('JobTailorService', () => {
           Promise.resolve(
             state && {
               tailored_cv_id: state.tailored_cv_id,
+              custom_description: state.custom_description ?? null,
               posting: {
                 title: '  Senior   Frontend Engineer ',
                 company: 'Quillberry',
@@ -166,6 +168,29 @@ describe('JobTailorService', () => {
       tailor_started_at: null,
     });
     expect(cv.patchCvMetadata).not.toHaveBeenCalled();
+  });
+
+  it('writes and returns the description the user pasted, when there is one', async () => {
+    state = {
+      tailored_cv_id: null,
+      tailor_started_at: null,
+      custom_description: 'Pasted full description.\u0000 With details.',
+    };
+
+    const response = await tailor({ templateId: PUBLIC_TEMPLATE });
+
+    expect(cv.createCvDraft).toHaveBeenCalledWith(
+      USER,
+      PUBLIC_TEMPLATE,
+      'Senior Frontend Engineer at Quillberry',
+      'Pasted full description. With details.',
+      'Senior Frontend Engineer',
+      'Quillberry',
+      'https://jobs.example.com/fx-1',
+    );
+    expect(response.job.jobDescription).toBe(
+      'Pasted full description. With details.',
+    );
   });
 
   it('reads the posting through the user state row only', async () => {

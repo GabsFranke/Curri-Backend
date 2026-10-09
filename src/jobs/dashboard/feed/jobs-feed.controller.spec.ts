@@ -48,19 +48,22 @@ class TestJwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 }
 
-const ROUTES: Array<[method: 'get' | 'post' | 'delete', path: string]> = [
-  ['get', `${BASE}/search-status`],
-  ['get', `${BASE}/feed`],
-  ['get', `${BASE}/feed/facets`],
-  ['get', `${BASE}/postings/${POSTING}`],
-  ['post', `${BASE}/postings/${POSTING}/seen`],
-  ['post', `${BASE}/postings/${POSTING}/save`],
-  ['delete', `${BASE}/postings/${POSTING}/save`],
-  ['post', `${BASE}/postings/${POSTING}/hide`],
-  ['delete', `${BASE}/postings/${POSTING}/hide`],
-  ['post', `${BASE}/postings/${POSTING}/applied`],
-  ['post', `${BASE}/postings/${POSTING}/tailor`],
-];
+const ROUTES: Array<[method: 'get' | 'post' | 'put' | 'delete', path: string]> =
+  [
+    ['get', `${BASE}/search-status`],
+    ['get', `${BASE}/feed`],
+    ['get', `${BASE}/feed/facets`],
+    ['get', `${BASE}/postings/${POSTING}`],
+    ['post', `${BASE}/postings/${POSTING}/seen`],
+    ['post', `${BASE}/postings/${POSTING}/save`],
+    ['delete', `${BASE}/postings/${POSTING}/save`],
+    ['post', `${BASE}/postings/${POSTING}/hide`],
+    ['delete', `${BASE}/postings/${POSTING}/hide`],
+    ['post', `${BASE}/postings/${POSTING}/applied`],
+    ['put', `${BASE}/postings/${POSTING}/description`],
+    ['delete', `${BASE}/postings/${POSTING}/description`],
+    ['post', `${BASE}/postings/${POSTING}/tailor`],
+  ];
 
 type Row = Record<string, unknown> & {
   auth0_user_id: string;
@@ -111,6 +114,8 @@ function stateRow(userId: string, postingId: string): Row {
     match_scored_at: null,
     match_profile_fingerprint: null,
     match_content_hash: null,
+    custom_description: null,
+    custom_description_updated_at: null,
     created_at: new Date(now - DAY),
     updated_at: new Date(now - DAY),
     posting: {
@@ -839,6 +844,95 @@ describe('JobsFeedController (HTTP)', () => {
         .set(auth)
         .expect(400);
       expect(prisma.userJobState.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('pasted description', () => {
+    const PASTED = 'Responsibilities: build the design system. '.repeat(6);
+    const put = (postingId: string, body: unknown) =>
+      request(app.getHttpServer())
+        .put(`${BASE}/postings/${postingId}/description`)
+        .set(auth)
+        .send(body as object);
+    const remove = (postingId: string) =>
+      request(app.getHttpServer())
+        .delete(`${BASE}/postings/${postingId}/description`)
+        .set(auth);
+
+    it('PUT stores the cleaned text and answers the state; the detail and the feed show it', async () => {
+      const response = await put(POSTING, {
+        text: `  \u0000${PASTED}\u0007\r\n\r\n\r\n\r\nMore.  `,
+      }).expect(200);
+
+      expect(response.body).toMatchObject({
+        postingId: POSTING,
+        state: { hasCustomDescription: true },
+      });
+      const stored = findRow(USER, POSTING);
+      expect(stored?.custom_description).toBe(`${PASTED}\n\nMore.`);
+      expect(stored?.custom_description_updated_at).toEqual(expect.any(Date));
+
+      const detail = await request(app.getHttpServer())
+        .get(`${BASE}/postings/${POSTING}`)
+        .set(auth)
+        .expect(200);
+      expect(detail.body.customDescription).toBe(`${PASTED}\n\nMore.`);
+      expect(detail.body.item.state.hasCustomDescription).toBe(true);
+      // The posting's own description is unchanged.
+      expect(detail.body.item.job.description).toBe('Build the design system.');
+
+      const feed = await request(app.getHttpServer())
+        .get(`${BASE}/feed`)
+        .set(auth)
+        .expect(200);
+      expect(feed.body.items[0].state.hasCustomDescription).toBe(true);
+      expect(feed.body.items[0]).not.toHaveProperty('customDescription');
+    });
+
+    it.each([
+      ['too short after trimming', { text: `   ${'x'.repeat(199)}   ` }],
+      ['too long', { text: 'x'.repeat(12_001) }],
+      ['not a string', { text: 12345 }],
+      ['missing', {}],
+      ['with an unknown field', { text: PASTED, extra: true }],
+    ])('PUT answers 400 for a text %s', async (_label, body) => {
+      await put(POSTING, body).expect(400);
+      expect(prisma.userJobState.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('accepts exactly 200 and 12000 characters', async () => {
+      await put(POSTING, { text: 'x'.repeat(200) }).expect(200);
+      await put(POSTING, { text: 'x'.repeat(12_000) }).expect(200);
+    });
+
+    it('DELETE clears it, twice in a row', async () => {
+      await put(POSTING, { text: PASTED }).expect(200);
+
+      for (let i = 0; i < 2; i++) {
+        const response = await remove(POSTING).expect(200);
+        expect(response.body.state.hasCustomDescription).toBe(false);
+      }
+      expect(findRow(USER, POSTING)).toMatchObject({
+        custom_description: null,
+        custom_description_updated_at: null,
+      });
+      const detail = await request(app.getHttpServer())
+        .get(`${BASE}/postings/${POSTING}`)
+        .set(auth)
+        .expect(200);
+      expect(detail.body.customDescription).toBeNull();
+    });
+
+    it('answers 404 JOB_NOT_FOUND for a posting of another user', async () => {
+      const before = { ...findRow(OTHER_USER, FOREIGN_POSTING) };
+
+      for (const response of [
+        await put(FOREIGN_POSTING, { text: PASTED }).expect(404),
+        await remove(FOREIGN_POSTING).expect(404),
+      ]) {
+        expect(response.body.message).toMatchObject({ code: 'JOB_NOT_FOUND' });
+      }
+      expect(findRow(OTHER_USER, FOREIGN_POSTING)).toEqual(before);
     });
   });
 

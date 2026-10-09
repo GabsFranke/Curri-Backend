@@ -8,6 +8,7 @@ import type {
   MatchJobsHooks,
   MatchJobsResult,
 } from '../../shared/matching/matching.types';
+import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
 import type { JobPostingsService } from '../../shared/postings/job-postings.service';
 import type { JobListing } from '../../types/job.types';
 import type { ProfileFingerprintService } from '../core/profile-fingerprint.service';
@@ -102,6 +103,8 @@ describe('MatchRunWorker', () => {
   let failing: Set<string>;
   /** Called after each reported job, before the next one. */
   let afterEvent: (index: number) => void;
+  /** The user's pasted descriptions the worker reads. */
+  let pasted: Array<{ posting_id: string; custom_description: string }>;
 
   /** A minimal in-memory `job_match_runs` row honouring the guards used. */
   const matches = (where: Record<string, unknown>): boolean => {
@@ -128,6 +131,7 @@ describe('MatchRunWorker', () => {
   beforeEach(() => {
     events = [];
     failing = new Set();
+    pasted = [];
     afterEvent = () => undefined;
     run = {
       id: 'run-1',
@@ -168,6 +172,9 @@ describe('MatchRunWorker', () => {
     };
     prisma = {
       jobMatchRun,
+      userJobState: {
+        findMany: jest.fn(() => Promise.resolve(pasted)),
+      },
       $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
         fn(prisma),
       ),
@@ -269,6 +276,41 @@ describe('MatchRunWorker', () => {
       error: null,
       lease_expires_at: null,
     });
+  });
+
+  it('scores a posting with the description the user pasted, under its content hash', async () => {
+    const text = 'The full description the user pasted. '.repeat(10);
+    pasted = [{ posting_id: 'p1', custom_description: text }];
+
+    await worker.run(run.id);
+
+    const [jobs] = matching.matchJobs.mock.calls.map(
+      (call: unknown[]) => call[1] as JobListing[],
+    );
+    expect(jobs[0]).toMatchObject({ id: 'ext-p1', description: text });
+    expect(jobs[0].descriptionComplete).toBeUndefined();
+    expect(jobs[1].description).toBe('A long enough description of the role.');
+    const states = prisma.userJobState as { findMany: jest.Mock };
+    expect(states.findMany).toHaveBeenCalledWith({
+      where: {
+        auth0_user_id: run.auth0_user_id,
+        posting_id: { in: ['p1', 'p2'] },
+        custom_description: { not: null },
+      },
+      select: { posting_id: true, custom_description: true },
+    });
+    const hashes = writer.writeScore.mock.calls.map(
+      (call: unknown[]) =>
+        `${call[2] as string}:${(call[4] as { contentHash: string }).contentHash}`,
+    );
+    const pastedHash = jobContentHash({
+      title: 'Title p1',
+      company: 'Acme',
+      description: text,
+    });
+    expect(new Set(hashes)).toEqual(
+      new Set([`p1:${pastedHash}`, 'p2:hash-p2']),
+    );
   });
 
   it('scores progressively: scored grows with each recorded job', async () => {

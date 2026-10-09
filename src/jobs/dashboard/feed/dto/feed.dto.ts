@@ -35,6 +35,11 @@ import {
   MAX_YEARS_EXPERIENCE_FILTER,
 } from '../../../dto/job-search-filters.dto';
 import { ISO_COUNTRY_CODES } from '../../../shared/countries/countries.util';
+import {
+  CUSTOM_DESCRIPTION_MAX_CHARS,
+  CUSTOM_DESCRIPTION_MIN_CHARS,
+  cleanCustomDescription,
+} from '../../core/custom-description.util';
 import type {
   DatePosted,
   EmploymentType,
@@ -324,6 +329,12 @@ export class JobStateDto {
     description: 'null when never tailored or that CV no longer exists',
   })
   tailoredCvId: string | null;
+
+  @ApiProperty({
+    description:
+      'true when the user pasted the full description (PUT postings/:postingId/description); it replaces the posting description for scoring and tailoring',
+  })
+  hasCustomDescription: boolean;
 }
 
 /** One posting in the user's feed (contract 3.1 `FeedItem`). */
@@ -547,6 +558,29 @@ export class PostingDetailResponseDto {
     description: 'item.job.description is the full text',
   })
   item: FeedItemDto;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The full description the user pasted for this posting (only here, not in feed pages); null when none',
+  })
+  customDescription: string | null;
+}
+
+/** `PUT /dashboard/jobs/postings/:postingId/description` body. */
+export class PutPostingDescriptionRequestDto {
+  @ApiProperty({
+    description: `The full job description, pasted from the original posting. Trimmed and stripped of control characters, then ${CUSTOM_DESCRIPTION_MIN_CHARS} to ${CUSTOM_DESCRIPTION_MAX_CHARS} characters.`,
+    minLength: CUSTOM_DESCRIPTION_MIN_CHARS,
+    maxLength: CUSTOM_DESCRIPTION_MAX_CHARS,
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? cleanCustomDescription(value) : value,
+  )
+  @IsString()
+  @Length(CUSTOM_DESCRIPTION_MIN_CHARS, CUSTOM_DESCRIPTION_MAX_CHARS)
+  text: string;
 }
 
 /** Response of every posting state mutation (contract 3.1 `JobStateResponse`). */

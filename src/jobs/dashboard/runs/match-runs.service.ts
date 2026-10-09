@@ -12,12 +12,15 @@ import {
   KEYWORD_FALLBACK_MODEL,
 } from '../../shared/cache/job-cache.service';
 import { isUniqueViolation } from '../../shared/postings/job-postings.service';
-import { postingToListing } from '../../shared/postings/posting.mapper';
 import {
   FREE_MATCH_JOB_LIMIT,
   PAID_MATCH_JOB_LIMIT,
   PROFILE_SECTIONS_REQUIRED,
 } from '../core/jobs-dashboard.constants';
+import {
+  contentHashForUser,
+  listingForUser,
+} from '../core/custom-description.util';
 import { JobsBillingService, MatchJobsToPrice } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import {
@@ -75,7 +78,7 @@ export class MatchRunsService {
         this.userState.isFreeMatchUsed(userId),
         this.userState.countFilledSections(userId),
         this.billing.getBalanceCents(userId),
-        this.jobsToPrice(states.map((state) => state.posting)),
+        this.jobsToPrice(states),
       ]);
 
     const freeMatchEligible =
@@ -127,16 +130,14 @@ export class MatchRunsService {
 
     const requested = unique(input.postingIds);
     const states = await this.findStates(userId, requested);
-    const postingById = new Map(
-      states.map((state) => [state.posting_id, state.posting]),
-    );
-    const known = requested.filter((id) => postingById.has(id));
+    const stateById = new Map(states.map((state) => [state.posting_id, state]));
+    const known = requested.filter((id) => stateById.has(id));
     if (known.length === 0) {
       throw jobNotFoundError();
     }
-    const postings = known.map((id) => postingById.get(id) as JobPosting);
+    const postings = known.map((id) => stateById.get(id) as PricedState);
     const notFound: SkippedPostingDto[] = requested
-      .filter((id) => !postingById.has(id))
+      .filter((id) => !stateById.has(id))
       .map((postingId) => ({ postingId, reason: 'NOT_FOUND' }));
 
     const [freeMatchUsed, profileSectionsFilled] = await Promise.all([
@@ -283,7 +284,7 @@ export class MatchRunsService {
   /** 402 when the estimated cost of scoring `postings` exceeds the balance. */
   private async assertAffordable(
     userId: string,
-    postings: JobPosting[],
+    postings: PricedState[],
   ): Promise<void> {
     await this.billing.assertSufficientBalance(
       userId,
@@ -292,30 +293,32 @@ export class MatchRunsService {
   }
 
   /**
-   * Postings as the estimate prices them: split by whether their
-   * requirements are cached under their `content_hash` (fresh and not a
-   * keyword fallback, which the extractor treats as a miss).
+   * Postings as the estimate prices them, as they will be scored (with the
+   * description the user pasted, when there is one): split by whether
+   * their requirements are cached under that content hash (fresh and not
+   * a keyword fallback, which the extractor treats as a miss).
    */
-  private async jobsToPrice(postings: JobPosting[]): Promise<MatchJobsToPrice> {
+  private async jobsToPrice(states: PricedState[]): Promise<MatchJobsToPrice> {
     const toPrice: MatchJobsToPrice = {
       cached: [],
       uncached: [],
       unresolved: 0,
     };
-    if (postings.length === 0) {
+    if (states.length === 0) {
       return toPrice;
     }
-    const cache = await this.jobCache.getByHashes(
-      postings.map((posting) => posting.content_hash),
+    const hashes = states.map((state) =>
+      contentHashForUser(state.posting, state.custom_description),
     );
-    for (const posting of postings) {
-      const entry = cache.get(posting.content_hash);
+    const cache = await this.jobCache.getByHashes(hashes);
+    states.forEach((state, index) => {
+      const entry = cache.get(hashes[index]);
       const cached =
         !!entry && entry.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL;
       (cached ? toPrice.cached : toPrice.uncached).push(
-        postingToListing(posting),
+        listingForUser(state.posting, state.custom_description),
       );
-    }
+    });
     return toPrice;
   }
 
@@ -334,6 +337,12 @@ export class MatchRunsService {
     });
   }
 }
+
+/** A posting to price, with the description the user pasted for it. */
+type PricedState = {
+  posting: JobPosting;
+  custom_description: string | null;
+};
 
 /** Distinct values, first occurrence kept. */
 function unique(values: string[]): string[] {

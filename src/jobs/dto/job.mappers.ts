@@ -133,6 +133,7 @@ export type JobStateRow = Pick<
   | 'hidden_at'
   | 'applied_at'
   | 'tailored_cv_id'
+  | 'custom_description_updated_at'
 >;
 
 /**
@@ -404,6 +405,7 @@ export function toJobStateDto(
     hiddenAt: toIsoOrNull(row.hidden_at),
     appliedAt: toIsoOrNull(row.applied_at),
     tailoredCvId: cvExists ? row.tailored_cv_id : null,
+    hasCustomDescription: row.custom_description_updated_at !== null,
   };
 }
 

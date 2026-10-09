@@ -695,6 +695,7 @@ describe('toJobStateDto', () => {
     hidden_at: null,
     applied_at: new Date('2026-10-03T10:00:00.000Z'),
     tailored_cv_id: '0b6f0b8e-3a2c-4d1e-9f00-000000000001',
+    custom_description_updated_at: null,
   };
 
   it('maps timestamps to ISO strings and nulls', () => {
@@ -706,11 +707,19 @@ describe('toJobStateDto', () => {
       hiddenAt: null,
       appliedAt: '2026-10-03T10:00:00.000Z',
       tailoredCvId: '0b6f0b8e-3a2c-4d1e-9f00-000000000001',
+      hasCustomDescription: false,
     });
   });
 
   it('reports tailoredCvId null when the CV no longer exists', () => {
     expect(toJobStateDto(row, false).tailoredCvId).toBeNull();
+  });
+
+  it('reports a pasted description', () => {
+    expect(
+      toJobStateDto({ ...row, custom_description_updated_at: new Date() }, true)
+        .hasCustomDescription,
+    ).toBe(true);
   });
 });
 

@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
 import { FeedQueryDto } from './dto/feed.dto';
 import {
   FeedFlagRow,
@@ -713,13 +714,22 @@ describe('feed flags', () => {
       match_scored_at: NOW,
       match_profile_fingerprint: 'fp-1',
       match_content_hash: 'hash-1',
+      custom_description: null,
       posting: {
         posted_at: NOW,
         last_seen_at: NOW,
         expires_at: null,
         content_hash: 'hash-1',
+        title: 'Engineer',
+        company: 'Acme',
       },
     };
+    const PASTED = 'The full description the user pasted. '.repeat(10);
+    const pastedHash = jobContentHash({
+      title: 'Engineer',
+      company: 'Acme',
+      description: PASTED,
+    });
 
     it.each<[string, Partial<OutdatedRow>, boolean]>([
       ['same fingerprint and content', {}, false],
@@ -741,6 +751,29 @@ describe('feed flags', () => {
         false,
       ],
       ['no scored time', { match_scored_at: null }, false],
+      [
+        'description pasted after scoring',
+        { custom_description: PASTED },
+        true,
+      ],
+      [
+        'scored with the pasted description',
+        { custom_description: PASTED, match_content_hash: pastedHash },
+        false,
+      ],
+      [
+        'pasted description changed since scoring',
+        {
+          custom_description: `${PASTED} Changed.`,
+          match_content_hash: pastedHash,
+        },
+        true,
+      ],
+      [
+        'pasted description removed since scoring',
+        { match_content_hash: pastedHash },
+        true,
+      ],
     ])('%s', (_label, overrides, expected) => {
       expect(isScoreOutdated({ ...scored, ...overrides }, 'fp-1')).toBe(
         expected,

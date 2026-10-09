@@ -767,29 +767,31 @@ model ProviderQueryFetch {
 
 /// Per user per posting. Feed membership = a row here. Replaces SavedJob, HiddenJob, JobMatchResult.
 model UserJobState {
-  id                        String     @id @default(uuid())
-  auth0_user_id             String     @map("auth0_user_id")
-  app_user                  AppUser    @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  posting_id                String     @map("posting_id")
-  posting                   JobPosting @relation(fields: [posting_id], references: [id], onDelete: Cascade)
-  first_found_at            DateTime   @default(now()) @map("first_found_at")
-  last_found_at             DateTime   @default(now()) @map("last_found_at") // same value for every row of one run
-  last_run_id               String?    @map("last_run_id")
-  relevance_rank            Int?       @map("relevance_rank") // 0-based position in the latest run that found it
-  seen_at                   DateTime?  @map("seen_at")
-  saved_at                  DateTime?  @map("saved_at")
-  hidden_at                 DateTime?  @map("hidden_at")
-  applied_at                DateTime?  @map("applied_at")
-  tailored_cv_id            String?    @map("tailored_cv_id")
-  tailor_started_at         DateTime?  @map("tailor_started_at") // claim against duplicate tailors (2 min)
-  match_overall             Int?       @map("match_overall")
-  match_tier                String?    @map("match_tier") // 'strong' | 'moderate' | 'weak'
-  match_score               Json?      @map("match_score") // domain JobMatchScore incl. skills and fitInsight
-  match_scored_at           DateTime?  @map("match_scored_at")
-  match_profile_fingerprint String?    @map("match_profile_fingerprint")
-  match_content_hash        String?    @map("match_content_hash")
-  created_at                DateTime   @default(now()) @map("created_at")
-  updated_at                DateTime   @updatedAt @map("updated_at")
+  id                            String     @id @default(uuid())
+  auth0_user_id                 String     @map("auth0_user_id")
+  app_user                      AppUser    @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  posting_id                    String     @map("posting_id")
+  posting                       JobPosting @relation(fields: [posting_id], references: [id], onDelete: Cascade)
+  first_found_at                DateTime   @default(now()) @map("first_found_at")
+  last_found_at                 DateTime   @default(now()) @map("last_found_at") // same value for every row of one run
+  last_run_id                   String?    @map("last_run_id")
+  relevance_rank                Int?       @map("relevance_rank") // 0-based position in the latest run that found it
+  seen_at                       DateTime?  @map("seen_at")
+  saved_at                      DateTime?  @map("saved_at")
+  hidden_at                     DateTime?  @map("hidden_at")
+  applied_at                    DateTime?  @map("applied_at")
+  tailored_cv_id                String?    @map("tailored_cv_id")
+  tailor_started_at             DateTime?  @map("tailor_started_at") // claim against duplicate tailors (2 min)
+  match_overall                 Int?       @map("match_overall")
+  match_tier                    String?    @map("match_tier") // 'strong' | 'moderate' | 'weak'
+  match_score                   Json?      @map("match_score") // domain JobMatchScore incl. skills and fitInsight
+  match_scored_at               DateTime?  @map("match_scored_at")
+  match_profile_fingerprint     String?    @map("match_profile_fingerprint")
+  match_content_hash            String?    @map("match_content_hash")
+  custom_description            String?    @map("custom_description") @db.Text // the full description the user pasted; replaces the posting's for scoring and tailoring
+  custom_description_updated_at DateTime?  @map("custom_description_updated_at") @db.Timestamptz(3) // set and cleared with custom_description
+  created_at                    DateTime   @default(now()) @map("created_at")
+  updated_at                    DateTime   @updatedAt @map("updated_at")
 
   @@unique([auth0_user_id, posting_id])
   @@index([auth0_user_id, first_found_at(sort: Desc)])

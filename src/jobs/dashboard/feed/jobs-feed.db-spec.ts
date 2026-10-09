@@ -1056,6 +1056,33 @@ describe('jobs feed on a real database (5899)', () => {
       expect((error as HttpException).getStatus()).toBe(404);
     });
 
+    it('pasted description: stored, in the detail only, outdates the score, cleared idempotently', async () => {
+      const text =
+        'The full description pasted from the original posting. '.repeat(5);
+
+      const set = await states.setCustomDescription(USER, ids[1], text);
+      expect(set.state.hasCustomDescription).toBe(true);
+      const detail = await feed.getDetail(USER, ids[1]);
+      expect(detail.customDescription).toBe(text);
+      expect(detail.item.scoreOutdated).toBe(true);
+      const listed = itemOf((await feed.getFeed(USER, {})).items, 1);
+      expect(listed.state.hasCustomDescription).toBe(true);
+      expect(listed).not.toHaveProperty('customDescription');
+
+      for (let i = 0; i < 2; i++) {
+        const cleared = await states.clearCustomDescription(USER, ids[1]);
+        expect(cleared.state.hasCustomDescription).toBe(false);
+      }
+      const after = await feed.getDetail(USER, ids[1]);
+      expect(after.customDescription).toBeNull();
+      expect(after.item.scoreOutdated).toBe(false);
+
+      const error = await states
+        .setCustomDescription(OTHER, ids[2], text)
+        .catch((caught: unknown) => caught);
+      expect((error as HttpException).getStatus()).toBe(404);
+    });
+
     it('tailor: write, reuse, 409 while claimed, expired claim taken over', async () => {
       const written = await tailor.tailor(USER, ids[1], { cvId });
       expect(written).toMatchObject({ cvId, created: false, reused: false });

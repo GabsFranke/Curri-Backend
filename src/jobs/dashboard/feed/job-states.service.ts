@@ -49,6 +49,42 @@ export class JobStatesService {
     return this.setOnce(userId, postingId, 'applied_at');
   }
 
+  /**
+   * `PUT postings/:postingId/description`: stores the full description the
+   * user pasted (already cleaned and length-checked by the DTO), replacing
+   * an earlier one.
+   */
+  async setCustomDescription(
+    userId: string,
+    postingId: string,
+    text: string,
+  ): Promise<JobStateResponseDto> {
+    await this.prisma.userJobState.updateMany({
+      where: { auth0_user_id: userId, posting_id: postingId },
+      data: {
+        custom_description: text,
+        custom_description_updated_at: new Date(),
+      },
+    });
+    return this.readState(userId, postingId);
+  }
+
+  /** `DELETE postings/:postingId/description` (idempotent). */
+  async clearCustomDescription(
+    userId: string,
+    postingId: string,
+  ): Promise<JobStateResponseDto> {
+    await this.prisma.userJobState.updateMany({
+      where: {
+        auth0_user_id: userId,
+        posting_id: postingId,
+        custom_description_updated_at: { not: null },
+      },
+      data: { custom_description: null, custom_description_updated_at: null },
+    });
+    return this.readState(userId, postingId);
+  }
+
   /** Sets `field` to now only while it is null, then reads the state back. */
   private async setOnce(
     userId: string,
@@ -104,6 +140,7 @@ export class JobStatesService {
         hidden_at: true,
         applied_at: true,
         tailored_cv_id: true,
+        custom_description_updated_at: true,
       },
     });
     if (!row) {

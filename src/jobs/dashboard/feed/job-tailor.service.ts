@@ -72,6 +72,7 @@ export class JobTailorService {
       },
       select: {
         tailored_cv_id: true,
+        custom_description: true,
         posting: {
           select: { title: true, company: true, description: true, url: true },
         },
@@ -80,7 +81,7 @@ export class JobTailorService {
     if (!row) {
       throw jobNotFoundError();
     }
-    const job = toTailoredJob(row.posting);
+    const job = toTailoredJob(row.posting, row.custom_description);
 
     if (!request.forceNew && row.tailored_cv_id) {
       const existing = await this.prisma.cvMetadata.findFirst({
@@ -260,15 +261,19 @@ export class JobTailorService {
 
 /**
  * The job fields written to the CV, from the stored posting: one-line title,
- * company and URL, and the full description sanitized and capped at
+ * company and URL, and the full description (the one the user pasted,
+ * when there is one) sanitized and capped at
  * {@link TAILOR_DESCRIPTION_MAX_CHARS}.
  */
-function toTailoredJob(posting: TailorPosting): TailoredJobDto {
+function toTailoredJob(
+  posting: TailorPosting,
+  customDescription: string | null,
+): TailoredJobDto {
   return {
     jobTitle: cleanLine(posting.title),
     companyName: cleanLine(posting.company),
     jobDescription: sanitizeUntrustedText(
-      posting.description,
+      customDescription ?? posting.description,
       TAILOR_DESCRIPTION_MAX_CHARS,
     ),
     jobPostUrl: cleanLine(posting.url, TAILOR_URL_MAX_CHARS),

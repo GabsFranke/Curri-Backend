@@ -4,6 +4,7 @@ import { InsufficientFundsException } from '../../../billing/billing.service';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { JobCacheService } from '../../shared/cache/job-cache.service';
 import { KEYWORD_FALLBACK_MODEL } from '../../shared/cache/job-cache.service';
+import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
 import type { JobsBillingService } from '../jobs-billing.service';
 import type { JobsUserStateService } from '../jobs-user-state.service';
 import type { JobRunScheduler } from './job-run.scheduler';
@@ -19,6 +20,7 @@ const ID = (n: number) =>
 const stateRow = (n: number, overrides: Record<string, unknown> = {}) => ({
   posting_id: ID(n),
   match_scored_at: null,
+  custom_description: null,
   posting: {
     id: ID(n),
     source: 'fixture',
@@ -441,6 +443,37 @@ describe('MatchRunsService', () => {
       expect(priced.cached.map((job) => job.id)).toEqual(['ext-1']);
       expect(priced.uncached.map((job) => job.id)).toEqual(['ext-2', 'ext-3']);
       expect(priced.unresolved).toBe(0);
+    });
+
+    it('prices a posting with its pasted description, under that content hash', async () => {
+      const pasted = 'The full description the user pasted. '.repeat(10);
+      const pastedHash = jobContentHash({
+        title: 'Job 1',
+        company: 'Acme',
+        description: pasted,
+      });
+      prisma.userJobState.findMany.mockResolvedValue([
+        stateRow(1, { custom_description: pasted }),
+        stateRow(2),
+      ]);
+      jobCache.getByHashes.mockResolvedValue(
+        new Map([
+          // Cached under the posting's own hash only: not for this user.
+          ['hash-1', { requirements: { modelUsed: 'quality-model' } }],
+          ['hash-2', { requirements: { modelUsed: 'quality-model' } }],
+        ]),
+      );
+
+      const estimate = await service.estimate(USER, [ID(1), ID(2)]);
+
+      expect(jobCache.getByHashes).toHaveBeenCalledWith([pastedHash, 'hash-2']);
+      expect(estimate).toMatchObject({ cachedJobs: 1, uncachedJobs: 1 });
+      const priced = billing.estimateMatchCostCents.mock.calls[0][0] as {
+        uncached: Array<{ id: string; description: string }>;
+      };
+      expect(priced.uncached).toEqual([
+        expect.objectContaining({ id: 'ext-1', description: pasted }),
+      ]);
     });
 
     it('is free for an eligible user', async () => {
