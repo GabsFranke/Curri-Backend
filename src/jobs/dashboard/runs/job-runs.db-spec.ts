@@ -741,6 +741,53 @@ describe('job runs on a real database (5899)', () => {
     });
   });
 
+  describe('merged copies', () => {
+    it('records a merged job under its most valuable copy and skips one with a hidden copy', async () => {
+      const userId = await createUser();
+      const [kept, plainCopy, savedCopy] = await seedFeed(userId, 3);
+      const [other, hiddenCopy] = await seedFeed(userId, 2);
+      // The user has a plain row for one copy, saved another, hid a third;
+      // the kept postings have no row yet.
+      await h.prisma.userJobState.deleteMany({
+        where: { auth0_user_id: userId, posting_id: { in: [kept, other] } },
+      });
+      await h.prisma.userJobState.updateMany({
+        where: { auth0_user_id: userId, posting_id: savedCopy },
+        data: { saved_at: new Date('2026-09-02T09:30:00.000Z') },
+      });
+      await h.prisma.userJobState.updateMany({
+        where: { auth0_user_id: userId, posting_id: hiddenCopy },
+        data: { hidden_at: new Date('2026-09-02T09:30:00.000Z') },
+      });
+      const run = await h.prisma.jobSearchRun.create({
+        data: { auth0_user_id: userId, status: 'running', queries: ['x'] },
+      });
+
+      const added = await h.prisma.$transaction((tx) =>
+        h.writer.recordSearchResults(
+          tx,
+          userId,
+          run.id,
+          [kept, other],
+          new Date('2026-10-08T10:00:00.000Z'),
+          { [kept]: [plainCopy, savedCopy], [other]: [hiddenCopy] },
+        ),
+      );
+
+      expect(added).toBe(0);
+      const rows = await h.prisma.userJobState.findMany({
+        where: { auth0_user_id: userId },
+      });
+      expect(rows.map((row) => row.posting_id).sort()).toEqual(
+        [plainCopy, savedCopy, hiddenCopy].sort(),
+      );
+      const byId = new Map(rows.map((row) => [row.posting_id, row]));
+      expect(byId.get(savedCopy)?.last_run_id).toBe(run.id);
+      expect(byId.get(plainCopy)?.last_run_id).toBeNull();
+      expect(byId.get(hiddenCopy)?.last_run_id).toBeNull();
+    });
+  });
+
   describe('match runs', () => {
     it('answers a second tab with 409 MATCH_IN_PROGRESS and the first run id', async () => {
       const userId = await createUser({ balanceCents: 1000 });

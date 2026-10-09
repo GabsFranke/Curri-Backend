@@ -111,8 +111,9 @@ describe('RunResultsWriter', () => {
     });
 
     describe('jobs merged from several providers', () => {
-      /** Feed rows the user has: posting id and whether it is hidden. */
-      function userHas(rows: Array<[string, boolean]>): void {
+      type Held = 'hidden' | 'applied' | 'saved' | 'tailored' | 'scored';
+      /** Feed rows the user has: posting id and what each one holds. */
+      function userHas(rows: Array<[string, boolean | Held[]]>): void {
         tx.userJobState.findMany.mockImplementation(
           ({
             where,
@@ -124,14 +125,81 @@ describe('RunResultsWriter', () => {
             Promise.resolve(
               rows
                 .filter(([id]) => where.posting_id.in.includes(id))
-                .map(([id, hidden]) =>
-                  select.hidden_at
-                    ? { posting_id: id, hidden_at: hidden ? foundAt : null }
-                    : { posting_id: id },
-                ),
+                .map(([id, holds]) => {
+                  const held = Array.isArray(holds)
+                    ? holds
+                    : holds
+                      ? ['hidden']
+                      : [];
+                  const at = (what: Held) =>
+                    held.includes(what) ? foundAt : null;
+                  return select.hidden_at
+                    ? {
+                        posting_id: id,
+                        hidden_at: at('hidden'),
+                        applied_at: at('applied'),
+                        saved_at: at('saved'),
+                        tailored_cv_id: held.includes('tailored')
+                          ? 'cv-1'
+                          : null,
+                        match_scored_at: at('scored'),
+                      }
+                    : { posting_id: id };
+                }),
             ),
         );
       }
+
+      it('prefers the copy holding the most for the user', async () => {
+        userHas([
+          ['kept', ['scored']],
+          ['plain-copy', []],
+          ['saved-copy', ['saved']],
+          ['tailored-copy', ['tailored', 'scored']],
+        ]);
+
+        await writer.recordSearchResults(
+          asTx(),
+          USER,
+          'run-7',
+          ['kept'],
+          foundAt,
+          { kept: ['plain-copy', 'saved-copy', 'tailored-copy'] },
+        );
+
+        const [, ...params] = tx.$executeRaw.mock.calls[0] as unknown[];
+        expect(params).toEqual([foundAt, 'run-7', ['saved-copy'], [0], USER]);
+      });
+
+      it('prefers an applied copy over a saved one, and a plain row over none', async () => {
+        userHas([
+          ['saved-copy', ['saved']],
+          ['applied-copy', ['applied']],
+        ]);
+        await writer.recordSearchResults(
+          asTx(),
+          USER,
+          'run-8',
+          ['kept'],
+          foundAt,
+          { kept: ['saved-copy', 'applied-copy'] },
+        );
+        const [, ...applied] = tx.$executeRaw.mock.calls[0] as unknown[];
+        expect(applied[2]).toEqual(['applied-copy']);
+
+        tx.$executeRaw.mockClear();
+        userHas([['plain-copy', []]]);
+        await writer.recordSearchResults(
+          asTx(),
+          USER,
+          'run-9',
+          ['kept'],
+          foundAt,
+          { kept: ['plain-copy'] },
+        );
+        const [, ...plain] = tx.$executeRaw.mock.calls[0] as unknown[];
+        expect(plain[2]).toEqual(['plain-copy']);
+      });
 
       it('records a job under the copy the user already has', async () => {
         userHas([['jobicy-copy', false]]);

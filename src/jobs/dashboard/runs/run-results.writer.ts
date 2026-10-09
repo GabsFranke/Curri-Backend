@@ -24,6 +24,25 @@ export interface ScoreContext {
  * transaction (see `leaseHeld`), so a worker that lost its run writes
  * nothing.
  */
+/**
+ * How much a feed row holds for the user, to keep the copy of a merged job
+ * that matters most: applied 8, saved 4, a tailored CV 2, a score 1, a
+ * plain row 0 (summed).
+ */
+function stateValue(state: {
+  applied_at: Date | null;
+  saved_at: Date | null;
+  tailored_cv_id: string | null;
+  match_scored_at: Date | null;
+}): number {
+  return (
+    (state.applied_at ? 8 : 0) +
+    (state.saved_at ? 4 : 0) +
+    (state.tailored_cv_id ? 2 : 0) +
+    (state.match_scored_at ? 1 : 0)
+  );
+}
+
 @Injectable()
 export class RunResultsWriter {
   /**
@@ -115,9 +134,11 @@ export class RunResultsWriter {
 
   /**
    * The posting to record for each found job. A job with merged copies is
-   * recorded under the first of the kept posting and its copies that the
-   * user already has a feed row for (else the kept posting), and skipped
-   * when any of them is hidden. Jobs without copies are kept as they are.
+   * recorded under the copy whose feed row holds the most (see
+   * {@link stateValue}: applied, then saved, then a tailored CV, then a
+   * score, then a plain row; the first of the kept posting and its copies
+   * on a tie), else the kept posting, and skipped when any copy is hidden.
+   * Jobs without copies are kept as they are.
    */
   private async chooseCopies(
     tx: Prisma.TransactionClient,
@@ -137,7 +158,14 @@ export class RunResultsWriter {
 
     const states = await tx.userJobState.findMany({
       where: { auth0_user_id: userId, posting_id: { in: candidates } },
-      select: { posting_id: true, hidden_at: true },
+      select: {
+        posting_id: true,
+        hidden_at: true,
+        applied_at: true,
+        saved_at: true,
+        tailored_cv_id: true,
+        match_scored_at: true,
+      },
     });
     const stateOf = new Map(states.map((state) => [state.posting_id, state]));
     const chosen: string[] = [];
@@ -145,7 +173,17 @@ export class RunResultsWriter {
       if (group.length === 1) {
         chosen.push(id);
       } else if (!group.some((copy) => stateOf.get(copy)?.hidden_at)) {
-        chosen.push(group.find((copy) => stateOf.has(copy)) ?? id);
+        let best = id;
+        let bestValue = -1;
+        for (const copy of group) {
+          const state = stateOf.get(copy);
+          const value = state ? stateValue(state) : -1;
+          if (value > bestValue) {
+            best = copy;
+            bestValue = value;
+          }
+        }
+        chosen.push(best);
       }
     }
     return [...new Set(chosen)];
