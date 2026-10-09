@@ -54,6 +54,7 @@ function stateRow(overrides: Partial<FeedRow> = {}): FeedRow {
       title: 'Frontend Engineer',
       company: 'Quillberry',
       description: LONG_DESCRIPTION,
+      description_complete: true,
       url: 'https://jobs.example.com/fx-1',
       location: 'Remote',
       is_remote: true,

@@ -63,6 +63,11 @@ export interface JobMatchScore extends MatchScore {
   matchedNiceToHaveSkills: string[];
   /** Preferred skills the candidate is missing. */
   missingNiceToHaveSkills: string[];
+  /**
+   * true when the job's description was only a short excerpt
+   * (`JobListing.descriptionComplete === false`): the score rests on less.
+   */
+  limitedDescription?: boolean;
 }
 
 /** Result of {@link MatchingService.matchJobs}. */

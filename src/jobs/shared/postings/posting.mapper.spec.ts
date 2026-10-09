@@ -243,6 +243,23 @@ describe('posting.mapper', () => {
       ).toEqual({ ...original, seniority: 'senior' });
     });
 
+    it('round-trips a description that is only an excerpt', () => {
+      const excerpt = listing({ descriptionComplete: false });
+
+      expect(listingToPostingData(excerpt, SEEN_AT)?.description_complete).toBe(
+        false,
+      );
+      expect(
+        listingToPostingData(listing(), SEEN_AT)?.description_complete,
+      ).toBe(true);
+      expect(
+        postingToListing(stored(listingToPostingData(excerpt, SEEN_AT))),
+      ).toMatchObject({ descriptionComplete: false });
+      expect(
+        postingToListing(stored(listingToPostingData(listing(), SEEN_AT))),
+      ).not.toHaveProperty('descriptionComplete');
+    });
+
     it('carries the stored seniority and years when set', () => {
       const data = listingToPostingData(
         listing({ description: 'At least 4 years of experience.' }),

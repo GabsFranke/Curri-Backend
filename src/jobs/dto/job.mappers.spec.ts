@@ -120,6 +120,7 @@ describe('toJobListingDto', () => {
       expiresAt: null,
       attribution: null,
       syndicationAllowed: true,
+      descriptionComplete: true,
     });
     expect(dto.description.length).toBeLessThanOrEqual(500);
     expect(dto).not.toHaveProperty('sourceIds');
@@ -180,6 +181,7 @@ describe('toJobListingDto', () => {
         'attribution',
         'company',
         'description',
+        'descriptionComplete',
         'expiresAt',
         'id',
         'location',
@@ -223,6 +225,21 @@ describe('toJobListingDto', () => {
         { snippet: true },
       ).postedDate,
     ).toBe('');
+  });
+});
+
+describe('descriptionComplete', () => {
+  it('reports an excerpt-only description on the wire', () => {
+    expect(
+      toJobListingDto(listing({ descriptionComplete: false }), {
+        snippet: true,
+      }).descriptionComplete,
+    ).toBe(false);
+    expect(
+      postingToJobListingDto(postingRow({ description_complete: false }), {
+        snippet: false,
+      }).descriptionComplete,
+    ).toBe(false);
   });
 });
 
@@ -470,6 +487,7 @@ function postingRow(
     title: 'Platform Engineer',
     company: 'Northwind Labs',
     description: 'Build things. '.repeat(100),
+    description_complete: true,
     url: 'https://jobs.example.com/fx-07',
     location: 'Remote (EU)',
     is_remote: true,
@@ -514,6 +532,7 @@ describe('postingToJobListingDto', () => {
       expiresAt: null,
       attribution: null,
       syndicationAllowed: true,
+      descriptionComplete: true,
     });
     expect(dto.description.length).toBeLessThanOrEqual(500);
     expect(dto).not.toHaveProperty('salaryMax');
@@ -608,6 +627,19 @@ describe('stateMatchToDto', () => {
     expect(stateMatchToDto(stateRow())).toEqual(
       toJobMatchScoreDto(score(), scoredAt),
     );
+  });
+
+  it('keeps the limited-description flag of a stored score', () => {
+    const limited = stateMatchToDto(
+      stateRow({
+        match_score: toStoredScore(
+          score({ limitedDescription: true }),
+        ) as Prisma.JsonValue,
+      }),
+    );
+
+    expect(limited?.limitedDescription).toBe(true);
+    expect(stateMatchToDto(stateRow())?.limitedDescription).toBe(false);
   });
 
   it('returns null for an unscored posting', () => {

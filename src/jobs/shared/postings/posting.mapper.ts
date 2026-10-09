@@ -25,6 +25,7 @@ export type PostingData = Pick<
   | 'title'
   | 'company'
   | 'description'
+  | 'description_complete'
   | 'url'
   | 'location'
   | 'is_remote'
@@ -58,6 +59,8 @@ export function normalizeSource(source: string): string {
  * Column values for one provider listing seen at `seenAt`, or `null` when it
  * has no source or external id to key it by.
  *
+ * - `description_complete` is false only for a listing that says its
+ *   description is an excerpt (`descriptionComplete: false`).
  * - `description` is capped at {@link POSTING_DESCRIPTION_MAX_CHARS}, and
  *   `content_hash` is {@link jobContentHash} of the stored title, company and
  *   description, so it equals the requirements-cache key the matcher computes
@@ -107,6 +110,7 @@ export function listingToPostingData(
     title,
     company,
     description,
+    description_complete: listing.descriptionComplete !== false,
     url: httpUrlOrEmpty(listing.url),
     location: stringOr(listing.location, ''),
     is_remote: isRemote,
@@ -177,6 +181,9 @@ export function postingToListing(row: JobPosting): JobListing {
   }
   if (row.location_restrictions.length > 0) {
     listing.locationRestrictions = [...row.location_restrictions];
+  }
+  if (!row.description_complete) {
+    listing.descriptionComplete = false;
   }
   if (row.timezone_restrictions.length > 0) {
     listing.timezoneRestrictions = [...row.timezone_restrictions];

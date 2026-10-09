@@ -84,6 +84,7 @@ export type PostingListingRow = Pick<
   | 'title'
   | 'company'
   | 'description'
+  | 'description_complete'
   | 'url'
   | 'location'
   | 'is_remote'
@@ -194,6 +195,7 @@ export function toJobListingDto(
       ? { name: options.terms.attributionName, url: listing.url ?? '' }
       : null,
     syndicationAllowed: options.terms?.syndicationAllowed ?? true,
+    descriptionComplete: listing.descriptionComplete !== false,
   };
 
   if (typeof listing.isRemote === 'boolean') {
@@ -255,6 +257,7 @@ export function postingToJobListingDto(
       timezoneRestrictions: row.timezone_restrictions,
       remoteScope: oneOf(REMOTE_SCOPES, row.remote_scope) ?? undefined,
       expiresAt: row.expires_at ?? undefined,
+      descriptionComplete: row.description_complete,
     },
     options,
   );
@@ -305,6 +308,7 @@ export function toJobMatchScoreDto(
     matchedNiceToHaveSkills: [...score.matchedNiceToHaveSkills],
     missingNiceToHaveSkills: [...score.missingNiceToHaveSkills],
     fitInsight: score.fitInsight,
+    limitedDescription: score.limitedDescription === true,
     scoredAt: toIsoString(scoredAt),
   };
 }
@@ -327,6 +331,7 @@ export function toStoredScore(match: JobMatchScore): Prisma.InputJsonObject {
     matchedNiceToHaveSkills: match.matchedNiceToHaveSkills,
     missingNiceToHaveSkills: match.missingNiceToHaveSkills,
     fitInsight: match.fitInsight,
+    limitedDescription: match.limitedDescription === true,
   };
 }
 
@@ -364,6 +369,7 @@ export function stateMatchToDto(row: StateMatchRow): JobMatchScoreDto | null {
       matchedNiceToHaveSkills: jsonStringArray(stored.matchedNiceToHaveSkills),
       missingNiceToHaveSkills: jsonStringArray(stored.missingNiceToHaveSkills),
       fitInsight: jsonString(stored.fitInsight),
+      limitedDescription: stored.limitedDescription === true,
     },
     row.match_scored_at,
   );

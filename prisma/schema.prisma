@@ -706,6 +706,7 @@ model JobPosting {
   title                 String
   company               String
   description           String    @db.Text // full text, capped at 12000 chars
+  description_complete  Boolean   @default(true) @map("description_complete") // false when the provider only gives an excerpt (Careerjet)
   url                   String    @default("") @db.Text // http(s) only, '' otherwise
   location              String    @default("")
   is_remote             Boolean   @default(false) @map("is_remote") // provider flag, else inferred from location/title at upsert

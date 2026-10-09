@@ -89,6 +89,12 @@ export interface JobListing {
   remoteScope?: RemoteScope;
   /** When the provider expires the posting; past = "may be closed". */
   expiresAt?: Date;
+  /**
+   * false when `description` is only the excerpt the provider gives
+   * (Careerjet): matching still scores it, flagged as limited. Absent or
+   * true: the full description.
+   */
+  descriptionComplete?: boolean;
 }
 
 /**

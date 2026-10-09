@@ -137,6 +137,12 @@ export class JobListingDto {
       'false: the source forbids syndication; its public page gets no JobPosting structured data and noindex',
   })
   syndicationAllowed: boolean;
+
+  @ApiProperty({
+    description:
+      'false: the description is only a short excerpt from the source; open the posting for full details (match scores of it are flagged limitedDescription)',
+  })
+  descriptionComplete: boolean;
 }
 
 /** `GET /jobs/:source/:jobId` response. */

@@ -35,6 +35,7 @@ const posting = (id: string): JobPosting =>
     title: `Title ${id}`,
     company: 'Acme',
     description: 'A long enough description of the role.',
+    description_complete: true,
     url: '',
     location: '',
     is_remote: false,
