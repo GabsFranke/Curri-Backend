@@ -325,9 +325,19 @@ describe('PutSearchDraftRequestDto', () => {
     ).toEqual([]);
   });
 
+  it('turns control characters in queries into spaces', async () => {
+    const { value, errors } = await check(PutSearchDraftRequestDto, {
+      queries: ['react\u0000developer\u0007'],
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.queries).toEqual(['react developer']);
+  });
+
   it.each([
     ['queries', {}],
     ['queries', { queries: ['x'] }],
+    ['queries', { queries: ['\u0000\u0000\u0000'] }],
     ['queries', { queries: ['y'.repeat(201)] }],
     ['queries', { queries: Array.from({ length: 11 }, (_v, i) => `q${i}`) }],
     ['filters', { queries: [], filters: { remote: 'yes' } }],

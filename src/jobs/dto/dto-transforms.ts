@@ -49,14 +49,18 @@ export function trimString({ obj, key }: RawTransformParams): unknown {
 }
 
 /**
- * Trims every string item of an array field. Non-arrays and non-string items
- * pass through unchanged so the validators reject them.
+ * Trims every string item of an array field, turning control characters
+ * (NUL included, which Postgres rejects) into spaces first, so they end in a
+ * 400 from the length check instead of a 500 from the database. Non-arrays
+ * and non-string items pass through unchanged so the validators reject them.
  */
 export function trimStringItems({ obj, key }: RawTransformParams): unknown {
   const raw = obj[key];
   return Array.isArray(raw)
     ? raw.map((item: unknown) =>
-        typeof item === 'string' ? item.trim() : item,
+        typeof item === 'string'
+          ? item.replace(CONTROL_CHARS, ' ').trim()
+          : item,
       )
     : raw;
 }
