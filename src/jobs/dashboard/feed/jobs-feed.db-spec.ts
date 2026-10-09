@@ -425,10 +425,14 @@ describe('jobs feed on a real database (5899)', () => {
         },
       });
       wordIds[n] = posting.id;
+      // W1 found last, so sort found lists W1 first.
+      const foundAt = new Date(now - n * 60_000);
       await prisma.userJobState.create({
         data: {
           auth0_user_id: seed.otherUser ? OTHER : WORDS,
           posting_id: posting.id,
+          first_found_at: foundAt,
+          last_found_at: foundAt,
           relevance_rank: n,
         },
       });
@@ -619,16 +623,21 @@ describe('jobs feed on a real database (5899)', () => {
       ['salaryRequired', { salaryRequired: true }, ['P1', 'P2', 'P5', 'P6']],
       ['remote true', { remote: true }, ['P1', 'P5', 'P3']],
       ['remote false', { remote: false }, ['P2', 'P6']],
-      ['salaryMin 100000', { salaryMin: 100000 }, ['P1', 'P5']],
+      [
+        'salaryMin 100000 keeps P3, which lists no salary',
+        { salaryMin: 100000 },
+        ['P1', 'P5', 'P3'],
+      ],
       [
         'salaryMin 70000 (P6 max 60k wins)',
         { salaryMin: 70000 },
-        ['P1', 'P2', 'P5'],
+        ['P1', 'P2', 'P5', 'P3'],
       ],
+      ['salaryMin 0', { salaryMin: 0 }, ['P1', 'P2', 'P5', 'P3', 'P6']],
       [
-        'salaryMin 0 (no salary out)',
-        { salaryMin: 0 },
-        ['P1', 'P2', 'P5', 'P6'],
+        'salaryMin with salaryRequired drops no salary',
+        { salaryMin: 100000, salaryRequired: true },
+        ['P1', 'P5'],
       ],
       ['sources B', { sources: [SRC_B] }, ['P5']],
       ['sources A', { sources: [SRC_A] }, ['P1', 'P2', 'P3', 'P6']],
@@ -878,13 +887,109 @@ describe('jobs feed on a real database (5899)', () => {
       const ids = async (userId: string) =>
         (
           await prisma.$queryRaw<Array<{ posting_id: string }>>(
-            buildTermMatchQuery(userId, { titleIncludes: ['Java'] })!,
+            buildTermMatchQuery(
+              userId,
+              { titleIncludes: ['Java'] },
+              new Date(),
+            )!,
           )
         ).map((row) => row.posting_id);
 
       expect(await ids(WORDS)).toEqual([wordIds[1]]);
       expect(await ids(OTHER)).toEqual([wordIds[7]]);
     });
+
+    it('the term query reads the view and date rule of the request only, with the same results', async () => {
+      const termIds = async (query: FeedQueryDto) =>
+        (
+          await prisma.$queryRaw<Array<{ posting_id: string }>>(
+            buildTermMatchQuery(WORDS, query, new Date())!,
+          )
+        ).map((row) => wordName(row.posting_id));
+      const feedNames = async (query: FeedQueryDto) =>
+        (await feed.getFeed(WORDS, query)).items.map((item) =>
+          wordName(item.postingId),
+        );
+
+      await states.hide(WORDS, wordIds[2]);
+      try {
+        const all = { titleIncludes: ['javascript'] };
+        const hidden = { ...all, view: 'hidden' as const };
+        expect(await termIds(all)).toEqual([]);
+        expect(await feedNames(all)).toEqual([]);
+        expect(await termIds(hidden)).toEqual(['W2']);
+        expect(await feedNames(hidden)).toEqual(['W2']);
+      } finally {
+        await states.unhide(WORDS, wordIds[2]);
+      }
+
+      // The word postings have no posted date: an explicit window drops them.
+      const week = { keywordIncludes: ['Java'], datePosted: 'week' as const };
+      expect(await termIds(week)).toEqual([]);
+      expect(await feedNames(week)).toEqual([]);
+      const any = { keywordIncludes: ['Java'], datePosted: 'any' as const };
+      expect((await termIds(any)).sort()).toEqual(['W1', 'W6']);
+    });
+
+    it.each<[string, FeedQueryDto, string[], number, boolean]>([
+      [
+        'page 1 of 2, sort found',
+        { titleExcludes: ['Senior'], page: 1, limit: 2 },
+        ['W1', 'W2'],
+        5,
+        true,
+      ],
+      [
+        'page 2 of 2, sort found',
+        { titleExcludes: ['Senior'], page: 2, limit: 2 },
+        ['W4', 'W5'],
+        5,
+        true,
+      ],
+      [
+        'page 3 of 2, sort found',
+        { titleExcludes: ['Senior'], page: 3, limit: 2 },
+        ['W6'],
+        5,
+        false,
+      ],
+      [
+        'page 1 of 2, sort relevance',
+        { titleExcludes: ['Senior'], sort: 'relevance', page: 1, limit: 2 },
+        ['W1', 'W2'],
+        5,
+        true,
+      ],
+      [
+        'page 2 of 2, sort posted (no dates, so found order)',
+        {
+          keywordIncludes: ['Java', '.net', 'c#'],
+          sort: 'posted',
+          page: 2,
+          limit: 2,
+        },
+        ['W6'],
+        3,
+        false,
+      ],
+      [
+        'page past the end',
+        { locations: ['Lisbon'], page: 2, limit: 2 },
+        [],
+        2,
+        false,
+      ],
+    ])(
+      'free-text paging: %s',
+      async (_label, query, expected, total, hasMore) => {
+        const response = await feed.getFeed(WORDS, query);
+
+        expect(response.items.map((item) => wordName(item.postingId))).toEqual(
+          expected,
+        );
+        expect(response).toMatchObject({ total, hasMore });
+      },
+    );
   });
 
   describe('writes', () => {

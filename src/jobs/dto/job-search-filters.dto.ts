@@ -17,6 +17,7 @@ import {
 import { SENIORITIES } from '../types/job-search.types';
 import type { MatchTier, Seniority } from '../types/job-search.types';
 import {
+  emptyAsAbsent,
   toBooleanFlag,
   toRepeatedTermList,
   toTermItems,
@@ -169,6 +170,7 @@ export class JobSearchFiltersDto {
     maximum: MAX_YEARS_EXPERIENCE_FILTER,
   })
   @IsOptional()
+  @Transform(emptyAsAbsent)
   @IsInt()
   @Min(0)
   @Max(MAX_YEARS_EXPERIENCE_FILTER)
@@ -176,11 +178,12 @@ export class JobSearchFiltersDto {
 
   @ApiPropertyOptional({
     description:
-      'Minimum annual salary: COALESCE(salary_max, salary_min) >= value; postings without a salary are excluded',
+      'Minimum annual salary: COALESCE(salary_max, salary_min) >= value; postings that list no salary are kept (salaryRequired drops them)',
     minimum: 0,
     example: 100000,
   })
   @IsOptional()
+  @Transform(emptyAsAbsent)
   @IsInt()
   @Min(0)
   salaryMin?: number;

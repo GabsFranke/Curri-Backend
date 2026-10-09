@@ -301,9 +301,18 @@ describe('JobFeedService', () => {
       await service.getFeed(USER, query);
 
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
-      expect(prisma.$queryRaw).toHaveBeenCalledWith(
-        buildTermMatchQuery(USER, query),
-      );
+      const [sql] = prisma.$queryRaw.mock.calls[0] as [Prisma.Sql];
+      const expected = buildTermMatchQuery(USER, query, new Date());
+      expect(sql.text).toBe(expected?.text);
+      // [user, the 60-day bound of view all measured from the request, patterns]
+      expect(sql.values).toEqual([
+        USER,
+        expect.any(Date),
+        ...(expected?.values.slice(2) ?? []),
+      ]);
+      expect(
+        Math.abs((sql.values[1] as Date).getTime() - daysAgo(60).getTime()),
+      ).toBeLessThan(60_000);
       const { where } = prisma.userJobState.findMany.mock.calls[0][0];
       expect(where.AND).toContainEqual({
         posting_id: { in: [POSTING_A, POSTING_B] },

@@ -94,7 +94,7 @@ export class JobFeedService {
    */
   async getFeed(userId: string, query: FeedQueryDto): Promise<FeedResponseDto> {
     const now = new Date();
-    const termMatchIds = await this.termMatchIds(userId, query);
+    const termMatchIds = await this.termMatchIds(userId, query, now);
     const feed = buildFeedQuery(query, { userId, now, termMatchIds });
     const counts = feedCountWheres(userId);
 
@@ -217,8 +217,9 @@ export class JobFeedService {
   private async termMatchIds(
     userId: string,
     query: FeedQueryDto,
+    now: Date,
   ): Promise<string[] | undefined> {
-    const sql = buildTermMatchQuery(userId, query);
+    const sql = buildTermMatchQuery(userId, query, now);
     if (!sql) {
       return undefined;
     }

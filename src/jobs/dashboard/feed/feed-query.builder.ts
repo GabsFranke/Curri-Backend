@@ -77,8 +77,9 @@ export type FeedFlagRow = Pick<
  * - `remote` = `is_remote`; `employmentTypes` = `employment_type IN (...)`;
  *   `seniorities` = `seniority IN (...)`, an unclassified posting counting
  *   as `mid`; `maxYearsExperience` keeps `min_years_experience <= N` and
- *   null; `salaryMin` = `COALESCE(salary_max, salary_min) >= value` (no
- *   salary is excluded); `salaryRequired` = a min or max salary; `sources` =
+ *   null; `salaryMin` = `COALESCE(salary_max, salary_min) >= value`, a
+ *   posting that lists no salary kept; `salaryRequired` = a min or max
+ *   salary (so both together drop it); `sources` =
  *   `source IN (...)`; `matchTiers` = `match_tier IN (...)`, `unscored`
  *   being a null tier. An empty list is no filter.
  * - free-text lists: `posting_id IN ctx.termMatchIds` when set.
@@ -296,18 +297,34 @@ export function termsPattern(terms: readonly string[]): string {
 }
 
 /**
+ * {@link viewCondition} as SQL on `user_job_states AS s`, so the term query
+ * reads only the rows the feed query can keep.
+ */
+const VIEW_SQL: Record<FeedView, Prisma.Sql> = {
+  all: Prisma.sql`s.hidden_at IS NULL`,
+  saved: Prisma.sql`s.saved_at IS NOT NULL`,
+  applied: Prisma.sql`s.applied_at IS NOT NULL`,
+  hidden: Prisma.sql`s.hidden_at IS NOT NULL`,
+};
+
+/**
  * The ONE raw query resolving a feed request's free-text filters: the ids of
  * the user's postings (`user_job_states` of `userId` joined to
- * `job_postings`, every view) that match ANY term of each include list and
- * NO term of each exclude list, case-insensitively and as whole words
+ * `job_postings`) that match ANY term of each include list and NO term of
+ * each exclude list, case-insensitively and as whole words
  * ({@link termPattern}). Keyword lists search the title and the
  * description. The patterns are bound parameters, never interpolated.
+ *
+ * Only rows of the request's view that pass its date rule are scanned (the
+ * same conditions {@link buildFeedQuery} applies, measured from `now`), so
+ * the result intersected with the feed query is unchanged.
  *
  * @returns The query, or null when the request sets no free-text list
  */
 export function buildTermMatchQuery(
   userId: string,
   params: FeedQueryDto,
+  now: Date,
 ): Prisma.Sql | null {
   const conditions: Prisma.Sql[] = [];
   for (const [list, columns, include] of TERM_LIST_RULES) {
@@ -327,11 +344,23 @@ export function buildTermMatchQuery(
   if (conditions.length === 0) {
     return null;
   }
+  const view = params.view ?? 'all';
+  const posted = postedWindow(params.datePosted, view, now);
+  if (posted) {
+    // Prisma binds a Date as timestamptz; the column holds UTC timestamps.
+    const since = Prisma.sql`${posted.since}::timestamptz AT TIME ZONE 'UTC'`;
+    conditions.unshift(
+      posted.keepUndated
+        ? Prisma.sql`(p.posted_at IS NULL OR p.posted_at >= ${since})`
+        : Prisma.sql`p.posted_at >= ${since}`,
+    );
+  }
   return Prisma.sql`
     SELECT s.posting_id
     FROM "user_content"."user_job_states" AS s
     JOIN "user_content"."job_postings" AS p ON p.id = s.posting_id
     WHERE s.auth0_user_id = ${userId}
+      AND ${VIEW_SQL[view]}
       AND ${Prisma.join(conditions, ' AND ')}
   `;
 }
@@ -349,33 +378,47 @@ function viewCondition(view: FeedView): Prisma.UserJobStateWhereInput {
   }
 }
 
+/**
+ * The posted-date rule of a request: posted at or after `since`, and
+ * whether a posting without a date is kept; null when there is none. An
+ * explicit window drops undated postings; the default of view `all` (60
+ * days) keeps them; `any` and the default of other views set no rule.
+ */
+function postedWindow(
+  datePosted: DatePosted | undefined,
+  view: FeedView,
+  now: Date,
+): { since: Date; keepUndated: boolean } | null {
+  if (datePosted === undefined) {
+    return view === 'all'
+      ? { since: daysBefore(now, DEFAULT_MAX_AGE_DAYS), keepUndated: true }
+      : null;
+  }
+  if (datePosted === 'any') {
+    return null;
+  }
+  return {
+    since: daysBefore(now, DATE_POSTED_DAYS[datePosted]),
+    keepUndated: false,
+  };
+}
+
 function datePostedConditions(
   datePosted: DatePosted | undefined,
   view: FeedView,
   now: Date,
 ): Prisma.UserJobStateWhereInput[] {
-  if (datePosted === undefined) {
-    return view === 'all'
-      ? [postedSince(daysBefore(now, DEFAULT_MAX_AGE_DAYS))]
-      : [];
-  }
-  if (datePosted === 'any') {
+  const posted = postedWindow(datePosted, view, now);
+  if (!posted) {
     return [];
   }
   return [
     {
-      posting: {
-        posted_at: { gte: daysBefore(now, DATE_POSTED_DAYS[datePosted]) },
-      },
+      posting: posted.keepUndated
+        ? { OR: [{ posted_at: null }, { posted_at: { gte: posted.since } }] }
+        : { posted_at: { gte: posted.since } },
     },
   ];
-}
-
-/** Posted at or after `since`, or no posted date. */
-function postedSince(since: Date): Prisma.UserJobStateWhereInput {
-  return {
-    posting: { OR: [{ posted_at: null }, { posted_at: { gte: since } }] },
-  };
 }
 
 function filterConditions(
@@ -434,6 +477,7 @@ function filterConditions(
         OR: [
           { salary_max: { gte: params.salaryMin } },
           { salary_max: null, salary_min: { gte: params.salaryMin } },
+          { salary_max: null, salary_min: null },
         ],
       },
     });

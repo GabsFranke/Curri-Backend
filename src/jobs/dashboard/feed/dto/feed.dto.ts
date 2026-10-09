@@ -15,6 +15,7 @@ import {
   Min,
 } from 'class-validator';
 import {
+  emptyAsAbsent,
   splitCommaList,
   toBooleanFlag,
   trimString,
@@ -150,6 +151,7 @@ export class FeedQueryDto {
     maximum: MAX_YEARS_EXPERIENCE_FILTER,
   })
   @IsOptional()
+  @Transform(emptyAsAbsent)
   @IsInt()
   @Min(0)
   @Max(MAX_YEARS_EXPERIENCE_FILTER)
@@ -157,10 +159,11 @@ export class FeedQueryDto {
 
   @ApiPropertyOptional({
     description:
-      'Minimum annual salary; postings without a salary are excluded',
+      'Minimum annual salary: COALESCE(salary_max, salary_min) >= value; postings that list no salary are kept (salaryRequired drops them)',
     minimum: 0,
   })
   @IsOptional()
+  @Transform(emptyAsAbsent)
   @IsInt()
   @Min(0)
   salaryMin?: number;

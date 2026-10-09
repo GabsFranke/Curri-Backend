@@ -11,6 +11,10 @@ interface RawTransformParams {
   key: string;
 }
 
+/** ASCII control characters (NUL included), which Postgres text rejects. */
+// eslint-disable-next-line no-control-regex -- matching control chars is the point
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+
 /**
  * Parses a boolean flag that may arrive as a query string.
  *
@@ -58,6 +62,30 @@ export function trimStringItems({ obj, key }: RawTransformParams): unknown {
 }
 
 /**
+ * Turns an empty query value into `undefined` (absent) for an integer field;
+ * any other value passes as implicit conversion made it. Without this,
+ * `?salaryMin=` would become `0`.
+ *
+ * @example `@IsOptional() @Transform(emptyAsAbsent) @IsInt() salaryMin?: number;`
+ */
+export function emptyAsAbsent({
+  obj,
+  key,
+  value,
+}: RawTransformParams & { value: unknown }): unknown {
+  return obj[key] === '' ? undefined : value;
+}
+
+/**
+ * A free-text filter term as compared and stored: control characters
+ * (NUL included) become spaces, whitespace runs one space, trimmed. A term
+ * of only control characters becomes `''`.
+ */
+export function cleanFilterTerm(term: string): string {
+  return term.replace(CONTROL_CHARS, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Splits a comma-separated query string value into trimmed, non-empty items.
  * Anything that is not a string (for example an array from a repeated query
  * parameter) passes through unchanged for the validators.
@@ -77,8 +105,8 @@ export function splitCommaList({ obj, key }: RawTransformParams): unknown {
 
 /**
  * Normalizes a free-text filter list from a JSON body: each string item is
- * trimmed with inner whitespace collapsed, and case-insensitive duplicates
- * are dropped (first spelling kept). Non-arrays and non-string items pass
+ * cleaned ({@link cleanFilterTerm}), and case-insensitive duplicates are
+ * dropped (first spelling kept). Non-arrays and non-string items pass
  * through unchanged so the validators reject them; a blank item stays for
  * the length check.
  */
@@ -107,7 +135,7 @@ function normalizeTermItems(raw: unknown): unknown {
       items.push(item);
       continue;
     }
-    const term = item.replace(/\s+/g, ' ').trim();
+    const term = cleanFilterTerm(item);
     const dedupeKey = term.toLowerCase();
     if (!seen.has(dedupeKey)) {
       seen.add(dedupeKey);

@@ -162,6 +162,22 @@ describe('SearchDraftController (HTTP)', () => {
       });
     });
 
+    it('cleans control characters out of filter terms (never a 500 from Postgres)', async () => {
+      await http()
+        .put(`${BASE}/search-draft`)
+        .set(auth)
+        .send({
+          queries: ['react developer'],
+          filters: { titleExcludes: ['Senior\u0000Lead', 'Staff\u0007'] },
+        })
+        .expect(200);
+
+      expect(service.put).toHaveBeenCalledWith(USER, {
+        queries: ['react developer'],
+        filters: { titleExcludes: ['Senior Lead', 'Staff'] },
+      });
+    });
+
     it('accepts an empty query list', async () => {
       await http()
         .put(`${BASE}/search-draft`)
@@ -186,6 +202,10 @@ describe('SearchDraftController (HTTP)', () => {
       [
         'an unknown filter',
         { queries: ['react'], filters: { city: 'Lisbon' } },
+      ],
+      [
+        'a filter term of control characters only',
+        { queries: ['react'], filters: { companies: ['\u0000\u0000'] } },
       ],
     ])('rejects %s with 400', async (_label, body) => {
       await http().put(`${BASE}/search-draft`).set(auth).send(body).expect(400);

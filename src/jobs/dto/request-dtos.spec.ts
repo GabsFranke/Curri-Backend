@@ -101,6 +101,19 @@ describe('JobSearchFiltersDto', () => {
     expect(value.titleExcludes).toEqual(['Senior', 'Staff Engineer', 'LEAD']);
   });
 
+  it('cleans control characters out of terms and reads an empty int as absent', async () => {
+    const { value, errors } = await check(JobSearchFiltersDto, {
+      companies: ['Acme\u0000Corp', '\u007fGlobex'],
+      salaryMin: '',
+      maxYearsExperience: '',
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.companies).toEqual(['Acme Corp', 'Globex']);
+    expect(value.salaryMin).toBeUndefined();
+    expect(value.maxYearsExperience).toBeUndefined();
+  });
+
   it('accepts 20 terms once 21 items are deduplicated', async () => {
     const terms = Array.from({ length: 20 }, (_v, i) => `term ${i}`);
 
@@ -129,6 +142,7 @@ describe('JobSearchFiltersDto', () => {
     ['matchTiers', 'strong'],
     ['titleIncludes', 'React'],
     ['titleIncludes', ['   ']],
+    ['titleIncludes', ['\u0000']],
     ['companies', ['x'.repeat(61)]],
     ['keywordExcludes', [42]],
     ['locations', Array.from({ length: 21 }, (_v, i) => `city ${i}`)],
@@ -225,6 +239,26 @@ describe('FeedQueryDto', () => {
       excludeCompanies: ['Globex'],
       locations: ['São Paulo'],
     });
+  });
+
+  it('reads an empty salaryMin or maxYearsExperience as absent', async () => {
+    const { value, errors } = await check(FeedQueryDto, {
+      salaryMin: '',
+      maxYearsExperience: '',
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.salaryMin).toBeUndefined();
+    expect(value.maxYearsExperience).toBeUndefined();
+  });
+
+  it('turns control characters in terms into spaces', async () => {
+    const { value, errors } = await check(FeedQueryDto, {
+      titleExcludes: ['Senior\u0000Lead', '\tLead\u001f'],
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.titleExcludes).toEqual(['Senior Lead', 'Lead']);
   });
 
   it('wraps a single free-text key and never splits it on commas', async () => {

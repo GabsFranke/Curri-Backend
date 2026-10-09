@@ -412,6 +412,7 @@ describe('JobsFeedController (HTTP)', () => {
               OR: [
                 { salary_max: { gte: 50000 } },
                 { salary_max: null, salary_min: { gte: 50000 } },
+                { salary_max: null, salary_min: null },
               ],
             },
           },
@@ -477,6 +478,7 @@ describe('JobsFeedController (HTTP)', () => {
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
       expect(prisma.$queryRaw.mock.calls[0][0].values).toEqual([
         USER,
+        expect.any(Date),
         termsPattern(['Senior', 'Lead']),
         termsPattern(['c++', '.net']),
         termsPattern(['c++', '.net']),
@@ -485,6 +487,41 @@ describe('JobsFeedController (HTTP)', () => {
       ]);
       const { where } = prisma.userJobState.findMany.mock.calls[0][0];
       expect(where.AND).toContainEqual({ posting_id: { in: [POSTING] } });
+      getFeed.mockRestore();
+    });
+
+    it('cleans control characters out of free-text terms', async () => {
+      const getFeed = jest.spyOn(app.get(JobFeedService), 'getFeed');
+
+      await request(app.getHttpServer())
+        .get(`${BASE}/feed?companies=Acme%00Corp&titleIncludes=Go%7F`)
+        .set(auth)
+        .expect(200);
+
+      expect(getFeed).toHaveBeenCalledWith(USER, {
+        companies: ['Acme Corp'],
+        titleIncludes: ['Go'],
+      });
+      expect(prisma.$queryRaw.mock.calls[0][0].values).toEqual([
+        USER,
+        expect.any(Date),
+        termsPattern(['Go']),
+        termsPattern(['Acme Corp']),
+      ]);
+      getFeed.mockRestore();
+    });
+
+    it('reads empty integer keys as absent, not 0', async () => {
+      const getFeed = jest.spyOn(app.get(JobFeedService), 'getFeed');
+
+      await request(app.getHttpServer())
+        .get(`${BASE}/feed?maxYearsExperience=&salaryMin=`)
+        .set(auth)
+        .expect(200);
+
+      expect(getFeed).toHaveBeenCalledWith(USER, {});
+      const { where } = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(JSON.stringify(where)).not.toMatch(/min_years|salary/);
       getFeed.mockRestore();
     });
 
@@ -535,6 +572,7 @@ describe('JobsFeedController (HTTP)', () => {
       ['an invalid source id', { sources: 'JSearch' }],
       ['more than 10 sources', { sources: 'a,b,c,d,e,f,g,h,i,j,k' }],
       ['a blank term', { titleIncludes: '   ' }],
+      ['a term of control characters only', { titleIncludes: '\u0000' }],
       ['a term over 60 chars', { companies: 'x'.repeat(61) }],
       ['an unknown key (no user id override)', { auth0_user_id: OTHER_USER }],
     ])('answers 400 for %s', async (_label, query) => {

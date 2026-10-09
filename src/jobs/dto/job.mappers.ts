@@ -25,6 +25,7 @@ import {
   MATCH_WEIGHTS,
 } from '../shared/matching/matching.types';
 import { dedupeSearchQueries } from '../shared/query-dedupe.util';
+import { cleanFilterTerm } from './dto-transforms';
 import type { JobListing } from '../types/job.types';
 import {
   MatchTier,
@@ -473,12 +474,12 @@ export function toSearchFiltersDto(
 }
 
 /**
- * Free-text filter terms as stored: whitespace collapsed and trimmed, blank
- * and over-long terms dropped, case-insensitive duplicates removed (first
- * spelling kept), at most {@link MAX_FILTER_TERMS}.
+ * Free-text filter terms as stored: cleaned ({@link cleanFilterTerm}),
+ * blank and over-long terms dropped, case-insensitive duplicates removed
+ * (first spelling kept), at most {@link MAX_FILTER_TERMS}.
  */
 export function normalizeFilterTerms(terms: string[]): string[] {
-  return dedupeSearchQueries(terms)
+  return dedupeSearchQueries(terms.map(cleanFilterTerm))
     .filter((term) => term.length <= MAX_FILTER_TERM_LENGTH)
     .slice(0, MAX_FILTER_TERMS);
 }

@@ -370,6 +370,14 @@ describe('toSearchFiltersDto', () => {
     });
   });
 
+  it('cleans control characters out of stored terms', () => {
+    expect(
+      toSearchFiltersDto({
+        companies: ['Acme\u0000Corp', '\u0000', 'acme corp'],
+      }),
+    ).toEqual({ companies: ['Acme Corp'] });
+  });
+
   it('leaves out empty lists', () => {
     expect(
       toSearchFiltersDto({

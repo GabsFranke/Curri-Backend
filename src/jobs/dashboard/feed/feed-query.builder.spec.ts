@@ -176,25 +176,27 @@ describe('buildFeedQuery', () => {
         },
       ],
       [
-        'salaryMin: COALESCE(salary_max, salary_min) >= value',
+        'salaryMin: COALESCE(salary_max, salary_min) >= value, no salary kept',
         { salaryMin: 90000 },
         {
           posting: {
             OR: [
               { salary_max: { gte: 90000 } },
               { salary_max: null, salary_min: { gte: 90000 } },
+              { salary_max: null, salary_min: null },
             ],
           },
         },
       ],
       [
-        'salaryMin 0 still excludes postings without a salary',
+        'salaryMin 0',
         { salaryMin: 0 },
         {
           posting: {
             OR: [
               { salary_max: { gte: 0 } },
               { salary_max: null, salary_min: { gte: 0 } },
+              { salary_max: null, salary_min: null },
             ],
           },
         },
@@ -255,6 +257,23 @@ describe('buildFeedQuery', () => {
       expect(conditionsOf({ ...params, datePosted: 'any' })).toEqual([
         { hidden_at: null },
       ]);
+    });
+
+    it('salaryMin with salaryRequired drops postings that list no salary', () => {
+      const [, salaryMin, salaryRequired] = conditionsOf({
+        datePosted: 'any',
+        salaryMin: 90000,
+        salaryRequired: true,
+      });
+
+      expect(JSON.stringify(salaryMin)).toContain(
+        '{"salary_max":null,"salary_min":null}',
+      );
+      expect(salaryRequired).toEqual({
+        posting: {
+          OR: [{ salary_min: { not: null } }, { salary_max: { not: null } }],
+        },
+      });
     });
 
     it.each(['saved', 'applied', 'hidden'] as const)(
@@ -418,44 +437,59 @@ describe('termPattern', () => {
 
 describe('buildTermMatchQuery', () => {
   it('is null without a free-text list (empty lists included)', () => {
-    expect(buildTermMatchQuery(USER, {})).toBeNull();
+    expect(buildTermMatchQuery(USER, {}, NOW)).toBeNull();
     expect(
-      buildTermMatchQuery(USER, {
-        titleIncludes: [],
-        remote: true,
-        matchTiers: ['strong'],
-      }),
+      buildTermMatchQuery(
+        USER,
+        { titleIncludes: [], remote: true, matchTiers: ['strong'] },
+        NOW,
+      ),
     ).toBeNull();
   });
 
-  it('selects the posting ids of the user feed, each list a bound pattern', () => {
-    const sql = buildTermMatchQuery(USER, {
-      titleIncludes: ['React', 'Vue'],
-      titleExcludes: ['Senior', 'Lead'],
-      keywordIncludes: ['TypeScript'],
-      keywordExcludes: ['ruby', '.net'],
-      companies: ['Acme, Inc.'],
-      excludeCompanies: ['Globex'],
-      locations: ['Lisbon'],
-    }) as Prisma.Sql;
+  /** The SQL text with whitespace collapsed. */
+  const textOf = (sql: Prisma.Sql | null): string =>
+    (sql as Prisma.Sql).text.replace(/\s+/g, ' ').trim();
+  const SELECT = [
+    'SELECT s.posting_id',
+    'FROM "user_content"."user_job_states" AS s',
+    'JOIN "user_content"."job_postings" AS p ON p.id = s.posting_id',
+    'WHERE s.auth0_user_id = $1',
+  ].join(' ');
+  const SINCE = "$2::timestamptz AT TIME ZONE 'UTC'";
 
-    expect(sql.text.replace(/\s+/g, ' ').trim()).toBe(
+  it('selects the posting ids of the view and date rule of the user feed, each list a bound pattern', () => {
+    const sql = buildTermMatchQuery(
+      USER,
+      {
+        titleIncludes: ['React', 'Vue'],
+        titleExcludes: ['Senior', 'Lead'],
+        keywordIncludes: ['TypeScript'],
+        keywordExcludes: ['ruby', '.net'],
+        companies: ['Acme, Inc.'],
+        excludeCompanies: ['Globex'],
+        locations: ['Lisbon'],
+      },
+      NOW,
+    ) as Prisma.Sql;
+
+    expect(textOf(sql)).toBe(
       [
-        'SELECT s.posting_id',
-        'FROM "user_content"."user_job_states" AS s',
-        'JOIN "user_content"."job_postings" AS p ON p.id = s.posting_id',
-        'WHERE s.auth0_user_id = $1',
-        'AND (p.title ~* $2)',
-        'AND NOT (p.title ~* $3)',
-        'AND (p.title ~* $4 OR p.description ~* $5)',
-        'AND NOT (p.title ~* $6 OR p.description ~* $7)',
-        'AND (p.company ~* $8)',
-        'AND NOT (p.company ~* $9)',
-        'AND (p.location ~* $10)',
+        SELECT,
+        'AND s.hidden_at IS NULL',
+        `AND (p.posted_at IS NULL OR p.posted_at >= ${SINCE})`,
+        'AND (p.title ~* $3)',
+        'AND NOT (p.title ~* $4)',
+        'AND (p.title ~* $5 OR p.description ~* $6)',
+        'AND NOT (p.title ~* $7 OR p.description ~* $8)',
+        'AND (p.company ~* $9)',
+        'AND NOT (p.company ~* $10)',
+        'AND (p.location ~* $11)',
       ].join(' '),
     );
     expect(sql.values).toEqual([
       USER,
+      daysAgo(60),
       termsPattern(['React', 'Vue']),
       termsPattern(['Senior', 'Lead']),
       termsPattern(['TypeScript']),
@@ -468,9 +502,55 @@ describe('buildTermMatchQuery', () => {
     ]);
   });
 
+  it.each<[string, FeedQueryDto, string, unknown[]]>([
+    [
+      'an explicit window drops undated postings',
+      { datePosted: 'week' },
+      `AND s.hidden_at IS NULL AND p.posted_at >= ${SINCE} AND (p.title ~* $3)`,
+      [USER, daysAgo(7), termsPattern(['Go'])],
+    ],
+    [
+      'datePosted any has no date rule',
+      { datePosted: 'any' },
+      'AND s.hidden_at IS NULL AND (p.title ~* $2)',
+      [USER, termsPattern(['Go'])],
+    ],
+    [
+      'view saved has no default date rule',
+      { view: 'saved' },
+      'AND s.saved_at IS NOT NULL AND (p.title ~* $2)',
+      [USER, termsPattern(['Go'])],
+    ],
+    [
+      'view applied',
+      { view: 'applied', datePosted: 'day' },
+      `AND s.applied_at IS NOT NULL AND p.posted_at >= ${SINCE} AND (p.title ~* $3)`,
+      [USER, daysAgo(1), termsPattern(['Go'])],
+    ],
+    [
+      'view hidden',
+      { view: 'hidden' },
+      'AND s.hidden_at IS NOT NULL AND (p.title ~* $2)',
+      [USER, termsPattern(['Go'])],
+    ],
+  ])('%s', (_label, params, conditions, values) => {
+    const sql = buildTermMatchQuery(
+      USER,
+      { ...params, titleIncludes: ['Go'] },
+      NOW,
+    );
+
+    expect(textOf(sql)).toBe(`${SELECT} ${conditions}`);
+    expect(sql?.values).toEqual(values);
+  });
+
   it('never interpolates a term into the SQL text', () => {
     const term = "x'); DROP TABLE job_postings; --";
-    const sql = buildTermMatchQuery(USER, { companies: [term] }) as Prisma.Sql;
+    const sql = buildTermMatchQuery(
+      USER,
+      { companies: [term], datePosted: 'any' },
+      NOW,
+    ) as Prisma.Sql;
 
     expect(sql.text).not.toContain('DROP');
     expect(sql.values).toEqual([USER, termsPattern([term])]);
