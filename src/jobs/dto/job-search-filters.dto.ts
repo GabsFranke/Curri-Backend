@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -8,20 +9,123 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Length,
   Matches,
+  Max,
   Min,
 } from 'class-validator';
-import type { MatchTier } from '../types/job-search.types';
-import { toBooleanFlag } from './dto-transforms';
+import { SENIORITIES } from '../types/job-search.types';
+import type { MatchTier, Seniority } from '../types/job-search.types';
+import {
+  toBooleanFlag,
+  toRepeatedTermList,
+  toTermItems,
+} from './dto-transforms';
 import { JOB_SOURCE_PATTERN } from './job-ref.dto';
 
 /** Every {@link MatchTier}, for validation and Swagger. */
 export const MATCH_TIERS: readonly MatchTier[] = ['strong', 'moderate', 'weak'];
 
+/** Match tier filter values: a stored tier, or `unscored` (no stored score). */
+export const MATCH_TIER_FILTERS = [...MATCH_TIERS, 'unscored'] as const;
+export type MatchTierFilter = (typeof MATCH_TIER_FILTERS)[number];
+
+/** Posting employment types the filters and facets know. */
+export const EMPLOYMENT_TYPES = [
+  'FULLTIME',
+  'PARTTIME',
+  'CONTRACTOR',
+  'INTERN',
+] as const;
+export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
+
 /**
- * Wire `JobSearchFilters` (contract 3.1): post-search filters a dashboard
- * client may send, nested in search and saved-search requests with
- * `@ValidateNested() @Type(() => JobSearchFiltersDto)`.
+ * Date posted windows: posted within 1, 3, 7, 14 or 30 days, or `any` (no
+ * limit). An explicit window excludes postings without a posted date.
+ */
+export const DATE_POSTED_VALUES = [
+  'day',
+  '3days',
+  'week',
+  '2weeks',
+  'month',
+  'any',
+] as const;
+export type DatePosted = (typeof DATE_POSTED_VALUES)[number];
+
+/** Days of each explicit {@link DatePosted} window. */
+export const DATE_POSTED_DAYS: Record<Exclude<DatePosted, 'any'>, number> = {
+  day: 1,
+  '3days': 3,
+  week: 7,
+  '2weeks': 14,
+  month: 30,
+};
+
+/** Highest `maxYearsExperience` filter. */
+export const MAX_YEARS_EXPERIENCE_FILTER = 20;
+
+/** Most terms one free-text filter list may hold. */
+export const MAX_FILTER_TERMS = 20;
+
+/** Longest free-text filter term, after trimming. */
+export const MAX_FILTER_TERM_LENGTH = 60;
+
+/** Most sources one filter set may hold. */
+export const MAX_FILTER_SOURCES = 10;
+
+/** The free-text filter lists, matched as whole words (contract D9). */
+export const FILTER_TERM_LISTS = [
+  'titleIncludes',
+  'titleExcludes',
+  'keywordIncludes',
+  'keywordExcludes',
+  'companies',
+  'excludeCompanies',
+  'locations',
+] as const;
+export type FilterTermList = (typeof FILTER_TERM_LISTS)[number];
+
+/** The boolean filter flags. */
+export const FILTER_FLAGS = [
+  'remote',
+  'salaryRequired',
+  'hideStale',
+  'hideViewed',
+  'hideApplied',
+] as const;
+
+/**
+ * A free-text filter list: whitespace-collapsed items of 1 to
+ * {@link MAX_FILTER_TERM_LENGTH} chars, at most {@link MAX_FILTER_TERMS}
+ * after case-insensitive duplicates are dropped.
+ *
+ * @param source - `body`: a JSON array. `query`: repeated query keys
+ * (`?titleExcludes=Senior&titleExcludes=Lead`); a single key is a one-item
+ * list and items are never split on commas.
+ */
+export function FilterTerms(description: string, source: 'body' | 'query') {
+  return applyDecorators(
+    ApiPropertyOptional({
+      description: `${description}. Whole words, case-insensitive. Each item trimmed (whitespace collapsed), 1 to ${MAX_FILTER_TERM_LENGTH} chars, at most ${MAX_FILTER_TERMS} after case-insensitive duplicates are dropped.${source === 'query' ? ' Repeat the key for each item.' : ''}`,
+      type: [String],
+      maxItems: MAX_FILTER_TERMS,
+    }),
+    IsOptional(),
+    Transform(source === 'query' ? toRepeatedTermList : toTermItems),
+    IsArray(),
+    ArrayMaxSize(MAX_FILTER_TERMS),
+    IsString({ each: true }),
+    Length(1, MAX_FILTER_TERM_LENGTH, { each: true }),
+  );
+}
+
+/**
+ * Wire `JobSearchFilters` (filters contract section 1): the post-search
+ * filters of the draft, saved searches and search runs, nested with
+ * `@ValidateNested() @Type(() => JobSearchFiltersDto)`. Every field is
+ * optional; absent means no filter. Only `remote: true` reaches a provider;
+ * every other field filters the feed in SQL.
  *
  * Distinct from the provider-side `JobSearchFilters` in `types/job.types.ts`,
  * which is forwarded to provider APIs.
@@ -36,7 +140,43 @@ export class JobSearchFiltersDto {
   remote?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Minimum annual salary',
+    description: 'Posting employment_type IN list',
+    enum: [...EMPLOYMENT_TYPES],
+    isArray: true,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(EMPLOYMENT_TYPES.length)
+  @IsIn(EMPLOYMENT_TYPES, { each: true })
+  employmentTypes?: EmploymentType[];
+
+  @ApiPropertyOptional({
+    description:
+      'Posting seniority IN list (derived from the title; unclassified postings count as mid)',
+    enum: [...SENIORITIES],
+    isArray: true,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(SENIORITIES.length)
+  @IsIn(SENIORITIES, { each: true })
+  seniorities?: Seniority[];
+
+  @ApiPropertyOptional({
+    description:
+      'Keep postings asking for at most this many years of experience, and postings that state none',
+    minimum: 0,
+    maximum: MAX_YEARS_EXPERIENCE_FILTER,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_YEARS_EXPERIENCE_FILTER)
+  maxYearsExperience?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Minimum annual salary: COALESCE(salary_max, salary_min) >= value; postings without a salary are excluded',
     minimum: 0,
     example: 100000,
   })
@@ -46,25 +186,90 @@ export class JobSearchFiltersDto {
   salaryMin?: number;
 
   @ApiPropertyOptional({
-    description: 'Keep listings from these registered sources only',
+    description: 'true = only postings that list a salary',
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  salaryRequired?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Posted within 1, 3, 7, 14 or 30 days (postings without a date excluded), or any. Absent: view all keeps postings posted in the last 60 days or without a date; other views have no limit.',
+    enum: [...DATE_POSTED_VALUES],
+  })
+  @IsOptional()
+  @IsIn(DATE_POSTED_VALUES)
+  datePosted?: DatePosted;
+
+  @ApiPropertyOptional({
+    description: 'true = drop "may be closed" postings',
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  hideStale?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'true = drop postings the user opened (view all only)',
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  hideViewed?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'true = drop postings the user applied to (view all only)',
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  hideApplied?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Stored match tiers to keep; unscored = no stored score',
+    enum: [...MATCH_TIER_FILTERS],
+    isArray: true,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MATCH_TIER_FILTERS.length)
+  @IsIn(MATCH_TIER_FILTERS, { each: true })
+  matchTiers?: MatchTierFilter[];
+
+  @FilterTerms('Title matches ANY term', 'body')
+  titleIncludes?: string[];
+
+  @FilterTerms('Title matches NO term', 'body')
+  titleExcludes?: string[];
+
+  @FilterTerms('Title or description matches ANY term', 'body')
+  keywordIncludes?: string[];
+
+  @FilterTerms('Neither title nor description matches any term', 'body')
+  keywordExcludes?: string[];
+
+  @FilterTerms('Company matches ANY term', 'body')
+  companies?: string[];
+
+  @FilterTerms('Company matches NO term', 'body')
+  excludeCompanies?: string[];
+
+  @FilterTerms('Location matches ANY term', 'body')
+  locations?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Keep listings from these registered sources only (API only)',
     type: [String],
     example: ['fixture'],
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_FILTER_SOURCES)
   @IsString({ each: true })
   @Matches(JOB_SOURCE_PATTERN, {
     each: true,
     message: 'each source must be a lowercase provider id',
   })
   sources?: string[];
-
-  @ApiPropertyOptional({
-    description: 'Keep jobs in this stored match tier only',
-    enum: [...MATCH_TIERS],
-  })
-  @IsOptional()
-  @IsIn(MATCH_TIERS)
-  matchTier?: MatchTier;
 }

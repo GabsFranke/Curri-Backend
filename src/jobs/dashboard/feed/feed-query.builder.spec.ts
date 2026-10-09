@@ -1,13 +1,16 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { FeedQueryDto } from './dto/feed.dto';
 import {
   FeedFlagRow,
   buildFeedQuery,
+  buildTermMatchQuery,
   feedCountWheres,
   isNewState,
   isScoreOutdated,
   isStalePosting,
   newCountWhere,
+  termPattern,
+  termsPattern,
 } from './feed-query.builder';
 
 const USER = 'auth0|user-1';
@@ -18,13 +21,16 @@ function daysAgo(days: number): Date {
   return new Date(NOW.getTime() - days * DAY);
 }
 
-function build(params: FeedQueryDto) {
-  return buildFeedQuery(params, { userId: USER, now: NOW });
+function build(params: FeedQueryDto, termMatchIds?: string[]) {
+  return buildFeedQuery(params, { userId: USER, now: NOW, termMatchIds });
 }
 
 /** The `AND` conditions of a built query. */
-function conditionsOf(params: FeedQueryDto): Prisma.UserJobStateWhereInput[] {
-  const { where } = build(params);
+function conditionsOf(
+  params: FeedQueryDto,
+  termMatchIds?: string[],
+): Prisma.UserJobStateWhereInput[] {
+  const { where } = build(params, termMatchIds);
   expect(where.auth0_user_id).toBe(USER);
   return where.AND as Prisma.UserJobStateWhereInput[];
 }
@@ -32,13 +38,15 @@ function conditionsOf(params: FeedQueryDto): Prisma.UserJobStateWhereInput[] {
 const POSTED_WITHIN_60 = {
   posting: { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(60) } }] },
 };
-const POSTED_WITHIN_30 = {
-  posting: { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(30) } }] },
+const NOT_STALE = {
+  posting: {
+    OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(30) } }],
+    last_seen_at: { gte: daysAgo(14) },
+  },
 };
-const SEEN_WITHIN_14 = { posting: { last_seen_at: { gte: daysAgo(14) } } };
 
 describe('buildFeedQuery', () => {
-  it('defaults to view all, age default, sort found, page 1 of 20', () => {
+  it('defaults to view all, the 60-day date rule, sort found, page 1 of 20', () => {
     const query = build({});
 
     expect(query).toEqual({
@@ -58,14 +66,14 @@ describe('buildFeedQuery', () => {
     });
   });
 
-  describe('view (with age all, so only the view condition remains)', () => {
+  describe('view (with datePosted any, so only the view condition remains)', () => {
     it.each<[FeedQueryDto['view'], Prisma.UserJobStateWhereInput]>([
       ['all', { hidden_at: null }],
       ['saved', { saved_at: { not: null } }],
       ['applied', { applied_at: { not: null } }],
       ['hidden', { hidden_at: { not: null } }],
     ])('%s', (view, condition) => {
-      expect(conditionsOf({ view, age: 'all' })).toEqual([condition]);
+      expect(conditionsOf({ view, datePosted: 'any' })).toEqual([condition]);
     });
 
     it('saved and applied views do not exclude hidden postings', () => {
@@ -76,44 +84,96 @@ describe('buildFeedQuery', () => {
     });
   });
 
-  describe('age', () => {
+  describe('datePosted', () => {
     it.each<[FeedQueryDto['view'], Prisma.UserJobStateWhereInput[]]>([
       ['all', [{ hidden_at: null }, POSTED_WITHIN_60]],
       ['saved', [{ saved_at: { not: null } }]],
       ['applied', [{ applied_at: { not: null } }]],
       ['hidden', [{ hidden_at: { not: null } }]],
     ])(
-      'absent: default for view all, all for other views (%s)',
+      'absent: the 60-day rule for view all, no limit for other views (%s)',
       (view, expected) => {
         expect(conditionsOf({ view })).toEqual(expected);
       },
     );
 
-    it('default: posted within 60 days or no posted date', () => {
-      expect(conditionsOf({ view: 'saved', age: 'default' })).toEqual([
-        { saved_at: { not: null } },
-        POSTED_WITHIN_60,
-      ]);
-    });
+    it.each<[FeedQueryDto['datePosted'], number]>([
+      ['day', 1],
+      ['3days', 3],
+      ['week', 7],
+      ['2weeks', 14],
+      ['month', 30],
+    ])(
+      '%s: posted within %i days, postings without a date excluded',
+      (datePosted, days) => {
+        expect(conditionsOf({ datePosted })).toEqual([
+          { hidden_at: null },
+          { posting: { posted_at: { gte: daysAgo(days) } } },
+        ]);
+        expect(conditionsOf({ view: 'saved', datePosted })).toEqual([
+          { saved_at: { not: null } },
+          { posting: { posted_at: { gte: daysAgo(days) } } },
+        ]);
+      },
+    );
 
-    it('fresh: the default rule plus not stale (posted within 30 days, seen within 14)', () => {
-      expect(conditionsOf({ age: 'fresh' })).toEqual([
+    it('any: no date condition, in every view', () => {
+      expect(conditionsOf({ datePosted: 'any' })).toEqual([
         { hidden_at: null },
-        POSTED_WITHIN_60,
-        POSTED_WITHIN_30,
-        SEEN_WITHIN_14,
       ]);
-    });
-
-    it('all: no age condition', () => {
-      expect(conditionsOf({ age: 'all' })).toEqual([{ hidden_at: null }]);
+      expect(conditionsOf({ view: 'hidden', datePosted: 'any' })).toEqual([
+        { hidden_at: { not: null } },
+      ]);
     });
   });
 
-  describe('filters (view all, age all)', () => {
+  describe('filters (view all, datePosted any)', () => {
     it.each<[string, FeedQueryDto, Prisma.UserJobStateWhereInput]>([
       ['remote true', { remote: true }, { posting: { is_remote: true } }],
       ['remote false', { remote: false }, { posting: { is_remote: false } }],
+      [
+        'employmentTypes, each once',
+        { employmentTypes: ['FULLTIME', 'INTERN', 'FULLTIME'] },
+        { posting: { employment_type: { in: ['FULLTIME', 'INTERN'] } } },
+      ],
+      [
+        'seniorities without mid',
+        { seniorities: ['senior', 'lead'] },
+        { posting: { seniority: { in: ['senior', 'lead'] } } },
+      ],
+      [
+        'seniorities with mid also keep unclassified postings',
+        { seniorities: ['entry', 'mid'] },
+        {
+          posting: {
+            OR: [{ seniority: { in: ['entry', 'mid'] } }, { seniority: null }],
+          },
+        },
+      ],
+      [
+        'maxYearsExperience keeps postings that state none',
+        { maxYearsExperience: 3 },
+        {
+          posting: {
+            OR: [
+              { min_years_experience: null },
+              { min_years_experience: { lte: 3 } },
+            ],
+          },
+        },
+      ],
+      [
+        'maxYearsExperience 0',
+        { maxYearsExperience: 0 },
+        {
+          posting: {
+            OR: [
+              { min_years_experience: null },
+              { min_years_experience: { lte: 0 } },
+            ],
+          },
+        },
+      ],
       [
         'salaryMin: COALESCE(salary_max, salary_min) >= value',
         { salaryMin: 90000 },
@@ -139,42 +199,127 @@ describe('buildFeedQuery', () => {
         },
       ],
       [
+        'salaryRequired',
+        { salaryRequired: true },
+        {
+          posting: {
+            OR: [{ salary_min: { not: null } }, { salary_max: { not: null } }],
+          },
+        },
+      ],
+      ['hideStale: not "may be closed"', { hideStale: true }, NOT_STALE],
+      ['hideViewed', { hideViewed: true }, { seen_at: null }],
+      ['hideApplied', { hideApplied: true }, { applied_at: null }],
+      [
         'sources',
         { sources: ['jsearch', 'fixture'] },
         { posting: { source: { in: ['jsearch', 'fixture'] } } },
       ],
-      ['matchTier', { matchTier: 'strong' }, { match_tier: 'strong' }],
+      [
+        'matchTiers',
+        { matchTiers: ['strong', 'moderate'] },
+        { match_tier: { in: ['strong', 'moderate'] } },
+      ],
+      [
+        'matchTiers with unscored',
+        { matchTiers: ['weak', 'unscored'] },
+        { OR: [{ match_tier: { in: ['weak'] } }, { match_tier: null }] },
+      ],
+      [
+        'matchTiers unscored only',
+        { matchTiers: ['unscored'] },
+        { match_tier: null },
+      ],
     ])('%s', (_label, params, condition) => {
-      expect(conditionsOf({ ...params, age: 'all' })).toEqual([
+      expect(conditionsOf({ ...params, datePosted: 'any' })).toEqual([
         { hidden_at: null },
         condition,
       ]);
     });
 
-    it('an empty source list is no filter', () => {
-      expect(conditionsOf({ sources: [], age: 'all' })).toEqual([
+    it.each<[string, FeedQueryDto]>([
+      ['an empty source list', { sources: [] }],
+      ['an empty employment type list', { employmentTypes: [] }],
+      ['an empty seniority list', { seniorities: [] }],
+      ['an empty match tier list', { matchTiers: [] }],
+      [
+        'salaryRequired and hideStale false',
+        { salaryRequired: false, hideStale: false },
+      ],
+      [
+        'hideViewed and hideApplied false',
+        { hideViewed: false, hideApplied: false },
+      ],
+    ])('%s is no filter', (_label, params) => {
+      expect(conditionsOf({ ...params, datePosted: 'any' })).toEqual([
         { hidden_at: null },
       ]);
     });
 
-    it('combines every condition with AND (salary and age ORs side by side)', () => {
-      const conditions = conditionsOf({
-        view: 'saved',
-        age: 'default',
-        remote: true,
-        salaryMin: 50000,
-        sources: ['fixture'],
-        matchTier: 'moderate',
-      });
+    it.each(['saved', 'applied', 'hidden'] as const)(
+      'hideViewed and hideApplied apply to view all only (%s)',
+      (view) => {
+        expect(
+          conditionsOf({
+            view,
+            datePosted: 'any',
+            hideViewed: true,
+            hideApplied: true,
+          }),
+        ).toHaveLength(1);
+      },
+    );
 
-      expect(conditions).toHaveLength(6);
-      expect(conditions[0]).toEqual({ saved_at: { not: null } });
-      expect(conditions[1]).toEqual(POSTED_WITHIN_60);
-      expect(conditions.slice(2)).toEqual([
+    it('free-text filters: posting_id IN the matched ids', () => {
+      expect(
+        conditionsOf({ datePosted: 'any', titleIncludes: ['react'] }, [
+          'p-1',
+          'p-2',
+        ]),
+      ).toEqual([{ hidden_at: null }, { posting_id: { in: ['p-1', 'p-2'] } }]);
+    });
+
+    it('free-text filters that matched nothing keep no posting', () => {
+      expect(
+        conditionsOf({ datePosted: 'any', titleIncludes: ['cobol'] }, []),
+      ).toEqual([{ hidden_at: null }, { posting_id: { in: [] } }]);
+    });
+
+    it('combines every condition with AND (salary, date and stale ORs side by side)', () => {
+      const conditions = conditionsOf(
+        {
+          view: 'all',
+          remote: true,
+          salaryMin: 50000,
+          sources: ['fixture'],
+          matchTiers: ['moderate'],
+          hideStale: true,
+          hideViewed: true,
+          hideApplied: true,
+          employmentTypes: ['FULLTIME'],
+          seniorities: ['senior'],
+          maxYearsExperience: 5,
+          salaryRequired: true,
+          titleExcludes: ['Lead'],
+        },
+        ['p-9'],
+      );
+
+      expect(conditions).toEqual([
+        { hidden_at: null },
+        POSTED_WITHIN_60,
+        NOT_STALE,
+        { seen_at: null },
+        { applied_at: null },
         { posting: { is_remote: true } },
+        { posting: { employment_type: { in: ['FULLTIME'] } } },
+        { posting: { seniority: { in: ['senior'] } } },
+        expect.objectContaining({ posting: expect.anything() }),
+        expect.objectContaining({ posting: expect.anything() }),
         expect.objectContaining({ posting: expect.anything() }),
         { posting: { source: { in: ['fixture'] } } },
-        { match_tier: 'moderate' },
+        { match_tier: { in: ['moderate'] } },
+        { posting_id: { in: ['p-9'] } },
       ]);
     });
   });
@@ -232,6 +377,102 @@ describe('buildFeedQuery', () => {
     [{ page: 50, limit: 50 }, 2450, 50],
   ])('paging %p skips %i and takes %i', (params, skip, take) => {
     expect(build(params)).toMatchObject({ skip, take, ...params });
+  });
+});
+
+describe('termPattern', () => {
+  it.each<[string, string]>([
+    ['Java', '(^|[^[:alnum:]])Java([^[:alnum:]]|$)'],
+    ['.net', '\\.net([^[:alnum:]]|$)'],
+    ['c++', '(^|[^[:alnum:]])c\\+\\+'],
+    ['c#', '(^|[^[:alnum:]])c\\#'],
+    ['100%', '(^|[^[:alnum:]])100\\%'],
+    ['a_b', '(^|[^[:alnum:]])a\\_b([^[:alnum:]]|$)'],
+    ['(remote)', '\\(remote\\)'],
+    ['C:\\temp', '(^|[^[:alnum:]])C\\:\\\\temp([^[:alnum:]]|$)'],
+    ['$5^[x]', '\\$5\\^\\[x\\]'],
+    ['Técnico', '(^|[^[:alnum:]])Técnico([^[:alnum:]]|$)'],
+    [
+      'machine learning',
+      '(^|[^[:alnum:]])machine[[:space:]]+learning([^[:alnum:]]|$)',
+    ],
+  ])('%s becomes %s', (term, expected) => {
+    expect(termPattern(term)).toBe(expected);
+  });
+
+  it('escapes every ASCII punctuation char', () => {
+    const punctuation = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
+
+    expect(termPattern(punctuation)).toBe(
+      [...punctuation].map((char) => `\\${char}`).join(''),
+    );
+  });
+
+  it('joins the terms of a list as alternatives', () => {
+    expect(termsPattern(['Java', '.net'])).toBe(
+      `(${termPattern('Java')})|(${termPattern('.net')})`,
+    );
+  });
+});
+
+describe('buildTermMatchQuery', () => {
+  it('is null without a free-text list (empty lists included)', () => {
+    expect(buildTermMatchQuery(USER, {})).toBeNull();
+    expect(
+      buildTermMatchQuery(USER, {
+        titleIncludes: [],
+        remote: true,
+        matchTiers: ['strong'],
+      }),
+    ).toBeNull();
+  });
+
+  it('selects the posting ids of the user feed, each list a bound pattern', () => {
+    const sql = buildTermMatchQuery(USER, {
+      titleIncludes: ['React', 'Vue'],
+      titleExcludes: ['Senior', 'Lead'],
+      keywordIncludes: ['TypeScript'],
+      keywordExcludes: ['ruby', '.net'],
+      companies: ['Acme, Inc.'],
+      excludeCompanies: ['Globex'],
+      locations: ['Lisbon'],
+    }) as Prisma.Sql;
+
+    expect(sql.text.replace(/\s+/g, ' ').trim()).toBe(
+      [
+        'SELECT s.posting_id',
+        'FROM "user_content"."user_job_states" AS s',
+        'JOIN "user_content"."job_postings" AS p ON p.id = s.posting_id',
+        'WHERE s.auth0_user_id = $1',
+        'AND (p.title ~* $2)',
+        'AND NOT (p.title ~* $3)',
+        'AND (p.title ~* $4 OR p.description ~* $5)',
+        'AND NOT (p.title ~* $6 OR p.description ~* $7)',
+        'AND (p.company ~* $8)',
+        'AND NOT (p.company ~* $9)',
+        'AND (p.location ~* $10)',
+      ].join(' '),
+    );
+    expect(sql.values).toEqual([
+      USER,
+      termsPattern(['React', 'Vue']),
+      termsPattern(['Senior', 'Lead']),
+      termsPattern(['TypeScript']),
+      termsPattern(['TypeScript']),
+      termsPattern(['ruby', '.net']),
+      termsPattern(['ruby', '.net']),
+      termsPattern(['Acme, Inc.']),
+      termsPattern(['Globex']),
+      termsPattern(['Lisbon']),
+    ]);
+  });
+
+  it('never interpolates a term into the SQL text', () => {
+    const term = "x'); DROP TABLE job_postings; --";
+    const sql = buildTermMatchQuery(USER, { companies: [term] }) as Prisma.Sql;
+
+    expect(sql.text).not.toContain('DROP');
+    expect(sql.values).toEqual([USER, termsPattern([term])]);
   });
 });
 

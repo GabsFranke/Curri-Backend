@@ -2,7 +2,7 @@ import { HttpException, HttpStatus } from '@nestjs/common';
 import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
-import { buildFeedQuery } from './feed-query.builder';
+import { buildFeedQuery, buildTermMatchQuery } from './feed-query.builder';
 import { FeedRow, JobFeedService } from './job-feed.service';
 import { JobsStatusService } from './jobs-status.service';
 
@@ -111,6 +111,7 @@ describe('JobFeedService', () => {
       findUnique: jest.Mock;
     };
     cvMetadata: { findMany: jest.Mock };
+    $queryRaw: jest.Mock;
   };
   let fingerprints: { compute: jest.Mock };
   let status: { latestCompletedRun: jest.Mock };
@@ -133,6 +134,7 @@ describe('JobFeedService', () => {
         findUnique: jest.fn().mockResolvedValue(null),
       },
       cvMetadata: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
     };
     fingerprints = { compute: jest.fn().mockResolvedValue('fp-current') };
     status = { latestCompletedRun: jest.fn().mockResolvedValue(null) };
@@ -239,7 +241,8 @@ describe('JobFeedService', () => {
       const response = await service.getFeed(USER, {
         view: 'hidden',
         remote: true,
-        matchTier: 'weak',
+        matchTiers: ['weak'],
+        titleIncludes: ['react'],
       });
 
       expect(response.counts).toEqual({
@@ -264,6 +267,52 @@ describe('JobFeedService', () => {
           },
         ]),
       );
+    });
+
+    it('makes no raw query without a free-text filter', async () => {
+      await service.getFeed(USER, {
+        remote: true,
+        seniorities: ['senior'],
+        titleIncludes: [],
+      });
+
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      const { where } = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(JSON.stringify(where)).not.toContain('posting_id');
+    });
+
+    it('resolves the free-text filters with one raw query and keeps only its ids', async () => {
+      const query = {
+        titleIncludes: ['React'],
+        titleExcludes: ['Senior'],
+        keywordExcludes: ['ruby'],
+        companies: ['Acme, Inc.'],
+      };
+      prisma.$queryRaw.mockResolvedValue([
+        { posting_id: POSTING_A },
+        { posting_id: POSTING_B },
+      ]);
+
+      await service.getFeed(USER, query);
+
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw).toHaveBeenCalledWith(
+        buildTermMatchQuery(USER, query),
+      );
+      const { where } = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(where.AND).toContainEqual({
+        posting_id: { in: [POSTING_A, POSTING_B] },
+      });
+      expect(prisma.userJobState.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('free-text filters that match nothing leave an empty page', async () => {
+      prisma.$queryRaw.mockResolvedValue([]);
+
+      await service.getFeed(USER, { locations: ['Atlantis'] });
+
+      const { where } = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(where.AND).toContainEqual({ posting_id: { in: [] } });
     });
 
     it('without a finished run nothing is new and the new count makes no query', async () => {

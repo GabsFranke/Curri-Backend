@@ -24,6 +24,7 @@ import {
   JobMatchScore,
   MATCH_WEIGHTS,
 } from '../shared/matching/matching.types';
+import { dedupeSearchQueries } from '../shared/query-dedupe.util';
 import type { JobListing } from '../types/job.types';
 import {
   MatchTier,
@@ -38,7 +39,18 @@ import {
   MATCH_BREAKDOWN_LABELS,
   MatchBreakdownKey,
 } from './job-match-score.dto';
-import { JobSearchFiltersDto, MATCH_TIERS } from './job-search-filters.dto';
+import {
+  DATE_POSTED_VALUES,
+  EMPLOYMENT_TYPES,
+  FILTER_FLAGS,
+  FILTER_TERM_LISTS,
+  JobSearchFiltersDto,
+  MATCH_TIERS,
+  MATCH_TIER_FILTERS,
+  MAX_FILTER_TERM_LENGTH,
+  MAX_FILTER_TERMS,
+  MAX_YEARS_EXPERIENCE_FILTER,
+} from './job-search-filters.dto';
 
 /** Longest description snippet on list endpoints. */
 export const DESCRIPTION_SNIPPET_LENGTH = 500;
@@ -399,8 +411,13 @@ export function toMatchRunDto(row: JobMatchRun): MatchRunDto {
 
 /**
  * Stored `JobSearchFilters` JSON (draft, run or saved search) to the wire
- * shape, keeping only well-typed fields. `null` when the value is not an
- * object.
+ * shape (filters contract section 1). `null` when the value is not an object.
+ *
+ * Keeps only well-typed fields: unknown keys and invalid values are dropped,
+ * enum lists keep their known values once, free-text lists are normalized
+ * (trimmed, whitespace collapsed, 1 to 60 chars, case-insensitive
+ * duplicates dropped, at most 20) and empty lists are left out. A legacy
+ * `matchTier: 'strong'` is read as `matchTiers: ['strong']`.
  */
 export function toSearchFiltersDto(
   value: Prisma.JsonValue,
@@ -409,20 +426,61 @@ export function toSearchFiltersDto(
     return null;
   }
   const filters: JobSearchFiltersDto = {};
-  if (typeof value.remote === 'boolean') {
-    filters.remote = value.remote;
+  for (const flag of FILTER_FLAGS) {
+    const raw = value[flag];
+    if (typeof raw === 'boolean') {
+      filters[flag] = raw;
+    }
   }
-  if (typeof value.salaryMin === 'number') {
+  if (isIntegerIn(value.salaryMin, 0, Number.MAX_SAFE_INTEGER)) {
     filters.salaryMin = value.salaryMin;
   }
-  if (Array.isArray(value.sources)) {
-    filters.sources = jsonStringArray(value.sources);
+  if (isIntegerIn(value.maxYearsExperience, 0, MAX_YEARS_EXPERIENCE_FILTER)) {
+    filters.maxYearsExperience = value.maxYearsExperience;
   }
-  const matchTier = oneOf<MatchTier>(MATCH_TIERS, value.matchTier);
-  if (matchTier) {
-    filters.matchTier = matchTier;
+  const datePosted = oneOf(DATE_POSTED_VALUES, value.datePosted);
+  if (datePosted) {
+    filters.datePosted = datePosted;
+  }
+
+  const employmentTypes = knownValues(EMPLOYMENT_TYPES, value.employmentTypes);
+  if (employmentTypes.length > 0) {
+    filters.employmentTypes = employmentTypes;
+  }
+  const seniorities = knownValues(SENIORITIES, value.seniorities);
+  if (seniorities.length > 0) {
+    filters.seniorities = seniorities;
+  }
+  const legacyTier = oneOf<MatchTier>(MATCH_TIERS, value.matchTier);
+  const matchTiers = knownValues(MATCH_TIER_FILTERS, value.matchTiers);
+  if (matchTiers.length > 0) {
+    filters.matchTiers = matchTiers;
+  } else if (legacyTier) {
+    filters.matchTiers = [legacyTier];
+  }
+
+  for (const list of FILTER_TERM_LISTS) {
+    const terms = normalizeFilterTerms(jsonStringArray(value[list]));
+    if (terms.length > 0) {
+      filters[list] = terms;
+    }
+  }
+  const sources = [...new Set(jsonStringArray(value.sources))];
+  if (sources.length > 0) {
+    filters.sources = sources;
   }
   return filters;
+}
+
+/**
+ * Free-text filter terms as stored: whitespace collapsed and trimmed, blank
+ * and over-long terms dropped, case-insensitive duplicates removed (first
+ * spelling kept), at most {@link MAX_FILTER_TERMS}.
+ */
+export function normalizeFilterTerms(terms: string[]): string[] {
+  return dedupeSearchQueries(terms)
+    .filter((term) => term.length <= MAX_FILTER_TERM_LENGTH)
+    .slice(0, MAX_FILTER_TERMS);
 }
 
 /** The string items of a stored JSON array; `[]` when it is not an array. */
@@ -459,6 +517,31 @@ function isJsonObject(
 /** A stored seniority when it is a known {@link Seniority}, else null. */
 function toSeniority(value: unknown): Seniority | null {
   return oneOf(SENIORITIES, value);
+}
+
+/** The items of `value` that are one of `allowed`, each once. */
+function knownValues<T extends string>(
+  allowed: readonly T[],
+  value: unknown,
+): T[] {
+  return Array.isArray(value)
+    ? [...new Set(value)].filter((item): item is T =>
+        (allowed as readonly unknown[]).includes(item),
+      )
+    : [];
+}
+
+function isIntegerIn(
+  value: unknown,
+  min: number,
+  max: number,
+): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+  );
 }
 
 /** `value` when it is one of `allowed`, else null. */

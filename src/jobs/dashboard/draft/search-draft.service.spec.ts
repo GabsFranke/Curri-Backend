@@ -240,6 +240,46 @@ describe('SearchDraftService', () => {
       expect(draft.updatedAt).not.toBeNull();
     });
 
+    it('stores every filter of the model, without empty lists', async () => {
+      setUp(null);
+
+      const draft = await service.put(USER, {
+        queries: ['react developer'],
+        filters: {
+          seniorities: ['entry', 'mid'],
+          maxYearsExperience: 3,
+          datePosted: 'week',
+          hideViewed: true,
+          matchTiers: ['strong', 'unscored'],
+          titleExcludes: ['Senior', 'Lead'],
+          companies: ['Acme, Inc.'],
+          locations: [],
+          employmentTypes: [],
+        },
+      });
+
+      const stored = {
+        seniorities: ['entry', 'mid'],
+        maxYearsExperience: 3,
+        datePosted: 'week',
+        hideViewed: true,
+        matchTiers: ['strong', 'unscored'],
+        titleExcludes: ['Senior', 'Lead'],
+        companies: ['Acme, Inc.'],
+      };
+      expect(db.row?.draft_filters).toEqual(stored);
+      expect(draft.filters).toEqual(stored);
+    });
+
+    it('reads a legacy stored matchTier as matchTiers', async () => {
+      setUp(settings({ draft_filters: { remote: true, matchTier: 'strong' } }));
+
+      expect((await service.get(USER)).filters).toEqual({
+        remote: true,
+        matchTiers: ['strong'],
+      });
+    });
+
     it('drops the AI keys of removed queries and never adds one', async () => {
       setUp(
         settings({

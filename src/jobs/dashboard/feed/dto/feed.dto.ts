@@ -22,8 +22,21 @@ import {
 import { JobListingDto } from '../../../dto/job-listing.dto';
 import { JobMatchScoreDto } from '../../../dto/job-match-score.dto';
 import { JOB_SOURCE_PATTERN } from '../../../dto/job-ref.dto';
-import { MATCH_TIERS } from '../../../dto/job-search-filters.dto';
-import type { MatchTier } from '../../../types/job-search.types';
+import {
+  DATE_POSTED_VALUES,
+  EMPLOYMENT_TYPES,
+  FilterTerms,
+  MATCH_TIER_FILTERS,
+  MAX_FILTER_SOURCES,
+  MAX_YEARS_EXPERIENCE_FILTER,
+} from '../../../dto/job-search-filters.dto';
+import type {
+  DatePosted,
+  EmploymentType,
+  MatchTierFilter,
+} from '../../../dto/job-search-filters.dto';
+import { SENIORITIES } from '../../../types/job-search.types';
+import type { Seniority } from '../../../types/job-search.types';
 
 /**
  * Feed sort orders (contract 3.1 `FeedSort`):
@@ -42,16 +55,6 @@ export const DEFAULT_FEED_SORT: FeedSort = 'found';
 export const FEED_VIEWS = ['all', 'saved', 'applied', 'hidden'] as const;
 export type FeedView = (typeof FEED_VIEWS)[number];
 
-/**
- * Feed age conditions (contract 3.1 `FeedAge`):
- * - `default`: excludes postings posted more than 60 days ago (no posted
- *   date is included)
- * - `fresh`: also excludes stale postings
- * - `all`: no age condition
- */
-export const FEED_AGES = ['default', 'fresh', 'all'] as const;
-export type FeedAge = (typeof FEED_AGES)[number];
-
 /** Highest feed page (the frontend pagination cap). */
 export const MAX_FEED_PAGE = 50;
 
@@ -62,21 +65,19 @@ export const MAX_FEED_LIMIT = 50;
 export const DEFAULT_FEED_LIMIT = 20;
 
 /** Most sources one feed request may filter on. */
-export const MAX_FEED_SOURCES = 10;
+export const MAX_FEED_SOURCES = MAX_FILTER_SOURCES;
 
 /** Whether a value is a {@link FeedSort}. */
 export function isFeedSort(value: unknown): value is FeedSort {
   return (FEED_SORTS as readonly unknown[]).includes(value);
 }
 
-/** The age a feed request uses when it sends none: `default` for `all`, else `all`. */
-export function defaultFeedAge(view: FeedView): FeedAge {
-  return view === 'all' ? 'default' : 'all';
-}
-
 /**
- * `GET /dashboard/jobs/feed` query string (contract 3.2 `FeedQuery`).
- * Absent fields take the defaults documented on each property.
+ * `GET /dashboard/jobs/feed` query string (filters contract 2.3): the view,
+ * sort and paging plus the flattened `JobSearchFilters`. Booleans are
+ * `'true'`/`'false'`, enum lists and `sources` are comma-separated, and
+ * free-text lists are repeated keys. Absent fields take the defaults
+ * documented on each property.
  */
 export class FeedQueryDto {
   @ApiPropertyOptional({ enum: [...FEED_VIEWS], default: 'all' })
@@ -119,6 +120,43 @@ export class FeedQueryDto {
 
   @ApiPropertyOptional({
     description:
+      'Comma-separated employment types (posting employment_type IN list)',
+    type: String,
+    example: 'FULLTIME,CONTRACTOR',
+  })
+  @IsOptional()
+  @Transform(splitCommaList)
+  @IsArray()
+  @ArrayMaxSize(EMPLOYMENT_TYPES.length)
+  @IsIn(EMPLOYMENT_TYPES, { each: true })
+  employmentTypes?: EmploymentType[];
+
+  @ApiPropertyOptional({
+    description: `Comma-separated seniorities (${SENIORITIES.join(', ')}); unclassified postings count as mid`,
+    type: String,
+    example: 'entry,mid',
+  })
+  @IsOptional()
+  @Transform(splitCommaList)
+  @IsArray()
+  @ArrayMaxSize(SENIORITIES.length)
+  @IsIn(SENIORITIES, { each: true })
+  seniorities?: Seniority[];
+
+  @ApiPropertyOptional({
+    description:
+      'Keep postings asking for at most this many years of experience, and postings that state none',
+    minimum: 0,
+    maximum: MAX_YEARS_EXPERIENCE_FILTER,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_YEARS_EXPERIENCE_FILTER)
+  maxYearsExperience?: number;
+
+  @ApiPropertyOptional({
+    description:
       'Minimum annual salary; postings without a salary are excluded',
     minimum: 0,
   })
@@ -126,6 +164,89 @@ export class FeedQueryDto {
   @IsInt()
   @Min(0)
   salaryMin?: number;
+
+  @ApiPropertyOptional({
+    description: "'true' = only postings that list a salary",
+    type: String,
+    enum: ['true', 'false'],
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  salaryRequired?: boolean;
+
+  @ApiPropertyOptional({
+    enum: [...DATE_POSTED_VALUES],
+    description:
+      'Posted within 1, 3, 7, 14 or 30 days (postings without a date excluded), or any. Absent: view all keeps postings posted in the last 60 days or without a date; other views have no limit.',
+  })
+  @IsOptional()
+  @IsIn(DATE_POSTED_VALUES)
+  datePosted?: DatePosted;
+
+  @ApiPropertyOptional({
+    description: '\'true\' = drop "may be closed" postings',
+    type: String,
+    enum: ['true', 'false'],
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  hideStale?: boolean;
+
+  @ApiPropertyOptional({
+    description: "'true' = drop postings the user opened (view all only)",
+    type: String,
+    enum: ['true', 'false'],
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  hideViewed?: boolean;
+
+  @ApiPropertyOptional({
+    description: "'true' = drop postings the user applied to (view all only)",
+    type: String,
+    enum: ['true', 'false'],
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  hideApplied?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Comma-separated stored match tiers (strong, moderate, weak) and unscored (no stored score)',
+    type: String,
+    example: 'strong,unscored',
+  })
+  @IsOptional()
+  @Transform(splitCommaList)
+  @IsArray()
+  @ArrayMaxSize(MATCH_TIER_FILTERS.length)
+  @IsIn(MATCH_TIER_FILTERS, { each: true })
+  matchTiers?: MatchTierFilter[];
+
+  @FilterTerms('Title matches ANY term', 'query')
+  titleIncludes?: string[];
+
+  @FilterTerms('Title matches NO term', 'query')
+  titleExcludes?: string[];
+
+  @FilterTerms('Title or description matches ANY term', 'query')
+  keywordIncludes?: string[];
+
+  @FilterTerms('Neither title nor description matches any term', 'query')
+  keywordExcludes?: string[];
+
+  @FilterTerms('Company matches ANY term', 'query')
+  companies?: string[];
+
+  @FilterTerms('Company matches NO term', 'query')
+  excludeCompanies?: string[];
+
+  @FilterTerms('Location matches ANY term', 'query')
+  locations?: string[];
 
   @ApiPropertyOptional({
     description: `Comma-separated provider source ids, at most ${MAX_FEED_SOURCES}`,
@@ -142,22 +263,6 @@ export class FeedQueryDto {
     message: 'each source must be a lowercase provider id',
   })
   sources?: string[];
-
-  @ApiPropertyOptional({
-    description: 'Scored postings of this tier only (unscored are excluded)',
-    enum: [...MATCH_TIERS],
-  })
-  @IsOptional()
-  @IsIn(MATCH_TIERS)
-  matchTier?: MatchTier;
-
-  @ApiPropertyOptional({
-    enum: [...FEED_AGES],
-    description: "Default 'default' for view=all, 'all' for other views",
-  })
-  @IsOptional()
-  @IsIn(FEED_AGES)
-  age?: FeedAge;
 }
 
 /** The user's state of one posting (contract 3.1 `JobState`). */

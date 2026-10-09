@@ -12,6 +12,7 @@ import { LoggerService } from '../../../logger/logger.service';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
+import { termsPattern } from './feed-query.builder';
 import { JobFeedService } from './job-feed.service';
 import { JobStatesService } from './job-states.service';
 import { JobTailorService } from './job-tailor.service';
@@ -148,6 +149,7 @@ describe('JobsFeedController (HTTP)', () => {
     template: { findFirst: jest.Mock };
     savedJobSearch: { count: jest.Mock };
     jobSearchRun: { findFirst: jest.Mock };
+    $queryRaw: jest.Mock;
   };
   let cv: { createCvDraft: jest.Mock; patchCvMetadata: jest.Mock };
   const token = sign({ sub: USER }, TEST_JWT_SECRET);
@@ -174,6 +176,7 @@ describe('JobsFeedController (HTTP)', () => {
       template: { findFirst: jest.fn() },
       savedJobSearch: { count: jest.fn() },
       jobSearchRun: { findFirst: jest.fn() },
+      $queryRaw: jest.fn(),
     };
     cv = { createCvDraft: jest.fn(), patchCvMetadata: jest.fn() };
 
@@ -268,6 +271,7 @@ describe('JobsFeedController (HTTP)', () => {
     );
     prisma.savedJobSearch.count.mockResolvedValue(2);
     prisma.jobSearchRun.findFirst.mockResolvedValue(null);
+    prisma.$queryRaw.mockResolvedValue([{ posting_id: POSTING }]);
     cv.createCvDraft.mockResolvedValue({
       success: true,
       data: { id: 'cv-new', cv_name: 'Frontend Engineer at Quillberry' },
@@ -279,7 +283,9 @@ describe('JobsFeedController (HTTP)', () => {
   });
 
   const expectNoDatabaseAccess = (): void => {
-    for (const model of Object.values(prisma)) {
+    const { $queryRaw, ...models } = prisma;
+    expect($queryRaw).not.toHaveBeenCalled();
+    for (const model of Object.values(models)) {
       for (const method of Object.values(model)) {
         expect(method).not.toHaveBeenCalled();
       }
@@ -327,7 +333,7 @@ describe('JobsFeedController (HTTP)', () => {
   });
 
   describe('GET feed', () => {
-    it('applies the defaults: view all, age default, sort found, page 1 of 20', async () => {
+    it('applies the defaults: view all, the 60-day date rule, sort found, page 1 of 20', async () => {
       const response = await request(app.getHttpServer())
         .get(`${BASE}/feed`)
         .set(auth)
@@ -358,7 +364,7 @@ describe('JobsFeedController (HTTP)', () => {
       expect(response.body).not.toHaveProperty('success');
     });
 
-    it('parses every filter, the view, the age, the sort and the paging', async () => {
+    it('parses the structured filters, the view, the sort and the paging', async () => {
       await request(app.getHttpServer())
         .get(`${BASE}/feed`)
         .query({
@@ -369,12 +375,17 @@ describe('JobsFeedController (HTTP)', () => {
           remote: 'false',
           salaryMin: '50000',
           sources: 'jsearch, fixture',
-          matchTier: 'strong',
-          age: 'all',
+          matchTiers: 'strong,unscored',
+          datePosted: 'any',
+          employmentTypes: 'FULLTIME,CONTRACTOR',
+          seniorities: 'senior',
+          maxYearsExperience: '4',
+          salaryRequired: 'true',
         })
         .set(auth)
         .expect(200);
 
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
       const args = prisma.userJobState.findMany.mock.calls[0][0];
       expect(args.where).toEqual({
         auth0_user_id: USER,
@@ -383,14 +394,38 @@ describe('JobsFeedController (HTTP)', () => {
           { posting: { is_remote: false } },
           {
             posting: {
+              employment_type: { in: ['FULLTIME', 'CONTRACTOR'] },
+            },
+          },
+          { posting: { seniority: { in: ['senior'] } } },
+          {
+            posting: {
+              OR: [
+                { min_years_experience: null },
+                { min_years_experience: { lte: 4 } },
+              ],
+            },
+          },
+          {
+            posting: {
               OR: [
                 { salary_max: { gte: 50000 } },
                 { salary_max: null, salary_min: { gte: 50000 } },
               ],
             },
           },
+          {
+            posting: {
+              OR: [
+                { salary_min: { not: null } },
+                { salary_max: { not: null } },
+              ],
+            },
+          },
           { posting: { source: { in: ['jsearch', 'fixture'] } } },
-          { match_tier: 'strong' },
+          {
+            OR: [{ match_tier: { in: ['strong'] } }, { match_tier: null }],
+          },
         ],
       });
       expect(args.orderBy).toEqual([
@@ -418,18 +453,88 @@ describe('JobsFeedController (HTTP)', () => {
       },
     );
 
+    it('reads repeated free-text keys as lists, a single key as a one-item list, never splitting commas', async () => {
+      const getFeed = jest.spyOn(app.get(JobFeedService), 'getFeed');
+
+      await request(app.getHttpServer())
+        .get(
+          `${BASE}/feed?titleExcludes=Senior&titleExcludes=Lead` +
+            '&titleExcludes=%20senior%20&companies=Acme%2C%20Inc.' +
+            '&locations=S%C3%A3o%20Paulo&keywordIncludes=c%2B%2B' +
+            '&keywordIncludes=.net&employmentTypes=FULLTIME,INTERN',
+        )
+        .set(auth)
+        .expect(200);
+
+      expect(getFeed).toHaveBeenCalledWith(USER, {
+        titleExcludes: ['Senior', 'Lead'],
+        companies: ['Acme, Inc.'],
+        locations: ['São Paulo'],
+        keywordIncludes: ['c++', '.net'],
+        employmentTypes: ['FULLTIME', 'INTERN'],
+      });
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw.mock.calls[0][0].values).toEqual([
+        USER,
+        termsPattern(['Senior', 'Lead']),
+        termsPattern(['c++', '.net']),
+        termsPattern(['c++', '.net']),
+        termsPattern(['Acme, Inc.']),
+        termsPattern(['São Paulo']),
+      ]);
+      const { where } = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(where.AND).toContainEqual({ posting_id: { in: [POSTING] } });
+      getFeed.mockRestore();
+    });
+
+    it('parses the boolean exclusions for view all', async () => {
+      await request(app.getHttpServer())
+        .get(`${BASE}/feed`)
+        .query({
+          hideStale: 'true',
+          hideViewed: 'true',
+          hideApplied: 'true',
+          datePosted: 'week',
+        })
+        .set(auth)
+        .expect(200);
+
+      const { where } = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(where.AND).toEqual([
+        { hidden_at: null },
+        { posting: { posted_at: { gte: expect.any(Date) } } },
+        {
+          posting: {
+            OR: [{ posted_at: null }, { posted_at: { gte: expect.any(Date) } }],
+            last_seen_at: { gte: expect.any(Date) },
+          },
+        },
+        { seen_at: null },
+        { applied_at: null },
+      ]);
+    });
+
     it.each([
       ['page above 50', { page: '51' }],
       ['page 0', { page: '0' }],
       ['limit above 50', { limit: '51' }],
       ['an unknown view', { view: 'archived' }],
       ['an unknown sort', { sort: 'salary' }],
-      ['an unknown age', { age: 'old' }],
-      ['an unknown match tier', { matchTier: 'great' }],
+      ['the removed age key', { age: 'all' }],
+      ['the removed matchTier key', { matchTier: 'strong' }],
+      ['an unknown match tier', { matchTiers: 'strong,great' }],
+      ['an unknown date window', { datePosted: 'year' }],
+      ['an unknown employment type', { employmentTypes: 'FULLTIME,TEMP' }],
+      ['an unknown seniority', { seniorities: 'guru' }],
+      ['more than 20 years', { maxYearsExperience: '21' }],
+      ['a fractional years value', { maxYearsExperience: '2.5' }],
       ['a remote flag that is not true/false', { remote: 'yes' }],
+      ['a hideStale flag that is not true/false', { hideStale: '1' }],
       ['a negative salary', { salaryMin: '-1' }],
       ['an invalid source id', { sources: 'JSearch' }],
       ['more than 10 sources', { sources: 'a,b,c,d,e,f,g,h,i,j,k' }],
+      ['a blank term', { titleIncludes: '   ' }],
+      ['a term over 60 chars', { companies: 'x'.repeat(61) }],
       ['an unknown key (no user id override)', { auth0_user_id: OTHER_USER }],
     ])('answers 400 for %s', async (_label, query) => {
       await request(app.getHttpServer())
@@ -438,6 +543,16 @@ describe('JobsFeedController (HTTP)', () => {
         .set(auth)
         .expect(400);
       expect(prisma.userJobState.findMany).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 for more than 20 distinct terms in one list', async () => {
+      const terms = Array.from({ length: 21 }, (_v, i) => `locations=city${i}`);
+      await request(app.getHttpServer())
+        .get(`${BASE}/feed?${terms.join('&')}`)
+        .set(auth)
+        .expect(400);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
   });
 

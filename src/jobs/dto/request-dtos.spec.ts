@@ -5,7 +5,6 @@ import {
   PutSearchDraftRequestDto,
 } from '../dashboard/draft/dto/draft.dto';
 import {
-  defaultFeedAge,
   FeedQueryDto,
   TailorCvRequestDto,
 } from '../dashboard/feed/dto/feed.dto';
@@ -49,27 +48,95 @@ describe('JobSearchFiltersDto', () => {
   it('accepts a full valid filter set', async () => {
     const { value, errors } = await check(JobSearchFiltersDto, {
       remote: true,
+      employmentTypes: ['FULLTIME', 'CONTRACTOR'],
+      seniorities: ['entry', 'mid'],
+      maxYearsExperience: 4,
       salaryMin: 100000,
+      salaryRequired: 'true',
+      datePosted: '2weeks',
+      hideStale: true,
+      hideViewed: 'false',
+      hideApplied: true,
+      matchTiers: ['strong', 'unscored'],
+      titleIncludes: ['Frontend'],
+      titleExcludes: ['Senior', 'Lead'],
+      keywordIncludes: ['React'],
+      keywordExcludes: ['.net', 'c++'],
+      companies: ['Acme, Inc.'],
+      excludeCompanies: ['Globex'],
+      locations: ['Lisbon'],
       sources: ['fixture', 'jsearch'],
-      matchTier: 'strong',
     });
 
     expect(errors).toEqual([]);
-    expect(value).toMatchObject({ salaryMin: 100000, matchTier: 'strong' });
+    expect(value).toMatchObject({
+      salaryMin: 100000,
+      salaryRequired: true,
+      hideViewed: false,
+      matchTiers: ['strong', 'unscored'],
+      companies: ['Acme, Inc.'],
+    });
   });
 
-  it('accepts an empty object', async () => {
+  it('accepts an empty object and empty lists', async () => {
     expect((await check(JobSearchFiltersDto, {})).errors).toEqual([]);
+    expect(
+      (await check(JobSearchFiltersDto, { titleIncludes: [], seniorities: [] }))
+        .errors,
+    ).toEqual([]);
+  });
+
+  it('trims and collapses terms and drops case-insensitive repeats (first spelling kept)', async () => {
+    const { value, errors } = await check(JobSearchFiltersDto, {
+      titleExcludes: [
+        '  Senior ',
+        'senior',
+        'Staff   Engineer',
+        'LEAD',
+        'lead',
+      ],
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.titleExcludes).toEqual(['Senior', 'Staff Engineer', 'LEAD']);
+  });
+
+  it('accepts 20 terms once 21 items are deduplicated', async () => {
+    const terms = Array.from({ length: 20 }, (_v, i) => `term ${i}`);
+
+    const { value, errors } = await check(JobSearchFiltersDto, {
+      locations: [...terms, 'TERM 0'],
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.locations).toHaveLength(20);
   });
 
   it.each([
     ['remote', 'yes'],
     ['salaryMin', -1],
     ['salaryMin', 1.5],
+    ['salaryRequired', 'maybe'],
+    ['hideStale', 1],
+    ['maxYearsExperience', -1],
+    ['maxYearsExperience', 21],
+    ['maxYearsExperience', 2.5],
+    ['datePosted', 'year'],
+    ['employmentTypes', 'FULLTIME'],
+    ['employmentTypes', ['TEMP']],
+    ['seniorities', ['guru']],
+    ['matchTiers', ['great']],
+    ['matchTiers', 'strong'],
+    ['titleIncludes', 'React'],
+    ['titleIncludes', ['   ']],
+    ['companies', ['x'.repeat(61)]],
+    ['keywordExcludes', [42]],
+    ['locations', Array.from({ length: 21 }, (_v, i) => `city ${i}`)],
     ['sources', 'fixture'],
     ['sources', ['Bad Source']],
     ['sources', Array.from({ length: 11 }, (_v, i) => `s${i}`)],
-    ['matchTier', 'great'],
+    ['matchTier', 'strong'],
+    ['age', 'all'],
     ['unknownKey', 1],
   ])('rejects %s = %p', async (property, raw) => {
     const { errors } = await check(JobSearchFiltersDto, { [property]: raw });
@@ -113,9 +180,23 @@ describe('FeedQueryDto', () => {
       limit: '50',
       remote: 'false',
       salaryMin: '90000',
+      salaryRequired: 'true',
+      maxYearsExperience: '0',
+      datePosted: 'day',
+      hideStale: 'true',
+      hideViewed: 'false',
+      hideApplied: 'true',
+      employmentTypes: 'FULLTIME, INTERN',
+      seniorities: 'entry,mid',
+      matchTiers: 'weak,unscored',
       sources: 'jsearch, fixture',
-      matchTier: 'strong',
-      age: 'fresh',
+      titleIncludes: 'Frontend',
+      titleExcludes: ['Senior', ' lead '],
+      keywordIncludes: ['React', 'react'],
+      keywordExcludes: '.net',
+      companies: 'Acme, Inc.',
+      excludeCompanies: ['Globex'],
+      locations: ['São   Paulo'],
     });
 
     expect(errors).toEqual([]);
@@ -126,10 +207,33 @@ describe('FeedQueryDto', () => {
       limit: 50,
       remote: false,
       salaryMin: 90000,
+      salaryRequired: true,
+      maxYearsExperience: 0,
+      datePosted: 'day',
+      hideStale: true,
+      hideViewed: false,
+      hideApplied: true,
+      employmentTypes: ['FULLTIME', 'INTERN'],
+      seniorities: ['entry', 'mid'],
+      matchTiers: ['weak', 'unscored'],
       sources: ['jsearch', 'fixture'],
-      matchTier: 'strong',
-      age: 'fresh',
+      titleIncludes: ['Frontend'],
+      titleExcludes: ['Senior', 'lead'],
+      keywordIncludes: ['React'],
+      keywordExcludes: ['.net'],
+      companies: ['Acme, Inc.'],
+      excludeCompanies: ['Globex'],
+      locations: ['São Paulo'],
     });
+  });
+
+  it('wraps a single free-text key and never splits it on commas', async () => {
+    const { value, errors } = await check(FeedQueryDto, {
+      companies: 'Acme, Inc.',
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.companies).toEqual(['Acme, Inc.']);
   });
 
   it('accepts an empty query', async () => {
@@ -147,19 +251,28 @@ describe('FeedQueryDto', () => {
     ['salaryMin', '-1'],
     ['sources', 'Bad Source'],
     ['sources', Array.from({ length: 11 }, (_v, i) => `s${i}`).join(',')],
-    ['matchTier', 'great'],
-    ['age', 'old'],
+    ['matchTiers', 'great'],
+    ['matchTiers', 'strong,great'],
+    ['employmentTypes', 'FULLTIME,TEMP'],
+    ['seniorities', 'guru'],
+    ['maxYearsExperience', '21'],
+    ['maxYearsExperience', 'abc'],
+    ['datePosted', 'year'],
+    ['salaryRequired', 'yes'],
+    ['hideStale', '1'],
+    ['hideViewed', 'on'],
+    ['hideApplied', 'TRUE'],
+    ['titleIncludes', ''],
+    ['titleExcludes', ['ok', '  ']],
+    ['companies', 'x'.repeat(61)],
+    ['locations', Array.from({ length: 21 }, (_v, i) => `city ${i}`)],
+    ['matchTier', 'strong'],
+    ['age', 'all'],
     ['postingId', UUID_A],
   ])('rejects %s = %p', async (property, raw) => {
     expect((await check(FeedQueryDto, { [property]: raw })).errors).toContain(
       property,
     );
-  });
-
-  it('uses the default age of the view', () => {
-    expect(defaultFeedAge('all')).toBe('default');
-    expect(defaultFeedAge('saved')).toBe('all');
-    expect(defaultFeedAge('hidden')).toBe('all');
   });
 });
 
@@ -184,6 +297,8 @@ describe('PutSearchDraftRequestDto', () => {
     ['queries', { queries: ['y'.repeat(201)] }],
     ['queries', { queries: Array.from({ length: 11 }, (_v, i) => `q${i}`) }],
     ['filters', { queries: [], filters: { remote: 'yes' } }],
+    ['filters', { queries: [], filters: { matchTier: 'strong' } }],
+    ['filters', { queries: [], filters: { titleExcludes: ['x'.repeat(61)] } }],
     ['sort', { queries: [], sort: 'date' }],
     ['aiQueryKeys', { queries: [], aiQueryKeys: ['react'] }],
   ])('rejects an invalid %s', async (property, plain) => {

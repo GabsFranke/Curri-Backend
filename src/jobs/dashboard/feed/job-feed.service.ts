@@ -16,6 +16,7 @@ import {
 } from './dto/feed.dto';
 import {
   buildFeedQuery,
+  buildTermMatchQuery,
   feedCountWheres,
   isNewState,
   isScoreOutdated,
@@ -56,10 +57,14 @@ export class JobFeedService {
    * `GET feed`: one page of the view, filtered and sorted in SQL, with the
    * badge counts (independent of view and filters). A page past the end
    * returns no items and `hasMore: false`.
+   *
+   * Free-text filters are resolved first by one raw query
+   * ({@link buildTermMatchQuery}), made only when the request sets one.
    */
   async getFeed(userId: string, query: FeedQueryDto): Promise<FeedResponseDto> {
     const now = new Date();
-    const feed = buildFeedQuery(query, { userId, now });
+    const termMatchIds = await this.termMatchIds(userId, query);
+    const feed = buildFeedQuery(query, { userId, now, termMatchIds });
     const counts = feedCountWheres(userId);
 
     const [rows, total, saved, applied, hidden, latestRun, fingerprint] =
@@ -143,6 +148,23 @@ export class JobFeedService {
         snippet: false,
       }),
     };
+  }
+
+  /**
+   * Ids of the user's postings matching every free-text filter of `query`;
+   * undefined (no query made) when it sets none.
+   */
+  private async termMatchIds(
+    userId: string,
+    query: FeedQueryDto,
+  ): Promise<string[] | undefined> {
+    const sql = buildTermMatchQuery(userId, query);
+    if (!sql) {
+      return undefined;
+    }
+    const rows =
+      await this.prisma.$queryRaw<Array<{ posting_id: string }>>(sql);
+    return rows.map((row) => row.posting_id);
   }
 
   /** The rows' `tailored_cv_id` values that still name a CV of the user. */

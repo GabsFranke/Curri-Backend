@@ -1,8 +1,10 @@
 /**
- * Real-database checks of the feed: every view, age, filter and sort of
- * `buildFeedQuery` run as SQL through Prisma (relation filters, `nulls:
- * 'last'`, the COALESCE salary rule), the flags and counts, the state
- * mutations and the tailor claim on real timestamps.
+ * Real-database checks of the feed: every view, date rule, filter and sort
+ * of `buildFeedQuery` run as SQL through Prisma (relation filters, `nulls:
+ * 'last'`, the COALESCE salary rule), the whole-word matching of the
+ * free-text filters in Postgres, the seniority backfill and upsert
+ * classification, the flags and counts, the state mutations and the tailor
+ * claim on real timestamps.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -19,10 +21,13 @@ import { PrismaClient } from '@prisma/client';
 import type { CvService } from '../../../cv/cv.service';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
+import { JobPostingsService } from '../../shared/postings/job-postings.service';
+import { PostingBackfillService } from '../../shared/postings/posting-backfill.service';
 import type { JobSearchService } from '../../shared/services/job-search.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import { FeedItemDto, FeedQueryDto } from './dto/feed.dto';
+import { buildTermMatchQuery } from './feed-query.builder';
 import { JobFeedService } from './job-feed.service';
 import { JobStatesService } from './job-states.service';
 import { JobTailorService } from './job-tailor.service';
@@ -39,10 +44,16 @@ const DAY = 24 * 60 * 60 * 1000;
 const TAG = randomUUID().slice(0, 8);
 const USER = `auth0|feed-db-${TAG}`;
 const OTHER = `auth0|feed-db-other-${TAG}`;
+const WORDS = `auth0|feed-db-words-${TAG}`;
 const SRC_A = `fdb-${TAG}`;
 const SRC_B = `fdb-${TAG}-b`;
+const SRC_W = `fdb-${TAG}-w`;
 
 interface Seed {
+  title: string;
+  /** Years phrase in the description. */
+  years: string;
+  employmentType: string | null;
   source: string;
   remote: boolean;
   salaryMin: number | null;
@@ -64,20 +75,27 @@ interface Seed {
 
 /**
  * P1..P6. Runs: R1 (3 days ago) and R2 (1 hour ago), both completed, plus a
- * later failed run that must not count as the latest.
- * - P1: R2 rank 0, remote, max 120k, posted 2d, scored strong (current fp)
+ * later failed run that must not count as the latest. Seniority and years
+ * come from the backfill of the title and description.
+ * - P1: R2 rank 0, remote, max 120k, posted 2d, scored strong (current fp);
+ *   senior, 5 years, FULLTIME
  * - P2: R2 rank 1, on-site, min 80k only, posted 40d (stale), scored
- *   moderate with an old fingerprint (outdated)
+ *   moderate with an old fingerprint (outdated); mid, 2 years, CONTRACTOR
  * - P3: R1 rank 0, remote, no salary, no posted date, unseen by providers
- *   for 20d (stale), saved
- * - P4: R1 rank 1, on-site, max 50k, posted 70d, saved + hidden + applied
+ *   for 20d (stale), saved; entry, no years, FULLTIME
+ * - P4: R1 rank 1, on-site, max 50k, posted 70d, saved + hidden + applied;
+ *   director, 10 years, no employment type
  * - P5: R2 rank 2, source B, remote, 200k-250k, posted 1d, seen, tailored
- *   CV that does not exist
+ *   CV that does not exist; lead, 8 years, PARTTIME
  * - P6: first R1, re-found by R2 at rank 3, on-site, min 90k max 60k
- *   (COALESCE takes max), posted 5d
+ *   (COALESCE takes max), posted 5d; 0 years, INTERN, seniority reset to
+ *   null after the backfill (an unclassified posting counts as mid)
  */
 const SEEDS: Record<number, Seed> = {
   1: {
+    title: 'Senior Frontend Engineer',
+    years: 'You bring 5+ years of experience.',
+    employmentType: 'FULLTIME',
     source: SRC_A,
     remote: true,
     salaryMin: null,
@@ -90,6 +108,9 @@ const SEEDS: Record<number, Seed> = {
     match: { overall: 85, tier: 'strong', currentFingerprint: true },
   },
   2: {
+    title: 'Software Engineer II',
+    years: 'We look for 2-4 years experience.',
+    employmentType: 'CONTRACTOR',
     source: SRC_A,
     remote: false,
     salaryMin: 80000,
@@ -102,6 +123,9 @@ const SEEDS: Record<number, Seed> = {
     match: { overall: 65, tier: 'moderate', currentFingerprint: false },
   },
   3: {
+    title: 'Junior Developer',
+    years: '',
+    employmentType: 'FULLTIME',
     source: SRC_A,
     remote: true,
     salaryMin: null,
@@ -114,6 +138,9 @@ const SEEDS: Record<number, Seed> = {
     marks: { saved: true },
   },
   4: {
+    title: 'Director of Engineering',
+    years: '10 years of experience leading teams.',
+    employmentType: null,
     source: SRC_A,
     remote: false,
     salaryMin: null,
@@ -126,6 +153,9 @@ const SEEDS: Record<number, Seed> = {
     marks: { saved: true, hidden: true, applied: true },
   },
   5: {
+    title: 'Staff Engineer',
+    years: 'At least 8 years of experience.',
+    employmentType: 'PARTTIME',
     source: SRC_B,
     remote: true,
     salaryMin: 200000,
@@ -138,6 +168,9 @@ const SEEDS: Record<number, Seed> = {
     marks: { seen: true, tailoredCvId: randomUUID() },
   },
   6: {
+    title: 'Platform Engineer',
+    years: 'Requires 0-1 years experience.',
+    employmentType: 'INTERN',
     source: SRC_A,
     remote: false,
     salaryMin: 90000,
@@ -147,6 +180,67 @@ const SEEDS: Record<number, Seed> = {
     firstRun: 1,
     lastRun: 2,
     rank: 3,
+  },
+};
+
+interface WordSeed {
+  title: string;
+  company: string;
+  location: string;
+  description: string;
+  /** In the other user's feed instead of WORDS's. */
+  otherUser?: boolean;
+}
+
+/**
+ * W1..W7: the whole-word matching cases of the free-text filters (filters
+ * contract 2.4), in WORDS's feed except W7 (OTHER's). No posted date, so the
+ * default date rule keeps them all.
+ */
+const WORD_SEEDS: Record<number, WordSeed> = {
+  1: {
+    title: 'Java Developer',
+    company: 'Acme, Inc.',
+    location: 'Lisbon, Portugal',
+    description: 'Spring Boot services.',
+  },
+  2: {
+    title: 'JavaScript Engineer',
+    company: 'Globex',
+    location: 'Remote',
+    description: 'React and Node. Use axb naming.',
+  },
+  3: {
+    title: 'Senior Backend Engineer',
+    company: 'Initech',
+    location: 'Berlin',
+    description: 'We use ASP.NET Core and C# daily.',
+  },
+  4: {
+    title: 'Seniority Analyst',
+    company: 'Umbrella',
+    location: 'São Paulo',
+    description: 'Modern C++ (C++20) and some Python.',
+  },
+  5: {
+    title: 'Desenvolvedor Técnico',
+    company: 'Hooli',
+    location: 'Porto',
+    description:
+      'Discount of 100% guaranteed. Tools in C:\\tools\\bin. Use a_b naming (remote) ok.',
+  },
+  6: {
+    title: 'Lead Engineer',
+    company: '50% Off Co',
+    location: 'Lisbon',
+    description: 'Uses .NET Framework and Java.',
+  },
+  7: {
+    title: 'Java Architect',
+    company: 'Other Co',
+    location: 'Lisbon',
+    description: 'Java everywhere.',
+    otherUser: true,
   },
 };
 
@@ -176,6 +270,11 @@ describe('jobs feed on a real database (5899)', () => {
     },
   } as unknown as CvService;
   const tailor = new JobTailorService(asService, cvService, logger);
+  const backfill = new PostingBackfillService(asService, {
+    log: jest.fn(),
+    error: jest.fn(),
+  } as unknown as LoggerService);
+  const postings = new JobPostingsService(asService, logger);
 
   const now = Date.now();
   const runStarts = {
@@ -183,7 +282,14 @@ describe('jobs feed on a real database (5899)', () => {
     2: new Date(now - 3_600_000),
   };
   const ids: Record<number, string> = {};
+  const wordIds: Record<number, string> = {};
   const runIds: string[] = [];
+  let backfilled: number | null = null;
+  let classified: Array<{
+    id: string;
+    seniority: string | null;
+    min_years_experience: number | null;
+  }> = [];
   let templateId = '';
   let cvId = '';
 
@@ -193,6 +299,8 @@ describe('jobs feed on a real database (5899)', () => {
     items.map((item) => name(item.postingId));
   const itemOf = (items: FeedItemDto[], n: number): FeedItemDto =>
     items.find((item) => item.postingId === ids[n]) as FeedItemDto;
+  const wordName = (postingId: string): string =>
+    `W${Object.keys(wordIds).find((key) => wordIds[Number(key)] === postingId)}`;
 
   beforeAll(async () => {
     const [{ db }] = await prisma.$queryRaw<
@@ -206,6 +314,7 @@ describe('jobs feed on a real database (5899)', () => {
       data: [
         { auth0_user_id: USER, email: `${TAG}@feed-db.invalid` },
         { auth0_user_id: OTHER, email: `${TAG}-other@feed-db.invalid` },
+        { auth0_user_id: WORDS, email: `${TAG}-words@feed-db.invalid` },
       ],
     });
     const fingerprint = await fingerprints.compute(USER);
@@ -236,12 +345,13 @@ describe('jobs feed on a real database (5899)', () => {
         data: {
           source: seed.source,
           external_id: `${TAG}-p${n}`,
-          title: `Feed check posting ${n}`,
+          title: seed.title,
           company: 'Check Co',
-          description: `Full description ${n}. ${'word '.repeat(150)}`,
+          description: `Full description ${n}. ${seed.years} ${'word '.repeat(150)}`,
           url: `https://example.com/${n}`,
           location: seed.remote ? 'Remote' : 'Lisbon',
           is_remote: seed.remote,
+          employment_type: seed.employmentType,
           salary_min: seed.salaryMin,
           salary_max: seed.salaryMax,
           posted_at:
@@ -289,6 +399,41 @@ describe('jobs feed on a real database (5899)', () => {
       data: { auth0_user_id: OTHER, posting_id: ids[1], saved_at: new Date() },
     });
 
+    // The postings above were stored without a seniority, like rows from
+    // before the column existed.
+    backfilled = await backfill.backfill();
+    classified = await prisma.jobPosting.findMany({
+      where: { id: { in: Object.values(ids) } },
+      select: { id: true, seniority: true, min_years_experience: true },
+    });
+    await prisma.jobPosting.update({
+      where: { id: ids[6] },
+      data: { seniority: null },
+    });
+
+    for (const [key, seed] of Object.entries(WORD_SEEDS)) {
+      const n = Number(key);
+      const posting = await prisma.jobPosting.create({
+        data: {
+          source: SRC_W,
+          external_id: `${TAG}-w${n}`,
+          title: seed.title,
+          company: seed.company,
+          description: seed.description,
+          location: seed.location,
+          content_hash: `hash-w${n}`,
+        },
+      });
+      wordIds[n] = posting.id;
+      await prisma.userJobState.create({
+        data: {
+          auth0_user_id: seed.otherUser ? OTHER : WORDS,
+          posting_id: posting.id,
+          relevance_rank: n,
+        },
+      });
+    }
+
     templateId = (
       await prisma.template.create({
         data: { name: `feed-db ${TAG}`, auth0_user_id: USER },
@@ -308,22 +453,81 @@ describe('jobs feed on a real database (5899)', () => {
 
   afterAll(async () => {
     await prisma.userJobState.deleteMany({
-      where: { auth0_user_id: { in: [USER, OTHER] } },
+      where: { auth0_user_id: { in: [USER, OTHER, WORDS] } },
     });
     await prisma.jobPosting.deleteMany({
-      where: { source: { in: [SRC_A, SRC_B] } },
+      where: { source: { in: [SRC_A, SRC_B, SRC_W] } },
     });
     await prisma.jobSearchRun.deleteMany({ where: { auth0_user_id: USER } });
     await prisma.cvMetadata.deleteMany({ where: { auth0_user_id: USER } });
     await prisma.template.deleteMany({ where: { auth0_user_id: USER } });
     await prisma.appUser.deleteMany({
-      where: { auth0_user_id: { in: [USER, OTHER] } },
+      where: { auth0_user_id: { in: [USER, OTHER, WORDS] } },
     });
     await prisma.$disconnect();
   });
 
   describe('reads', () => {
-    it('default feed: view all, age default, sort found', async () => {
+    it('the backfill classified the stored postings from title and description', () => {
+      const byId = new Map(classified.map((row) => [row.id, row]));
+      const derived = (n: number) => {
+        const row = byId.get(ids[n]);
+        return [row?.seniority, row?.min_years_experience];
+      };
+
+      expect(derived(1)).toEqual(['senior', 5]);
+      expect(derived(2)).toEqual(['mid', 2]);
+      expect(derived(3)).toEqual(['entry', null]);
+      expect(derived(4)).toEqual(['director', 10]);
+      expect(derived(5)).toEqual(['lead', 8]);
+      expect(derived(6)).toEqual(['mid', 0]);
+      // Every seeded posting, plus any unclassified rows left in the database.
+      expect(backfilled).toBeGreaterThanOrEqual(6);
+    });
+
+    it('an upsert stores the seniority and years of the listing', async () => {
+      const [row] = await postings.upsertListings([
+        {
+          id: `${TAG}-u1`,
+          source: SRC_A,
+          title: 'Sr. DevOps Engineer (Platform Engineering) (Remote)',
+          company: 'Upsert Co',
+          description: "Minimum of 4 years' experience with Terraform.",
+          url: '',
+          location: 'Remote',
+          postedDate: new Date(),
+        },
+      ]);
+
+      expect(row).toMatchObject({
+        seniority: 'senior',
+        min_years_experience: 4,
+      });
+    });
+
+    it('feed items carry seniority and years, null when unclassified', async () => {
+      const { items } = await feed.getFeed(USER, {});
+
+      expect(itemOf(items, 1).job).toMatchObject({
+        seniority: 'senior',
+        minYearsExperience: 5,
+      });
+      expect(itemOf(items, 3).job).toMatchObject({
+        seniority: 'entry',
+        minYearsExperience: null,
+      });
+      expect(itemOf(items, 6).job).toMatchObject({
+        seniority: null,
+        minYearsExperience: 0,
+      });
+      const { item } = await feed.getDetail(USER, ids[5]);
+      expect(item.job).toMatchObject({
+        seniority: 'lead',
+        minYearsExperience: 8,
+      });
+    });
+
+    it('default feed: view all, the 60-day date rule, sort found', async () => {
       const response = await feed.getFeed(USER, {});
 
       expect(names(response.items)).toEqual(['P1', 'P2', 'P5', 'P3', 'P6']);
@@ -355,19 +559,64 @@ describe('jobs feed on a real database (5899)', () => {
 
     it.each<[string, FeedQueryDto, string[]]>([
       ['view hidden', { view: 'hidden' }, ['P4']],
-      ['view saved keeps hidden, age all', { view: 'saved' }, ['P3', 'P4']],
+      [
+        'view saved keeps hidden, no date limit',
+        { view: 'saved' },
+        ['P3', 'P4'],
+      ],
       ['view applied', { view: 'applied' }, ['P4']],
       [
-        'view saved with age default',
-        { view: 'saved', age: 'default' },
-        ['P3'],
+        'view saved with an explicit window excludes no date',
+        { view: 'saved', datePosted: 'month' },
+        [],
       ],
       [
-        'age all (hidden still out)',
-        { age: 'all' },
+        'datePosted any (hidden still out)',
+        { datePosted: 'any' },
         ['P1', 'P2', 'P5', 'P3', 'P6'],
       ],
-      ['age fresh', { age: 'fresh' }, ['P1', 'P5', 'P6']],
+      ['datePosted 3days', { datePosted: '3days' }, ['P1', 'P5']],
+      ['datePosted week', { datePosted: 'week' }, ['P1', 'P5', 'P6']],
+      [
+        'datePosted month (P2 40d out, P3 no date out)',
+        { datePosted: 'month' },
+        ['P1', 'P5', 'P6'],
+      ],
+      ['hideStale', { hideStale: true }, ['P1', 'P5', 'P6']],
+      ['hideViewed', { hideViewed: true }, ['P1', 'P2', 'P3', 'P6']],
+      [
+        'hideViewed is ignored outside view all',
+        { view: 'saved', hideViewed: true, hideApplied: true },
+        ['P3', 'P4'],
+      ],
+      [
+        'employmentTypes FULLTIME',
+        { employmentTypes: ['FULLTIME'] },
+        ['P1', 'P3'],
+      ],
+      [
+        'employmentTypes CONTRACTOR, INTERN',
+        { employmentTypes: ['CONTRACTOR', 'INTERN'] },
+        ['P2', 'P6'],
+      ],
+      ['seniorities senior', { seniorities: ['senior'] }, ['P1']],
+      [
+        'seniorities entry, lead',
+        { seniorities: ['entry', 'lead'] },
+        ['P5', 'P3'],
+      ],
+      [
+        'seniorities mid keeps the unclassified P6',
+        { seniorities: ['mid'] },
+        ['P2', 'P6'],
+      ],
+      [
+        'maxYearsExperience 2 keeps no years stated',
+        { maxYearsExperience: 2 },
+        ['P2', 'P3', 'P6'],
+      ],
+      ['maxYearsExperience 0', { maxYearsExperience: 0 }, ['P3', 'P6']],
+      ['salaryRequired', { salaryRequired: true }, ['P1', 'P2', 'P5', 'P6']],
       ['remote true', { remote: true }, ['P1', 'P5', 'P3']],
       ['remote false', { remote: false }, ['P2', 'P6']],
       ['salaryMin 100000', { salaryMin: 100000 }, ['P1', 'P5']],
@@ -383,8 +632,14 @@ describe('jobs feed on a real database (5899)', () => {
       ],
       ['sources B', { sources: [SRC_B] }, ['P5']],
       ['sources A', { sources: [SRC_A] }, ['P1', 'P2', 'P3', 'P6']],
-      ['matchTier strong', { matchTier: 'strong' }, ['P1']],
-      ['matchTier moderate', { matchTier: 'moderate' }, ['P2']],
+      ['matchTiers strong', { matchTiers: ['strong'] }, ['P1']],
+      ['matchTiers moderate', { matchTiers: ['moderate'] }, ['P2']],
+      ['matchTiers unscored', { matchTiers: ['unscored'] }, ['P5', 'P3', 'P6']],
+      [
+        'matchTiers strong and unscored',
+        { matchTiers: ['strong', 'unscored'] },
+        ['P1', 'P5', 'P3', 'P6'],
+      ],
       [
         'sort posted, nulls last',
         { sort: 'posted' },
@@ -403,7 +658,7 @@ describe('jobs feed on a real database (5899)', () => {
       [
         'combined',
         {
-          age: 'all',
+          datePosted: 'any',
           remote: false,
           salaryMin: 50000,
           sources: [SRC_A],
@@ -424,6 +679,38 @@ describe('jobs feed on a real database (5899)', () => {
       }
     });
 
+    it('hideApplied drops applied postings of view all', async () => {
+      const setApplied = (at: Date | null) =>
+        prisma.userJobState.updateMany({
+          where: { auth0_user_id: USER, posting_id: ids[1] },
+          data: { applied_at: at },
+        });
+      await setApplied(new Date());
+      try {
+        expect(
+          names((await feed.getFeed(USER, { hideApplied: true })).items),
+        ).toEqual(['P2', 'P5', 'P3', 'P6']);
+      } finally {
+        await setApplied(null);
+      }
+    });
+
+    it('counts ignore every filter', async () => {
+      const response = await feed.getFeed(USER, {
+        datePosted: 'day',
+        seniorities: ['director'],
+        titleIncludes: ['nothing-matches-this'],
+      });
+
+      expect(response.items).toEqual([]);
+      expect(response.counts).toEqual({
+        new: 2,
+        saved: 2,
+        applied: 1,
+        hidden: 1,
+      });
+    });
+
     it('detail has the full description; a posting outside the feed is 404', async () => {
       const { item } = await feed.getDetail(USER, ids[1]);
       expect(item.job.description.length).toBeGreaterThan(500);
@@ -442,6 +729,105 @@ describe('jobs feed on a real database (5899)', () => {
         id: runIds[1],
         startedAt: runStarts[2].toISOString(),
       });
+    });
+  });
+
+  describe('free-text filters (whole words in Postgres)', () => {
+    it.each<[string, FeedQueryDto, string[]]>([
+      ['Java does not match JavaScript', { titleIncludes: ['Java'] }, ['W1']],
+      [
+        'javascript matches JavaScript',
+        { titleIncludes: ['javascript'] },
+        ['W2'],
+      ],
+      [
+        'Senior does not match Seniority',
+        { titleIncludes: ['Senior'] },
+        ['W3'],
+      ],
+      [
+        'excluding Senior keeps Seniority',
+        { titleExcludes: ['Senior'] },
+        ['W1', 'W2', 'W4', 'W5', 'W6'],
+      ],
+      [
+        '.net matches ASP.NET and .NET',
+        { keywordIncludes: ['.net'] },
+        ['W3', 'W6'],
+      ],
+      ['c++ matches C++ only', { keywordIncludes: ['c++'] }, ['W4']],
+      ['c# matches C# only', { keywordIncludes: ['c#'] }, ['W3']],
+      ['% matches literally', { keywordIncludes: ['100%'] }, ['W5']],
+      ['% is not a wildcard', { keywordIncludes: ['1%'] }, []],
+      ['% in a company', { companies: ['50%'] }, ['W6']],
+      [
+        '_ matches literally, not any char',
+        { keywordIncludes: ['a_b'] },
+        ['W5'],
+      ],
+      ['( matches literally', { keywordIncludes: ['(remote)'] }, ['W5']],
+      [
+        'an unbalanced ( is no regex error',
+        { keywordIncludes: ['(c++20'] },
+        ['W4'],
+      ],
+      ['\\ matches literally', { keywordIncludes: ['C:\\tools'] }, ['W5']],
+      ['Técnico matches técnico', { titleIncludes: ['técnico'] }, ['W5']],
+      ['tecnico does not match Técnico', { titleIncludes: ['tecnico'] }, []],
+      ['a non-ASCII location', { locations: ['são paulo'] }, ['W4']],
+      [
+        'include lists match ANY term',
+        { titleIncludes: ['Java', 'Lead'] },
+        ['W1', 'W6'],
+      ],
+      [
+        'exclude lists match NO term',
+        { titleExcludes: ['Senior', 'Lead'] },
+        ['W1', 'W2', 'W4', 'W5'],
+      ],
+      ['keywords search the title', { keywordIncludes: ['Analyst'] }, ['W4']],
+      [
+        'keywords search the description',
+        { keywordIncludes: ['Python'] },
+        ['W4'],
+      ],
+      [
+        'keyword excludes check title and description',
+        { keywordExcludes: ['Java'] },
+        ['W2', 'W3', 'W4', 'W5'],
+      ],
+      ['a company with a comma', { companies: ['Acme, Inc.'] }, ['W1']],
+      [
+        'excludeCompanies',
+        { excludeCompanies: ['Globex', 'initech'] },
+        ['W1', 'W4', 'W5', 'W6'],
+      ],
+      ['locations', { locations: ['Lisbon'] }, ['W1', 'W6']],
+      ['a phrase', { keywordIncludes: ['spring boot'] }, ['W1']],
+      [
+        'lists combine with AND',
+        { keywordIncludes: ['Java', 'C#'], excludeCompanies: ['Initech'] },
+        ['W1', 'W6'],
+      ],
+    ])('%s', async (_label, query, expected) => {
+      const { items, total } = await feed.getFeed(WORDS, query);
+
+      expect(items.map((item) => wordName(item.postingId)).sort()).toEqual(
+        expected,
+      );
+      expect(total).toBe(expected.length);
+    });
+
+    it('the term query returns postings of the user feed only', async () => {
+      const ids = async (userId: string) =>
+        (
+          await prisma.$queryRaw<Array<{ posting_id: string }>>(
+            buildTermMatchQuery(userId, { titleIncludes: ['Java'] })!,
+          )
+        ).map((row) => row.posting_id);
+
+      expect(await ids(WORDS)).toEqual([wordIds[1]]);
+      expect(await ids(OTHER)).toEqual([wordIds[7]]);
     });
   });
 

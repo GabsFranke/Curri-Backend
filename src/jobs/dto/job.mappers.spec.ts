@@ -299,10 +299,87 @@ describe('toSearchFiltersDto', () => {
         matchTier: 'excellent',
       }),
     ).toEqual({ salaryMin: 90000, sources: ['fixture'] });
+  });
+
+  it('keeps every valid field of the filter model', () => {
+    const filters = {
+      remote: false,
+      employmentTypes: ['FULLTIME', 'INTERN'],
+      seniorities: ['entry', 'mid'],
+      maxYearsExperience: 0,
+      salaryMin: 0,
+      salaryRequired: true,
+      datePosted: '3days',
+      hideStale: false,
+      hideViewed: true,
+      hideApplied: true,
+      matchTiers: ['moderate', 'unscored'],
+      titleIncludes: ['Frontend'],
+      titleExcludes: ['Senior', 'Lead'],
+      keywordIncludes: ['React'],
+      keywordExcludes: ['.net'],
+      companies: ['Acme, Inc.'],
+      excludeCompanies: ['Globex'],
+      locations: ['Lisbon'],
+      sources: ['fixture'],
+    };
+
+    expect(toSearchFiltersDto(filters)).toEqual(filters);
+  });
+
+  it('drops unknown keys and invalid values', () => {
+    expect(
+      toSearchFiltersDto({
+        age: 'all',
+        hideStale: 'true',
+        salaryMin: 1.5,
+        maxYearsExperience: 21,
+        datePosted: 'year',
+        employmentTypes: ['FULLTIME', 'TEMP', 'FULLTIME', 3],
+        seniorities: 'senior',
+        matchTiers: ['great'],
+      }),
+    ).toEqual({ employmentTypes: ['FULLTIME'] });
+    expect(
+      toSearchFiltersDto({ salaryMin: -1, maxYearsExperience: -1 }),
+    ).toEqual({});
+  });
+
+  it('reads a legacy matchTier as matchTiers, unless matchTiers is set', () => {
     expect(toSearchFiltersDto({ remote: false, matchTier: 'strong' })).toEqual({
       remote: false,
-      matchTier: 'strong',
+      matchTiers: ['strong'],
     });
+    expect(
+      toSearchFiltersDto({ matchTier: 'strong', matchTiers: ['weak'] }),
+    ).toEqual({ matchTiers: ['weak'] });
+    expect(toSearchFiltersDto({ matchTier: 'unscored' })).toEqual({});
+  });
+
+  it('normalizes free-text lists like the request validation', () => {
+    expect(
+      toSearchFiltersDto({
+        titleExcludes: ['  Senior ', 'senior', 'Staff   Engineer', '', 7],
+        companies: ['x'.repeat(61), 'Acme'],
+        locations: Array.from({ length: 25 }, (_v, i) => `city ${i}`),
+      }),
+    ).toEqual({
+      titleExcludes: ['Senior', 'Staff Engineer'],
+      companies: ['Acme'],
+      locations: Array.from({ length: 20 }, (_v, i) => `city ${i}`),
+    });
+  });
+
+  it('leaves out empty lists', () => {
+    expect(
+      toSearchFiltersDto({
+        titleIncludes: [],
+        companies: ['   '],
+        seniorities: [],
+        matchTiers: [],
+        sources: [],
+      }),
+    ).toEqual({});
   });
 
   it('returns null for a non-object', () => {

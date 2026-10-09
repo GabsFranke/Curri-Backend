@@ -74,3 +74,45 @@ export function splitCommaList({ obj, key }: RawTransformParams): unknown {
     .map((item) => item.trim())
     .filter((item) => item !== '');
 }
+
+/**
+ * Normalizes a free-text filter list from a JSON body: each string item is
+ * trimmed with inner whitespace collapsed, and case-insensitive duplicates
+ * are dropped (first spelling kept). Non-arrays and non-string items pass
+ * through unchanged so the validators reject them; a blank item stays for
+ * the length check.
+ */
+export function toTermItems({ obj, key }: RawTransformParams): unknown {
+  return normalizeTermItems(obj[key]);
+}
+
+/**
+ * {@link toTermItems} for a repeated query key: `?t=a&t=b` arrives as an
+ * array and a single `?t=a` as a string, which becomes a one-item list.
+ * Items are never split on commas (company names contain them).
+ */
+export function toRepeatedTermList({ obj, key }: RawTransformParams): unknown {
+  const raw = obj[key];
+  return normalizeTermItems(typeof raw === 'string' ? [raw] : raw);
+}
+
+function normalizeTermItems(raw: unknown): unknown {
+  if (!Array.isArray(raw)) {
+    return raw;
+  }
+  const seen = new Set<string>();
+  const items: unknown[] = [];
+  for (const item of raw as unknown[]) {
+    if (typeof item !== 'string') {
+      items.push(item);
+      continue;
+    }
+    const term = item.replace(/\s+/g, ' ').trim();
+    const dedupeKey = term.toLowerCase();
+    if (!seen.has(dedupeKey)) {
+      seen.add(dedupeKey);
+      items.push(term);
+    }
+  }
+  return items;
+}

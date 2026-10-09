@@ -72,24 +72,15 @@ export function toDraftFields(row: JobsUserSettings | null): DraftFields {
   };
 }
 
-/** The set filter fields as a plain JSON object. */
+/**
+ * The set filter fields as a plain JSON object, normalized as stored filters
+ * are read ({@link toSearchFiltersDto}): unset fields and empty lists are
+ * left out, so an empty list is never stored.
+ */
 export function toFiltersJson(
   filters: JobSearchFiltersDto,
 ): Prisma.InputJsonObject {
-  const json: Record<string, Prisma.InputJsonValue> = {};
-  if (filters.remote !== undefined) {
-    json.remote = filters.remote;
-  }
-  if (filters.salaryMin !== undefined) {
-    json.salaryMin = filters.salaryMin;
-  }
-  if (filters.sources !== undefined) {
-    json.sources = [...filters.sources];
-  }
-  if (filters.matchTier !== undefined) {
-    json.matchTier = filters.matchTier;
-  }
-  return json;
+  return { ...toSearchFiltersDto({ ...filters }) };
 }
 
 /**
