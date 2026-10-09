@@ -2,7 +2,12 @@ import axios, { AxiosInstance } from 'axios';
 import { LoggerService } from '../../../../logger/logger.service';
 import { ProviderCallOptions } from '../../../interfaces/job-provider.interface';
 import { JobProviderError } from '../../errors/job-errors';
-import { RequestSpacer, retryAfterMs } from '../request-spacer';
+import {
+  DEFAULT_RATE_LIMIT_PAUSE_MS,
+  MAX_RATE_LIMIT_PAUSE_MS,
+  RequestSpacer,
+  retryAfterMs,
+} from '../request-spacer';
 
 /** User-Agent of every provider request. */
 export const PROVIDER_USER_AGENT =
@@ -32,6 +37,13 @@ export interface ProviderHttpClientConfig {
   maxRetries?: number;
   /** Wait before a retry (default 1000 ms). */
   retryDelayMs?: number;
+  /**
+   * Pause after a 429 without a usable `Retry-After` (default
+   * {@link DEFAULT_RATE_LIMIT_PAUSE_MS}).
+   */
+  rateLimitPauseMs?: number;
+  /** Longest pause a `Retry-After` may impose (default {@link MAX_RATE_LIMIT_PAUSE_MS}). */
+  maxRateLimitPauseMs?: number;
   /**
    * Headers added to each request (credentials, `Referer`), read per
    * request; none when unset.
@@ -67,9 +79,11 @@ export interface ProviderHttpClientConfig {
  * - anything else: `http`.
  *
  * Every attempt waits for its turn in the spacer, which refuses it when it
- * could not start before `deadline`. Once `signal` is aborted the request
- * is cancelled and no further attempt is made. Values of sensitive
- * parameters are blanked out of every message and log line.
+ * could not start before `deadline`; a call refused before its first
+ * request was sent fails with `notSent`. Once `signal` is aborted the
+ * request is cancelled and no further attempt is made. Failure log lines
+ * name the request path; values of sensitive parameters are blanked out of
+ * every message and log line, and parameters are never logged.
  */
 export class ProviderHttpClient {
   private readonly http: AxiosInstance;
@@ -77,6 +91,8 @@ export class ProviderHttpClient {
   private readonly maxRetries: number;
   private readonly retryDelayMs: number;
   private readonly timeoutMs: number;
+  private readonly rateLimitPauseMs: number;
+  private readonly maxRateLimitPauseMs: number;
   /** Refusal reasons already logged. */
   private readonly loggedRefusals = new Set<string>();
 
@@ -84,6 +100,10 @@ export class ProviderHttpClient {
     this.timeoutMs = config.timeoutMs ?? DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS;
     this.maxRetries = config.maxRetries ?? 1;
     this.retryDelayMs = config.retryDelayMs ?? 1000;
+    this.rateLimitPauseMs =
+      config.rateLimitPauseMs ?? DEFAULT_RATE_LIMIT_PAUSE_MS;
+    this.maxRateLimitPauseMs =
+      config.maxRateLimitPauseMs ?? MAX_RATE_LIMIT_PAUSE_MS;
     this.spacer = new RequestSpacer(config.source, config.minIntervalMs);
     this.http = axios.create({
       baseURL: config.baseURL,
@@ -108,14 +128,30 @@ export class ProviderHttpClient {
   ): Promise<T> {
     const { label, logger } = this.config;
     let lastError: unknown;
+    let sent = false;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-      await this.spacer.acquire({ signal, deadline });
+      try {
+        await this.spacer.acquire({ signal, deadline });
+      } catch (error) {
+        if (!sent && error instanceof JobProviderError) {
+          throw new JobProviderError(
+            error.provider,
+            error.kind,
+            error.message,
+            {
+              notSent: true,
+            },
+          );
+        }
+        throw error;
+      }
       if (signal?.aborted) {
         break;
       }
       try {
         const headers = this.config.requestHeaders?.();
+        sent = true;
         const { data } = await this.http.get<T>(
           path,
           headers ? { params, signal, headers } : { params, signal },
@@ -132,7 +168,7 @@ export class ProviderHttpClient {
         }
         logger.warn(
           this.redact(
-            `${label} request failed (attempt ${attempt + 1}/${this.maxRetries + 1}: ${this.describeFailure(error)}), retrying in ${this.retryDelayMs}ms...`,
+            `${label} ${path} request failed (attempt ${attempt + 1}/${this.maxRetries + 1}: ${this.describeFailure(error)}), retrying in ${this.retryDelayMs}ms...`,
             params,
           ),
         );
@@ -148,10 +184,10 @@ export class ProviderHttpClient {
         this.config.source,
         'timeout',
         `${label} request was aborted`,
-        this.causeOf(lastError),
+        { ...this.causeOf(lastError), notSent: !sent },
       );
     }
-    throw this.toProviderError(lastError, params);
+    throw this.toProviderError(lastError, path, params);
   }
 
   /** Network errors, timeouts and 5xx are retried; 4xx (429 too) are not. */
@@ -178,9 +214,13 @@ export class ProviderHttpClient {
     return error instanceof Error ? error.message : 'unknown error';
   }
 
-  /** Classify a request failure as a {@link JobProviderError} and log it. */
+  /**
+   * Classify a request failure as a {@link JobProviderError} and log it
+   * (the log line names `path`, never the parameters).
+   */
   private toProviderError(
     error: unknown,
+    path: string,
     params: Record<string, string>,
   ): JobProviderError {
     const { source, label, logger } = this.config;
@@ -190,10 +230,15 @@ export class ProviderHttpClient {
       const status = error.response?.status;
 
       if (status === 429) {
-        const pauseMs = retryAfterMs(error.response?.headers?.['retry-after']);
+        const pauseMs = retryAfterMs(
+          error.response?.headers?.['retry-after'],
+          Date.now(),
+          this.rateLimitPauseMs,
+          this.maxRateLimitPauseMs,
+        );
         this.spacer.pauseUntil(Date.now() + pauseMs);
         logger.warn(
-          `${label} rate limit exceeded (HTTP 429); requests paused for ${pauseMs}ms`,
+          `${label} ${path} rate limit exceeded (HTTP 429); requests paused for ${pauseMs}ms`,
         );
         return new JobProviderError(
           source,
@@ -212,14 +257,15 @@ export class ProviderHttpClient {
           params,
         );
         const message = `${label} refused the request (HTTP ${status}): ${reason}`;
+        const logLine = `${label} ${path} refused the request (HTTP ${status}): ${reason}`;
         if (!this.config.logRefusalsOnce) {
-          logger.warn(message);
+          logger.warn(logLine);
         } else if (
           !this.loggedRefusals.has(reason) &&
           this.loggedRefusals.size < MAX_LOGGED_REFUSALS
         ) {
           this.loggedRefusals.add(reason);
-          logger.warn(message);
+          logger.warn(logLine);
         }
         return new JobProviderError(source, 'not_configured', message, {
           status,
@@ -228,7 +274,7 @@ export class ProviderHttpClient {
       }
 
       if (status === undefined && isTimeout(error.code)) {
-        logger.warn(`${label} request timed out`);
+        logger.warn(`${label} ${path} request timed out`);
         return new JobProviderError(
           source,
           'timeout',
@@ -237,21 +283,24 @@ export class ProviderHttpClient {
         );
       }
 
-      const message = this.redact(
-        `${label} error: HTTP ${status ?? 'unknown'}: ${error.message}`,
-        params,
+      const detail = `HTTP ${status ?? 'unknown'}: ${error.message}`;
+      logger.warn(this.redact(`${label} ${path} error: ${detail}`, params));
+      return new JobProviderError(
+        source,
+        'http',
+        this.redact(`${label} error: ${detail}`, params),
+        { status, ...cause },
       );
-      logger.warn(message);
-      return new JobProviderError(source, 'http', message, {
-        status,
-        ...cause,
-      });
     }
 
     const reason = error instanceof Error ? error.message : 'unknown error';
-    const message = this.redact(`${label} error: ${reason}`, params);
-    logger.warn(message);
-    return new JobProviderError(source, 'http', message, cause);
+    logger.warn(this.redact(`${label} ${path} error: ${reason}`, params));
+    return new JobProviderError(
+      source,
+      'http',
+      this.redact(`${label} error: ${reason}`, params),
+      cause,
+    );
   }
 
   /** The error kept as cause: none when the request carries sensitive values. */

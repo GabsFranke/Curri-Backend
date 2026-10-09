@@ -28,12 +28,17 @@ export class JobProviderError extends Error {
   readonly kind: JobProviderErrorKind;
   /** Upstream HTTP status, when there was one. */
   readonly status?: number;
+  /**
+   * True when no request reached the provider (its request queue refused
+   * the call, or the caller gave up before its turn); false otherwise.
+   */
+  readonly notSent: boolean;
 
   constructor(
     provider: string,
     kind: JobProviderErrorKind,
     message: string,
-    options: { status?: number; cause?: unknown } = {},
+    options: { status?: number; cause?: unknown; notSent?: boolean } = {},
   ) {
     super(
       message,
@@ -43,6 +48,7 @@ export class JobProviderError extends Error {
     this.provider = provider;
     this.kind = kind;
     this.status = options.status;
+    this.notSent = options.notSent === true;
   }
 }
 

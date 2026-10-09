@@ -190,12 +190,15 @@ export class RequestSpacer {
 /**
  * How long to pause after a 429, from its `Retry-After` header: delta
  * seconds or an HTTP date, relative to `now`. Missing, invalid or past
- * values give {@link DEFAULT_RATE_LIMIT_PAUSE_MS}; the result is capped at
- * {@link MAX_RATE_LIMIT_PAUSE_MS}.
+ * values give `defaultMs` ({@link DEFAULT_RATE_LIMIT_PAUSE_MS} unless
+ * given); the result is capped at `maxMs` ({@link MAX_RATE_LIMIT_PAUSE_MS}
+ * unless given).
  */
 export function retryAfterMs(
   header: unknown,
   now: number = Date.now(),
+  defaultMs: number = DEFAULT_RATE_LIMIT_PAUSE_MS,
+  maxMs: number = MAX_RATE_LIMIT_PAUSE_MS,
 ): number {
   const value = Array.isArray(header) ? (header[0] as unknown) : header;
   let ms: number | undefined;
@@ -211,7 +214,7 @@ export function retryAfterMs(
     }
   }
   if (ms === undefined || !(ms > 0)) {
-    return DEFAULT_RATE_LIMIT_PAUSE_MS;
+    return Math.min(defaultMs, maxMs);
   }
-  return Math.min(Math.ceil(ms), MAX_RATE_LIMIT_PAUSE_MS);
+  return Math.min(Math.ceil(ms), maxMs);
 }

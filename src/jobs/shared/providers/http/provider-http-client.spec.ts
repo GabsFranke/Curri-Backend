@@ -141,7 +141,7 @@ describe('ProviderHttpClient', () => {
 
       await expect(pending).resolves.toBe('ok');
       expect(logger.warn).toHaveBeenCalledWith(
-        'Board API request failed (attempt 1/2: HTTP 502), retrying in 1000ms...',
+        'Board API /search request failed (attempt 1/2: HTTP 502), retrying in 1000ms...',
       );
     });
 
@@ -230,12 +230,65 @@ describe('ProviderHttpClient', () => {
         .get('/search', {}, { deadline: Date.now() + 10_000 })
         .catch((e) => e);
       expect((impatient as JobProviderError).kind).toBe('rate_limited');
+      expect((impatient as JobProviderError).notSent).toBe(true);
+      expect((await first) as JobProviderError).toMatchObject({
+        notSent: false,
+      });
 
       const later = spaced.get('/search', {});
       await jest.advanceTimersByTimeAsync(29_999);
       expect(mockGet).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(1);
       await expect(later).resolves.toBe('ok');
+    });
+  });
+
+  describe('per-client rate-limit pause', () => {
+    it('uses its own default and cap for Retry-After', async () => {
+      jest.useFakeTimers();
+      const paced = client({
+        rateLimitPauseMs: 5_000,
+        maxRateLimitPauseMs: 20_000,
+      });
+      mockGet
+        .mockRejectedValueOnce(axiosError('Too Many', { status: 429 }))
+        .mockRejectedValueOnce(
+          axiosError('Too Many', {
+            status: 429,
+            headers: { 'retry-after': '3600' },
+          }),
+        )
+        .mockResolvedValue({ data: 'ok' });
+
+      await paced.get('/search', {}).catch(() => undefined);
+      expect(logger.warn).toHaveBeenLastCalledWith(
+        'Board API /search rate limit exceeded (HTTP 429); requests paused for 5000ms',
+      );
+      await jest.advanceTimersByTimeAsync(5_000);
+      await paced.get('/search', {}).catch(() => undefined);
+      expect(logger.warn).toHaveBeenLastCalledWith(
+        'Board API /search rate limit exceeded (HTTP 429); requests paused for 20000ms',
+      );
+    });
+  });
+
+  describe('failure log lines', () => {
+    it('name the request path but never the parameters', async () => {
+      mockGet.mockRejectedValue(
+        axiosError('Bad Request', { status: 400, params: { q: 'secret q' } }),
+      );
+
+      const error = await client()
+        .get('/active-ats', { q: 'secret q' })
+        .catch((e) => e);
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /active-ats error: HTTP 400: Bad Request',
+      );
+      expect((error as Error).message).toBe(
+        'Board API error: HTTP 400: Bad Request',
+      );
+      expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('secret q');
     });
   });
 
@@ -270,7 +323,21 @@ describe('ProviderHttpClient', () => {
         .catch((e) => e);
 
       expect((refused as JobProviderError).kind).toBe('timeout');
+      expect((refused as JobProviderError).notSent).toBe(true);
       expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not "not sent" once a request went out', async () => {
+      jest.useFakeTimers();
+      const spaced = client({ minIntervalMs: 5_000, retryDelayMs: 0 });
+      mockGet.mockRejectedValue(axiosError('Bad Gateway', { status: 502 }));
+
+      const error = await settle(
+        spaced.get('/search', {}, { deadline: Date.now() + 1_000 }),
+      );
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(error).toMatchObject({ kind: 'timeout', notSent: false });
     });
   });
 
