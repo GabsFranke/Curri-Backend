@@ -1,4 +1,3 @@
-import axios, { AxiosInstance } from 'axios';
 import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
@@ -11,8 +10,13 @@ import {
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { isCountryCode } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
+import { annualizeSalary, stringOr } from '../postings/listing-normalizers';
 import { htmlToText } from './html-text.util';
-import { RequestSpacer, retryAfterMs } from './request-spacer';
+import {
+  ProviderHttpClient,
+  hostOf,
+  readNonNegativeInt,
+} from './http/provider-http-client';
 import { httpUrlOrEmpty } from './safe-url.util';
 
 /**
@@ -126,12 +130,6 @@ export const CAREERJET_LOCALES: Readonly<Record<string, string>> = {
 const DEFAULT_BASE_URL = 'https://search.api.careerjet.net';
 const SEARCH_PATH = '/v4/query';
 
-/** One retry, one second after the failed attempt. */
-const MAX_RETRIES = 1;
-const RETRY_DELAY_MS = 1000;
-// Per-attempt HTTP timeout.
-const REQUEST_TIMEOUT_MS = 15000;
-
 /**
  * Default minimum gap between request starts; a 429 pauses every request
  * for its `Retry-After` (default 60 s). Override with
@@ -139,22 +137,17 @@ const REQUEST_TIMEOUT_MS = 15000;
  */
 const DEFAULT_MIN_INTERVAL_MS = 1000;
 
-const USER_AGENT = 'Curri-JobSearch/1.0 (server-side job search for Curri)';
-
 /** Host of the per-request tracking links Careerjet returns as job URLs. */
 const TRACKING_HOST = 'jobviewtrack.com';
 
 /** Multipliers that turn a per-period salary (`salary_type`) into an annual one. */
 const SALARY_TYPE_TO_ANNUAL: Record<string, number> = {
-  Y: 1,
-  M: 12,
-  W: 52,
-  D: 260,
-  H: 2080,
+  y: 1,
+  m: 12,
+  w: 52,
+  d: 260,
+  h: 2080,
 };
-
-/** Most distinct 403 messages logged; later ones are only counted as failures. */
-const MAX_LOGGED_REFUSALS = 50;
 
 /**
  * Hybrid work in a title or excerpt (accents removed, lowercase), not the
@@ -313,25 +306,15 @@ export class CareerjetProvider implements JobProvider {
   readonly queryLogTtlMs: number;
 
   private readonly logger = new LoggerService(CareerjetProvider.name);
-  private readonly httpClient: AxiosInstance;
-  private readonly spacer: RequestSpacer;
+  private readonly http: ProviderHttpClient;
   private readonly apiKey: string;
   private readonly referer: string;
   /** Hosts a job URL may have: the tracking host and the API host. */
   private readonly jobUrlHosts: string[];
-  /** 403 messages already logged. */
-  private readonly loggedRefusals = new Set<string>();
 
   constructor() {
     this.apiKey = process.env.CAREERJET_API_KEY?.trim() ?? '';
     this.referer = process.env.CAREERJET_REFERER?.trim() ?? '';
-    this.spacer = new RequestSpacer(
-      CAREERJET_SOURCE,
-      readNonNegativeInt(
-        process.env.CAREERJET_MIN_INTERVAL_MS,
-        DEFAULT_MIN_INTERVAL_MS,
-      ),
-    );
     const ttl = readNonNegativeInt(
       process.env.CAREERJET_QUERY_TTL_MS,
       DEFAULT_CAREERJET_QUERY_TTL_MS,
@@ -343,10 +326,23 @@ export class CareerjetProvider implements JobProvider {
     this.jobUrlHosts = [TRACKING_HOST, hostOf(baseURL)].filter(
       (host): host is string => !!host,
     );
-    this.httpClient = axios.create({
+    this.http = new ProviderHttpClient({
+      source: CAREERJET_SOURCE,
+      label: 'Careerjet API',
       baseURL,
-      timeout: REQUEST_TIMEOUT_MS,
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      logger: this.logger,
+      minIntervalMs: readNonNegativeInt(
+        process.env.CAREERJET_MIN_INTERVAL_MS,
+        DEFAULT_MIN_INTERVAL_MS,
+      ),
+      requestHeaders: () => ({
+        Authorization: `Basic ${Buffer.from(`${this.apiKey}:`).toString('base64')}`,
+        Referer: this.referer,
+      }),
+      // Unregistered server IP, undeclared referrer, missing end-user data.
+      refusalStatuses: [403],
+      logRefusalsOnce: true,
+      sensitiveParams: ['user_ip', 'user_agent'],
     });
   }
 
@@ -393,7 +389,11 @@ export class CareerjetProvider implements JobProvider {
       user_ip: options.client.ip,
       user_agent: options.client.userAgent,
     };
-    const response = await this.requestWithRetry(params, options);
+    const response = await this.http.get<CareerjetResponse>(
+      SEARCH_PATH,
+      params,
+      options,
+    );
     return this.transformResponse(response, country as string, locale);
   }
 
@@ -429,156 +429,6 @@ export class CareerjetProvider implements JobProvider {
         `${missing} is not set`,
       );
     }
-  }
-
-  /**
-   * GET the search endpoint, retrying once after a network error, a timeout
-   * or a 5xx. A 4xx fails fast (a 429 also pauses the request queue). Every
-   * attempt waits for its turn in the shared {@link RequestSpacer}. Once
-   * `signal` is aborted no further attempt is made.
-   */
-  private async requestWithRetry(
-    params: Record<string, string>,
-    { signal, deadline }: ProviderCallOptions,
-  ): Promise<CareerjetResponse> {
-    let lastError: unknown;
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      await this.spacer.acquire({ signal, deadline });
-      if (signal?.aborted) {
-        break;
-      }
-      try {
-        const { data } = await this.httpClient.get<CareerjetResponse>(
-          SEARCH_PATH,
-          {
-            params,
-            signal,
-            headers: {
-              Authorization: `Basic ${Buffer.from(`${this.apiKey}:`).toString('base64')}`,
-              Referer: this.referer,
-            },
-          },
-        );
-        return data;
-      } catch (error) {
-        lastError = error;
-        if (
-          signal?.aborted ||
-          attempt === MAX_RETRIES ||
-          !this.isRetryable(error)
-        ) {
-          break;
-        }
-        this.logger.warn(
-          `Careerjet API request failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}: ${this.describeFailure(error)}), retrying in ${RETRY_DELAY_MS}ms...`,
-        );
-        await this.delay(RETRY_DELAY_MS, signal);
-        if (signal?.aborted) {
-          break;
-        }
-      }
-    }
-
-    if (signal?.aborted) {
-      throw new JobProviderError(
-        CAREERJET_SOURCE,
-        'timeout',
-        'Careerjet API request was aborted',
-      );
-    }
-    throw this.toProviderError(lastError, [params.user_ip, params.user_agent]);
-  }
-
-  /** Network errors, timeouts and 5xx are retried; 4xx (429 too) are not. */
-  private isRetryable(error: unknown): boolean {
-    if (!axios.isAxiosError(error)) {
-      return false;
-    }
-    const status = error.response?.status;
-    return status === undefined || status >= 500;
-  }
-
-  /** Why one attempt failed, short enough for the retry log line. */
-  private describeFailure(error: unknown): string {
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-      if (status !== undefined) {
-        return `HTTP ${status}`;
-      }
-      if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
-        return `no response within ${REQUEST_TIMEOUT_MS}ms`;
-      }
-      return error.code ?? error.message;
-    }
-    return error instanceof Error ? error.message : 'unknown error';
-  }
-
-  /** Classify a request failure as a {@link JobProviderError} and log it. */
-  private toProviderError(error: unknown, endUser: string[]): JobProviderError {
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-
-      if (status === 403) {
-        const reason = redact(refusalMessage(error.response?.data), endUser);
-        if (
-          !this.loggedRefusals.has(reason) &&
-          this.loggedRefusals.size < MAX_LOGGED_REFUSALS
-        ) {
-          this.loggedRefusals.add(reason);
-          this.logger.warn(
-            `Careerjet API refused the request (HTTP 403): ${reason}`,
-          );
-        }
-        return new JobProviderError(
-          CAREERJET_SOURCE,
-          'not_configured',
-          `Careerjet API refused the request (HTTP 403): ${reason}`,
-          { status },
-        );
-      }
-
-      if (status === 429) {
-        const pauseMs = retryAfterMs(error.response?.headers?.['retry-after']);
-        this.spacer.pauseUntil(Date.now() + pauseMs);
-        this.logger.warn(
-          `Careerjet API rate limit exceeded (HTTP 429); requests paused for ${pauseMs}ms`,
-        );
-        return new JobProviderError(
-          CAREERJET_SOURCE,
-          'rate_limited',
-          'Careerjet API rate limit exceeded (HTTP 429)',
-          { status },
-        );
-      }
-
-      if (
-        status === undefined &&
-        (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
-      ) {
-        this.logger.warn('Careerjet API request timed out');
-        return new JobProviderError(
-          CAREERJET_SOURCE,
-          'timeout',
-          'Careerjet API request timed out',
-          {},
-        );
-      }
-
-      const message = redact(
-        `Careerjet API error: HTTP ${status ?? 'unknown'}: ${error.message}`,
-        endUser,
-      );
-      this.logger.warn(message);
-      return new JobProviderError(CAREERJET_SOURCE, 'http', message, {
-        status,
-      });
-    }
-
-    const reason = error instanceof Error ? error.message : 'unknown error';
-    const message = redact(`Careerjet API error: ${reason}`, endUser);
-    this.logger.warn(message);
-    return new JobProviderError(CAREERJET_SOURCE, 'http', message);
   }
 
   /**
@@ -645,8 +495,12 @@ export class CareerjetProvider implements JobProvider {
     const locations = stringOr(job.locations, '').trim();
     const description = htmlToText(stringOr(job.description, ''));
     const arrangement = careerjetArrangement(title, description);
-    const multiplier =
-      SALARY_TYPE_TO_ANNUAL[stringOr(job.salary_type, '').trim().toUpperCase()];
+    const salary = annualizeSalary(
+      numericAmount(job.salary_min),
+      numericAmount(job.salary_max),
+      job.salary_type,
+      SALARY_TYPE_TO_ANNUAL,
+    );
     const posted = new Date(stringOr(job.date, ''));
 
     const listing: JobListing = {
@@ -659,8 +513,8 @@ export class CareerjetProvider implements JobProvider {
       location:
         arrangement === 'hybrid' ? `Hybrid: ${locations}`.trim() : locations,
       isRemote: arrangement === 'remote' || arrangement === 'worldwide',
-      salaryMin: annualize(job.salary_min, multiplier),
-      salaryMax: annualize(job.salary_max, multiplier),
+      salaryMin: salary.min,
+      salaryMax: salary.max,
       salaryCurrency:
         stringOr(job.salary_currency_code, '').trim() || undefined,
       postedDate: posted,
@@ -674,47 +528,6 @@ export class CareerjetProvider implements JobProvider {
     }
     return listing;
   }
-
-  /**
-   * Promise-based delay for retry backoff. Resolves early, and clears its
-   * timer, when `signal` is aborted.
-   */
-  private delay(ms: number, signal?: AbortSignal): Promise<void> {
-    return new Promise((resolve) => {
-      if (signal?.aborted) {
-        resolve();
-        return;
-      }
-      const done = (): void => {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      signal?.addEventListener('abort', done, { once: true });
-    });
-  }
-}
-
-/** `text` with every given value (the end user's IP and User-Agent) blanked out. */
-function redact(text: string, values: string[]): string {
-  return values
-    .filter((value) => value.length > 0)
-    .reduce((result, value) => result.split(value).join('[end user]'), text);
-}
-
-/** The message of a 403 body (JSON `message`/`error`, or text), short. */
-function refusalMessage(data: unknown): string {
-  const raw =
-    typeof data === 'string'
-      ? data
-      : data && typeof data === 'object'
-        ? [
-            (data as Record<string, unknown>).message,
-            (data as Record<string, unknown>).error,
-          ].find((value): value is string => typeof value === 'string')
-        : undefined;
-  return (raw ?? 'no reason given').replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
 /** Lowercase, accents removed, whitespace collapsed. */
@@ -727,44 +540,13 @@ function normalizeText(text: string): string {
     .trim();
 }
 
-function stringOr(value: unknown, fallback: string): string {
-  return typeof value === 'string' ? value : fallback;
-}
-
-/**
- * An amount (a number or numeric text) times the period multiplier,
- * rounded; undefined when it is not a number or the period is unknown.
- */
-function annualize(
-  amount: unknown,
-  multiplier: number | undefined,
-): number | undefined {
+/** An amount given as a number or numeric text, as a number; else undefined. */
+function numericAmount(amount: unknown): number | undefined {
   const value =
     typeof amount === 'number'
       ? amount
       : typeof amount === 'string' && amount.trim() !== ''
         ? Number(amount)
         : Number.NaN;
-  if (!Number.isFinite(value) || multiplier === undefined) {
-    return undefined;
-  }
-  return Math.round(value * multiplier);
-}
-
-/** The lowercase hostname of a URL, or undefined when it is not one. */
-function hostOf(url: string): string | undefined {
-  try {
-    return new URL(url).hostname.toLowerCase() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** A non-negative integer from the environment, else `fallback`. */
-function readNonNegativeInt(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw.trim() === '') {
-    return fallback;
-  }
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
+  return Number.isFinite(value) ? value : undefined;
 }

@@ -1,4 +1,3 @@
-import axios, { AxiosInstance } from 'axios';
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
 import {
@@ -15,8 +14,22 @@ import {
 } from '../countries/countries.util';
 import { regionCountryCodes } from '../countries/regions';
 import { JobProviderError } from '../errors/job-errors';
+import {
+  MAX_LISTING_DESCRIPTION_LENGTH,
+  annualizeSalary,
+  capDescription,
+  firstKnownLabel,
+  normalizeLabel,
+  numericJobId,
+  remoteLocationText,
+  stringArray,
+  stringOr,
+} from '../postings/listing-normalizers';
 import { htmlToText } from './html-text.util';
-import { RequestSpacer, retryAfterMs } from './request-spacer';
+import {
+  ProviderHttpClient,
+  readNonNegativeInt,
+} from './http/provider-http-client';
 import { httpUrlOrEmpty } from './safe-url.util';
 
 /**
@@ -70,7 +83,7 @@ export interface FantasticReach {
 export const FANTASTIC_SOURCE = 'fantastic';
 
 /** Full descriptions are kept, capped at this many characters. */
-export const FANTASTIC_MAX_DESCRIPTION_LENGTH = 12000;
+export const FANTASTIC_MAX_DESCRIPTION_LENGTH = MAX_LISTING_DESCRIPTION_LENGTH;
 
 /** Jobs asked for per endpoint when `FANTASTIC_JOBS_LIMIT` is unset or invalid. */
 export const DEFAULT_FANTASTIC_JOBS_LIMIT = 25;
@@ -94,20 +107,12 @@ const TIME_FRAME = '7d';
 /** Most jobs the API returns per request. */
 const MAX_LIMIT = 1000;
 
-/** One retry, one second after the failed attempt. */
-const MAX_RETRIES = 1;
-const RETRY_DELAY_MS = 1000;
-// Per-attempt HTTP timeout.
-const REQUEST_TIMEOUT_MS = 15000;
-
 /**
  * Default minimum gap between request starts (the API allows 600 requests a
  * minute). A 429 pauses every request for its `Retry-After` (default 60 s).
  * Override with `FANTASTIC_MIN_INTERVAL_MS` (0 disables spacing).
  */
 const DEFAULT_MIN_INTERVAL_MS = 500;
-
-const USER_AGENT = 'Curri-JobSearch/1.0 (server-side job search for Curri)';
 
 /** Employment types by `ai_employment_type` value or normalized label. */
 const EMPLOYMENT_TYPES: Record<string, string> = {
@@ -170,11 +175,11 @@ const BOARD_ENTRY_LEVELS = new Set([
  * Hourly assumes 2080 working hours (52 weeks of 40 hours), daily 260 days.
  */
 const SALARY_UNIT_TO_ANNUAL: Record<string, number> = {
-  YEAR: 1,
-  MONTH: 12,
-  WEEK: 52,
-  DAY: 260,
-  HOUR: 2080,
+  year: 1,
+  month: 12,
+  week: 52,
+  day: 260,
+  hour: 2080,
 };
 
 /**
@@ -186,9 +191,6 @@ const WORLDWIDE =
 /** "Anywhere in" and the like before the place an entry is limited to. */
 const ANYWHERE_IN =
   /^.*\b(worldwide|anywhere|global|globally)\s+in\s+(the\s+)?/i;
-
-/** Location restriction lists shown in full up to this many countries. */
-const MAX_NAMED_COUNTRIES = 3;
 
 /**
  * The work arrangement of a job: `Remote Solely` and `Remote OK` are
@@ -273,10 +275,11 @@ export function fantasticReach(
   return {
     remoteScope: 'restricted',
     locationRestrictions: restrictions,
-    location:
-      regions.length > 0
-        ? `Remote: ${[...new Set([...regions, ...countryNames])].join(', ')}`
-        : remoteLocationText(countryNames),
+    location: remoteLocationText(
+      'restricted',
+      restrictions,
+      regions.length > 0 ? [...new Set([...regions, ...countryNames])] : [],
+    ),
   };
 }
 
@@ -352,20 +355,12 @@ export class FantasticJobsProvider implements JobProvider {
   readonly queryLogTtlMs: number;
 
   private readonly logger = new LoggerService(FantasticJobsProvider.name);
-  private readonly httpClient: AxiosInstance;
-  private readonly spacer: RequestSpacer;
+  private readonly http: ProviderHttpClient;
   private readonly apiKey: string;
   private readonly limit: number;
 
   constructor() {
     this.apiKey = process.env.FANTASTICJOBS_API_KEY?.trim() ?? '';
-    this.spacer = new RequestSpacer(
-      FANTASTIC_SOURCE,
-      readNonNegativeInt(
-        process.env.FANTASTIC_MIN_INTERVAL_MS,
-        DEFAULT_MIN_INTERVAL_MS,
-      ),
-    );
     const ttl = readNonNegativeInt(
       process.env.FANTASTIC_QUERY_TTL_MS,
       DEFAULT_FANTASTIC_QUERY_TTL_MS,
@@ -378,11 +373,19 @@ export class FantasticJobsProvider implements JobProvider {
     this.limit =
       limit >= 1 && limit <= MAX_LIMIT ? limit : DEFAULT_FANTASTIC_JOBS_LIMIT;
 
-    this.httpClient = axios.create({
+    this.http = new ProviderHttpClient({
+      source: FANTASTIC_SOURCE,
+      label: 'Fantastic.jobs',
       baseURL:
         process.env.FANTASTIC_JOBS_API_BASE_URL?.trim() || DEFAULT_BASE_URL,
-      timeout: REQUEST_TIMEOUT_MS,
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      logger: this.logger,
+      minIntervalMs: readNonNegativeInt(
+        process.env.FANTASTIC_MIN_INTERVAL_MS,
+        DEFAULT_MIN_INTERVAL_MS,
+      ),
+      requestHeaders: () => ({ Authorization: `Bearer ${this.apiKey}` }),
+      // A refused key (401) or plan (403) is configuration, not an outage.
+      refusalStatuses: [401, 403],
     });
   }
 
@@ -414,8 +417,8 @@ export class FantasticJobsProvider implements JobProvider {
     }
 
     const [ats, jb] = await Promise.all([
-      this.requestWithRetry(FANTASTIC_ATS_PATH, params, options),
-      this.requestWithRetry(FANTASTIC_JB_PATH, params, options),
+      this.http.get<unknown>(FANTASTIC_ATS_PATH, params, options),
+      this.http.get<unknown>(FANTASTIC_JB_PATH, params, options),
     ]);
     return mergeEndpoints(this.toJobs(ats), this.toJobs(jb))
       .map((job) => this.normalizeJob(job))
@@ -441,147 +444,6 @@ export class FantasticJobsProvider implements JobProvider {
   }
 
   /**
-   * GET one endpoint, retrying once after a network error, a timeout or a
-   * 5xx. A 4xx fails fast (a 429 also pauses the request queue). Every
-   * attempt waits for its turn in the shared {@link RequestSpacer}. Once
-   * `signal` is aborted no further attempt is made.
-   */
-  private async requestWithRetry(
-    path: string,
-    params: Record<string, string>,
-    { signal, deadline }: ProviderCallOptions,
-  ): Promise<unknown> {
-    let lastError: unknown;
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      await this.spacer.acquire({ signal, deadline });
-      if (signal?.aborted) {
-        break;
-      }
-      try {
-        const { data } = await this.httpClient.get<unknown>(path, {
-          params,
-          signal,
-          headers: { Authorization: `Bearer ${this.apiKey}` },
-        });
-        return data;
-      } catch (error) {
-        lastError = error;
-        if (
-          signal?.aborted ||
-          attempt === MAX_RETRIES ||
-          !this.isRetryable(error)
-        ) {
-          break;
-        }
-        this.logger.warn(
-          `Fantastic.jobs ${path} request failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}: ${this.describeFailure(error)}), retrying in ${RETRY_DELAY_MS}ms...`,
-        );
-        await this.delay(RETRY_DELAY_MS, signal);
-        if (signal?.aborted) {
-          break;
-        }
-      }
-    }
-
-    if (signal?.aborted) {
-      throw new JobProviderError(
-        FANTASTIC_SOURCE,
-        'timeout',
-        'Fantastic.jobs request was aborted',
-        { cause: lastError },
-      );
-    }
-    throw this.toProviderError(path, lastError);
-  }
-
-  /** Network errors, timeouts and 5xx are retried; 4xx (429 too) are not. */
-  private isRetryable(error: unknown): boolean {
-    if (!axios.isAxiosError(error)) {
-      return false;
-    }
-    const status = error.response?.status;
-    return status === undefined || status >= 500;
-  }
-
-  /** Why one attempt failed, short enough for the retry log line. */
-  private describeFailure(error: unknown): string {
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-      if (status !== undefined) {
-        return `HTTP ${status}`;
-      }
-      if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
-        return `no response within ${REQUEST_TIMEOUT_MS}ms`;
-      }
-      return error.code ?? error.message;
-    }
-    return error instanceof Error ? error.message : 'unknown error';
-  }
-
-  /** Classify a request failure as a {@link JobProviderError} and log it. */
-  private toProviderError(path: string, error: unknown): JobProviderError {
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-
-      if (status === 401 || status === 403) {
-        const message = `Fantastic.jobs refused the API key on ${path} (HTTP ${status})`;
-        this.logger.warn(message);
-        return new JobProviderError(
-          FANTASTIC_SOURCE,
-          'not_configured',
-          message,
-          {
-            status,
-            cause: error,
-          },
-        );
-      }
-
-      if (status === 429) {
-        const pauseMs = retryAfterMs(error.response?.headers?.['retry-after']);
-        this.spacer.pauseUntil(Date.now() + pauseMs);
-        this.logger.warn(
-          `Fantastic.jobs rate limit exceeded (HTTP 429); requests paused for ${pauseMs}ms`,
-        );
-        return new JobProviderError(
-          FANTASTIC_SOURCE,
-          'rate_limited',
-          'Fantastic.jobs rate limit exceeded (HTTP 429)',
-          { status, cause: error },
-        );
-      }
-
-      if (
-        status === undefined &&
-        (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
-      ) {
-        this.logger.warn(`Fantastic.jobs ${path} request timed out`);
-        return new JobProviderError(
-          FANTASTIC_SOURCE,
-          'timeout',
-          'Fantastic.jobs request timed out',
-          { cause: error },
-        );
-      }
-
-      const message = `Fantastic.jobs ${path} error: HTTP ${status ?? 'unknown'}: ${error.message}`;
-      this.logger.warn(message);
-      return new JobProviderError(FANTASTIC_SOURCE, 'http', message, {
-        status,
-        cause: error,
-      });
-    }
-
-    const reason = error instanceof Error ? error.message : 'unknown error';
-    const message = `Fantastic.jobs ${path} error: ${reason}`;
-    this.logger.warn(message);
-    return new JobProviderError(FANTASTIC_SOURCE, 'http', message, {
-      cause: error,
-    });
-  }
-
-  /**
    * The jobs of one response (objects only).
    *
    * @throws JobProviderError (`invalid_response`) when it is not an array
@@ -602,7 +464,7 @@ export class FantasticJobsProvider implements JobProvider {
 
   /** One job as a listing, or null without an id or an http(s) URL. */
   private normalizeJob(job: FantasticJob): JobListing | null {
-    const id = jobId(job.id);
+    const id = numericJobId(job.id);
     const url = httpUrlOrEmpty(job.url);
     if (!id || !url) {
       this.logger.debug(
@@ -613,10 +475,12 @@ export class FantasticJobsProvider implements JobProvider {
 
     const arrangement = fantasticArrangement(job);
     const { seniority, minYears } = fantasticSeniority(job);
-    const unit =
-      typeof job.ai_salary_unit_text === 'string'
-        ? SALARY_UNIT_TO_ANNUAL[job.ai_salary_unit_text.trim().toUpperCase()]
-        : undefined;
+    const salary = annualizeSalary(
+      job.ai_salary_min_value ?? job.ai_salary_value,
+      job.ai_salary_max_value ?? job.ai_salary_value,
+      job.ai_salary_unit_text,
+      SALARY_UNIT_TO_ANNUAL,
+    );
 
     const listing: JobListing = {
       id,
@@ -630,14 +494,8 @@ export class FantasticJobsProvider implements JobProvider {
       url,
       location: '',
       employmentType: employmentType(job),
-      salaryMin: annualize(
-        job.ai_salary_min_value ?? job.ai_salary_value,
-        unit,
-      ),
-      salaryMax: annualize(
-        job.ai_salary_max_value ?? job.ai_salary_value,
-        unit,
-      ),
+      salaryMin: salary.min,
+      salaryMax: salary.max,
       salaryCurrency: stringOr(job.ai_salary_currency, '').trim() || undefined,
       postedDate: parseDate(job.date_posted) ?? new Date(Number.NaN),
       expiresAt: parseDate(job.date_valid_through),
@@ -666,26 +524,6 @@ export class FantasticJobsProvider implements JobProvider {
       listing.country = country;
     }
     return listing;
-  }
-
-  /**
-   * Promise-based delay for retry backoff. Resolves early, and clears its
-   * timer, when `signal` is aborted.
-   */
-  private delay(ms: number, signal?: AbortSignal): Promise<void> {
-    return new Promise((resolve) => {
-      if (signal?.aborted) {
-        resolve();
-        return;
-      }
-      const done = (): void => {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      signal?.addEventListener('abort', done, { once: true });
-    });
   }
 }
 
@@ -759,31 +597,15 @@ function officeLocationText(job: FantasticJob): string {
 }
 
 /**
- * "Remote: A, B, C" for up to {@link MAX_NAMED_COUNTRIES} names, else the
- * first two and how many more ("Remote: A, B +3").
- */
-function remoteLocationText(names: string[]): string {
-  if (names.length <= MAX_NAMED_COUNTRIES) {
-    return `Remote: ${names.join(', ')}`;
-  }
-  return `Remote: ${names.slice(0, 2).join(', ')} +${names.length - 2}`;
-}
-
-/**
  * The first known type of `ai_employment_type` (FULL_TIME FULLTIME,
  * PART_TIME PARTTIME, CONTRACTOR and TEMPORARY CONTRACTOR, INTERN INTERN),
  * else of `employment_type` ("Full time", "Contract", "Internship").
  */
 function employmentType(job: FantasticJob): string | undefined {
-  for (const labels of [job.ai_employment_type, job.employment_type]) {
-    for (const label of stringArray(labels)) {
-      const type = EMPLOYMENT_TYPES[normalizeLabel(label)];
-      if (type) {
-        return type;
-      }
-    }
-  }
-  return undefined;
+  return (
+    firstKnownLabel(stringArray(job.ai_employment_type), EMPLOYMENT_TYPES) ??
+    firstKnownLabel(stringArray(job.employment_type), EMPLOYMENT_TYPES)
+  );
 }
 
 /**
@@ -804,79 +626,4 @@ function parseDate(value: unknown): Date | undefined {
       : text,
   );
   return Number.isNaN(date.getTime()) ? undefined : date;
-}
-
-/** A job id (a positive integer, or digits) as a string; null otherwise. */
-function jobId(value: unknown): string | null {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
-    return String(value);
-  }
-  return typeof value === 'string' && /^\d+$/.test(value.trim())
-    ? value.trim()
-    : null;
-}
-
-/** A label lowercased, accents removed, letters only ("Full-time" = "fulltime"). */
-function normalizeLabel(value: unknown): string {
-  return typeof value === 'string'
-    ? value
-        .normalize('NFD')
-        .replace(/\p{M}/gu, '')
-        .toLowerCase()
-        .replace(/[^a-z]/g, '')
-    : '';
-}
-
-function stringOr(value: unknown, fallback: string): string {
-  return typeof value === 'string' ? value : fallback;
-}
-
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter(
-        (item): item is string =>
-          typeof item === 'string' && item.trim() !== '',
-      )
-    : [];
-}
-
-/**
- * An amount times the unit multiplier, rounded; undefined when it is not a
- * finite number or the unit is unknown.
- */
-function annualize(
-  amount: unknown,
-  multiplier: number | undefined,
-): number | undefined {
-  if (
-    typeof amount !== 'number' ||
-    !Number.isFinite(amount) ||
-    multiplier === undefined
-  ) {
-    return undefined;
-  }
-  return Math.round(amount * multiplier);
-}
-
-/**
- * Cap the description at {@link FANTASTIC_MAX_DESCRIPTION_LENGTH}
- * characters, including the trailing ellipsis when it is cut.
- */
-function capDescription(description: string): string {
-  if (description.length <= FANTASTIC_MAX_DESCRIPTION_LENGTH) {
-    return description;
-  }
-  return (
-    description.substring(0, FANTASTIC_MAX_DESCRIPTION_LENGTH - 1).trimEnd() +
-    '…'
-  );
-}
-
-/** A non-negative integer from the environment, else `fallback`. */
-function readNonNegativeInt(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw.trim() === '') {
-    return fallback;
-  }
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
 }

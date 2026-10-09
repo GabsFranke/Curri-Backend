@@ -1,4 +1,3 @@
-import axios, { AxiosInstance } from 'axios';
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
 import {
@@ -8,17 +7,30 @@ import {
   SearchPlanContext,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
-import { SENIORITIES, Seniority } from '../../types/job-search.types';
+import { Seniority } from '../../types/job-search.types';
 import {
   countryCodeFromName,
-  countryName,
   isCountryCode,
 } from '../countries/countries.util';
 import { isOpenToCountry } from '../countries/eligibility.util';
 import { RegionId, regionCountryCodes, regionOf } from '../countries/regions';
 import { JobProviderError } from '../errors/job-errors';
+import {
+  MAX_LISTING_DESCRIPTION_LENGTH,
+  annualizeSalary,
+  capDescription,
+  firstKnownLabel,
+  mostJuniorLevel,
+  numericJobId,
+  remoteLocationText,
+  stringOr,
+} from '../postings/listing-normalizers';
 import { htmlToText } from './html-text.util';
-import { RequestSpacer, retryAfterMs } from './request-spacer';
+import {
+  ProviderHttpClient,
+  hostOf,
+  readNonNegativeInt,
+} from './http/provider-http-client';
 import { httpUrlOrEmpty } from './safe-url.util';
 import { titleMatchesQuery } from './title-relevance.util';
 
@@ -68,7 +80,7 @@ export const JOBICY_SOURCE = 'jobicy';
 export const JOBICY_ATTRIBUTION_NAME = 'Jobicy';
 
 /** Full descriptions are kept, capped at this many characters. */
-export const JOBICY_MAX_DESCRIPTION_LENGTH = 12000;
+export const JOBICY_MAX_DESCRIPTION_LENGTH = MAX_LISTING_DESCRIPTION_LENGTH;
 
 /** Jobs asked for in the one request of a search (first page only). */
 export const JOBICY_PAGE_SIZE = 50;
@@ -160,12 +172,6 @@ const ANYWHERE = 'anywhere';
 const DEFAULT_BASE_URL = 'https://jobicy.com';
 const SEARCH_PATH = '/api/v2/remote-jobs';
 
-/** One retry, one second after the failed attempt. */
-const MAX_RETRIES = 1;
-const RETRY_DELAY_MS = 1000;
-// Per-attempt HTTP timeout.
-const REQUEST_TIMEOUT_MS = 15000;
-
 /**
  * Default minimum gap between request starts. Jobicy publishes no rate
  * limit but asks to avoid excessive requests and documents 429, so a
@@ -193,8 +199,6 @@ const MAX_REUSED_RESPONSES = 200;
  * caller stops waiting at its own.
  */
 export const JOBICY_SHARED_REQUEST_TIMEOUT_MS = 90_000;
-
-const USER_AGENT = 'Curri-JobSearch/1.0 (server-side job search for Curri)';
 
 /** Host of the Jobicy job pages. */
 const JOBICY_HOST = 'jobicy.com';
@@ -235,9 +239,6 @@ const SALARY_PERIOD_TO_ANNUAL: Record<string, number> = {
   daily: 260,
   hourly: 2080,
 };
-
-/** Location restriction lists shown in full up to this many names. */
-const MAX_NAMED_LOCATIONS = 3;
 
 /** Most distinct unknown `jobGeo` parts logged; later ones are only dropped. */
 const MAX_LOGGED_UNKNOWN_LOCATIONS = 1000;
@@ -341,13 +342,11 @@ export function jobicyReach(jobGeo: unknown): JobicyReach {
   return {
     remoteScope: 'restricted',
     locationRestrictions: restrictions,
-    location: regionListed
-      ? `Remote: ${[...known.values()].join(', ')}`
-      : remoteLocationText(
-          restrictions
-            .map(countryName)
-            .sort((a, b) => a.localeCompare(b, 'en')),
-        ),
+    location: remoteLocationText(
+      'restricted',
+      restrictions,
+      regionListed ? [...known.values()] : [],
+    ),
     unknownParts,
   };
 }
@@ -358,11 +357,10 @@ export function jobicyReach(jobGeo: unknown): JobicyReach {
  * label (the title classifier decides at upsert).
  */
 export function jobicySeniority(jobLevel: unknown): Seniority | undefined {
-  const ranks = (typeof jobLevel === 'string' ? jobLevel.split(',') : [])
-    .map((label) => SENIORITY_LEVELS[normalizeLabel(label)])
-    .filter((level): level is Seniority => level !== undefined)
-    .map((level) => SENIORITIES.indexOf(level));
-  return ranks.length > 0 ? SENIORITIES[Math.min(...ranks)] : undefined;
+  return mostJuniorLevel(
+    typeof jobLevel === 'string' ? jobLevel.split(',') : [],
+    SENIORITY_LEVELS,
+  );
 }
 
 /**
@@ -428,8 +426,7 @@ export class JobicyProvider implements JobProvider {
   readonly queryLogTtlMs: number;
 
   private readonly logger = new LoggerService(JobicyProvider.name);
-  private readonly httpClient: AxiosInstance;
-  private readonly spacer: RequestSpacer;
+  private readonly http: ProviderHttpClient;
   /** Hosts a job page URL may have: jobicy.com and the API host. */
   private readonly jobPageHosts: string[];
   /** Unknown `jobGeo` parts already logged. */
@@ -444,13 +441,6 @@ export class JobicyProvider implements JobProvider {
   >();
 
   constructor() {
-    this.spacer = new RequestSpacer(
-      JOBICY_SOURCE,
-      readNonNegativeInt(
-        process.env.JOBICY_MIN_INTERVAL_MS,
-        DEFAULT_MIN_INTERVAL_MS,
-      ),
-    );
     const ttl = readNonNegativeInt(
       process.env.JOBICY_QUERY_TTL_MS,
       DEFAULT_JOBICY_QUERY_TTL_MS,
@@ -461,10 +451,15 @@ export class JobicyProvider implements JobProvider {
     this.jobPageHosts = [JOBICY_HOST, hostOf(baseURL)].filter(
       (host): host is string => !!host,
     );
-    this.httpClient = axios.create({
+    this.http = new ProviderHttpClient({
+      source: JOBICY_SOURCE,
+      label: 'Jobicy API',
       baseURL,
-      timeout: REQUEST_TIMEOUT_MS,
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      logger: this.logger,
+      minIntervalMs: readNonNegativeInt(
+        process.env.JOBICY_MIN_INTERVAL_MS,
+        DEFAULT_MIN_INTERVAL_MS,
+      ),
     });
   }
 
@@ -543,10 +538,11 @@ export class JobicyProvider implements JobProvider {
       () => controller.abort(),
       JOBICY_SHARED_REQUEST_TIMEOUT_MS,
     );
-    const listings = this.requestWithRetry(params, {
-      signal: controller.signal,
-      deadline: now + JOBICY_SHARED_REQUEST_TIMEOUT_MS,
-    })
+    const listings = this.http
+      .get<JobicySearchResponse>(SEARCH_PATH, params, {
+        signal: controller.signal,
+        deadline: now + JOBICY_SHARED_REQUEST_TIMEOUT_MS,
+      })
       .then((response) => this.transformResponse(response))
       .finally(() => clearTimeout(timer));
     const entry = { listings, reuseUntil: Infinity };
@@ -648,133 +644,6 @@ export class JobicyProvider implements JobProvider {
   }
 
   /**
-   * GET the search endpoint, retrying once after a network error, a timeout
-   * or a 5xx. A 429 or any other 4xx fails fast (a 429 also pauses the
-   * request queue). Every attempt waits for its turn in the shared
-   * {@link RequestSpacer}, which refuses it when it could not start before
-   * `deadline`. Once `signal` is aborted the request is cancelled and no
-   * further attempt is made.
-   */
-  private async requestWithRetry(
-    params: Record<string, string>,
-    { signal, deadline }: ProviderCallOptions,
-  ): Promise<JobicySearchResponse> {
-    let lastError: unknown;
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      await this.spacer.acquire({ signal, deadline });
-      if (signal?.aborted) {
-        break;
-      }
-      try {
-        const { data } = await this.httpClient.get<JobicySearchResponse>(
-          SEARCH_PATH,
-          { params, signal },
-        );
-        return data;
-      } catch (error) {
-        lastError = error;
-        if (
-          signal?.aborted ||
-          attempt === MAX_RETRIES ||
-          !this.isRetryable(error)
-        ) {
-          break;
-        }
-        this.logger.warn(
-          `Jobicy API request failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}: ${this.describeFailure(error)}), retrying in ${RETRY_DELAY_MS}ms...`,
-        );
-        await this.delay(RETRY_DELAY_MS, signal);
-        if (signal?.aborted) {
-          break;
-        }
-      }
-    }
-
-    if (signal?.aborted) {
-      throw new JobProviderError(
-        JOBICY_SOURCE,
-        'timeout',
-        'Jobicy API request was aborted',
-        { cause: lastError },
-      );
-    }
-    throw this.toProviderError(lastError);
-  }
-
-  /** Network errors, timeouts and 5xx are retried; 4xx (429 too) are not. */
-  private isRetryable(error: unknown): boolean {
-    if (!axios.isAxiosError(error)) {
-      return false;
-    }
-    const status = error.response?.status;
-    return status === undefined || status >= 500;
-  }
-
-  /** Why one attempt failed, short enough for the retry log line. */
-  private describeFailure(error: unknown): string {
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-      if (status !== undefined) {
-        return `HTTP ${status}`;
-      }
-      if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
-        return `no response within ${REQUEST_TIMEOUT_MS}ms`;
-      }
-      return error.code ?? error.message;
-    }
-    return error instanceof Error ? error.message : 'unknown error';
-  }
-
-  /** Classify a request failure as a {@link JobProviderError} and log it. */
-  private toProviderError(error: unknown): JobProviderError {
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-
-      if (status === 429) {
-        const pauseMs = retryAfterMs(error.response?.headers?.['retry-after']);
-        this.spacer.pauseUntil(Date.now() + pauseMs);
-        this.logger.warn(
-          `Jobicy API rate limit exceeded (HTTP 429); requests paused for ${pauseMs}ms`,
-        );
-        return new JobProviderError(
-          JOBICY_SOURCE,
-          'rate_limited',
-          'Jobicy API rate limit exceeded (HTTP 429)',
-          { status, cause: error },
-        );
-      }
-
-      if (
-        status === undefined &&
-        (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
-      ) {
-        this.logger.warn(`Jobicy API request timed out: ${error.message}`);
-        return new JobProviderError(
-          JOBICY_SOURCE,
-          'timeout',
-          'Jobicy API request timed out',
-          { cause: error },
-        );
-      }
-
-      const message = `Jobicy API error: HTTP ${status ?? 'unknown'}: ${error.message}`;
-      this.logger.warn(message);
-      return new JobProviderError(JOBICY_SOURCE, 'http', message, {
-        status,
-        cause: error,
-      });
-    }
-
-    const reason = error instanceof Error ? error.message : 'unknown error';
-    const message = `Jobicy API error: ${reason}`;
-    this.logger.warn(message);
-    return new JobProviderError(JOBICY_SOURCE, 'http', message, {
-      cause: error,
-    });
-  }
-
-  /**
    * The response's jobs as listings, skipping jobs without an id or a
    * Jobicy job page URL.
    *
@@ -809,7 +678,7 @@ export class JobicyProvider implements JobProvider {
    * not on jobicy.com (the terms require linking to the Jobicy job page).
    */
   private normalizeJob(job: JobicyJob): JobListing | null {
-    const id = jobId(job.id);
+    const id = numericJobId(job.id);
     const url = httpUrlOrEmpty(job.url);
     const host = url ? hostOf(url) : undefined;
     if (!id || !host || !this.jobPageHosts.includes(host)) {
@@ -821,8 +690,12 @@ export class JobicyProvider implements JobProvider {
 
     const reach = jobicyReach(job.jobGeo);
     this.logUnknownLocations(reach.unknownParts);
-    const multiplier =
-      SALARY_PERIOD_TO_ANNUAL[normalizeLabel(job.salaryPeriod)];
+    const salary = annualizeSalary(
+      job.salaryMin,
+      job.salaryMax,
+      job.salaryPeriod,
+      SALARY_PERIOD_TO_ANNUAL,
+    );
 
     const listing: JobListing = {
       id,
@@ -836,9 +709,9 @@ export class JobicyProvider implements JobProvider {
       url,
       location: reach.location,
       isRemote: true,
-      employmentType: employmentType(job.jobType),
-      salaryMin: annualize(job.salaryMin, multiplier),
-      salaryMax: annualize(job.salaryMax, multiplier),
+      employmentType: firstKnownLabel(job.jobType, EMPLOYMENT_TYPES),
+      salaryMin: salary.min,
+      salaryMax: salary.max,
       salaryCurrency: stringOr(job.salaryCurrency, '').trim() || undefined,
       postedDate: jobicyPubDate(job.pubDate),
       locationRestrictions: reach.locationRestrictions,
@@ -861,118 +734,4 @@ export class JobicyProvider implements JobProvider {
       }
     }
   }
-
-  /**
-   * Promise-based delay for retry backoff. Resolves early, and clears its
-   * timer, when `signal` is aborted.
-   */
-  private delay(ms: number, signal?: AbortSignal): Promise<void> {
-    return new Promise((resolve) => {
-      if (signal?.aborted) {
-        resolve();
-        return;
-      }
-      const done = (): void => {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      signal?.addEventListener('abort', done, { once: true });
-    });
-  }
-}
-
-/**
- * "Remote: A, B, C" for up to {@link MAX_NAMED_LOCATIONS} names, else the
- * first two and how many more ("Remote: A, B +3").
- */
-function remoteLocationText(names: string[]): string {
-  if (names.length <= MAX_NAMED_LOCATIONS) {
-    return `Remote: ${names.join(', ')}`;
-  }
-  return `Remote: ${names.slice(0, 2).join(', ')} +${names.length - 2}`;
-}
-
-/** A job id (a positive integer, or digits) as a string; null otherwise. */
-function jobId(value: unknown): string | null {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
-    return String(value);
-  }
-  return typeof value === 'string' && /^\d+$/.test(value.trim())
-    ? value.trim()
-    : null;
-}
-
-/** The first known type of a `jobType` list ("Full-Time" FULLTIME). */
-function employmentType(jobType: unknown): string | undefined {
-  const labels = Array.isArray(jobType) ? (jobType as unknown[]) : [jobType];
-  for (const label of labels) {
-    const type = EMPLOYMENT_TYPES[normalizeLabel(label)];
-    if (type) {
-      return type;
-    }
-  }
-  return undefined;
-}
-
-/** A label lowercased with everything but letters removed ("Full-Time" = "fulltime"). */
-function normalizeLabel(value: unknown): string {
-  return typeof value === 'string'
-    ? value.toLowerCase().replace(/[^a-z]/g, '')
-    : '';
-}
-
-function stringOr(value: unknown, fallback: string): string {
-  return typeof value === 'string' ? value : fallback;
-}
-
-/**
- * An amount times the period multiplier, rounded; undefined when it is not
- * a finite number or the period is unknown (an amount of unknown period
- * cannot be compared with annual salaries).
- */
-function annualize(
-  amount: unknown,
-  multiplier: number | undefined,
-): number | undefined {
-  if (
-    typeof amount !== 'number' ||
-    !Number.isFinite(amount) ||
-    multiplier === undefined
-  ) {
-    return undefined;
-  }
-  return Math.round(amount * multiplier);
-}
-
-/** The lowercase hostname of a URL, or undefined when it is not one. */
-function hostOf(url: string): string | undefined {
-  try {
-    return new URL(url).hostname.toLowerCase() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Cap the description at {@link JOBICY_MAX_DESCRIPTION_LENGTH} characters,
- * including the trailing ellipsis when it is cut.
- */
-function capDescription(description: string): string {
-  if (description.length <= JOBICY_MAX_DESCRIPTION_LENGTH) {
-    return description;
-  }
-  return (
-    description.substring(0, JOBICY_MAX_DESCRIPTION_LENGTH - 1).trimEnd() + '…'
-  );
-}
-
-/** A non-negative integer from the environment, else `fallback`. */
-function readNonNegativeInt(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw.trim() === '') {
-    return fallback;
-  }
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
 }

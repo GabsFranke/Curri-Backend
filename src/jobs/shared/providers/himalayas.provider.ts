@@ -1,4 +1,3 @@
-import axios, { AxiosInstance } from 'axios';
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
 import {
@@ -7,15 +6,30 @@ import {
   ProviderSearchFilter,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
-import { SENIORITIES, Seniority } from '../../types/job-search.types';
+import { Seniority } from '../../types/job-search.types';
 import {
   countryCodeFromName,
-  countryName,
   isCountryCode,
 } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
+import {
+  MAX_LISTING_DESCRIPTION_LENGTH,
+  annualizeSalary,
+  capDescription,
+  firstKnownLabel,
+  mostJuniorLevel,
+  normalizeLabel,
+  numberArray,
+  remoteLocationText,
+  stringArray,
+  stringOr,
+} from '../postings/listing-normalizers';
 import { htmlToText } from './html-text.util';
-import { RequestSpacer, retryAfterMs } from './request-spacer';
+import {
+  ProviderHttpClient,
+  hostOf,
+  readNonNegativeInt,
+} from './http/provider-http-client';
 import { httpUrlOrEmpty } from './safe-url.util';
 
 /**
@@ -57,7 +71,7 @@ export const HIMALAYAS_SOURCE = 'himalayas';
 export const HIMALAYAS_ATTRIBUTION_NAME = 'Himalayas';
 
 /** Full descriptions are kept, capped at this many characters. */
-export const HIMALAYAS_MAX_DESCRIPTION_LENGTH = 12000;
+export const HIMALAYAS_MAX_DESCRIPTION_LENGTH = MAX_LISTING_DESCRIPTION_LENGTH;
 
 /**
  * Query-log freshness when `HIMALAYAS_QUERY_TTL_MS` is unset or invalid.
@@ -69,12 +83,6 @@ export const DEFAULT_HIMALAYAS_QUERY_TTL_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_BASE_URL = 'https://himalayas.app';
 const SEARCH_PATH = '/jobs/api/search';
 
-/** One retry, one second after the failed attempt. */
-const MAX_RETRIES = 1;
-const RETRY_DELAY_MS = 1000;
-// Per-attempt HTTP timeout.
-const REQUEST_TIMEOUT_MS = 15000;
-
 /**
  * Default minimum gap between request starts. Himalayas publishes no rate
  * limit but answers 429 past it, so a search's queries are spaced out, and
@@ -82,8 +90,6 @@ const REQUEST_TIMEOUT_MS = 15000;
  * the gap with `HIMALAYAS_MIN_INTERVAL_MS` (0 disables spacing).
  */
 const DEFAULT_MIN_INTERVAL_MS = 1000;
-
-const USER_AGENT = 'Curri-JobSearch/1.0 (server-side job search for Curri)';
 
 /** Employment types by normalized label; any other label maps to none. */
 const EMPLOYMENT_TYPES: Record<string, string> = {
@@ -127,9 +133,6 @@ const SALARY_PERIOD_TO_ANNUAL: Record<string, number> = {
  */
 const JOB_PAGE_PATH =
   /^\/companies\/([a-z0-9]+(?:-[a-z0-9]+)*)\/jobs\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/i;
-
-/** Location restriction lists shown in full up to this many countries. */
-const MAX_NAMED_COUNTRIES = 3;
 
 /** Most distinct unknown country names logged; later ones are only dropped. */
 const MAX_LOGGED_UNKNOWN_COUNTRIES = 1000;
@@ -199,21 +202,13 @@ export class HimalayasProvider implements JobProvider {
   readonly queryLogTtlMs: number;
 
   private readonly logger = new LoggerService(HimalayasProvider.name);
-  private readonly httpClient: AxiosInstance;
-  private readonly spacer: RequestSpacer;
+  private readonly http: ProviderHttpClient;
   /** Hosts a job page URL may have: himalayas.app and the API host. */
   private readonly jobPageHosts: string[];
   /** Unknown country names already logged. */
   private readonly loggedUnknownCountries = new Set<string>();
 
   constructor() {
-    this.spacer = new RequestSpacer(
-      HIMALAYAS_SOURCE,
-      readNonNegativeInt(
-        process.env.HIMALAYAS_MIN_INTERVAL_MS,
-        DEFAULT_MIN_INTERVAL_MS,
-      ),
-    );
     const ttl = readNonNegativeInt(
       process.env.HIMALAYAS_QUERY_TTL_MS,
       DEFAULT_HIMALAYAS_QUERY_TTL_MS,
@@ -225,10 +220,15 @@ export class HimalayasProvider implements JobProvider {
     this.jobPageHosts = [HIMALAYAS_HOST, hostOf(baseURL)].filter(
       (host): host is string => !!host,
     );
-    this.httpClient = axios.create({
+    this.http = new ProviderHttpClient({
+      source: HIMALAYAS_SOURCE,
+      label: 'Himalayas API',
       baseURL,
-      timeout: REQUEST_TIMEOUT_MS,
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      logger: this.logger,
+      minIntervalMs: readNonNegativeInt(
+        process.env.HIMALAYAS_MIN_INTERVAL_MS,
+        DEFAULT_MIN_INTERVAL_MS,
+      ),
     });
   }
 
@@ -254,140 +254,17 @@ export class HimalayasProvider implements JobProvider {
     if (isCountryCode(country)) {
       params.country = country;
     }
-    const response = await this.requestWithRetry(params, options);
+    const response = await this.http.get<HimalayasSearchResponse>(
+      SEARCH_PATH,
+      params,
+      options,
+    );
     return this.transformResponse(response);
   }
 
   /** Himalayas has no single-job endpoint: always null. */
   getJob(): Promise<JobListing | null> {
     return Promise.resolve(null);
-  }
-
-  /**
-   * GET the search endpoint, retrying once after a network error, a timeout
-   * or a 5xx. A 429 or any other 4xx fails fast (a 429 also pauses the
-   * request queue). Every attempt waits for its turn in the shared
-   * {@link RequestSpacer}, which refuses it when it could not start before
-   * `deadline`. Once `signal` is aborted the request is cancelled and no
-   * further attempt is made.
-   */
-  private async requestWithRetry(
-    params: Record<string, string>,
-    { signal, deadline }: ProviderCallOptions,
-  ): Promise<HimalayasSearchResponse> {
-    let lastError: unknown;
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      await this.spacer.acquire({ signal, deadline });
-      if (signal?.aborted) {
-        break;
-      }
-      try {
-        const { data } = await this.httpClient.get<HimalayasSearchResponse>(
-          SEARCH_PATH,
-          { params, signal },
-        );
-        return data;
-      } catch (error) {
-        lastError = error;
-        if (
-          signal?.aborted ||
-          attempt === MAX_RETRIES ||
-          !this.isRetryable(error)
-        ) {
-          break;
-        }
-        this.logger.warn(
-          `Himalayas API request failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}: ${this.describeFailure(error)}), retrying in ${RETRY_DELAY_MS}ms...`,
-        );
-        await this.delay(RETRY_DELAY_MS, signal);
-        if (signal?.aborted) {
-          break;
-        }
-      }
-    }
-
-    if (signal?.aborted) {
-      throw new JobProviderError(
-        HIMALAYAS_SOURCE,
-        'timeout',
-        'Himalayas API request was aborted',
-        { cause: lastError },
-      );
-    }
-    throw this.toProviderError(lastError);
-  }
-
-  /** Network errors, timeouts and 5xx are retried; 4xx (429 too) are not. */
-  private isRetryable(error: unknown): boolean {
-    if (!axios.isAxiosError(error)) {
-      return false;
-    }
-    const status = error.response?.status;
-    return status === undefined || status >= 500;
-  }
-
-  /** Why one attempt failed, short enough for the retry log line. */
-  private describeFailure(error: unknown): string {
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-      if (status !== undefined) {
-        return `HTTP ${status}`;
-      }
-      if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
-        return `no response within ${REQUEST_TIMEOUT_MS}ms`;
-      }
-      return error.code ?? error.message;
-    }
-    return error instanceof Error ? error.message : 'unknown error';
-  }
-
-  /** Classify a request failure as a {@link JobProviderError} and log it. */
-  private toProviderError(error: unknown): JobProviderError {
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-
-      if (status === 429) {
-        const pauseMs = retryAfterMs(error.response?.headers?.['retry-after']);
-        this.spacer.pauseUntil(Date.now() + pauseMs);
-        this.logger.warn(
-          `Himalayas API rate limit exceeded (HTTP 429); requests paused for ${pauseMs}ms`,
-        );
-        return new JobProviderError(
-          HIMALAYAS_SOURCE,
-          'rate_limited',
-          'Himalayas API rate limit exceeded (HTTP 429)',
-          { status, cause: error },
-        );
-      }
-
-      if (
-        status === undefined &&
-        (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
-      ) {
-        this.logger.warn(`Himalayas API request timed out: ${error.message}`);
-        return new JobProviderError(
-          HIMALAYAS_SOURCE,
-          'timeout',
-          'Himalayas API request timed out',
-          { cause: error },
-        );
-      }
-
-      const message = `Himalayas API error: HTTP ${status ?? 'unknown'}: ${error.message}`;
-      this.logger.warn(message);
-      return new JobProviderError(HIMALAYAS_SOURCE, 'http', message, {
-        status,
-        cause: error,
-      });
-    }
-
-    const reason = error instanceof Error ? error.message : 'unknown error';
-    const message = `Himalayas API error: ${reason}`;
-    this.logger.warn(message);
-    return new JobProviderError(HIMALAYAS_SOURCE, 'http', message, {
-      cause: error,
-    });
   }
 
   /**
@@ -447,8 +324,12 @@ export class HimalayasProvider implements JobProvider {
         : restrictionNames.length > 0
           ? 'unknown'
           : 'worldwide';
-    const multiplier =
-      SALARY_PERIOD_TO_ANNUAL[normalizeLabel(job.salaryPeriod)];
+    const salary = annualizeSalary(
+      job.minSalary,
+      job.maxSalary,
+      job.salaryPeriod,
+      SALARY_PERIOD_TO_ANNUAL,
+    );
 
     const listing: JobListing = {
       id,
@@ -462,9 +343,9 @@ export class HimalayasProvider implements JobProvider {
       url,
       location: locationText(remoteScope, restrictions),
       isRemote: true,
-      employmentType: EMPLOYMENT_TYPES[employmentType],
-      salaryMin: annualize(job.minSalary, multiplier),
-      salaryMax: annualize(job.maxSalary, multiplier),
+      employmentType: firstKnownLabel(job.employmentType, EMPLOYMENT_TYPES),
+      salaryMin: salary.min,
+      salaryMax: salary.max,
       salaryCurrency: stringOr(job.currency, '').trim() || undefined,
       postedDate: fromUnixSeconds(job.pubDate) ?? new Date(Number.NaN),
       expiresAt: fromUnixSeconds(job.expiryDate),
@@ -497,26 +378,6 @@ export class HimalayasProvider implements JobProvider {
     }
     return [...codes];
   }
-
-  /**
-   * Promise-based delay for request spacing and retry backoff. Resolves
-   * early, and clears its timer, when `signal` is aborted.
-   */
-  private delay(ms: number, signal?: AbortSignal): Promise<void> {
-    return new Promise((resolve) => {
-      if (signal?.aborted) {
-        resolve();
-        return;
-      }
-      const done = (): void => {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      signal?.addEventListener('abort', done, { once: true });
-    });
-  }
 }
 
 /**
@@ -526,14 +387,9 @@ export class HimalayasProvider implements JobProvider {
  * alphabetical).
  */
 export function himalayasLocationText(codes: string[]): string {
-  if (codes.length === 0) {
-    return 'Remote, worldwide';
-  }
-  const names = codes.map(countryName).sort((a, b) => a.localeCompare(b, 'en'));
-  if (names.length <= MAX_NAMED_COUNTRIES) {
-    return `Remote: ${names.join(', ')}`;
-  }
-  return `Remote: ${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+  return codes.length === 0
+    ? remoteLocationText('worldwide', [])
+    : remoteLocationText('restricted', codes);
 }
 
 /** {@link himalayasLocationText}, or "Remote" when no listed country is known. */
@@ -546,68 +402,7 @@ function locationText(scope: RemoteScope, codes: string[]): string {
  * when none is known (the title classifier decides at upsert).
  */
 export function mostJuniorSeniority(labels: unknown): Seniority | undefined {
-  const ranks = stringArray(labels)
-    .map((label) => SENIORITY_LEVELS[normalizeLabel(label)])
-    .filter((level): level is Seniority => level !== undefined)
-    .map((level) => SENIORITIES.indexOf(level));
-  return ranks.length > 0 ? SENIORITIES[Math.min(...ranks)] : undefined;
-}
-
-/** A label lowercased with everything but letters removed ("Full Time" = "fulltime"). */
-function normalizeLabel(value: unknown): string {
-  return typeof value === 'string'
-    ? value.toLowerCase().replace(/[^a-z]/g, '')
-    : '';
-}
-
-function stringOr(value: unknown, fallback: string): string {
-  return typeof value === 'string' ? value : fallback;
-}
-
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter(
-        (item): item is string =>
-          typeof item === 'string' && item.trim() !== '',
-      )
-    : [];
-}
-
-function numberArray(value: unknown): number[] {
-  return Array.isArray(value)
-    ? value.filter(
-        (item): item is number =>
-          typeof item === 'number' && Number.isFinite(item),
-      )
-    : [];
-}
-
-/**
- * An amount times the period multiplier, rounded; undefined when it is not
- * a finite number or the period is unknown (an amount of unknown period
- * cannot be compared with annual salaries).
- */
-function annualize(
-  amount: unknown,
-  multiplier: number | undefined,
-): number | undefined {
-  if (
-    typeof amount !== 'number' ||
-    !Number.isFinite(amount) ||
-    multiplier === undefined
-  ) {
-    return undefined;
-  }
-  return Math.round(amount * multiplier);
-}
-
-/** The lowercase hostname of a URL, or undefined when it is not one. */
-function hostOf(url: string): string | undefined {
-  try {
-    return new URL(url).hostname.toLowerCase() || undefined;
-  } catch {
-    return undefined;
-  }
+  return mostJuniorLevel(stringArray(labels), SENIORITY_LEVELS);
 }
 
 /** A Unix timestamp in seconds as a Date; undefined when not one. */
@@ -615,27 +410,4 @@ function fromUnixSeconds(value: unknown): Date | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
     ? new Date(value * 1000)
     : undefined;
-}
-
-/**
- * Cap the description at {@link HIMALAYAS_MAX_DESCRIPTION_LENGTH}
- * characters, including the trailing ellipsis when it is cut.
- */
-function capDescription(description: string): string {
-  if (description.length <= HIMALAYAS_MAX_DESCRIPTION_LENGTH) {
-    return description;
-  }
-  return (
-    description.substring(0, HIMALAYAS_MAX_DESCRIPTION_LENGTH - 1).trimEnd() +
-    '…'
-  );
-}
-
-/** A non-negative integer from the environment, else `fallback`. */
-function readNonNegativeInt(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw.trim() === '') {
-    return fallback;
-  }
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
 }
