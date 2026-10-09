@@ -6,6 +6,7 @@ import {
   JOBICY_LOCATIONS,
   JOBICY_MAX_DESCRIPTION_LENGTH,
   JOBICY_RESPONSE_REUSE_MS,
+  JOBICY_SHARED_REQUEST_TIMEOUT_MS,
   JobicyProvider,
   jobicyGeoSlug,
   jobicyPubDate,
@@ -198,7 +199,7 @@ describe('JobicyProvider', () => {
 
       expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
         params: { count: '50', tag: 'software developer', geo: 'argentina' },
-        signal: undefined,
+        signal: expect.any(AbortSignal),
       });
     });
 
@@ -218,7 +219,7 @@ describe('JobicyProvider', () => {
 
       expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
         params: { count: '50', tag: 'react', geo },
-        signal: undefined,
+        signal: expect.any(AbortSignal),
       });
     });
 
@@ -238,7 +239,7 @@ describe('JobicyProvider', () => {
 
         expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
           params: { count: '50', tag: 'react', geo },
-          signal: undefined,
+          signal: expect.any(AbortSignal),
         });
       },
     );
@@ -263,7 +264,7 @@ describe('JobicyProvider', () => {
 
         expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
           params: { count: '50', tag: 'react' },
-          signal: undefined,
+          signal: expect.any(AbortSignal),
         });
       },
     );
@@ -275,7 +276,7 @@ describe('JobicyProvider', () => {
 
       expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
         params: { count: '50' },
-        signal: undefined,
+        signal: expect.any(AbortSignal),
       });
     });
   });
@@ -491,7 +492,7 @@ describe('JobicyProvider', () => {
 
       expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
         params: { count: '50', geo: 'latam' },
-        signal: undefined,
+        signal: expect.any(AbortSignal),
       });
       expect(listings).toHaveLength(LATAM_DEVELOPER.jobs.length - 3);
       // Mexico, Brazil, and "Brazil, Canada, Europe, USA" in the response.
@@ -519,6 +520,23 @@ describe('JobicyProvider', () => {
       });
 
       expect(brazil.map((listing) => listing.id)).toContain('154688');
+    });
+  });
+
+  describe('canSearch', () => {
+    it.each([
+      [undefined, true],
+      ['AR', true],
+      ['UY', true],
+      ['GL', false],
+      ['AQ', false],
+    ])('for country %p is %p', (country, expected) => {
+      expect(
+        provider.canSearch(
+          { query: 'react', filters: { country } },
+          { hasClient: false },
+        ),
+      ).toBe(expected);
     });
   });
 
@@ -931,19 +949,24 @@ describe('JobicyProvider', () => {
       await provider.search({ query: 'one' }).catch(() => undefined);
       mockGet.mockResolvedValue(response([]));
 
-      // A caller that cannot wait 30 s is refused without a request.
-      const refused = await provider
+      // A caller that cannot wait 30 s gives up at its own deadline; its
+      // request waits for the pause and is kept for reuse.
+      const impatient = provider
         .search({ query: 'two' }, { deadline: Date.now() + 10_000 })
         .catch((e: unknown) => e);
-      expect((refused as JobProviderError).kind).toBe('rate_limited');
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(((await impatient) as JobProviderError).kind).toBe('timeout');
       expect(mockGet).toHaveBeenCalledTimes(1);
 
       const patient = provider.search({ query: 'three' });
-      await jest.advanceTimersByTimeAsync(29_999);
+      await jest.advanceTimersByTimeAsync(19_999);
       expect(mockGet).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(1);
+      await jest.advanceTimersByTimeAsync(1);
       await expect(patient).resolves.toEqual([]);
-      expect(mockGet).toHaveBeenCalledTimes(2);
+      expect(mockGet).toHaveBeenCalledTimes(3);
+      await expect(provider.search({ query: 'two' })).resolves.toEqual([]);
+      expect(mockGet).toHaveBeenCalledTimes(3);
     });
 
     it('pauses 60 s after a 429 without Retry-After and refuses the queued calls', async () => {
@@ -969,23 +992,50 @@ describe('JobicyProvider', () => {
       await expect(later).resolves.toEqual([]);
     });
 
-    it('passes the abort signal and stops retrying once it is aborted', async () => {
-      jest.useFakeTimers();
-      const controller = new AbortController();
-      mockGet.mockImplementation(() => {
-        controller.abort();
-        return Promise.reject(axiosError('canceled', { code: 'ERR_CANCELED' }));
-      });
+    it("gives a shared request its own signal; a caller's abort only stops that caller", async () => {
+      let answer!: (value: unknown) => void;
+      mockGet.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const first = new AbortController();
 
-      const error = await settleWithTimers(
-        provider.search({ query: 'q' }, { signal: controller.signal }),
+      const aborted = provider
+        .search({ query: 'q' }, { signal: first.signal })
+        .catch((e: unknown) => e);
+      const other = provider.search(
+        { query: 'q' },
+        { signal: new AbortController().signal },
+      );
+      first.abort();
+
+      expect(((await aborted) as JobProviderError).kind).toBe('timeout');
+      const [[, config]] = mockGet.mock.calls as Array<
+        [string, { signal: AbortSignal }]
+      >;
+      expect(config.signal).not.toBe(first.signal);
+      expect(config.signal.aborted).toBe(false);
+      answer(response([job()]));
+      await expect(other).resolves.toHaveLength(1);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('aborts a shared request after its own timeout', async () => {
+      jest.useFakeTimers();
+      mockGet.mockImplementation(
+        (_path: string, config: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            config.signal.addEventListener('abort', () =>
+              reject(axiosError('canceled', { code: 'ERR_CANCELED' })),
+            );
+          }),
       );
 
-      expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
-        params: { count: '50', tag: 'q' },
-        signal: controller.signal,
-      });
-      expect((error as JobProviderError).kind).toBe('timeout');
+      const pending = provider.search({ query: 'q' }).catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(JOBICY_SHARED_REQUEST_TIMEOUT_MS);
+
+      expect(((await pending) as JobProviderError).kind).toBe('timeout');
       expect(mockGet).toHaveBeenCalledTimes(1);
     });
   });
@@ -1029,17 +1079,18 @@ describe('JobicyProvider', () => {
       await Promise.all([first, second]);
     });
 
-    it('refuses a call that could not start before its deadline, without a request', async () => {
+    it('stops a caller at its deadline while its turn has not come', async () => {
       process.env.JOBICY_MIN_INTERVAL_MS = '2000';
       const spaced = new JobicyProvider();
       mockGet.mockResolvedValue(response([]));
       await spaced.search({ query: 'first' });
 
-      const refused = await spaced
+      const late = spaced
         .search({ query: 'late' }, { deadline: Date.now() + 1000 })
         .catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(1000);
 
-      expect((refused as JobProviderError).kind).toBe('timeout');
+      expect(((await late) as JobProviderError).kind).toBe('timeout');
       expect(mockGet).toHaveBeenCalledTimes(1);
     });
 

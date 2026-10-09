@@ -5,6 +5,7 @@ import {
   JobProvider,
   ProviderCallOptions,
   ProviderSearchFilter,
+  SearchPlanContext,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
 import { SENIORITIES, Seniority } from '../../types/job-search.types';
@@ -183,6 +184,15 @@ export const JOBICY_RESPONSE_REUSE_MS = 10 * 60 * 1000;
 
 /** Most responses kept for reuse. */
 const MAX_REUSED_RESPONSES = 200;
+
+/**
+ * How long a shared request (see {@link JOBICY_RESPONSE_REUSE_MS}) may
+ * take, queueing and retry included, before it is aborted: longer than the
+ * default 60 s pause after a 429 plus one request. It does not
+ * follow the deadline or abort signal of the call that started it: each
+ * caller stops waiting at its own.
+ */
+export const JOBICY_SHARED_REQUEST_TIMEOUT_MS = 90_000;
 
 const USER_AGENT = 'Curri-JobSearch/1.0 (server-side job search for Curri)';
 
@@ -511,9 +521,10 @@ export class JobicyProvider implements JobProvider {
 
   /**
    * The listings of one request, reused for the same `geo` and `tag` while
-   * in flight and {@link JOBICY_RESPONSE_REUSE_MS} after it succeeded. A
-   * reused request keeps the abort signal and deadline of the call that
-   * started it.
+   * in flight and {@link JOBICY_RESPONSE_REUSE_MS} after it succeeded. The
+   * request has its own abort signal and deadline
+   * ({@link JOBICY_SHARED_REQUEST_TIMEOUT_MS}); each caller waits for it
+   * until its own signal aborts or deadline passes ({@link forCaller}).
    */
   private fetchListings(
     params: Record<string, string>,
@@ -523,13 +534,21 @@ export class JobicyProvider implements JobProvider {
     const now = Date.now();
     const reused = this.responses.get(key);
     if (reused && reused.reuseUntil > now) {
-      return reused.listings;
+      return this.forCaller(reused.listings, options);
     }
     this.pruneResponses(now);
 
-    const listings = this.requestWithRetry(params, options).then((response) =>
-      this.transformResponse(response),
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      JOBICY_SHARED_REQUEST_TIMEOUT_MS,
     );
+    const listings = this.requestWithRetry(params, {
+      signal: controller.signal,
+      deadline: now + JOBICY_SHARED_REQUEST_TIMEOUT_MS,
+    })
+      .then((response) => this.transformResponse(response))
+      .finally(() => clearTimeout(timer));
     const entry = { listings, reuseUntil: Infinity };
     this.responses.set(key, entry);
     listings.then(
@@ -542,7 +561,60 @@ export class JobicyProvider implements JobProvider {
         }
       },
     );
-    return listings;
+    return this.forCaller(listings, options);
+  }
+
+  /**
+   * A shared request as one caller sees it: its result, or a `timeout`
+   * error as soon as the caller's signal aborts or its deadline passes.
+   * The request itself goes on, for the other callers and for reuse.
+   */
+  private forCaller<T>(
+    shared: Promise<T>,
+    { signal, deadline }: ProviderCallOptions,
+  ): Promise<T> {
+    if (!signal && deadline === undefined) {
+      return shared;
+    }
+    return new Promise<T>((resolve, reject) => {
+      let timer: NodeJS.Timeout | undefined;
+      const cleanup = (): void => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const stop = (reason: string): void => {
+        cleanup();
+        reject(
+          new JobProviderError(
+            JOBICY_SOURCE,
+            'timeout',
+            `Jobicy API request ${reason}`,
+          ),
+        );
+      };
+      const onAbort = (): void => stop('was aborted');
+      if (signal?.aborted) {
+        stop('was aborted');
+        return;
+      }
+      signal?.addEventListener('abort', onAbort, { once: true });
+      if (deadline !== undefined) {
+        timer = setTimeout(
+          () => stop('did not answer before the deadline'),
+          Math.max(0, deadline - Date.now()),
+        );
+      }
+      shared.then(
+        (value) => {
+          cleanup();
+          resolve(value);
+        },
+        (error: Error) => {
+          cleanup();
+          reject(error);
+        },
+      );
+    });
   }
 
   /** Forgets expired responses, and the oldest past the size limit. */
@@ -558,6 +630,16 @@ export class JobicyProvider implements JobProvider {
       }
       this.responses.delete(key);
     }
+  }
+
+  /**
+   * Whether {@link search} would make a request: false for a country with
+   * neither its own Jobicy location nor a region (it answers [] then).
+   */
+  canSearch(query: SearchQuery, context?: SearchPlanContext): boolean {
+    void context;
+    const country = query.filters?.country;
+    return !isCountryCode(country) || jobicyGeoSlug(country) !== null;
   }
 
   /** Jobicy has no single-job endpoint: always null. */
