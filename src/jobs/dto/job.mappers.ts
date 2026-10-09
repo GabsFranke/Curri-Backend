@@ -5,7 +5,9 @@ import type {
   Prisma,
   UserJobState,
 } from '@prisma/client';
+import { MAX_SEARCH_LOCATIONS } from '../dashboard/draft/dto/draft.dto';
 import type { JobStateDto } from '../dashboard/feed/dto/feed.dto';
+import type { ProviderListingTerms } from '../interfaces/job-provider.interface';
 import {
   FREE_MATCH_OUTCOME_STATUSES,
   FREE_MATCH_UNAVAILABLE_REASONS,
@@ -26,6 +28,8 @@ import {
 } from '../shared/matching/matching.types';
 import { dedupeSearchQueries } from '../shared/query-dedupe.util';
 import { cleanFilterTerm } from './dto-transforms';
+import { isCountryCode } from '../shared/countries/countries.util';
+import { REMOTE_SCOPES } from '../types/job.types';
 import type { JobListing } from '../types/job.types';
 import {
   MatchTier,
@@ -48,6 +52,7 @@ import {
   JobSearchFiltersDto,
   MATCH_TIERS,
   MATCH_TIER_FILTERS,
+  MAX_ELIGIBLE_COUNTRIES,
   MAX_FILTER_TERM_LENGTH,
   MAX_FILTER_TERMS,
   MAX_YEARS_EXPERIENCE_FILTER,
@@ -63,8 +68,12 @@ export const FULL_DESCRIPTION_LENGTH = 12000;
  * A listing as it may arrive for mapping: straight from a provider
  * (`postedDate` is a `Date`) or from a JSON snapshot (an ISO string).
  */
-export type MappableJobListing = Omit<JobListing, 'postedDate'> & {
+export type MappableJobListing = Omit<
+  JobListing,
+  'postedDate' | 'expiresAt'
+> & {
   postedDate: Date | string;
+  expiresAt?: Date | string;
 };
 
 /** The `job_postings` columns {@link postingToJobListingDto} reads. */
@@ -85,7 +94,23 @@ export type PostingListingRow = Pick<
   | 'posted_at'
   | 'seniority'
   | 'min_years_experience'
+  | 'country'
+  | 'location_restrictions'
+  | 'timezone_restrictions'
+  | 'remote_scope'
+  | 'expires_at'
 >;
+
+/** Options of {@link toJobListingDto} and {@link postingToJobListingDto}. */
+export interface JobListingDtoOptions {
+  /** true = description snippet (list endpoints), false = full text. */
+  snippet: boolean;
+  /**
+   * The listing source's terms (`ProviderRegistry.getListingTerms`).
+   * Default: no attribution, syndication allowed.
+   */
+  terms?: ProviderListingTerms;
+}
 
 /** The `user_job_states` match columns plus the posting identity {@link stateMatchToDto} reads. */
 export type StateMatchRow = Pick<
@@ -137,11 +162,13 @@ export function toDescriptionSnippet(
  *
  * `postedDate` becomes an ISO string, `sourceIds` is dropped, and optional
  * fields are present only when set (`seniority` only when it is a known
- * {@link Seniority}).
+ * {@link Seniority}). The reach fields are always present (`[]` and null
+ * when unknown), `attribution` is `{ name, url }` when `options.terms`
+ * names one (null otherwise) and `syndicationAllowed` follows the terms.
  */
 export function toJobListingDto(
   listing: MappableJobListing,
-  options: { snippet: boolean },
+  options: JobListingDtoOptions,
 ): JobListingDto {
   const description =
     typeof listing.description === 'string' ? listing.description : '';
@@ -157,6 +184,16 @@ export function toJobListingDto(
     url: listing.url ?? '',
     location: listing.location ?? '',
     postedDate: toIsoString(listing.postedDate),
+    locationRestrictions: [...(listing.locationRestrictions ?? [])],
+    timezoneRestrictions: [...(listing.timezoneRestrictions ?? [])],
+    remoteScope: oneOf(REMOTE_SCOPES, listing.remoteScope),
+    expiresAt: listing.expiresAt
+      ? toIsoString(listing.expiresAt) || null
+      : null,
+    attribution: options.terms?.attributionName
+      ? { name: options.terms.attributionName, url: listing.url ?? '' }
+      : null,
+    syndicationAllowed: options.terms?.syndicationAllowed ?? true,
   };
 
   if (typeof listing.isRemote === 'boolean') {
@@ -197,7 +234,7 @@ export function toJobListingDto(
  */
 export function postingToJobListingDto(
   row: PostingListingRow,
-  options: { snippet: boolean },
+  options: JobListingDtoOptions,
 ): JobListingDto {
   const dto = toJobListingDto(
     {
@@ -214,6 +251,10 @@ export function postingToJobListingDto(
       salaryMax: row.salary_max ?? undefined,
       salaryCurrency: row.salary_currency ?? undefined,
       postedDate: row.posted_at ?? '',
+      locationRestrictions: row.location_restrictions,
+      timezoneRestrictions: row.timezone_restrictions,
+      remoteScope: oneOf(REMOTE_SCOPES, row.remote_scope) ?? undefined,
+      expiresAt: row.expires_at ?? undefined,
     },
     options,
   );
@@ -360,6 +401,7 @@ export function toSearchRunDto(row: JobSearchRun): SearchRunDto {
     status: oneOf(SEARCH_RUN_STATUSES, row.status) ?? 'failed',
     queries: jsonStringArray(row.queries),
     filters: toSearchFiltersDto(row.filters) ?? {},
+    locations: toCountryList(row.locations, MAX_SEARCH_LOCATIONS),
     refresh: row.refresh,
     providerCalls: row.provider_calls,
     postingsFound: row.postings_found,
@@ -417,8 +459,9 @@ export function toMatchRunDto(row: JobMatchRun): MatchRunDto {
  * Keeps only well-typed fields: unknown keys and invalid values are dropped,
  * enum lists keep their known values once, free-text lists are normalized
  * (trimmed, whitespace collapsed, 1 to 60 chars, case-insensitive
- * duplicates dropped, at most 20) and empty lists are left out. A legacy
- * `matchTier: 'strong'` is read as `matchTiers: ['strong']`.
+ * duplicates dropped, at most 20), `eligibleCountries` keeps valid ISO codes
+ * once (at most 10, see {@link toCountryList}) and empty lists are left out.
+ * A legacy `matchTier: 'strong'` is read as `matchTiers: ['strong']`.
  */
 export function toSearchFiltersDto(
   value: Prisma.JsonValue,
@@ -470,7 +513,29 @@ export function toSearchFiltersDto(
   if (sources.length > 0) {
     filters.sources = sources;
   }
+  const eligibleCountries = toCountryList(
+    value.eligibleCountries,
+    MAX_ELIGIBLE_COUNTRIES,
+  );
+  if (eligibleCountries.length > 0) {
+    filters.eligibleCountries = eligibleCountries;
+  }
   return filters;
+}
+
+/**
+ * Stored ISO country codes (draft, saved search or run Locations, the
+ * `eligibleCountries` filter): string items trimmed and uppercased, invalid
+ * codes dropped, each once, at most `max`. `[]` when not an array.
+ */
+export function toCountryList(
+  value: Prisma.JsonValue | undefined,
+  max: number,
+): string[] {
+  const codes = jsonStringArray(value)
+    .map((code) => code.trim().toUpperCase())
+    .filter(isCountryCode);
+  return [...new Set(codes)].slice(0, max);
 }
 
 /**

@@ -61,7 +61,10 @@ export class JobRunsController {
     summary: 'Start a search run over the saved draft (runs in the background)',
   })
   @ApiAcceptedResponse({ type: SearchRunDto })
-  @ApiBadRequestResponse({ description: 'Invalid body, or DRAFT_EMPTY' })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid body, DRAFT_EMPTY (no draft query) or LOCATION_REQUIRED (no draft Location)',
+  })
   @ApiConflictResponse({
     description: 'SEARCH_IN_PROGRESS (details.runId of the active run)',
   })

@@ -18,6 +18,7 @@ import {
   emptyAsAbsent,
   splitCommaList,
   toBooleanFlag,
+  toCountryCodeQueryList,
   trimString,
 } from '../../../dto/dto-transforms';
 import { JobListingDto } from '../../../dto/job-listing.dto';
@@ -25,12 +26,15 @@ import { JobMatchScoreDto } from '../../../dto/job-match-score.dto';
 import { JOB_SOURCE_PATTERN } from '../../../dto/job-ref.dto';
 import {
   DATE_POSTED_VALUES,
+  ELIGIBLE_COUNTRIES_DESCRIPTION,
   EMPLOYMENT_TYPES,
   FilterTerms,
   MATCH_TIER_FILTERS,
+  MAX_ELIGIBLE_COUNTRIES,
   MAX_FILTER_SOURCES,
   MAX_YEARS_EXPERIENCE_FILTER,
 } from '../../../dto/job-search-filters.dto';
+import { ISO_COUNTRY_CODES } from '../../../shared/countries/countries.util';
 import type {
   DatePosted,
   EmploymentType,
@@ -252,6 +256,31 @@ export class FeedQueryDto {
   locations?: string[];
 
   @ApiPropertyOptional({
+    description: `Comma-separated. ${ELIGIBLE_COUNTRIES_DESCRIPTION}`,
+    type: String,
+    example: 'AR,BR',
+  })
+  @IsOptional()
+  @Transform(toCountryCodeQueryList)
+  @IsArray()
+  @ArrayMaxSize(MAX_ELIGIBLE_COUNTRIES)
+  @IsIn(ISO_COUNTRY_CODES, {
+    each: true,
+    message: 'each value of eligibleCountries must be an ISO country code',
+  })
+  eligibleCountries?: string[];
+
+  @ApiPropertyOptional({
+    description: "'true' = drop remote postings open worldwide",
+    type: String,
+    enum: ['true', 'false'],
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  excludeWorldwide?: boolean;
+
+  @ApiPropertyOptional({
     description: `Comma-separated provider source ids, at most ${MAX_FEED_SOURCES}`,
     type: String,
     example: 'jsearch,fixture',
@@ -322,7 +351,7 @@ export class FeedItemDto {
 
   @ApiProperty({
     description:
-      '"May be closed": posted more than 30 days ago or not returned by any provider for 14 days',
+      '"May be closed": posted more than 30 days ago, not returned by any provider for 14 days, or past its expiry date',
   })
   isStale: boolean;
 
@@ -495,6 +524,20 @@ export class FeedFacetsResponseDto {
     description: `Top ${MAX_FACET_VALUES} locations by count desc, then value asc; '', 'Remote' and 'Location not specified' (any case) excluded`,
   })
   locations: FeedFacetValueDto[];
+
+  @ApiProperty({
+    type: [FeedFacetValueDto],
+    description: `ISO country codes: remote postings restricted to each listed country plus on-site postings per country. Top ${MAX_FACET_VALUES} by count desc, then code asc.`,
+  })
+  countries: FeedFacetValueDto[];
+
+  @ApiProperty({ description: 'Remote postings open worldwide' })
+  worldwide: number;
+
+  @ApiProperty({
+    description: 'Remote postings whose reach is unknown (no provider data)',
+  })
+  reachUnknown: number;
 }
 
 /** `GET /dashboard/jobs/postings/:postingId` response (contract 3.1 `PostingDetailResponse`). */

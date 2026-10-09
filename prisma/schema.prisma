@@ -679,6 +679,7 @@ model SavedJobSearch {
   queries       Json // string[]
   filters       Json? // JobSearchFilters
   sort          String? // FeedSort; null for searches saved by v1
+  locations     Json     @default("[]") // string[] of ISO 3166-1 alpha-2 codes
   ai_query_keys Json     @default("[]") @map("ai_query_keys")
   created_at    DateTime @default(now()) @map("created_at")
   updated_at    DateTime @updatedAt @map("updated_at")
@@ -699,27 +700,32 @@ model JobsFreeMatchClaim {
 
 /// Shared, public posting data (no user id). Upserted on every provider result.
 model JobPosting {
-  id                   String    @id @default(uuid())
-  source               String
-  external_id          String    @map("external_id")
-  title                String
-  company              String
-  description          String    @db.Text // full text, capped at 12000 chars
-  url                  String    @default("") @db.Text // http(s) only, '' otherwise
-  location             String    @default("")
-  is_remote            Boolean   @default(false) @map("is_remote") // provider flag, else inferred from location/title at upsert
-  employment_type      String?   @map("employment_type")
-  salary_min           Int?      @map("salary_min") // annualized, rounded
-  salary_max           Int?      @map("salary_max") // annualized, rounded
-  salary_currency      String?   @map("salary_currency")
-  posted_at            DateTime? @map("posted_at")
-  seniority            String? // 'intern' | 'entry' | 'mid' | 'senior' | 'lead' | 'director' from the title at upsert; null = not classified yet
-  min_years_experience Int?      @map("min_years_experience") // smallest years-of-experience figure in title + description, null when none
-  content_hash         String    @map("content_hash") // requirements-cache key (jobContentHash)
-  first_seen_at        DateTime  @default(now()) @map("first_seen_at")
-  last_seen_at         DateTime  @default(now()) @map("last_seen_at") // last time any provider returned it
-  created_at           DateTime  @default(now()) @map("created_at")
-  updated_at           DateTime  @updatedAt @map("updated_at")
+  id                    String    @id @default(uuid())
+  source                String
+  external_id           String    @map("external_id")
+  title                 String
+  company               String
+  description           String    @db.Text // full text, capped at 12000 chars
+  url                   String    @default("") @db.Text // http(s) only, '' otherwise
+  location              String    @default("")
+  is_remote             Boolean   @default(false) @map("is_remote") // provider flag, else inferred from location/title at upsert
+  employment_type       String?   @map("employment_type")
+  salary_min            Int?      @map("salary_min") // annualized, rounded
+  salary_max            Int?      @map("salary_max") // annualized, rounded
+  salary_currency       String?   @map("salary_currency")
+  posted_at             DateTime? @map("posted_at")
+  seniority             String? // 'intern' | 'entry' | 'mid' | 'senior' | 'lead' | 'director' from the title at upsert; null = not classified yet
+  min_years_experience  Int?      @map("min_years_experience") // smallest years-of-experience figure in title + description, null when none
+  country               String? // ISO 3166-1 alpha-2 code of an on-site posting
+  location_restrictions String[]  @default([]) @map("location_restrictions") // ISO codes a remote posting is restricted to
+  timezone_restrictions Float[]   @default([]) @map("timezone_restrictions") // UTC offsets in hours a remote posting is restricted to
+  remote_scope          String?   @map("remote_scope") // 'worldwide' | 'restricted' | 'unknown' (remote, no data); null = on-site
+  expires_at            DateTime? @map("expires_at") @db.Timestamptz(3) // provider expiry; past = "may be closed"
+  content_hash          String    @map("content_hash") // requirements-cache key (jobContentHash)
+  first_seen_at         DateTime  @default(now()) @map("first_seen_at")
+  last_seen_at          DateTime  @default(now()) @map("last_seen_at") // last time any provider returned it
+  created_at            DateTime  @default(now()) @map("created_at")
+  updated_at            DateTime  @updatedAt @map("updated_at")
 
   user_states UserJobState[]
 
@@ -733,7 +739,7 @@ model ProviderQueryFetch {
   id          String   @id @default(uuid())
   source      String
   query_key   String   @map("query_key") // lowercased, whitespace-collapsed query text
-  filter_key  String   @default("") @map("filter_key") // '' or 'remote=true'
+  filter_key  String   @default("") @map("filter_key") // provider-side filters: '', 'remote=true', 'country=AR', 'country=AR&remote=true'
   posting_ids String[] @map("posting_ids") // job_postings ids in provider order
   fetched_at  DateTime @map("fetched_at")
   created_at  DateTime @default(now()) @map("created_at")
@@ -787,6 +793,7 @@ model JobSearchRun {
   status             String // 'queued' | 'running' | 'completed' | 'partial' | 'failed'
   queries            Json // string[] snapshot of the draft
   filters            Json      @default("{}") // JobSearchFilters snapshot (only remote=true reaches providers)
+  locations          Json      @default("[]") // string[] ISO country codes snapshot; each query runs once per location
   refresh            Boolean   @default(false)
   auto_free_match    Boolean   @default(false) @map("auto_free_match")
   free_match_outcome Json?     @map("free_match_outcome") // FreeMatchOutcome
@@ -844,6 +851,7 @@ model JobsUserSettings {
   draft_queries      Json      @default("[]") @map("draft_queries") // string[]
   draft_filters      Json      @default("{}") @map("draft_filters") // JobSearchFilters
   draft_sort         String    @default("found") @map("draft_sort") // FeedSort
+  draft_locations    Json      @default("[]") @map("draft_locations") // string[] of ISO 3166-1 alpha-2 codes
   ai_query_keys      Json      @default("[]") @map("ai_query_keys") // string[] of queryKey()
   suggest_started_at DateTime? @map("suggest_started_at") // billed suggestion in flight (2 min lease)
   created_at         DateTime  @default(now()) @map("created_at")

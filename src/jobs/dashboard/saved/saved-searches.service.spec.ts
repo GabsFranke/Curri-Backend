@@ -19,6 +19,7 @@ function row(overrides: Partial<SavedJobSearch> = {}): SavedJobSearch {
     queries: ['react developer remote'],
     filters: { remote: true },
     sort: null,
+    locations: [],
     ai_query_keys: [],
     created_at: new Date('2026-10-01T10:00:00.000Z'),
     updated_at: new Date('2026-10-02T10:00:00.000Z'),
@@ -32,6 +33,7 @@ function settings(overrides: Partial<JobsUserSettings> = {}): JobsUserSettings {
     draft_queries: ['react developer', 'ui engineer typescript'],
     draft_filters: { remote: true, salaryMin: 90000 },
     draft_sort: 'match',
+    draft_locations: ['AR'],
     ai_query_keys: ['ui engineer typescript'],
     suggest_started_at: null,
     created_at: new Date('2026-10-01T10:00:00.000Z'),
@@ -89,7 +91,11 @@ describe('SavedSearchesService', () => {
   describe('list', () => {
     it("returns the caller's searches, most recently updated first, in camelCase", async () => {
       prisma.savedJobSearch.findMany.mockResolvedValue([
-        row({ sort: 'posted', ai_query_keys: ['react developer remote'] }),
+        row({
+          sort: 'posted',
+          locations: ['AR', 'BR'],
+          ai_query_keys: ['react developer remote'],
+        }),
       ]);
 
       const result = await service.list(USER);
@@ -105,6 +111,7 @@ describe('SavedSearchesService', () => {
           queries: ['react developer remote'],
           filters: { remote: true },
           sort: 'posted',
+          locations: ['AR', 'BR'],
           aiQueryKeys: ['react developer remote'],
           createdAt: '2026-10-01T10:00:00.000Z',
           updatedAt: '2026-10-02T10:00:00.000Z',
@@ -118,10 +125,11 @@ describe('SavedSearchesService', () => {
       queries: ['react developer', 'ui engineer typescript'],
       filters: { remote: true, salaryMin: 90000 },
       sort: 'match',
+      locations: ['AR'],
       ai_query_keys: ['ui engineer typescript'],
     };
 
-    it('snapshots the server draft: queries, filters, sort and AI keys', async () => {
+    it('snapshots the server draft: queries, filters, sort, Locations and AI keys', async () => {
       const result = await service.upsertByName(USER, 'Remote React');
 
       expect(prisma.jobsUserSettings.findUnique).toHaveBeenCalledWith({
@@ -140,6 +148,7 @@ describe('SavedSearchesService', () => {
           queries: ['react developer', 'ui engineer typescript'],
           filters: { remote: true, salaryMin: 90000 },
           sort: 'match',
+          locations: ['AR'],
           aiQueryKeys: ['ui engineer typescript'],
         }),
       );
@@ -204,6 +213,7 @@ describe('SavedSearchesService', () => {
         row({
           queries: ['react developer', 'ui engineer typescript'],
           sort: 'posted',
+          locations: ['BR'],
           ai_query_keys: ['ui engineer typescript'],
         }),
       );
@@ -221,6 +231,7 @@ describe('SavedSearchesService', () => {
           queries: ['react developer', 'ui engineer typescript'],
           filters: { remote: true },
           sort: 'posted',
+          locations: ['BR'],
           aiQueryKeys: ['ui engineer typescript'],
         }),
       );
@@ -269,6 +280,7 @@ describe('SavedSearchesService', () => {
           queries: { not: 'an array' },
           filters: ['not', 'an', 'object'],
           sort: 'newest',
+          locations: { AR: true },
           ai_query_keys: 'x',
         }),
       );
@@ -276,6 +288,7 @@ describe('SavedSearchesService', () => {
       expect(dto.queries).toEqual([]);
       expect(dto.filters).toBeNull();
       expect(dto.sort).toBeNull();
+      expect(dto.locations).toEqual([]);
       expect(dto.aiQueryKeys).toEqual([]);
     });
 

@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { buildFeedQuery, buildTermMatchQuery } from './feed-query.builder';
 import {
@@ -63,6 +64,11 @@ function stateRow(overrides: Partial<FeedRow> = {}): FeedRow {
       posted_at: daysAgo(3),
       seniority: 'mid',
       min_years_experience: 3,
+      country: null,
+      location_restrictions: [],
+      timezone_restrictions: [],
+      remote_scope: 'unknown',
+      expires_at: null,
       content_hash: 'hash-1',
       first_seen_at: daysAgo(3),
       last_seen_at: daysAgo(0.5),
@@ -120,6 +126,7 @@ describe('JobFeedService', () => {
   };
   let fingerprints: { compute: jest.Mock };
   let status: { latestCompletedRun: jest.Mock };
+  let registry: ProviderRegistry;
   let service: JobFeedService;
   let total: number;
 
@@ -143,10 +150,19 @@ describe('JobFeedService', () => {
     };
     fingerprints = { compute: jest.fn().mockResolvedValue('fp-current') };
     status = { latestCompletedRun: jest.fn().mockResolvedValue(null) };
+    registry = new ProviderRegistry();
+    registry.describe({
+      source: 'himalayas',
+      attributionName: 'Himalayas',
+      syndicationAllowed: false,
+      search: jest.fn(),
+      getJob: jest.fn(),
+    });
     service = new JobFeedService(
       prisma as unknown as PrismaService,
       fingerprints as unknown as ProfileFingerprintService,
       status as unknown as JobsStatusService,
+      registry,
     );
   });
 
@@ -228,6 +244,58 @@ describe('JobFeedService', () => {
       expect(item.scoreOutdated).toBe(true);
       expect(item.isStale).toBe(true);
       expect(item.isNew).toBe(false);
+    });
+
+    it('flags a posting past its expiry date as stale', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([
+        stateRow({
+          posting: { expires_at: daysAgo(1) } as FeedRow['posting'],
+        }),
+      ]);
+
+      const [item] = (await service.getFeed(USER, {})).items;
+
+      expect(item.isStale).toBe(true);
+      expect(item.job.expiresAt).toEqual(expect.any(String));
+    });
+
+    it('maps the reach and the listing terms of the posting source', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([
+        stateRow(),
+        stateRow({
+          posting_id: POSTING_B,
+          posting: {
+            source: 'himalayas',
+            url: 'https://himalayas.app/companies/acme/jobs/dev',
+            location_restrictions: ['AR', 'BR'],
+            timezone_restrictions: [-3],
+            remote_scope: 'restricted',
+            expires_at: new Date('2026-12-01T00:00:00.000Z'),
+          } as FeedRow['posting'],
+        }),
+      ]);
+
+      const [fixture, himalayas] = (await service.getFeed(USER, {})).items;
+
+      expect(fixture.job).toMatchObject({
+        locationRestrictions: [],
+        timezoneRestrictions: [],
+        remoteScope: 'unknown',
+        expiresAt: null,
+        attribution: null,
+        syndicationAllowed: true,
+      });
+      expect(himalayas.job).toMatchObject({
+        locationRestrictions: ['AR', 'BR'],
+        timezoneRestrictions: [-3],
+        remoteScope: 'restricted',
+        expiresAt: '2026-12-01T00:00:00.000Z',
+        attribution: {
+          name: 'Himalayas',
+          url: 'https://himalayas.app/companies/acme/jobs/dev',
+        },
+        syndicationAllowed: false,
+      });
     });
 
     it('an unscored posting has no match and is never outdated', async () => {
@@ -432,6 +500,9 @@ describe('JobFeedService', () => {
               salary_max: true,
               company: true,
               location: true,
+              country: true,
+              location_restrictions: true,
+              remote_scope: true,
             },
           },
         },
@@ -511,6 +582,9 @@ describe('toFeedFacets', () => {
         salary_max: null,
         company: 'Acme',
         location: 'Lisbon',
+        country: null,
+        location_restrictions: [],
+        remote_scope: null,
         ...posting,
       },
     };
@@ -531,9 +605,40 @@ describe('toFeedFacets', () => {
       },
       withSalary: 0,
       matchTiers: { strong: 0, moderate: 0, weak: 0, unscored: 0 },
+      worldwide: 0,
+      reachUnknown: 0,
       companies: [],
       locations: [],
+      countries: [],
     });
+  });
+
+  it('counts countries (restricted per listed code plus on-site per country), worldwide and unknown reach', () => {
+    const facets = toFeedFacets([
+      facetRow({
+        is_remote: true,
+        remote_scope: 'restricted',
+        location_restrictions: ['AR', 'BR', 'AR'],
+      }),
+      facetRow({
+        is_remote: true,
+        remote_scope: 'restricted',
+        location_restrictions: ['BR'],
+      }),
+      facetRow({ is_remote: true, remote_scope: 'worldwide' }),
+      facetRow({ is_remote: true, remote_scope: 'worldwide', country: 'US' }),
+      facetRow({ is_remote: true, remote_scope: 'unknown' }),
+      facetRow({ country: 'AR' }),
+      facetRow({ country: 'TX' }),
+      facetRow({ country: null }),
+    ]);
+
+    expect(facets.countries).toEqual([
+      { value: 'AR', count: 2 },
+      { value: 'BR', count: 2 },
+    ]);
+    expect(facets.worldwide).toBe(2);
+    expect(facets.reachUnknown).toBe(1);
   });
 
   it('counts workplace, employment types, seniorities, salary and match tiers', () => {

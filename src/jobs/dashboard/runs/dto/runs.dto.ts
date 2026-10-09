@@ -142,6 +142,14 @@ export class SearchRunDto {
   })
   filters: JobSearchFiltersDto;
 
+  @ApiProperty({
+    type: [String],
+    description:
+      'Snapshot of the draft Locations (uppercase ISO country codes); every query ran once per Location. [] for runs started before Locations existed.',
+    example: ['AR'],
+  })
+  locations: string[];
+
   @ApiProperty({ description: 'true = the query log was bypassed' })
   refresh: boolean;
 

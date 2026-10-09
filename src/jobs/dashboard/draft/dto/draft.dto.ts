@@ -10,8 +10,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ChargeSummaryDto } from '../../../dto/charge-summary.dto';
-import { trimStringItems } from '../../../dto/dto-transforms';
+import { toCountryCodes, trimStringItems } from '../../../dto/dto-transforms';
 import { JobSearchFiltersDto } from '../../../dto/job-search-filters.dto';
+import { ISO_COUNTRY_CODES } from '../../../shared/countries/countries.util';
 import { FEED_SORTS } from '../../feed/dto/feed.dto';
 import type { FeedSort } from '../../feed/dto/feed.dto';
 
@@ -23,6 +24,12 @@ export const MIN_DRAFT_QUERY_LENGTH = 2;
 
 /** Longest draft query after trimming. */
 export const MAX_DRAFT_QUERY_LENGTH = 200;
+
+/**
+ * Most Locations a search draft (and so a search run or saved search) may
+ * hold: every query runs once per Location.
+ */
+export const MAX_SEARCH_LOCATIONS = 3;
 
 /**
  * Query build modes (contract 3.2 `BuildQueriesRequest.mode`):
@@ -48,6 +55,13 @@ export class SearchDraftDto {
 
   @ApiProperty({
     type: [String],
+    description: `The countries the candidate can work from: 0 to ${MAX_SEARCH_LOCATIONS} uppercase ISO 3166-1 alpha-2 codes. Every query runs once per Location; a search run needs at least one.`,
+    example: ['AR'],
+  })
+  locations: string[];
+
+  @ApiProperty({
+    type: [String],
     description:
       'queryKey() of the draft queries that came from AI (suggest or the initial build)',
   })
@@ -63,7 +77,7 @@ export class SearchDraftDto {
 
   @ApiProperty({
     description:
-      'Draft queries x registered providers that are not fresh in the query log (remote filter of the draft)',
+      'Draft queries x registered providers x Locations (one when there is none) that are not fresh in the query log (remote filter of the draft)',
   })
   providerRequests: number;
 }
@@ -140,6 +154,22 @@ export class PutSearchDraftRequestDto {
   @IsOptional()
   @IsIn(FEED_SORTS)
   sort?: FeedSort;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: MAX_SEARCH_LOCATIONS,
+    description: `ISO 3166-1 alpha-2 codes, any case (uppercased, repeats dropped), at most ${MAX_SEARCH_LOCATIONS}; unknown codes are rejected. Absent: keep the current draft Locations.`,
+    example: ['AR', 'BR'],
+  })
+  @IsOptional()
+  @Transform(toCountryCodes)
+  @IsArray()
+  @ArrayMaxSize(MAX_SEARCH_LOCATIONS)
+  @IsIn(ISO_COUNTRY_CODES, {
+    each: true,
+    message: 'each location must be an ISO 3166-1 alpha-2 country code',
+  })
+  locations?: string[];
 }
 
 /** `POST /dashboard/jobs/queries/build` body (contract 3.2 `BuildQueriesRequest`). */

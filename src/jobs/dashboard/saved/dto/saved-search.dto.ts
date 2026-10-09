@@ -32,6 +32,14 @@ export class SavedJobSearchDto {
 
   @ApiProperty({
     type: [String],
+    description:
+      'Uppercase ISO country codes the search runs for; [] for searches saved before Locations existed (applying one keeps the draft Locations)',
+    example: ['AR'],
+  })
+  locations: string[];
+
+  @ApiProperty({
+    type: [String],
     description: 'queryKey() of the queries that came from AI',
   })
   aiQueryKeys: string[];

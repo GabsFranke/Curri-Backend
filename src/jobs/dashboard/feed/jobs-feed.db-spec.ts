@@ -4,7 +4,9 @@
  * 'last'`, the COALESCE salary rule), the whole-word matching of the
  * free-text filters in Postgres, the facets, the seniority backfill and
  * upsert classification, the flags and counts, the state mutations and the
- * tailor claim on real timestamps.
+ * tailor claim on real timestamps, and who can apply (location contract
+ * 1.6: eligibility filters, reach facets, stale by expiry, the reach
+ * columns' types).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -23,6 +25,7 @@ import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { PostingBackfillService } from '../../shared/postings/posting-backfill.service';
+import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import type { JobSearchService } from '../../shared/services/job-search.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
@@ -45,9 +48,11 @@ const TAG = randomUUID().slice(0, 8);
 const USER = `auth0|feed-db-${TAG}`;
 const OTHER = `auth0|feed-db-other-${TAG}`;
 const WORDS = `auth0|feed-db-words-${TAG}`;
+const REACH = `auth0|feed-db-reach-${TAG}`;
 const SRC_A = `fdb-${TAG}`;
 const SRC_B = `fdb-${TAG}-b`;
 const SRC_W = `fdb-${TAG}-w`;
+const SRC_R = `fdb-${TAG}-r`;
 
 interface Seed {
   title: string;
@@ -254,7 +259,15 @@ describe('jobs feed on a real database (5899)', () => {
     new JobsUserStateService(asService, logger),
     { getRegisteredSources: () => ['fixture'] } as unknown as JobSearchService,
   );
-  const feed = new JobFeedService(asService, fingerprints, status);
+  const registry = new ProviderRegistry();
+  registry.describe({
+    source: SRC_R,
+    attributionName: 'Reach Board',
+    syndicationAllowed: false,
+    search: () => Promise.resolve([]),
+    getJob: () => Promise.resolve(null),
+  });
+  const feed = new JobFeedService(asService, fingerprints, status, registry);
   const states = new JobStatesService(asService);
   const cvService = {
     patchCvMetadata: async (
@@ -759,6 +772,10 @@ describe('jobs feed on a real database (5899)', () => {
         matchTiers: { strong: 1, moderate: 1, weak: 0, unscored: 3 },
         companies: [{ value: 'Check Co', count: 5 }],
         locations: [{ value: 'Lisbon', count: 2 }],
+        // The seeds carry no reach (see the who-can-apply block).
+        countries: [],
+        worldwide: 0,
+        reachUnknown: 0,
       });
     });
 
@@ -1081,6 +1098,221 @@ describe('jobs feed on a real database (5899)', () => {
       expect(
         itemOf((await feed.getFeed(USER, {})).items, 1).state.tailoredCvId,
       ).toBeNull();
+    });
+  });
+
+  /**
+   * R1..R9 in REACH's feed (location contract L3, 1.6), all posted a day
+   * ago and seen by a provider today, so only an expiry makes one stale:
+   * - R1 remote restricted to AR and BR; R2 remote restricted to US
+   * - R3 remote worldwide; R4 remote, reach unknown (legacy)
+   * - R5 on-site in AR; R6 on-site in DE; R7 on-site, no country
+   * - R8 remote restricted to AR, expired yesterday
+   * - R9 remote worldwide, expires tomorrow
+   */
+  describe('who can apply (eligibility, reach facets, expiry)', () => {
+    const reachIds: Record<number, string> = {};
+    const REACH_SEEDS: Record<
+      number,
+      {
+        remote: boolean;
+        scope: string | null;
+        restrictions?: string[];
+        country?: string;
+        expiresInDays?: number;
+      }
+    > = {
+      1: { remote: true, scope: 'restricted', restrictions: ['AR', 'BR'] },
+      2: { remote: true, scope: 'restricted', restrictions: ['US'] },
+      3: { remote: true, scope: 'worldwide' },
+      4: { remote: true, scope: 'unknown' },
+      5: { remote: false, scope: null, country: 'AR' },
+      6: { remote: false, scope: null, country: 'DE' },
+      7: { remote: false, scope: null },
+      8: {
+        remote: true,
+        scope: 'restricted',
+        restrictions: ['AR'],
+        expiresInDays: -1,
+      },
+      9: { remote: true, scope: 'worldwide', expiresInDays: 1 },
+    };
+    const reachNames = (items: FeedItemDto[]): string[] =>
+      items
+        .map(
+          (item) =>
+            `R${Object.keys(reachIds).find((key) => reachIds[Number(key)] === item.postingId)}`,
+        )
+        .sort();
+    const reachFeed = async (query: FeedQueryDto) =>
+      reachNames((await feed.getFeed(REACH, { limit: 50, ...query })).items);
+
+    beforeAll(async () => {
+      await prisma.appUser.create({
+        data: { auth0_user_id: REACH, email: `${TAG}-reach@feed-db.invalid` },
+      });
+      for (const [key, seed] of Object.entries(REACH_SEEDS)) {
+        const n = Number(key);
+        const posting = await prisma.jobPosting.create({
+          data: {
+            source: SRC_R,
+            external_id: `${TAG}-r${n}`,
+            title: `Reach ${n}`,
+            company: 'Reach Co',
+            description: `Reach posting ${n}.`,
+            url: `https://example.com/reach/${n}`,
+            location: seed.remote ? 'Remote' : 'Somewhere',
+            is_remote: seed.remote,
+            remote_scope: seed.scope,
+            location_restrictions: seed.restrictions ?? [],
+            country: seed.country ?? null,
+            expires_at:
+              seed.expiresInDays === undefined
+                ? null
+                : new Date(now + seed.expiresInDays * DAY),
+            posted_at: new Date(now - DAY),
+            content_hash: `hash-r${n}`,
+          },
+        });
+        reachIds[n] = posting.id;
+        await prisma.userJobState.create({
+          data: {
+            auth0_user_id: REACH,
+            posting_id: posting.id,
+            relevance_rank: n,
+          },
+        });
+      }
+    });
+
+    afterAll(async () => {
+      await prisma.userJobState.deleteMany({
+        where: { auth0_user_id: REACH },
+      });
+      await prisma.jobPosting.deleteMany({ where: { source: SRC_R } });
+      await prisma.appUser.deleteMany({ where: { auth0_user_id: REACH } });
+    });
+
+    it('eligibleCountries keeps restricted to any, worldwide and on-site in any; never unknown reach', async () => {
+      expect(await reachFeed({ eligibleCountries: ['AR'] })).toEqual([
+        'R1',
+        'R3',
+        'R5',
+        'R8',
+        'R9',
+      ]);
+      expect(await reachFeed({ eligibleCountries: ['US', 'DE'] })).toEqual([
+        'R2',
+        'R3',
+        'R6',
+        'R9',
+      ]);
+      expect(await reachFeed({ eligibleCountries: ['JP'] })).toEqual([
+        'R3',
+        'R9',
+      ]);
+    });
+
+    it('excludeWorldwide drops worldwide postings, with or without countries', async () => {
+      expect(
+        await reachFeed({ eligibleCountries: ['AR'], excludeWorldwide: true }),
+      ).toEqual(['R1', 'R5', 'R8']);
+      expect(await reachFeed({ excludeWorldwide: true })).toEqual([
+        'R1',
+        'R2',
+        'R4',
+        'R5',
+        'R6',
+        'R7',
+        'R8',
+      ]);
+    });
+
+    it('an expired posting is stale: flagged and dropped by hideStale', async () => {
+      const page = await feed.getFeed(REACH, { limit: 50 });
+      const stale = page.items
+        .filter((item) => item.isStale)
+        .map((item) => item.postingId);
+      expect(stale).toEqual([reachIds[8]]);
+
+      expect(await reachFeed({ hideStale: true })).toEqual([
+        'R1',
+        'R2',
+        'R3',
+        'R4',
+        'R5',
+        'R6',
+        'R7',
+        'R9',
+      ]);
+    });
+
+    it('maps the reach columns and the listing terms of the source', async () => {
+      const { items } = await feed.getFeed(REACH, { limit: 50 });
+      const r1 = items.find((item) => item.postingId === reachIds[1]);
+      const r9 = items.find((item) => item.postingId === reachIds[9]);
+
+      expect(r1?.job).toMatchObject({
+        locationRestrictions: ['AR', 'BR'],
+        remoteScope: 'restricted',
+        expiresAt: null,
+        attribution: {
+          name: 'Reach Board',
+          url: 'https://example.com/reach/1',
+        },
+        syndicationAllowed: false,
+      });
+      expect(r9?.job.expiresAt).toBe(new Date(now + DAY).toISOString());
+    });
+
+    it('facets count countries, worldwide and unknown reach', async () => {
+      const facets = await feed.getFacets(REACH);
+
+      expect(facets.countries).toEqual([
+        { value: 'AR', count: 3 },
+        { value: 'BR', count: 1 },
+        { value: 'DE', count: 1 },
+        { value: 'US', count: 1 },
+      ]);
+      expect(facets.worldwide).toBe(2);
+      expect(facets.reachUnknown).toBe(1);
+    });
+
+    it('an upsert stores the reach with its column types', async () => {
+      const [row] = await postings.upsertListings([
+        {
+          id: `${TAG}-r-upsert`,
+          source: SRC_R,
+          title: 'Remote Backend Engineer',
+          company: 'Reach Co',
+          description: 'Go services.',
+          url: 'https://example.com/reach/upsert',
+          location: 'Remote: Argentina, Brazil',
+          isRemote: true,
+          postedDate: new Date(now - DAY),
+          locationRestrictions: ['AR', 'BR', 'ZZ'],
+          timezoneRestrictions: [-3, 5.75],
+          remoteScope: 'restricted',
+          expiresAt: new Date('2026-12-01T12:34:56.789Z'),
+          seniority: 'entry',
+        },
+      ]);
+
+      const stored = await prisma.jobPosting.findUniqueOrThrow({
+        where: { id: row.id },
+      });
+      expect(stored).toMatchObject({
+        location_restrictions: ['AR', 'BR'],
+        timezone_restrictions: [-3, 5.75],
+        remote_scope: 'restricted',
+        country: null,
+        expires_at: new Date('2026-12-01T12:34:56.789Z'),
+        seniority: 'entry',
+      });
+      const [{ type }] = await prisma.$queryRaw<Array<{ type: string }>>`
+        SELECT pg_typeof(expires_at)::text AS type
+        FROM "user_content"."job_postings" WHERE id = ${row.id}`;
+      expect(type).toBe('timestamp with time zone');
     });
   });
 });

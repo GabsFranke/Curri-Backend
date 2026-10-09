@@ -256,6 +256,7 @@ function buildHarness() {
     prisma,
     new ProfileFingerprintService(prisma),
     new JobsStatusService(prisma, userState, jobSearch),
+    registry,
   );
 
   return {
@@ -360,11 +361,19 @@ describe('job runs on a real database (5899)', () => {
     return userId;
   }
 
-  async function setDraft(userId: string, queries: string[]): Promise<void> {
+  async function setDraft(
+    userId: string,
+    queries: string[],
+    locations: string[] = ['AR'],
+  ): Promise<void> {
     await h.prisma.jobsUserSettings.upsert({
       where: { auth0_user_id: userId },
-      create: { auth0_user_id: userId, draft_queries: queries },
-      update: { draft_queries: queries },
+      create: {
+        auth0_user_id: userId,
+        draft_queries: queries,
+        draft_locations: locations,
+      },
+      update: { draft_queries: queries, draft_locations: locations },
     });
   }
 
@@ -526,6 +535,72 @@ describe('job runs on a real database (5899)', () => {
       expect(
         after.find((s) => s.posting_id === hidden)?.hidden_at,
       ).not.toBeNull();
+    });
+
+    it('runs every query once per Location and keys the query log by country', async () => {
+      const userId = await createUser();
+      const query = `location ${randomUUID().slice(0, 8)}`;
+      await setDraft(userId, [query], ['AR', 'BR']);
+      const callsBefore = h.provider.search.mock.calls.length;
+
+      const queued = await h.searchRuns.start(userId, {});
+      expect(queued.locations).toEqual(['AR', 'BR']);
+      await h.scheduler.drain();
+
+      // The stub provider returns the same three postings for any country.
+      expect(await h.searchRuns.get(userId, queued.id)).toMatchObject({
+        status: 'completed',
+        locations: ['AR', 'BR'],
+        providerCalls: 2,
+        postingsFound: 3,
+      });
+      const calls = h.provider.search.mock.calls.slice(callsBefore);
+      expect(calls.map(([search]) => search)).toEqual([
+        { query, filters: { country: 'AR' } },
+        { query, filters: { country: 'BR' } },
+      ]);
+      const logged = await h.prisma.providerQueryFetch.findMany({
+        where: { source: SOURCE, query_key: query },
+        orderBy: { filter_key: 'asc' },
+      });
+      expect(logged.map((row) => row.filter_key)).toEqual([
+        'country=AR',
+        'country=BR',
+      ]);
+      expect(
+        (
+          await h.prisma.jobSearchRun.findUniqueOrThrow({
+            where: { id: queued.id },
+          })
+        ).locations,
+      ).toEqual(['AR', 'BR']);
+
+      // A third Location is the only miss.
+      await setDraft(userId, [query], ['AR', 'BR', 'CL']);
+      const second = await h.searchRuns.start(userId, {});
+      await h.scheduler.drain();
+      expect(await h.searchRuns.get(userId, second.id)).toMatchObject({
+        status: 'completed',
+        providerCalls: 1,
+      });
+    });
+
+    it('answers 400 LOCATION_REQUIRED for a draft without a Location and inserts nothing', async () => {
+      const userId = await createUser();
+      await setDraft(userId, ['no location'], []);
+
+      const error: unknown = await h.searchRuns
+        .start(userId, {})
+        .catch((e: unknown) => e);
+
+      expect((error as HttpException).getStatus()).toBe(400);
+      expect(errorBody(error)).toMatchObject({
+        code: 'LOCATION_REQUIRED',
+        message: 'Add a location to search.',
+      });
+      expect(
+        await h.prisma.jobSearchRun.count({ where: { auth0_user_id: userId } }),
+      ).toBe(0);
     });
 
     it('answers a second tab with 409 SEARCH_IN_PROGRESS and the first run id', async () => {

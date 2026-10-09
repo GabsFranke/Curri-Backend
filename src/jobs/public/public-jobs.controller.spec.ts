@@ -69,6 +69,7 @@ type SearchServiceMock = {
   search: jest.Mock;
   getJob: jest.Mock;
   getRegisteredSources: jest.Mock;
+  getListingTerms: jest.Mock;
 };
 
 function createSearchService(): SearchServiceMock {
@@ -76,7 +77,27 @@ function createSearchService(): SearchServiceMock {
     search: jest.fn().mockResolvedValue(searchResult()),
     getJob: jest.fn().mockResolvedValue(listing()),
     getRegisteredSources: jest.fn().mockReturnValue(['fixture']),
+    getListingTerms: jest.fn((source: string) =>
+      source === 'himalayas'
+        ? { attributionName: 'Himalayas', syndicationAllowed: false }
+        : { attributionName: null, syndicationAllowed: true },
+    ),
   };
+}
+
+/** A stored Himalayas listing, as the search service returns it. */
+function himalayasListing(): JobListing {
+  return listing({
+    id: 'acme--backend-engineer',
+    source: 'himalayas',
+    url: 'https://himalayas.app/companies/acme/jobs/backend-engineer',
+    location: 'Remote: Argentina',
+    locationRestrictions: ['AR'],
+    timezoneRestrictions: [-3],
+    remoteScope: 'restricted',
+    expiresAt: new Date('2026-12-01T00:00:00.000Z'),
+    sourceIds: undefined,
+  });
 }
 
 /** Same pipeline as `main.ts` (pipe options, filter, prefix) plus the global throttler guard. */
@@ -159,6 +180,33 @@ describe('PublicJobsController (HTTP)', () => {
           limit: 20,
         },
       );
+    });
+
+    it('credits the source of each listing and reports its reach and terms', async () => {
+      searchService.search.mockResolvedValue(
+        searchResult({ jobs: [listing(), himalayasListing()], total: 2 }),
+      );
+
+      const res = await get('/search?q=backend').expect(200);
+
+      expect(res.body.jobs[0]).toMatchObject({
+        attribution: null,
+        syndicationAllowed: true,
+        remoteScope: null,
+        locationRestrictions: [],
+      });
+      expect(res.body.jobs[1]).toMatchObject({
+        attribution: {
+          name: 'Himalayas',
+          url: 'https://himalayas.app/companies/acme/jobs/backend-engineer',
+        },
+        syndicationAllowed: false,
+        remoteScope: 'restricted',
+        locationRestrictions: ['AR'],
+        timezoneRestrictions: [-3],
+        expiresAt: '2026-12-01T00:00:00.000Z',
+      });
+      expect(searchService.getListingTerms).toHaveBeenCalledWith('himalayas');
     });
 
     it.each([['/search'], ['/search?q='], ['/search?q=%20%20%20']])(
@@ -307,6 +355,22 @@ describe('PublicJobsController (HTTP)', () => {
       });
       expect(res.body.job.sourceIds).toBeUndefined();
       expect(searchService.getJob).toHaveBeenCalledWith('fixture', 'fx-01');
+    });
+
+    it('marks a non-syndicatable posting and credits its source', async () => {
+      searchService.getJob.mockResolvedValue(himalayasListing());
+
+      const res = await get('/himalayas/acme--backend-engineer').expect(200);
+
+      expect(res.body.job).toMatchObject({
+        source: 'himalayas',
+        attribution: {
+          name: 'Himalayas',
+          url: 'https://himalayas.app/companies/acme/jobs/backend-engineer',
+        },
+        syndicationAllowed: false,
+        remoteScope: 'restricted',
+      });
     });
 
     it('passes the URL-decoded job id', async () => {

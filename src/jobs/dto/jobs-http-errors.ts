@@ -17,6 +17,7 @@ import {
  * - `FREE_MATCH_UNAVAILABLE` 409: `expectFree` could not be honoured
  * - `SEARCH_IN_PROGRESS` 409: `details.runId` of the active search run
  * - `DRAFT_EMPTY` 400: search run or saved search with no draft queries
+ * - `LOCATION_REQUIRED` 400: search run with no draft Location
  * - `RUN_NOT_FOUND` 404: run id unknown or owned by another user
  * - `TAILOR_IN_PROGRESS` 409: another tailor for the same posting is running
  * - `SAVED_SEARCHES_LIMIT` 409, `SAVED_SEARCH_NOT_FOUND` 404
@@ -33,6 +34,7 @@ export type JobsErrorCode =
   | 'FREE_MATCH_UNAVAILABLE'
   | 'SEARCH_IN_PROGRESS'
   | 'DRAFT_EMPTY'
+  | 'LOCATION_REQUIRED'
   | 'RUN_NOT_FOUND'
   | 'TAILOR_IN_PROGRESS'
   | 'SAVED_SEARCHES_LIMIT'

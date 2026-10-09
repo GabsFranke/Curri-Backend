@@ -9,6 +9,7 @@ import { AllExceptionsFilter } from '../../../common/filters/all-exceptions.filt
 import { CvService } from '../../../cv/cv.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
+import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
@@ -127,6 +128,11 @@ function stateRow(userId: string, postingId: string): Row {
       salary_max: 120000,
       salary_currency: 'USD',
       posted_at: new Date(now - 2 * DAY),
+      country: null,
+      location_restrictions: [],
+      timezone_restrictions: [],
+      remote_scope: 'worldwide',
+      expires_at: null,
       content_hash: 'hash-1',
       first_seen_at: new Date(now - 2 * DAY),
       last_seen_at: new Date(now - DAY),
@@ -207,6 +213,15 @@ describe('JobsFeedController (HTTP)', () => {
         {
           provide: JobSearchService,
           useValue: { getRegisteredSources: () => ['fixture'] },
+        },
+        {
+          provide: ProviderRegistry,
+          useValue: {
+            getListingTerms: () => ({
+              attributionName: null,
+              syndicationAllowed: true,
+            }),
+          },
         },
       ],
     }).compile();
@@ -438,6 +453,39 @@ describe('JobsFeedController (HTTP)', () => {
       expect(args).toMatchObject({ skip: 20, take: 10 });
     });
 
+    it('parses eligibleCountries as a comma list and excludeWorldwide', async () => {
+      await request(app.getHttpServer())
+        .get(`${BASE}/feed`)
+        .query({ eligibleCountries: 'ar, BR,AR', excludeWorldwide: 'true' })
+        .set(auth)
+        .expect(200);
+
+      const args = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(args.where.AND).toContainEqual({
+        posting: {
+          OR: [
+            {
+              remote_scope: 'restricted',
+              location_restrictions: { hasSome: ['AR', 'BR'] },
+            },
+            { remote_scope: null, country: { in: ['AR', 'BR'] } },
+          ],
+        },
+      });
+    });
+
+    it.each([
+      ['an unknown country', { eligibleCountries: 'AR,ZZ' }],
+      ['a country name', { eligibleCountries: 'Argentina' }],
+      ['an excludeWorldwide that is not true/false', { excludeWorldwide: '1' }],
+    ])('answers 400 for %s', async (_label, query) => {
+      await request(app.getHttpServer())
+        .get(`${BASE}/feed`)
+        .query(query)
+        .set(auth)
+        .expect(400);
+    });
+
     it.each(['match', 'relevance'])(
       'sort=%s reaches the query',
       async (sort) => {
@@ -543,7 +591,20 @@ describe('JobsFeedController (HTTP)', () => {
         { posting: { posted_at: { gte: expect.any(Date) } } },
         {
           posting: {
-            OR: [{ posted_at: null }, { posted_at: { gte: expect.any(Date) } }],
+            AND: [
+              {
+                OR: [
+                  { posted_at: null },
+                  { posted_at: { gte: expect.any(Date) } },
+                ],
+              },
+              {
+                OR: [
+                  { expires_at: null },
+                  { expires_at: { gte: expect.any(Date) } },
+                ],
+              },
+            ],
             last_seen_at: { gte: expect.any(Date) },
           },
         },
@@ -620,6 +681,9 @@ describe('JobsFeedController (HTTP)', () => {
         matchTiers: { strong: 0, moderate: 0, weak: 0, unscored: 1 },
         companies: [{ value: 'Quillberry', count: 1 }],
         locations: [],
+        countries: [],
+        worldwide: 1,
+        reachUnknown: 0,
       });
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
@@ -663,7 +727,16 @@ describe('JobsFeedController (HTTP)', () => {
 
       expect(response.body.item).toMatchObject({
         postingId: POSTING,
-        job: { description: 'Build the design system.', id: 'fx-01' },
+        job: {
+          description: 'Build the design system.',
+          id: 'fx-01',
+          locationRestrictions: [],
+          timezoneRestrictions: [],
+          remoteScope: 'worldwide',
+          expiresAt: null,
+          attribution: null,
+          syndicationAllowed: true,
+        },
       });
     });
 

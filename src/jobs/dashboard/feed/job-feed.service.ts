@@ -7,6 +7,9 @@ import {
   toJobStateDto,
 } from '../../dto/job.mappers';
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
+import type { ProviderListingTerms } from '../../interfaces/job-provider.interface';
+import { isCountryCode } from '../../shared/countries/countries.util';
+import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import {
   EMPLOYMENT_TYPES,
@@ -49,6 +52,9 @@ export type FacetRow = Pick<UserJobState, 'match_tier'> & {
     | 'salary_max'
     | 'company'
     | 'location'
+    | 'country'
+    | 'location_restrictions'
+    | 'remote_scope'
   >;
 };
 
@@ -70,6 +76,8 @@ export interface FeedItemContext {
   existingCvIds: ReadonlySet<string>;
   /** true = description snippet (feed), false = full text (detail). */
   snippet: boolean;
+  /** Listing terms of a posting source (`ProviderRegistry.getListingTerms`). */
+  listingTerms: (source: string) => ProviderListingTerms;
 }
 
 /**
@@ -82,6 +90,7 @@ export class JobFeedService {
     private readonly prisma: PrismaService,
     private readonly fingerprints: ProfileFingerprintService,
     private readonly status: JobsStatusService,
+    private readonly providers: ProviderRegistry,
   ) {}
 
   /**
@@ -131,6 +140,7 @@ export class JobFeedService {
       fingerprint,
       existingCvIds,
       snippet: true,
+      listingTerms: (source) => this.providers.getListingTerms(source),
     };
     return {
       items: rows.map((row) => toFeedItem(row, context)),
@@ -164,6 +174,9 @@ export class JobFeedService {
             salary_max: true,
             company: true,
             location: true,
+            country: true,
+            location_restrictions: true,
+            remote_scope: true,
           },
         },
       },
@@ -206,6 +219,7 @@ export class JobFeedService {
         fingerprint,
         existingCvIds,
         snippet: false,
+        listingTerms: (source) => this.providers.getListingTerms(source),
       }),
     };
   }
@@ -259,9 +273,17 @@ export class JobFeedService {
  * `locations` are the top {@link MAX_FACET_VALUES} values by count desc,
  * then value asc; a blank company and a blank, "Remote" or "Location not
  * specified" location are left out.
+ *
+ * Reach (location contract 1.6): `countries` counts, per valid ISO code,
+ * the remote postings restricted to it plus the on-site postings in it (top
+ * {@link MAX_FACET_VALUES} likewise); `worldwide` and `reachUnknown` count
+ * the remote postings of those scopes.
  */
 export function toFeedFacets(rows: FacetRow[]): FeedFacetsResponseDto {
-  const facets: Omit<FeedFacetsResponseDto, 'companies' | 'locations'> = {
+  const facets: Omit<
+    FeedFacetsResponseDto,
+    'companies' | 'locations' | 'countries'
+  > = {
     total: rows.length,
     workplace: { remote: 0, onsite: 0 },
     employmentTypes: { FULLTIME: 0, PARTTIME: 0, CONTRACTOR: 0, INTERN: 0 },
@@ -275,9 +297,17 @@ export function toFeedFacets(rows: FacetRow[]): FeedFacetsResponseDto {
     },
     withSalary: 0,
     matchTiers: { strong: 0, moderate: 0, weak: 0, unscored: 0 },
+    worldwide: 0,
+    reachUnknown: 0,
   };
   const companies = new Map<string, number>();
   const locations = new Map<string, number>();
+  const countries = new Map<string, number>();
+  const countCountry = (code: string | null): void => {
+    if (isCountryCode(code)) {
+      countries.set(code, (countries.get(code) ?? 0) + 1);
+    }
+  };
 
   for (const { match_tier: tier, posting } of rows) {
     facets.workplace[posting.is_remote ? 'remote' : 'onsite'] += 1;
@@ -307,12 +337,22 @@ export function toFeedFacets(rows: FacetRow[]): FeedFacetsResponseDto {
         (locations.get(posting.location) ?? 0) + 1,
       );
     }
+    if (posting.remote_scope === 'worldwide') {
+      facets.worldwide += 1;
+    } else if (posting.remote_scope === 'unknown') {
+      facets.reachUnknown += 1;
+    } else if (posting.remote_scope === 'restricted') {
+      new Set(posting.location_restrictions).forEach(countCountry);
+    } else if (posting.remote_scope === null) {
+      countCountry(posting.country);
+    }
   }
 
   return {
     ...facets,
     companies: topFacetValues(companies),
     locations: topFacetValues(locations),
+    countries: topFacetValues(countries),
   };
 }
 
@@ -336,7 +376,10 @@ export function toFeedItem(row: FeedRow, ctx: FeedItemContext): FeedItemDto {
   const match = stateMatchToDto(row);
   return {
     postingId: row.posting_id,
-    job: postingToJobListingDto(row.posting, { snippet: ctx.snippet }),
+    job: postingToJobListingDto(row.posting, {
+      snippet: ctx.snippet,
+      terms: ctx.listingTerms(row.posting.source),
+    }),
     state: toJobStateDto(
       row,
       row.tailored_cv_id !== null && ctx.existingCvIds.has(row.tailored_cv_id),

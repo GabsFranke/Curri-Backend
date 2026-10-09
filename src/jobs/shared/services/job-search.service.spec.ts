@@ -4,6 +4,8 @@ import {
   PROVIDER_BUDGET_MAX_CALLS,
   PROVIDER_BUDGET_MAX_USERS,
   PROVIDER_BUDGET_WINDOW_MS,
+  locationFilters,
+  searchesPerLocation,
 } from './job-search.service';
 import { DeduplicationService } from '../providers/deduplication.service';
 import { ProviderRegistry } from '../providers/provider-registry';
@@ -150,7 +152,7 @@ class FakePostingsDb {
         where: {
           source: { in: string[] };
           query_key: { in: string[] };
-          filter_key: string;
+          filter_key: { in: string[] };
           fetched_at: { gt: Date };
         };
       }) =>
@@ -158,7 +160,7 @@ class FakePostingsDb {
           (row) =>
             args.where.source.in.includes(row.source) &&
             args.where.query_key.in.includes(row.query_key) &&
-            row.filter_key === args.where.filter_key &&
+            args.where.filter_key.in.includes(row.filter_key) &&
             row.fetched_at > args.where.fetched_at.gt,
         ).length,
     ),
@@ -1244,6 +1246,50 @@ describe('JobSearchService', () => {
       ]);
     });
 
+    it('keys entries by the country, combined with the remote filter', async () => {
+      const provider = new ProviderA(async () => []);
+      const { service, db } = buildHarness([provider]);
+
+      await service.fetchPostings(
+        searchesPerLocation(['react'], { remote: true }, ['AR', 'BR']),
+      );
+      await service.fetchPostings(
+        searchesPerLocation(['React '], { remote: true }, ['AR']),
+      );
+      await service.fetchPostings(searchesPerLocation(['react'], null, ['AR']));
+
+      expect(provider.search).toHaveBeenCalledTimes(3);
+      expect(provider.search).toHaveBeenCalledWith(
+        { query: 'react', filters: { remote: true, country: 'AR' } },
+        { signal: expect.any(AbortSignal) },
+      );
+      expect(provider.search).toHaveBeenCalledWith(
+        { query: 'react', filters: { country: 'AR' } },
+        { signal: expect.any(AbortSignal) },
+      );
+      expect(db.fetches.map((row) => row.filter_key)).toEqual([
+        'country=AR&remote=true',
+        'country=BR&remote=true',
+        'country=AR',
+      ]);
+    });
+
+    it('measures freshness with the provider queryLogTtlMs when it has one', async () => {
+      const slow = Object.assign(new ProviderA(async () => []), {
+        queryLogTtlMs: 6 * 60 * 60 * 1000,
+      });
+      const quick = new ProviderB(async () => []);
+      const { service, db } = buildHarness([slow, quick]);
+
+      await service.fetchPostings([{ query: 'react' }]);
+      db.ageQueryLog(QUERY_LOG_TTL_MS + 1000);
+      const result = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(slow.search).toHaveBeenCalledTimes(1);
+      expect(quick.search).toHaveBeenCalledTimes(2);
+      expect(result.providerCalls).toBe(1);
+    });
+
     it('logs the posting ids in provider order', async () => {
       const provider = new ProviderA(async () => [
         listing({ id: 'z', url: 'https://x.com/z' }),
@@ -1686,6 +1732,82 @@ describe('JobSearchService', () => {
       const { service } = buildHarness([]);
 
       await expect(service.countProviderMisses(['react'])).resolves.toBe(0);
+    });
+
+    it('counts every (provider, query, Location) triple and agrees with the fetch', async () => {
+      const providerA = new ProviderA(async () => []);
+      const providerB = Object.assign(new ProviderB(async () => []), {
+        queryLogTtlMs: 6 * 60 * 60 * 1000,
+      });
+      const { service, db } = buildHarness([providerA, providerB]);
+      const locations = ['AR', 'BR', 'ar'];
+
+      await expect(
+        service.countProviderMisses(['react', 'vue'], null, false, locations),
+      ).resolves.toBe(2 * 2 * 2);
+
+      await service.fetchPostings(searchesPerLocation(['react'], null, ['AR']));
+      db.ageQueryLog(QUERY_LOG_TTL_MS + 1000);
+
+      const predicted = await service.countProviderMisses(
+        ['react', 'vue'],
+        null,
+        false,
+        locations,
+      );
+      // Provider B's AR entry is still fresh under its 6 h TTL.
+      expect(predicted).toBe(8 - 1);
+      const { providerCalls } = await service.fetchPostings(
+        searchesPerLocation(['react', 'vue'], null, locations),
+      );
+      expect(providerCalls).toBe(predicted);
+    });
+  });
+
+  describe('searchesPerLocation', () => {
+    it('runs each query once per valid Location, with the remote filter', () => {
+      expect(
+        searchesPerLocation(['react', 'go'], { remote: true }, [
+          'AR',
+          'ZZ',
+          'BR',
+          'AR',
+        ]),
+      ).toEqual([
+        { query: 'react', filters: { remote: true, country: 'AR' } },
+        { query: 'react', filters: { remote: true, country: 'BR' } },
+        { query: 'go', filters: { remote: true, country: 'AR' } },
+        { query: 'go', filters: { remote: true, country: 'BR' } },
+      ]);
+    });
+
+    it('runs each query once without a country when there is no Location', () => {
+      expect(searchesPerLocation(['react'], { remote: false })).toEqual([
+        { query: 'react' },
+      ]);
+      expect(searchesPerLocation(['react'], { remote: true }, [])).toEqual([
+        { query: 'react', filters: { remote: true } },
+      ]);
+      expect(locationFilters(null)).toEqual([{}]);
+    });
+  });
+
+  describe('getListingTerms', () => {
+    it('reads the terms of a registered provider and defaults for others', () => {
+      const attributed = Object.assign(new ProviderA(async () => []), {
+        attributionName: 'Board',
+        syndicationAllowed: false,
+      });
+      const { service } = buildHarness([attributed]);
+
+      expect(service.getListingTerms('provider-a')).toEqual({
+        attributionName: 'Board',
+        syndicationAllowed: false,
+      });
+      expect(service.getListingTerms('jsearch')).toEqual({
+        attributionName: null,
+        syndicationAllowed: true,
+      });
     });
   });
 

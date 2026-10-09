@@ -2,13 +2,21 @@ import { HttpException, Injectable } from '@nestjs/common';
 import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
-import { jsonStringArray, toSearchFiltersDto } from '../../dto/job.mappers';
-import { JobSearchService } from '../../shared/services/job-search.service';
+import {
+  jsonStringArray,
+  toCountryList,
+  toSearchFiltersDto,
+} from '../../dto/job.mappers';
+import {
+  JobSearchService,
+  searchesPerLocation,
+} from '../../shared/services/job-search.service';
 import {
   SEARCH_RUN_PROVIDER_TIMEOUT_MS,
   type FetchPostingsResult,
 } from '../../types/job-search.types';
 import { FREE_MATCH_JOB_LIMIT } from '../core/jobs-dashboard.constants';
+import { MAX_SEARCH_LOCATIONS } from '../draft/dto/draft.dto';
 import {
   FREE_MATCH_UNAVAILABLE_REASONS,
   FreeMatchOutcomeDto,
@@ -57,9 +65,10 @@ export function searchRunStatus(
  * 1. Claims the `queued` run (compare-and-set to `running`) with ONE
  *    timestamp used as `started_at` and as the `foundAt` of every posting
  *    it records (critic fix V11), and renews the lease every 15 s.
- * 2. `JobSearchService.fetchPostings` over the snapshot queries: query-log
- *    hits reuse stored postings, misses call the providers with the longer
- *    background budget ({@link SEARCH_RUN_PROVIDER_TIMEOUT_MS}).
+ * 2. `JobSearchService.fetchPostings` over the snapshot queries, each once
+ *    per snapshot Location (`searchesPerLocation`): query-log hits reuse
+ *    stored postings, misses call the providers with the longer background
+ *    budget ({@link SEARCH_RUN_PROVIDER_TIMEOUT_MS}).
  * 3. Records the postings in `user_job_states` and caps the user's feed
  *    (`RunResultsWriter.pruneFeed`) in one lease-guarded transaction, so a
  *    worker whose run was recovered (or deleted) writes nothing.
@@ -133,10 +142,11 @@ export class SearchRunWorker {
   ): Promise<void> {
     const filters = toSearchFiltersDto(run.filters) ?? {};
     const result = await this.jobSearch.fetchPostings(
-      jsonStringArray(run.queries).map((query) => ({
-        query,
-        filters: filters.remote === true ? { remote: true } : undefined,
-      })),
+      searchesPerLocation(
+        jsonStringArray(run.queries),
+        filters,
+        toCountryList(run.locations, MAX_SEARCH_LOCATIONS),
+      ),
       {
         refresh: run.refresh,
         providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,

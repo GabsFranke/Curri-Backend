@@ -17,6 +17,7 @@ const runRow = (overrides: Record<string, unknown> = {}) => ({
   status: 'queued',
   queries: ['react'],
   filters: {},
+  locations: [],
   refresh: false,
   auto_free_match: false,
   free_match_outcome: null,
@@ -73,6 +74,7 @@ describe('SearchRunsService', () => {
         findUnique: jest.fn().mockResolvedValue({
           draft_queries: ['react developer', '  ', 'node'],
           draft_filters: { remote: true, salaryMin: 60000, bogus: 1 },
+          draft_locations: ['AR', 'BR'],
         }),
       },
       jobSearchRun: {
@@ -119,6 +121,7 @@ describe('SearchRunsService', () => {
         status: 'queued',
         queries: ['react developer', 'node'],
         filters: { remote: true, salaryMin: 60000 },
+        locations: ['AR', 'BR'],
         refresh: true,
         auto_free_match: true,
       });
@@ -129,10 +132,12 @@ describe('SearchRunsService', () => {
         ['react developer', 'node'],
         { remote: true, salaryMin: 60000 },
         true,
+        ['AR', 'BR'],
       );
       expect(jobSearch.reserveProviderCalls).toHaveBeenCalledWith(USER, 2);
       expect(dto).toMatchObject({
         status: 'queued',
+        locations: ['AR', 'BR'],
         freeMatch: { status: 'requested' },
       });
       await (scheduler.schedule.mock.calls[0][1] as () => Promise<void>)();
@@ -150,6 +155,41 @@ describe('SearchRunsService', () => {
         code: 'DRAFT_EMPTY',
       });
       expect(prisma.jobSearchRun.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no Location', []],
+      ['only invalid codes', ['ZZ', 'Argentina']],
+      ['a malformed column', { AR: true }],
+    ])(
+      'returns 400 LOCATION_REQUIRED for a draft with %s',
+      async (_label, draftLocations) => {
+        prisma.jobsUserSettings.findUnique.mockResolvedValue({
+          draft_queries: ['react developer'],
+          draft_filters: {},
+          draft_locations: draftLocations,
+        });
+
+        expect(await failure(service.start(USER, {}))).toMatchObject({
+          status: 400,
+          code: 'LOCATION_REQUIRED',
+          message: 'Add a location to search.',
+        });
+        expect(prisma.jobSearchRun.create).not.toHaveBeenCalled();
+        expect(jobSearch.reserveProviderCalls).not.toHaveBeenCalled();
+      },
+    );
+
+    it('checks the queries before the Location', async () => {
+      prisma.jobsUserSettings.findUnique.mockResolvedValue({
+        draft_queries: [],
+        draft_filters: {},
+        draft_locations: [],
+      });
+
+      expect(await failure(service.start(USER, {}))).toMatchObject({
+        code: 'DRAFT_EMPTY',
+      });
     });
 
     it('answers an active run with 409 SEARCH_IN_PROGRESS and its id', async () => {

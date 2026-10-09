@@ -4,6 +4,7 @@ import {
   FeedFlagRow,
   buildFeedQuery,
   buildTermMatchQuery,
+  eligibilityCondition,
   feedCountWheres,
   feedViewWhere,
   isNewState,
@@ -41,7 +42,10 @@ const POSTED_WITHIN_60 = {
 };
 const NOT_STALE = {
   posting: {
-    OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(30) } }],
+    AND: [
+      { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(30) } }] },
+      { OR: [{ expires_at: null }, { expires_at: { gte: NOW } }] },
+    ],
     last_seen_at: { gte: daysAgo(14) },
   },
 };
@@ -233,6 +237,49 @@ describe('buildFeedQuery', () => {
         { matchTiers: ['unscored'] },
         { match_tier: null },
       ],
+      [
+        'eligibleCountries: restricted to any, worldwide, or on-site in any',
+        { eligibleCountries: ['AR', 'BR', 'AR'] },
+        {
+          posting: {
+            OR: [
+              {
+                remote_scope: 'restricted',
+                location_restrictions: { hasSome: ['AR', 'BR'] },
+              },
+              { remote_scope: 'worldwide' },
+              { remote_scope: null, country: { in: ['AR', 'BR'] } },
+            ],
+          },
+        },
+      ],
+      [
+        'eligibleCountries with excludeWorldwide',
+        { eligibleCountries: ['AR'], excludeWorldwide: true },
+        {
+          posting: {
+            OR: [
+              {
+                remote_scope: 'restricted',
+                location_restrictions: { hasSome: ['AR'] },
+              },
+              { remote_scope: null, country: { in: ['AR'] } },
+            ],
+          },
+        },
+      ],
+      [
+        'excludeWorldwide alone drops worldwide postings only',
+        { excludeWorldwide: true },
+        {
+          posting: {
+            OR: [
+              { remote_scope: null },
+              { remote_scope: { not: 'worldwide' } },
+            ],
+          },
+        },
+      ],
     ])('%s', (_label, params, condition) => {
       expect(conditionsOf({ ...params, datePosted: 'any' })).toEqual([
         { hidden_at: null },
@@ -245,6 +292,8 @@ describe('buildFeedQuery', () => {
       ['an empty employment type list', { employmentTypes: [] }],
       ['an empty seniority list', { seniorities: [] }],
       ['an empty match tier list', { matchTiers: [] }],
+      ['an empty country list', { eligibleCountries: [] }],
+      ['excludeWorldwide false', { excludeWorldwide: false }],
       [
         'salaryRequired and hideStale false',
         { salaryRequired: false, hideStale: false },
@@ -624,19 +673,36 @@ describe('feed flags', () => {
   });
 
   describe('isStalePosting', () => {
-    it.each<[string, Date | null, Date, boolean]>([
-      ['posted today, seen today', NOW, NOW, false],
-      ['no posted date, seen today', null, NOW, false],
-      ['posted 30 days ago exactly', daysAgo(30), NOW, false],
-      ['posted 31 days ago', daysAgo(31), NOW, true],
-      ['not seen for 14 days exactly', NOW, daysAgo(14), false],
-      ['not seen for 15 days', NOW, daysAgo(15), true],
-      ['no posted date, not seen for 20 days', null, daysAgo(20), true],
-      ['both stale', daysAgo(40), daysAgo(20), true],
-    ])('%s', (_label, postedAt, lastSeenAt, expected) => {
+    it.each<[string, Date | null, Date, Date | null, boolean]>([
+      ['posted today, seen today', NOW, NOW, null, false],
+      ['no posted date, seen today', null, NOW, null, false],
+      ['posted 30 days ago exactly', daysAgo(30), NOW, null, false],
+      ['posted 31 days ago', daysAgo(31), NOW, null, true],
+      ['not seen for 14 days exactly', NOW, daysAgo(14), null, false],
+      ['not seen for 15 days', NOW, daysAgo(15), null, true],
+      ['no posted date, not seen for 20 days', null, daysAgo(20), null, true],
+      ['both stale', daysAgo(40), daysAgo(20), null, true],
+      ['expires tomorrow', NOW, NOW, daysAgo(-1), false],
+      ['expires right now', NOW, NOW, NOW, false],
+      ['expired yesterday', NOW, NOW, daysAgo(1), true],
+    ])('%s', (_label, postedAt, lastSeenAt, expiresAt, expected) => {
       expect(
-        isStalePosting({ posted_at: postedAt, last_seen_at: lastSeenAt }, NOW),
+        isStalePosting(
+          {
+            posted_at: postedAt,
+            last_seen_at: lastSeenAt,
+            expires_at: expiresAt,
+          },
+          NOW,
+        ),
       ).toBe(expected);
+    });
+  });
+
+  describe('eligibilityCondition', () => {
+    it('is null without countries and without excludeWorldwide', () => {
+      expect(eligibilityCondition(undefined, undefined)).toBeNull();
+      expect(eligibilityCondition([], false)).toBeNull();
     });
   });
 
@@ -647,7 +713,12 @@ describe('feed flags', () => {
       match_scored_at: NOW,
       match_profile_fingerprint: 'fp-1',
       match_content_hash: 'hash-1',
-      posting: { posted_at: NOW, last_seen_at: NOW, content_hash: 'hash-1' },
+      posting: {
+        posted_at: NOW,
+        last_seen_at: NOW,
+        expires_at: null,
+        content_hash: 'hash-1',
+      },
     };
 
     it.each<[string, Partial<OutdatedRow>, boolean]>([

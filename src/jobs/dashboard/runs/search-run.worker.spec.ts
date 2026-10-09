@@ -177,9 +177,22 @@ describe('SearchRunWorker', () => {
     await worker.run('run-1');
 
     expect(jobSearch.fetchPostings).toHaveBeenCalledWith(
+      [{ query: 'react' }, { query: 'node' }],
+      { refresh: false, providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS },
+    );
+  });
+
+  it('runs every snapshot query once per snapshot Location', async () => {
+    run.locations = ['AR', 'BR', 'ZZ'];
+
+    await worker.run('run-1');
+
+    expect(jobSearch.fetchPostings).toHaveBeenCalledWith(
       [
-        { query: 'react', filters: undefined },
-        { query: 'node', filters: undefined },
+        { query: 'react', filters: { remote: true, country: 'AR' } },
+        { query: 'react', filters: { remote: true, country: 'BR' } },
+        { query: 'node', filters: { remote: true, country: 'AR' } },
+        { query: 'node', filters: { remote: true, country: 'BR' } },
       ],
       { refresh: false, providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS },
     );

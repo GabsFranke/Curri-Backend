@@ -58,7 +58,10 @@ export type FeedFlagRow = Pick<
   | 'match_profile_fingerprint'
   | 'match_content_hash'
 > & {
-  posting: Pick<JobPosting, 'posted_at' | 'last_seen_at' | 'content_hash'>;
+  posting: Pick<
+    JobPosting,
+    'posted_at' | 'last_seen_at' | 'expires_at' | 'content_hash'
+  >;
 };
 
 /**
@@ -74,6 +77,8 @@ export type FeedFlagRow = Pick<
  * - `hideStale` drops "may be closed" postings ({@link isStalePosting});
  *   `hideViewed` and `hideApplied` drop seen and applied rows, in view `all`
  *   only.
+ * - `eligibleCountries` and `excludeWorldwide`: see
+ *   {@link eligibilityCondition}.
  * - `remote` = `is_remote`; `employmentTypes` = `employment_type IN (...)`;
  *   `seniorities` = `seniority IN (...)`, an unclassified posting counting
  *   as `mid`; `maxYearsExperience` keeps `min_years_experience <= N` and
@@ -206,10 +211,14 @@ export function isNewState(
 
 /**
  * "May be closed" (D12): posted more than {@link STALE_POSTED_DAYS} days ago,
- * or not returned by any provider for {@link STALE_UNSEEN_DAYS} days.
+ * not returned by any provider for {@link STALE_UNSEEN_DAYS} days, or past
+ * the expiry date its provider set.
  */
 export function isStalePosting(
-  posting: Pick<FeedFlagRow['posting'], 'posted_at' | 'last_seen_at'>,
+  posting: Pick<
+    FeedFlagRow['posting'],
+    'posted_at' | 'last_seen_at' | 'expires_at'
+  >,
   now: Date,
 ): boolean {
   const postedBefore = daysBefore(now, STALE_POSTED_DAYS).getTime();
@@ -217,8 +226,48 @@ export function isStalePosting(
   return (
     (posting.posted_at !== null &&
       posting.posted_at.getTime() < postedBefore) ||
-    posting.last_seen_at.getTime() < seenBefore
+    posting.last_seen_at.getTime() < seenBefore ||
+    (posting.expires_at !== null &&
+      posting.expires_at.getTime() < now.getTime())
   );
+}
+
+/**
+ * Who-can-apply filter (location contract 1.6), or null when the request
+ * sets neither field. With `countries`, a posting matches when it is remote
+ * and restricted to any of them, remote and open worldwide (unless
+ * `excludeWorldwide`), or on-site in any of them; a remote posting whose
+ * reach is unknown never matches. `excludeWorldwide` alone only drops
+ * remote postings open worldwide.
+ */
+export function eligibilityCondition(
+  countries: readonly string[] | undefined,
+  excludeWorldwide: boolean | undefined,
+): Prisma.UserJobStateWhereInput | null {
+  if (countries?.length) {
+    const codes = unique(countries);
+    return {
+      posting: {
+        OR: [
+          {
+            remote_scope: 'restricted',
+            location_restrictions: { hasSome: codes },
+          },
+          ...(excludeWorldwide === true ? [] : [{ remote_scope: 'worldwide' }]),
+          { remote_scope: null, country: { in: codes } },
+        ],
+      },
+    };
+  }
+  if (excludeWorldwide === true) {
+    // Spelled out: `not: 'worldwide'` alone would also drop null scopes.
+    return {
+      posting: {
+        OR: [{ remote_scope: null }, { remote_scope: { not: 'worldwide' } }],
+      },
+    };
+  }
+  return null;
 }
 
 /**
@@ -431,9 +480,14 @@ function filterConditions(
     // The negation of isStalePosting.
     conditions.push({
       posting: {
-        OR: [
-          { posted_at: null },
-          { posted_at: { gte: daysBefore(ctx.now, STALE_POSTED_DAYS) } },
+        AND: [
+          {
+            OR: [
+              { posted_at: null },
+              { posted_at: { gte: daysBefore(ctx.now, STALE_POSTED_DAYS) } },
+            ],
+          },
+          { OR: [{ expires_at: null }, { expires_at: { gte: ctx.now } }] },
         ],
         last_seen_at: { gte: daysBefore(ctx.now, STALE_UNSEEN_DAYS) },
       },
@@ -494,6 +548,13 @@ function filterConditions(
   }
   if (params.matchTiers?.length) {
     conditions.push(matchTierCondition(params.matchTiers));
+  }
+  const eligibility = eligibilityCondition(
+    params.eligibleCountries,
+    params.excludeWorldwide,
+  );
+  if (eligibility) {
+    conditions.push(eligibility);
   }
   if (ctx.termMatchIds) {
     conditions.push({ posting_id: { in: [...ctx.termMatchIds] } });

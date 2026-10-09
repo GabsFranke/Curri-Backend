@@ -102,6 +102,80 @@ describe('posting.mapper', () => {
       ).toBe(3);
     });
 
+    it('prefers a known provider seniority over the title classifier', () => {
+      expect(
+        listingToPostingData(listing({ seniority: 'entry' }), SEEN_AT)
+          ?.seniority,
+      ).toBe('entry');
+      expect(
+        listingToPostingData(listing({ seniority: 'guru' }), SEEN_AT)
+          ?.seniority,
+      ).toBe('senior');
+    });
+
+    it('stores the reach of a remote posting: valid codes once, finite offsets, its scope', () => {
+      const data = listingToPostingData(
+        listing({
+          isRemote: true,
+          country: 'US',
+          locationRestrictions: ['AR', 'ar', 'ZZ', 'AR', 'BR'],
+          timezoneRestrictions: [-3, Number.NaN, 5.5],
+          remoteScope: 'restricted',
+          expiresAt: new Date('2026-12-01T00:00:00.000Z'),
+        }),
+        SEEN_AT,
+      );
+
+      expect(data).toMatchObject({
+        country: null,
+        location_restrictions: ['AR', 'BR'],
+        timezone_restrictions: [-3, 5.5],
+        remote_scope: 'restricted',
+        expires_at: new Date('2026-12-01T00:00:00.000Z'),
+      });
+    });
+
+    it.each([
+      [{ remoteScope: 'worldwide' as const }, 'worldwide'],
+      [{}, 'unknown'],
+      [{ remoteScope: 'restricted' as const }, 'unknown'],
+      [
+        {
+          remoteScope: 'restricted' as const,
+          locationRestrictions: ['Argentina'],
+        },
+        'unknown',
+      ],
+    ])('stores remote listing %p with scope %s', (overrides, scope) => {
+      expect(
+        listingToPostingData(listing({ isRemote: true, ...overrides }), SEEN_AT)
+          ?.remote_scope,
+      ).toBe(scope);
+    });
+
+    it('stores only the valid country of an on-site posting', () => {
+      expect(
+        listingToPostingData(
+          listing({
+            isRemote: false,
+            country: 'DE',
+            locationRestrictions: ['AR'],
+            timezoneRestrictions: [1],
+            remoteScope: 'worldwide',
+          }),
+          SEEN_AT,
+        ),
+      ).toMatchObject({
+        country: 'DE',
+        location_restrictions: [],
+        timezone_restrictions: [],
+        remote_scope: null,
+      });
+      expect(
+        listingToPostingData(listing({ country: 'Germany' }), SEEN_AT)?.country,
+      ).toBeNull();
+    });
+
     it('reads the years from the capped description only', () => {
       const description = `${'x'.repeat(12_000)} 2 years of experience`;
 
@@ -120,6 +194,21 @@ describe('posting.mapper', () => {
         salaryMin: 140_000,
         salaryMax: 170_000,
         salaryCurrency: 'USD',
+      });
+
+      expect(
+        postingToListing(stored(listingToPostingData(original, SEEN_AT))),
+      ).toEqual({ ...original, seniority: 'senior', remoteScope: 'unknown' });
+    });
+
+    it('round-trips the reach of a remote listing', () => {
+      const original = listing({
+        isRemote: true,
+        location: 'Remote: Argentina, Brazil',
+        locationRestrictions: ['AR', 'BR'],
+        timezoneRestrictions: [-3, -2],
+        remoteScope: 'restricted',
+        expiresAt: new Date('2026-12-01T00:00:00.000Z'),
       });
 
       expect(
@@ -161,6 +250,11 @@ describe('posting.mapper', () => {
       expect(result).not.toHaveProperty('salaryMax');
       expect(result).not.toHaveProperty('salaryCurrency');
       expect(result).not.toHaveProperty('minYearsExperience');
+      expect(result).not.toHaveProperty('country');
+      expect(result).not.toHaveProperty('locationRestrictions');
+      expect(result).not.toHaveProperty('timezoneRestrictions');
+      expect(result).not.toHaveProperty('remoteScope');
+      expect(result).not.toHaveProperty('expiresAt');
       expect(result.isRemote).toBe(false);
       expect(Number.isNaN(result.postedDate.getTime())).toBe(true);
     });

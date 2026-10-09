@@ -1,5 +1,9 @@
 import type { JobPosting } from '@prisma/client';
-import type { JobListing } from '../../types/job.types';
+import { REMOTE_SCOPES } from '../../types/job.types';
+import type { JobListing, RemoteScope } from '../../types/job.types';
+import { SENIORITIES } from '../../types/job-search.types';
+import type { Seniority } from '../../types/job-search.types';
+import { isCountryCode } from '../countries/countries.util';
 import { jobContentHash } from '../extraction/requirement-extractor.service';
 import { httpUrlOrEmpty } from '../providers/safe-url.util';
 import {
@@ -30,6 +34,11 @@ export type PostingData = Pick<
   | 'posted_at'
   | 'seniority'
   | 'min_years_experience'
+  | 'country'
+  | 'location_restrictions'
+  | 'timezone_restrictions'
+  | 'remote_scope'
+  | 'expires_at'
   | 'content_hash'
   | 'last_seen_at'
 >;
@@ -56,10 +65,16 @@ export function normalizeSource(source: string): string {
  * - `is_remote` is the provider flag, else inferred from location and title.
  * - Salaries are rounded; values that are not finite or do not fit the
  *   integer column are dropped.
- * - `posted_at` is `null` for a missing or invalid date.
- * - `seniority` is {@link classifySeniority} of the title and
+ * - `posted_at` and `expires_at` are `null` for a missing or invalid date.
+ * - `seniority` is the provider's level when it is a known
+ *   {@link Seniority}, else {@link classifySeniority} of the title;
  *   `min_years_experience` is {@link extractMinYearsExperience} of the title
  *   and the stored description.
+ * - Reach (contract L3): a remote posting stores its valid ISO
+ *   `location_restrictions` (each once), its finite `timezone_restrictions`
+ *   and its `remote_scope` (the provider's, else `unknown`; `restricted`
+ *   without a valid country becomes `unknown`). An on-site posting stores
+ *   only its `country` (a valid ISO code, else null) and no scope.
  */
 export function listingToPostingData(
   listing: JobListing,
@@ -78,6 +93,10 @@ export function listingToPostingData(
     0,
     POSTING_DESCRIPTION_MAX_CHARS,
   );
+  const isRemote = inferRemote(listing);
+  const restrictions = isRemote
+    ? [...new Set(listing.locationRestrictions ?? [])].filter(isCountryCode)
+    : [];
 
   return {
     source,
@@ -87,14 +106,26 @@ export function listingToPostingData(
     description,
     url: httpUrlOrEmpty(listing.url),
     location: stringOr(listing.location, ''),
-    is_remote: inferRemote(listing),
+    is_remote: isRemote,
     employment_type: stringOr(listing.employmentType, '') || null,
     salary_min: toSalary(listing.salaryMin),
     salary_max: toSalary(listing.salaryMax),
     salary_currency: stringOr(listing.salaryCurrency, '') || null,
     posted_at: toDate(listing.postedDate),
-    seniority: classifySeniority(title),
+    seniority: knownSeniority(listing.seniority) ?? classifySeniority(title),
     min_years_experience: extractMinYearsExperience(`${title}\n${description}`),
+    country:
+      !isRemote && isCountryCode(listing.country) ? listing.country : null,
+    location_restrictions: restrictions,
+    timezone_restrictions: isRemote
+      ? (listing.timezoneRestrictions ?? []).filter(
+          (offset) => typeof offset === 'number' && Number.isFinite(offset),
+        )
+      : [],
+    remote_scope: isRemote
+      ? toRemoteScope(listing.remoteScope, restrictions)
+      : null,
+    expires_at: toDate(listing.expiresAt),
     content_hash: jobContentHash({ title, company, description }),
     last_seen_at: seenAt,
   };
@@ -104,7 +135,7 @@ export function listingToPostingData(
  * A stored posting as a domain {@link JobListing}: `id` is the provider's
  * external id, `isRemote` is always set, and a missing `posted_at` becomes an
  * invalid date (mapped to `''` on the wire). Optional fields are present only
- * when the column is set.
+ * when the column is set (the restriction lists only when not empty).
  */
 export function postingToListing(row: JobPosting): JobListing {
   const listing: JobListing = {
@@ -136,7 +167,42 @@ export function postingToListing(row: JobPosting): JobListing {
   if (row.min_years_experience !== null) {
     listing.minYearsExperience = row.min_years_experience;
   }
+  if (row.country) {
+    listing.country = row.country;
+  }
+  if (row.location_restrictions.length > 0) {
+    listing.locationRestrictions = [...row.location_restrictions];
+  }
+  if (row.timezone_restrictions.length > 0) {
+    listing.timezoneRestrictions = [...row.timezone_restrictions];
+  }
+  const scope = REMOTE_SCOPES.find((known) => known === row.remote_scope);
+  if (scope) {
+    listing.remoteScope = scope;
+  }
+  if (row.expires_at) {
+    listing.expiresAt = row.expires_at;
+  }
   return listing;
+}
+
+/** A provider seniority when it is a known {@link Seniority}. */
+function knownSeniority(value: unknown): Seniority | undefined {
+  return SENIORITIES.find((known) => known === value);
+}
+
+/**
+ * The stored scope of a remote posting: the provider's when known, except
+ * that `restricted` needs at least one valid country; else `unknown`.
+ */
+function toRemoteScope(
+  scope: RemoteScope | undefined,
+  restrictions: string[],
+): RemoteScope {
+  if (scope === 'restricted' && restrictions.length === 0) {
+    return 'unknown';
+  }
+  return REMOTE_SCOPES.find((known) => known === scope) ?? 'unknown';
 }
 
 function stringOr(value: unknown, fallback: string): string {

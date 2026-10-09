@@ -51,6 +51,20 @@ describe('ProviderQueryLogService', () => {
       expect(service.queryKey('  React\n  Developer ')).toBe('react developer');
     });
 
+    it('keys the country and remote=true in a stable order', () => {
+      const { service } = build();
+
+      expect(service.filterKey({ country: 'AR' })).toBe('country=AR');
+      expect(service.filterKey({ remote: true, country: 'AR' })).toBe(
+        'country=AR&remote=true',
+      );
+      expect(service.filterKey({ remote: false, country: 'BR' })).toBe(
+        'country=BR',
+      );
+      expect(service.filterKey({ country: 'ar' })).toBe('');
+      expect(service.filterKey({ country: 'Argentina' })).toBe('');
+    });
+
     it('keys only remote=true as a provider-side filter', () => {
       const { service } = build();
 
@@ -113,6 +127,26 @@ describe('ProviderQueryLogService', () => {
       await expect(
         service.getFresh('jsearch', 'react developer', '', NOW),
       ).resolves.toBeNull();
+    });
+
+    it('measures freshness with the TTL the caller passes', async () => {
+      const { service, prisma } = build();
+      prisma.providerQueryFetch.findUnique.mockResolvedValue(
+        fetchRow({ fetched_at: new Date(NOW.getTime() - 60 * 60_000) }),
+      );
+
+      await expect(
+        service.getFresh('himalayas', 'react', 'country=AR', NOW),
+      ).resolves.toBeNull();
+      await expect(
+        service.getFresh(
+          'himalayas',
+          'react',
+          'country=AR',
+          NOW,
+          6 * 60 * 60_000,
+        ),
+      ).resolves.not.toBeNull();
     });
 
     it('returns null when nothing was logged', async () => {
@@ -183,8 +217,8 @@ describe('ProviderQueryLogService', () => {
       await expect(
         service.countMisses(
           ['React', ' react ', 'vue', '   '],
-          ['jsearch', 'JSearch', 'fixture'],
-          'remote=true',
+          [{ source: 'jsearch' }, { source: 'JSearch' }, { source: 'fixture' }],
+          ['remote=true'],
           false,
           NOW,
         ),
@@ -193,7 +227,41 @@ describe('ProviderQueryLogService', () => {
         where: {
           source: { in: ['jsearch', 'fixture'] },
           query_key: { in: ['react', 'vue'] },
-          filter_key: 'remote=true',
+          filter_key: { in: ['remote=true'] },
+          fetched_at: { gt: new Date(NOW.getTime() - QUERY_LOG_TTL_MS) },
+        },
+      });
+    });
+
+    it('counts once per filter key and each source by its own TTL', async () => {
+      const { service, prisma } = build();
+      const himalayasTtl = 6 * 60 * 60_000;
+      prisma.providerQueryFetch.count
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(1);
+
+      await expect(
+        service.countMisses(
+          ['react', 'vue'],
+          [{ source: 'himalayas', ttlMs: himalayasTtl }, { source: 'fixture' }],
+          ['country=AR', 'country=BR', 'country=AR'],
+          false,
+          NOW,
+        ),
+      ).resolves.toBe(2 * 2 * 2 - 3);
+      expect(prisma.providerQueryFetch.count).toHaveBeenNthCalledWith(1, {
+        where: {
+          source: { in: ['himalayas'] },
+          query_key: { in: ['react', 'vue'] },
+          filter_key: { in: ['country=AR', 'country=BR'] },
+          fetched_at: { gt: new Date(NOW.getTime() - himalayasTtl) },
+        },
+      });
+      expect(prisma.providerQueryFetch.count).toHaveBeenNthCalledWith(2, {
+        where: {
+          source: { in: ['fixture'] },
+          query_key: { in: ['react', 'vue'] },
+          filter_key: { in: ['country=AR', 'country=BR'] },
           fetched_at: { gt: new Date(NOW.getTime() - QUERY_LOG_TTL_MS) },
         },
       });
@@ -203,19 +271,28 @@ describe('ProviderQueryLogService', () => {
       const { service, prisma } = build();
 
       await expect(
-        service.countMisses(['react', 'vue'], ['jsearch'], '', true, NOW),
+        service.countMisses(
+          ['react', 'vue'],
+          [{ source: 'jsearch' }],
+          [''],
+          true,
+          NOW,
+        ),
       ).resolves.toBe(2);
       expect(prisma.providerQueryFetch.count).not.toHaveBeenCalled();
     });
 
-    it('is 0 without queries or sources', async () => {
+    it('is 0 without queries, sources or filter keys', async () => {
       const { service, prisma } = build();
 
       await expect(
-        service.countMisses([], ['jsearch'], '', false, NOW),
+        service.countMisses([], [{ source: 'jsearch' }], [''], false, NOW),
       ).resolves.toBe(0);
       await expect(
-        service.countMisses(['react'], [], '', false, NOW),
+        service.countMisses(['react'], [], [''], false, NOW),
+      ).resolves.toBe(0);
+      await expect(
+        service.countMisses(['react'], [{ source: 'jsearch' }], [], false, NOW),
       ).resolves.toBe(0);
       expect(prisma.providerQueryFetch.count).not.toHaveBeenCalled();
     });

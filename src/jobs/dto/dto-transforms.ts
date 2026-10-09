@@ -108,6 +108,54 @@ export function splitCommaList({ obj, key }: RawTransformParams): unknown {
 }
 
 /**
+ * Normalizes a list of ISO country codes from a JSON body: each string item
+ * trimmed and uppercased, repeats dropped (first kept). Non-arrays and
+ * non-string items pass through unchanged so the validators reject them.
+ *
+ * @example `['ar', ' BR ', 'AR']` becomes `['AR', 'BR']`
+ */
+export function toCountryCodes({ obj, key }: RawTransformParams): unknown {
+  return normalizeCountryCodes(obj[key]);
+}
+
+/**
+ * {@link toCountryCodes} for a comma-separated query value
+ * (`?eligibleCountries=AR,br`); an array (a repeated key) is normalized the
+ * same way and left for the validators.
+ */
+export function toCountryCodeQueryList({
+  obj,
+  key,
+}: RawTransformParams): unknown {
+  const raw = obj[key];
+  return normalizeCountryCodes(
+    typeof raw === 'string'
+      ? raw.split(',').filter((item) => item.trim() !== '')
+      : raw,
+  );
+}
+
+function normalizeCountryCodes(raw: unknown): unknown {
+  if (!Array.isArray(raw)) {
+    return raw;
+  }
+  const seen = new Set<string>();
+  const items: unknown[] = [];
+  for (const item of raw as unknown[]) {
+    if (typeof item !== 'string') {
+      items.push(item);
+      continue;
+    }
+    const code = item.trim().toUpperCase();
+    if (!seen.has(code)) {
+      seen.add(code);
+      items.push(code);
+    }
+  }
+  return items;
+}
+
+/**
  * Normalizes a free-text filter list from a JSON body: each string item is
  * cleaned ({@link cleanFilterTerm}), and case-insensitive duplicates are
  * dropped (first spelling kept). Non-arrays and non-string items pass

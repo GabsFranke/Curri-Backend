@@ -34,6 +34,8 @@ const stateRow = (n: number, overrides: Record<string, unknown> = {}) => ({
     salary_max: null,
     salary_currency: null,
     posted_at: null,
+    location_restrictions: [],
+    timezone_restrictions: [],
     content_hash: `hash-${n}`,
   },
   ...overrides,

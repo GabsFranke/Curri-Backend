@@ -1,8 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import type { JobPosting } from '@prisma/client';
 import { LoggerService } from '../../../logger/logger.service';
-import { JobProvider } from '../../interfaces/job-provider.interface';
-import { JobListing, SearchQuery } from '../../types/job.types';
+import {
+  JobProvider,
+  ProviderListingTerms,
+} from '../../interfaces/job-provider.interface';
+import {
+  JobListing,
+  JobSearchFilters,
+  SearchQuery,
+} from '../../types/job.types';
 import {
   DEFAULT_PAGE_SIZE,
   DEFAULT_PROVIDER_TIMEOUT_MS,
@@ -17,6 +24,7 @@ import {
   MAX_PAGE_SIZE,
   ProviderFailureReason,
 } from '../../types/job-search.types';
+import { isCountryCode } from '../countries/countries.util';
 import {
   JobProviderError,
   ProviderBudgetExceededError,
@@ -52,10 +60,15 @@ interface ProviderBudget {
   used: number;
 }
 
+/** The filters a provider call carries: `remote: true` and the country. */
+type ProviderFilters = Pick<JobSearchFilters, 'remote' | 'country'>;
+
 /** One distinct search: the query text and the query-log keys it maps to. */
 interface FetchQuery {
   /** Trimmed query text sent to the provider. */
   text: string;
+  /** Sent to the provider; empty when the search has none. */
+  filters: ProviderFilters;
   filterKey: QueryFilterKey;
 }
 
@@ -75,14 +88,55 @@ interface FetchedEntry {
 }
 
 /**
+ * The provider filters of each search of one query (contract L2): one per
+ * Location with `country` set to it, or one without a country when there is
+ * no Location (the public board). `remote: true` is carried along; every
+ * other filter is applied to the stored postings instead. Invalid codes are
+ * skipped.
+ */
+export function locationFilters(
+  filters: { remote?: boolean } | null | undefined,
+  locations: readonly string[] = [],
+): ProviderFilters[] {
+  const remote: ProviderFilters =
+    filters?.remote === true ? { remote: true } : {};
+  const countries = [...new Set(locations)].filter(isCountryCode);
+  return countries.length > 0
+    ? countries.map((country) => ({ ...remote, country }))
+    : [remote];
+}
+
+/**
+ * The searches of a dashboard search run: every query once per Location
+ * ({@link locationFilters}), so a run makes providers x queries x locations
+ * provider calls at most.
+ */
+export function searchesPerLocation(
+  queries: string[],
+  filters: { remote?: boolean } | null | undefined,
+  locations: readonly string[] = [],
+): SearchQuery[] {
+  const perQuery = locationFilters(filters, locations);
+  return queries.flatMap((query) =>
+    perQuery.map((providerFilters) =>
+      Object.keys(providerFilters).length > 0
+        ? { query, filters: providerFilters }
+        : { query },
+    ),
+  );
+}
+
+/**
  * Job search orchestrator over the shared posting store.
  *
  * {@link fetchPostings} fans every query out to every registered
- * {@link JobProvider}:
+ * {@link JobProvider}, once per country when the queries carry one (see
+ * {@link searchesPerLocation}):
  *
- * 1. **Query log**: a (provider, query, remote filter) fetched within the TTL
- *    reuses the posting ids stored in `provider_query_fetches` (unless
- *    `refresh`), across instances and restarts.
+ * 1. **Query log**: a (provider, query, country and remote filter) fetched
+ *    within the provider's TTL (`queryLogTtlMs`, else the log TTL) reuses
+ *    the posting ids stored in `provider_query_fetches` (unless `refresh`),
+ *    across instances and restarts.
  * 2. **Fetch**: the misses call the provider concurrently, each guarded by a
  *    timeout. Results are upserted into `job_postings` (bumping
  *    `last_seen_at`) and logged. A provider that throws or hangs is reported
@@ -117,8 +171,9 @@ export class JobSearchService {
    * registered the result is empty with one `not_configured` failure.
    *
    * @param queries - Blank queries are dropped and repeats (same text up to
-   *   case and whitespace, same remote filter) collapse into one task. Only
-   *   `filters.remote === true` reaches the provider.
+   *   case and whitespace, same country and remote filter) collapse into one
+   *   task. Only `filters.country` (an ISO code) and `filters.remote ===
+   *   true` reach the provider.
    * @param options - Query-log bypass and per-call timeout.
    */
   async fetchPostings(
@@ -298,28 +353,37 @@ export class JobSearchService {
 
   /**
    * How many provider requests a search of `queries` would make now: the
-   * (registered provider, query) pairs with no fresh query-log entry, or
-   * every pair when `refresh` is set (D16).
+   * (registered provider, query, Location) triples with no fresh query-log
+   * entry (each provider by its own TTL), or every triple when `refresh` is
+   * set (D16). Without locations each query counts once, as in
+   * {@link locationFilters}.
    *
    * Accepted risk (security review L2): the query log is shared across
-   * users, so a count below the number of pairs tells the caller that
-   * someone, possibly another user, searched the same query and filter
-   * within the log TTL (15 minutes by default). The log holds no user ids,
-   * so nothing says who, and the signal is of low value.
+   * users, so a count below the number of triples tells the caller that
+   * someone, possibly another user, searched the same query and filters
+   * within the log TTL. The log holds no user ids, so nothing says who, and
+   * the signal is of low value.
    *
    * @param queries - Query texts; blanks and case/whitespace repeats collapse
    *   exactly as in {@link fetchPostings}.
    * @param filters - Only `remote === true` is part of the log key.
+   * @param locations - ISO codes; each is part of the log key.
    */
   countProviderMisses(
     queries: string[],
     filters?: { remote?: boolean } | null,
     refresh = false,
+    locations: readonly string[] = [],
   ): Promise<number> {
     return this.queryLog.countMisses(
       queries,
-      this.providerRegistry.getSources(),
-      this.queryLog.filterKey(filters),
+      this.providerRegistry.getAll().map((provider) => ({
+        source: provider.source,
+        ttlMs: this.queryLogTtlOf(provider),
+      })),
+      locationFilters(filters, locations).map((providerFilters) =>
+        this.queryLog.filterKey(providerFilters),
+      ),
       refresh,
     );
   }
@@ -327,6 +391,14 @@ export class JobSearchService {
   /** Source ids of the registered providers, in registration order. */
   getRegisteredSources(): string[] {
     return this.providerRegistry.getSources();
+  }
+
+  /**
+   * How postings of `source` may be shown and passed on (attribution,
+   * syndication); defaults for a source no provider describes.
+   */
+  getListingTerms(source: string): ProviderListingTerms {
+    return this.providerRegistry.getListingTerms(source);
   }
 
   /**
@@ -403,7 +475,7 @@ export class JobSearchService {
     }
 
     this.logger.log(
-      `Job search fan-out: ${fetchQueries.length} queries × ${providers.length} providers = ${tasks.length} tasks${options.refresh ? ' (query log bypassed)' : ''}`,
+      `Job search fan-out: ${fetchQueries.length} searches (queries × locations) × ${providers.length} providers = ${tasks.length} tasks${options.refresh ? ' (query log bypassed)' : ''}`,
     );
 
     const timeoutMs = options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
@@ -417,6 +489,7 @@ export class JobSearchService {
             task.query.text,
             task.query.filterKey,
             now,
+            this.queryLogTtlOf(task.provider),
           );
           if (fresh) {
             return { cachedIds: fresh.posting_ids };
@@ -504,8 +577,8 @@ export class JobSearchService {
       provider.source,
       (signal) =>
         provider.search(
-          query.filterKey
-            ? { query: query.text, filters: { remote: true } }
+          Object.keys(query.filters).length > 0
+            ? { query: query.text, filters: { ...query.filters } }
             : { query: query.text },
           { signal },
         ),
@@ -548,7 +621,7 @@ export class JobSearchService {
    * metered, and two identical queries buy two billed calls whose results
    * deduplication then throws away. Queries are identical when their
    * query-log keys are: the same text up to case and whitespace, and the same
-   * remote filter.
+   * country and remote filter.
    */
   private fetchQueries(queries: SearchQuery[]): FetchQuery[] {
     if (!Array.isArray(queries)) {
@@ -563,16 +636,31 @@ export class JobSearchService {
         continue;
       }
 
-      const filterKey = this.queryLog.filterKey(query.filters);
+      const filters: ProviderFilters = {};
+      if (query.filters?.remote === true) {
+        filters.remote = true;
+      }
+      if (isCountryCode(query.filters?.country)) {
+        filters.country = query.filters.country;
+      }
+      const filterKey = this.queryLog.filterKey(filters);
       const key = `${this.queryLog.queryKey(query.query)}|${filterKey}`;
       if (seen.has(key)) {
         continue;
       }
       seen.add(key);
-      unique.push({ text: query.query.trim(), filterKey });
+      unique.push({ text: query.query.trim(), filters, filterKey });
     }
 
     return unique;
+  }
+
+  /** Query-log freshness of a provider: its own TTL, else the log's. */
+  private queryLogTtlOf(provider: JobProvider): number {
+    const ttl = provider.queryLogTtlMs;
+    return typeof ttl === 'number' && Number.isFinite(ttl) && ttl > 0
+      ? ttl
+      : this.queryLog.ttlMs;
   }
 
   /**

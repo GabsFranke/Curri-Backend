@@ -24,6 +24,7 @@ function settings(overrides: Partial<JobsUserSettings> = {}): JobsUserSettings {
     draft_queries: [],
     draft_filters: {},
     draft_sort: 'found',
+    draft_locations: [],
     ai_query_keys: [],
     suggest_started_at: null,
     created_at: CREATED,
@@ -156,6 +157,7 @@ describe('SearchDraftService', () => {
         queries: [],
         filters: {},
         sort: 'found',
+        locations: [],
         aiQueryKeys: [],
         updatedAt: null,
         providerRequests: 0,
@@ -164,12 +166,13 @@ describe('SearchDraftService', () => {
       expect(db.row).toBeNull();
     });
 
-    it('maps the stored draft and counts the provider misses of its queries and remote filter', async () => {
+    it('maps the stored draft and counts the provider misses of its queries, remote filter and Locations', async () => {
       setUp(
         settings({
           draft_queries: ['react developer', 'vue developer'],
           draft_filters: { remote: true, salaryMin: 90000 },
           draft_sort: 'posted',
+          draft_locations: ['AR', 'BR'],
           ai_query_keys: ['vue developer'],
           updated_at: SAVED,
         }),
@@ -180,6 +183,7 @@ describe('SearchDraftService', () => {
         queries: ['react developer', 'vue developer'],
         filters: { remote: true, salaryMin: 90000 },
         sort: 'posted',
+        locations: ['AR', 'BR'],
         aiQueryKeys: ['vue developer'],
         updatedAt: SAVED.toISOString(),
         providerRequests: 3,
@@ -187,6 +191,8 @@ describe('SearchDraftService', () => {
       expect(jobSearch.countProviderMisses).toHaveBeenCalledWith(
         ['react developer', 'vue developer'],
         { remote: true, salaryMin: 90000 },
+        false,
+        ['AR', 'BR'],
       );
     });
 
@@ -203,10 +209,27 @@ describe('SearchDraftService', () => {
             draft_queries: { not: 'an array' },
             draft_filters: ['x'],
             draft_sort: 'nonsense',
+            draft_locations: 'AR',
             ai_query_keys: 'x',
           }),
         ),
-      ).toEqual({ queries: [], filters: {}, sort: 'found', aiQueryKeys: [] });
+      ).toEqual({
+        queries: [],
+        filters: {},
+        sort: 'found',
+        locations: [],
+        aiQueryKeys: [],
+      });
+    });
+
+    it('reads stored Locations as valid uppercase codes, each once, at most 3', () => {
+      expect(
+        toDraftFields(
+          settings({
+            draft_locations: ['ar', 'AR', 'ZZ', 42, 'BR', 'CL', 'PE'],
+          }),
+        ).locations,
+      ).toEqual(['AR', 'BR', 'CL']);
     });
   });
 
@@ -319,6 +342,28 @@ describe('SearchDraftService', () => {
           sort: 'posted',
         }),
       );
+    });
+
+    it('stores the Locations sent and keeps the stored ones when locations is absent', async () => {
+      setUp(settings({ draft_locations: ['AR'] }));
+
+      const kept = await service.put(USER, { queries: ['react developer'] });
+      expect(kept.locations).toEqual(['AR']);
+      expect(db.row?.draft_locations).toEqual(['AR']);
+
+      const replaced = await service.put(USER, {
+        queries: ['react developer'],
+        locations: ['BR', 'CL'],
+      });
+      expect(replaced.locations).toEqual(['BR', 'CL']);
+      expect(db.row?.draft_locations).toEqual(['BR', 'CL']);
+
+      const cleared = await service.put(USER, {
+        queries: ['react developer'],
+        locations: [],
+      });
+      expect(cleared.locations).toEqual([]);
+      expect(db.row?.draft_locations).toEqual([]);
     });
 
     it('reports updatedAt after a write even when the clock is not past created_at', async () => {
@@ -725,6 +770,7 @@ describe('SearchDraftService', () => {
         queries: ['react developer', 'ui engineer typescript'],
         filters: { remote: true },
         sort: 'match',
+        locations: ['BR'],
         aiQueryKeys: ['ui engineer typescript', 'not in the queries'],
       });
 
@@ -733,10 +779,26 @@ describe('SearchDraftService', () => {
           queries: ['react developer', 'ui engineer typescript'],
           filters: { remote: true },
           sort: 'match',
+          locations: ['BR'],
           aiQueryKeys: ['ui engineer typescript'],
         }),
       );
       expect(db.row?.ai_query_keys).toEqual(['ui engineer typescript']);
+      expect(db.row?.draft_locations).toEqual(['BR']);
+    });
+
+    it('keeps the current Locations for a search saved without any', async () => {
+      setUp(settings({ draft_locations: ['AR'] }));
+
+      const draft = await service.applySearch(USER, {
+        queries: ['react developer'],
+        filters: null,
+        sort: null,
+        locations: [],
+        aiQueryKeys: [],
+      });
+
+      expect(draft.locations).toEqual(['AR']);
     });
 
     it('uses no filters for null and keeps the current sort for a search without one', async () => {
@@ -748,6 +810,7 @@ describe('SearchDraftService', () => {
         queries: ['react developer'],
         filters: null,
         sort: null,
+        locations: [],
         aiQueryKeys: [],
       });
 

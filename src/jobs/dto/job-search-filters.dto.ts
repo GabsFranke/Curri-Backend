@@ -14,11 +14,13 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import { ISO_COUNTRY_CODES } from '../shared/countries/countries.util';
 import { SENIORITIES } from '../types/job-search.types';
 import type { MatchTier, Seniority } from '../types/job-search.types';
 import {
   emptyAsAbsent,
   toBooleanFlag,
+  toCountryCodes,
   toRepeatedTermList,
   toTermItems,
 } from './dto-transforms';
@@ -75,6 +77,9 @@ export const MAX_FILTER_TERM_LENGTH = 60;
 /** Most sources one filter set may hold. */
 export const MAX_FILTER_SOURCES = 10;
 
+/** Most countries the `eligibleCountries` filter may hold. */
+export const MAX_ELIGIBLE_COUNTRIES = 10;
+
 /** The free-text filter lists, matched as whole words (contract D9). */
 export const FILTER_TERM_LISTS = [
   'titleIncludes',
@@ -94,7 +99,14 @@ export const FILTER_FLAGS = [
   'hideStale',
   'hideViewed',
   'hideApplied',
+  'excludeWorldwide',
 ] as const;
+
+/**
+ * The `eligibleCountries` description shared by the body and query DTOs
+ * (location contract 1.6).
+ */
+export const ELIGIBLE_COUNTRIES_DESCRIPTION = `ISO 3166-1 alpha-2 codes (any case; uppercased, repeats dropped), at most ${MAX_ELIGIBLE_COUNTRIES}. Keeps remote postings restricted to any of them, on-site postings in any of them, and remote postings open worldwide unless excludeWorldwide; postings whose reach is unknown never match.`;
 
 /**
  * A free-text filter list: whitespace-collapsed items of 1 to
@@ -122,11 +134,12 @@ export function FilterTerms(description: string, source: 'body' | 'query') {
 }
 
 /**
- * Wire `JobSearchFilters` (filters contract section 1): the post-search
- * filters of the draft, saved searches and search runs, nested with
- * `@ValidateNested() @Type(() => JobSearchFiltersDto)`. Every field is
- * optional; absent means no filter. Only `remote: true` reaches a provider;
- * every other field filters the feed in SQL.
+ * Wire `JobSearchFilters` (filters contract section 1, location contract
+ * 1.6): the post-search filters of the draft, saved searches and search
+ * runs, nested with `@ValidateNested() @Type(() => JobSearchFiltersDto)`.
+ * Every field is optional; absent means no filter. Only `remote: true`
+ * reaches a provider; every other field filters the feed in SQL. (The
+ * countries a search runs for are its Locations, stored apart.)
  *
  * Distinct from the provider-side `JobSearchFilters` in `types/job.types.ts`,
  * which is forwarded to provider APIs.
@@ -260,6 +273,31 @@ export class JobSearchFiltersDto {
 
   @FilterTerms('Location matches ANY term', 'body')
   locations?: string[];
+
+  @ApiPropertyOptional({
+    description: ELIGIBLE_COUNTRIES_DESCRIPTION,
+    type: [String],
+    maxItems: MAX_ELIGIBLE_COUNTRIES,
+    example: ['AR', 'BR'],
+  })
+  @IsOptional()
+  @Transform(toCountryCodes)
+  @IsArray()
+  @ArrayMaxSize(MAX_ELIGIBLE_COUNTRIES)
+  @IsIn(ISO_COUNTRY_CODES, {
+    each: true,
+    message: 'each value of eligibleCountries must be an ISO country code',
+  })
+  eligibleCountries?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'true = drop remote postings open worldwide (with or without eligibleCountries)',
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  excludeWorldwide?: boolean;
 
   @ApiPropertyOptional({
     description: 'Keep listings from these registered sources only (API only)',

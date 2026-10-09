@@ -7,7 +7,11 @@ import type { JobsUserSettings, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { JobSearchFiltersDto } from '../../dto/job-search-filters.dto';
-import { jsonStringArray, toSearchFiltersDto } from '../../dto/job.mappers';
+import {
+  jsonStringArray,
+  toCountryList,
+  toSearchFiltersDto,
+} from '../../dto/job.mappers';
 import { jobsHttpError } from '../../dto/jobs-http-errors';
 import { MatchingService } from '../../shared/matching/matching.service';
 import { JobSearchService } from '../../shared/services/job-search.service';
@@ -26,6 +30,7 @@ import {
   BuildQueriesMode,
   BuildQueriesResponseDto,
   MAX_DRAFT_QUERIES,
+  MAX_SEARCH_LOCATIONS,
   PutSearchDraftRequestDto,
   SearchDraftDto,
   SuggestQueriesResponseDto,
@@ -36,6 +41,8 @@ export interface DraftFields {
   queries: string[];
   filters: JobSearchFiltersDto;
   sort: FeedSort;
+  /** Uppercase ISO country codes the queries run for. */
+  locations: string[];
   /** {@link queryKey} of the queries that came from AI. */
   aiQueryKeys: string[];
 }
@@ -46,6 +53,8 @@ export interface DraftSource {
   filters: JobSearchFiltersDto | null;
   /** null keeps the current draft sort. */
   sort: FeedSort | null;
+  /** Empty keeps the current draft Locations. */
+  locations: string[];
   aiQueryKeys: string[];
 }
 
@@ -59,8 +68,8 @@ const NO_CHARGE: ChargeSummary = {
 
 /**
  * The draft stored in a settings row; the defaults (no queries, no filters,
- * `found` sort) when the user has no row. Malformed JSON degrades to the
- * defaults.
+ * `found` sort, no Locations) when the user has no row. Malformed JSON
+ * degrades to the defaults.
  */
 export function toDraftFields(row: JobsUserSettings | null): DraftFields {
   return {
@@ -68,6 +77,7 @@ export function toDraftFields(row: JobsUserSettings | null): DraftFields {
     filters: (row && toSearchFiltersDto(row.draft_filters)) ?? {},
     sort:
       row && isFeedSort(row.draft_sort) ? row.draft_sort : DEFAULT_FEED_SORT,
+    locations: toCountryList(row?.draft_locations, MAX_SEARCH_LOCATIONS),
     aiQueryKeys: jsonStringArray(row?.ai_query_keys),
   };
 }
@@ -85,8 +95,9 @@ export function toFiltersJson(
 
 /**
  * The draft as stored: queries whitespace-collapsed, deduped and capped at
- * {@link MAX_DRAFT_QUERIES}, and AI keys deduped and limited to the keys of
- * those queries.
+ * {@link MAX_DRAFT_QUERIES}, Locations valid uppercase codes, each once, at
+ * most {@link MAX_SEARCH_LOCATIONS}, and AI keys deduped and limited to the
+ * keys of those queries.
  */
 function normalizeDraft(draft: DraftFields): DraftFields {
   const queries = dedupeSearchQueries(draft.queries).slice(
@@ -97,6 +108,7 @@ function normalizeDraft(draft: DraftFields): DraftFields {
   return {
     ...draft,
     queries,
+    locations: toCountryList(draft.locations, MAX_SEARCH_LOCATIONS),
     aiQueryKeys: [...new Set(draft.aiQueryKeys)].filter((key) => keys.has(key)),
   };
 }
@@ -121,9 +133,9 @@ function draftUpdatedAt(row: JobsUserSettings | null): string | null {
 }
 
 /**
- * The server-side search draft (D7, contract 3.4): the queries, filters and
- * sort the next search run uses, with the keys of the queries that came
- * from AI.
+ * The server-side search draft (D7, contract 3.4): the queries, filters,
+ * sort and Locations the next search run uses, with the keys of the queries
+ * that came from AI.
  *
  * Every draft write (PUT, suggest, build, applying a saved search) runs under
  * the per-user settings row lock
@@ -153,9 +165,9 @@ export class SearchDraftService {
 
   /**
    * `PUT search-draft`: replaces the draft (last write wins). Absent filters
-   * mean none; an absent sort keeps the current one. `aiQueryKeys` keeps only
-   * the previous keys of queries still in the draft, so a client can drop AI
-   * keys but never add one.
+   * mean none; an absent sort or absent `locations` keeps the current one.
+   * `aiQueryKeys` keeps only the previous keys of queries still in the
+   * draft, so a client can drop AI keys but never add one.
    */
   async put(
     userId: string,
@@ -165,6 +177,7 @@ export class SearchDraftService {
       queries: request.queries,
       filters: request.filters ?? {},
       sort: request.sort ?? current.sort,
+      locations: request.locations ?? current.locations,
       aiQueryKeys: current.aiQueryKeys,
     }));
     return this.toDraftDto(row);
@@ -172,7 +185,8 @@ export class SearchDraftService {
 
   /**
    * Copies a saved search into the draft, AI keys included. A search with no
-   * stored sort keeps the current draft sort.
+   * stored sort keeps the current draft sort, and one with no Locations (saved
+   * before Locations existed) keeps the current draft Locations.
    */
   async applySearch(
     userId: string,
@@ -182,6 +196,8 @@ export class SearchDraftService {
       queries: search.queries,
       filters: search.filters ?? {},
       sort: search.sort ?? current.sort,
+      locations:
+        search.locations.length > 0 ? search.locations : current.locations,
       aiQueryKeys: search.aiQueryKeys,
     }));
     return this.toDraftDto(row);
@@ -399,6 +415,7 @@ export class SearchDraftService {
           draft_queries: stored.queries,
           draft_filters: toFiltersJson(stored.filters),
           draft_sort: stored.sort,
+          draft_locations: stored.locations,
           ai_query_keys: stored.aiQueryKeys,
           updated_at: draftSavedAt(row),
         },
@@ -419,6 +436,8 @@ export class SearchDraftService {
       providerRequests: await this.jobSearch.countProviderMisses(
         draft.queries,
         draft.filters,
+        false,
+        draft.locations,
       ),
     };
   }

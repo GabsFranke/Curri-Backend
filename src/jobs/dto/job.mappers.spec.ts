@@ -114,9 +114,49 @@ describe('toJobListingDto', () => {
       sourceTags: ['fixture'],
       seniority: 'senior',
       minYearsExperience: 5,
+      locationRestrictions: [],
+      timezoneRestrictions: [],
+      remoteScope: null,
+      expiresAt: null,
+      attribution: null,
+      syndicationAllowed: true,
     });
     expect(dto.description.length).toBeLessThanOrEqual(500);
     expect(dto).not.toHaveProperty('sourceIds');
+  });
+
+  it('maps the reach and credits a source whose terms require it', () => {
+    const dto = toJobListingDto(
+      listing({
+        url: 'https://himalayas.app/companies/acme/jobs/dev',
+        locationRestrictions: ['AR', 'BR'],
+        timezoneRestrictions: [-3, -2],
+        remoteScope: 'restricted',
+        expiresAt: new Date('2026-12-01T00:00:00.000Z'),
+      }),
+      {
+        snippet: true,
+        terms: { attributionName: 'Himalayas', syndicationAllowed: false },
+      },
+    );
+
+    expect(dto).toMatchObject({
+      locationRestrictions: ['AR', 'BR'],
+      timezoneRestrictions: [-3, -2],
+      remoteScope: 'restricted',
+      expiresAt: '2026-12-01T00:00:00.000Z',
+      attribution: {
+        name: 'Himalayas',
+        url: 'https://himalayas.app/companies/acme/jobs/dev',
+      },
+      syndicationAllowed: false,
+    });
+    expect(
+      toJobListingDto(listing({ expiresAt: new Date('not a date') }), {
+        snippet: true,
+        terms: { attributionName: null, syndicationAllowed: true },
+      }),
+    ).toMatchObject({ expiresAt: null, attribution: null });
   });
 
   it('keeps 0 years and drops an unknown seniority', () => {
@@ -137,12 +177,18 @@ describe('toJobListingDto', () => {
 
     expect(Object.keys(dto).sort()).toEqual(
       [
+        'attribution',
         'company',
         'description',
+        'expiresAt',
         'id',
         'location',
+        'locationRestrictions',
         'postedDate',
+        'remoteScope',
         'source',
+        'syndicationAllowed',
+        'timezoneRestrictions',
         'title',
         'url',
       ].sort(),
@@ -322,9 +368,28 @@ describe('toSearchFiltersDto', () => {
       excludeCompanies: ['Globex'],
       locations: ['Lisbon'],
       sources: ['fixture'],
+      eligibleCountries: ['AR', 'BR'],
+      excludeWorldwide: true,
     };
 
     expect(toSearchFiltersDto(filters)).toEqual(filters);
+  });
+
+  it('keeps valid eligibleCountries uppercased, each once, at most 10', () => {
+    expect(
+      toSearchFiltersDto({
+        eligibleCountries: ['ar', 'AR', 'ZZ', 7, 'Argentina', 'br'],
+        excludeWorldwide: 'yes',
+      }),
+    ).toEqual({ eligibleCountries: ['AR', 'BR'] });
+    expect(
+      toSearchFiltersDto({
+        eligibleCountries: 'AR,BR'
+          .split(',')
+          .concat('CL CO PE UY PY BO EC VE MX'.split(' ')),
+      })?.eligibleCountries,
+    ).toHaveLength(10);
+    expect(toSearchFiltersDto({ eligibleCountries: [] })).toEqual({});
   });
 
   it('drops unknown keys and invalid values', () => {
@@ -415,6 +480,11 @@ function postingRow(
     posted_at: new Date('2026-09-20T00:00:00.000Z'),
     seniority: 'lead',
     min_years_experience: 7,
+    country: null,
+    location_restrictions: [],
+    timezone_restrictions: [],
+    remote_scope: 'unknown',
+    expires_at: null,
     ...overrides,
   };
 }
@@ -438,9 +508,50 @@ describe('postingToJobListingDto', () => {
       postedDate: '2026-09-20T00:00:00.000Z',
       seniority: 'lead',
       minYearsExperience: 7,
+      locationRestrictions: [],
+      timezoneRestrictions: [],
+      remoteScope: 'unknown',
+      expiresAt: null,
+      attribution: null,
+      syndicationAllowed: true,
     });
     expect(dto.description.length).toBeLessThanOrEqual(500);
     expect(dto).not.toHaveProperty('salaryMax');
+  });
+
+  it('maps the reach columns and the listing terms', () => {
+    expect(
+      postingToJobListingDto(
+        postingRow({
+          source: 'himalayas',
+          url: 'https://himalayas.app/companies/acme/jobs/dev',
+          location_restrictions: ['AR'],
+          timezone_restrictions: [-3],
+          remote_scope: 'restricted',
+          expires_at: new Date('2026-12-01T00:00:00.000Z'),
+        }),
+        {
+          snippet: true,
+          terms: { attributionName: 'Himalayas', syndicationAllowed: false },
+        },
+      ),
+    ).toMatchObject({
+      locationRestrictions: ['AR'],
+      timezoneRestrictions: [-3],
+      remoteScope: 'restricted',
+      expiresAt: '2026-12-01T00:00:00.000Z',
+      attribution: {
+        name: 'Himalayas',
+        url: 'https://himalayas.app/companies/acme/jobs/dev',
+      },
+      syndicationAllowed: false,
+    });
+    expect(
+      postingToJobListingDto(
+        postingRow({ is_remote: false, remote_scope: null, country: 'DE' }),
+        { snippet: true },
+      ).remoteScope,
+    ).toBeNull();
   });
 
   it('always reports seniority and years, null when unset or unknown', () => {
@@ -575,6 +686,7 @@ describe('toSearchRunDto', () => {
       status: 'partial',
       queries: ['react developer', 3],
       filters: { remote: true },
+      locations: ['AR', 'ar', 'ZZ'],
       refresh: false,
       auto_free_match: false,
       free_match_outcome: null,
@@ -601,6 +713,7 @@ describe('toSearchRunDto', () => {
       status: 'partial',
       queries: ['react developer'],
       filters: { remote: true },
+      locations: ['AR'],
       refresh: false,
       providerCalls: 2,
       postingsFound: 14,

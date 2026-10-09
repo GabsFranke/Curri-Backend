@@ -114,6 +114,17 @@ describe('JobSearchFiltersDto', () => {
     expect(value.maxYearsExperience).toBeUndefined();
   });
 
+  it('uppercases eligibleCountries, drops repeats and parses excludeWorldwide', async () => {
+    const { value, errors } = await check(JobSearchFiltersDto, {
+      eligibleCountries: ['ar', ' BR ', 'AR'],
+      excludeWorldwide: 'true',
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.eligibleCountries).toEqual(['AR', 'BR']);
+    expect(value.excludeWorldwide).toBe(true);
+  });
+
   it('accepts 20 terms once 21 items are deduplicated', async () => {
     const terms = Array.from({ length: 20 }, (_v, i) => `term ${i}`);
 
@@ -149,6 +160,15 @@ describe('JobSearchFiltersDto', () => {
     ['sources', 'fixture'],
     ['sources', ['Bad Source']],
     ['sources', Array.from({ length: 11 }, (_v, i) => `s${i}`)],
+    ['eligibleCountries', 'AR'],
+    ['eligibleCountries', ['ZZ']],
+    ['eligibleCountries', ['Argentina']],
+    ['eligibleCountries', [7]],
+    [
+      'eligibleCountries',
+      ['AR', 'BR', 'CL', 'PE', 'UY', 'PY', 'BO', 'CO', 'EC', 'VE', 'MX'],
+    ],
+    ['excludeWorldwide', 'yes'],
     ['matchTier', 'strong'],
     ['age', 'all'],
     ['unknownKey', 1],
@@ -211,6 +231,8 @@ describe('FeedQueryDto', () => {
       companies: 'Acme, Inc.',
       excludeCompanies: ['Globex'],
       locations: ['São   Paulo'],
+      eligibleCountries: 'ar, BR,AR',
+      excludeWorldwide: 'true',
     });
 
     expect(errors).toEqual([]);
@@ -238,6 +260,8 @@ describe('FeedQueryDto', () => {
       companies: ['Acme, Inc.'],
       excludeCompanies: ['Globex'],
       locations: ['São Paulo'],
+      eligibleCountries: ['AR', 'BR'],
+      excludeWorldwide: true,
     });
   });
 
@@ -300,6 +324,9 @@ describe('FeedQueryDto', () => {
     ['titleExcludes', ['ok', '  ']],
     ['companies', 'x'.repeat(61)],
     ['locations', Array.from({ length: 21 }, (_v, i) => `city ${i}`)],
+    ['eligibleCountries', 'AR,ZZ'],
+    ['eligibleCountries', 'AR,BR,CL,PE,UY,PY,BO,CO,EC,VE,MX'],
+    ['excludeWorldwide', '1'],
     ['matchTier', 'strong'],
     ['age', 'all'],
     ['postingId', UUID_A],
@@ -334,6 +361,23 @@ describe('PutSearchDraftRequestDto', () => {
     expect(value.queries).toEqual(['react developer']);
   });
 
+  it('uppercases locations, drops repeats, and leaves them absent when not sent', async () => {
+    const { value, errors } = await check(PutSearchDraftRequestDto, {
+      queries: [],
+      locations: ['ar', ' br', 'AR', 'cl'],
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.locations).toEqual(['AR', 'BR', 'CL']);
+    expect(
+      (await check(PutSearchDraftRequestDto, { queries: [] })).value.locations,
+    ).toBeUndefined();
+    expect(
+      (await check(PutSearchDraftRequestDto, { queries: [], locations: [] }))
+        .errors,
+    ).toEqual([]);
+  });
+
   it.each([
     ['queries', {}],
     ['queries', { queries: ['x'] }],
@@ -344,6 +388,11 @@ describe('PutSearchDraftRequestDto', () => {
     ['filters', { queries: [], filters: { matchTier: 'strong' } }],
     ['filters', { queries: [], filters: { titleExcludes: ['x'.repeat(61)] } }],
     ['sort', { queries: [], sort: 'date' }],
+    ['locations', { queries: [], locations: 'AR' }],
+    ['locations', { queries: [], locations: ['ZZ'] }],
+    ['locations', { queries: [], locations: ['Argentina'] }],
+    ['locations', { queries: [], locations: ['AR', 'BR', 'CL', 'PE'] }],
+    ['locations', { queries: [], locations: [null] }],
     ['aiQueryKeys', { queries: [], aiQueryKeys: ['react'] }],
   ])('rejects an invalid %s', async (property, plain) => {
     expect((await check(PutSearchDraftRequestDto, plain)).errors).toContain(

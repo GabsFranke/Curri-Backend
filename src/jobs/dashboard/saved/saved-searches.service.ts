@@ -1,9 +1,13 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma, SavedJobSearch } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
-import { jsonStringArray, toSearchFiltersDto } from '../../dto/job.mappers';
+import {
+  jsonStringArray,
+  toCountryList,
+  toSearchFiltersDto,
+} from '../../dto/job.mappers';
 import { jobsHttpError } from '../../dto/jobs-http-errors';
-import { SearchDraftDto } from '../draft/dto/draft.dto';
+import { MAX_SEARCH_LOCATIONS, SearchDraftDto } from '../draft/dto/draft.dto';
 import {
   SearchDraftService,
   toDraftFields,
@@ -40,8 +44,9 @@ export class SavedSearchesService {
   }
 
   /**
-   * Saves a snapshot of the user's server-side draft (queries, filters, sort
-   * and AI keys) under `name`, overwriting the user's search of that name.
+   * Saves a snapshot of the user's server-side draft (queries, filters,
+   * sort, Locations and AI keys) under `name`, overwriting the user's search
+   * of that name.
    *
    * @throws 400 `DRAFT_EMPTY` when the draft has no queries.
    * @throws 409 `SAVED_SEARCHES_LIMIT` when this would create the 21st.
@@ -85,6 +90,7 @@ export class SavedSearchesService {
       queries: draft.queries,
       filters: toFiltersJson(draft.filters),
       sort: draft.sort,
+      locations: draft.locations,
       ai_query_keys: draft.aiQueryKeys,
     };
     const row = await this.prisma.savedJobSearch.upsert({
@@ -97,7 +103,8 @@ export class SavedSearchesService {
 
   /**
    * Copies one of the user's saved searches (AI keys included) into the
-   * draft. Running it is a separate `POST search-runs`.
+   * draft; its Locations replace the draft's when it has any. Running it is
+   * a separate `POST search-runs`.
    *
    * @throws 404 `SAVED_SEARCH_NOT_FOUND` as {@link delete}.
    */
@@ -144,6 +151,7 @@ export function toSavedJobSearchDto(row: SavedJobSearch): SavedJobSearchDto {
     queries: jsonStringArray(row.queries),
     filters: toSearchFiltersDto(row.filters),
     sort: isFeedSort(row.sort) ? row.sort : null,
+    locations: toCountryList(row.locations, MAX_SEARCH_LOCATIONS),
     aiQueryKeys: jsonStringArray(row.ai_query_keys),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),

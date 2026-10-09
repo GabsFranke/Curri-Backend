@@ -4,6 +4,7 @@ import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import {
   jsonStringArray,
+  toCountryList,
   toSearchFiltersDto,
   toSearchRunDto,
 } from '../../dto/job.mappers';
@@ -14,6 +15,7 @@ import {
 } from '../../dto/jobs-http-errors';
 import { isUniqueViolation } from '../../shared/postings/job-postings.service';
 import { JobSearchService } from '../../shared/services/job-search.service';
+import { MAX_SEARCH_LOCATIONS } from '../draft/dto/draft.dto';
 import { ACTIVE_RUN_STATUSES, SearchRunDto } from './dto/runs.dto';
 import { JobRunScheduler } from './job-run.scheduler';
 import { leaseExpiry, leaseLapsed } from './run-lease';
@@ -45,14 +47,16 @@ export class SearchRunsService {
    * `POST search-runs`: returns the `queued` run (202).
    *
    * 1. Recovers the user's stale runs.
-   * 2. 400 `DRAFT_EMPTY` when the draft has no query.
+   * 2. 400 `DRAFT_EMPTY` when the draft has no query, then 400
+   *    `LOCATION_REQUIRED` when it has no Location.
    * 3. 409 `SEARCH_IN_PROGRESS` (`details.runId`) when a run is active:
    *    read before the insert, and on a `P2002` from the one-active index.
    * 4. Inserts the `queued` run with a lease and snapshots of the draft
-   *    queries and filters.
-   * 5. Reserves the provider budget for the query-log misses (every task
-   *    with `refresh`). Over budget the run is deleted: 429
-   *    `PROVIDER_BUDGET_EXCEEDED` with `details.retryAfterSeconds`.
+   *    queries, filters and Locations.
+   * 5. Reserves the provider budget for the query-log misses, one task per
+   *    provider, query and Location (every task with `refresh`). Over
+   *    budget the run is deleted: 429 `PROVIDER_BUDGET_EXCEEDED` with
+   *    `details.retryAfterSeconds`.
    */
   async start(
     userId: string,
@@ -62,7 +66,11 @@ export class SearchRunsService {
 
     const settings = await this.prisma.jobsUserSettings.findUnique({
       where: { auth0_user_id: userId },
-      select: { draft_queries: true, draft_filters: true },
+      select: {
+        draft_queries: true,
+        draft_filters: true,
+        draft_locations: true,
+      },
     });
     const queries = jsonStringArray(settings?.draft_queries ?? []).filter(
       (query) => query.trim() !== '',
@@ -74,12 +82,24 @@ export class SearchRunsService {
         'Add at least one search query before searching.',
       );
     }
+    const locations = toCountryList(
+      settings?.draft_locations ?? [],
+      MAX_SEARCH_LOCATIONS,
+    );
+    if (locations.length === 0) {
+      throw jobsHttpError(
+        'LOCATION_REQUIRED',
+        HttpStatus.BAD_REQUEST,
+        'Add a location to search.',
+      );
+    }
     const filters = toSearchFiltersDto(settings?.draft_filters ?? {}) ?? {};
     const refresh = input.refresh === true;
 
     const run = await this.insertRun(userId, {
       queries,
       filters: { ...filters },
+      locations,
       refresh,
       autoFreeMatch: input.autoFreeMatch === true,
     });
@@ -89,6 +109,7 @@ export class SearchRunsService {
         queries,
         filters,
         refresh,
+        locations,
       );
       this.jobSearch.reserveProviderCalls(userId, misses);
     } catch (error) {
@@ -173,6 +194,7 @@ export class SearchRunsService {
     snapshot: {
       queries: string[];
       filters: Prisma.InputJsonObject;
+      locations: string[];
       refresh: boolean;
       autoFreeMatch: boolean;
     },
@@ -189,6 +211,7 @@ export class SearchRunsService {
           status: 'queued',
           queries: snapshot.queries,
           filters: snapshot.filters,
+          locations: snapshot.locations,
           refresh: snapshot.refresh,
           auto_free_match: snapshot.autoFreeMatch,
           lease_expires_at: leaseExpiry(now),

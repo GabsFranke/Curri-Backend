@@ -126,7 +126,12 @@ export class PublicJobsController {
 
     res.setHeader('Cache-Control', PUBLIC_SEARCH_CACHE_CONTROL);
     return {
-      jobs: result.jobs.map((job) => toJobListingDto(job, { snippet: true })),
+      jobs: result.jobs.map((job) =>
+        toJobListingDto(job, {
+          snippet: true,
+          terms: this.jobSearchService.getListingTerms(job.source),
+        }),
+      ),
       total: result.total,
       page,
       limit: result.limit,
@@ -166,6 +171,11 @@ export class PublicJobsController {
     }
 
     res.setHeader('Cache-Control', PUBLIC_DETAIL_CACHE_CONTROL);
-    return { job: toJobListingDto(job, { snippet: false }) };
+    return {
+      job: toJobListingDto(job, {
+        snippet: false,
+        terms: this.jobSearchService.getListingTerms(job.source),
+      }),
+    };
   }
 }

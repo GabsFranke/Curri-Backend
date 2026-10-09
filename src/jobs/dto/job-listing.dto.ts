@@ -1,5 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { REMOTE_SCOPES } from '../types/job.types';
+import type { RemoteScope } from '../types/job.types';
 import { SENIORITIES, Seniority } from '../types/job-search.types';
+
+/** The source a posting must be credited to (contract L4). */
+export class JobAttributionDto {
+  @ApiProperty({ example: 'Himalayas' })
+  name: string;
+
+  @ApiProperty({
+    description: "The posting's page on the source, to link back to",
+    example: 'https://himalayas.app/companies/acme/jobs/backend-engineer',
+  })
+  url: string;
+}
 
 /**
  * Wire `JobListing` (contract 3.1). Built from the domain listing by
@@ -78,6 +92,51 @@ export class JobListingDto {
       'Smallest years-of-experience figure the posting states (title and description); null when it states none. Set like seniority.',
   })
   minYearsExperience?: number | null;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'ISO 3166-1 alpha-2 codes of the countries a remote posting is restricted to; [] when none are listed',
+    example: ['AR', 'BR'],
+  })
+  locationRestrictions: string[];
+
+  @ApiProperty({
+    type: [Number],
+    description: 'UTC offsets in hours a remote posting is restricted to',
+    example: [-3, -2],
+  })
+  timezoneRestrictions: number[];
+
+  @ApiProperty({
+    enum: [...REMOTE_SCOPES],
+    nullable: true,
+    description:
+      'Who may apply to a remote posting: worldwide (no restriction listed), restricted (locationRestrictions), unknown (no data); null for an on-site posting',
+  })
+  remoteScope: RemoteScope | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the provider expires the posting; past = may be closed',
+  })
+  expiresAt: string | null;
+
+  @ApiProperty({
+    type: JobAttributionDto,
+    nullable: true,
+    description:
+      'Set when the source must be credited: show "View on {name}" linking to url and "Job data from {name}"',
+  })
+  attribution: JobAttributionDto | null;
+
+  @ApiProperty({
+    description:
+      'false: the source forbids syndication; its public page gets no JobPosting structured data and noindex',
+  })
+  syndicationAllowed: boolean;
 }
 
 /** `GET /jobs/:source/:jobId` response. */
