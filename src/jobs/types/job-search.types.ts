@@ -1,4 +1,5 @@
 import type { JobPosting } from '@prisma/client';
+import type { SearchClient } from '../interfaces/job-provider.interface';
 import { JobListing } from './job.types';
 
 /**
@@ -86,6 +87,11 @@ export type JobSort = 'relevance' | 'date';
 export interface FetchPostingsOptions {
   /** `true` bypasses the query log: every (provider, query) is fetched. */
   refresh?: boolean;
+  /**
+   * The end user the search is for (never stored or logged). Providers
+   * that require one are skipped without it.
+   */
+  client?: SearchClient;
   /**
    * Per-provider-call timeout in milliseconds.
    * Default {@link DEFAULT_PROVIDER_TIMEOUT_MS}.

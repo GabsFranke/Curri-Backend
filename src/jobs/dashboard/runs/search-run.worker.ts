@@ -2,6 +2,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
+import type { SearchClient } from '../../interfaces/job-provider.interface';
 import {
   jsonStringArray,
   toCountryList,
@@ -86,8 +87,14 @@ export class SearchRunWorker {
     private readonly logger: LoggerService,
   ) {}
 
-  /** Runs the search run `runId` if it is still `queued`. */
-  async run(runId: string): Promise<void> {
+  /**
+   * Runs the search run `runId` if it is still `queued`.
+   *
+   * @param client - the end user who started the run, from the request
+   *   (kept in memory for this run only; providers that require one are
+   *   skipped without it)
+   */
+  async run(runId: string, client?: SearchClient): Promise<void> {
     const startedAt = new Date();
     const claimed = await this.prisma.jobSearchRun.updateMany({
       where: { id: runId, status: 'queued' },
@@ -117,7 +124,7 @@ export class SearchRunWorker {
     });
 
     try {
-      await this.execute(run, startedAt, controller.signal);
+      await this.execute(run, startedAt, controller.signal, client);
     } catch (error) {
       this.logger.error(
         `Search run ${runId} failed: ${errorMessage(error)}`,
@@ -139,6 +146,7 @@ export class SearchRunWorker {
     run: JobSearchRun,
     foundAt: Date,
     signal: AbortSignal,
+    client: SearchClient | undefined,
   ): Promise<void> {
     const filters = toSearchFiltersDto(run.filters) ?? {};
     const result = await this.jobSearch.fetchPostings(
@@ -150,6 +158,7 @@ export class SearchRunWorker {
       {
         refresh: run.refresh,
         providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+        ...(client ? { client } : {}),
       },
     );
     if (signal.aborted) {

@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import type { SearchClient } from '../../interfaces/job-provider.interface';
 import { LoggerService } from '../../../logger/logger.service';
 import {
   jsonStringArray,
@@ -57,10 +58,13 @@ export class SearchRunsService {
    *    provider, query and Location (every task with `refresh`). Over
    *    budget the run is deleted: 429 `PROVIDER_BUDGET_EXCEEDED` with
    *    `details.retryAfterSeconds`.
+   * 6. Schedules the worker with `client`, the end user who asked (in
+   *    memory only, never stored).
    */
   async start(
     userId: string,
     input: StartSearchRunInput,
+    client?: SearchClient,
   ): Promise<SearchRunDto> {
     await this.recoverExpired(userId);
 
@@ -121,7 +125,7 @@ export class SearchRunsService {
 
     const runId = run.id;
     this.scheduler.schedule(`Search run ${runId}`, () =>
-      this.worker.run(runId),
+      this.worker.run(runId, client),
     );
     return toSearchRunDto(run);
   }

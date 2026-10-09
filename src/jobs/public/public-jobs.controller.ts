@@ -1,4 +1,12 @@
-import { Controller, Get, HttpStatus, Param, Query, Res } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpStatus,
+  Param,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiNotFoundResponse,
@@ -10,7 +18,7 @@ import {
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import {
   JobDetailResponseDto,
@@ -24,6 +32,7 @@ import {
   mapJobsError,
 } from '../dto/jobs-http-errors';
 import { JobSearchService } from '../shared/services/job-search.service';
+import { searchClientOf } from '../shared/services/search-client.util';
 import type { JobListing } from '../types/job.types';
 import { DEFAULT_PAGE_SIZE } from '../types/job-search.types';
 import { PublicSearchQueryDto } from './dto/public-search-query.dto';
@@ -79,6 +88,7 @@ export class PublicJobsController {
   @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
   async search(
     @Query() query: PublicSearchQueryDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<PublicJobSearchResponseDto> {
     const providers = this.jobSearchService.getPublicBoardSources();
@@ -121,6 +131,7 @@ export class PublicJobsController {
         filters: { remote, sources: source ? [source] : undefined },
         offset: (page - 1) * limit,
         limit,
+        client: searchClientOf(req),
       },
     );
 

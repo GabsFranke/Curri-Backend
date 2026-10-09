@@ -108,10 +108,12 @@ describe('SearchRunsService', () => {
     it('snapshots the draft, reserves the provider misses and schedules the worker (202)', async () => {
       const before = Date.now();
 
-      const dto = await service.start(USER, {
-        refresh: true,
-        autoFreeMatch: true,
-      });
+      const client = { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 (test)' };
+      const dto = await service.start(
+        USER,
+        { refresh: true, autoFreeMatch: true },
+        client,
+      );
 
       const { data } = prisma.jobSearchRun.create.mock.calls[0][0] as {
         data: Record<string, unknown> & { lease_expires_at: Date };
@@ -140,8 +142,10 @@ describe('SearchRunsService', () => {
         locations: ['AR', 'BR'],
         freeMatch: { status: 'requested' },
       });
+      // The client is never stored with the run.
+      expect(JSON.stringify(data)).not.toContain('203.0.113.7');
       await (scheduler.schedule.mock.calls[0][1] as () => Promise<void>)();
-      expect(worker.run).toHaveBeenCalledWith('run-new');
+      expect(worker.run).toHaveBeenCalledWith('run-new', client);
     });
 
     it.each([

@@ -11,6 +11,8 @@ import type { SearchRunsService } from './search-runs.service';
 const USER = 'auth0|controller';
 const req = {
   user: { auth0_user_id: USER },
+  ip: '203.0.113.7',
+  headers: { 'user-agent': 'Mozilla/5.0 (test)' },
 } as unknown as AuthenticatedRequest;
 
 describe('JobRunsController', () => {
@@ -58,9 +60,12 @@ describe('JobRunsController', () => {
     await expect(
       controller.startSearchRun(req, { autoFreeMatch: true }),
     ).resolves.toEqual({ id: 's1', status: 'queued' });
-    expect(searchRuns.start).toHaveBeenCalledWith(USER, {
-      autoFreeMatch: true,
-    });
+    expect(searchRuns.start).toHaveBeenCalledWith(
+      USER,
+      { autoFreeMatch: true },
+      // The end user's IP and User-Agent, passed on in memory.
+      { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 (test)' },
+    );
 
     await controller.startMatchRun(req, {
       postingIds: ['p1'],

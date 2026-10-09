@@ -211,6 +211,18 @@ describe('SearchRunWorker', () => {
     );
   });
 
+  it('passes the end user who started the run to the search', async () => {
+    const client = { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 (test)' };
+
+    await worker.run('run-1', client);
+
+    expect(jobSearch.fetchPostings).toHaveBeenCalledWith(expect.any(Array), {
+      refresh: false,
+      providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+      client,
+    });
+  });
+
   it('is partial when some tasks failed but postings were found', async () => {
     fetched = {
       postings: rows('p1'),

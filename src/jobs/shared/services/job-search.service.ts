@@ -6,6 +6,7 @@ import {
   PROVIDER_SEARCH_FILTERS,
   ProviderListingTerms,
   ProviderSearchFilter,
+  SearchClient,
 } from '../../interfaces/job-provider.interface';
 import {
   JobListing,
@@ -246,6 +247,7 @@ export class JobSearchService {
       {
         refresh: options?.refresh,
         providerTimeoutMs: options?.providerTimeoutMs,
+        client: options?.client,
       },
       this.publicBoardProviders(),
     );
@@ -509,14 +511,15 @@ export class JobSearchService {
   }
 
   /**
-   * Fan-out over `providers` (default: every registered one) through the
+   * Fan-out over `providers` (default: every registered one; without
+   * `options.client`, those that require one are left out) through the
    * query log, then deduplication. Each surviving posting comes with its
    * listing, which carries the merged `sourceTags`.
    */
   private async fetchEntries(
     queries: SearchQuery[],
     options: FetchPostingsOptions,
-    providers: JobProvider[] = this.providerRegistry.getAll(),
+    candidates: JobProvider[] = this.providerRegistry.getAll(),
   ): Promise<{
     entries: FetchedEntry[];
     providerCalls: number;
@@ -529,6 +532,9 @@ export class JobSearchService {
       return { entries: [], providerCalls: 0, failures: [] };
     }
 
+    const providers = options.client
+      ? candidates
+      : candidates.filter((provider) => provider.requiresClient !== true);
     if (providers.length === 0) {
       this.logger.error('Job search called with no registered providers');
       // Reported as a failure, not as a healthy empty result: "the app is
@@ -573,7 +579,7 @@ export class JobSearchService {
           }
         }
         providerCalls += 1;
-        return { rows: await this.runTask(task, timeoutMs) };
+        return { rows: await this.runTask(task, timeoutMs, options.client) };
       }),
     );
 
@@ -656,6 +662,7 @@ export class JobSearchService {
   private async runTask(
     task: FanOutTask,
     timeoutMs: number,
+    client: SearchClient | undefined,
   ): Promise<JobPosting[]> {
     const { provider, query } = task;
 
@@ -666,7 +673,7 @@ export class JobSearchService {
           Object.keys(query.filters).length > 0
             ? { query: query.text, filters: { ...query.filters } }
             : { query: query.text },
-          { signal, deadline },
+          client ? { signal, deadline, client } : { signal, deadline },
         ),
       timeoutMs,
     );

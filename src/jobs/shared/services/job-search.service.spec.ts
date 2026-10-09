@@ -2020,6 +2020,62 @@ describe('JobSearchService', () => {
     });
   });
 
+  describe('end user context', () => {
+    const client = { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 (test)' };
+
+    /** A provider that can only search for an identified end user. */
+    function clientOnly(): StubProvider {
+      return Object.assign(
+        new StubProvider('needs-client', async () => [
+          listing({ id: 'c-1', source: 'needs-client', url: 'https://c.x/1' }),
+        ]),
+        { requiresClient: true },
+      );
+    }
+
+    it('passes the client to every provider call', async () => {
+      const providerA = new ProviderA(async () => []);
+      const needsClient = clientOnly();
+      const { service } = buildHarness([providerA, needsClient]);
+
+      await service.fetchPostings([{ query: 'react' }], { client });
+
+      expect(providerA.search).toHaveBeenCalledWith(
+        { query: 'react' },
+        { ...CALL_OPTIONS, client },
+      );
+      expect(needsClient.search).toHaveBeenCalledWith(
+        { query: 'react' },
+        { ...CALL_OPTIONS, client },
+      );
+    });
+
+    it('skips providers that require a client when there is none, logging nothing for them', async () => {
+      const providerA = new ProviderA(async () => [listing({ id: 'a-1' })]);
+      const needsClient = clientOnly();
+      const { service, db } = buildHarness([providerA, needsClient]);
+
+      const result = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(needsClient.search).not.toHaveBeenCalled();
+      expect(providerA.search).toHaveBeenCalledWith(
+        { query: 'react' },
+        CALL_OPTIONS,
+      );
+      expect(result.providerCalls).toBe(1);
+      expect(db.fetches.map((row) => row.source)).toEqual(['provider-a']);
+    });
+
+    it('passes the public search client along', async () => {
+      const needsClient = clientOnly();
+      const { service } = buildHarness([needsClient]);
+
+      const result = await service.search([{ query: 'react' }], { client });
+
+      expect(result.jobs.map((job) => job.id)).toEqual(['c-1']);
+    });
+  });
+
   describe('merged copies', () => {
     it('reports the stored postings merged into each kept one', async () => {
       const providerA = new ProviderA(async () => [

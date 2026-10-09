@@ -182,6 +182,19 @@ describe('PublicJobsController (HTTP)', () => {
       );
     });
 
+    it("passes the visitor's IP and User-Agent to the search, in memory", async () => {
+      await get('/search?q=react')
+        .set('User-Agent', 'Mozilla/5.0 (test)')
+        .expect(200);
+
+      expect(searchService.search).toHaveBeenCalledWith(
+        [{ query: 'react', filters: undefined }],
+        expect.objectContaining({
+          client: { ip: expect.any(String), userAgent: 'Mozilla/5.0 (test)' },
+        }),
+      );
+    });
+
     it('credits the source of each listing and reports its reach and terms', async () => {
       searchService.search.mockResolvedValue(
         searchResult({ jobs: [listing(), himalayasListing()], total: 2 }),

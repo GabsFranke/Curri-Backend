@@ -35,6 +35,7 @@ import {
   StartMatchRunRequestDto,
   StartSearchRunRequestDto,
 } from './dto/runs.dto';
+import { searchClientOf } from '../../shared/services/search-client.util';
 import { MatchRunsService } from './match-runs.service';
 import { SearchRunsService } from './search-runs.service';
 
@@ -75,7 +76,11 @@ export class JobRunsController {
     @Req() req: AuthenticatedRequest,
     @Body() body: StartSearchRunRequestDto,
   ): Promise<SearchRunDto> {
-    return this.searchRuns.start(req.user.auth0_user_id, body);
+    return this.searchRuns.start(
+      req.user.auth0_user_id,
+      body,
+      searchClientOf(req),
+    );
   }
 
   @Get('search-runs/latest')

@@ -1,5 +1,17 @@
 import { JobListing, SearchQuery } from '../types/job.types';
 
+/**
+ * The end user a search is made for, from the HTTP request that started it.
+ * Some providers (Careerjet) require it with every search. Passed in
+ * memory only: never stored or logged.
+ */
+export interface SearchClient {
+  /** The end user's IP address. */
+  ip: string;
+  /** The end user's browser User-Agent. */
+  userAgent: string;
+}
+
 /** Per-call options the search service passes to a provider. */
 export interface ProviderCallOptions {
   /**
@@ -13,6 +25,11 @@ export interface ProviderCallOptions {
    * then instead of holding a turn for it.
    */
   deadline?: number;
+  /**
+   * The end user the search is for, when the search was started by an
+   * HTTP request (see {@link JobProvider.requiresClient}).
+   */
+  client?: SearchClient;
 }
 
 /**
@@ -85,6 +102,14 @@ export interface JobProvider {
    * Dashboard search runs still use it. Default true.
    */
   readonly publicBoard?: boolean;
+
+  /**
+   * true when the provider can only search for an identified end user
+   * ({@link ProviderCallOptions.client}): searches without one (a run
+   * recovered after a restart) skip it, so nothing empty is logged for it.
+   * Default false.
+   */
+  readonly requiresClient?: boolean;
 
   /**
    * Search for jobs using the provider's API.
