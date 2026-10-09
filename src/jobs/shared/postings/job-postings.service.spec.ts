@@ -34,6 +34,8 @@ function row(overrides: Partial<JobPosting> = {}): JobPosting {
     salary_max: null,
     salary_currency: null,
     posted_at: null,
+    seniority: 'senior',
+    min_years_experience: null,
     content_hash: 'hash',
     first_seen_at: at,
     last_seen_at: at,
@@ -124,6 +126,8 @@ describe('JobPostingsService', () => {
         salary_max: 120_000,
         salary_currency: 'USD',
         posted_at: new Date('2026-10-01T12:00:00.000Z'),
+        seniority: 'senior',
+        min_years_experience: null,
         content_hash: jobContentHash({
           title: 'Senior React Engineer',
           company: 'Quillberry Health',

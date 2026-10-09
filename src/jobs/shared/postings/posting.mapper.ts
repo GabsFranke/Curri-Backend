@@ -2,6 +2,10 @@ import type { JobPosting } from '@prisma/client';
 import type { JobListing } from '../../types/job.types';
 import { jobContentHash } from '../extraction/requirement-extractor.service';
 import { httpUrlOrEmpty } from '../providers/safe-url.util';
+import {
+  classifySeniority,
+  extractMinYearsExperience,
+} from './posting-classifier.util';
 import { POSTING_DESCRIPTION_MAX_CHARS } from './posting.constants';
 import { inferRemote } from './remote.util';
 
@@ -24,6 +28,8 @@ export type PostingData = Pick<
   | 'salary_max'
   | 'salary_currency'
   | 'posted_at'
+  | 'seniority'
+  | 'min_years_experience'
   | 'content_hash'
   | 'last_seen_at'
 >;
@@ -51,6 +57,9 @@ export function normalizeSource(source: string): string {
  * - Salaries are rounded; values that are not finite or do not fit the
  *   integer column are dropped.
  * - `posted_at` is `null` for a missing or invalid date.
+ * - `seniority` is {@link classifySeniority} of the title and
+ *   `min_years_experience` is {@link extractMinYearsExperience} of the title
+ *   and the stored description.
  */
 export function listingToPostingData(
   listing: JobListing,
@@ -84,6 +93,8 @@ export function listingToPostingData(
     salary_max: toSalary(listing.salaryMax),
     salary_currency: stringOr(listing.salaryCurrency, '') || null,
     posted_at: toDate(listing.postedDate),
+    seniority: classifySeniority(title),
+    min_years_experience: extractMinYearsExperience(`${title}\n${description}`),
     content_hash: jobContentHash({ title, company, description }),
     last_seen_at: seenAt,
   };
@@ -118,6 +129,12 @@ export function postingToListing(row: JobPosting): JobListing {
   }
   if (row.salary_currency) {
     listing.salaryCurrency = row.salary_currency;
+  }
+  if (row.seniority) {
+    listing.seniority = row.seniority;
+  }
+  if (row.min_years_experience !== null) {
+    listing.minYearsExperience = row.min_years_experience;
   }
   return listing;
 }

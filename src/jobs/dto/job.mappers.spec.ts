@@ -91,6 +91,8 @@ describe('toJobListingDto', () => {
         salaryMin: 90000,
         salaryMax: 110000,
         salaryCurrency: 'EUR',
+        seniority: 'senior',
+        minYearsExperience: 5,
       }),
       { snippet: true },
     );
@@ -110,9 +112,21 @@ describe('toJobListingDto', () => {
       salaryCurrency: 'EUR',
       postedDate: '2026-09-30T08:00:00.000Z',
       sourceTags: ['fixture'],
+      seniority: 'senior',
+      minYearsExperience: 5,
     });
     expect(dto.description.length).toBeLessThanOrEqual(500);
     expect(dto).not.toHaveProperty('sourceIds');
+  });
+
+  it('keeps 0 years and drops an unknown seniority', () => {
+    const dto = toJobListingDto(
+      listing({ seniority: 'guru', minYearsExperience: 0 }),
+      { snippet: true },
+    );
+
+    expect(dto).not.toHaveProperty('seniority');
+    expect(dto.minYearsExperience).toBe(0);
   });
 
   it('omits optional fields that are not set and defaults url to an empty string', () => {
@@ -314,6 +328,8 @@ function postingRow(
     salary_max: null,
     salary_currency: 'EUR',
     posted_at: new Date('2026-09-20T00:00:00.000Z'),
+    seniority: 'lead',
+    min_years_experience: 7,
     ...overrides,
   };
 }
@@ -335,9 +351,25 @@ describe('postingToJobListingDto', () => {
       salaryMin: 70000,
       salaryCurrency: 'EUR',
       postedDate: '2026-09-20T00:00:00.000Z',
+      seniority: 'lead',
+      minYearsExperience: 7,
     });
     expect(dto.description.length).toBeLessThanOrEqual(500);
     expect(dto).not.toHaveProperty('salaryMax');
+  });
+
+  it('always reports seniority and years, null when unset or unknown', () => {
+    expect(
+      postingToJobListingDto(
+        postingRow({ seniority: null, min_years_experience: null }),
+        { snippet: true },
+      ),
+    ).toMatchObject({ seniority: null, minYearsExperience: null });
+    expect(
+      postingToJobListingDto(postingRow({ seniority: 'guru' }), {
+        snippet: true,
+      }).seniority,
+    ).toBeNull();
   });
 
   it('keeps the full description when snippet is false', () => {

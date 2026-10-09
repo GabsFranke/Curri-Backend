@@ -49,6 +49,17 @@ export interface JobListing {
    * listing it returns.
    */
   sourceIds?: Record<string, string>;
+  /**
+   * Seniority derived from the title at upsert (`job_postings.seniority`).
+   * Set only on listings read from a stored posting that was classified.
+   */
+  seniority?: string;
+  /**
+   * Minimum years of experience the posting asks for
+   * (`job_postings.min_years_experience`). Set only on listings read from a
+   * stored posting that states one.
+   */
+  minYearsExperience?: number;
 }
 
 /**

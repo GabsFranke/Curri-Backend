@@ -34,6 +34,21 @@ export function toMatchTier(overallPercentage: number): MatchTier {
 }
 
 /**
+ * Seniority levels derived from a posting title at upsert (see
+ * `classifySeniority`), most junior first. Stored in
+ * `job_postings.seniority`.
+ */
+export const SENIORITIES = [
+  'intern',
+  'entry',
+  'mid',
+  'senior',
+  'lead',
+  'director',
+] as const;
+export type Seniority = (typeof SENIORITIES)[number];
+
+/**
  * Filters applied *after* the provider fetch and deduplication.
  *
  * These are deliberately separate from {@link JobSearchFilters}, which is

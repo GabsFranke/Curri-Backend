@@ -699,25 +699,27 @@ model JobsFreeMatchClaim {
 
 /// Shared, public posting data (no user id). Upserted on every provider result.
 model JobPosting {
-  id              String    @id @default(uuid())
-  source          String
-  external_id     String    @map("external_id")
-  title           String
-  company         String
-  description     String    @db.Text // full text, capped at 12000 chars
-  url             String    @default("") @db.Text // http(s) only, '' otherwise
-  location        String    @default("")
-  is_remote       Boolean   @default(false) @map("is_remote") // provider flag, else inferred from location/title at upsert
-  employment_type String?   @map("employment_type")
-  salary_min      Int?      @map("salary_min") // annualized, rounded
-  salary_max      Int?      @map("salary_max") // annualized, rounded
-  salary_currency String?   @map("salary_currency")
-  posted_at       DateTime? @map("posted_at")
-  content_hash    String    @map("content_hash") // requirements-cache key (jobContentHash)
-  first_seen_at   DateTime  @default(now()) @map("first_seen_at")
-  last_seen_at    DateTime  @default(now()) @map("last_seen_at") // last time any provider returned it
-  created_at      DateTime  @default(now()) @map("created_at")
-  updated_at      DateTime  @updatedAt @map("updated_at")
+  id                   String    @id @default(uuid())
+  source               String
+  external_id          String    @map("external_id")
+  title                String
+  company              String
+  description          String    @db.Text // full text, capped at 12000 chars
+  url                  String    @default("") @db.Text // http(s) only, '' otherwise
+  location             String    @default("")
+  is_remote            Boolean   @default(false) @map("is_remote") // provider flag, else inferred from location/title at upsert
+  employment_type      String?   @map("employment_type")
+  salary_min           Int?      @map("salary_min") // annualized, rounded
+  salary_max           Int?      @map("salary_max") // annualized, rounded
+  salary_currency      String?   @map("salary_currency")
+  posted_at            DateTime? @map("posted_at")
+  seniority            String? // 'intern' | 'entry' | 'mid' | 'senior' | 'lead' | 'director' from the title at upsert; null = not classified yet
+  min_years_experience Int?      @map("min_years_experience") // smallest years-of-experience figure in title + description, null when none
+  content_hash         String    @map("content_hash") // requirements-cache key (jobContentHash)
+  first_seen_at        DateTime  @default(now()) @map("first_seen_at")
+  last_seen_at         DateTime  @default(now()) @map("last_seen_at") // last time any provider returned it
+  created_at           DateTime  @default(now()) @map("created_at")
+  updated_at           DateTime  @updatedAt @map("updated_at")
 
   user_states UserJobState[]
 

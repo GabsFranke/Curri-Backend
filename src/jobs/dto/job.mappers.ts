@@ -25,7 +25,12 @@ import {
   MATCH_WEIGHTS,
 } from '../shared/matching/matching.types';
 import type { JobListing } from '../types/job.types';
-import { MatchTier, toMatchTier } from '../types/job-search.types';
+import {
+  MatchTier,
+  SENIORITIES,
+  Seniority,
+  toMatchTier,
+} from '../types/job-search.types';
 import { JobListingDto } from './job-listing.dto';
 import {
   JobMatchScoreDto,
@@ -65,6 +70,8 @@ export type PostingListingRow = Pick<
   | 'salary_max'
   | 'salary_currency'
   | 'posted_at'
+  | 'seniority'
+  | 'min_years_experience'
 >;
 
 /** The `user_job_states` match columns plus the posting identity {@link stateMatchToDto} reads. */
@@ -116,7 +123,8 @@ export function toDescriptionSnippet(
  *   {@link FULL_DESCRIPTION_LENGTH} chars.
  *
  * `postedDate` becomes an ISO string, `sourceIds` is dropped, and optional
- * fields are present only when set.
+ * fields are present only when set (`seniority` only when it is a known
+ * {@link Seniority}).
  */
 export function toJobListingDto(
   listing: MappableJobListing,
@@ -156,6 +164,13 @@ export function toJobListingDto(
   if (listing.sourceTags?.length) {
     dto.sourceTags = [...listing.sourceTags];
   }
+  const seniority = toSeniority(listing.seniority);
+  if (seniority) {
+    dto.seniority = seniority;
+  }
+  if (typeof listing.minYearsExperience === 'number') {
+    dto.minYearsExperience = listing.minYearsExperience;
+  }
 
   return dto;
 }
@@ -163,14 +178,15 @@ export function toJobListingDto(
 /**
  * Stored posting to wire `JobListing`: `id` is the provider external id (as
  * on the public board), `postedDate` is `''` when the posting has no date,
- * and the description is a snippet or the full text as in
- * {@link toJobListingDto}.
+ * the description is a snippet or the full text as in
+ * {@link toJobListingDto}, and `seniority` and `minYearsExperience` are
+ * always present (null when the column is null).
  */
 export function postingToJobListingDto(
   row: PostingListingRow,
   options: { snippet: boolean },
 ): JobListingDto {
-  return toJobListingDto(
+  const dto = toJobListingDto(
     {
       id: row.external_id,
       source: row.source,
@@ -188,6 +204,9 @@ export function postingToJobListingDto(
     },
     options,
   );
+  dto.seniority = toSeniority(row.seniority);
+  dto.minYearsExperience = row.min_years_experience;
+  return dto;
 }
 
 /**
@@ -435,6 +454,11 @@ function isJsonObject(
   value: Prisma.JsonValue | undefined,
 ): value is Prisma.JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A stored seniority when it is a known {@link Seniority}, else null. */
+function toSeniority(value: unknown): Seniority | null {
+  return oneOf(SENIORITIES, value);
 }
 
 /** `value` when it is one of `allowed`, else null. */

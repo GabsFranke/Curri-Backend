@@ -74,6 +74,42 @@ describe('posting.mapper', () => {
         listingToPostingData(listing({ salaryMin: -10 }), SEEN_AT)?.salary_min,
       ).toBeNull();
     });
+
+    it('classifies the seniority from the title', () => {
+      expect(listingToPostingData(listing(), SEEN_AT)?.seniority).toBe(
+        'senior',
+      );
+      expect(
+        listingToPostingData(
+          listing({ title: 'Internal Tools Engineer' }),
+          SEEN_AT,
+        )?.seniority,
+      ).toBe('mid');
+    });
+
+    it('extracts the minimum years from the title and the stored description', () => {
+      expect(
+        listingToPostingData(listing(), SEEN_AT)?.min_years_experience,
+      ).toBeNull();
+      expect(
+        listingToPostingData(
+          listing({
+            title: 'Backend Engineer (5+ years experience)',
+            description: 'You bring 3-5 years of experience with Go.',
+          }),
+          SEEN_AT,
+        )?.min_years_experience,
+      ).toBe(3);
+    });
+
+    it('reads the years from the capped description only', () => {
+      const description = `${'x'.repeat(12_000)} 2 years of experience`;
+
+      expect(
+        listingToPostingData(listing({ description }), SEEN_AT)
+          ?.min_years_experience,
+      ).toBeNull();
+    });
   });
 
   describe('postingToListing', () => {
@@ -88,7 +124,26 @@ describe('posting.mapper', () => {
 
       expect(
         postingToListing(stored(listingToPostingData(original, SEEN_AT))),
-      ).toEqual(original);
+      ).toEqual({ ...original, seniority: 'senior' });
+    });
+
+    it('carries the stored seniority and years when set', () => {
+      const data = listingToPostingData(
+        listing({ description: 'At least 4 years of experience.' }),
+        SEEN_AT,
+      );
+
+      expect(postingToListing(stored(data))).toMatchObject({
+        seniority: 'senior',
+        minYearsExperience: 4,
+      });
+      expect(
+        postingToListing({
+          ...stored(data),
+          seniority: null,
+          min_years_experience: null,
+        }),
+      ).not.toHaveProperty('seniority');
     });
 
     it('leaves unset optional fields out and marks a missing date invalid', () => {
@@ -105,6 +160,7 @@ describe('posting.mapper', () => {
       expect(result).not.toHaveProperty('salaryMin');
       expect(result).not.toHaveProperty('salaryMax');
       expect(result).not.toHaveProperty('salaryCurrency');
+      expect(result).not.toHaveProperty('minYearsExperience');
       expect(result.isRemote).toBe(false);
       expect(Number.isNaN(result.postedDate.getTime())).toBe(true);
     });

@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { SENIORITIES, Seniority } from '../types/job-search.types';
 
 /**
  * Wire `JobListing` (contract 3.1). Built from the domain listing by
@@ -59,6 +60,24 @@ export class JobListingDto {
     type: [String],
   })
   sourceTags?: string[];
+
+  @ApiPropertyOptional({
+    enum: [...SENIORITIES],
+    nullable: true,
+    description:
+      'Derived from the title. Set wherever a stored posting is mapped (feed, posting detail, public detail from the database); null when not classified yet. Public search results may omit it.',
+  })
+  seniority?: Seniority | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: 30,
+    description:
+      'Smallest years-of-experience figure the posting states (title and description); null when it states none. Set like seniority.',
+  })
+  minYearsExperience?: number | null;
 }
 
 /** `GET /jobs/:source/:jobId` response. */

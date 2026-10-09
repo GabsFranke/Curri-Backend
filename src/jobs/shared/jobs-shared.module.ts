@@ -8,6 +8,7 @@ import { RequirementExtractorService } from './extraction/requirement-extractor.
 import { SkillMatcherService } from './matching/skill-matcher.service';
 import { MatchingService } from './matching/matching.service';
 import { JobPostingsService } from './postings/job-postings.service';
+import { PostingBackfillService } from './postings/posting-backfill.service';
 import { ProviderQueryLogService } from './postings/provider-query-log.service';
 import { DeduplicationService } from './providers/deduplication.service';
 import { FixtureJobProvider } from './providers/fixture.provider';
@@ -31,6 +32,7 @@ import { JobSearchService } from './services/job-search.service';
     SkillMatcherService,
     MatchingService,
     JobPostingsService,
+    PostingBackfillService,
     ProviderQueryLogService,
     DeduplicationService,
     JSearchProvider,
