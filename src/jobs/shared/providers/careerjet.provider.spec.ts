@@ -225,8 +225,14 @@ describe('CareerjetProvider', () => {
       const third = await pageAr(3);
       const last = await pageAr(3);
 
+      // Every page carries the end user, as Careerjet requires.
       expect(mockGet.mock.calls[0][1]).toMatchObject({
-        params: { page: '3', page_size: '20' },
+        params: {
+          page: '3',
+          page_size: '20',
+          user_ip: CLIENT.ip,
+          user_agent: CLIENT.userAgent,
+        },
       });
       expect(third.hasMore).toBe(true);
       expect(third.listings.length).toBeGreaterThan(0);
