@@ -127,8 +127,16 @@ export const ARRANGEMENT_VOCABULARY: Readonly<
       'teilweise homeoffice',
       'teilweise remote',
       /\d+ tage? (?:homeoffice|home-office|remote|mobil)/,
+      // "Bis zu 50% Homeoffice": part of the time (100% is remote).
+      /[1-9]\d? ?% (?:homeoffice|home-office|home office|remote|mobiles arbeiten)/,
     ],
-    hybrid: ['hybrid', 'hybrides arbeiten'],
+    hybrid: [
+      'hybrid',
+      'hybrides arbeiten',
+      'hybridregelung',
+      'hybridmodell',
+      'hybrides modell',
+    ],
     onSite: ['vor ort', 'präsenz', 'präsenzpflicht', 'im büro'],
     worldwide: ['weltweit'],
     titleMarker: [],

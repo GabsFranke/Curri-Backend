@@ -33,6 +33,23 @@ const CASES: Record<string, Array<[string, string, Arrangement]>> = {
     ],
     ['Entwickler', 'Leider kein Homeoffice', 'onsite'],
     ['Entwickler', 'Mobiles Arbeiten', 'remote'],
+    // Real de_DE titles and excerpts (live smoke, 2026-10-09).
+    [
+      'Software Developer (m/w/d)',
+      'Wir suchen Dich als Software Developer (m/w/d) Bremen - Vollzeit Bis zu 50% Homeoffice',
+      'hybrid',
+    ],
+    [
+      'Embedded Software Developer (w/m/d) - Vor Ort am Hauptsitz in Weilheim mit optionaler Hybridregelung',
+      '',
+      'hybrid',
+    ],
+    [
+      'Software-Entwickler (m/w/d) - Java Fullstack Developer',
+      'Komm in unser Team als: Java Fullstack Developer, Homeoffice',
+      'remote',
+    ],
+    ['Softwareentwickler (m/w/d)', '100% Homeoffice', 'remote'],
   ],
   fr: [
     ['Développeur Java - Télétravail complet', '', 'remote'],
