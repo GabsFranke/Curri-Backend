@@ -1,4 +1,5 @@
 import { LoggerService } from '../../../logger/logger.service';
+import { CareerjetProvider } from './careerjet.provider';
 import { FantasticJobsProvider } from './fantastic-jobs.provider';
 import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
@@ -17,7 +18,11 @@ import { ProviderRegistry } from './provider-registry';
  * 3. Fantastic.jobs, built but switched off: only when
  *    `JOBS_FANTASTIC_ENABLED=true` and `FANTASTICJOBS_API_KEY` is set (a
  *    paid, metered API). Startup logs whether it is enabled.
- * 4. The dev fixture provider, only when `JOBS_FIXTURE_PROVIDER=true` and
+ * 4. Careerjet, when `CAREERJET_API_KEY` is set, unless
+ *    `JOBS_CAREERJET_DISABLED=true`; it also needs `CAREERJET_REFERER` (the
+ *    registered site), without which it is not registered and a warning is
+ *    logged.
+ * 5. The dev fixture provider, only when `JOBS_FIXTURE_PROVIDER=true` and
  *    `NODE_ENV` is not `production` (in production the flag is ignored with a
  *    warning).
  *
@@ -35,6 +40,7 @@ export function createProviderRegistry(
   himalayasProvider: HimalayasProvider,
   jobicyProvider: JobicyProvider,
   fantasticProvider: FantasticJobsProvider,
+  careerjetProvider: CareerjetProvider,
   fixtureProvider: FixtureJobProvider,
   env: NodeJS.ProcessEnv = process.env,
 ): ProviderRegistry {
@@ -70,6 +76,22 @@ export function createProviderRegistry(
         ? 'Fantastic.jobs provider is built but disabled: JOBS_FANTASTIC_ENABLED=true needs FANTASTICJOBS_API_KEY'
         : 'Fantastic.jobs provider is built but disabled (set JOBS_FANTASTIC_ENABLED=true and FANTASTICJOBS_API_KEY to enable it)',
     );
+  }
+
+  if (env.JOBS_CAREERJET_DISABLED === 'true') {
+    registry.describe(careerjetProvider);
+    logger.log(
+      'Careerjet job provider disabled (JOBS_CAREERJET_DISABLED=true)',
+    );
+  } else if (!env.CAREERJET_API_KEY?.trim()) {
+    registry.describe(careerjetProvider);
+  } else if (!env.CAREERJET_REFERER?.trim()) {
+    registry.describe(careerjetProvider);
+    logger.warn(
+      'Careerjet job provider not registered: CAREERJET_REFERER (the site registered with Careerjet, e.g. https://curri-ai.com/jobs) is not set',
+    );
+  } else {
+    registry.register(careerjetProvider);
   }
 
   if (env.JOBS_FIXTURE_PROVIDER === 'true') {

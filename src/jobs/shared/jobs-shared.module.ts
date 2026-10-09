@@ -10,6 +10,7 @@ import { MatchingService } from './matching/matching.service';
 import { JobPostingsService } from './postings/job-postings.service';
 import { PostingBackfillService } from './postings/posting-backfill.service';
 import { ProviderQueryLogService } from './postings/provider-query-log.service';
+import { CareerjetProvider } from './providers/careerjet.provider';
 import { DeduplicationService } from './providers/deduplication.service';
 import { FantasticJobsProvider } from './providers/fantastic-jobs.provider';
 import { FixtureJobProvider } from './providers/fixture.provider';
@@ -40,6 +41,7 @@ import { JobSearchService } from './services/job-search.service';
     HimalayasProvider,
     JobicyProvider,
     FantasticJobsProvider,
+    CareerjetProvider,
     FixtureJobProvider,
     {
       // Registration rules (env-driven, ordered) live in the factory.
@@ -48,18 +50,21 @@ import { JobSearchService } from './services/job-search.service';
         himalayasProvider: HimalayasProvider,
         jobicyProvider: JobicyProvider,
         fantasticProvider: FantasticJobsProvider,
+        careerjetProvider: CareerjetProvider,
         fixtureProvider: FixtureJobProvider,
       ) =>
         createProviderRegistry(
           himalayasProvider,
           jobicyProvider,
           fantasticProvider,
+          careerjetProvider,
           fixtureProvider,
         ),
       inject: [
         HimalayasProvider,
         JobicyProvider,
         FantasticJobsProvider,
+        CareerjetProvider,
         FixtureJobProvider,
       ],
     },

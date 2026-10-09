@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { createProviderRegistry } from './provider-registry.factory';
+import { CareerjetProvider } from './careerjet.provider';
 import { FantasticJobsProvider } from './fantastic-jobs.provider';
 import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
@@ -33,6 +34,12 @@ const fantastic = {
   syndicationAllowed: false,
   publicBoard: false,
 } as FantasticJobsProvider;
+const careerjet = {
+  source: 'careerjet',
+  attributionName: 'Careerjet',
+  syndicationAllowed: false,
+  requiresClient: true,
+} as CareerjetProvider;
 const fixture = new FixtureJobProvider();
 const mockLog = jest.fn();
 
@@ -42,12 +49,88 @@ describe('createProviderRegistry', () => {
     mockLog.mockClear();
   });
 
+  describe('Careerjet', () => {
+    const configured = {
+      CAREERJET_API_KEY: 'key',
+      CAREERJET_REFERER: 'https://curri-ai.com/jobs',
+    };
+
+    it('is registered after the job boards when its key and referrer are set', () => {
+      const registry = createProviderRegistry(
+        himalayas,
+        jobicy,
+        fantastic,
+        careerjet,
+        fixture,
+        { ...configured, JOBS_FIXTURE_PROVIDER: 'true' },
+      );
+
+      expect(registry.getSources()).toEqual([
+        'himalayas',
+        'jobicy',
+        'careerjet',
+        'fixture',
+      ]);
+    });
+
+    it('is only described without a key', () => {
+      const registry = createProviderRegistry(
+        himalayas,
+        jobicy,
+        fantastic,
+        careerjet,
+        fixture,
+        { CAREERJET_REFERER: 'https://curri-ai.com/jobs' },
+      );
+
+      expect(registry.get('careerjet')).toBeUndefined();
+      expect(registry.getListingTerms('careerjet')).toEqual({
+        attributionName: 'Careerjet',
+        syndicationAllowed: false,
+      });
+      expect(mockWarn).not.toHaveBeenCalled();
+    });
+
+    it('warns and stays unregistered without a referrer', () => {
+      const registry = createProviderRegistry(
+        himalayas,
+        jobicy,
+        fantastic,
+        careerjet,
+        fixture,
+        { CAREERJET_API_KEY: 'key', CAREERJET_REFERER: ' ' },
+      );
+
+      expect(registry.get('careerjet')).toBeUndefined();
+      expect(mockWarn).toHaveBeenCalledWith(
+        expect.stringContaining('CAREERJET_REFERER'),
+      );
+    });
+
+    it('is only described when JOBS_CAREERJET_DISABLED=true', () => {
+      const registry = createProviderRegistry(
+        himalayas,
+        jobicy,
+        fantastic,
+        careerjet,
+        fixture,
+        { ...configured, JOBS_CAREERJET_DISABLED: 'true' },
+      );
+
+      expect(registry.get('careerjet')).toBeUndefined();
+      expect(registry.getListingTerms('careerjet').attributionName).toBe(
+        'Careerjet',
+      );
+    });
+  });
+
   describe('Fantastic.jobs', () => {
     it('is built but disabled by default, and says so at startup', () => {
       const registry = createProviderRegistry(
         himalayas,
         jobicy,
         fantastic,
+        careerjet,
         fixture,
         { FANTASTICJOBS_API_KEY: 'key' },
       );
@@ -71,6 +154,7 @@ describe('createProviderRegistry', () => {
           himalayas,
           jobicy,
           fantastic,
+          careerjet,
           fixture,
           { JOBS_FANTASTIC_ENABLED: 'true', FANTASTICJOBS_API_KEY: key },
         );
@@ -87,6 +171,7 @@ describe('createProviderRegistry', () => {
         himalayas,
         jobicy,
         fantastic,
+        careerjet,
         fixture,
         {
           JOBS_FANTASTIC_ENABLED: 'true',
@@ -110,10 +195,17 @@ describe('createProviderRegistry', () => {
       'ignores JOBS_FANTASTIC_ENABLED=%s',
       (value: string) => {
         expect(
-          createProviderRegistry(himalayas, jobicy, fantastic, fixture, {
-            JOBS_FANTASTIC_ENABLED: value,
-            FANTASTICJOBS_API_KEY: 'key',
-          }).getSources(),
+          createProviderRegistry(
+            himalayas,
+            jobicy,
+            fantastic,
+            careerjet,
+            fixture,
+            {
+              JOBS_FANTASTIC_ENABLED: value,
+              FANTASTICJOBS_API_KEY: 'key',
+            },
+          ).getSources(),
         ).toEqual(['himalayas', 'jobicy']);
       },
     );
@@ -125,6 +217,7 @@ describe('createProviderRegistry', () => {
         himalayas,
         jobicy,
         fantastic,
+        careerjet,
         fixture,
         {},
       ).getSources(),
@@ -136,6 +229,7 @@ describe('createProviderRegistry', () => {
       himalayas,
       jobicy,
       fantastic,
+      careerjet,
       fixture,
       {
         JSEARCH_API_KEY: 'k',
@@ -162,6 +256,7 @@ describe('createProviderRegistry', () => {
       himalayas,
       jobicy,
       fantastic,
+      careerjet,
       fixture,
       {
         JOBS_HIMALAYAS_DISABLED: 'true',
@@ -182,6 +277,7 @@ describe('createProviderRegistry', () => {
       himalayas,
       jobicy,
       fantastic,
+      careerjet,
       fixture,
       {
         JOBS_JOBICY_DISABLED: 'true',
@@ -200,9 +296,16 @@ describe('createProviderRegistry', () => {
     'ignores JOBS_HIMALAYAS_DISABLED=%s',
     (value: string) => {
       expect(
-        createProviderRegistry(himalayas, jobicy, fantastic, fixture, {
-          JOBS_HIMALAYAS_DISABLED: value,
-        }).getSources(),
+        createProviderRegistry(
+          himalayas,
+          jobicy,
+          fantastic,
+          careerjet,
+          fixture,
+          {
+            JOBS_HIMALAYAS_DISABLED: value,
+          },
+        ).getSources(),
       ).toEqual(['himalayas', 'jobicy']);
     },
   );
@@ -211,9 +314,16 @@ describe('createProviderRegistry', () => {
     'ignores JOBS_JOBICY_DISABLED=%s',
     (value: string) => {
       expect(
-        createProviderRegistry(himalayas, jobicy, fantastic, fixture, {
-          JOBS_JOBICY_DISABLED: value,
-        }).getSources(),
+        createProviderRegistry(
+          himalayas,
+          jobicy,
+          fantastic,
+          careerjet,
+          fixture,
+          {
+            JOBS_JOBICY_DISABLED: value,
+          },
+        ).getSources(),
       ).toEqual(['himalayas', 'jobicy']);
     },
   );
@@ -223,6 +333,7 @@ describe('createProviderRegistry', () => {
       himalayas,
       jobicy,
       fantastic,
+      careerjet,
       fixture,
       {
         JOBS_HIMALAYAS_DISABLED: 'true',
@@ -241,6 +352,7 @@ describe('createProviderRegistry', () => {
       himalayas,
       jobicy,
       fantastic,
+      careerjet,
       fixture,
       {
         JOBS_FIXTURE_PROVIDER: 'true',
@@ -257,6 +369,7 @@ describe('createProviderRegistry', () => {
         himalayas,
         jobicy,
         fantastic,
+        careerjet,
         fixture,
         {
           JOBS_FIXTURE_PROVIDER: value,
@@ -272,6 +385,7 @@ describe('createProviderRegistry', () => {
       himalayas,
       jobicy,
       fantastic,
+      careerjet,
       fixture,
       {
         JOBS_FIXTURE_PROVIDER: 'true',
@@ -290,6 +404,7 @@ describe('createProviderRegistry', () => {
       himalayas,
       jobicy,
       fantastic,
+      careerjet,
       fixture,
       {
         JOBS_HIMALAYAS_DISABLED: 'true',
