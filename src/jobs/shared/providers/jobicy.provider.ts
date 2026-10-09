@@ -307,9 +307,10 @@ export function jobicyGeoSlug(code: string): string | null {
  *
  * The location line follows the Himalayas format ("Remote, worldwide";
  * "Remote: Argentina, Brazil, Mexico", English names, alphabetical; past
- * three names "Remote: A, B +N"), but when a region is listed it keeps
- * Jobicy's own words in Jobicy's order ("Remote: LATAM, Canada, USA")
- * rather than the dozens of countries the regions stand for.
+ * three names "Remote: A, B +N"), but when a region is listed it shows
+ * every region and country Jobicy named, in Jobicy's words and order
+ * ("Remote: APAC, EMEA, LATAM, Canada, USA"): they are few and short,
+ * unlike the dozens of countries the regions stand for.
  */
 export function jobicyReach(jobGeo: unknown): JobicyReach {
   const parts =
@@ -358,13 +359,16 @@ export function jobicyReach(jobGeo: unknown): JobicyReach {
       unknownParts,
     };
   }
-  const names = regionListed
-    ? [...known.values()]
-    : restrictions.map(countryName).sort((a, b) => a.localeCompare(b, 'en'));
   return {
     remoteScope: 'restricted',
     locationRestrictions: restrictions,
-    location: remoteLocationText(names),
+    location: regionListed
+      ? `Remote: ${[...known.values()].join(', ')}`
+      : remoteLocationText(
+          restrictions
+            .map(countryName)
+            .sort((a, b) => a.localeCompare(b, 'en')),
+        ),
     unknownParts,
   };
 }

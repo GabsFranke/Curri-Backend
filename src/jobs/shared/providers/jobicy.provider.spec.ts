@@ -341,7 +341,7 @@ describe('JobicyProvider', () => {
         title: 'Senior Software Engineer, Frontend',
         company: 'Phantom',
         url: 'https://jobicy.com/jobs/152539-senior-software-engineer-frontend',
-        location: 'Remote: LATAM, Canada +2',
+        location: 'Remote: LATAM, Canada, Europe, USA',
         isRemote: true,
         employmentType: 'FULLTIME',
         salaryMin: 180000,
@@ -376,7 +376,7 @@ describe('JobicyProvider', () => {
       );
       expect(byId.get('154542')?.locationRestrictions).not.toContain('DE');
       expect(byId.get('149941')).toMatchObject({
-        location: 'Remote: APAC, EMEA +3',
+        location: 'Remote: APAC, EMEA, LATAM, Canada, USA',
         seniority: 'entry',
       });
     });
@@ -937,8 +937,20 @@ describe('jobicyReach', () => {
     [
       'Brazil,  Canada,  Europe,  USA',
       'restricted',
-      'Remote: Brazil, Canada +2',
+      'Remote: Brazil, Canada, Europe, USA',
       55,
+    ],
+    [
+      'APAC,  EMEA,  LATAM,  Canada,  USA',
+      'restricted',
+      'Remote: APAC, EMEA, LATAM, Canada, USA',
+      REGION_COUNTRY_CODES.apac.length + 130 + 52 + 2,
+    ],
+    [
+      'Europe, Argentina, Brazil, Chile, Mexico, Peru',
+      'restricted',
+      'Remote: Europe, Argentina, Brazil, Chile, Mexico, Peru',
+      52 + 5,
     ],
     ['LATAM, LATAM, latam', 'restricted', 'Remote: LATAM', 52],
     ['EMEA', 'restricted', 'Remote: EMEA', 52 + 18 + 7 + 22 + 9 + 5 + 17],
