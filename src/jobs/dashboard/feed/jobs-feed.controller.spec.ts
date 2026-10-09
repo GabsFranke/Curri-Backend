@@ -50,6 +50,7 @@ class TestJwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 const ROUTES: Array<[method: 'get' | 'post' | 'delete', path: string]> = [
   ['get', `${BASE}/search-status`],
   ['get', `${BASE}/feed`],
+  ['get', `${BASE}/feed/facets`],
   ['get', `${BASE}/postings/${POSTING}`],
   ['post', `${BASE}/postings/${POSTING}/seen`],
   ['post', `${BASE}/postings/${POSTING}/save`],
@@ -553,6 +554,65 @@ describe('JobsFeedController (HTTP)', () => {
         .set(auth)
         .expect(400);
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET feed/facets', () => {
+    it('counts the rows of view all of the token user by default', async () => {
+      const response = await request(app.getHttpServer())
+        .get(`${BASE}/feed/facets`)
+        .set(auth)
+        .expect(200);
+
+      const args = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(args.where).toEqual({ auth0_user_id: USER, hidden_at: null });
+      expect(response.body).toEqual({
+        total: 1,
+        workplace: { remote: 1, onsite: 0 },
+        employmentTypes: { FULLTIME: 0, PARTTIME: 0, CONTRACTOR: 0, INTERN: 0 },
+        seniorities: {
+          intern: 0,
+          entry: 0,
+          mid: 1,
+          senior: 0,
+          lead: 0,
+          director: 0,
+        },
+        withSalary: 1,
+        matchTiers: { strong: 0, moderate: 0, weak: 0, unscored: 1 },
+        companies: [{ value: 'Quillberry', count: 1 }],
+        locations: [],
+      });
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['saved', { saved_at: { not: null } }],
+      ['applied', { applied_at: { not: null } }],
+      ['hidden', { hidden_at: { not: null } }],
+    ])('reads view %s', async (view, condition) => {
+      await request(app.getHttpServer())
+        .get(`${BASE}/feed/facets`)
+        .query({ view })
+        .set(auth)
+        .expect(200);
+
+      expect(prisma.userJobState.findMany.mock.calls[0][0].where).toEqual({
+        auth0_user_id: USER,
+        ...condition,
+      });
+    });
+
+    it.each([
+      ['an unknown view', { view: 'archived' }],
+      ['a filter (facets ignore filters)', { remote: 'true' }],
+    ])('answers 400 for %s', async (_label, query) => {
+      await request(app.getHttpServer())
+        .get(`${BASE}/feed/facets`)
+        .query(query)
+        .set(auth)
+        .expect(400);
+      expect(prisma.userJobState.findMany).not.toHaveBeenCalled();
     });
   });
 

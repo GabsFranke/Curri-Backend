@@ -375,6 +375,125 @@ export class FeedResponseDto {
   counts: FeedCountsDto;
 }
 
+/** Most values {@link FeedFacetsResponseDto} lists per text facet. */
+export const MAX_FACET_VALUES = 100;
+
+/** `GET /dashboard/jobs/feed/facets` query string. */
+export class FeedFacetsQueryDto {
+  @ApiPropertyOptional({ enum: [...FEED_VIEWS], default: 'all' })
+  @IsOptional()
+  @IsIn(FEED_VIEWS)
+  view?: FeedView;
+}
+
+/** Rows of the view by remoteness. */
+export class FeedFacetWorkplaceDto {
+  @ApiProperty({ description: 'is_remote = true' })
+  remote: number;
+
+  @ApiProperty({ description: 'is_remote = false' })
+  onsite: number;
+}
+
+/** Rows of the view per known employment type (every key present). */
+export class FeedFacetEmploymentTypesDto
+  implements Record<EmploymentType, number>
+{
+  @ApiProperty()
+  FULLTIME: number;
+
+  @ApiProperty()
+  PARTTIME: number;
+
+  @ApiProperty()
+  CONTRACTOR: number;
+
+  @ApiProperty()
+  INTERN: number;
+}
+
+/** Rows of the view per seniority (every key present). */
+export class FeedFacetSenioritiesDto implements Record<Seniority, number> {
+  @ApiProperty()
+  intern: number;
+
+  @ApiProperty()
+  entry: number;
+
+  @ApiProperty({ description: 'Includes postings not classified yet' })
+  mid: number;
+
+  @ApiProperty()
+  senior: number;
+
+  @ApiProperty()
+  lead: number;
+
+  @ApiProperty()
+  director: number;
+}
+
+/** Rows of the view per stored match tier (every key present). */
+export class FeedFacetMatchTiersDto implements Record<MatchTierFilter, number> {
+  @ApiProperty()
+  strong: number;
+
+  @ApiProperty()
+  moderate: number;
+
+  @ApiProperty()
+  weak: number;
+
+  @ApiProperty({ description: 'No stored score' })
+  unscored: number;
+}
+
+/** One value of a text facet and how many rows of the view have it. */
+export class FeedFacetValueDto {
+  @ApiProperty({ description: 'The value as stored on the posting' })
+  value: string;
+
+  @ApiProperty()
+  count: number;
+}
+
+/**
+ * `GET /dashboard/jobs/feed/facets` response (filters contract 2.5): counts
+ * over every row of the view, with only the view condition applied (no
+ * filters, no date rule).
+ */
+export class FeedFacetsResponseDto {
+  @ApiProperty({ description: 'Rows of the view' })
+  total: number;
+
+  @ApiProperty({ type: FeedFacetWorkplaceDto })
+  workplace: FeedFacetWorkplaceDto;
+
+  @ApiProperty({ type: FeedFacetEmploymentTypesDto })
+  employmentTypes: FeedFacetEmploymentTypesDto;
+
+  @ApiProperty({ type: FeedFacetSenioritiesDto })
+  seniorities: FeedFacetSenioritiesDto;
+
+  @ApiProperty({ description: 'Rows whose posting lists a min or max salary' })
+  withSalary: number;
+
+  @ApiProperty({ type: FeedFacetMatchTiersDto })
+  matchTiers: FeedFacetMatchTiersDto;
+
+  @ApiProperty({
+    type: [FeedFacetValueDto],
+    description: `Top ${MAX_FACET_VALUES} companies by count desc, then value asc; '' excluded`,
+  })
+  companies: FeedFacetValueDto[];
+
+  @ApiProperty({
+    type: [FeedFacetValueDto],
+    description: `Top ${MAX_FACET_VALUES} locations by count desc, then value asc; '', 'Remote' and 'Location not specified' (any case) excluded`,
+  })
+  locations: FeedFacetValueDto[];
+}
+
 /** `GET /dashboard/jobs/postings/:postingId` response (contract 3.1 `PostingDetailResponse`). */
 export class PostingDetailResponseDto {
   @ApiProperty({

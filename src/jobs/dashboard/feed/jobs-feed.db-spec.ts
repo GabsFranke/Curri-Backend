@@ -2,9 +2,9 @@
  * Real-database checks of the feed: every view, date rule, filter and sort
  * of `buildFeedQuery` run as SQL through Prisma (relation filters, `nulls:
  * 'last'`, the COALESCE salary rule), the whole-word matching of the
- * free-text filters in Postgres, the seniority backfill and upsert
- * classification, the flags and counts, the state mutations and the tailor
- * claim on real timestamps.
+ * free-text filters in Postgres, the facets, the seniority backfill and
+ * upsert classification, the flags and counts, the state mutations and the
+ * tailor claim on real timestamps.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -729,6 +729,62 @@ describe('jobs feed on a real database (5899)', () => {
         id: runIds[1],
         startedAt: runStarts[2].toISOString(),
       });
+    });
+  });
+
+  describe('facets', () => {
+    it('view all: every row not hidden, unclassified counted as mid', async () => {
+      expect(await feed.getFacets(USER, 'all')).toEqual({
+        total: 5,
+        workplace: { remote: 3, onsite: 2 },
+        employmentTypes: { FULLTIME: 2, PARTTIME: 1, CONTRACTOR: 1, INTERN: 1 },
+        seniorities: {
+          intern: 0,
+          entry: 1,
+          mid: 2,
+          senior: 1,
+          lead: 1,
+          director: 0,
+        },
+        withSalary: 4,
+        matchTiers: { strong: 1, moderate: 1, weak: 0, unscored: 3 },
+        companies: [{ value: 'Check Co', count: 5 }],
+        locations: [{ value: 'Lisbon', count: 2 }],
+      });
+    });
+
+    it('view saved keeps the hidden P4', async () => {
+      expect(await feed.getFacets(USER, 'saved')).toMatchObject({
+        total: 2,
+        workplace: { remote: 1, onsite: 1 },
+        employmentTypes: { FULLTIME: 1, PARTTIME: 0, CONTRACTOR: 0, INTERN: 0 },
+        seniorities: { entry: 1, director: 1, mid: 0 },
+        withSalary: 1,
+        matchTiers: { unscored: 2 },
+        locations: [{ value: 'Lisbon', count: 1 }],
+      });
+    });
+
+    it.each(['hidden', 'applied'] as const)('view %s', async (view) => {
+      expect(await feed.getFacets(USER, view)).toMatchObject({
+        total: 1,
+        seniorities: { director: 1 },
+      });
+    });
+
+    it('ignores the date rule the default feed applies', async () => {
+      const setPosted = (at: Date | null) =>
+        prisma.jobPosting.update({
+          where: { id: ids[1] },
+          data: { posted_at: at },
+        });
+      await setPosted(new Date(now - 90 * DAY));
+      try {
+        expect((await feed.getFeed(USER, {})).total).toBe(4);
+        expect((await feed.getFacets(USER, 'all')).total).toBe(5);
+      } finally {
+        await setPosted(new Date(now - 2 * DAY));
+      }
     });
   });
 

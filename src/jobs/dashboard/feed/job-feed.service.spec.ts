@@ -3,7 +3,12 @@ import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { buildFeedQuery, buildTermMatchQuery } from './feed-query.builder';
-import { FeedRow, JobFeedService } from './job-feed.service';
+import {
+  FacetRow,
+  FeedRow,
+  JobFeedService,
+  toFeedFacets,
+} from './job-feed.service';
 import { JobsStatusService } from './jobs-status.service';
 
 const USER = 'auth0|user-1';
@@ -399,6 +404,43 @@ describe('JobFeedService', () => {
     });
   });
 
+  describe('getFacets', () => {
+    it('reads the view rows (view condition only) with the faceted columns', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([stateRow()]);
+
+      const facets = await service.getFacets(USER, 'saved');
+
+      expect(prisma.userJobState.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER, saved_at: { not: null } },
+        select: {
+          match_tier: true,
+          posting: {
+            select: {
+              is_remote: true,
+              employment_type: true,
+              seniority: true,
+              salary_min: true,
+              salary_max: true,
+              company: true,
+              location: true,
+            },
+          },
+        },
+      });
+      expect(facets.total).toBe(1);
+      expect(prisma.userJobState.count).not.toHaveBeenCalled();
+    });
+
+    it('defaults to view all', async () => {
+      await service.getFacets(USER);
+
+      expect(prisma.userJobState.findMany.mock.calls[0][0].where).toEqual({
+        auth0_user_id: USER,
+        hidden_at: null,
+      });
+    });
+  });
+
   describe('getDetail', () => {
     it('returns the posting with the full description', async () => {
       prisma.userJobState.findUnique.mockResolvedValue(
@@ -442,5 +484,130 @@ describe('JobFeedService', () => {
 
       expect(item.state.tailoredCvId).toBeNull();
     });
+  });
+});
+
+describe('toFeedFacets', () => {
+  function facetRow(
+    posting: Partial<FacetRow['posting']> = {},
+    matchTier: string | null = null,
+  ): FacetRow {
+    return {
+      match_tier: matchTier,
+      posting: {
+        is_remote: false,
+        employment_type: null,
+        seniority: 'mid',
+        salary_min: null,
+        salary_max: null,
+        company: 'Acme',
+        location: 'Lisbon',
+        ...posting,
+      },
+    };
+  }
+
+  it('reports every key with 0 for no rows', () => {
+    expect(toFeedFacets([])).toEqual({
+      total: 0,
+      workplace: { remote: 0, onsite: 0 },
+      employmentTypes: { FULLTIME: 0, PARTTIME: 0, CONTRACTOR: 0, INTERN: 0 },
+      seniorities: {
+        intern: 0,
+        entry: 0,
+        mid: 0,
+        senior: 0,
+        lead: 0,
+        director: 0,
+      },
+      withSalary: 0,
+      matchTiers: { strong: 0, moderate: 0, weak: 0, unscored: 0 },
+      companies: [],
+      locations: [],
+    });
+  });
+
+  it('counts workplace, employment types, seniorities, salary and match tiers', () => {
+    const facets = toFeedFacets([
+      facetRow(
+        {
+          is_remote: true,
+          employment_type: 'FULLTIME',
+          seniority: 'senior',
+          salary_max: 1,
+        },
+        'strong',
+      ),
+      facetRow(
+        {
+          is_remote: true,
+          employment_type: 'FULLTIME',
+          seniority: null,
+          salary_min: 1,
+        },
+        'weak',
+      ),
+      facetRow(
+        { employment_type: 'CONTRACTOR', seniority: 'lead' },
+        'moderate',
+      ),
+      facetRow({ employment_type: 'FULLTIME, PARTTIME', seniority: 'intern' }),
+      facetRow({ employment_type: 'INTERN', seniority: 'director' }, 'unknown'),
+    ]);
+
+    expect(facets).toMatchObject({
+      total: 5,
+      workplace: { remote: 2, onsite: 3 },
+      employmentTypes: { FULLTIME: 2, PARTTIME: 0, CONTRACTOR: 1, INTERN: 1 },
+      seniorities: {
+        intern: 1,
+        entry: 0,
+        mid: 1,
+        senior: 1,
+        lead: 1,
+        director: 1,
+      },
+      withSalary: 2,
+      matchTiers: { strong: 1, moderate: 1, weak: 1, unscored: 1 },
+    });
+  });
+
+  it('lists companies and locations by count desc then value asc, without blanks or remote', () => {
+    const facets = toFeedFacets([
+      facetRow({ company: 'Globex', location: 'Remote' }),
+      facetRow({ company: 'Acme', location: 'remote ' }),
+      facetRow({ company: 'Globex', location: 'Location Not Specified' }),
+      facetRow({ company: '', location: '' }),
+      facetRow({ company: '  ', location: 'Berlin' }),
+      facetRow({ company: 'Initech', location: 'Lisbon' }),
+      facetRow({ company: 'Acme', location: 'Lisbon' }),
+      facetRow({ company: 'acme', location: 'Remote (US)' }),
+    ]);
+
+    expect(facets.companies).toEqual([
+      { value: 'Acme', count: 2 },
+      { value: 'Globex', count: 2 },
+      { value: 'Initech', count: 1 },
+      { value: 'acme', count: 1 },
+    ]);
+    expect(facets.locations).toEqual([
+      { value: 'Lisbon', count: 2 },
+      { value: 'Berlin', count: 1 },
+      { value: 'Remote (US)', count: 1 },
+    ]);
+  });
+
+  it('keeps the top 100 values', () => {
+    const rows = Array.from({ length: 120 }, (_v, i) =>
+      facetRow({ company: `Company ${String(i).padStart(3, '0')}` }),
+    );
+    rows.push(facetRow({ company: 'Company 119' }));
+
+    const { companies } = toFeedFacets(rows);
+
+    expect(companies).toHaveLength(100);
+    expect(companies[0]).toEqual({ value: 'Company 119', count: 2 });
+    expect(companies[1]).toEqual({ value: 'Company 000', count: 1 });
+    expect(companies[99].value).toBe('Company 098');
   });
 });

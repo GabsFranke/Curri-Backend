@@ -5,6 +5,7 @@ import {
   buildFeedQuery,
   buildTermMatchQuery,
   feedCountWheres,
+  feedViewWhere,
   isNewState,
   isScoreOutdated,
   isStalePosting,
@@ -473,6 +474,20 @@ describe('buildTermMatchQuery', () => {
 
     expect(sql.text).not.toContain('DROP');
     expect(sql.values).toEqual([USER, termsPattern([term])]);
+  });
+});
+
+describe('feedViewWhere', () => {
+  it.each<[FeedQueryDto['view'] & string, Prisma.UserJobStateWhereInput]>([
+    ['all', { hidden_at: null }],
+    ['saved', { saved_at: { not: null } }],
+    ['applied', { applied_at: { not: null } }],
+    ['hidden', { hidden_at: { not: null } }],
+  ])('%s: the view condition only (no date rule)', (view, condition) => {
+    expect(feedViewWhere(USER, view)).toEqual({
+      auth0_user_id: USER,
+      ...condition,
+    });
   });
 });
 

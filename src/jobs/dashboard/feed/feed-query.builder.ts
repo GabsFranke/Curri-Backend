@@ -145,6 +145,17 @@ export const FEED_SORT_ORDERS: Record<
 };
 
 /**
+ * `where` of every row of the user's `view`, with no filter and no date
+ * rule: the rows the facets count.
+ */
+export function feedViewWhere(
+  userId: string,
+  view: FeedView,
+): Prisma.UserJobStateWhereInput {
+  return { auth0_user_id: userId, ...viewCondition(view) };
+}
+
+/**
  * `where` of the `new` badge count, the rows {@link isNewState} flags. Like
  * every count it ignores the request's view and filters.
  *

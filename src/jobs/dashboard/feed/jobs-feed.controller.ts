@@ -27,6 +27,8 @@ import {
 import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
 import { SearchStatusDto } from '../core/dto/status.dto';
 import {
+  FeedFacetsQueryDto,
+  FeedFacetsResponseDto,
   FeedQueryDto,
   FeedResponseDto,
   JobStateResponseDto,
@@ -47,8 +49,8 @@ const POSTING_PARAM = {
 
 /**
  * Authenticated feed routes under `dashboard/jobs` (contract 3.3):
- * `search-status`, `feed`, `postings/:postingId` with its state mutations,
- * and tailor. The user id always comes from the JWT.
+ * `search-status`, `feed`, `feed/facets`, `postings/:postingId` with its
+ * state mutations, and tailor. The user id always comes from the JWT.
  */
 @ApiTags('Jobs (dashboard)')
 @ApiBearerAuth()
@@ -84,6 +86,23 @@ export class JobsFeedController {
     @Query() query: FeedQueryDto,
   ): Promise<FeedResponseDto> {
     return this.feedService.getFeed(req.user.auth0_user_id, query);
+  }
+
+  @Get('feed/facets')
+  @ApiOperation({
+    summary:
+      'Value counts over every row of a feed view (no filters, no date rule), for the filter dialog',
+  })
+  @ApiOkResponse({ type: FeedFacetsResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid query' })
+  getFeedFacets(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: FeedFacetsQueryDto,
+  ): Promise<FeedFacetsResponseDto> {
+    return this.feedService.getFacets(
+      req.user.auth0_user_id,
+      query.view ?? 'all',
+    );
   }
 
   @Get('postings/:postingId')

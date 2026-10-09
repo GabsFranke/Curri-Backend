@@ -9,15 +9,25 @@ import {
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import {
+  EMPLOYMENT_TYPES,
+  MATCH_TIERS,
+} from '../../dto/job-search-filters.dto';
+import { SENIORITIES } from '../../types/job-search.types';
+import {
+  FeedFacetsResponseDto,
+  FeedFacetValueDto,
   FeedItemDto,
   FeedQueryDto,
   FeedResponseDto,
+  FeedView,
+  MAX_FACET_VALUES,
   PostingDetailResponseDto,
 } from './dto/feed.dto';
 import {
   buildFeedQuery,
   buildTermMatchQuery,
   feedCountWheres,
+  feedViewWhere,
   isNewState,
   isScoreOutdated,
   isStalePosting,
@@ -27,6 +37,27 @@ import { JobsStatusService } from './jobs-status.service';
 
 /** A `user_job_states` row with its posting. */
 export type FeedRow = UserJobState & { posting: JobPosting };
+
+/** The state and posting columns {@link toFeedFacets} reads. */
+export type FacetRow = Pick<UserJobState, 'match_tier'> & {
+  posting: Pick<
+    JobPosting,
+    | 'is_remote'
+    | 'employment_type'
+    | 'seniority'
+    | 'salary_min'
+    | 'salary_max'
+    | 'company'
+    | 'location'
+  >;
+};
+
+/** Locations the facets leave out (compared trimmed and lowercased). */
+const UNINFORMATIVE_LOCATIONS = new Set([
+  '',
+  'remote',
+  'location not specified',
+]);
 
 /** Per-request inputs of {@link toFeedItem}. */
 export interface FeedItemContext {
@@ -112,6 +143,35 @@ export class JobFeedService {
   }
 
   /**
+   * `GET feed/facets`: value counts over every row of `view` (only the view
+   * condition: no filters, no date rule), for the filter dialog. One read of
+   * the view's rows; feeds are capped near 2000 rows per user.
+   */
+  async getFacets(
+    userId: string,
+    view: FeedView = 'all',
+  ): Promise<FeedFacetsResponseDto> {
+    const rows = await this.prisma.userJobState.findMany({
+      where: feedViewWhere(userId, view),
+      select: {
+        match_tier: true,
+        posting: {
+          select: {
+            is_remote: true,
+            employment_type: true,
+            seniority: true,
+            salary_min: true,
+            salary_max: true,
+            company: true,
+            location: true,
+          },
+        },
+      },
+    });
+    return toFeedFacets(rows);
+  }
+
+  /**
    * `GET postings/:postingId`: one posting of the user's feed with the full
    * description. 404 `JOB_NOT_FOUND` when the user has no state row for it.
    * Reading does not mark it seen (`POST postings/:postingId/seen` does).
@@ -188,6 +248,86 @@ export class JobFeedService {
     });
     return new Set(cvs.map((cv) => cv.id));
   }
+}
+
+/**
+ * Facet counts of a view's rows (filters contract 2.5). Every employment
+ * type, seniority and match tier key is present (0 allowed): an
+ * unclassified posting counts as `mid`, a row without a stored tier as
+ * `unscored`, and an unknown employment type in none. `companies` and
+ * `locations` are the top {@link MAX_FACET_VALUES} values by count desc,
+ * then value asc; a blank company and a blank, "Remote" or "Location not
+ * specified" location are left out.
+ */
+export function toFeedFacets(rows: FacetRow[]): FeedFacetsResponseDto {
+  const facets: Omit<FeedFacetsResponseDto, 'companies' | 'locations'> = {
+    total: rows.length,
+    workplace: { remote: 0, onsite: 0 },
+    employmentTypes: { FULLTIME: 0, PARTTIME: 0, CONTRACTOR: 0, INTERN: 0 },
+    seniorities: {
+      intern: 0,
+      entry: 0,
+      mid: 0,
+      senior: 0,
+      lead: 0,
+      director: 0,
+    },
+    withSalary: 0,
+    matchTiers: { strong: 0, moderate: 0, weak: 0, unscored: 0 },
+  };
+  const companies = new Map<string, number>();
+  const locations = new Map<string, number>();
+
+  for (const { match_tier: tier, posting } of rows) {
+    facets.workplace[posting.is_remote ? 'remote' : 'onsite'] += 1;
+    const type = EMPLOYMENT_TYPES.find(
+      (known) => known === posting.employment_type,
+    );
+    if (type) {
+      facets.employmentTypes[type] += 1;
+    }
+    const seniority =
+      SENIORITIES.find((known) => known === posting.seniority) ?? 'mid';
+    facets.seniorities[seniority] += 1;
+    if (posting.salary_min !== null || posting.salary_max !== null) {
+      facets.withSalary += 1;
+    }
+    const matchTier =
+      tier === null ? 'unscored' : MATCH_TIERS.find((known) => known === tier);
+    if (matchTier) {
+      facets.matchTiers[matchTier] += 1;
+    }
+    if (posting.company.trim() !== '') {
+      companies.set(posting.company, (companies.get(posting.company) ?? 0) + 1);
+    }
+    if (!UNINFORMATIVE_LOCATIONS.has(posting.location.trim().toLowerCase())) {
+      locations.set(
+        posting.location,
+        (locations.get(posting.location) ?? 0) + 1,
+      );
+    }
+  }
+
+  return {
+    ...facets,
+    companies: topFacetValues(companies),
+    locations: topFacetValues(locations),
+  };
+}
+
+function topFacetValues(counts: Map<string, number>): FeedFacetValueDto[] {
+  return [...counts]
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) =>
+      a.count !== b.count
+        ? b.count - a.count
+        : a.value < b.value
+          ? -1
+          : a.value > b.value
+            ? 1
+            : 0,
+    )
+    .slice(0, MAX_FACET_VALUES);
 }
 
 /** A state row with its posting as a wire `FeedItem` (contract 3.1). */
