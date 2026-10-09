@@ -13,6 +13,7 @@ import { ProviderQueryLogService } from './postings/provider-query-log.service';
 import { DeduplicationService } from './providers/deduplication.service';
 import { FixtureJobProvider } from './providers/fixture.provider';
 import { HimalayasProvider } from './providers/himalayas.provider';
+import { JobicyProvider } from './providers/jobicy.provider';
 import { ProviderRegistry } from './providers/provider-registry';
 import { createProviderRegistry } from './providers/provider-registry.factory';
 import { JobSearchService } from './services/job-search.service';
@@ -36,15 +37,22 @@ import { JobSearchService } from './services/job-search.service';
     ProviderQueryLogService,
     DeduplicationService,
     HimalayasProvider,
+    JobicyProvider,
     FixtureJobProvider,
     {
       // Registration rules (env-driven, ordered) live in the factory.
       provide: ProviderRegistry,
       useFactory: (
         himalayasProvider: HimalayasProvider,
+        jobicyProvider: JobicyProvider,
         fixtureProvider: FixtureJobProvider,
-      ) => createProviderRegistry(himalayasProvider, fixtureProvider),
-      inject: [HimalayasProvider, FixtureJobProvider],
+      ) =>
+        createProviderRegistry(
+          himalayasProvider,
+          jobicyProvider,
+          fixtureProvider,
+        ),
+      inject: [HimalayasProvider, JobicyProvider, FixtureJobProvider],
     },
     JobSearchService,
   ],

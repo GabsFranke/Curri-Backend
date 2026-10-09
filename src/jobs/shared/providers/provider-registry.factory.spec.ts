@@ -3,6 +3,7 @@ import { join } from 'path';
 import { createProviderRegistry } from './provider-registry.factory';
 import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
+import { JobicyProvider } from './jobicy.provider';
 
 const mockWarn = jest.fn();
 jest.mock('../../../logger/logger.service', () => ({
@@ -14,13 +15,18 @@ jest.mock('../../../logger/logger.service', () => ({
   })),
 }));
 
-// The Himalayas provider is never asked to search here; a stand-in with its
-// source and listing terms avoids constructing an HTTP client.
+// The job boards are never asked to search here; stand-ins with their
+// source and listing terms avoid constructing HTTP clients.
 const himalayas = {
   source: 'himalayas',
   attributionName: 'Himalayas',
   syndicationAllowed: false,
 } as HimalayasProvider;
+const jobicy = {
+  source: 'jobicy',
+  attributionName: 'Jobicy',
+  syndicationAllowed: false,
+} as JobicyProvider;
 const fixture = new FixtureJobProvider();
 
 describe('createProviderRegistry', () => {
@@ -28,19 +34,19 @@ describe('createProviderRegistry', () => {
     mockWarn.mockClear();
   });
 
-  it('registers Himalayas by default', () => {
-    expect(createProviderRegistry(himalayas, fixture, {}).getSources()).toEqual(
-      ['himalayas'],
-    );
+  it('registers Himalayas, then Jobicy, by default', () => {
+    expect(
+      createProviderRegistry(himalayas, jobicy, fixture, {}).getSources(),
+    ).toEqual(['himalayas', 'jobicy']);
   });
 
   it('never registers JSearch, even with JSEARCH_API_KEY set', () => {
-    const registry = createProviderRegistry(himalayas, fixture, {
+    const registry = createProviderRegistry(himalayas, jobicy, fixture, {
       JSEARCH_API_KEY: 'k',
       JOBS_FIXTURE_PROVIDER: 'true',
     });
 
-    expect(registry.getSources()).toEqual(['himalayas', 'fixture']);
+    expect(registry.getSources()).toEqual(['himalayas', 'jobicy', 'fixture']);
     expect(registry.get('jsearch')).toBeUndefined();
   });
 
@@ -55,15 +61,28 @@ describe('createProviderRegistry', () => {
   });
 
   it('only describes Himalayas when JOBS_HIMALAYAS_DISABLED=true, keeping its listing terms', () => {
-    const registry = createProviderRegistry(himalayas, fixture, {
+    const registry = createProviderRegistry(himalayas, jobicy, fixture, {
       JOBS_HIMALAYAS_DISABLED: 'true',
       JOBS_FIXTURE_PROVIDER: 'true',
     });
 
-    expect(registry.getSources()).toEqual(['fixture']);
+    expect(registry.getSources()).toEqual(['jobicy', 'fixture']);
     expect(registry.get('himalayas')).toBeUndefined();
     expect(registry.getListingTerms('himalayas')).toEqual({
       attributionName: 'Himalayas',
+      syndicationAllowed: false,
+    });
+  });
+
+  it('only describes Jobicy when JOBS_JOBICY_DISABLED=true, keeping its listing terms', () => {
+    const registry = createProviderRegistry(himalayas, jobicy, fixture, {
+      JOBS_JOBICY_DISABLED: 'true',
+    });
+
+    expect(registry.getSources()).toEqual(['himalayas']);
+    expect(registry.get('jobicy')).toBeUndefined();
+    expect(registry.getListingTerms('jobicy')).toEqual({
+      attributionName: 'Jobicy',
       syndicationAllowed: false,
     });
   });
@@ -72,16 +91,28 @@ describe('createProviderRegistry', () => {
     'ignores JOBS_HIMALAYAS_DISABLED=%s',
     (value: string) => {
       expect(
-        createProviderRegistry(himalayas, fixture, {
+        createProviderRegistry(himalayas, jobicy, fixture, {
           JOBS_HIMALAYAS_DISABLED: value,
         }).getSources(),
-      ).toEqual(['himalayas']);
+      ).toEqual(['himalayas', 'jobicy']);
+    },
+  );
+
+  it.each(['false', '1', 'TRUE', ''])(
+    'ignores JOBS_JOBICY_DISABLED=%s',
+    (value: string) => {
+      expect(
+        createProviderRegistry(himalayas, jobicy, fixture, {
+          JOBS_JOBICY_DISABLED: value,
+        }).getSources(),
+      ).toEqual(['himalayas', 'jobicy']);
     },
   );
 
   it('registers the fixture provider when JOBS_FIXTURE_PROVIDER=true outside production', () => {
-    const registry = createProviderRegistry(himalayas, fixture, {
+    const registry = createProviderRegistry(himalayas, jobicy, fixture, {
       JOBS_HIMALAYAS_DISABLED: 'true',
+      JOBS_JOBICY_DISABLED: 'true',
       JOBS_FIXTURE_PROVIDER: 'true',
       NODE_ENV: 'development',
     });
@@ -90,40 +121,41 @@ describe('createProviderRegistry', () => {
     expect(registry.get('fixture')).toBe(fixture);
   });
 
-  it('registers Himalayas before the fixture provider when both are enabled', () => {
-    const registry = createProviderRegistry(himalayas, fixture, {
+  it('registers the job boards before the fixture provider when all are enabled', () => {
+    const registry = createProviderRegistry(himalayas, jobicy, fixture, {
       JOBS_FIXTURE_PROVIDER: 'true',
     });
 
-    expect(registry.getSources()).toEqual(['himalayas', 'fixture']);
+    expect(registry.getSources()).toEqual(['himalayas', 'jobicy', 'fixture']);
   });
 
   it.each(['false', '1', 'TRUE', undefined])(
     'ignores JOBS_FIXTURE_PROVIDER=%s',
     (value: string | undefined) => {
-      const registry = createProviderRegistry(himalayas, fixture, {
+      const registry = createProviderRegistry(himalayas, jobicy, fixture, {
         JOBS_FIXTURE_PROVIDER: value,
       });
 
-      expect(registry.getSources()).toEqual(['himalayas']);
+      expect(registry.getSources()).toEqual(['himalayas', 'jobicy']);
     },
   );
 
   it('refuses the fixture provider in production and warns', () => {
-    const registry = createProviderRegistry(himalayas, fixture, {
+    const registry = createProviderRegistry(himalayas, jobicy, fixture, {
       JOBS_FIXTURE_PROVIDER: 'true',
       NODE_ENV: 'production',
     });
 
-    expect(registry.getSources()).toEqual(['himalayas']);
+    expect(registry.getSources()).toEqual(['himalayas', 'jobicy']);
     expect(mockWarn).toHaveBeenCalledWith(
       expect.stringContaining('ignored in production'),
     );
   });
 
   it('warns when no provider ends up registered', () => {
-    const registry = createProviderRegistry(himalayas, fixture, {
+    const registry = createProviderRegistry(himalayas, jobicy, fixture, {
       JOBS_HIMALAYAS_DISABLED: 'true',
+      JOBS_JOBICY_DISABLED: 'true',
     });
 
     expect(registry.getAll()).toEqual([]);

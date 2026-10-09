@@ -1,6 +1,7 @@
 import { LoggerService } from '../../../logger/logger.service';
 import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
+import { JobicyProvider } from './jobicy.provider';
 import { ProviderRegistry } from './provider-registry';
 
 /**
@@ -10,11 +11,14 @@ import { ProviderRegistry } from './provider-registry';
  * fan-out order (which also decides deduplication precedence) is readable in
  * one place:
  *
- * 1. Himalayas, unless `JOBS_HIMALAYAS_DISABLED=true`. Disabled, it is only
- *    described, so the postings it stored keep their attribution.
- * 2. The dev fixture provider, only when `JOBS_FIXTURE_PROVIDER=true` and
+ * 1. Himalayas, unless `JOBS_HIMALAYAS_DISABLED=true`.
+ * 2. Jobicy, unless `JOBS_JOBICY_DISABLED=true`.
+ * 3. The dev fixture provider, only when `JOBS_FIXTURE_PROVIDER=true` and
  *    `NODE_ENV` is not `production` (in production the flag is ignored with a
  *    warning).
+ *
+ * A disabled job board is only described, so the postings it stored keep
+ * their attribution.
  *
  * JSearch (`jsearch.provider.ts`) is kept but not wired in: it only covers
  * the US market for our users. To re-enable it, add `JSearchProvider` to the
@@ -25,6 +29,7 @@ import { ProviderRegistry } from './provider-registry';
  */
 export function createProviderRegistry(
   himalayasProvider: HimalayasProvider,
+  jobicyProvider: JobicyProvider,
   fixtureProvider: FixtureJobProvider,
   env: NodeJS.ProcessEnv = process.env,
 ): ProviderRegistry {
@@ -38,6 +43,13 @@ export function createProviderRegistry(
     );
   } else {
     registry.register(himalayasProvider);
+  }
+
+  if (env.JOBS_JOBICY_DISABLED === 'true') {
+    registry.describe(jobicyProvider);
+    logger.log('Jobicy job provider disabled (JOBS_JOBICY_DISABLED=true)');
+  } else {
+    registry.register(jobicyProvider);
   }
 
   if (env.JOBS_FIXTURE_PROVIDER === 'true') {
@@ -55,7 +67,7 @@ export function createProviderRegistry(
 
   if (registry.getSources().length === 0) {
     logger.warn(
-      'No job providers registered: unset JOBS_HIMALAYAS_DISABLED, or set JOBS_FIXTURE_PROVIDER=true outside production',
+      'No job providers registered: unset JOBS_HIMALAYAS_DISABLED or JOBS_JOBICY_DISABLED, or set JOBS_FIXTURE_PROVIDER=true outside production',
     );
   }
 
