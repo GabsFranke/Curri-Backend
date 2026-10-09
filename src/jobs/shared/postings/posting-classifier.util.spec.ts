@@ -29,7 +29,7 @@ describe('classifySeniority', () => {
     ['Summer Internship - Data', 'intern'],
     ['Co-op Student, Firmware', 'intern'],
     ['Engineering Coop (Fall)', 'intern'],
-    ['Intern Director of Programs', 'intern'],
+    ['Intern Director of Programs', 'director'],
     ['Director of Engineering', 'director'],
     ['Head of Product', 'director'],
     ['VP, Engineering', 'director'],
@@ -82,6 +82,45 @@ describe('classifySeniority', () => {
     expect(classifySeniority(title)).toBe('mid');
   });
 
+  it.each<[string, Seniority]>([
+    ['Staff Engineer', 'lead'],
+    ['Staff Software Engineer', 'lead'],
+    ['Staff Data Scientist', 'lead'],
+    ['Staff Product Designer', 'lead'],
+    ['Staff Engineer, Payroll Accounting', 'lead'],
+    ['Staff Accountant', 'mid'],
+    ['Staff Nurse - ICU', 'mid'],
+    ['Staff Writer', 'mid'],
+    ['Staff Auditor', 'mid'],
+    ['Senior Staff Accountant', 'senior'],
+    ['Staff RN, Med/Surg', 'mid'],
+  ])('staff: "%s" is %s', (title, expected) => {
+    expect(classifySeniority(title)).toBe(expected);
+  });
+
+  it.each(['SVP, Sales', 'EVP Operations', 'CEO', 'CFO', 'COO', 'CMO', 'CISO'])(
+    '"%s" is director',
+    (title) => {
+      expect(classifySeniority(title)).toBe('director');
+    },
+  );
+
+  it.each<[string, Seniority]>([
+    ['Internship Coordinator', 'mid'],
+    ['Internship Program Manager', 'mid'],
+    ['Intern Recruiter', 'mid'],
+    ['Internship Program Director', 'director'],
+    ['Intern, Program Management', 'intern'],
+    ['Product Intern (Summer)', 'intern'],
+  ])('"%s" is %s (a program role is not an intern)', (title, expected) => {
+    expect(classifySeniority(title)).toBe(expected);
+  });
+
+  it('reads titles with odd whitespace like single spaces', () => {
+    expect(classifySeniority('  Head \n\t of   Data ')).toBe('director');
+    expect(classifySeniority('Software Engineer   III  ')).toBe('senior');
+  });
+
   it('is case-insensitive for keywords', () => {
     expect(classifySeniority('SENIOR ENGINEER')).toBe('senior');
     expect(classifySeniority('junior engineer')).toBe('entry');
@@ -130,6 +169,71 @@ describe('extractMinYearsExperience', () => {
     expect(extractMinYearsExperience(text)).toBe(2);
   });
 
+  it.each<[string, number | null]>([
+    ['Must be 18 years or older with experience in sales', null],
+    ['Applicants must be 21 years of age; sales experience a plus', null],
+    ['16 years old minimum, no experience needed', null],
+    ['We have 25 years of experience serving clients', null],
+    ["We've 20 years experience in logistics", null],
+    ['We bring over 15 years of experience to every project.', null],
+    ['Our team has more than 12 years of experience in fintech.', null],
+    ['We require 5+ years of experience.', 5],
+    ['You have 4 years of experience with Go.', 4],
+    [
+      'We have 25 years of experience serving clients. You have 3+ years of experience.',
+      3,
+    ],
+    ['2+ years of relevant, hands-on experience', 2],
+    ['3 years of proven, relevant experience', 3],
+  ])('%p asks for %p', (text, expected) => {
+    expect(extractMinYearsExperience(text)).toBe(expected);
+  });
+
+  it('reads figures across odd whitespace', () => {
+    expect(
+      extractMinYearsExperience(
+        'Requirements:\n\n  5 \n -  7\t years \n of\n experience',
+      ),
+    ).toBe(5);
+  });
+
+  describe('stays linear on adversarial descriptions (12000 chars)', () => {
+    /** Best of three runs, so a scheduling hiccup does not fail it. */
+    function bestOfThreeMs(text: string): number {
+      let best = Number.POSITIVE_INFINITY;
+      for (let run = 0; run < 3; run += 1) {
+        const started = process.hrtime.bigint();
+        extractMinYearsExperience(text);
+        const elapsed = Number(process.hrtime.bigint() - started) / 1e6;
+        best = Math.min(best, elapsed);
+      }
+      return best;
+    }
+
+    it.each<[string, string]>([
+      ['a range then 11000 newlines', `5 - 7${'\n'.repeat(11_000)}`],
+      [
+        '1600-space runs around 5, - and 7',
+        `${' '.repeat(1600)}5${' '.repeat(1600)}-${' '.repeat(1600)}7${' '.repeat(1600)} years`.padEnd(
+          12_000,
+          ' ',
+        ),
+      ],
+      [
+        'many figures each before a long whitespace run',
+        Array.from({ length: 60 }, () => `3 +${' '.repeat(190)}`).join(''),
+      ],
+      [
+        'experience then long separator runs',
+        `experience${' :('.repeat(3_990)}`,
+      ],
+      ['digits and dashes', '1-'.repeat(6_000)],
+    ])('%s', (_label, text) => {
+      expect(text.length).toBeGreaterThanOrEqual(10_000);
+      expect(bestOfThreeMs(text)).toBeLessThan(50);
+    });
+  });
+
   it('ignores figures above 30', () => {
     expect(extractMinYearsExperience('35 years of experience')).toBeNull();
     expect(
@@ -142,7 +246,8 @@ describe('extractMinYearsExperience', () => {
   it.each([
     ['', 'empty text'],
     ['We have 5 offices worldwide.', 'no years'],
-    ['Founded 25 years ago, our experience counts.', 'punctuation in between'],
+    ['Founded 25 years ago, our experience counts.', 'years ago'],
+    ['5 years. Experience matters.', 'a sentence end in between'],
     [
       '5 years in a fast growing startup environment with experience',
       'too far apart',
