@@ -110,6 +110,97 @@ describe('RunResultsWriter', () => {
       ]);
     });
 
+    describe('jobs merged from several providers', () => {
+      /** Feed rows the user has: posting id and whether it is hidden. */
+      function userHas(rows: Array<[string, boolean]>): void {
+        tx.userJobState.findMany.mockImplementation(
+          ({
+            where,
+            select,
+          }: {
+            where: { posting_id: { in: string[] } };
+            select: { hidden_at?: boolean };
+          }) =>
+            Promise.resolve(
+              rows
+                .filter(([id]) => where.posting_id.in.includes(id))
+                .map(([id, hidden]) =>
+                  select.hidden_at
+                    ? { posting_id: id, hidden_at: hidden ? foundAt : null }
+                    : { posting_id: id },
+                ),
+            ),
+        );
+      }
+
+      it('records a job under the copy the user already has', async () => {
+        userHas([['jobicy-copy', false]]);
+
+        const added = await writer.recordSearchResults(
+          asTx(),
+          USER,
+          'run-4',
+          ['himalayas-kept', 'other'],
+          foundAt,
+          { 'himalayas-kept': ['jobicy-copy'] },
+        );
+
+        expect(added).toBe(1);
+        expect(tx.userJobState.createMany).toHaveBeenCalledWith({
+          data: [
+            expect.objectContaining({ posting_id: 'other', relevance_rank: 1 }),
+          ],
+          skipDuplicates: true,
+        });
+        const [, ...params] = tx.$executeRaw.mock.calls[0] as unknown[];
+        expect(params).toEqual([foundAt, 'run-4', ['jobicy-copy'], [0], USER]);
+      });
+
+      it('skips a job when the user hid any of its copies', async () => {
+        userHas([
+          ['kept', false],
+          ['hidden-copy', true],
+        ]);
+
+        const added = await writer.recordSearchResults(
+          asTx(),
+          USER,
+          'run-5',
+          ['kept', 'other'],
+          foundAt,
+          { kept: ['hidden-copy'] },
+        );
+
+        expect(added).toBe(1);
+        expect(tx.userJobState.createMany).toHaveBeenCalledWith({
+          data: [
+            expect.objectContaining({ posting_id: 'other', relevance_rank: 0 }),
+          ],
+          skipDuplicates: true,
+        });
+        expect(tx.$executeRaw).not.toHaveBeenCalled();
+      });
+
+      it('records the kept posting when the user has none of the copies', async () => {
+        userHas([]);
+
+        const added = await writer.recordSearchResults(
+          asTx(),
+          USER,
+          'run-6',
+          ['kept'],
+          foundAt,
+          { kept: ['copy-a', 'copy-b'] },
+        );
+
+        expect(added).toBe(1);
+        expect(tx.userJobState.createMany).toHaveBeenCalledWith({
+          data: [expect.objectContaining({ posting_id: 'kept' })],
+          skipDuplicates: true,
+        });
+      });
+    });
+
     it('writes nothing for an empty run', async () => {
       await expect(
         writer.recordSearchResults(asTx(), USER, 'run-3', [], foundAt),

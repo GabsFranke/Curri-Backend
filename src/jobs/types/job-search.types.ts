@@ -100,6 +100,12 @@ export interface FetchPostingsResult {
    * query order, then provider order within one result).
    */
   postings: JobPosting[];
+  /**
+   * Ids of the other stored postings merged into a kept one (the same job
+   * from another provider), by kept posting id; kept postings without
+   * merged copies are absent.
+   */
+  copies: Record<string, string[]>;
   /** Provider requests made: the query-log misses, failed ones included. */
   providerCalls: number;
   /** Details of every failed provider/query pair. */

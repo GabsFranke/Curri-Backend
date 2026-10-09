@@ -174,6 +174,7 @@ export class SearchRunWorker {
           run.id,
           postingIds,
           foundAt,
+          result.copies,
         );
         await this.writer.pruneFeed(tx, run.auth0_user_id);
         return added;

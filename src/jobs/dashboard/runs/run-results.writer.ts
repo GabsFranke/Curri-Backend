@@ -33,10 +33,16 @@ export class RunResultsWriter {
    * for the whole run, equal to the run's `started_at`, so they count as new
    * for `isNew`). Existing rows keep `first_found_at` and every user
    * timestamp and get `last_found_at = foundAt`. Every row gets
-   * `last_run_id` and `relevance_rank` (its 0-based position in
-   * `postingIds`). Existing rows are updated in one statement.
+   * `last_run_id` and `relevance_rank` (its 0-based position among the
+   * recorded postings). Existing rows are updated in one statement.
+   *
+   * A job merged from several providers' postings ({@link chooseCopies}) is
+   * recorded under the copy the user already has, and left out when the
+   * user hid any of its copies, so which copy deduplication keeps (it can
+   * change between runs) never brings a job back as new.
    *
    * @param postingIds - the run's deduplicated postings in provider order
+   * @param copies - other postings merged into a kept one, by its id
    * @returns how many postings entered the feed with this run
    */
   async recordSearchResults(
@@ -45,8 +51,14 @@ export class RunResultsWriter {
     runId: string,
     postingIds: string[],
     foundAt: Date,
+    copies: Record<string, string[]> = {},
   ): Promise<number> {
-    const ids = [...new Set(postingIds)];
+    const ids = await this.chooseCopies(
+      tx,
+      userId,
+      [...new Set(postingIds)],
+      copies,
+    );
     if (ids.length === 0) {
       return 0;
     }
@@ -99,6 +111,44 @@ export class RunResultsWriter {
     }
 
     return created.count;
+  }
+
+  /**
+   * The posting to record for each found job. A job with merged copies is
+   * recorded under the first of the kept posting and its copies that the
+   * user already has a feed row for (else the kept posting), and skipped
+   * when any of them is hidden. Jobs without copies are kept as they are.
+   */
+  private async chooseCopies(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    ids: string[],
+    copies: Record<string, string[]>,
+  ): Promise<string[]> {
+    const groups = new Map(
+      ids.map((id) => [id, [id, ...(copies[id] ?? [])]] as const),
+    );
+    const candidates = [...groups.values()]
+      .filter((group) => group.length > 1)
+      .flat();
+    if (candidates.length === 0) {
+      return ids;
+    }
+
+    const states = await tx.userJobState.findMany({
+      where: { auth0_user_id: userId, posting_id: { in: candidates } },
+      select: { posting_id: true, hidden_at: true },
+    });
+    const stateOf = new Map(states.map((state) => [state.posting_id, state]));
+    const chosen: string[] = [];
+    for (const [id, group] of groups) {
+      if (group.length === 1) {
+        chosen.push(id);
+      } else if (!group.some((copy) => stateOf.get(copy)?.hidden_at)) {
+        chosen.push(group.find((copy) => stateOf.has(copy)) ?? id);
+      }
+    }
+    return [...new Set(chosen)];
   }
 
   /**

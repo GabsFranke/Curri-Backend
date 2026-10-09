@@ -27,6 +27,7 @@ import {
   ProviderFailureReason,
 } from '../../types/job-search.types';
 import { isCountryCode } from '../countries/countries.util';
+import { isOpenToCountry } from '../countries/eligibility.util';
 import {
   JobProviderError,
   ProviderBudgetExceededError,
@@ -106,10 +107,14 @@ interface FanOutTask {
 /** A task's postings: fresh from the provider, or log-hit ids to load. */
 type TaskOutcome = { rows: JobPosting[] } | { cachedIds: string[] };
 
-/** A deduplicated posting and its listing (with merged source tags). */
+/**
+ * A deduplicated posting and its listing (with merged source tags), plus
+ * the ids of the other stored postings merged into it.
+ */
 interface FetchedEntry {
   posting: JobPosting;
   listing: JobListing;
+  copies: string[];
 }
 
 /**
@@ -213,8 +218,15 @@ export class JobSearchService {
       queries,
       options,
     );
+    const copies: Record<string, string[]> = {};
+    for (const entry of entries) {
+      if (entry.copies.length > 0) {
+        copies[entry.posting.id] = entry.copies;
+      }
+    }
     return {
       postings: entries.map((entry) => entry.posting),
+      copies,
       providerCalls,
       failures,
     };
@@ -616,7 +628,11 @@ export class JobSearchService {
     )) {
       const posting = rowByKey.get(postingKey(listing.source, listing.id));
       if (posting) {
-        entries.push({ posting, listing });
+        entries.push({
+          posting,
+          listing,
+          copies: mergedCopies(listing, posting, rowByKey),
+        });
       }
     }
 
@@ -631,6 +647,11 @@ export class JobSearchService {
    * Calls the provider for one query-log miss, upserts the postings and logs
    * the fetch. Only a successful array result is logged, so a failure or a
    * malformed response is retried on the next search.
+   *
+   * A task for one Location country keeps only the listings open to it
+   * ({@link isOpenToCountry}): a remote listing restricted to other
+   * countries is neither stored nor logged for that task, whatever the
+   * provider returned.
    */
   private async runTask(
     task: FanOutTask,
@@ -658,9 +679,19 @@ export class JobSearchService {
       );
     }
 
-    const rows = await this.postings.upsertListings(
-      listings.filter((listing) => !!listing),
+    const country = query.filters.country;
+    const eligible = listings.filter(
+      (listing) =>
+        !!listing &&
+        (country === undefined || isOpenToCountry(listing, country)),
     );
+    if (eligible.length < listings.length) {
+      this.logger.debug(
+        `${provider.source} "${query.text}" ${country ?? ''}: ${listings.length - eligible.length} of ${listings.length} listings dropped, not open to the Location country`,
+      );
+    }
+
+    const rows = await this.postings.upsertListings(eligible);
     try {
       await this.queryLog.record(
         provider.source,
@@ -910,6 +941,25 @@ function failureReason(error: unknown): ProviderFailureReason {
     }
   }
   return 'unavailable';
+}
+
+/**
+ * Ids of the stored postings merged into `kept`: every other provider id
+ * the deduplicated listing carries in `sourceIds`, as stored rows.
+ */
+function mergedCopies(
+  listing: JobListing,
+  kept: JobPosting,
+  rowByKey: Map<string, JobPosting>,
+): string[] {
+  const ids = new Set<string>();
+  for (const [source, id] of Object.entries(listing.sourceIds ?? {})) {
+    const row = rowByKey.get(postingKey(source, id));
+    if (row && row.id !== kept.id) {
+      ids.add(row.id);
+    }
+  }
+  return [...ids];
 }
 
 /** `postedDate` as epoch millis, or `undefined` when missing or invalid. */

@@ -70,7 +70,12 @@ describe('SearchRunWorker', () => {
       auto_free_match: false,
       free_match_outcome: null,
     };
-    fetched = { postings: rows('p1', 'p2'), providerCalls: 2, failures: [] };
+    fetched = {
+      postings: rows('p1', 'p2'),
+      copies: { p1: ['p1-copy'] },
+      providerCalls: 2,
+      failures: [],
+    };
     prisma = {
       jobSearchRun: {
         updateMany: jest.fn(
@@ -132,9 +137,17 @@ describe('SearchRunWorker', () => {
     );
     const startedAt = run.started_at as Date;
     expect(startedAt).toBeInstanceOf(Date);
-    const [, user, runId, postingIds, foundAt] = writer.recordSearchResults.mock
-      .calls[0] as [unknown, string, string, string[], Date];
+    const [, user, runId, postingIds, foundAt, copies] = writer
+      .recordSearchResults.mock.calls[0] as [
+      unknown,
+      string,
+      string,
+      string[],
+      Date,
+      Record<string, string[]>,
+    ];
     expect([user, runId, postingIds]).toEqual([USER, 'run-1', ['p1', 'p2']]);
+    expect(copies).toEqual({ p1: ['p1-copy'] });
     // V11: one Date for started_at and every first_found_at of the run.
     expect(foundAt).toBe(startedAt);
     expect(finishData()).toMatchObject({
@@ -199,7 +212,12 @@ describe('SearchRunWorker', () => {
   });
 
   it('is partial when some tasks failed but postings were found', async () => {
-    fetched = { postings: rows('p1'), providerCalls: 2, failures: [failure] };
+    fetched = {
+      postings: rows('p1'),
+      copies: {},
+      providerCalls: 2,
+      failures: [failure],
+    };
 
     await worker.run('run-1');
 
@@ -212,6 +230,7 @@ describe('SearchRunWorker', () => {
   it('fails when no provider is registered', async () => {
     fetched = {
       postings: [],
+      copies: {},
       providerCalls: 0,
       failures: [{ provider: 'none', query: '', reason: 'not_configured' }],
     };

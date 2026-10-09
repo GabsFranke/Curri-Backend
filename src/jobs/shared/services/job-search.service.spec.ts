@@ -1400,6 +1400,7 @@ describe('JobSearchService', () => {
 
       expect(result).toEqual({
         postings: [],
+        copies: {},
         providerCalls: 1,
         failures: [
           { provider: 'provider-a', query: 'react', reason: 'timeout' },
@@ -1494,6 +1495,7 @@ describe('JobSearchService', () => {
         service.fetchPostings([{ query: 'react' }]),
       ).resolves.toEqual({
         postings: [],
+        copies: {},
         providerCalls: 0,
         failures: [{ provider: 'none', query: '', reason: 'not_configured' }],
       });
@@ -1949,6 +1951,95 @@ describe('JobSearchService', () => {
 
       // USER's exhausted budget was evicted, so USER starts over.
       expect(() => service.reserveProviderCalls(USER, 1)).not.toThrow();
+    });
+  });
+
+  describe('Location eligibility', () => {
+    const reachListings = () => [
+      listing({
+        id: 'latam',
+        url: 'https://a.com/1',
+        isRemote: true,
+        remoteScope: 'restricted',
+        locationRestrictions: ['AR', 'CL'],
+      }),
+      listing({
+        id: 'mexico-only',
+        url: 'https://a.com/2',
+        isRemote: true,
+        remoteScope: 'restricted',
+        locationRestrictions: ['MX'],
+      }),
+      listing({
+        id: 'worldwide',
+        url: 'https://a.com/3',
+        isRemote: true,
+        remoteScope: 'worldwide',
+      }),
+      listing({
+        id: 'unknown',
+        url: 'https://a.com/4',
+        isRemote: true,
+        remoteScope: 'unknown',
+      }),
+      listing({
+        id: 'on-site',
+        url: 'https://a.com/5',
+        isRemote: false,
+        country: 'MX',
+      }),
+    ];
+
+    it('drops listings restricted to other countries before storing them', async () => {
+      const provider = new ProviderA(async () => reachListings());
+      const { service, db } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([
+        { query: 'react', filters: { country: 'CL' } },
+      ]);
+
+      expect(result.postings.map((row) => row.external_id)).toEqual([
+        'latam',
+        'worldwide',
+        'unknown',
+        'on-site',
+      ]);
+      expect(db.postings.map((row) => row.external_id)).not.toContain(
+        'mexico-only',
+      );
+      expect(db.fetches[0].posting_ids).toHaveLength(4);
+    });
+
+    it('keeps every listing of a search without a Location', async () => {
+      const provider = new ProviderA(async () => reachListings());
+      const { service } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(result.postings).toHaveLength(5);
+    });
+  });
+
+  describe('merged copies', () => {
+    it('reports the stored postings merged into each kept one', async () => {
+      const providerA = new ProviderA(async () => [
+        listing({ id: 'a-1', url: 'https://same.com/1', source: 'provider-a' }),
+        listing({ id: 'a-2', url: 'https://a.com/2', source: 'provider-a' }),
+      ]);
+      const providerB = new ProviderB(async () => [
+        listing({ id: 'b-1', url: 'https://same.com/1', source: 'provider-b' }),
+      ]);
+      const { service, db } = buildHarness([providerA, providerB]);
+
+      const result = await service.fetchPostings([{ query: 'react' }]);
+
+      const idOf = (externalId: string) =>
+        db.postings.find((row) => row.external_id === externalId)?.id;
+      expect(result.postings.map((row) => row.external_id)).toEqual([
+        'a-1',
+        'a-2',
+      ]);
+      expect(result.copies).toEqual({ [idOf('a-1') as string]: [idOf('b-1')] });
     });
   });
 
