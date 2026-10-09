@@ -6,6 +6,7 @@ import {
   ProviderCallOptions,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
+import { isCountryCode } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
 import { httpUrlOrEmpty } from './safe-url.util';
 
@@ -213,6 +214,11 @@ export class JSearchProvider implements JobProvider {
     if (query.filters) {
       if (query.filters.location) {
         params.location = query.filters.location;
+      }
+      // JSearch searches one country per call (default `us`), as a
+      // lowercase ISO code.
+      if (query.filters.country) {
+        params.country = query.filters.country.toLowerCase();
       }
       // v2 renamed `remote_jobs_only` to `work_from_home` and silently
       // ignores the old name. Only `true` narrows the search; on-site-only
@@ -443,8 +449,18 @@ export class JSearchProvider implements JobProvider {
       postedDate: job.job_posted_at_datetime_utc
         ? new Date(job.job_posted_at_datetime_utc)
         : new Date(),
+      country: this.onSiteCountry(job),
       source: JSEARCH_SOURCE,
     };
+  }
+
+  /** ISO code of an on-site job's country, when JSearch reports a valid one. */
+  private onSiteCountry(job: JSearchJobData): string | undefined {
+    const code =
+      typeof job.job_country === 'string'
+        ? job.job_country.trim().toUpperCase()
+        : '';
+    return !job.job_is_remote && isCountryCode(code) ? code : undefined;
   }
 
   /**

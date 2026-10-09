@@ -222,6 +222,7 @@ describe('JSearchProvider', () => {
         salaryMax: 180000,
         salaryCurrency: 'USD',
         postedDate: new Date('2026-06-01T12:00:00.000Z'),
+        country: 'US',
         source: 'jsearch',
       });
 
@@ -286,6 +287,30 @@ describe('JSearchProvider', () => {
           employment_types: 'FULLTIME,CONTRACTOR',
         }),
       });
+    });
+
+    it('passes filters.country as the lowercase country param', async () => {
+      mockGet.mockResolvedValueOnce({
+        data: { ...mockJSearchSuccessResponse, data: [] },
+      });
+
+      await provider.search({ query: 'developer', filters: { country: 'AR' } });
+
+      expect(mockGet).toHaveBeenCalledWith('/search-v2', {
+        params: expect.objectContaining({ query: 'developer', country: 'ar' }),
+      });
+    });
+
+    it('sets country only on on-site jobs with a valid ISO code', async () => {
+      mockGet.mockResolvedValueOnce({ data: mockJSearchSuccessResponse });
+      const [onSite, remote, empty] = await provider.search(baseSearchQuery);
+      mockGet.mockResolvedValueOnce(singleJobResponse({ job_country: 'XX' }));
+      const [invalid] = await provider.search(baseSearchQuery);
+
+      expect(onSite.country).toBe('US');
+      expect(remote.country).toBeUndefined();
+      expect(empty.country).toBeUndefined();
+      expect(invalid.country).toBeUndefined();
     });
 
     it('should not pass date_posted when filter is "any"', async () => {

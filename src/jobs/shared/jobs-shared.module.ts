@@ -12,7 +12,7 @@ import { PostingBackfillService } from './postings/posting-backfill.service';
 import { ProviderQueryLogService } from './postings/provider-query-log.service';
 import { DeduplicationService } from './providers/deduplication.service';
 import { FixtureJobProvider } from './providers/fixture.provider';
-import { JSearchProvider } from './providers/jsearch.provider';
+import { HimalayasProvider } from './providers/himalayas.provider';
 import { ProviderRegistry } from './providers/provider-registry';
 import { createProviderRegistry } from './providers/provider-registry.factory';
 import { JobSearchService } from './services/job-search.service';
@@ -35,16 +35,16 @@ import { JobSearchService } from './services/job-search.service';
     PostingBackfillService,
     ProviderQueryLogService,
     DeduplicationService,
-    JSearchProvider,
+    HimalayasProvider,
     FixtureJobProvider,
     {
       // Registration rules (env-driven, ordered) live in the factory.
       provide: ProviderRegistry,
       useFactory: (
-        jsearchProvider: JSearchProvider,
+        himalayasProvider: HimalayasProvider,
         fixtureProvider: FixtureJobProvider,
-      ) => createProviderRegistry(jsearchProvider, fixtureProvider),
-      inject: [JSearchProvider, FixtureJobProvider],
+      ) => createProviderRegistry(himalayasProvider, fixtureProvider),
+      inject: [HimalayasProvider, FixtureJobProvider],
     },
     JobSearchService,
   ],

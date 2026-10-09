@@ -1,4 +1,4 @@
-import { ProviderRegistry } from './provider-registry';
+import { ProviderRegistry, listingTermsOf } from './provider-registry';
 import { JobProvider } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 
@@ -206,6 +206,51 @@ describe('ProviderRegistry', () => {
 
     it('should return an empty list when nothing is registered', () => {
       expect(registry.getSources()).toEqual([]);
+    });
+  });
+
+  describe('listing terms', () => {
+    const attributed = Object.assign(new FakeProviderA('board'), {
+      attributionName: 'Board',
+      syndicationAllowed: false,
+    });
+
+    it('defaults to no attribution and syndication allowed', () => {
+      expect(listingTermsOf(new FakeProviderA())).toEqual({
+        attributionName: null,
+        syndicationAllowed: true,
+      });
+      expect(listingTermsOf(undefined)).toEqual({
+        attributionName: null,
+        syndicationAllowed: true,
+      });
+      expect(
+        listingTermsOf(
+          Object.assign(new FakeProviderA(), { attributionName: '  ' }),
+        ).attributionName,
+      ).toBeNull();
+    });
+
+    it('reads the terms of a registered provider, case-insensitively', () => {
+      registry.register(attributed);
+
+      expect(registry.getListingTerms('BOARD')).toEqual({
+        attributionName: 'Board',
+        syndicationAllowed: false,
+      });
+      expect(registry.getListingTerms('unknown')).toEqual({
+        attributionName: null,
+        syndicationAllowed: true,
+      });
+    });
+
+    it('knows a described provider for its terms only', () => {
+      registry.describe(attributed);
+
+      expect(registry.getListingTerms('board').attributionName).toBe('Board');
+      expect(registry.get('board')).toBeUndefined();
+      expect(registry.getSources()).toEqual([]);
+      expect(registry.getAll()).toEqual([]);
     });
   });
 });

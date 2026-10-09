@@ -161,6 +161,18 @@ describe('FixtureJobProvider', () => {
       expect(onSiteOnly.every((job) => job.isRemote === false)).toBe(true);
     });
 
+    it('returns the same postings for any country (no network, no narrowing)', async () => {
+      const anywhere = await provider.search({ query: 'engineer' });
+      const argentina = await provider.search({
+        query: 'engineer',
+        filters: { country: 'AR' },
+      });
+
+      expect(argentina.map((job) => job.id)).toEqual(
+        anywhere.map((job) => job.id),
+      );
+    });
+
     it('dates postings relative to now', async () => {
       jest.useFakeTimers({ now: new Date('2026-10-07T12:00:00Z') });
 

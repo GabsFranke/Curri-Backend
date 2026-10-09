@@ -10,8 +10,25 @@ export interface ProviderCallOptions {
 }
 
 /**
+ * How a provider's postings may be shown and passed on (contract L4),
+ * resolved with defaults from the optional {@link JobProvider} members.
+ */
+export interface ProviderListingTerms {
+  /**
+   * Source to credit wherever one of its postings is shown in detail ("Job
+   * data from X", "View on X"), or null when none is required.
+   */
+  attributionName: string | null;
+  /**
+   * false when the terms forbid passing postings on: their public pages get
+   * no JobPosting structured data and are not indexed.
+   */
+  syndicationAllowed: boolean;
+}
+
+/**
  * Contract for job board provider implementations.
- * Each provider (JSearch, the dev fixture provider, ...) implements this
+ * Each provider (Himalayas, the dev fixture provider, ...) implements this
  * interface to normalize job search results into a unified JobListing shape.
  *
  * Providers throw {@link JobProviderError} on failure instead of returning an
@@ -23,6 +40,24 @@ export interface JobProvider {
    * Every listing the provider returns carries this value in `source`.
    */
   readonly source: string;
+
+  /**
+   * How long a fetched (query, filters) stays fresh in the shared query log.
+   * Default: the log TTL (`JOBS_QUERY_LOG_TTL_MINUTES`, 15 minutes).
+   */
+  readonly queryLogTtlMs?: number;
+
+  /**
+   * Source the provider's terms require crediting next to its postings.
+   * Default: none.
+   */
+  readonly attributionName?: string;
+
+  /**
+   * false when the provider's terms forbid syndicating its postings (for
+   * example to Google Jobs). Default true.
+   */
+  readonly syndicationAllowed?: boolean;
 
   /**
    * Search for jobs using the provider's API.

@@ -1,4 +1,15 @@
 /**
+ * Who may apply to a remote posting:
+ * - `worldwide`: no restriction listed;
+ * - `restricted`: only candidates in the listed countries;
+ * - `unknown`: the provider gives no data (legacy JSearch rows).
+ *
+ * On-site postings have none (`null` in `job_postings.remote_scope`).
+ */
+export const REMOTE_SCOPES = ['worldwide', 'restricted', 'unknown'] as const;
+export type RemoteScope = (typeof REMOTE_SCOPES)[number];
+
+/**
  * Unified job listing shape returned by all job board providers.
  * Normalized from provider-specific API responses.
  */
@@ -50,8 +61,9 @@ export interface JobListing {
    */
   sourceIds?: Record<string, string>;
   /**
-   * Seniority derived from the title at upsert (`job_postings.seniority`).
-   * Set only on listings read from a stored posting that was classified.
+   * Seniority (`job_postings.seniority`). From a provider: its own level,
+   * mapped to a `Seniority`, which wins over the title classifier at
+   * upsert. From a stored posting: the stored value, when classified.
    */
   seniority?: string;
   /**
@@ -60,6 +72,22 @@ export interface JobListing {
    * stored posting that states one.
    */
   minYearsExperience?: number;
+  /** ISO 3166-1 alpha-2 code of an on-site posting's country. */
+  country?: string;
+  /**
+   * ISO codes of the countries a remote posting is restricted to; empty or
+   * absent when none are listed.
+   */
+  locationRestrictions?: string[];
+  /** UTC offsets in hours a remote posting is restricted to. */
+  timezoneRestrictions?: number[];
+  /**
+   * Who may apply to a remote posting. Absent from a provider without the
+   * data; stored as `unknown` for a remote posting then.
+   */
+  remoteScope?: RemoteScope;
+  /** When the provider expires the posting; past = "may be closed". */
+  expiresAt?: Date;
 }
 
 /**
@@ -102,6 +130,11 @@ export interface MatchScore {
 export interface JobSearchFilters {
   /** Geographic location filter */
   location?: string;
+  /**
+   * ISO 3166-1 alpha-2 code (uppercase) of the country the candidate can
+   * work from. A search runs once per draft Location with it set.
+   */
+  country?: string;
   /** Filter for remote-only positions */
   remote?: boolean;
   /** Filter by posting date range */

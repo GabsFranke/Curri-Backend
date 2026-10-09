@@ -47,6 +47,8 @@ function tokenize(text: string): string[] {
  * token match: each distinct query token scores 3 points when it appears in
  * the title and 1 point when it appears in the description. Postings are
  * returned best score first; a query with no hits returns an empty list.
+ * `filters.remote` narrows the results; `filters.country` (a search
+ * Location) does not, so every Location gets the same postings.
  */
 @Injectable()
 export class FixtureJobProvider implements JobProvider {

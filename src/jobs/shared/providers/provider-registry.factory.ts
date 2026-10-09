@@ -1,6 +1,6 @@
 import { LoggerService } from '../../../logger/logger.service';
 import { FixtureJobProvider } from './fixture.provider';
-import { JSearchProvider } from './jsearch.provider';
+import { HimalayasProvider } from './himalayas.provider';
 import { ProviderRegistry } from './provider-registry';
 
 /**
@@ -10,23 +10,34 @@ import { ProviderRegistry } from './provider-registry';
  * fan-out order (which also decides deduplication precedence) is readable in
  * one place:
  *
- * 1. JSearch, only when `JSEARCH_API_KEY` is set.
+ * 1. Himalayas, unless `JOBS_HIMALAYAS_DISABLED=true`. Disabled, it is only
+ *    described, so the postings it stored keep their attribution.
  * 2. The dev fixture provider, only when `JOBS_FIXTURE_PROVIDER=true` and
  *    `NODE_ENV` is not `production` (in production the flag is ignored with a
  *    warning).
  *
+ * JSearch (`jsearch.provider.ts`) is kept but not wired in: it only covers
+ * the US market for our users. To re-enable it, add `JSearchProvider` to the
+ * `JobsSharedModule` providers and to this factory's `inject` list, take it
+ * as a parameter here and register it when `JSEARCH_API_KEY` is set.
+ *
  * @param env - Defaults to `process.env`; injectable for tests.
  */
 export function createProviderRegistry(
-  jsearchProvider: JSearchProvider,
+  himalayasProvider: HimalayasProvider,
   fixtureProvider: FixtureJobProvider,
   env: NodeJS.ProcessEnv = process.env,
 ): ProviderRegistry {
   const logger = new LoggerService(ProviderRegistry.name);
   const registry = new ProviderRegistry();
 
-  if (env.JSEARCH_API_KEY) {
-    registry.register(jsearchProvider);
+  if (env.JOBS_HIMALAYAS_DISABLED === 'true') {
+    registry.describe(himalayasProvider);
+    logger.log(
+      'Himalayas job provider disabled (JOBS_HIMALAYAS_DISABLED=true)',
+    );
+  } else {
+    registry.register(himalayasProvider);
   }
 
   if (env.JOBS_FIXTURE_PROVIDER === 'true') {
@@ -44,7 +55,7 @@ export function createProviderRegistry(
 
   if (registry.getSources().length === 0) {
     logger.warn(
-      'No job providers registered: set JSEARCH_API_KEY, or JOBS_FIXTURE_PROVIDER=true outside production',
+      'No job providers registered: unset JOBS_HIMALAYAS_DISABLED, or set JOBS_FIXTURE_PROVIDER=true outside production',
     );
   }
 

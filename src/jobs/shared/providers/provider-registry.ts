@@ -1,6 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
-import { JobProvider } from '../../interfaces/job-provider.interface';
+import {
+  JobProvider,
+  ProviderListingTerms,
+} from '../../interfaces/job-provider.interface';
+
+/**
+ * Listing terms of a provider, with the defaults for the optional
+ * {@link JobProvider} members: no attribution, syndication allowed. A
+ * blank attribution name counts as none.
+ */
+export function listingTermsOf(
+  provider: JobProvider | undefined,
+): ProviderListingTerms {
+  const name = provider?.attributionName?.trim();
+  return {
+    attributionName: name ? name : null,
+    syndicationAllowed: provider?.syndicationAllowed !== false,
+  };
+}
 
 /**
  * Registry that holds all registered {@link JobProvider} implementations.
@@ -17,11 +35,17 @@ import { JobProvider } from '../../interfaces/job-provider.interface';
  * registry.getSources(); // ['jsearch', 'fixture']
  * registry.get('fixture'); // fixtureProvider
  * ```
+ *
+ * A provider can also be only described ({@link describe}): it is never
+ * searched, but the postings it stored keep its listing terms
+ * (attribution, syndication), for example while it is disabled.
  */
 @Injectable()
 export class ProviderRegistry {
   private readonly logger = new LoggerService(ProviderRegistry.name);
   private readonly providers: JobProvider[] = [];
+  /** Providers known for their listing terms only, never searched. */
+  private readonly described: JobProvider[] = [];
 
   /**
    * Registers a job provider implementation.
@@ -81,6 +105,29 @@ export class ProviderRegistry {
   getSources(): string[] {
     return this.providers.map((provider) =>
       ProviderRegistry.normalize(provider.source),
+    );
+  }
+
+  /**
+   * Records a provider for its listing terms only: {@link getListingTerms}
+   * knows it, but it is never searched, listed or used for job lookups. A
+   * registered provider of the same source takes precedence.
+   */
+  describe(provider: JobProvider): void {
+    this.described.push(provider);
+  }
+
+  /**
+   * Listing terms of a source ({@link listingTermsOf}): the registered
+   * provider's, else a described provider's, else the defaults.
+   */
+  getListingTerms(source: string): ProviderListingTerms {
+    const wanted = ProviderRegistry.normalize(source);
+    return listingTermsOf(
+      this.get(source) ??
+        this.described.find(
+          (provider) => ProviderRegistry.normalize(provider.source) === wanted,
+        ),
     );
   }
 
