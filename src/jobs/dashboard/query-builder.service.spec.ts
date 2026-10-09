@@ -11,8 +11,10 @@ import {
   cleanQuery,
   dedupeQueries,
   INITIAL_QUERIES_PENDING_TTL_MS,
+  MAX_BUILT_QUERIES,
   MAX_QUERY_LENGTH,
   QueryBuilderService,
+  maxSuggestionsFor,
   suggestPromptChars,
 } from './query-builder.service';
 
@@ -442,6 +444,152 @@ describe('QueryBuilderService', () => {
         'user-1',
         INITIAL_QUERIES_PREFERENCE,
       );
+    });
+  });
+
+  describe('Location languages', () => {
+    const GERMAN = [
+      'Softwareentwickler',
+      'Frontend Entwickler',
+      'Webentwickler',
+    ];
+    const ENGLISH = [
+      'UI Engineer',
+      'Web Developer React',
+      'Design Systems Engineer',
+    ];
+
+    /** The user message of the `n`th model call. */
+    const human = (n = 0): string =>
+      String(
+        (invoke.mock.calls[n][0] as Array<{ content: unknown }>)[1].content,
+      );
+    const system = (n = 0): string =>
+      String(
+        (invoke.mock.calls[n][0] as Array<{ content: unknown }>)[0].content,
+      );
+
+    it('asks for local-language queries for a non-English Location, at most 3 per language', async () => {
+      invoke.mockResolvedValue(
+        reply(JSON.stringify([...GERMAN, 'Entwickler React', ...ENGLISH])),
+      );
+
+      const { suggestions } = await service.suggestQueries(
+        profile(),
+        [],
+        maxSuggestionsFor(['DE']),
+        ['DE'],
+      );
+
+      expect(maxSuggestionsFor(['DE'])).toBe(6);
+      expect(suggestions).toHaveLength(6);
+      expect(suggestions.slice(0, 3)).toEqual(GERMAN);
+      const prompt = human();
+      expect(prompt).toContain('German (de)');
+      expect(prompt).toContain('at most 3 queries in each of these languages');
+      expect(prompt).toContain('Suggest at most 6 queries in total.');
+    });
+
+    it('names every language of multilingual and several Locations', async () => {
+      invoke.mockResolvedValue(reply('[]'));
+
+      await service.suggestQueries(profile(), [], 10, ['BE', 'AR', 'US']);
+
+      expect(maxSuggestionsFor(['BE', 'AR', 'US'])).toBe(12);
+      expect(human()).toContain('Dutch (nl), French (fr), Spanish (es)');
+      expect(human()).toContain('Suggest at most 10 queries in total.');
+    });
+
+    it('changes nothing for English-only Locations', async () => {
+      invoke.mockResolvedValue(
+        reply(JSON.stringify([...ENGLISH, 'Frontend Developer'])),
+      );
+
+      const plain = await service.suggestQueries(profile(), ['react']);
+      const english = await service.suggestQueries(
+        profile(),
+        ['react'],
+        maxSuggestionsFor(['US', 'IN', 'GB']),
+        ['US', 'IN', 'GB'],
+      );
+
+      expect(maxSuggestionsFor(['US', 'IN', 'GB'])).toBe(3);
+      expect(human(1)).toBe(human(0));
+      expect(system(1)).toBe(system(0));
+      expect(english.suggestions).toEqual(plain.suggestions);
+      expect(english.suggestions).toHaveLength(3);
+      expect(human(0)).not.toContain('languages');
+    });
+
+    it('sizes the estimate prompt as the call sends it', async () => {
+      invoke.mockResolvedValue(reply('[]'));
+      const existing = ['frontend engineer react'];
+
+      await service.suggestQueries(
+        profile(),
+        existing,
+        maxSuggestionsFor(['DE']),
+        ['DE'],
+      );
+
+      expect(suggestPromptChars(profile(), existing, ['DE'])).toBe(
+        system().length + human().length,
+      );
+    });
+
+    it('builds a mix that keeps the local-language queries within the cap', async () => {
+      invoke.mockResolvedValue(reply(JSON.stringify([...GERMAN, ...ENGLISH])));
+
+      const built = await service.buildInitialQueries('user-1', false, ['DE']);
+
+      expect(human()).toContain('German (de)');
+      expect(human()).toContain('Suggest at most 6 queries in total.');
+      expect(built.aiQueries).toEqual([...GERMAN, ...ENGLISH]);
+      expect(built.queries).toHaveLength(MAX_BUILT_QUERIES);
+      expect(built.queries).toEqual([
+        ...built.profileQueries.slice(0, 4),
+        ...GERMAN,
+      ]);
+    });
+
+    it('keeps at least 2 profile queries with several local languages', async () => {
+      invoke.mockResolvedValue(
+        reply(JSON.stringify(['Développeur', 'Ontwikkelaar', 'Entwickler'])),
+      );
+
+      const built = await service.buildInitialQueries('user-1', false, [
+        'BE',
+        'DE',
+      ]);
+
+      expect(built.queries.slice(0, 2)).toEqual(
+        built.profileQueries.slice(0, 2),
+      );
+      expect(built.queries).toHaveLength(MAX_BUILT_QUERIES);
+      expect(built.queries.slice(2, 5)).toEqual([
+        'Développeur',
+        'Ontwikkelaar',
+        'Entwickler',
+      ]);
+    });
+
+    it('builds as before with English-only Locations or none', async () => {
+      invoke.mockResolvedValue(reply(JSON.stringify(ENGLISH)));
+
+      const none = await service.buildInitialQueries('user-1', false);
+      userState.getPreferences.mockResolvedValue({});
+      const english = await service.buildInitialQueries('user-2', false, [
+        'US',
+        'AU',
+      ]);
+
+      expect(english.queries).toEqual(none.queries);
+      expect(human(1)).toBe(human(0));
+      expect(none.queries).toEqual([
+        ...none.profileQueries,
+        'UI Engineer',
+        'Web Developer React',
+      ]);
     });
   });
 });

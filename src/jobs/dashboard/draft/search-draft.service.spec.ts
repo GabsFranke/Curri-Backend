@@ -405,6 +405,7 @@ describe('SearchDraftService', () => {
         PROFILE,
         ['react developer'],
         3,
+        [],
       );
       expect(storedAtCharge).toEqual({
         queries: [
@@ -454,16 +455,70 @@ describe('SearchDraftService', () => {
       expect(billing.estimateSuggestCostCents).toHaveBeenCalledWith(
         PROFILE,
         queries,
+        [],
       );
       expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 0.25);
       expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
         PROFILE,
         queries,
         2,
+        [],
       );
       expect(
         billing.assertSufficientBalance.mock.invocationCallOrder[0],
       ).toBeLessThan(queryBuilder.suggestQueries.mock.invocationCallOrder[0]);
+    });
+
+    it('asks for local-language queries too for a non-English Location, within the draft cap', async () => {
+      setUp(
+        settings({
+          draft_queries: ['react developer'],
+          draft_locations: ['DE'],
+        }),
+      );
+
+      await service.suggest(USER);
+
+      // 3 English plus 3 German.
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE,
+        ['react developer'],
+        6,
+        ['DE'],
+      );
+      expect(billing.estimateSuggestCostCents).toHaveBeenCalledWith(
+        PROFILE,
+        ['react developer'],
+        ['DE'],
+      );
+
+      const queries = tenQueries().slice(0, 6);
+      setUp(settings({ draft_queries: queries, draft_locations: ['DE'] }));
+      await service.suggest(USER);
+      expect(queryBuilder.suggestQueries).toHaveBeenLastCalledWith(
+        PROFILE,
+        queries,
+        4,
+        ['DE'],
+      );
+    });
+
+    it('asks for English only with English Locations', async () => {
+      setUp(
+        settings({
+          draft_queries: ['react developer'],
+          draft_locations: ['US', 'IN'],
+        }),
+      );
+
+      await service.suggest(USER);
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE,
+        ['react developer'],
+        3,
+        ['US', 'IN'],
+      );
     });
 
     it('makes no LLM call and charges nothing for a full draft', async () => {
@@ -696,6 +751,7 @@ describe('SearchDraftService', () => {
       expect(queryBuilder.buildInitialQueries).toHaveBeenCalledWith(
         USER,
         false,
+        [],
       );
       expect(result.built).toEqual(built);
       expect(result.draft).toEqual(
@@ -740,6 +796,7 @@ describe('SearchDraftService', () => {
           draft_queries: ['frontend architect', 'react engineer remote'],
           draft_filters: { salaryMin: 100000 },
           draft_sort: 'match',
+          draft_locations: ['DE', 'AR'],
           ai_query_keys: ['frontend architect', 'react engineer remote'],
         }),
       );
@@ -750,7 +807,12 @@ describe('SearchDraftService', () => {
 
       const result = await service.build(USER, 'replace');
 
-      expect(queryBuilder.buildInitialQueries).toHaveBeenCalledWith(USER, true);
+      // The draft Locations decide the languages of the AI queries.
+      expect(queryBuilder.buildInitialQueries).toHaveBeenCalledWith(
+        USER,
+        true,
+        ['DE', 'AR'],
+      );
       expect(result.draft).toEqual(
         expect.objectContaining({
           queries: built.queries,

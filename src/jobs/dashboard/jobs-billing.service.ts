@@ -159,11 +159,14 @@ export class JobsBillingService {
   estimateSuggestCostCents(
     profile: UserMatchProfile,
     existing: string[],
+    locations: readonly string[] = [],
   ): number {
     return this.billingService
       .calculateCostInCents({
         model: this.modelName('fast'),
-        promptTokens: tokensOf(suggestPromptChars(profile, existing)),
+        promptTokens: tokensOf(
+          suggestPromptChars(profile, existing, locations),
+        ),
         completionTokens: withHeadroom(SUGGEST_COMPLETION_TOKENS),
       })
       .toDecimalPlaces(4)

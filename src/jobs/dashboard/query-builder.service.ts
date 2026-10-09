@@ -5,6 +5,10 @@ import { z } from 'zod';
 import { TokenUsage } from '../../billing/dto/token-usage.dto';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
+import {
+  languageName,
+  locationLanguages,
+} from '../shared/countries/market-languages.util';
 import { readResponseText } from '../shared/llm/llm-response.util';
 import { withThrottleRetry } from '../shared/llm/llm-retry.util';
 import { readTokenUsage, resolveModelName } from '../shared/llm/llm-usage.util';
@@ -28,8 +32,11 @@ export const MAX_PROFILE_QUERIES = 5;
 /** Most queries in a {@link BuiltQueriesDto.queries} list. */
 export const MAX_BUILT_QUERIES = 7;
 
-/** Most suggestions one suggest call returns. */
+/** Most suggestions one suggest call returns (English, without local languages). */
 export const MAX_SUGGESTIONS = 3;
+
+/** Most local-language queries asked for per non-English Location language. */
+export const MAX_LOCAL_QUERIES_PER_LANGUAGE = 3;
 
 /** Longest query this service produces, in characters. */
 export const MAX_QUERY_LENGTH = 80;
@@ -117,6 +124,23 @@ Rules:
 Respond ONLY with a JSON array of strings and no other text, for example ["frontend engineer react","ui engineer typescript"]`;
 
 const SuggestionArraySchema = z.array(z.unknown());
+
+/** The non-English market languages of Locations ({@link locationLanguages}). */
+export function localLanguages(locations: readonly string[]): string[] {
+  return locationLanguages(locations).filter((language) => language !== 'en');
+}
+
+/**
+ * Most suggestions one call asks for with these Locations:
+ * {@link MAX_SUGGESTIONS} plus {@link MAX_LOCAL_QUERIES_PER_LANGUAGE} per
+ * non-English Location language.
+ */
+export function maxSuggestionsFor(locations: readonly string[]): number {
+  return (
+    MAX_SUGGESTIONS +
+    MAX_LOCAL_QUERIES_PER_LANGUAGE * localLanguages(locations).length
+  );
+}
 
 /** Suggestions plus the tokens the call consumed (null when no call was made). */
 export interface QuerySuggestions {
@@ -254,7 +278,10 @@ export class QueryBuilderService {
   /**
    * Up to `count` new queries from the fast model, none equal to an existing
    * query or to each other. Unusable model output yields no suggestions, but
-   * the consumed tokens are still reported for billing.
+   * the consumed tokens are still reported for billing. With a non-English
+   * Location language among `locations`, the model is also asked for up to
+   * {@link MAX_LOCAL_QUERIES_PER_LANGUAGE} local-language queries per such
+   * language (see {@link maxSuggestionsFor}).
    *
    * Takes the profile rather than reading it, so a caller that sizes the
    * billing estimate from it (see {@link suggestPromptChars}) reads it once.
@@ -265,8 +292,14 @@ export class QueryBuilderService {
     profile: UserMatchProfile,
     existing: string[],
     count = MAX_SUGGESTIONS,
+    locations: readonly string[] = [],
   ): Promise<QuerySuggestions> {
-    return this.generateSuggestions(profile, existing, count);
+    return this.generateSuggestions(
+      profile,
+      existing,
+      count,
+      localLanguages(locations),
+    );
   }
 
   /**
@@ -278,11 +311,20 @@ export class QueryBuilderService {
    * without a model call. A build that runs while another one is generating
    * returns `aiQueries: []`. After the free match, `aiQueries` is `[]` unless
    * a cached value exists.
+   *
+   * With a non-English language among the draft `locations`, the AI queries
+   * mix English and local-language ones (up to
+   * {@link MAX_LOCAL_QUERIES_PER_LANGUAGE} per language, local first), and
+   * `queries` keeps room for them within {@link MAX_BUILT_QUERIES}: fewer
+   * profile queries come before the AI ones (at least 2), the rest after.
+   * Without Locations, or with English ones only, nothing changes.
    */
   async buildInitialQueries(
     userId: string,
     freeMatchUsed: boolean,
+    locations: readonly string[] = [],
   ): Promise<BuiltQueriesDto> {
+    const languages = localLanguages(locations);
     const [profile, preferences] = await Promise.all([
       this.matchingService.buildUserProfile(userId),
       this.userState.getPreferences(userId),
@@ -295,15 +337,25 @@ export class QueryBuilderService {
     if (!aiQueries) {
       aiQueries =
         !freeMatchUsed && hasProfileSignal(profile)
-          ? await this.generateInitialAiQueries(userId, profile, profileQueries)
+          ? await this.generateInitialAiQueries(
+              userId,
+              profile,
+              profileQueries,
+              languages,
+            )
           : [];
     }
 
+    const leading = Math.max(
+      2,
+      MAX_BUILT_QUERIES - MAX_LOCAL_QUERIES_PER_LANGUAGE * languages.length,
+    );
     return {
-      queries: dedupeQueries([...profileQueries, ...aiQueries]).slice(
-        0,
-        MAX_BUILT_QUERIES,
-      ),
+      queries: dedupeQueries([
+        ...profileQueries.slice(0, leading),
+        ...aiQueries,
+        ...profileQueries.slice(leading),
+      ]).slice(0, MAX_BUILT_QUERIES),
       profileQueries,
       aiQueries,
     };
@@ -321,6 +373,7 @@ export class QueryBuilderService {
     userId: string,
     profile: UserMatchProfile,
     profileQueries: string[],
+    languages: string[],
   ): Promise<string[]> {
     const claimed = await this.userState.claimPendingPreference(
       userId,
@@ -336,7 +389,8 @@ export class QueryBuilderService {
       suggestions = await this.generateSuggestions(
         profile,
         profileQueries,
-        MAX_SUGGESTIONS,
+        MAX_SUGGESTIONS + MAX_LOCAL_QUERIES_PER_LANGUAGE * languages.length,
+        languages,
       );
     } catch (error) {
       this.logger.warn(
@@ -387,19 +441,30 @@ export class QueryBuilderService {
     }
   }
 
+  /**
+   * One fast-model call for up to `count` suggestions; `languages` are the
+   * non-English Location languages to add local-language queries in.
+   */
   private async generateSuggestions(
     profile: UserMatchProfile,
     existing: string[],
     count: number,
+    languages: string[] = [],
   ): Promise<QuerySuggestions> {
-    const limit = Math.max(0, Math.min(count, MAX_SUGGESTIONS));
+    const limit = Math.max(
+      0,
+      Math.min(
+        count,
+        MAX_SUGGESTIONS + MAX_LOCAL_QUERIES_PER_LANGUAGE * languages.length,
+      ),
+    );
     if (limit === 0) {
       return { suggestions: [], usage: null };
     }
 
     const model = this.llmProxyService.getChatModel('fast');
     const modelName = resolveModelName(model);
-    const prompt = buildSuggestPrompt(profile, existing);
+    const prompt = buildSuggestPrompt(profile, existing, languages, limit);
 
     const response = await withThrottleRetry(
       () =>
@@ -457,23 +522,39 @@ function readCachedAiQueries(
 }
 
 /**
- * Characters one suggest call sends for `profile` and `existing`: the system
- * prompt plus the user message, built by the same sanitize and cap path as
- * the call. Sizes the billing estimate without an LLM call.
+ * Characters one suggest call sends for `profile`, `existing` and the draft
+ * `locations`: the system prompt plus the user message, built by the same
+ * sanitize and cap path as the call. Sizes the billing estimate without an
+ * LLM call.
  */
 export function suggestPromptChars(
   profile: UserMatchProfile,
   existing: string[],
+  locations: readonly string[] = [],
 ): number {
+  const languages = localLanguages(locations);
   return (
-    SUGGEST_SYSTEM_PROMPT.length + buildSuggestPrompt(profile, existing).length
+    SUGGEST_SYSTEM_PROMPT.length +
+    buildSuggestPrompt(
+      profile,
+      existing,
+      languages,
+      maxSuggestionsFor(locations),
+    ).length
   );
 }
 
-/** The sanitized, fenced suggest prompt. */
+/**
+ * The sanitized, fenced suggest prompt. With non-English Location
+ * `languages` it adds what to write in them (their codes come from
+ * validated Locations, not from the user's text); without, it is the
+ * English-only prompt.
+ */
 function buildSuggestPrompt(
   profile: UserMatchProfile,
   existing: string[],
+  languages: string[] = [],
+  count = MAX_SUGGESTIONS,
 ): string {
   const titles = [
     ...profile.roleTitles,
@@ -494,10 +575,23 @@ function buildSuggestPrompt(
     .map((query) => sanitizeUntrustedText(query, PROMPT_QUERY_MAX_CHARS))
     .filter(Boolean);
 
-  return [
+  const parts = [
     wrapUntrusted('candidate', candidate),
     wrapUntrusted('existing_queries', JSON.stringify(queries)),
-  ].join('\n\n');
+  ];
+  if (languages.length > 0) {
+    const names = languages
+      .map((language) => `${languageName(language)} (${language})`)
+      .join(', ');
+    parts.push(
+      [
+        `The candidate searches job markets whose languages are: ${names}.`,
+        `Besides queries in English, suggest the local-language equivalents of the candidate's main roles, as job seekers search in those markets: at most ${MAX_LOCAL_QUERIES_PER_LANGUAGE} queries in each of these languages.`,
+        `Put the local-language queries first. Suggest at most ${count} queries in total.`,
+      ].join('\n'),
+    );
+  }
+  return parts.join('\n\n');
 }
 
 /**

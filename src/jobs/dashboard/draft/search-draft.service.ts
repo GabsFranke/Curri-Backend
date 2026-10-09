@@ -21,9 +21,9 @@ import type { FeedSort } from '../feed/dto/feed.dto';
 import { ChargeSummary, JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import {
-  MAX_SUGGESTIONS,
   QueryBuilderService,
   QuerySuggestions,
+  maxSuggestionsFor,
 } from '../query-builder.service';
 import { dedupeSearchQueries, queryKey } from '../../shared/query-dedupe.util';
 import {
@@ -211,16 +211,24 @@ export class SearchDraftService {
    * - `seed`: only when the draft has no queries (and something was built).
    * - `replace`: overwrites the draft queries, keeping filters and sort.
    *
+   * The draft Locations decide the languages of the AI queries.
+   *
    * Either way the built AI queries that end up in the draft are marked as AI.
    */
   async build(
     userId: string,
     mode: BuildQueriesMode = 'seed',
   ): Promise<BuildQueriesResponseDto> {
-    const freeMatchUsed = await this.userState.isFreeMatchUsed(userId);
+    const [freeMatchUsed, settings] = await Promise.all([
+      this.userState.isFreeMatchUsed(userId),
+      this.prisma.jobsUserSettings.findUnique({
+        where: { auth0_user_id: userId },
+      }),
+    ]);
     const built = await this.queryBuilder.buildInitialQueries(
       userId,
       freeMatchUsed,
+      toDraftFields(settings).locations,
     );
 
     const row = await this.writeDraft(userId, (current) =>
@@ -245,8 +253,9 @@ export class SearchDraftService {
    * 1. Under the billed-operation lock: 409 `MATCH_IN_PROGRESS` while a match
    *    run is active or another suggestion holds `suggest_started_at`
    *    (younger than `SUGGEST_LOCK_MS`). Otherwise claims it.
-   * 2. `count = min(3, 10 - queries)`; 0 returns the draft with no model call
-   *    and no charge.
+   * 2. `count = min(3, 10 - queries)`, plus 3 per non-English Location
+   *    language in the first term (`maxSuggestionsFor`); 0 returns the
+   *    draft with no model call and no charge.
    * 3. Pre-checks the estimated cost (402).
    * 4. Calls the fast model. A failure is a 503 with no charge.
    * 5. Appends the suggestions to the draft and marks them as AI.
@@ -277,9 +286,9 @@ export class SearchDraftService {
           );
         }
 
-        const queries = toDraftFields(row).queries;
+        const { queries, locations } = toDraftFields(row);
         const count = Math.min(
-          MAX_SUGGESTIONS,
+          maxSuggestionsFor(locations),
           MAX_DRAFT_QUERIES - queries.length,
         );
         if (count > 0) {
@@ -289,7 +298,7 @@ export class SearchDraftService {
             data: { suggest_started_at: startedAt, updated_at: row.updated_at },
           });
         }
-        return { row, queries, count };
+        return { row, queries, count, locations };
       },
     );
 
@@ -302,7 +311,12 @@ export class SearchDraftService {
     }
 
     try {
-      return await this.runSuggestion(userId, claim.queries, claim.count);
+      return await this.runSuggestion(
+        userId,
+        claim.queries,
+        claim.count,
+        claim.locations,
+      );
     } finally {
       await this.releaseSuggestion(userId, startedAt);
     }
@@ -313,16 +327,22 @@ export class SearchDraftService {
     userId: string,
     queries: string[],
     count: number,
+    locations: string[],
   ): Promise<SuggestQueriesResponseDto> {
     const profile = await this.matchingService.buildUserProfile(userId);
     await this.billing.assertSufficientBalance(
       userId,
-      this.billing.estimateSuggestCostCents(profile, queries),
+      this.billing.estimateSuggestCostCents(profile, queries, locations),
     );
 
     let result: QuerySuggestions;
     try {
-      result = await this.queryBuilder.suggestQueries(profile, queries, count);
+      result = await this.queryBuilder.suggestQueries(
+        profile,
+        queries,
+        count,
+        locations,
+      );
     } catch (error) {
       this.logger.error(
         `Query suggestions failed for user ${userId}: ${(error as Error).message}`,
