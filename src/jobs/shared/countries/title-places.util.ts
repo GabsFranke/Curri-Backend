@@ -136,6 +136,12 @@ const PLACE_PREFIXES = new Set([
 /** Words after a name that make it a city ("Panama City"). */
 const CITY_WORDS = new Set(['city']);
 
+/**
+ * Words before a country name that make it a language or a nationality:
+ * Vietnamese "tiếng Pháp" (French), "người Đức" (a German).
+ */
+const LANGUAGE_MARKERS = new Set(['tieng', 'nguoi']);
+
 /** Two-letter words read as countries, in capitals only. */
 const TWO_LETTER_CODES = new Set(['US', 'UK']);
 
@@ -228,7 +234,11 @@ function standsAlone(
 ): boolean {
   const before = words[start - 1];
   const after = words[end];
-  if (PLACE_PREFIXES.has(before) || CITY_WORDS.has(after)) {
+  if (
+    PLACE_PREFIXES.has(before) ||
+    LANGUAGE_MARKERS.has(before) ||
+    CITY_WORDS.has(after)
+  ) {
     return false;
   }
   if (

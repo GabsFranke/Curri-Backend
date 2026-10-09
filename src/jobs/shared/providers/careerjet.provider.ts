@@ -22,7 +22,9 @@ import {
 } from '../postings/listing-normalizers';
 import {
   arrangementVocabulary,
+  findStated,
   foldText,
+  partTimeNear,
   stated,
 } from './careerjet-arrangement.vocab';
 import { htmlToText } from './html-text.util';
@@ -192,15 +194,19 @@ export function careerjetJobId(
  * Spanish and Portuguese without one; see `ARRANGEMENT_VOCABULARY`). Case
  * and accents are ignored, and a negated phrase does not count ("no
  * remoto", "kein Homeoffice", "pas de télétravail", "リモート不可"):
- * 1. hybrid words ("híbrido", "hybrid", not "hybrid cloud") and partial
- *    remote phrases ("Homeoffice möglich", "télétravail partiel") are
- *    hybrid;
- * 2. on-site words ("presencial", "vor Ort", "sur site", "出社") are on-site;
- * 3. a remote phrase ("100% remoto", "trabajo remoto", "fully remote",
- *    "Homeoffice", "télétravail", "praca zdalna", "リモート", "远程") or a
- *    standalone title marker ("Remote", "Remoto") is remote (who may apply:
- *    {@link careerjetRemoteReach});
- * 4. anything else is on-site ("1 día de home office" included).
+ * 1. hybrid words ("híbrido", "hybrid", not "hybrid cloud" in any
+ *    language) and partial remote phrases ("Homeoffice möglich",
+ *    "télétravail partiel") are hybrid;
+ * 2. a full-remote phrase ("fully remote", "100% remoto", "フルリモート")
+ *    is remote, whatever office it also mentions;
+ * 3. on-site words ("presencial", "vor Ort", "sur site", "出社必須") are
+ *    on-site;
+ * 4. a remote phrase ("trabajo remoto", "Homeoffice", "télétravail",
+ *    "praca zdalna", "在宅勤務", "远程办公") or a standalone title marker
+ *    ("Remote", "Remoto") is remote (who may apply:
+ *    {@link careerjetRemoteReach}), or hybrid with "1 to 4 days" near it
+ *    ("Télétravail : 2 jours");
+ * 5. anything else is on-site ("1 día de home office" included).
  */
 export function careerjetArrangement(
   title: string,
@@ -213,14 +219,19 @@ export function careerjetArrangement(
   if (stated(text, vocabulary.hybrid, vocabulary)) {
     return 'hybrid';
   }
+  if (stated(text, vocabulary.fullRemote, vocabulary)) {
+    return 'remote';
+  }
   if (stated(text, vocabulary.onSite, vocabulary)) {
     return 'onsite';
   }
-  if (
-    stated(text, vocabulary.remote, vocabulary) ||
-    stated(titleText, vocabulary.titleMarker, vocabulary)
-  ) {
-    return 'remote';
+  const inText = findStated(text, vocabulary.remote, vocabulary);
+  if (inText) {
+    return partTimeNear(text, inText, vocabulary) ? 'hybrid' : 'remote';
+  }
+  const inTitle = findStated(titleText, vocabulary.titleMarker, vocabulary);
+  if (inTitle) {
+    return partTimeNear(titleText, inTitle, vocabulary) ? 'hybrid' : 'remote';
   }
   return 'onsite';
 }
