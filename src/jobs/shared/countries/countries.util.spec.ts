@@ -87,6 +87,9 @@ describe('countries util', () => {
     ['Åland Islands', 'AX'],
     ['Curaçao', 'CW'],
     ['Kosovo', 'XK'],
+    ['UAE', 'AE'],
+    ['UK', 'GB'],
+    ['USA', 'US'],
   ])('maps %s to %s', (name, code) => {
     expect(countryCodeFromName(name)).toBe(code);
   });

@@ -66,6 +66,7 @@ const NAME_ALIASES: ReadonlyArray<[name: string, code: string]> = [
   ['Tanzania, United Republic of', 'TZ'],
   ['Turkey', 'TR'],
   ['Türkiye', 'TR'],
+  ['UAE', 'AE'],
   ['UK', 'GB'],
   ['United States Minor Outlying Islands', 'UM'],
   ['United States of America', 'US'],
