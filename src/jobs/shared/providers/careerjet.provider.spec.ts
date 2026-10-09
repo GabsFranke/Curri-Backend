@@ -803,6 +803,18 @@ describe('careerjetRemoteReach', () => {
     ],
     ['Desarrollador remoto - Chile', ['CL'], 'Remote: Chile'],
     ['Desarrollador Remoto Argentina', AR, 'Remote: Argentina'],
+    // Places that are no country, or negated: the searched country.
+    ['Remote Nurse - New Mexico', AR, 'Remote: Argentina'],
+    ['Developer, Jersey City (Remote)', AR, 'Remote: Argentina'],
+    ['Atlanta, Georgia - Remote Developer', AR, 'Remote: Argentina'],
+    ['Remote Engineer - Panama City', AR, 'Remote: Argentina'],
+    ['Chad Smith Recruiting - Remote Engineer', AR, 'Remote: Argentina'],
+    ['Remote Developer (not US)', AR, 'Remote: Argentina'],
+    // Spanish and Portuguese names.
+    ['Remoto - España', ['ES'], 'Remote: Spain'],
+    ['Remote Brasil', ['BR'], 'Remote: Brazil'],
+    ['Desarrollador Remoto - EEUU', ['US'], 'Remote: United States'],
+    ['Trabajo remoto Reino Unido', ['GB'], 'Remote: United Kingdom'],
   ])('restricts %p to %p', (title, codes, location) => {
     expect(careerjetRemoteReach(title, 'AR')).toEqual({
       remoteScope: 'restricted',
@@ -814,6 +826,7 @@ describe('careerjetRemoteReach', () => {
   it.each([
     'Remoto LATAM - Desarrollador React',
     'Senior Developer (Latin America, remote)',
+    'Remoto Latinoamérica',
   ])('restricts %p to the region named', (title) => {
     const reach = careerjetRemoteReach(title, 'AR');
 
@@ -822,7 +835,9 @@ describe('careerjetRemoteReach', () => {
       expect.arrayContaining(['AR', 'BR', 'MX']),
     );
     expect(reach.locationRestrictions).not.toContain('US');
-    expect(reach.location).toMatch(/^Remote: (LATAM|Latin America)$/);
+    expect(reach.location).toMatch(
+      /^Remote: (LATAM|Latin America|Latinoamérica)$/,
+    );
   });
 
   it.each([

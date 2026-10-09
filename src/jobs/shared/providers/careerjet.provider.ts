@@ -11,11 +11,8 @@ import {
   SearchPlanContext,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
-import {
-  countryCodeFromName,
-  isCountryCode,
-} from '../countries/countries.util';
-import { regionCountryCodes } from '../countries/regions';
+import { isCountryCode } from '../countries/countries.util';
+import { titlePlaces } from '../countries/title-places.util';
 import { JobProviderError } from '../errors/job-errors';
 import {
   annualizeSalary,
@@ -204,10 +201,6 @@ const TITLE_REMOTE_MARKER =
  */
 const WORLDWIDE_WORDS =
   /\bworldwide\b|\banywhere in the world\b|\bglobal(ly)? remote\b|\bcualquier (parte|lugar) del mundo\b|\banywhere\b(?! in\b)/g;
-/** Most words of a country or region name looked up in a title. */
-const MAX_PLACE_WORDS = 4;
-/** Two-letter words read as countries in a title, as written. */
-const TITLE_COUNTRY_CODES = new Set(['US', 'UK']);
 /** Words that negate the phrase right after them ("no remoto", "sin home office"). */
 const NEGATIONS = new Set(['no', 'sin', 'not', 'non', 'without']);
 
@@ -275,9 +268,10 @@ export interface CareerjetReach {
  * country, unless its TITLE says otherwise (the excerpt is too noisy):
  * worldwide words ("worldwide", "anywhere in the world", "global remote",
  * "work from anywhere", not "anywhere in <place>") open it to anyone;
- * countries or regions it names ("Remote - USA", "Remoto LATAM") restrict
- * it to those. The location line follows the other boards ("Remote:
- * Argentina", "Remote, worldwide", "Remote: LATAM").
+ * countries or regions it names ("Remote - USA", "Remoto LATAM", "Remoto
+ * - España", see {@link titlePlaces}) restrict it to those. The location
+ * line follows the other boards ("Remote: Argentina", "Remote, worldwide",
+ * "Remote: LATAM").
  */
 export function careerjetRemoteReach(
   title: string,
@@ -301,61 +295,6 @@ export function careerjetRemoteReach(
       named.regionListed ? named.words : [],
     ),
   };
-}
-
-/**
- * The countries and regions a title names, longest names first ("United
- * States" before "States"): region words (LATAM, EMEA, APAC, Europe, Latin
- * America) and English country names, any case; an acronym (USA, UAE, and
- * the two-letter US and UK) only in capitals, so "usa React" or "IT" is no
- * country. `codes` are sorted, regions expanded; `words` are the names as
- * written.
- */
-function titlePlaces(title: string): {
-  codes: string[];
-  words: string[];
-  regionListed: boolean;
-} {
-  const tokens = title.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '');
-  const codes = new Set<string>();
-  const words: string[] = [];
-  let regionListed = false;
-  for (let start = 0; start < tokens.length; start++) {
-    for (let size = MAX_PLACE_WORDS; size >= 1; size--) {
-      if (start + size > tokens.length) {
-        continue;
-      }
-      const name = tokens.slice(start, start + size).join(' ');
-      const region = regionCountryCodes(name);
-      const code = region ? null : titleCountryCode(name);
-      if (!region && !code) {
-        continue;
-      }
-      if (region) {
-        regionListed = true;
-        region.forEach((regionCode) => codes.add(regionCode));
-      } else if (code) {
-        codes.add(code);
-      }
-      if (!words.includes(name)) {
-        words.push(name);
-      }
-      start += size - 1;
-      break;
-    }
-  }
-  return { codes: [...codes].sort(), words, regionListed };
-}
-
-/** The country a title word or phrase names ({@link titlePlaces}). */
-function titleCountryCode(name: string): string | null {
-  if (name.length <= 3 && name !== name.toUpperCase()) {
-    return null;
-  }
-  if (name.length === 2 && !TITLE_COUNTRY_CODES.has(name)) {
-    return null;
-  }
-  return countryCodeFromName(name);
 }
 
 /** Whether `pattern` (global) matches `text` once without a negation before it. */
