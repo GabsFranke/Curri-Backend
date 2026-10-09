@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { inspect } from 'util';
 import {
   CAREERJET_LOCALES,
   CareerjetProvider,
@@ -180,6 +181,25 @@ describe('CareerjetProvider', () => {
         expect(locale).toMatch(/^[a-z]{2}_[A-Z]{2}$/);
       }
     });
+  });
+
+  describe('canSearch', () => {
+    it.each([
+      ['AR', true, true],
+      ['AR', false, false],
+      ['BS', true, false],
+      [undefined, true, false],
+    ])(
+      'for country %p with an end user %p is %p',
+      (country, hasClient, expected) => {
+        expect(
+          provider.canSearch(
+            { query: 'react', filters: { country } },
+            { hasClient },
+          ),
+        ).toBe(expected);
+      },
+    );
   });
 
   describe('search request', () => {
@@ -467,6 +487,41 @@ describe('CareerjetProvider', () => {
       expect(JSON.stringify(mockWarn.mock.calls)).not.toContain(CLIENT.ip);
     });
 
+    it.each([
+      ['a 403 echoing them', { status: 403 }],
+      ['a 400', { status: 400 }],
+      ['a timeout', { code: 'ECONNABORTED' }],
+      ['a network error', { code: 'ECONNRESET' }],
+    ])(
+      'keeps the end user IP and User-Agent out of the error of %s',
+      async (_label, options) => {
+        jest.useFakeTimers();
+        // An AxiosError carries the request parameters in its config.
+        mockGet.mockRejectedValue(
+          Object.assign(
+            axiosError(`Refused ${CLIENT.ip} (${CLIENT.userAgent})`, {
+              ...options,
+              data: `Unauthorized user ${CLIENT.ip} ${CLIENT.userAgent}`,
+            }),
+            {
+              config: {
+                params: { user_ip: CLIENT.ip, user_agent: CLIENT.userAgent },
+              },
+            },
+          ),
+        );
+
+        const error = await settleWithTimers(searchAr());
+
+        expect(error).toBeInstanceOf(JobProviderError);
+        const seen = inspect(error, { depth: 20, showHidden: true });
+        expect(seen).not.toContain(CLIENT.ip);
+        expect(seen).not.toContain(CLIENT.userAgent);
+        expect((error as Error).cause).toBeUndefined();
+        expect(JSON.stringify(mockWarn.mock.calls)).not.toContain(CLIENT.ip);
+      },
+    );
+
     it('fails fast on 400 (unsupported locale)', async () => {
       mockGet.mockRejectedValueOnce(axiosError('Bad Request', { status: 400 }));
 
@@ -529,33 +584,57 @@ describe('CareerjetProvider', () => {
 
 describe('careerjetJobId', () => {
   it('ignores case, accents and spacing, and is 32 hex characters', () => {
-    const id = careerjetJobId('Desarrollador Python', 'Acme', 'Córdoba');
+    const id = careerjetJobId(
+      'es_AR',
+      'Desarrollador Python',
+      'Acme',
+      'Córdoba',
+    );
 
     expect(id).toMatch(/^[0-9a-f]{32}$/);
-    expect(careerjetJobId('  desarrollador   PYTHON ', 'ACME', 'Cordoba')).toBe(
-      id,
-    );
-    expect(careerjetJobId('Desarrollador Python', 'Acme', 'Rosario')).not.toBe(
-      id,
+    expect(
+      careerjetJobId('es_AR', '  desarrollador   PYTHON ', 'ACME', 'Cordoba'),
+    ).toBe(id);
+    expect(
+      careerjetJobId('es_AR', 'Desarrollador Python', 'Acme', 'Rosario'),
+    ).not.toBe(id);
+  });
+
+  it('keeps the same job of two Careerjet sites apart', () => {
+    expect(careerjetJobId('es_AR', 'Developer', 'Acme', 'Remote')).not.toBe(
+      careerjetJobId('es_MX', 'Developer', 'Acme', 'Remote'),
     );
   });
 });
 
 describe('careerjetArrangement', () => {
   it.each([
-    ['Desarrollador Semi Senior - Híbrido (3D/2R)', 'hybrid'],
-    ['Net Developer Senior-Hibrido-Cap. Federal', 'hybrid'],
-    ['Backend developer, modalidad híbrida', 'hybrid'],
-    ['Hybrid React Developer', 'hybrid'],
-    ['Desarrollador/a Remoto/a', 'remote'],
-    ['Trabajo 100% remoto', 'remote'],
-    ['Home office los viernes', 'remote'],
-    ['Teletrabajo', 'remote'],
-    ['Senior React/Node Developer - Work From Anywhere', 'worldwide'],
-    ['Remote, from anywhere', 'worldwide'],
-    ['Desarrollador Java en oficina', 'onsite'],
-    ['Remotely located servers engineer', 'onsite'],
-  ])('reads %p as %s', (text, expected) => {
-    expect(careerjetArrangement(text)).toBe(expected);
+    ['Desarrollador Semi Senior - Híbrido (3D/2R)', '', 'hybrid'],
+    ['Net Developer Senior-Hibrido-Cap. Federal', '', 'hybrid'],
+    ['Backend developer', 'Modalidad híbrida, 3 días en oficina', 'hybrid'],
+    ['Hybrid React Developer', '', 'hybrid'],
+    ['Cloud Engineer', 'Experience with hybrid cloud platforms', 'onsite'],
+    ['Desarrollador/a Remoto/a', '', 'remote'],
+    ['Desarrollador/a De Software - Remoto, Contratista', '', 'remote'],
+    ['Remote Senior Fullstack Developer | Api & React Expert', '', 'remote'],
+    ['Java Developer', 'Trabajo 100% remoto desde tu casa', 'remote'],
+    ['Java Developer', 'Ofrecemos trabajo remoto', 'remote'],
+    ['Java Developer', 'Fully remote position for LATAM', 'remote'],
+    ['Java Developer', 'Teletrabajo', 'remote'],
+    ['Senior React/Node Developer - Work From Anywhere', '', 'worldwide'],
+    ['Remote, from anywhere', '', 'worldwide'],
+    ['Remote - work from anywhere in the US', '', 'remote'],
+    ['Java Developer', 'Puesto presencial, no remoto', 'onsite'],
+    ['Puesto presencial, no remoto', '', 'onsite'],
+    ['Java Developer', 'Sin home office', 'onsite'],
+    ['Java Developer', 'Collaborate with remote teams across the US', 'onsite'],
+    ['Remote Sensing Analyst', 'Satellite remote sensing data', 'onsite'],
+    ['Java Developer', 'Incluye 1 dia de home office por semana', 'onsite'],
+    ['Java Developer', 'This is not a remote position', 'onsite'],
+    ['Home office los viernes', '', 'onsite'],
+    ['Desarrollador Java en oficina', '', 'onsite'],
+    ['Remotely located servers engineer', '', 'onsite'],
+  ])('reads %p with %p as %s', (title, excerpt, expected) => {
+    expect(careerjetArrangement(title, excerpt)).toBe(expected);
   });
 });

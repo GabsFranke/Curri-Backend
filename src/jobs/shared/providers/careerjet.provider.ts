@@ -6,6 +6,7 @@ import {
   JobProvider,
   ProviderCallOptions,
   ProviderSearchFilter,
+  SearchPlanContext,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { isCountryCode } from '../countries/countries.util';
@@ -155,49 +156,104 @@ const SALARY_TYPE_TO_ANNUAL: Record<string, number> = {
 /** Most distinct 403 messages logged; later ones are only counted as failures. */
 const MAX_LOGGED_REFUSALS = 50;
 
-/** Remote work named in a title or excerpt (accents removed, lowercase). */
-const REMOTE_WORDS =
-  /\b(remoto|remota|remote|teletrabajo|home office|work from anywhere)\b/;
-/** Remote work open to anyone, anywhere. */
-const ANYWHERE_WORDS = /\banywhere\b/;
-/** Hybrid work named in a title or excerpt. */
-const HYBRID_WORDS = /\b(hibrido|hibrida|hybrid)\b/;
+/**
+ * Hybrid work in a title or excerpt (accents removed, lowercase), not the
+ * technology ("hybrid cloud", "nube híbrida", "hybrid apps").
+ */
+const HYBRID_WORDS =
+  /(?<!nube )\b(hibrido|hibrida|hybrid)\b(?! (cloud|apps?|mobile))/g;
+/** On-site work stated as such. */
+const ON_SITE_WORDS = /\bpresencial\b/g;
+/** Phrases that state a remote job, in a title or excerpt. */
+const REMOTE_PHRASES = new RegExp(
+  [
+    '\\b100 ?% ?remot[oae]\\b',
+    '\\btrabajo remoto\\b',
+    '\\btrabalho remoto\\b',
+    '\\bmodalidad remota\\b',
+    '\\bfull[ -]?remote\\b',
+    '\\bfully remote\\b',
+    '\\bremote (position|role|job)\\b',
+    '\\bwork from home full[ -]?time\\b',
+    '\\bteletrabajo\\b',
+    '\\bwork from anywhere\\b',
+  ].join('|'),
+  'g',
+);
+/**
+ * "Remote" or "Remoto" as its own word in a title ("Developer - Remote",
+ * "Desarrollador/a Remoto/a"), not a technical term ("remote sensing",
+ * "remote teams").
+ */
+const TITLE_REMOTE_MARKER =
+  /\b(remote|remoto|remota)\b(?! (sensing|sensors?|teams?|monitoring|controls?|access|desktop))/g;
+/** Remote work open to anyone: "anywhere", but not "anywhere in Spain". */
+const ANYWHERE_WORDS = /\banywhere\b(?! in\b)/g;
+/** Words that negate the phrase right after them ("no remoto", "sin home office"). */
+const NEGATIONS = new Set(['no', 'sin', 'not', 'non', 'without']);
 
 /**
  * The external id of a Careerjet job: Careerjet gives no id and its job URL
  * is a tracking link that changes on every request, so the id is the first
- * 32 hex characters of the SHA-256 of the normalized "title | company |
- * locations" (lowercase, accents removed, spaces collapsed). The same job
- * keeps its id across searches; two jobs with the same title, company and
- * locations are one.
+ * 32 hex characters of the SHA-256 of the normalized "locale | title |
+ * company | locations" (lowercase, accents removed, spaces collapsed). The
+ * same job keeps its id across searches of one site; two jobs with the
+ * same title, company and locations on one site are one.
  */
 export function careerjetJobId(
+  locale: string,
   title: string,
   company: string,
   locations: string,
 ): string {
-  const key = [title, company, locations].map(normalizeText).join('|');
+  const key = [locale, title, company, locations].map(normalizeText).join('|');
   return createHash('sha256').update(key).digest('hex').slice(0, 32);
 }
 
 /**
  * Where a job is done, from its title and excerpt (Careerjet has no field
- * for it): "híbrido", "hibrido" or "hybrid" is hybrid (checked first);
- * "remoto", "remota", "remote", "teletrabajo", "home office" or "work from
- * anywhere" is remote, open to anyone when it says "anywhere"; anything
- * else is on-site. Case and accents are ignored.
+ * for it). Case and accents are ignored, and a phrase right after "no",
+ * "sin", "not", "non" or "without" (within two words) does not count:
+ * 1. "híbrido", "hibrido" or "hybrid" (not "hybrid cloud") is hybrid;
+ * 2. "presencial" is on-site;
+ * 3. a remote phrase ("100% remoto", "trabajo remoto", "modalidad remota",
+ *    "full remote", "fully remote", "remote position/role/job", "work from
+ *    home full time", "teletrabajo", "work from anywhere") or "Remote" /
+ *    "Remoto" as its own word in the title is remote: open to anyone when
+ *    it says "anywhere" (unless "anywhere in <place>");
+ * 4. anything else is on-site ("1 día de home office" included).
  */
 export function careerjetArrangement(
-  text: string,
+  title: string,
+  excerpt = '',
 ): 'hybrid' | 'remote' | 'worldwide' | 'onsite' {
-  const normalized = normalizeText(text);
-  if (HYBRID_WORDS.test(normalized)) {
+  const titleText = normalizeText(title);
+  const text = `${titleText}\n${normalizeText(excerpt)}`;
+  if (stated(text, HYBRID_WORDS)) {
     return 'hybrid';
   }
-  if (REMOTE_WORDS.test(normalized)) {
-    return ANYWHERE_WORDS.test(normalized) ? 'worldwide' : 'remote';
+  if (stated(text, ON_SITE_WORDS)) {
+    return 'onsite';
+  }
+  if (stated(text, REMOTE_PHRASES) || stated(titleText, TITLE_REMOTE_MARKER)) {
+    return stated(text, ANYWHERE_WORDS) ? 'worldwide' : 'remote';
   }
   return 'onsite';
+}
+
+/** Whether `pattern` (global) matches `text` once without a negation before it. */
+function stated(text: string, pattern: RegExp): boolean {
+  for (const match of text.matchAll(pattern)) {
+    const before = text
+      .slice(0, match.index)
+      .split(/[^a-z0-9%]+/)
+      .filter((word) => word !== '')
+      .slice(-2);
+    if (!before.some((word) => NEGATIONS.has(word))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -234,6 +290,11 @@ export function careerjetArrangement(
  *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)
  * - `CAREERJET_QUERY_TTL_MS`: query-log freshness
  *   (default {@link DEFAULT_CAREERJET_QUERY_TTL_MS})
+ * - `JOBS_ALLOW_PRIVATE_CLIENT_IP`: `true` passes a non-public end-user
+ *   IP on (local development); otherwise such a search has no end user
+ *   and Careerjet is skipped. Production needs Express `trust proxy` so
+ *   `req.ip` is the visitor's address, not the proxy's (see
+ *   `searchClientOf`).
  */
 @Injectable()
 export class CareerjetProvider implements JobProvider {
@@ -333,7 +394,20 @@ export class CareerjetProvider implements JobProvider {
       user_agent: options.client.userAgent,
     };
     const response = await this.requestWithRetry(params, options);
-    return this.transformResponse(response, country as string);
+    return this.transformResponse(response, country as string, locale);
+  }
+
+  /**
+   * Whether {@link search} would make a request: only for an end user and
+   * a Location country Careerjet has a site for.
+   */
+  canSearch(query: SearchQuery, context: SearchPlanContext): boolean {
+    const country = query.filters?.country;
+    return (
+      context.hasClient &&
+      isCountryCode(country) &&
+      !!CAREERJET_LOCALES[country]
+    );
   }
 
   /** Careerjet has no single-job lookup: always null. */
@@ -411,10 +485,9 @@ export class CareerjetProvider implements JobProvider {
         CAREERJET_SOURCE,
         'timeout',
         'Careerjet API request was aborted',
-        { cause: lastError },
       );
     }
-    throw this.toProviderError(lastError);
+    throw this.toProviderError(lastError, [params.user_ip, params.user_agent]);
   }
 
   /** Network errors, timeouts and 5xx are retried; 4xx (429 too) are not. */
@@ -442,12 +515,12 @@ export class CareerjetProvider implements JobProvider {
   }
 
   /** Classify a request failure as a {@link JobProviderError} and log it. */
-  private toProviderError(error: unknown): JobProviderError {
+  private toProviderError(error: unknown, endUser: string[]): JobProviderError {
     if (axios.isAxiosError(error)) {
       const status = error.response?.status;
 
       if (status === 403) {
-        const reason = refusalMessage(error.response?.data);
+        const reason = redact(refusalMessage(error.response?.data), endUser);
         if (
           !this.loggedRefusals.has(reason) &&
           this.loggedRefusals.size < MAX_LOGGED_REFUSALS
@@ -461,7 +534,7 @@ export class CareerjetProvider implements JobProvider {
           CAREERJET_SOURCE,
           'not_configured',
           `Careerjet API refused the request (HTTP 403): ${reason}`,
-          { status, cause: error },
+          { status },
         );
       }
 
@@ -475,7 +548,7 @@ export class CareerjetProvider implements JobProvider {
           CAREERJET_SOURCE,
           'rate_limited',
           'Careerjet API rate limit exceeded (HTTP 429)',
-          { status, cause: error },
+          { status },
         );
       }
 
@@ -488,24 +561,24 @@ export class CareerjetProvider implements JobProvider {
           CAREERJET_SOURCE,
           'timeout',
           'Careerjet API request timed out',
-          { cause: error },
+          {},
         );
       }
 
-      const message = `Careerjet API error: HTTP ${status ?? 'unknown'}: ${error.message}`;
+      const message = redact(
+        `Careerjet API error: HTTP ${status ?? 'unknown'}: ${error.message}`,
+        endUser,
+      );
       this.logger.warn(message);
       return new JobProviderError(CAREERJET_SOURCE, 'http', message, {
         status,
-        cause: error,
       });
     }
 
     const reason = error instanceof Error ? error.message : 'unknown error';
-    const message = `Careerjet API error: ${reason}`;
+    const message = redact(`Careerjet API error: ${reason}`, endUser);
     this.logger.warn(message);
-    return new JobProviderError(CAREERJET_SOURCE, 'http', message, {
-      cause: error,
-    });
+    return new JobProviderError(CAREERJET_SOURCE, 'http', message);
   }
 
   /**
@@ -518,6 +591,7 @@ export class CareerjetProvider implements JobProvider {
   private transformResponse(
     response: CareerjetResponse,
     country: string,
+    locale: string,
   ): JobListing[] {
     if (response?.type === 'LOCATIONS') {
       this.logger.debug('Careerjet answered LOCATIONS: no search ran');
@@ -539,7 +613,7 @@ export class CareerjetProvider implements JobProvider {
       if (!job || typeof job !== 'object') {
         continue;
       }
-      const listing = this.normalizeJob(job as CareerjetJob, country);
+      const listing = this.normalizeJob(job as CareerjetJob, country, locale);
       if (listing && !ids.has(listing.id)) {
         ids.add(listing.id);
         listings.push(listing);
@@ -549,7 +623,11 @@ export class CareerjetProvider implements JobProvider {
   }
 
   /** One job as a listing, or null when its URL is not a Careerjet link. */
-  private normalizeJob(job: CareerjetJob, country: string): JobListing | null {
+  private normalizeJob(
+    job: CareerjetJob,
+    country: string,
+    locale: string,
+  ): JobListing | null {
     const url = httpUrlOrEmpty(job.url);
     const host = url ? hostOf(url) : undefined;
     if (
@@ -566,13 +644,13 @@ export class CareerjetProvider implements JobProvider {
     const company = stringOr(job.company, '').trim() || 'Unknown Company';
     const locations = stringOr(job.locations, '').trim();
     const description = htmlToText(stringOr(job.description, ''));
-    const arrangement = careerjetArrangement(`${title}\n${description}`);
+    const arrangement = careerjetArrangement(title, description);
     const multiplier =
       SALARY_TYPE_TO_ANNUAL[stringOr(job.salary_type, '').trim().toUpperCase()];
     const posted = new Date(stringOr(job.date, ''));
 
     const listing: JobListing = {
-      id: careerjetJobId(title, company, locations),
+      id: careerjetJobId(locale, title, company, locations),
       title,
       company,
       description: description || 'No description available.',
@@ -616,6 +694,13 @@ export class CareerjetProvider implements JobProvider {
       signal?.addEventListener('abort', done, { once: true });
     });
   }
+}
+
+/** `text` with every given value (the end user's IP and User-Agent) blanked out. */
+function redact(text: string, values: string[]): string {
+  return values
+    .filter((value) => value.length > 0)
+    .reduce((result, value) => result.split(value).join('[end user]'), text);
 }
 
 /** The message of a 403 body (JSON `message`/`error`, or text), short. */
