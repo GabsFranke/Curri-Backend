@@ -42,7 +42,7 @@ export type M49Subregion = keyof typeof M49_SUBREGIONS;
 /**
  * Regions job boards name, as unions of M49 sub-regions:
  * - `latam`: Latin America and the Caribbean (M49 419);
- * - `europe`: Europe (M49 150);
+ * - `europe`: Europe (M49 150) and Cyprus, an EU member;
  * - `emea`: Europe, the Middle East (M49 Western Asia) and Africa;
  * - `apac`: Asia (without Western Asia) and Oceania.
  */
@@ -79,6 +79,14 @@ const REGION_SUBREGIONS = {
 } as const satisfies Record<string, readonly M49Subregion[]>;
 
 export type RegionId = keyof typeof REGION_SUBREGIONS;
+
+/**
+ * Countries a region includes beyond its M49 sub-regions: Cyprus (M49
+ * Western Asia) is an EU member, so job boards' "Europe" includes it.
+ */
+const REGION_EXTRA_CODES: Readonly<Partial<Record<RegionId, string[]>>> = {
+  europe: ['CY'],
+};
 
 /** Every {@link RegionId}, most specific first (Europe before EMEA). */
 export const REGION_IDS: readonly RegionId[] = [
@@ -131,7 +139,12 @@ function codes(list: string): readonly string[] {
 }
 
 function regionCodes(region: RegionId): readonly string[] {
-  return REGION_SUBREGIONS[region]
-    .flatMap((subregion) => M49_SUBREGIONS[subregion])
-    .sort();
+  return [
+    ...new Set([
+      ...REGION_SUBREGIONS[region].flatMap(
+        (subregion) => M49_SUBREGIONS[subregion],
+      ),
+      ...(REGION_EXTRA_CODES[region] ?? []),
+    ]),
+  ].sort();
 }

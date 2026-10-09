@@ -965,7 +965,7 @@ describe('jobicyReach', () => {
       'Brazil,  Canada,  Europe,  USA',
       'restricted',
       'Remote: Brazil, Canada, Europe, USA',
-      55,
+      56,
     ],
     [
       'APAC,  EMEA,  LATAM,  Canada,  USA',
@@ -977,7 +977,7 @@ describe('jobicyReach', () => {
       'Europe, Argentina, Brazil, Chile, Mexico, Peru',
       'restricted',
       'Remote: Europe, Argentina, Brazil, Chile, Mexico, Peru',
-      52 + 5,
+      53 + 5,
     ],
     ['LATAM, LATAM, latam', 'restricted', 'Remote: LATAM', 52],
     ['EMEA', 'restricted', 'Remote: EMEA', 52 + 18 + 7 + 22 + 9 + 5 + 17],

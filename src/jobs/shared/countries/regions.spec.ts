@@ -29,14 +29,16 @@ describe('regions', () => {
     expect(latam).not.toContain('ES');
   });
 
-  it('builds Europe from its four M49 sub-regions, Kosovo included', () => {
+  it('builds Europe from its four M49 sub-regions, Kosovo and Cyprus included', () => {
     const europe = REGION_COUNTRY_CODES.europe;
 
     expect(europe).toEqual(
       expect.arrayContaining(['GB', 'DE', 'PL', 'UA', 'ES', 'XK', 'IS']),
     );
     expect(europe).not.toContain('TR');
-    expect(europe).not.toContain('CY');
+    // Cyprus (M49 Western Asia) is an EU member.
+    expect(europe).toContain('CY');
+    expect(europe).toHaveLength(10 + 16 + 17 + 9 + 1);
   });
 
   it('builds EMEA from Europe, Western Asia and Africa', () => {
@@ -50,9 +52,7 @@ describe('regions', () => {
     );
     expect(emea).not.toContain('IN');
     expect(emea).not.toContain('IR');
-    expect(emea).toHaveLength(
-      REGION_COUNTRY_CODES.europe.length + 18 + 7 + 22 + 9 + 5 + 17,
-    );
+    expect(emea).toHaveLength(52 + 18 + 7 + 22 + 9 + 5 + 17);
   });
 
   it('builds APAC from Asia without Western Asia, and Oceania', () => {
@@ -97,6 +97,7 @@ describe('regions', () => {
     expect(REGION_IDS).toEqual(['latam', 'europe', 'emea', 'apac']);
     expect(regionOf('UY')).toBe('latam');
     expect(regionOf('IS')).toBe('europe');
+    expect(regionOf('CY')).toBe('europe');
     expect(regionOf('SA')).toBe('emea');
     expect(regionOf('NG')).toBe('emea');
     expect(regionOf('IN')).toBe('apac');
