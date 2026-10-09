@@ -1,0 +1,126 @@
+import {
+  MAX_LISTING_DESCRIPTION_LENGTH,
+  annualizeSalary,
+  capDescription,
+  firstKnownLabel,
+  mostJuniorLevel,
+  normalizeLabel,
+  numberArray,
+  numericJobId,
+  remoteLocationText,
+  stringArray,
+  stringOr,
+} from './listing-normalizers';
+
+describe('listing normalizers', () => {
+  it('normalizes labels to lowercase letters without accents', () => {
+    expect(normalizeLabel('Full-Time')).toBe('fulltime');
+    expect(normalizeLabel('Prácticas')).toBe('practicas');
+    expect(normalizeLabel(' Entry-Level ')).toBe('entrylevel');
+    expect(normalizeLabel(3)).toBe('');
+  });
+
+  it('maps the first known label of a list or a single label', () => {
+    const types = { fulltime: 'FULLTIME', contract: 'CONTRACTOR' };
+
+    expect(firstKnownLabel(['Temporary', 'Contract', 'Full-Time'], types)).toBe(
+      'CONTRACTOR',
+    );
+    expect(firstKnownLabel('Full Time', types)).toBe('FULLTIME');
+    expect(firstKnownLabel(['Volunteer'], types)).toBeUndefined();
+    expect(firstKnownLabel(null, types)).toBeUndefined();
+  });
+
+  it('picks the most junior known level', () => {
+    const levels = {
+      entrylevel: 'entry',
+      senior: 'senior',
+      director: 'director',
+    } as const;
+
+    expect(mostJuniorLevel(['Senior', 'Entry-Level'], levels)).toBe('entry');
+    expect(mostJuniorLevel(['Director', 'Wizard'], levels)).toBe('director');
+    expect(mostJuniorLevel(['Wizard'], levels)).toBeUndefined();
+    expect(mostJuniorLevel([], levels)).toBeUndefined();
+  });
+
+  it.each([
+    ['yearly', 1],
+    ['Monthly', 12],
+    ['WEEK', 52],
+    ['d', 260],
+    ['hourly', 2080],
+  ])('annualizes a %s salary', (period, multiplier) => {
+    const table = { yearly: 1, monthly: 12, week: 52, d: 260, hourly: 2080 };
+
+    expect(annualizeSalary(25, 30.5, period, table)).toEqual({
+      min: Math.round(25 * multiplier),
+      max: Math.round(30.5 * multiplier),
+    });
+  });
+
+  it('drops amounts of an unknown period and non-numbers', () => {
+    const table = { yearly: 1 };
+
+    expect(annualizeSalary(1000, 2000, 'per project', table)).toEqual({
+      min: undefined,
+      max: undefined,
+    });
+    expect(annualizeSalary('5000', 9000, 'yearly', table)).toEqual({
+      min: undefined,
+      max: 9000,
+    });
+    expect(annualizeSalary(Number.NaN, null, 'yearly', table)).toEqual({
+      min: undefined,
+      max: undefined,
+    });
+  });
+
+  it.each([
+    ['worldwide', [], [], 'Remote, worldwide'],
+    ['unknown', [], [], 'Remote'],
+    ['restricted', [], [], 'Remote'],
+    ['restricted', ['AR'], [], 'Remote: Argentina'],
+    ['restricted', ['CL', 'AR', 'BR'], [], 'Remote: Argentina, Brazil, Chile'],
+    [
+      'restricted',
+      ['UY', 'BR', 'AR', 'CL', 'CO'],
+      [],
+      'Remote: Argentina, Brazil +3',
+    ],
+    [
+      'restricted',
+      ['AR', 'BR', 'CA', 'US'],
+      ['APAC', 'EMEA', 'LATAM', 'Canada', 'USA'],
+      'Remote: APAC, EMEA, LATAM, Canada, USA',
+    ],
+  ] as const)(
+    'writes the %s line for %p (%p)',
+    (scope, codes, words, expected) => {
+      expect(remoteLocationText(scope, codes, words)).toBe(expected);
+    },
+  );
+
+  it('caps long descriptions with an ellipsis', () => {
+    expect(capDescription('short')).toBe('short');
+    const capped = capDescription('word '.repeat(5000));
+    expect(capped).toHaveLength(MAX_LISTING_DESCRIPTION_LENGTH);
+    expect(capped.endsWith('…')).toBe(true);
+  });
+
+  it('reads numeric job ids', () => {
+    expect(numericJobId(152539)).toBe('152539');
+    expect(numericJobId(' 42 ')).toBe('42');
+    expect(numericJobId(-3)).toBeNull();
+    expect(numericJobId('abc')).toBeNull();
+    expect(numericJobId(undefined)).toBeNull();
+  });
+
+  it('reads strings, string lists and number lists defensively', () => {
+    expect(stringOr('a', 'b')).toBe('a');
+    expect(stringOr(3, 'b')).toBe('b');
+    expect(stringArray(['a', ' ', 3, 'b'])).toEqual(['a', 'b']);
+    expect(stringArray('a')).toEqual([]);
+    expect(numberArray([-3, 'x', null, 5.5, Number.NaN])).toEqual([-3, 5.5]);
+  });
+});
