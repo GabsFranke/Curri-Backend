@@ -18,6 +18,8 @@
  * and is deleted afterwards. No LLM or job provider is called.
  */
 import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { HttpException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { CvService } from '../../../cv/cv.service';
@@ -1276,6 +1278,86 @@ describe('jobs feed on a real database (5899)', () => {
       ]);
       expect(facets.worldwide).toBe(2);
       expect(facets.reachUnknown).toBe(1);
+    });
+
+    it('the migration backfill reads only JSearch "City, Region, CC" as a country', async () => {
+      const sql = readFileSync(
+        join(
+          __dirname,
+          '../../../../prisma/migrations/20261009200000_add_posting_reach_and_search_locations/migration.sql',
+        ),
+        'utf8',
+      );
+      const updates = sql
+        .split(';')
+        .map((chunk) => chunk.replace(/^\s*--.*$/gm, '').trim())
+        .filter((statement) => statement.startsWith('UPDATE'));
+      expect(updates).toHaveLength(2);
+
+      const legacy: Array<[string, string, string, boolean]> = [
+        ['jsearch', 'bf1', 'San Francisco, CA, US', false],
+        ['jsearch', 'bf2', 'Little Rock, AR', false],
+        ['jsearch', 'bf3', 'Indianapolis, IN', false],
+        ['jsearch', 'bf4', 'Berlin, Berlin, DE', false],
+        ['jsearch', 'bf5', 'Remote', true],
+        ['fixture', 'bf6', 'Austin, TX, US', false],
+        ['jsearch', 'bf7', 'Lisbon', false],
+      ];
+      const rollback = new Error('rollback');
+      let backfilled: Array<{
+        external_id: string;
+        country: string | null;
+        remote_scope: string | null;
+      }> = [];
+      await prisma
+        .$transaction(async (tx) => {
+          // Rows as they were before the migration: no reach data.
+          for (const [source, key, location, isRemote] of legacy) {
+            await tx.jobPosting.create({
+              data: {
+                source,
+                external_id: `${TAG}-${key}`,
+                title: 'Legacy',
+                company: 'Legacy Co',
+                description: 'Stored before reach existed.',
+                location,
+                is_remote: isRemote,
+                content_hash: `hash-${key}`,
+              },
+            });
+          }
+          for (const statement of updates) {
+            await tx.$executeRawUnsafe(statement);
+          }
+          backfilled = await tx.jobPosting.findMany({
+            where: { external_id: { startsWith: `${TAG}-bf` } },
+            select: { external_id: true, country: true, remote_scope: true },
+            orderBy: { external_id: 'asc' },
+          });
+          // The updates touched every row of the table: undo them all.
+          throw rollback;
+        })
+        .catch((error: unknown) => {
+          if (error !== rollback) {
+            throw error;
+          }
+        });
+
+      expect(
+        backfilled.map((row) => [
+          row.external_id.slice(TAG.length + 1),
+          row.country,
+          row.remote_scope,
+        ]),
+      ).toEqual([
+        ['bf1', 'US', null],
+        ['bf2', null, null],
+        ['bf3', null, null],
+        ['bf4', 'DE', null],
+        ['bf5', null, 'unknown'],
+        ['bf6', null, null],
+        ['bf7', null, null],
+      ]);
     });
 
     it('an upsert stores the reach with its column types', async () => {

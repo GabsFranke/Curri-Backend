@@ -21,9 +21,10 @@ SET "remote_scope" = 'unknown'
 WHERE "is_remote";
 
 -- Backfill: JSearch builds an on-site location as "City, State, CC", ending
--- with the job's ISO country code.
+-- with the job's ISO country code. Only that three-part form is read: in
+-- "City, ST" (no country reported) the code is a state, not a country.
 UPDATE "user_content"."job_postings"
 SET "country" = substring("location" FROM ', ([A-Z]{2})$')
 WHERE NOT "is_remote"
   AND "source" = 'jsearch'
-  AND "location" ~ ', [A-Z]{2}$';
+  AND "location" ~ ', [^,]+, [A-Z]{2}$';
