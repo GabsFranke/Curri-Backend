@@ -5,12 +5,12 @@ import {
   DEFAULT_JOBICY_QUERY_TTL_MS,
   JOBICY_LOCATIONS,
   JOBICY_MAX_DESCRIPTION_LENGTH,
+  JOBICY_RESPONSE_REUSE_MS,
   JobicyProvider,
   jobicyGeoSlug,
   jobicyPubDate,
   jobicyReach,
   jobicySeniority,
-  titleMatchesQuery,
 } from './jobicy.provider';
 import { DeduplicationService } from './deduplication.service';
 import { HimalayasProvider } from './himalayas.provider';
@@ -49,6 +49,8 @@ function fixture<T>(name: string): T {
 const ARGENTINA_DEVELOPER = fixture<{ jobs: RawJob[] }>(
   'jobicy-argentina-developer',
 );
+/** Real `GET /api/v2/remote-jobs?count=50&geo=latam&tag=developer`. */
+const LATAM_DEVELOPER = fixture<{ jobs: RawJob[] }>('jobicy-latam-developer');
 /** Real `GET /api/v2/remote-jobs?get=locations`. */
 const LOCATIONS = fixture<{
   locations: Array<{ geoName: string; geoSlug: string }>;
@@ -419,7 +421,8 @@ describe('JobicyProvider', () => {
   });
 
   describe('relevance guard', () => {
-    it('drops the jobs whose title does not mention the query (saved "developer" response)', async () => {
+    // The rules themselves are tested in title-relevance.util.spec.ts.
+    it('keeps the developer roles of the saved "developer" response', async () => {
       mockGet.mockResolvedValueOnce({ data: ARGENTINA_DEVELOPER });
 
       const listings = await provider.search({
@@ -427,10 +430,23 @@ describe('JobicyProvider', () => {
         filters: { country: 'AR' },
       });
 
-      expect(listings.map((listing) => [listing.id, listing.title])).toEqual([
-        ['152602', 'RevTech Senior Salesforce Developer - LATAM'],
-        ['150052', '1775 RPG/AS400 & JD Edwards EnterpriseOne Developer'],
+      expect(listings.map((listing) => listing.id)).toEqual([
+        '152807',
+        '154737',
+        '154682',
+        '152602',
+        '154594',
+        '154563',
+        '154542',
+        '152539',
+        '154501',
+        '152452',
+        '150052',
+        '149969',
       ]);
+      const titles = listings.map((listing) => listing.title);
+      expect(titles).not.toContain('Marketing Manager');
+      expect(titles).not.toContain('Engineering Manager');
       expect(
         ARGENTINA_DEVELOPER.jobs.some(
           (raw) => raw.jobTitle === 'Marketing Manager',
@@ -438,45 +454,132 @@ describe('JobicyProvider', () => {
       ).toBe(true);
     });
 
-    it('keeps a job when any significant query word starts a title word', async () => {
+    it('requires a specific query word when the query has one', async () => {
       mockGet.mockResolvedValueOnce({ data: ARGENTINA_DEVELOPER });
 
       const listings = await provider.search({ query: 'software developer' });
 
-      expect(listings.map((listing) => listing.id)).toEqual([
-        '152602',
-        '152539',
-        '150052',
-        '149969',
+      expect(listings.map((listing) => listing.title)).toEqual([
+        'Senior Software Engineer, Frontend',
+        'Linux devices software engineer - snapd',
       ]);
     });
+  });
 
-    it.each([
-      ['developer', 'RevTech Senior Salesforce Developer - LATAM', true],
-      ['develop', 'Developer', true],
-      ['DEVELOPER', 'developer', true],
-      ['developer', 'Marketing Manager', false],
-      ['developer', 'Development Manager', false],
-      ['script', 'JavaScript Developer', false],
-      ['react', 'Preact Engineer', false],
-      ['diseñador', 'DISENADOR UX', true],
-      ['ingenieria', 'Ingeniería de Datos', true],
-      ['c++', 'C++ Engineer', true],
-      ['c#', 'Senior C# Developer', true],
-      ['c++', 'C Engineer', false],
-      ['senior developer', 'Senior Product Manager', false],
-      ['r developer', 'R Analyst', false],
-      ['remote jobs', 'Marketing Manager', true],
-      ['', 'Anything', true],
-    ])('query %p and title %p: %p', (query, title, expected) => {
-      expect(titleMatchesQuery(title, query)).toBe(expected);
+  describe('Location country', () => {
+    const notOpenToChile = ['150290', '154688', '154483'];
+
+    it('drops the jobs of a region search not open to the country', async () => {
+      mockGet.mockResolvedValueOnce({ data: LATAM_DEVELOPER });
+
+      // No query word: only the country filter drops jobs.
+      const listings = await provider.search({
+        query: '',
+        filters: { country: 'CL' },
+      });
+
+      expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
+        params: { count: '50', geo: 'latam' },
+        signal: undefined,
+      });
+      expect(listings).toHaveLength(LATAM_DEVELOPER.jobs.length - 3);
+      // Mexico, Brazil, and "Brazil, Canada, Europe, USA" in the response.
+      for (const id of notOpenToChile) {
+        expect(LATAM_DEVELOPER.jobs.some((raw) => String(raw.id) === id)).toBe(
+          true,
+        );
+      }
+      const ids = listings.map((listing) => listing.id);
+      expect(ids.some((id) => notOpenToChile.includes(id))).toBe(false);
+      for (const listing of listings) {
+        expect(
+          listing.remoteScope === 'worldwide' ||
+            listing.locationRestrictions?.includes('CL'),
+        ).toBe(true);
+      }
+    });
+
+    it('keeps them for a country they are open to', async () => {
+      mockGet.mockResolvedValue({ data: LATAM_DEVELOPER });
+
+      const brazil = await provider.search({
+        query: 'product manager',
+        filters: { country: 'BR' },
+      });
+
+      expect(brazil.map((listing) => listing.id)).toContain('154688');
+    });
+  });
+
+  describe('response reuse', () => {
+    it('makes one request for Locations sharing a region slug, filtered per country', async () => {
+      let resolve!: (value: unknown) => void;
+      mockGet.mockReturnValueOnce(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      );
+
+      const chile = provider.search({
+        query: 'developer',
+        filters: { country: 'CL' },
+      });
+      const peru = provider.search({
+        query: 'Developer ',
+        filters: { country: 'PE' },
+      });
+      resolve({ data: LATAM_DEVELOPER });
+      const [forChile, forPeru] = await Promise.all([chile, peru]);
+      const forUruguay = await provider.search({
+        query: 'developer',
+        filters: { country: 'UY' },
+      });
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(forChile.length).toBeGreaterThan(0);
+      expect(forPeru.map((listing) => listing.id)).toEqual(
+        forChile.map((listing) => listing.id),
+      );
+      expect(forUruguay.map((listing) => listing.id)).toEqual(
+        forChile.map((listing) => listing.id),
+      );
+      // Each caller gets its own listing objects.
+      expect(forPeru[0]).not.toBe(forChile[0]);
+    });
+
+    it('asks again after the reuse window, for another tag or slug, and after a failure', async () => {
+      jest.useFakeTimers();
+      mockGet
+        .mockRejectedValueOnce(axiosError('Bad Request', { status: 400 }))
+        .mockResolvedValue({ data: LATAM_DEVELOPER });
+
+      await expect(
+        provider.search({ query: 'developer', filters: { country: 'CL' } }),
+      ).rejects.toBeInstanceOf(JobProviderError);
+      await provider.search({ query: 'developer', filters: { country: 'CL' } });
+      await provider.search({ query: 'developer', filters: { country: 'CL' } });
+      expect(mockGet).toHaveBeenCalledTimes(2);
+
+      await provider.search({ query: 'react', filters: { country: 'CL' } });
+      await provider.search({ query: 'developer', filters: { country: 'MX' } });
+      expect(mockGet).toHaveBeenCalledTimes(4);
+
+      await jest.advanceTimersByTimeAsync(JOBICY_RESPONSE_REUSE_MS - 1);
+      await provider.search({ query: 'developer', filters: { country: 'PE' } });
+      expect(mockGet).toHaveBeenCalledTimes(4);
+      await jest.advanceTimersByTimeAsync(1);
+      await provider.search({ query: 'developer', filters: { country: 'PE' } });
+      expect(mockGet).toHaveBeenCalledTimes(5);
     });
   });
 
   describe('field rules', () => {
+    // A fresh provider per job: one provider reuses a response per tag.
     async function mapOne(overrides: RawJob) {
       mockGet.mockResolvedValueOnce(response([job(overrides)]));
-      const [listing] = await provider.search({ query: 'engineer' });
+      const [listing] = await new JobicyProvider().search({
+        query: 'engineer',
+      });
       return listing;
     }
 
@@ -881,7 +984,7 @@ describe('JobicyProvider', () => {
       jest.useFakeTimers();
     });
 
-    it('starts concurrent requests two seconds apart by default', async () => {
+    it('starts concurrent requests a second apart by default', async () => {
       delete process.env.JOBICY_MIN_INTERVAL_MS;
       const spaced = new JobicyProvider();
       mockGet.mockResolvedValue(response([]));
@@ -891,7 +994,7 @@ describe('JobicyProvider', () => {
 
       await jest.advanceTimersByTimeAsync(0);
       expect(mockGet).toHaveBeenCalledTimes(1);
-      await jest.advanceTimersByTimeAsync(1999);
+      await jest.advanceTimersByTimeAsync(999);
       expect(mockGet).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(1);
       expect(mockGet).toHaveBeenCalledTimes(2);

@@ -13,11 +13,13 @@ import {
   countryName,
   isCountryCode,
 } from '../countries/countries.util';
+import { isOpenToCountry } from '../countries/eligibility.util';
 import { RegionId, regionCountryCodes, regionOf } from '../countries/regions';
 import { JobProviderError } from '../errors/job-errors';
 import { htmlToText } from './html-text.util';
 import { RequestSpacer, retryAfterMs } from './request-spacer';
 import { httpUrlOrEmpty } from './safe-url.util';
+import { titleMatchesQuery } from './title-relevance.util';
 
 /**
  * Top level of `GET /api/v2/remote-jobs`.
@@ -170,7 +172,17 @@ const REQUEST_TIMEOUT_MS = 15000;
  * `Retry-After` (default 60 s). Override the gap with
  * `JOBICY_MIN_INTERVAL_MS` (0 disables spacing).
  */
-const DEFAULT_MIN_INTERVAL_MS = 2000;
+const DEFAULT_MIN_INTERVAL_MS = 1000;
+
+/**
+ * How long a response is reused for the same `geo` and `tag`: Locations
+ * that share a region slug (Chile, Peru and Uruguay all search `latam`)
+ * get one request, filtered per country.
+ */
+export const JOBICY_RESPONSE_REUSE_MS = 10 * 60 * 1000;
+
+/** Most responses kept for reuse. */
+const MAX_REUSED_RESPONSES = 200;
 
 const USER_AGENT = 'Curri-JobSearch/1.0 (server-side job search for Curri)';
 
@@ -213,49 +225,6 @@ const SALARY_PERIOD_TO_ANNUAL: Record<string, number> = {
   daily: 260,
   hourly: 2080,
 };
-
-/**
- * Query words that say nothing about the role, ignored by the relevance
- * guard: function words (English, Spanish, Portuguese), job-search words
- * and seniority words.
- */
-const QUERY_STOP_WORDS = new Set([
-  'an',
-  'and',
-  'at',
-  'for',
-  'in',
-  'of',
-  'on',
-  'or',
-  'the',
-  'to',
-  'with',
-  'con',
-  'da',
-  'das',
-  'de',
-  'del',
-  'do',
-  'dos',
-  'el',
-  'em',
-  'en',
-  'la',
-  'las',
-  'los',
-  'para',
-  'job',
-  'jobs',
-  'remote',
-  'entry',
-  'jr',
-  'junior',
-  'level',
-  'mid',
-  'senior',
-  'sr',
-]);
 
 /** Location restriction lists shown in full up to this many names. */
 const MAX_NAMED_LOCATIONS = 3;
@@ -374,28 +343,6 @@ export function jobicyReach(jobGeo: unknown): JobicyReach {
 }
 
 /**
- * Jobicy's `tag` search matches the full text, so a "developer" search
- * also returns a "Marketing Manager" whose description mentions
- * developers. This guard keeps a job only when its title contains at least
- * one significant word of the query: compared case- and accent-insensitive,
- * as the start of a title word ("develop" matches "Developer"), ignoring
- * {@link QUERY_STOP_WORDS} and one-character words. A query without a
- * significant word keeps every job.
- */
-export function titleMatchesQuery(title: string, query: string): boolean {
-  const queryWords = words(query).filter(
-    (word) => word.length >= 2 && !QUERY_STOP_WORDS.has(word),
-  );
-  if (queryWords.length === 0) {
-    return true;
-  }
-  const titleWords = words(title);
-  return queryWords.some((queryWord) =>
-    titleWords.some((titleWord) => titleWord.startsWith(queryWord)),
-  );
-}
-
-/**
  * The most junior known level of a Jobicy `jobLevel` ("Senior",
  * "Midweight", "Entry-Level, Junior"); undefined for "Any" or an unknown
  * label (the title classifier decides at upsert).
@@ -432,10 +379,14 @@ export function jobicyPubDate(value: unknown): Date {
  * location ({@link jobicyGeoSlug}: the country's slug, else its region's).
  * A country neither has is not searched at all (an empty result, no
  * request), never searched without `geo`. A query without a country (the
- * public board) sends no `geo`. Only the first page is read, and the
- * results pass the {@link titleMatchesQuery} relevance guard. Every job is
- * remote, so `filters.remote` is not a supported search filter. `getJob`
- * always returns null: the public detail page reads the stored posting.
+ * public board) sends no `geo`. Only the first page is read. A response
+ * (or a request in flight) is reused {@link JOBICY_RESPONSE_REUSE_MS} long
+ * for the same `geo` and `tag`, then filtered per country: jobs restricted
+ * to countries other than the Location's are dropped (a region search
+ * returns them), and the rest pass the {@link titleMatchesQuery} relevance
+ * guard. Every job is remote, so `filters.remote` is not a supported search
+ * filter. `getJob` always returns null: the public detail page reads the
+ * stored posting.
  *
  * Who may apply comes from `jobGeo` ({@link jobicyReach}). The terms ask
  * that Jobicy is clearly credited with a direct link to the source and that
@@ -473,6 +424,14 @@ export class JobicyProvider implements JobProvider {
   private readonly jobPageHosts: string[];
   /** Unknown `jobGeo` parts already logged. */
   private readonly loggedUnknownLocations = new Set<string>();
+  /**
+   * Responses by `geo|tag`, reused until `reuseUntil` (Infinity while the
+   * request is in flight). Failures are not kept.
+   */
+  private readonly responses = new Map<
+    string,
+    { listings: Promise<JobListing[]>; reuseUntil: number }
+  >();
 
   constructor() {
     this.spacer = new RequestSpacer(
@@ -535,17 +494,70 @@ export class JobicyProvider implements JobProvider {
       params.geo = geo;
     }
 
-    const response = await this.requestWithRetry(params, options);
-    const listings = this.transformResponse(response);
-    const relevant = listings.filter((listing) =>
-      titleMatchesQuery(listing.title, query.query),
+    const listings = await this.fetchListings(params, options);
+    const relevant = listings.filter(
+      (listing) =>
+        (!isCountryCode(country) || isOpenToCountry(listing, country)) &&
+        titleMatchesQuery(listing.title, query.query),
     );
     if (relevant.length < listings.length) {
       this.logger.debug(
-        `Jobicy "${tag}": ${listings.length - relevant.length} of ${listings.length} jobs dropped, title unrelated to the query`,
+        `Jobicy "${tag}" ${params.geo ?? ''}: ${listings.length - relevant.length} of ${listings.length} jobs dropped (not open to ${country ?? 'the country'}, or title unrelated to the query)`,
       );
     }
-    return relevant;
+    // Reused responses are shared between callers: hand out copies.
+    return relevant.map((listing) => ({ ...listing }));
+  }
+
+  /**
+   * The listings of one request, reused for the same `geo` and `tag` while
+   * in flight and {@link JOBICY_RESPONSE_REUSE_MS} after it succeeded. A
+   * reused request keeps the abort signal and deadline of the call that
+   * started it.
+   */
+  private fetchListings(
+    params: Record<string, string>,
+    options: ProviderCallOptions,
+  ): Promise<JobListing[]> {
+    const key = `${params.geo ?? ''}|${(params.tag ?? '').toLowerCase().replace(/\s+/g, ' ')}`;
+    const now = Date.now();
+    const reused = this.responses.get(key);
+    if (reused && reused.reuseUntil > now) {
+      return reused.listings;
+    }
+    this.pruneResponses(now);
+
+    const listings = this.requestWithRetry(params, options).then((response) =>
+      this.transformResponse(response),
+    );
+    const entry = { listings, reuseUntil: Infinity };
+    this.responses.set(key, entry);
+    listings.then(
+      () => {
+        entry.reuseUntil = Date.now() + JOBICY_RESPONSE_REUSE_MS;
+      },
+      () => {
+        if (this.responses.get(key) === entry) {
+          this.responses.delete(key);
+        }
+      },
+    );
+    return listings;
+  }
+
+  /** Forgets expired responses, and the oldest past the size limit. */
+  private pruneResponses(now: number): void {
+    for (const [key, entry] of this.responses) {
+      if (entry.reuseUntil <= now) {
+        this.responses.delete(key);
+      }
+    }
+    for (const key of this.responses.keys()) {
+      if (this.responses.size < MAX_REUSED_RESPONSES) {
+        break;
+      }
+      this.responses.delete(key);
+    }
   }
 
   /** Jobicy has no single-job endpoint: always null. */
@@ -798,16 +810,6 @@ function remoteLocationText(names: string[]): string {
     return `Remote: ${names.join(', ')}`;
   }
   return `Remote: ${names.slice(0, 2).join(', ')} +${names.length - 2}`;
-}
-
-/** Lowercase words, accents removed; `+` and `#` kept ("c++", "c#"). */
-function words(text: string): string[] {
-  return (typeof text === 'string' ? text : '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}+#]+/u)
-    .filter((word) => word !== '');
 }
 
 /** A job id (a positive integer, or digits) as a string; null otherwise. */
