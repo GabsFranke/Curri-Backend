@@ -232,17 +232,20 @@ describe('HimalayasProvider', () => {
       expect(third).toMatchObject({ hasMore: false });
     });
 
-    it('reads hasMore before skipping volunteer roles', async () => {
+    it('reads hasMore and the newest date before skipping volunteer roles', async () => {
+      const volunteers = jobs(20, { employmentType: 'Volunteer' });
+      volunteers[4].pubDate = 1_800_000_000;
       mockGet.mockResolvedValueOnce({
-        data: {
-          totalCount: 100,
-          jobs: jobs(20, { employmentType: 'Volunteer' }),
-        },
+        data: { totalCount: 100, jobs: volunteers },
       });
 
       await expect(
         provider.searchPage({ query: 'react' }, { page: 1 }),
-      ).resolves.toEqual({ listings: [], hasMore: true });
+      ).resolves.toEqual({
+        listings: [],
+        hasMore: true,
+        newestPostedAt: new Date(1_800_000_000 * 1000),
+      });
     });
 
     it('takes a full page as more without a totalCount', async () => {

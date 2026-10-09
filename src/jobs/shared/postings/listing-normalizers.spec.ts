@@ -4,6 +4,7 @@ import {
   capDescription,
   firstKnownLabel,
   mostJuniorLevel,
+  newestDate,
   normalizeLabel,
   numberArray,
   numericJobId,
@@ -100,6 +101,17 @@ describe('listing normalizers', () => {
       expect(remoteLocationText(scope, codes, words)).toBe(expected);
     },
   );
+
+  it('picks the newest valid date', () => {
+    const older = new Date('2026-09-01T00:00:00Z');
+    const newer = new Date('2026-10-01T00:00:00Z');
+
+    expect(newestDate([older, undefined, new Date('x'), newer, null])).toBe(
+      newer,
+    );
+    expect(newestDate([new Date('x'), undefined])).toBeUndefined();
+    expect(newestDate([])).toBeUndefined();
+  });
 
   it('caps long descriptions with an ellipsis', () => {
     expect(capDescription('short')).toBe('short');

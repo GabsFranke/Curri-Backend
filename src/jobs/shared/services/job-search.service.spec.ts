@@ -256,8 +256,8 @@ class ProviderB extends StubProvider {
 }
 
 /**
- * A paging provider (source provider-a): `pageImpl(query, page)` answers
- * each page, and `search` is its page 1.
+ * A paging provider (default source provider-a): `pageImpl(query, page)`
+ * answers each page, and `search` is its page 1.
  */
 class PagedProvider extends StubProvider {
   paging = { pageSize: 2, maxPages: 5 };
@@ -268,8 +268,9 @@ class PagedProvider extends StubProvider {
 
   constructor(
     pageImpl: (query: SearchQuery, page: number) => Promise<ProviderPage>,
+    source = 'provider-a',
   ) {
-    super('provider-a', async (query) => (await pageImpl(query, 1)).listings);
+    super(source, async (query) => (await pageImpl(query, 1)).listings);
     this.searchPage = jest.fn(
       (query: SearchQuery, options: ProviderPageOptions) =>
         pageImpl(query, options.page),
@@ -279,24 +280,36 @@ class PagedProvider extends StubProvider {
 
 /**
  * Page `page` of `query`: two listings posted `ageDays` ago, with ids
- * `<query>-<page>-<n>`.
+ * `<query>-<page>-<n>` (of `source`, default provider-a).
  */
 function pageOf(
   query: string,
   page: number,
-  { hasMore = true, ageDays = 1 }: { hasMore?: boolean; ageDays?: number } = {},
+  {
+    hasMore = true,
+    ageDays = 1,
+    source = 'provider-a',
+  }: { hasMore?: boolean; ageDays?: number; source?: string } = {},
 ): ProviderPage {
   return {
     hasMore,
     listings: [1, 2].map((n) =>
       listing({
         id: `${query}-${page}-${n}`,
-        title: `Engineer ${query} ${page} ${n}`,
-        url: `https://x.com/${query}/${page}/${n}`,
+        title: `Engineer ${source} ${query} ${page} ${n}`,
+        url: `https://x.com/${source}/${query}/${page}/${n}`,
         postedDate: daysAgo(ageDays),
+        source,
       }),
     ),
   };
+}
+
+/** Lets pending promise callbacks run. */
+async function flush(rounds = 10): Promise<void> {
+  for (let round = 0; round < rounds; round++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }
 
 interface Harness {
@@ -2360,6 +2373,7 @@ describe('JobSearchService', () => {
 
   describe('paging', () => {
     const USER = 'auth0|paging-user';
+    const RUN = { budgetUserId: USER };
     const env = { ...process.env };
 
     afterEach(() => {
@@ -2374,13 +2388,18 @@ describe('JobSearchService', () => {
       );
     }
 
-    it('fetches page 1 of every task first, then further pages', async () => {
-      const provider = new PagedProvider(async (query, page) =>
-        pageOf(query.query, page),
+    /** A provider whose every page has more, two fresh listings each. */
+    const endless = (source = 'provider-a') =>
+      new PagedProvider(
+        async (query, page) => pageOf(query.query, page, { source }),
+        source,
       );
+
+    it("fetches page 1 of every task first, then further pages, in a user's run", async () => {
+      const provider = endless();
       const { service } = buildHarness([provider]);
 
-      await service.fetchPostings([{ query: 'react' }, { query: 'vue' }]);
+      await service.fetchPostings([{ query: 'react' }, { query: 'vue' }], RUN);
 
       const calls = requested(provider);
       expect(calls.slice(0, 2)).toEqual(['react 1', 'vue 1']);
@@ -2397,24 +2416,52 @@ describe('JobSearchService', () => {
       );
     });
 
-    it(`reads at most JOBS_MAX_PAGES_PER_QUERY pages (default ${DEFAULT_MAX_PAGES_PER_QUERY}) and the provider maxPages`, async () => {
-      const pageImpl = async (query: SearchQuery, page: number) =>
-        pageOf(query.query, page);
-      const byDefault = new PagedProvider(pageImpl);
-      await buildHarness([byDefault]).service.fetchPostings([
-        { query: 'react' },
-      ]);
+    it('passes the end user to every page', async () => {
+      const provider = endless();
+      const { service } = buildHarness([provider]);
+      const client = { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 (test)' };
 
-      const providerCapped = Object.assign(new PagedProvider(pageImpl), {
+      await service.fetchPostings([{ query: 'react' }], { ...RUN, client });
+
+      expect(provider.searchPage).toHaveBeenCalledWith(
+        { query: 'react' },
+        { ...CALL_OPTIONS, client, page: 2 },
+      );
+    });
+
+    it('reads one page without a budget user, and on the public board', async () => {
+      const provider = endless();
+      const { service } = buildHarness([provider]);
+
+      const fetched = await service.fetchPostings([{ query: 'react' }]);
+      const board = await service.search([{ query: 'vue' }]);
+
+      expect(requested(provider)).toEqual(['react 1', 'vue 1']);
+      expect(fetched.providerCalls).toBe(1);
+      expect(board.total).toBe(2);
+    });
+
+    it(`reads at most JOBS_MAX_PAGES_PER_QUERY pages (default ${DEFAULT_MAX_PAGES_PER_QUERY}) and the provider maxPages`, async () => {
+      const byDefault = endless();
+      await buildHarness([byDefault]).service.fetchPostings(
+        [{ query: 'react' }],
+        RUN,
+      );
+
+      const providerCapped = Object.assign(endless(), {
         paging: { pageSize: 2, maxPages: 2 },
       });
-      await buildHarness([providerCapped]).service.fetchPostings([
-        { query: 'react' },
-      ]);
+      await buildHarness([providerCapped]).service.fetchPostings(
+        [{ query: 'react' }],
+        RUN,
+      );
 
       process.env.JOBS_MAX_PAGES_PER_QUERY = '4';
-      const raised = new PagedProvider(pageImpl);
-      await buildHarness([raised]).service.fetchPostings([{ query: 'react' }]);
+      const raised = endless();
+      await buildHarness([raised]).service.fetchPostings(
+        [{ query: 'react' }],
+        RUN,
+      );
 
       expect(DEFAULT_MAX_PAGES_PER_QUERY).toBe(3);
       expect(byDefault.searchPage).toHaveBeenCalledTimes(3);
@@ -2430,7 +2477,7 @@ describe('JobSearchService', () => {
       );
       const { service } = buildHarness([provider]);
 
-      await service.fetchPostings([{ query: 'react' }, { query: 'vue' }]);
+      await service.fetchPostings([{ query: 'react' }, { query: 'vue' }], RUN);
 
       expect(requested(provider).sort()).toEqual(['react 1', 'vue 1', 'vue 2']);
     });
@@ -2447,10 +2494,10 @@ describe('JobSearchService', () => {
       });
       const { service } = buildHarness([provider]);
 
-      const result = await service.fetchPostings([
-        { query: 'old' },
-        { query: 'mixed' },
-      ]);
+      const result = await service.fetchPostings(
+        [{ query: 'old' }, { query: 'mixed' }],
+        RUN,
+      );
 
       expect(requested(provider).sort()).toEqual([
         'mixed 1',
@@ -2465,37 +2512,125 @@ describe('JobSearchService', () => {
       ]);
     });
 
-    it('stops when the provider budget of the user cannot afford the page, keeping what was fetched', async () => {
-      const provider = new PagedProvider(async (query, page) =>
-        pageOf(query.query, page),
-      );
+    it('keeps paging past a page the provider filtered empty, unless its raw dates are old', async () => {
+      const provider = new PagedProvider(async (query, page) => {
+        if (page > 1) {
+          return pageOf(query.query, page, { hasMore: false });
+        }
+        // Every job of page 1 skipped by the provider (volunteer roles).
+        return query.query === 'stale'
+          ? { listings: [], hasMore: true, newestPostedAt: daysAgo(45) }
+          : { listings: [], hasMore: true };
+      });
       const { service } = buildHarness([provider]);
-      service.reserveProviderCalls(USER, {
-        'provider-a': PROVIDER_BUDGET_MAX_CALLS - 1,
-      });
 
-      const result = await service.fetchPostings([{ query: 'react' }], {
-        budgetUserId: USER,
-      });
+      await service.fetchPostings(
+        [{ query: 'skipped' }, { query: 'stale' }],
+        RUN,
+      );
+
+      expect(requested(provider).sort()).toEqual([
+        'skipped 1',
+        'skipped 2',
+        'stale 1',
+      ]);
+    });
+
+    it('judges a page by its raw newest date when the provider gives one', async () => {
+      const provider = new PagedProvider(async (query, page) => ({
+        ...pageOf(query.query, page, { ageDays: 45 }),
+        newestPostedAt: daysAgo(2),
+      }));
+      const { service } = buildHarness([provider]);
+
+      await service.fetchPostings([{ query: 'react' }], RUN);
+
+      expect(provider.searchPage).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops when a page adds no listing an earlier page had not', async () => {
+      // The provider ignores the page and answers page 1 every time.
+      const provider = new PagedProvider(async (query) =>
+        pageOf(query.query, 1),
+      );
+      const { service, db } = buildHarness([provider]);
+
+      await service.fetchPostings([{ query: 'react' }], RUN);
+
+      expect(requested(provider)).toEqual(['react 1', 'react 2']);
+      expect(db.fetches[0].posting_ids).toHaveLength(2);
+    });
+
+    it('stops once the paging share of the user budget is spent, keeping what was fetched', async () => {
+      const provider = endless();
+      const { service } = buildHarness([provider]);
+      const share = PROVIDER_BUDGET_MAX_CALLS / 2;
+      service.reserveProviderCalls(USER, { 'provider-a': share - 1 });
+
+      const result = await service.fetchPostings([{ query: 'react' }], RUN);
 
       expect(requested(provider)).toEqual(['react 1', 'react 2']);
       expect(result.providerCalls).toBe(2);
       expect(result.failures).toEqual([]);
       expect(result.postings).toHaveLength(4);
+      // The other half stays for the first pages of the next runs.
       expect(() =>
-        service.reserveProviderCalls(USER, { 'provider-a': 1 }),
-      ).toThrow(ProviderBudgetExceededError);
+        service.reserveProviderCalls(USER, {
+          'provider-a': PROVIDER_BUDGET_MAX_CALLS - share,
+        }),
+      ).not.toThrow();
+    });
+
+    it('reads the paging share from JOBS_PAGING_BUDGET_MAX_CALLS', async () => {
+      process.env.JOBS_PAGING_BUDGET_MAX_CALLS = '0';
+      const none = endless();
+      await buildHarness([none]).service.fetchPostings(
+        [{ query: 'react' }],
+        RUN,
+      );
+      process.env.JOBS_PAGING_BUDGET_MAX_CALLS = '1';
+      const one = endless();
+      await buildHarness([one]).service.fetchPostings(
+        [{ query: 'react' }],
+        RUN,
+      );
+
+      expect(none.searchPage).toHaveBeenCalledTimes(1);
+      expect(one.searchPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('lets a 9 x 1 user run 3 cold runs back to back, the later ones with fewer pages', async () => {
+      const provider = endless();
+      const { service } = buildHarness([provider]);
+      const queries = Array.from({ length: 9 }, (_, index) => `q${index}`);
+      const searches = searchesPerLocation(queries, null, ['AR']);
+
+      const callsPerRun: number[] = [];
+      for (let run = 0; run < 3; run++) {
+        const misses = await service.countProviderMissesBySource(
+          queries,
+          null,
+          true,
+          ['AR'],
+        );
+        expect(() => service.reserveProviderCalls(USER, misses)).not.toThrow();
+        const { providerCalls, failures } = await service.fetchPostings(
+          searches,
+          { ...RUN, refresh: true },
+        );
+        expect(failures).toEqual([]);
+        callsPerRun.push(providerCalls);
+      }
+
+      // 9 first pages + 18 more within half the budget; then first pages only.
+      expect(callsPerRun).toEqual([27, 9, 9]);
     });
 
     it('reserves every page after the first from the budget', async () => {
-      const provider = new PagedProvider(async (query, page) =>
-        pageOf(query.query, page),
-      );
+      const provider = endless();
       const { service } = buildHarness([provider]);
 
-      await service.fetchPostings([{ query: 'react' }], {
-        budgetUserId: USER,
-      });
+      await service.fetchPostings([{ query: 'react' }], RUN);
 
       // Pages 2 and 3 were reserved; page 1 is the run's own reservation.
       service.reserveProviderCalls(USER, {
@@ -2503,6 +2638,55 @@ describe('JobSearchService', () => {
       });
       expect(() =>
         service.reserveProviderCalls(USER, { 'provider-a': 1 }),
+      ).toThrow(ProviderBudgetExceededError);
+    });
+
+    it('gives back the reservation of a page the request queue refused, and does not count it', async () => {
+      const refused = new PagedProvider(async (query, page) => {
+        if (page === 2) {
+          throw new JobProviderError('provider-a', 'timeout', 'not sent', {
+            notSent: true,
+          });
+        }
+        return pageOf(query.query, page);
+      });
+      const { service } = buildHarness([refused]);
+
+      const result = await service.fetchPostings([{ query: 'react' }], RUN);
+
+      expect(requested(refused)).toEqual(['react 1', 'react 2']);
+      expect(result.providerCalls).toBe(1);
+      expect(result.failures).toEqual([]);
+      expect(() =>
+        service.reserveProviderCalls(USER, {
+          'provider-a': PROVIDER_BUDGET_MAX_CALLS,
+        }),
+      ).not.toThrow();
+    });
+
+    it('keeps the reservation of a page that was sent and failed', async () => {
+      const failing = new PagedProvider(async (query, page) => {
+        if (page === 2) {
+          throw new JobProviderError('provider-a', 'http', 'HTTP 502');
+        }
+        return pageOf(query.query, page);
+      });
+      const { service, logger, db } = buildHarness([failing]);
+
+      const result = await service.fetchPostings([{ query: 'react' }], RUN);
+
+      expect(requested(failing)).toEqual(['react 1', 'react 2']);
+      expect(result.providerCalls).toBe(2);
+      expect(result.failures).toEqual([]);
+      expect(result.postings).toHaveLength(2);
+      expect(db.fetches).toHaveLength(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('page 2 failed'),
+      );
+      expect(() =>
+        service.reserveProviderCalls(USER, {
+          'provider-a': PROVIDER_BUDGET_MAX_CALLS,
+        }),
       ).toThrow(ProviderBudgetExceededError);
     });
 
@@ -2519,6 +2703,7 @@ describe('JobSearchService', () => {
       const { service } = buildHarness([provider]);
 
       const result = await service.fetchPostings([{ query: 'react' }], {
+        ...RUN,
         providerTimeoutMs: 1_000,
       });
 
@@ -2527,25 +2712,68 @@ describe('JobSearchService', () => {
       expect(result.failures).toEqual([]);
     });
 
-    it('keeps the fetched pages when a later page fails, without a failure', async () => {
-      const provider = new PagedProvider(async (query, page) => {
-        if (page === 2) {
-          throw new JobProviderError('provider-a', 'timeout', 'too late');
+    it("pages a provider once its own first pages are in, whatever the other providers' state", async () => {
+      let releaseSlow!: () => void;
+      const slowAnswer = new Promise<void>((resolve) => {
+        releaseSlow = resolve;
+      });
+      const slow = new ProviderB(async () => {
+        await slowAnswer;
+        return [listing({ id: 'slow', source: 'provider-b' })];
+      });
+      let reachedPage3!: () => void;
+      const page3 = new Promise<void>((resolve) => {
+        reachedPage3 = resolve;
+      });
+      const paged = new PagedProvider(async (query, page) => {
+        if (page === 3) {
+          reachedPage3();
         }
         return pageOf(query.query, page);
       });
-      const { service, logger, db } = buildHarness([provider]);
+      const { service, db } = buildHarness([paged, slow]);
 
-      const result = await service.fetchPostings([{ query: 'react' }]);
+      const pending = service.fetchPostings([{ query: 'react' }], RUN);
+      await page3;
+      await flush();
 
-      expect(requested(provider)).toEqual(['react 1', 'react 2']);
-      expect(result.providerCalls).toBe(2);
-      expect(result.failures).toEqual([]);
-      expect(result.postings).toHaveLength(2);
-      expect(db.fetches).toHaveLength(1);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('page 2 failed'),
-      );
+      // Paged and logged while provider-b has not answered.
+      expect(db.fetches.map((row) => row.source)).toEqual(['provider-a']);
+      releaseSlow();
+      const result = await pending;
+      expect(result.postings).toHaveLength(7);
+      expect(db.fetches.map((row) => row.source).sort()).toEqual([
+        'provider-a',
+        'provider-b',
+      ]);
+    });
+
+    it('logs a provider without paging right after its fetch', async () => {
+      let releasePage2!: () => void;
+      const page2 = new Promise<void>((resolve) => {
+        releasePage2 = resolve;
+      });
+      const paged = new PagedProvider(async (query, page) => {
+        if (page === 2) {
+          await page2;
+        }
+        return pageOf(query.query, page, { hasMore: page < 2 });
+      });
+      const single = new ProviderB(async () => [
+        listing({ id: 'b', source: 'provider-b' }),
+      ]);
+      const { service, db } = buildHarness([paged, single]);
+
+      const pending = service.fetchPostings([{ query: 'react' }], RUN);
+      await flush();
+
+      expect(db.fetches.map((row) => row.source)).toEqual(['provider-b']);
+      releasePage2();
+      await pending;
+      expect(db.fetches.map((row) => row.source).sort()).toEqual([
+        'provider-a',
+        'provider-b',
+      ]);
     });
 
     it('logs every page under one query-log entry, in order, and serves them from it', async () => {
@@ -2554,7 +2782,7 @@ describe('JobSearchService', () => {
       );
       const { service, db } = buildHarness([provider]);
 
-      const first = await service.fetchPostings([{ query: 'react' }]);
+      const first = await service.fetchPostings([{ query: 'react' }], RUN);
 
       expect(db.fetches).toHaveLength(1);
       const ids = db.fetches[0].posting_ids.map(
@@ -2564,7 +2792,7 @@ describe('JobSearchService', () => {
       expect(first.postings.map((row) => row.external_id)).toEqual(ids);
 
       provider.searchPage.mockClear();
-      const again = await service.fetchPostings([{ query: 'react' }]);
+      const again = await service.fetchPostings([{ query: 'react' }], RUN);
 
       expect(provider.searchPage).not.toHaveBeenCalled();
       expect(again.providerCalls).toBe(0);
@@ -2581,23 +2809,21 @@ describe('JobSearchService', () => {
       });
       const { service, db } = buildHarness([provider]);
 
-      await service.fetchPostings([{ query: 'react' }]);
+      await service.fetchPostings([{ query: 'react' }], RUN);
 
       expect(db.fetches[0].posting_ids).toHaveLength(3);
       expect(new Set(db.fetches[0].posting_ids).size).toBe(3);
     });
 
     it('counts every page request; the estimate counts page 1 of each miss only', async () => {
-      const provider = new PagedProvider(async (query, page) =>
-        pageOf(query.query, page),
-      );
+      const provider = endless();
       const { service } = buildHarness([provider]);
 
       const estimate = await service.countProviderMisses(['react', 'vue']);
-      const { providerCalls } = await service.fetchPostings([
-        { query: 'react' },
-        { query: 'vue' },
-      ]);
+      const { providerCalls } = await service.fetchPostings(
+        [{ query: 'react' }, { query: 'vue' }],
+        RUN,
+      );
 
       expect(estimate).toBe(2);
       expect(providerCalls).toBe(6);
@@ -2610,12 +2836,90 @@ describe('JobSearchService', () => {
       );
       const { service } = buildHarness([provider]);
 
-      const { providerCalls } = await service.fetchPostings([
-        { query: 'react' },
-      ]);
+      const { providerCalls } = await service.fetchPostings(
+        [{ query: 'react' }],
+        RUN,
+      );
 
       expect(provider.search).toHaveBeenCalledTimes(1);
       expect(providerCalls).toBe(1);
+    });
+  });
+
+  describe('result order', () => {
+    const RUN = { budgetUserId: 'auth0|order-user' };
+
+    /** Two providers, two pages of two listings per query. */
+    function twoProviders() {
+      const pageImpl =
+        (source: string) => async (query: SearchQuery, page: number) =>
+          pageOf(query.query, page, { hasMore: page < 2, source });
+      return buildHarness([
+        new PagedProvider(pageImpl('provider-a'), 'provider-a'),
+        new PagedProvider(pageImpl('provider-b'), 'provider-b'),
+      ]);
+    }
+
+    /** `<source>:<external id>` of each posting, in order. */
+    const order = (postings: JobPosting[]) =>
+      postings.map((row) => `${row.source.slice(-1)}:${row.external_id}`);
+
+    it('interleaves the first pages of every query and provider, then the second pages', async () => {
+      const { service } = twoProviders();
+
+      const { postings } = await service.fetchPostings(
+        [{ query: 'react' }, { query: 'vue' }],
+        RUN,
+      );
+
+      expect(order(postings)).toEqual([
+        'a:react-1-1',
+        'a:vue-1-1',
+        'b:react-1-1',
+        'b:vue-1-1',
+        'a:react-1-2',
+        'a:vue-1-2',
+        'b:react-1-2',
+        'b:vue-1-2',
+        'a:react-2-1',
+        'a:vue-2-1',
+        'b:react-2-1',
+        'b:vue-2-1',
+        'a:react-2-2',
+        'a:vue-2-2',
+        'b:react-2-2',
+        'b:vue-2-2',
+      ]);
+    });
+
+    it('puts every query and provider in the top ranks and the bottom ones', async () => {
+      const { service } = twoProviders();
+
+      const { postings } = await service.fetchPostings(
+        [{ query: 'react' }, { query: 'vue' }],
+        RUN,
+      );
+
+      // The free match takes the top ranks; feed trimming drops the bottom.
+      for (const slice of [postings.slice(0, 4), postings.slice(-4)]) {
+        expect(new Set(slice.map((row) => row.source))).toEqual(
+          new Set(['provider-a', 'provider-b']),
+        );
+        expect(
+          new Set(slice.map((row) => row.external_id.split('-')[0])),
+        ).toEqual(new Set(['react', 'vue']));
+      }
+    });
+
+    it('serves a logged search in the same order', async () => {
+      const { service } = twoProviders();
+      const queries = [{ query: 'react' }, { query: 'vue' }];
+
+      const first = await service.fetchPostings(queries, RUN);
+      const again = await service.fetchPostings(queries, RUN);
+
+      expect(again.providerCalls).toBe(0);
+      expect(order(again.postings)).toEqual(order(first.postings));
     });
   });
 

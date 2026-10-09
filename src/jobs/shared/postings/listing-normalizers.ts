@@ -114,6 +114,23 @@ export function remoteLocationText(
   return `Remote: ${names.slice(0, 2).join(', ')} +${names.length - 2}`;
 }
 
+/** The latest valid date of `dates`, or undefined when none is valid. */
+export function newestDate(
+  dates: ReadonlyArray<Date | null | undefined>,
+): Date | undefined {
+  let newest: Date | undefined;
+  for (const date of dates) {
+    if (
+      date instanceof Date &&
+      !Number.isNaN(date.getTime()) &&
+      (!newest || date > newest)
+    ) {
+      newest = date;
+    }
+  }
+  return newest;
+}
+
 /**
  * Cap a description at {@link MAX_LISTING_DESCRIPTION_LENGTH} characters,
  * including the trailing ellipsis when it is cut.

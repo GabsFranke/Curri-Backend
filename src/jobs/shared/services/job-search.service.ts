@@ -126,14 +126,19 @@ interface FanOutTask {
   query: FetchQuery;
 }
 
-/** A task's postings: fresh from the provider, or log-hit ids to load. */
 /** One fetched page of a task, as stored. */
 interface FetchedPage {
   rows: JobPosting[];
   /** Whether the provider has results after this page. */
   hasMore: boolean;
-  /** Whether the page held a listing within the max age (or undated). */
+  /**
+   * Whether the page held a posting within the max age: by its raw
+   * `newestPostedAt` when the provider gives one, else by its listings (an
+   * empty page counts, as its postings were filtered by the provider).
+   */
   current: boolean;
+  /** Ids of the listings the provider returned, before any filtering. */
+  listingIds: string[];
 }
 
 /** A task's fetch so far: its pages and when it must be done. */
@@ -236,6 +241,13 @@ export class JobSearchService {
   private readonly budgetMaxCalls: number;
   /** Most pages per search (`JOBS_MAX_PAGES_PER_QUERY`). */
   private readonly maxPagesPerQuery: number;
+  /**
+   * Pages after the first are reserved only while a provider's used
+   * budget stays within this (`JOBS_PAGING_BUDGET_MAX_CALLS`, default half
+   * the budget), so paging never takes what the next runs' first pages
+   * need.
+   */
+  private readonly pagingBudgetCalls: number;
   /** Listings posted longer ago are not stored (`JOBS_MAX_POSTING_AGE_DAYS`). */
   private readonly maxPostingAgeMs: number;
 
@@ -251,6 +263,15 @@ export class JobSearchService {
       Number.isInteger(configured) && configured > 0
         ? configured
         : PROVIDER_BUDGET_MAX_CALLS;
+    const share = Number(process.env.JOBS_PAGING_BUDGET_MAX_CALLS);
+    this.pagingBudgetCalls = Math.min(
+      this.budgetMaxCalls,
+      process.env.JOBS_PAGING_BUDGET_MAX_CALLS?.trim() &&
+        Number.isInteger(share) &&
+        share >= 0
+        ? share
+        : Math.floor(this.budgetMaxCalls / 2),
+    );
     const pages = Number(process.env.JOBS_MAX_PAGES_PER_QUERY);
     this.maxPagesPerQuery =
       Number.isInteger(pages) && pages > 0
@@ -476,7 +497,8 @@ export class JobSearchService {
    * Each miss counts its first page only: the pages after it (providers
    * with `paging`) depend on what the first returns, so they are not
    * pre-counted; a run reserves them from the user's budget as it fetches
-   * them and stops paging when the budget cannot afford one.
+   * them, only within the paging share of the budget
+   * (`JOBS_PAGING_BUDGET_MAX_CALLS`), and stops paging past it.
    *
    * Accepted risk (security review L2): the query log is shared across
    * users, so a count below the number of triples tells the caller that
@@ -698,41 +720,76 @@ export class JobSearchService {
 
     const timeoutMs = options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
     const now = new Date();
+    // Only a user's search run pages, on that user's budget; the public
+    // board reads one page per search.
+    const pagingUser = options.budgetUserId;
     let providerCalls = 0;
-    const settled = await Promise.allSettled(
-      tasks.map(async (task): Promise<TaskOutcome> => {
-        if (options.refresh !== true) {
-          const fresh = await this.queryLog.getFresh(
-            task.provider.source,
-            task.query.text,
-            task.query.filterKey,
-            now,
-            this.queryLogTtlOf(task.provider),
-          );
-          if (fresh) {
-            return { cachedIds: fresh.posting_ids };
-          }
-        }
-        providerCalls += 1;
-        const deadline = Date.now() + timeoutMs;
-        const first = await this.fetchPage(task, 1, deadline, options.client);
-        return { fetched: { task, deadline, pages: [first] } };
-      }),
-    );
 
-    // Every task's first page is in; now further pages, then the log.
-    await Promise.all(
-      settled.map(async (outcome) => {
-        if (outcome.status !== 'fulfilled' || !('fetched' in outcome.value)) {
-          return;
+    const firstPage = async (task: FanOutTask): Promise<TaskOutcome> => {
+      if (options.refresh !== true) {
+        const fresh = await this.queryLog.getFresh(
+          task.provider.source,
+          task.query.text,
+          task.query.filterKey,
+          now,
+          this.queryLogTtlOf(task.provider),
+        );
+        if (fresh) {
+          return { cachedIds: fresh.posting_ids };
         }
-        const { fetched } = outcome.value;
-        // Read after the await: the tasks page concurrently.
-        const pages = await this.fetchMorePages(fetched, options);
-        providerCalls += pages;
-        await this.logFetch(
-          fetched.task,
-          fetched.pages.flatMap((page) => page.rows),
+      }
+      providerCalls += 1;
+      const deadline = Date.now() + timeoutMs;
+      const first = await this.fetchPage(task, 1, deadline, options.client);
+      const fetched: TaskFetch = { task, deadline, pages: [first] };
+      if (!this.pagesFurther(task, pagingUser)) {
+        await this.logFetch(fetched);
+      }
+      return { fetched };
+    };
+
+    // Per provider: page 1 of all its tasks first, then its further pages,
+    // each task logged as soon as its own paging ends. A slow provider
+    // holds back no other provider's paging.
+    const settled: PromiseSettledResult<TaskOutcome>[] = new Array<
+      PromiseSettledResult<TaskOutcome>
+    >(tasks.length);
+    const taskIndexesBySource = new Map<string, number[]>();
+    tasks.forEach((task, index) => {
+      const source = normalizeSource(task.provider.source);
+      taskIndexesBySource.set(source, [
+        ...(taskIndexesBySource.get(source) ?? []),
+        index,
+      ]);
+    });
+    await Promise.all(
+      [...taskIndexesBySource.values()].map(async (indexes) => {
+        const outcomes = await Promise.allSettled(
+          indexes.map((index) => firstPage(tasks[index])),
+        );
+        outcomes.forEach((outcome, position) => {
+          settled[indexes[position]] = outcome;
+        });
+        await Promise.all(
+          outcomes.map(async (outcome) => {
+            if (
+              pagingUser === undefined ||
+              outcome.status !== 'fulfilled' ||
+              !('fetched' in outcome.value) ||
+              !this.pagesFurther(outcome.value.fetched.task, pagingUser)
+            ) {
+              return;
+            }
+            const { fetched } = outcome.value;
+            // Read after the await: the tasks page concurrently.
+            const pages = await this.fetchMorePages(
+              fetched,
+              pagingUser,
+              options.client,
+            );
+            providerCalls += pages;
+            await this.logFetch(fetched);
+          }),
         );
       }),
     );
@@ -746,7 +803,7 @@ export class JobSearchService {
       (await this.postings.findByIds(cachedIds)).map((row) => [row.id, row]),
     );
 
-    const rows: JobPosting[] = [];
+    const pagesByTask: JobPosting[][][] = [];
     const failures: JobSearchProviderFailure[] = [];
 
     settled.forEach((outcome, index) => {
@@ -765,9 +822,7 @@ export class JobSearchService {
       }
 
       if ('fetched' in outcome.value) {
-        for (const page of outcome.value.fetched.pages) {
-          rows.push(...page.rows);
-        }
+        pagesByTask.push(outcome.value.fetched.pages.map((page) => page.rows));
         return;
       }
       this.logger.debug(
@@ -776,13 +831,18 @@ export class JobSearchService {
       // Entries logged before the per-Location rule (or by another task
       // shape) may hold postings the Location cannot apply to.
       const country = query.filters.country;
-      for (const id of outcome.value.cachedIds) {
-        const row = cachedRows.get(id);
-        if (row && (country === undefined || rowOpenToCountry(row, country))) {
-          rows.push(row);
-        }
-      }
+      const logged = outcome.value.cachedIds
+        .map((id) => cachedRows.get(id))
+        .filter(
+          (row): row is JobPosting =>
+            !!row && (country === undefined || rowOpenToCountry(row, country)),
+        );
+      // A log entry keeps no page boundaries: cut it at the page size.
+      pagesByTask.push(
+        inPages(logged, providerTraits(provider).paging?.pageSize),
+      );
     });
+    const rows = interleavePages(pagesByTask);
 
     const rowByKey = new Map(
       rows.map((row) => [postingKey(row.source, row.external_id), row]),
@@ -864,6 +924,7 @@ export class JobSearchService {
     );
     const cutoff = Date.now() - this.maxPostingAgeMs;
     const recent = present.filter((listing) => postedSince(listing, cutoff));
+    const newest = result.newestPostedAt?.getTime();
     if (recent.length < present.length) {
       this.logger.debug(
         `${provider.source} "${query.text}" page ${page}: ${present.length - recent.length} of ${present.length} listings older than ${Math.round(this.maxPostingAgeMs / DAY_MS)} days dropped`,
@@ -883,24 +944,40 @@ export class JobSearchService {
     return {
       rows: await this.postings.upsertListings(eligible),
       hasMore: result.hasMore === true,
-      current: recent.length > 0,
+      current:
+        newest !== undefined && !Number.isNaN(newest)
+          ? newest >= cutoff
+          : present.length === 0 || recent.length > 0,
+      listingIds: present.map((listing) => listing.id),
     };
+  }
+
+  /**
+   * Whether a task reads pages after the first: only in a user's run
+   * (`budgetUserId`), and only from a provider with `paging`.
+   */
+  private pagesFurther(task: FanOutTask, pagingUser?: string): boolean {
+    return pagingUser !== undefined && !!providerTraits(task.provider).paging;
   }
 
   /**
    * Fetches the pages after the first of a task while every rule holds:
    * the page is within the provider's `paging.maxPages` and
-   * `JOBS_MAX_PAGES_PER_QUERY`; the previous page said more follow and held
-   * a listing within the max age; the user's budget of the provider
-   * (`options.budgetUserId`) affords the page; and the task's deadline has
-   * not passed. A page that fails or cannot be afforded ends the paging
-   * without failing the task: what was fetched is kept.
+   * `JOBS_MAX_PAGES_PER_QUERY`; the previous page said more follow, was
+   * recent (see `FetchedPage.current`) and added a listing no earlier page
+   * had (a provider that ignores the page answers the same jobs); the
+   * paging share of the user's budget of the provider affords the page
+   * ({@link reservePage}); and the task's deadline has not passed. A page
+   * that fails ends the paging without failing the task: what was fetched
+   * is kept. A page the request queue refused before sending it gives its
+   * reservation back and is not counted.
    *
    * @returns how many page requests were made
    */
   private async fetchMorePages(
     fetched: TaskFetch,
-    options: FetchPostingsOptions,
+    userId: string,
+    client: SearchClient | undefined,
   ): Promise<number> {
     const { task } = fetched;
     const paging = providerTraits(task.provider).paging;
@@ -909,51 +986,97 @@ export class JobSearchService {
     }
     const lastPage = Math.min(paging.maxPages, this.maxPagesPerQuery);
     const source = normalizeSource(task.provider.source);
+    const seenListings = new Set(fetched.pages[0].listingIds);
+    const seenRows = new Set(fetched.pages[0].rows.map((row) => row.id));
+    let addedNew = true;
     let calls = 0;
 
     for (let page = 2; page <= lastPage; page++) {
       const previous = fetched.pages[fetched.pages.length - 1];
-      if (!previous.hasMore || !previous.current) {
+      if (!previous.hasMore || !previous.current || !addedNew) {
         break;
       }
       if (Date.now() >= fetched.deadline) {
         break;
       }
-      try {
-        this.reserveProviderCalls(options.budgetUserId, { [source]: 1 });
-      } catch (error) {
-        if (error instanceof ProviderBudgetExceededError) {
-          this.logger.debug(
-            `${source} "${task.query.text}": paging stopped at page ${page - 1}, the provider budget is spent`,
-          );
-          break;
-        }
-        throw error;
-      }
-      calls += 1;
-      try {
-        const next = await this.fetchPage(
-          task,
-          page,
-          fetched.deadline,
-          options.client,
-        );
-        // A posting that moved up a page while paging is kept once.
-        const seen = new Set(
-          fetched.pages.flatMap((earlier) => earlier.rows.map((row) => row.id)),
-        );
-        fetched.pages.push({
-          ...next,
-          rows: next.rows.filter((row) => !seen.has(row.id)),
-        });
-      } catch (error) {
-        this.logger.warn(
-          `${source} "${task.query.text}": page ${page} failed (${this.describeError(error)}); keeping the ${page - 1} fetched`,
+      const reservation = this.reservePage(userId, source);
+      if (reservation === null) {
+        this.logger.debug(
+          `${source} "${task.query.text}": paging stopped at page ${page - 1}, the paging share of the provider budget is spent`,
         );
         break;
       }
+      let next: FetchedPage;
+      try {
+        next = await this.fetchPage(task, page, fetched.deadline, client);
+      } catch (error) {
+        if (error instanceof JobProviderError && error.notSent) {
+          this.releasePage(userId, source, reservation);
+          this.logger.debug(
+            `${source} "${task.query.text}": page ${page} not sent (${error.message}); keeping the ${page - 1} fetched`,
+          );
+        } else {
+          calls += 1;
+          this.logger.warn(
+            `${source} "${task.query.text}": page ${page} failed (${this.describeError(error)}); keeping the ${page - 1} fetched`,
+          );
+        }
+        break;
+      }
+      calls += 1;
+      addedNew =
+        next.listingIds.length === 0 ||
+        next.listingIds.some((id) => !seenListings.has(id));
+      next.listingIds.forEach((id) => seenListings.add(id));
+      // A posting that moved down a page while paging is kept once.
+      const rows = next.rows.filter((row) => !seenRows.has(row.id));
+      rows.forEach((row) => seenRows.add(row.id));
+      fetched.pages.push({ ...next, rows });
     }
     return calls;
+  }
+
+  /**
+   * Reserves one page after the first from the user's budget of `source`,
+   * only while the used count stays within the paging share
+   * (`JOBS_PAGING_BUDGET_MAX_CALLS`); the rest of the budget is kept for
+   * the first pages of the user's next runs.
+   *
+   * @returns the budget window the page was counted in, or null when the
+   *   paging share is spent
+   */
+  private reservePage(userId: string, source: string): number | null {
+    const now = Date.now();
+    this.sweepProviderBudgets(now);
+    const budgets =
+      this.providerBudgets.get(userId) ?? new Map<string, ProviderBudget>();
+    const current = budgets.get(source);
+    const budget =
+      current && now - current.windowStart < PROVIDER_BUDGET_WINDOW_MS
+        ? current
+        : { windowStart: now, used: 0 };
+    if (budget.used + 1 > this.pagingBudgetCalls) {
+      return null;
+    }
+    budgets.set(source, {
+      windowStart: budget.windowStart,
+      used: budget.used + 1,
+    });
+    this.providerBudgets.delete(userId);
+    this.providerBudgets.set(userId, budgets);
+    return budget.windowStart;
+  }
+
+  /** Gives back a page reserved in `windowStart` that was never sent. */
+  private releasePage(
+    userId: string,
+    source: string,
+    windowStart: number,
+  ): void {
+    const budget = this.providerBudgets.get(userId)?.get(source);
+    if (budget && budget.windowStart === windowStart && budget.used > 0) {
+      budget.used -= 1;
+    }
   }
 
   /**
@@ -961,14 +1084,14 @@ export class JobSearchService {
    * successful first page gets here, so a failed task is retried next
    * time.
    */
-  private async logFetch(task: FanOutTask, rows: JobPosting[]): Promise<void> {
+  private async logFetch({ task, pages }: TaskFetch): Promise<void> {
     const { provider, query } = task;
     try {
       await this.queryLog.record(
         provider.source,
         query.text,
         query.filterKey,
-        rows.map((row) => row.id),
+        pages.flatMap((page) => page.rows.map((row) => row.id)),
       );
     } catch (error) {
       // The postings are stored and returned; without the log entry the next
@@ -1266,6 +1389,44 @@ function mergedCopies(
     }
   }
   return [...ids];
+}
+
+/**
+ * `rows` cut into pages of `pageSize` (one page when there is no size).
+ */
+function inPages(rows: JobPosting[], pageSize?: number): JobPosting[][] {
+  if (!pageSize || pageSize <= 0) {
+    return [rows];
+  }
+  const pages: JobPosting[][] = [];
+  for (let start = 0; start < rows.length; start += pageSize) {
+    pages.push(rows.slice(start, start + pageSize));
+  }
+  return pages;
+}
+
+/**
+ * The rows of every task in round-robin order: the first pages of all
+ * tasks interleaved one row at a time (in task order), then all second
+ * pages, and so on. The order is the run's relevance rank, so the top of
+ * a run spans every query and provider, and trimming the feed from the
+ * bottom takes from all of them.
+ */
+function interleavePages(pagesByTask: JobPosting[][][]): JobPosting[] {
+  const rows: JobPosting[] = [];
+  const depth = Math.max(0, ...pagesByTask.map((pages) => pages.length));
+  for (let page = 0; page < depth; page++) {
+    const lists = pagesByTask.map((pages) => pages[page] ?? []);
+    const longest = Math.max(0, ...lists.map((list) => list.length));
+    for (let position = 0; position < longest; position++) {
+      for (const list of lists) {
+        if (position < list.length) {
+          rows.push(list[position]);
+        }
+      }
+    }
+  }
+  return rows;
 }
 
 /**

@@ -19,6 +19,7 @@ import { regionCountryCodes } from '../countries/regions';
 import { JobProviderError } from '../errors/job-errors';
 import {
   annualizeSalary,
+  newestDate,
   remoteLocationText,
   stringOr,
 } from '../postings/listing-normalizers';
@@ -514,7 +515,7 @@ export class CareerjetProvider implements JobProvider {
   /**
    * One page of {@link search} (`page` 1 to 10). `hasMore` reads the raw
    * `pages` (else `hits`, else a full page), before repeated jobs are
-   * dropped.
+   * dropped; `newestPostedAt` is the newest raw `date`.
    */
   async searchPage(
     query: SearchQuery,
@@ -561,7 +562,18 @@ export class CareerjetProvider implements JobProvider {
       country as string,
       locale,
     );
-    return { listings, hasMore: careerjetHasMore(response, page) };
+    const hasMore = careerjetHasMore(response, page);
+    const newestPostedAt = newestDate(
+      (Array.isArray(response.jobs) ? (response.jobs as unknown[]) : []).map(
+        (job) =>
+          job && typeof job === 'object'
+            ? new Date(stringOr((job as CareerjetJob).date, ''))
+            : undefined,
+      ),
+    );
+    return newestPostedAt
+      ? { listings, hasMore, newestPostedAt }
+      : { listings, hasMore };
   }
 
   /**

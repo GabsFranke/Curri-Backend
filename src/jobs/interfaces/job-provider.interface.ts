@@ -64,6 +64,12 @@ export interface ProviderPage {
    * skipped job type), so a filtered-out page still lets paging go on.
    */
   hasMore: boolean;
+  /**
+   * The newest posting date on the raw page, before provider-side
+   * filtering, when the provider reads dates: whether the page is recent
+   * enough to read the next one is judged on it.
+   */
+  newestPostedAt?: Date;
 }
 
 /**

@@ -21,6 +21,7 @@ import {
   capDescription,
   firstKnownLabel,
   mostJuniorLevel,
+  newestDate,
   normalizeLabel,
   numberArray,
   remoteLocationText,
@@ -267,6 +268,7 @@ export class HimalayasProvider implements JobProvider {
    * One page of {@link search} (`page` 1-based; the first request sends no
    * `page`). `hasMore` reads the raw `totalCount`, before volunteer roles
    * are skipped; without one, a full page means more may follow.
+   * `newestPostedAt` is the newest raw `pubDate`.
    */
   async searchPage(
     query: SearchQuery,
@@ -292,7 +294,16 @@ export class HimalayasProvider implements JobProvider {
       typeof total === 'number' && Number.isFinite(total)
         ? page * HIMALAYAS_PAGING.pageSize < total
         : (response.jobs as unknown[]).length >= HIMALAYAS_PAGING.pageSize;
-    return { listings, hasMore };
+    const newestPostedAt = newestDate(
+      (response.jobs as unknown[]).map((job) =>
+        job && typeof job === 'object'
+          ? fromUnixSeconds((job as HimalayasJob).pubDate)
+          : undefined,
+      ),
+    );
+    return newestPostedAt
+      ? { listings, hasMore, newestPostedAt }
+      : { listings, hasMore };
   }
 
   /** Himalayas has no single-job endpoint: always null. */

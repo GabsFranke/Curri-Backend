@@ -265,6 +265,24 @@ describe('CareerjetProvider', () => {
       expect(page.hasMore).toBe(true);
     });
 
+    it('reports the newest raw date of the page', async () => {
+      mockGet.mockResolvedValueOnce({
+        data: {
+          type: 'JOBS',
+          pages: 5,
+          jobs: [
+            job({ date: 'Wed, 07 Oct 2026 22:56:59 GMT' }),
+            job({ date: 'Fri, 09 Oct 2026 08:00:00 GMT', title: 'Other' }),
+            job({ date: 'not a date', title: 'Undated' }),
+          ],
+        },
+      });
+
+      const page = await pageAr(1);
+
+      expect(page.newestPostedAt).toEqual(new Date('2026-10-09T08:00:00.000Z'));
+    });
+
     it('never goes past page 10', async () => {
       mockGet.mockResolvedValueOnce({ data: DESARROLLADOR });
 
