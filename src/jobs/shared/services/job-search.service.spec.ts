@@ -1,5 +1,7 @@
 import type { JobPosting, ProviderQueryFetch } from '@prisma/client';
 import {
+  DEFAULT_MAX_PAGES_PER_QUERY,
+  DEFAULT_MAX_POSTING_AGE_DAYS,
   JobSearchService,
   PROVIDER_BUDGET_MAX_CALLS,
   PROVIDER_BUDGET_MAX_USERS,
@@ -12,6 +14,8 @@ import { ProviderRegistry } from '../providers/provider-registry';
 import {
   JobProvider,
   ProviderCallOptions,
+  ProviderPage,
+  ProviderPageOptions,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import {
@@ -58,6 +62,12 @@ function makeLogger() {
   };
 }
 
+/** The date `days` days before now. */
+function daysAgo(days: number): Date {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+}
+
+/** A listing posted a day ago (within the max age), with overrides. */
 function listing(overrides: Partial<JobListing> = {}): JobListing {
   return {
     id: 'job-1',
@@ -66,7 +76,7 @@ function listing(overrides: Partial<JobListing> = {}): JobListing {
     description: 'Build things',
     url: 'https://example.com/jobs/1',
     location: 'Berlin, Germany',
-    postedDate: new Date('2026-01-01T00:00:00Z'),
+    postedDate: daysAgo(1),
     source: 'provider-a',
     ...overrides,
   };
@@ -243,6 +253,50 @@ class ProviderB extends StubProvider {
   ) {
     super('provider-b', impl, getJobImpl);
   }
+}
+
+/**
+ * A paging provider (source provider-a): `pageImpl(query, page)` answers
+ * each page, and `search` is its page 1.
+ */
+class PagedProvider extends StubProvider {
+  paging = { pageSize: 2, maxPages: 5 };
+  readonly searchPage: jest.Mock<
+    Promise<ProviderPage>,
+    [SearchQuery, ProviderPageOptions]
+  >;
+
+  constructor(
+    pageImpl: (query: SearchQuery, page: number) => Promise<ProviderPage>,
+  ) {
+    super('provider-a', async (query) => (await pageImpl(query, 1)).listings);
+    this.searchPage = jest.fn(
+      (query: SearchQuery, options: ProviderPageOptions) =>
+        pageImpl(query, options.page),
+    );
+  }
+}
+
+/**
+ * Page `page` of `query`: two listings posted `ageDays` ago, with ids
+ * `<query>-<page>-<n>`.
+ */
+function pageOf(
+  query: string,
+  page: number,
+  { hasMore = true, ageDays = 1 }: { hasMore?: boolean; ageDays?: number } = {},
+): ProviderPage {
+  return {
+    hasMore,
+    listings: [1, 2].map((n) =>
+      listing({
+        id: `${query}-${page}-${n}`,
+        title: `Engineer ${query} ${page} ${n}`,
+        url: `https://x.com/${query}/${page}/${n}`,
+        postedDate: daysAgo(ageDays),
+      }),
+    ),
+  };
 }
 
 interface Harness {
@@ -1504,10 +1558,10 @@ describe('JobSearchService', () => {
 
   describe('sortListings', () => {
     const jobs = [
-      listing({ id: 'old', postedDate: new Date('2026-01-01T00:00:00Z') }),
+      listing({ id: 'old', postedDate: daysAgo(20) }),
       listing({ id: 'undated', postedDate: new Date('not a date') }),
-      listing({ id: 'new', postedDate: new Date('2026-03-01T00:00:00Z') }),
-      listing({ id: 'mid', postedDate: new Date('2026-02-01T00:00:00Z') }),
+      listing({ id: 'new', postedDate: daysAgo(1) }),
+      listing({ id: 'mid', postedDate: daysAgo(10) }),
     ];
 
     it('keeps provider order for relevance (the default)', () => {
@@ -2300,6 +2354,336 @@ describe('JobSearchService', () => {
       expect(metered.search).not.toHaveBeenCalled();
       expect(result.failures).toEqual([
         { provider: 'none', query: '', reason: 'not_configured' },
+      ]);
+    });
+  });
+
+  describe('paging', () => {
+    const USER = 'auth0|paging-user';
+    const env = { ...process.env };
+
+    afterEach(() => {
+      process.env = { ...env };
+      jest.restoreAllMocks();
+    });
+
+    /** The pages requested, as `<query> <page>`, in order. */
+    function requested(provider: PagedProvider): string[] {
+      return provider.searchPage.mock.calls.map(
+        ([query, options]) => `${query.query} ${options.page}`,
+      );
+    }
+
+    it('fetches page 1 of every task first, then further pages', async () => {
+      const provider = new PagedProvider(async (query, page) =>
+        pageOf(query.query, page),
+      );
+      const { service } = buildHarness([provider]);
+
+      await service.fetchPostings([{ query: 'react' }, { query: 'vue' }]);
+
+      const calls = requested(provider);
+      expect(calls.slice(0, 2)).toEqual(['react 1', 'vue 1']);
+      expect(calls.slice(2).sort()).toEqual([
+        'react 2',
+        'react 3',
+        'vue 2',
+        'vue 3',
+      ]);
+      expect(provider.search).not.toHaveBeenCalled();
+      expect(provider.searchPage).toHaveBeenCalledWith(
+        { query: 'react' },
+        { ...CALL_OPTIONS, page: 2 },
+      );
+    });
+
+    it(`reads at most JOBS_MAX_PAGES_PER_QUERY pages (default ${DEFAULT_MAX_PAGES_PER_QUERY}) and the provider maxPages`, async () => {
+      const pageImpl = async (query: SearchQuery, page: number) =>
+        pageOf(query.query, page);
+      const byDefault = new PagedProvider(pageImpl);
+      await buildHarness([byDefault]).service.fetchPostings([
+        { query: 'react' },
+      ]);
+
+      const providerCapped = Object.assign(new PagedProvider(pageImpl), {
+        paging: { pageSize: 2, maxPages: 2 },
+      });
+      await buildHarness([providerCapped]).service.fetchPostings([
+        { query: 'react' },
+      ]);
+
+      process.env.JOBS_MAX_PAGES_PER_QUERY = '4';
+      const raised = new PagedProvider(pageImpl);
+      await buildHarness([raised]).service.fetchPostings([{ query: 'react' }]);
+
+      expect(DEFAULT_MAX_PAGES_PER_QUERY).toBe(3);
+      expect(byDefault.searchPage).toHaveBeenCalledTimes(3);
+      expect(providerCapped.searchPage).toHaveBeenCalledTimes(2);
+      expect(raised.searchPage).toHaveBeenCalledTimes(4);
+    });
+
+    it('stops after a page that has no more (a short page)', async () => {
+      const provider = new PagedProvider(async (query, page) =>
+        pageOf(query.query, page, {
+          hasMore: !(query.query === 'react' ? page === 1 : page === 2),
+        }),
+      );
+      const { service } = buildHarness([provider]);
+
+      await service.fetchPostings([{ query: 'react' }, { query: 'vue' }]);
+
+      expect(requested(provider).sort()).toEqual(['react 1', 'vue 1', 'vue 2']);
+    });
+
+    it('stops after a page with no posting within the max age', async () => {
+      const provider = new PagedProvider(async (query, page) => {
+        if (query.query === 'old') {
+          return pageOf('old', page, { ageDays: 45 });
+        }
+        // One recent and one old posting: the page is still current.
+        const mixed = pageOf('mixed', page);
+        mixed.listings[1].postedDate = daysAgo(45);
+        return mixed;
+      });
+      const { service } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([
+        { query: 'old' },
+        { query: 'mixed' },
+      ]);
+
+      expect(requested(provider).sort()).toEqual([
+        'mixed 1',
+        'mixed 2',
+        'mixed 3',
+        'old 1',
+      ]);
+      expect(result.postings.map((row) => row.external_id)).toEqual([
+        'mixed-1-1',
+        'mixed-2-1',
+        'mixed-3-1',
+      ]);
+    });
+
+    it('stops when the provider budget of the user cannot afford the page, keeping what was fetched', async () => {
+      const provider = new PagedProvider(async (query, page) =>
+        pageOf(query.query, page),
+      );
+      const { service } = buildHarness([provider]);
+      service.reserveProviderCalls(USER, {
+        'provider-a': PROVIDER_BUDGET_MAX_CALLS - 1,
+      });
+
+      const result = await service.fetchPostings([{ query: 'react' }], {
+        budgetUserId: USER,
+      });
+
+      expect(requested(provider)).toEqual(['react 1', 'react 2']);
+      expect(result.providerCalls).toBe(2);
+      expect(result.failures).toEqual([]);
+      expect(result.postings).toHaveLength(4);
+      expect(() =>
+        service.reserveProviderCalls(USER, { 'provider-a': 1 }),
+      ).toThrow(ProviderBudgetExceededError);
+    });
+
+    it('reserves every page after the first from the budget', async () => {
+      const provider = new PagedProvider(async (query, page) =>
+        pageOf(query.query, page),
+      );
+      const { service } = buildHarness([provider]);
+
+      await service.fetchPostings([{ query: 'react' }], {
+        budgetUserId: USER,
+      });
+
+      // Pages 2 and 3 were reserved; page 1 is the run's own reservation.
+      service.reserveProviderCalls(USER, {
+        'provider-a': PROVIDER_BUDGET_MAX_CALLS - 2,
+      });
+      expect(() =>
+        service.reserveProviderCalls(USER, { 'provider-a': 1 }),
+      ).toThrow(ProviderBudgetExceededError);
+    });
+
+    it('stops once the task deadline has passed', async () => {
+      const start = Date.now();
+      let elapsed = 0;
+      jest.spyOn(Date, 'now').mockImplementation(() => start + elapsed);
+      const provider = new PagedProvider(async (query, page) => {
+        if (page === 1) {
+          elapsed += 1_000;
+        }
+        return pageOf(query.query, page);
+      });
+      const { service } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'react' }], {
+        providerTimeoutMs: 1_000,
+      });
+
+      expect(requested(provider)).toEqual(['react 1']);
+      expect(result.postings).toHaveLength(2);
+      expect(result.failures).toEqual([]);
+    });
+
+    it('keeps the fetched pages when a later page fails, without a failure', async () => {
+      const provider = new PagedProvider(async (query, page) => {
+        if (page === 2) {
+          throw new JobProviderError('provider-a', 'timeout', 'too late');
+        }
+        return pageOf(query.query, page);
+      });
+      const { service, logger, db } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(requested(provider)).toEqual(['react 1', 'react 2']);
+      expect(result.providerCalls).toBe(2);
+      expect(result.failures).toEqual([]);
+      expect(result.postings).toHaveLength(2);
+      expect(db.fetches).toHaveLength(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('page 2 failed'),
+      );
+    });
+
+    it('logs every page under one query-log entry, in order, and serves them from it', async () => {
+      const provider = new PagedProvider(async (query, page) =>
+        pageOf(query.query, page, { hasMore: page < 2 }),
+      );
+      const { service, db } = buildHarness([provider]);
+
+      const first = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(db.fetches).toHaveLength(1);
+      const ids = db.fetches[0].posting_ids.map(
+        (id) => db.postings.find((row) => row.id === id)?.external_id,
+      );
+      expect(ids).toEqual(['react-1-1', 'react-1-2', 'react-2-1', 'react-2-2']);
+      expect(first.postings.map((row) => row.external_id)).toEqual(ids);
+
+      provider.searchPage.mockClear();
+      const again = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(provider.searchPage).not.toHaveBeenCalled();
+      expect(again.providerCalls).toBe(0);
+      expect(again.postings.map((row) => row.external_id)).toEqual(ids);
+    });
+
+    it('keeps a posting repeated on a later page once', async () => {
+      const provider = new PagedProvider(async (query, page) => {
+        const result = pageOf(query.query, page, { hasMore: page < 2 });
+        if (page === 2) {
+          result.listings[0] = pageOf(query.query, 1).listings[1];
+        }
+        return result;
+      });
+      const { service, db } = buildHarness([provider]);
+
+      await service.fetchPostings([{ query: 'react' }]);
+
+      expect(db.fetches[0].posting_ids).toHaveLength(3);
+      expect(new Set(db.fetches[0].posting_ids).size).toBe(3);
+    });
+
+    it('counts every page request; the estimate counts page 1 of each miss only', async () => {
+      const provider = new PagedProvider(async (query, page) =>
+        pageOf(query.query, page),
+      );
+      const { service } = buildHarness([provider]);
+
+      const estimate = await service.countProviderMisses(['react', 'vue']);
+      const { providerCalls } = await service.fetchPostings([
+        { query: 'react' },
+        { query: 'vue' },
+      ]);
+
+      expect(estimate).toBe(2);
+      expect(providerCalls).toBe(6);
+    });
+
+    it('makes one request for a provider with paging but no searchPage', async () => {
+      const provider = Object.assign(
+        new ProviderA(async () => [listing({ id: 'a' })]),
+        { paging: { pageSize: 1, maxPages: 5 } },
+      );
+      const { service } = buildHarness([provider]);
+
+      const { providerCalls } = await service.fetchPostings([
+        { query: 'react' },
+      ]);
+
+      expect(provider.search).toHaveBeenCalledTimes(1);
+      expect(providerCalls).toBe(1);
+    });
+  });
+
+  describe('max posting age', () => {
+    const env = { ...process.env };
+
+    afterEach(() => {
+      process.env = { ...env };
+    });
+
+    const jobs = [
+      listing({ id: 'old', url: 'https://x.com/old', postedDate: daysAgo(31) }),
+      listing({
+        id: 'recent',
+        url: 'https://x.com/recent',
+        postedDate: daysAgo(29),
+      }),
+      listing({
+        id: 'undated',
+        url: 'https://x.com/undated',
+        postedDate: new Date('not a date'),
+      }),
+    ];
+
+    it(`drops listings older than JOBS_MAX_POSTING_AGE_DAYS (default ${DEFAULT_MAX_POSTING_AGE_DAYS}) before storing, keeping undated ones`, async () => {
+      const provider = new ProviderA(async () => jobs);
+      const { service, logger, db } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(DEFAULT_MAX_POSTING_AGE_DAYS).toBe(30);
+      expect(result.postings.map((row) => row.external_id).sort()).toEqual([
+        'recent',
+        'undated',
+      ]);
+      expect(db.posting('provider-a', 'old')).toBeUndefined();
+      expect(logger.debug).toHaveBeenCalledWith(
+        'provider-a "react" page 1: 1 of 3 listings older than 30 days dropped',
+      );
+    });
+
+    it('reads the max age from the environment', async () => {
+      process.env.JOBS_MAX_POSTING_AGE_DAYS = '7';
+      const strict = buildHarness([new ProviderA(async () => jobs)]);
+      process.env.JOBS_MAX_POSTING_AGE_DAYS = 'soon';
+      const fallback = buildHarness([new ProviderA(async () => jobs)]);
+
+      const fromStrict = await strict.service.fetchPostings([
+        { query: 'react' },
+      ]);
+      const fromFallback = await fallback.service.fetchPostings([
+        { query: 'react' },
+      ]);
+
+      expect(fromStrict.postings.map((row) => row.external_id)).toEqual([
+        'undated',
+      ]);
+      expect(fromFallback.postings).toHaveLength(2);
+    });
+
+    it('applies to the public board too', async () => {
+      const { service } = buildHarness([new ProviderA(async () => jobs)]);
+
+      const result = await service.search([{ query: 'react' }]);
+
+      expect(result.jobs.map((job) => job.id).sort()).toEqual([
+        'recent',
+        'undated',
       ]);
     });
   });

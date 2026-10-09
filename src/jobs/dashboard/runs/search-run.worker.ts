@@ -158,6 +158,7 @@ export class SearchRunWorker {
       {
         refresh: run.refresh,
         providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+        budgetUserId: run.auth0_user_id,
         ...(client ? { client } : {}),
       },
     );

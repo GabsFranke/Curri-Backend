@@ -5,6 +5,7 @@ import {
   JobProvider,
   PROVIDER_SEARCH_FILTERS,
   ProviderListingTerms,
+  ProviderPage,
   ProviderSearchFilter,
   SearchClient,
   SearchPlanContext,
@@ -61,6 +62,21 @@ export const PROVIDER_BUDGET_MAX_CALLS = 60;
 export const PROVIDER_BUDGET_WINDOW_MS = 10 * 60 * 1000;
 
 /**
+ * Default most pages one search reads from a paging provider
+ * (`JOBS_MAX_PAGES_PER_QUERY`); a provider's own `paging.maxPages` may be
+ * lower.
+ */
+export const DEFAULT_MAX_PAGES_PER_QUERY = 3;
+
+/**
+ * Default age (`JOBS_MAX_POSTING_AGE_DAYS`) past which a fetched listing is
+ * dropped before it is stored; undated listings are kept.
+ */
+export const DEFAULT_MAX_POSTING_AGE_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
  * Most users whose budget is tracked at once. Past it the least recently
  * active user is forgotten (their budget starts over), so memory stays
  * bounded.
@@ -111,7 +127,25 @@ interface FanOutTask {
 }
 
 /** A task's postings: fresh from the provider, or log-hit ids to load. */
-type TaskOutcome = { rows: JobPosting[] } | { cachedIds: string[] };
+/** One fetched page of a task, as stored. */
+interface FetchedPage {
+  rows: JobPosting[];
+  /** Whether the provider has results after this page. */
+  hasMore: boolean;
+  /** Whether the page held a listing within the max age (or undated). */
+  current: boolean;
+}
+
+/** A task's fetch so far: its pages and when it must be done. */
+interface TaskFetch {
+  task: FanOutTask;
+  /** Epoch ms by which every page of the task must have answered. */
+  deadline: number;
+  pages: FetchedPage[];
+}
+
+/** A task's postings: fetched from the provider, or log-hit ids to load. */
+type TaskOutcome = { fetched: TaskFetch } | { cachedIds: string[] };
 
 /**
  * A deduplicated posting and its listing (with merged source tags), plus
@@ -200,6 +234,10 @@ export class JobSearchService {
   private lastBudgetSweep = 0;
   /** Requests per provider, user and window (`JOBS_PROVIDER_BUDGET_MAX_CALLS`). */
   private readonly budgetMaxCalls: number;
+  /** Most pages per search (`JOBS_MAX_PAGES_PER_QUERY`). */
+  private readonly maxPagesPerQuery: number;
+  /** Listings posted longer ago are not stored (`JOBS_MAX_POSTING_AGE_DAYS`). */
+  private readonly maxPostingAgeMs: number;
 
   constructor(
     private readonly providerRegistry: ProviderRegistry,
@@ -213,6 +251,16 @@ export class JobSearchService {
       Number.isInteger(configured) && configured > 0
         ? configured
         : PROVIDER_BUDGET_MAX_CALLS;
+    const pages = Number(process.env.JOBS_MAX_PAGES_PER_QUERY);
+    this.maxPagesPerQuery =
+      Number.isInteger(pages) && pages > 0
+        ? pages
+        : DEFAULT_MAX_PAGES_PER_QUERY;
+    const days = Number(process.env.JOBS_MAX_POSTING_AGE_DAYS);
+    this.maxPostingAgeMs =
+      (Number.isFinite(days) && days > 0
+        ? days
+        : DEFAULT_MAX_POSTING_AGE_DAYS) * DAY_MS;
   }
 
   /**
@@ -425,6 +473,11 @@ export class JobSearchService {
    * set (D16). Without locations each query counts once, as in
    * {@link locationFilters}.
    *
+   * Each miss counts its first page only: the pages after it (providers
+   * with `paging`) depend on what the first returns, so they are not
+   * pre-counted; a run reserves them from the user's budget as it fetches
+   * them and stops paging when the budget cannot afford one.
+   *
    * Accepted risk (security review L2): the query log is shared across
    * users, so a count below the number of triples tells the caller that
    * someone, possibly another user, searched the same query and filters
@@ -620,7 +673,9 @@ export class JobSearchService {
 
     const providers = options.client
       ? candidates
-      : candidates.filter((provider) => provider.requiresClient !== true);
+      : candidates.filter(
+          (provider) => !providerTraits(provider).requiresClient,
+        );
     if (providers.length === 0) {
       this.logger.error('Job search called with no registered providers');
       // Reported as a failure, not as a healthy empty result: "the app is
@@ -659,7 +714,26 @@ export class JobSearchService {
           }
         }
         providerCalls += 1;
-        return { rows: await this.runTask(task, timeoutMs, options.client) };
+        const deadline = Date.now() + timeoutMs;
+        const first = await this.fetchPage(task, 1, deadline, options.client);
+        return { fetched: { task, deadline, pages: [first] } };
+      }),
+    );
+
+    // Every task's first page is in; now further pages, then the log.
+    await Promise.all(
+      settled.map(async (outcome) => {
+        if (outcome.status !== 'fulfilled' || !('fetched' in outcome.value)) {
+          return;
+        }
+        const { fetched } = outcome.value;
+        // Read after the await: the tasks page concurrently.
+        const pages = await this.fetchMorePages(fetched, options);
+        providerCalls += pages;
+        await this.logFetch(
+          fetched.task,
+          fetched.pages.flatMap((page) => page.rows),
+        );
       }),
     );
 
@@ -690,8 +764,10 @@ export class JobSearchService {
         return;
       }
 
-      if ('rows' in outcome.value) {
-        rows.push(...outcome.value.rows);
+      if ('fetched' in outcome.value) {
+        for (const page of outcome.value.fetched.pages) {
+          rows.push(...page.rows);
+        }
         return;
       }
       this.logger.debug(
@@ -733,34 +809,48 @@ export class JobSearchService {
   }
 
   /**
-   * Calls the provider for one query-log miss, upserts the postings and logs
-   * the fetch. Only a successful array result is logged, so a failure or a
-   * malformed response is retried on the next search.
+   * Fetches one page of a task (page 1 through `search` unless the provider
+   * pages), within what is left of the task's `deadline`, and stores it.
    *
-   * A task for one Location country keeps only the listings open to it
+   * Listings posted longer ago than the max age
+   * (`JOBS_MAX_POSTING_AGE_DAYS`) are dropped first (undated ones are
+   * kept), for every provider and the public board. A task for one
+   * Location country then keeps only the listings open to it
    * ({@link isOpenToCountry}): a remote listing restricted to other
-   * countries is neither stored nor logged for that task, whatever the
-   * provider returned.
+   * countries is not stored, whatever the provider returned.
+   *
+   * @throws JobProviderError when the call fails or times out, or the
+   *   provider answers something that is not a list
    */
-  private async runTask(
+  private async fetchPage(
     task: FanOutTask,
-    timeoutMs: number,
+    page: number,
+    deadline: number,
     client: SearchClient | undefined,
-  ): Promise<JobPosting[]> {
+  ): Promise<FetchedPage> {
     const { provider, query } = task;
+    const search: SearchQuery =
+      Object.keys(query.filters).length > 0
+        ? { query: query.text, filters: { ...query.filters } }
+        : { query: query.text };
+    const paged = !!providerTraits(provider).paging && !!provider.searchPage;
 
-    const listings = await this.withTimeout(
+    const result = await this.withTimeout<ProviderPage>(
       provider.source,
-      (signal, deadline) =>
-        provider.search(
-          Object.keys(query.filters).length > 0
-            ? { query: query.text, filters: { ...query.filters } }
-            : { query: query.text },
-          client ? { signal, deadline, client } : { signal, deadline },
-        ),
-      timeoutMs,
+      async (signal, callDeadline) => {
+        const callOptions = client
+          ? { signal, deadline: callDeadline, client }
+          : { signal, deadline: callDeadline };
+        if (paged && provider.searchPage) {
+          return provider.searchPage(search, { ...callOptions, page });
+        }
+        const listings = await provider.search(search, callOptions);
+        return { listings, hasMore: false };
+      },
+      Math.max(0, deadline - Date.now()),
     );
 
+    const listings: unknown = result?.listings;
     if (!Array.isArray(listings)) {
       throw new JobProviderError(
         provider.source,
@@ -769,19 +859,110 @@ export class JobSearchService {
       );
     }
 
-    const country = query.filters.country;
-    const eligible = listings.filter(
-      (listing) =>
-        !!listing &&
-        (country === undefined || isOpenToCountry(listing, country)),
+    const present = (listings as Array<JobListing | null>).filter(
+      (listing): listing is JobListing => !!listing,
     );
-    if (eligible.length < listings.length) {
+    const cutoff = Date.now() - this.maxPostingAgeMs;
+    const recent = present.filter((listing) => postedSince(listing, cutoff));
+    if (recent.length < present.length) {
       this.logger.debug(
-        `${provider.source} "${query.text}" ${country ?? ''}: ${listings.length - eligible.length} of ${listings.length} listings dropped, not open to the Location country`,
+        `${provider.source} "${query.text}" page ${page}: ${present.length - recent.length} of ${present.length} listings older than ${Math.round(this.maxPostingAgeMs / DAY_MS)} days dropped`,
       );
     }
 
-    const rows = await this.postings.upsertListings(eligible);
+    const country = query.filters.country;
+    const eligible = recent.filter(
+      (listing) => country === undefined || isOpenToCountry(listing, country),
+    );
+    if (eligible.length < recent.length) {
+      this.logger.debug(
+        `${provider.source} "${query.text}" ${country ?? ''}: ${recent.length - eligible.length} of ${recent.length} listings dropped, not open to the Location country`,
+      );
+    }
+
+    return {
+      rows: await this.postings.upsertListings(eligible),
+      hasMore: result.hasMore === true,
+      current: recent.length > 0,
+    };
+  }
+
+  /**
+   * Fetches the pages after the first of a task while every rule holds:
+   * the page is within the provider's `paging.maxPages` and
+   * `JOBS_MAX_PAGES_PER_QUERY`; the previous page said more follow and held
+   * a listing within the max age; the user's budget of the provider
+   * (`options.budgetUserId`) affords the page; and the task's deadline has
+   * not passed. A page that fails or cannot be afforded ends the paging
+   * without failing the task: what was fetched is kept.
+   *
+   * @returns how many page requests were made
+   */
+  private async fetchMorePages(
+    fetched: TaskFetch,
+    options: FetchPostingsOptions,
+  ): Promise<number> {
+    const { task } = fetched;
+    const paging = providerTraits(task.provider).paging;
+    if (!paging) {
+      return 0;
+    }
+    const lastPage = Math.min(paging.maxPages, this.maxPagesPerQuery);
+    const source = normalizeSource(task.provider.source);
+    let calls = 0;
+
+    for (let page = 2; page <= lastPage; page++) {
+      const previous = fetched.pages[fetched.pages.length - 1];
+      if (!previous.hasMore || !previous.current) {
+        break;
+      }
+      if (Date.now() >= fetched.deadline) {
+        break;
+      }
+      try {
+        this.reserveProviderCalls(options.budgetUserId, { [source]: 1 });
+      } catch (error) {
+        if (error instanceof ProviderBudgetExceededError) {
+          this.logger.debug(
+            `${source} "${task.query.text}": paging stopped at page ${page - 1}, the provider budget is spent`,
+          );
+          break;
+        }
+        throw error;
+      }
+      calls += 1;
+      try {
+        const next = await this.fetchPage(
+          task,
+          page,
+          fetched.deadline,
+          options.client,
+        );
+        // A posting that moved up a page while paging is kept once.
+        const seen = new Set(
+          fetched.pages.flatMap((earlier) => earlier.rows.map((row) => row.id)),
+        );
+        fetched.pages.push({
+          ...next,
+          rows: next.rows.filter((row) => !seen.has(row.id)),
+        });
+      } catch (error) {
+        this.logger.warn(
+          `${source} "${task.query.text}": page ${page} failed (${this.describeError(error)}); keeping the ${page - 1} fetched`,
+        );
+        break;
+      }
+    }
+    return calls;
+  }
+
+  /**
+   * Logs a task's fetch: the posting ids of every page, in order. Only a
+   * successful first page gets here, so a failed task is retried next
+   * time.
+   */
+  private async logFetch(task: FanOutTask, rows: JobPosting[]): Promise<void> {
+    const { provider, query } = task;
     try {
       await this.queryLog.record(
         provider.source,
@@ -796,7 +977,6 @@ export class JobSearchService {
         `Could not log ${provider.source} query "${query.text}": ${this.describeError(error)}`,
       );
     }
-    return rows;
   }
 
   /**
@@ -1086,6 +1266,15 @@ function mergedCopies(
     }
   }
   return [...ids];
+}
+
+/**
+ * Whether a listing was posted at or after `cutoff` (epoch ms); an undated
+ * listing counts as recent.
+ */
+function postedSince(listing: JobListing, cutoff: number): boolean {
+  const posted = new Date(listing.postedDate).getTime();
+  return Number.isNaN(posted) || posted >= cutoff;
 }
 
 /** {@link isOpenToCountry} of a stored posting. */

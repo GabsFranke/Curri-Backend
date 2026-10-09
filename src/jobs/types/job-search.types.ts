@@ -88,6 +88,11 @@ export interface FetchPostingsOptions {
   /** `true` bypasses the query log: every (provider, query) is fetched. */
   refresh?: boolean;
   /**
+   * The user whose per-provider budget pays for pages after the first
+   * (dashboard runs); without one, only the page caps limit paging.
+   */
+  budgetUserId?: string;
+  /**
    * The end user the search is for (never stored or logged). Providers
    * that require one are skipped without it.
    */

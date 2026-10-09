@@ -133,7 +133,11 @@ describe('SearchRunWorker', () => {
         { query: 'react', filters: { remote: true } },
         { query: 'node', filters: { remote: true } },
       ],
-      { refresh: false, providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS },
+      {
+        refresh: false,
+        providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+        budgetUserId: USER,
+      },
     );
     const startedAt = run.started_at as Date;
     expect(startedAt).toBeInstanceOf(Date);
@@ -191,7 +195,11 @@ describe('SearchRunWorker', () => {
 
     expect(jobSearch.fetchPostings).toHaveBeenCalledWith(
       [{ query: 'react' }, { query: 'node' }],
-      { refresh: false, providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS },
+      {
+        refresh: false,
+        providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+        budgetUserId: USER,
+      },
     );
   });
 
@@ -207,11 +215,15 @@ describe('SearchRunWorker', () => {
         { query: 'node', filters: { remote: true, country: 'AR' } },
         { query: 'node', filters: { remote: true, country: 'BR' } },
       ],
-      { refresh: false, providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS },
+      {
+        refresh: false,
+        providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+        budgetUserId: USER,
+      },
     );
   });
 
-  it('passes the end user who started the run to the search', async () => {
+  it('passes the end user who started the run and the budget owner to the search', async () => {
     const client = { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 (test)' };
 
     await worker.run('run-1', client);
@@ -219,6 +231,7 @@ describe('SearchRunWorker', () => {
     expect(jobSearch.fetchPostings).toHaveBeenCalledWith(expect.any(Array), {
       refresh: false,
       providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+      budgetUserId: USER,
       client,
     });
   });

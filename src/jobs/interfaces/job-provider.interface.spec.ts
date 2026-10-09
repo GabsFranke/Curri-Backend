@@ -44,6 +44,15 @@ describe('providerTraits', () => {
     });
   });
 
+  it('keeps paging only for a provider that can search a page', () => {
+    const paging = { pageSize: 20, maxPages: 10 };
+    const searchPage = () => Promise.resolve({ listings: [], hasMore: false });
+
+    expect(providerTraits(bare).paging).toBeUndefined();
+    expect(providerTraits({ ...bare, paging }).paging).toBeUndefined();
+    expect(providerTraits({ ...bare, paging, searchPage }).paging).toBe(paging);
+  });
+
   it('reads a blank attribution name as none', () => {
     expect(
       providerTraits({ ...bare, attributionName: '  ' }).attributionName,

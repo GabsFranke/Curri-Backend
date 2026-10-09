@@ -38,6 +38,34 @@ export interface ProviderCallOptions {
   client?: SearchClient;
 }
 
+/** How a provider pages through results ({@link JobProvider.searchPage}). */
+export interface ProviderPaging {
+  /** Jobs per page, as the provider returns them. */
+  pageSize: number;
+  /**
+   * Most pages one search may read; `JOBS_MAX_PAGES_PER_QUERY` caps it for
+   * every provider.
+   */
+  maxPages: number;
+}
+
+/** Options of {@link JobProvider.searchPage}: the call options and the page. */
+export interface ProviderPageOptions extends ProviderCallOptions {
+  /** 1-based page number. */
+  page: number;
+}
+
+/** One page of a provider search. */
+export interface ProviderPage {
+  listings: JobListing[];
+  /**
+   * Whether the provider has results after this page, read from its raw
+   * response: before any provider-side filtering (a relevance guard, a
+   * skipped job type), so a filtered-out page still lets paging go on.
+   */
+  hasMore: boolean;
+}
+
 /**
  * Search filters a provider can apply on its side: the candidate's country
  * (`filters.country`) and remote-only (`filters.remote === true`).
@@ -69,7 +97,7 @@ export interface ProviderListingTerms {
  *
  * Besides `source`, `search` and `getJob`, a provider declares optional
  * traits (search filters, query-log TTL, attribution, syndication, public
- * board, end-user requirement); {@link providerTraits} resolves them with
+ * board, end-user requirement, paging); {@link providerTraits} resolves them with
  * their defaults, in one place. `canSearch` says per search whether a
  * request would be made.
  *
@@ -132,6 +160,21 @@ export interface JobProvider {
   canSearch?(query: SearchQuery, context: SearchPlanContext): boolean;
 
   /**
+   * How the provider pages through results; set together with
+   * {@link searchPage}. Without it every search is one request.
+   */
+  readonly paging?: ProviderPaging;
+
+  /**
+   * One page of a search ({@link paging}), with whether more follow. Page 1
+   * is what {@link search} returns.
+   */
+  searchPage?(
+    query: SearchQuery,
+    options: ProviderPageOptions,
+  ): Promise<ProviderPage>;
+
+  /**
    * Search for jobs using the provider's API.
    *
    * @param query - The search query with optional filters and provider config
@@ -172,6 +215,8 @@ export interface ProviderTraits {
   publicBoard: boolean;
   /** Whether it can only search for an identified end user. Default false. */
   requiresClient: boolean;
+  /** How it pages; undefined (one request per search) unless it has `searchPage`. */
+  paging?: ProviderPaging;
 }
 
 /**
@@ -187,5 +232,6 @@ export function providerTraits(provider?: JobProvider): ProviderTraits {
     syndicationAllowed: provider?.syndicationAllowed !== false,
     publicBoard: provider?.publicBoard !== false,
     requiresClient: provider?.requiresClient === true,
+    paging: provider?.searchPage ? provider.paging : undefined,
   };
 }
