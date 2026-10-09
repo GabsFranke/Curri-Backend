@@ -363,6 +363,113 @@ describe('DeduplicationService', () => {
     });
   });
 
+  describe('same remote posting on two job boards', () => {
+    /** A remote job board listing, linking to the board's own job page. */
+    function boardListing(
+      source: string,
+      id: string,
+      overrides: Partial<JobListing> = {},
+    ): JobListing {
+      return makeListing({
+        id,
+        source,
+        url: `https://${source}.example/jobs/${id}`,
+        company: 'Enumerate',
+        title: 'PHP & React Software Engineer',
+        isRemote: true,
+        ...overrides,
+      });
+    }
+
+    it('merges remote listings of two sources with the same company and title', () => {
+      const result = service.deduplicate([
+        boardListing('himalayas', 'enumerate--php-react-software-engineer'),
+        boardListing('jobicy', '154461', {
+          company: 'ENUMERATE ',
+          title: 'PHP &  React  Software Engineer.',
+        }),
+      ]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({
+        source: 'himalayas',
+        sourceTags: ['himalayas', 'jobicy'],
+        sourceIds: {
+          himalayas: 'enumerate--php-react-software-engineer',
+          jobicy: '154461',
+        },
+      });
+    });
+
+    it('ignores accents and case in company and title', () => {
+      const result = service.deduplicate([
+        boardListing('himalayas', 'h1', {
+          company: 'Société Générale',
+          title: 'Ingénieur Logiciel',
+        }),
+        boardListing('jobicy', 'j1', {
+          company: 'societe generale',
+          title: 'INGENIEUR LOGICIEL',
+        }),
+      ]);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it('never merges two listings of one source', () => {
+      const result = service.deduplicate([
+        boardListing('jobicy', '1'),
+        boardListing('jobicy', '2'),
+      ]);
+
+      expect(result).toHaveLength(2);
+    });
+
+    it('keeps a second listing of a source already merged apart', () => {
+      const result = service.deduplicate([
+        boardListing('himalayas', 'h1'),
+        boardListing('jobicy', '1'),
+        boardListing('jobicy', '2'),
+      ]);
+
+      expect(result.map((listing) => listing.id)).toEqual(['h1', '2']);
+      expect(result[0].sourceIds).toEqual({ himalayas: 'h1', jobicy: '1' });
+    });
+
+    it('never merges on-site listings with the same company and title', () => {
+      const result = service.deduplicate([
+        boardListing('himalayas', 'h1', { isRemote: false }),
+        boardListing('jobicy', 'j1', { isRemote: false }),
+        boardListing('indeed', 'i1', { isRemote: undefined }),
+      ]);
+
+      expect(result).toHaveLength(3);
+    });
+
+    it('never merges remote listings whose company or title differ', () => {
+      const result = service.deduplicate([
+        boardListing('himalayas', 'h1'),
+        boardListing('jobicy', 'j1', { company: 'Enumerate Labs' }),
+        boardListing('remotive', 'r1', { title: 'PHP Software Engineer' }),
+        boardListing('weworkremotely', 'w1', { title: 'C++ Engineer' }),
+        boardListing('remoteok', 'o1', { title: 'C Engineer' }),
+      ]);
+
+      expect(result).toHaveLength(5);
+    });
+
+    it('never merges listings without a known company', () => {
+      const result = service.deduplicate([
+        boardListing('himalayas', 'h1', { company: 'Unknown Company' }),
+        boardListing('jobicy', 'j1', { company: 'Unknown Company' }),
+        boardListing('remotive', 'r1', { company: '' }),
+        boardListing('remoteok', 'o1', { company: '' }),
+      ]);
+
+      expect(result).toHaveLength(4);
+    });
+  });
+
   // ─── Edge Cases ─────────────────────────────────────────────────
 
   describe('edge cases', () => {

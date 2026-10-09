@@ -26,6 +26,13 @@ const TRACKING_PARAMS = new Set([
  *    by two queries) is one listing, whatever its URL.
  * 2. **Same posting**: listings whose normalized URL AND normalized title both
  *    match are one job. A URL match alone is not enough.
+ * 3. **Same remote posting on two job boards**: remote listings
+ *    (`isRemote`) from different sources whose company and title match
+ *    (case, accents and punctuation ignored) are one job. Job boards
+ *    (Himalayas, Jobicy) link to their own job pages, so their URLs never
+ *    match, and a remote posting has no location that could tell two
+ *    openings of the same title apart. Two listings of one source are never
+ *    merged this way: the board lists them as two postings.
  *
  * When a duplicate is detected, the first occurrence's data is preserved and
  * the additional source tags are appended via {@link JobListing.sourceTags}.
@@ -58,9 +65,11 @@ export class DeduplicationService {
       return [];
     }
 
-    // Track seen listings by `source:id` and by URL+title composite key
+    // Track seen listings by `source:id`, by URL+title composite key and by
+    // company+title of remote postings
     const seenById = new Map<string, number>();
     const seenByComposite = new Map<string, number>();
+    const seenByRemotePosting = new Map<string, number>();
     const result: JobListing[] = [];
 
     for (const listing of listings) {
@@ -68,6 +77,7 @@ export class DeduplicationService {
       const urlKey = this.normalizeUrl(listing.url);
       const titleKey = this.normalizeTitle(listing.title);
       const compositeKey = urlKey && titleKey ? `${urlKey}||${titleKey}` : '';
+      const remoteKey = this.remotePostingKey(listing);
 
       // The same provider listing seen again (e.g. returned by two queries)
       const sameListing = idKey ? seenById.get(idKey) : undefined;
@@ -91,6 +101,24 @@ export class DeduplicationService {
         continue;
       }
 
+      // The same remote posting on another job board: company and title match
+      const sameRemotePosting = remoteKey
+        ? seenByRemotePosting.get(remoteKey)
+        : undefined;
+      if (
+        sameRemotePosting !== undefined &&
+        !this.hasSource(result[sameRemotePosting], listing.source)
+      ) {
+        this.mergeSource(result[sameRemotePosting], listing);
+        if (idKey) {
+          seenById.set(idKey, sameRemotePosting);
+        }
+        this.logger.debug(
+          `Deduplicated by company+title: "${listing.title}" at "${listing.company}" → merged into existing listing`,
+        );
+        continue;
+      }
+
       // New unique listing: add to result
       const resultIndex = result.length;
       result.push({
@@ -106,6 +134,9 @@ export class DeduplicationService {
       }
       if (compositeKey) {
         seenByComposite.set(compositeKey, resultIndex);
+      }
+      if (remoteKey && !seenByRemotePosting.has(remoteKey)) {
+        seenByRemotePosting.set(remoteKey, resultIndex);
       }
     }
 
@@ -139,6 +170,33 @@ export class DeduplicationService {
       sourceIds[source] ??= id;
     }
     existing.sourceIds = sourceIds;
+  }
+
+  /** Whether a kept listing already includes a listing of `source`. */
+  private hasSource(existing: JobListing, source: string): boolean {
+    const wanted =
+      typeof source === 'string' ? source.trim().toLowerCase() : '';
+    return (existing.sourceTags ?? [existing.source]).some(
+      (tag) => typeof tag === 'string' && tag.trim().toLowerCase() === wanted,
+    );
+  }
+
+  /**
+   * `company||title` of a remote listing, both lowercased with accents
+   * removed and every run of other characters than letters, digits, `+`
+   * and `#` as one space ("C++" and "C#" stay apart from "C"); `''` for an
+   * on-site listing, a missing company or title, or the "Unknown Company"
+   * placeholder.
+   */
+  private remotePostingKey(listing: JobListing): string {
+    if (listing.isRemote !== true) {
+      return '';
+    }
+    const company = comparableText(listing.company);
+    const title = comparableText(listing.title);
+    return company && title && company !== UNKNOWN_COMPANY
+      ? `${company}||${title}`
+      : '';
   }
 
   /** `source:id` of one provider listing, or `''` when either half is missing. */
@@ -226,6 +284,24 @@ export class DeduplicationService {
 
     return title.trim().toLowerCase().replace(/\s+/g, ' ');
   }
+}
+
+/** Placeholder company of a listing without one, as compared. */
+const UNKNOWN_COMPANY = 'unknown company';
+
+/**
+ * Text lowercased, accents removed, every run of characters other than
+ * letters, digits, `+` and `#` one space, trimmed.
+ */
+function comparableText(text: unknown): string {
+  return typeof text === 'string'
+    ? text
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}+#]+/gu, ' ')
+        .trim()
+    : '';
 }
 
 /** Whether a lowercased `name=value` query pair is a tracking parameter. */
