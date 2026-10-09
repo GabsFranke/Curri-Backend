@@ -80,6 +80,8 @@ describe('regions', () => {
     [' EMEA ', 'emea'],
     ['APAC', 'apac'],
     ['Europe', 'europe'],
+    ['Latin America', 'latam'],
+    ['latin america and the Caribbean', 'latam'],
   ] as const)('reads the region name %p', (name, region) => {
     expect(regionCountryCodes(name)).toBe(REGION_COUNTRY_CODES[region]);
   });

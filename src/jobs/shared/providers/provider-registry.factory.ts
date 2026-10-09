@@ -1,4 +1,5 @@
 import { LoggerService } from '../../../logger/logger.service';
+import { FantasticJobsProvider } from './fantastic-jobs.provider';
 import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
 import { JobicyProvider } from './jobicy.provider';
@@ -13,7 +14,10 @@ import { ProviderRegistry } from './provider-registry';
  *
  * 1. Himalayas, unless `JOBS_HIMALAYAS_DISABLED=true`.
  * 2. Jobicy, unless `JOBS_JOBICY_DISABLED=true`.
- * 3. The dev fixture provider, only when `JOBS_FIXTURE_PROVIDER=true` and
+ * 3. Fantastic.jobs, built but switched off: only when
+ *    `JOBS_FANTASTIC_ENABLED=true` and `FANTASTICJOBS_API_KEY` is set (a
+ *    paid, metered API). Startup logs whether it is enabled.
+ * 4. The dev fixture provider, only when `JOBS_FIXTURE_PROVIDER=true` and
  *    `NODE_ENV` is not `production` (in production the flag is ignored with a
  *    warning).
  *
@@ -30,6 +34,7 @@ import { ProviderRegistry } from './provider-registry';
 export function createProviderRegistry(
   himalayasProvider: HimalayasProvider,
   jobicyProvider: JobicyProvider,
+  fantasticProvider: FantasticJobsProvider,
   fixtureProvider: FixtureJobProvider,
   env: NodeJS.ProcessEnv = process.env,
 ): ProviderRegistry {
@@ -50,6 +55,21 @@ export function createProviderRegistry(
     logger.log('Jobicy job provider disabled (JOBS_JOBICY_DISABLED=true)');
   } else {
     registry.register(jobicyProvider);
+  }
+
+  if (
+    env.JOBS_FANTASTIC_ENABLED === 'true' &&
+    !!env.FANTASTICJOBS_API_KEY?.trim()
+  ) {
+    registry.register(fantasticProvider);
+    logger.log('Fantastic.jobs provider enabled (JOBS_FANTASTIC_ENABLED=true)');
+  } else {
+    registry.describe(fantasticProvider);
+    logger.log(
+      env.JOBS_FANTASTIC_ENABLED === 'true'
+        ? 'Fantastic.jobs provider is built but disabled: JOBS_FANTASTIC_ENABLED=true needs FANTASTICJOBS_API_KEY'
+        : 'Fantastic.jobs provider is built but disabled (set JOBS_FANTASTIC_ENABLED=true and FANTASTICJOBS_API_KEY to enable it)',
+    );
   }
 
   if (env.JOBS_FIXTURE_PROVIDER === 'true') {

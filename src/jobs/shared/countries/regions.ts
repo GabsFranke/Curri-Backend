@@ -98,15 +98,23 @@ export const REGION_COUNTRY_CODES: Readonly<
   apac: regionCodes('apac'),
 };
 
+/** Other names of the regions, lowercased. */
+const REGION_ALIASES: Readonly<Record<string, RegionId>> = {
+  'latin america': 'latam',
+  'latin america and the caribbean': 'latam',
+};
+
 /**
- * The ISO codes of a region named "LATAM", "EMEA", "APAC" or "Europe" (any
- * case, surrounding spaces ignored); null for any other name.
+ * The ISO codes of a region named "LATAM" (or "Latin America"), "EMEA",
+ * "APAC" or "Europe" (any case, surrounding spaces ignored); null for any
+ * other name.
  */
 export function regionCountryCodes(name: string): readonly string[] | null {
   if (typeof name !== 'string') {
     return null;
   }
-  const region = REGION_IDS.find((id) => id === name.trim().toLowerCase());
+  const key = name.trim().toLowerCase();
+  const region = REGION_IDS.find((id) => id === key) ?? REGION_ALIASES[key];
   return region ? REGION_COUNTRY_CODES[region] : null;
 }
 
