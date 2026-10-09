@@ -334,7 +334,13 @@ function buildHarness(
   const service = new JobSearchService(
     registry,
     new DeduplicationService(),
-    new JobPostingsService(db as never, logger as never),
+    new JobPostingsService(
+      db as never,
+      logger as never,
+      {
+        toUsd: () => null,
+      } as never,
+    ),
     new ProviderQueryLogService(db as never),
     logger as never,
   );
@@ -1553,6 +1559,29 @@ describe('JobSearchService', () => {
           description: row.description,
         }),
       );
+    });
+
+    it("stores a salary without a currency in the provider's default currency", async () => {
+      const provider = Object.assign(
+        new ProviderA(async () => [
+          listing({ id: 'paid', url: 'https://x.com/paid', salaryMin: 50_000 }),
+          listing({
+            id: 'priced',
+            url: 'https://x.com/priced',
+            salaryMin: 60_000,
+            salaryCurrency: 'USD',
+          }),
+          listing({ id: 'unpaid', url: 'https://x.com/unpaid' }),
+        ]),
+        { defaultSalaryCurrency: 'eur' },
+      );
+      const { service, db } = buildHarness([provider]);
+
+      await service.fetchPostings([{ query: 'react' }]);
+
+      expect(db.posting('provider-a', 'paid')?.salary_currency).toBe('EUR');
+      expect(db.posting('provider-a', 'priced')?.salary_currency).toBe('USD');
+      expect(db.posting('provider-a', 'unpaid')?.salary_currency).toBeNull();
     });
 
     it('reports no providers as one not_configured failure', async () => {

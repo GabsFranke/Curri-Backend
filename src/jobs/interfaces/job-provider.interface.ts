@@ -158,6 +158,14 @@ export interface JobProvider {
   readonly requiresClient?: boolean;
 
   /**
+   * ISO 4217 code of the salaries a provider gives without a currency,
+   * when its documentation or samples prove one; unset (no default) for
+   * every provider today. A listing with a salary and no currency is
+   * stored in it.
+   */
+  readonly defaultSalaryCurrency?: string;
+
+  /**
    * Whether `search` would make a request for this query at all (default
    * true). A provider that answers some searches without one (a country it
    * has no site for) says so here, so those searches are neither run,
@@ -221,6 +229,8 @@ export interface ProviderTraits {
   publicBoard: boolean;
   /** Whether it can only search for an identified end user. Default false. */
   requiresClient: boolean;
+  /** Currency of its salaries that come without one; undefined when unknown. */
+  defaultSalaryCurrency?: string;
   /** How it pages; undefined (one request per search) unless it has `searchPage`. */
   paging?: ProviderPaging;
 }
@@ -238,6 +248,8 @@ export function providerTraits(provider?: JobProvider): ProviderTraits {
     syndicationAllowed: provider?.syndicationAllowed !== false,
     publicBoard: provider?.publicBoard !== false,
     requiresClient: provider?.requiresClient === true,
+    defaultSalaryCurrency:
+      provider?.defaultSalaryCurrency?.trim().toUpperCase() || undefined,
     paging: provider?.searchPage ? provider.paging : undefined,
   };
 }

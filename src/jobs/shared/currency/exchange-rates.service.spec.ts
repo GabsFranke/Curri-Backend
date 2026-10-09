@@ -1,0 +1,357 @@
+import axios from 'axios';
+import type { PrismaService } from '../../../database/prisma.service';
+import type { LoggerService } from '../../../logger/logger.service';
+import {
+  EXCHANGE_RATES_CHECK_INTERVAL_MS,
+  EXCHANGE_RATES_DEFAULT_URL,
+  EXCHANGE_RATES_MIN_FETCH_GAP_MS,
+  EXCHANGE_RATES_RATE_LIMIT_WAIT_MS,
+  ExchangeRatesService,
+  parseRates,
+} from './exchange-rates.service';
+
+// Mock axios: the real API is never called.
+jest.mock('axios', () => ({
+  ...jest.requireActual('axios'),
+  create: jest.fn(() => ({ get: jest.fn() })),
+  isAxiosError: jest.fn(),
+}));
+
+const HOUR = 60 * 60 * 1000;
+const NOW = Date.parse('2026-10-10T12:00:00Z');
+
+/** A response shaped like the real one (2026-10-09), a few currencies. */
+function response(overrides: Record<string, unknown> = {}) {
+  return {
+    data: {
+      result: 'success',
+      time_last_update_utc: 'Fri, 10 Oct 2026 00:02:31 +0000',
+      time_next_update_utc: 'Sat, 11 Oct 2026 00:12:51 +0000',
+      base_code: 'USD',
+      rates: { USD: 1, ARS: 1518.44, EUR: 0.8547, BRL: 5.32, xx: 3 },
+      ...overrides,
+    },
+  };
+}
+
+function axiosError(status: number): Error {
+  return Object.assign(new Error(`HTTP ${status}`), {
+    isAxiosError: true,
+    response: { status },
+  });
+}
+
+describe('ExchangeRatesService', () => {
+  let mockGet: jest.Mock;
+  let prisma: {
+    $executeRaw: jest.Mock;
+    currencyRate: { findMany: jest.Mock };
+  };
+  let logger: { log: jest.Mock; warn: jest.Mock };
+  const env = { ...process.env };
+
+  function build(): ExchangeRatesService {
+    return new ExchangeRatesService(
+      prisma as unknown as PrismaService,
+      logger as unknown as LoggerService,
+    );
+  }
+
+  beforeEach(() => {
+    mockGet = jest.fn();
+    (axios.create as jest.Mock).mockReturnValue({ get: mockGet });
+    (axios.isAxiosError as unknown as jest.Mock).mockImplementation(
+      (error: { isAxiosError?: boolean } | undefined) =>
+        error?.isAxiosError === true,
+    );
+    prisma = {
+      $executeRaw: jest.fn().mockResolvedValue(7),
+      currencyRate: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    logger = { log: jest.fn(), warn: jest.fn() };
+  });
+
+  afterEach(() => {
+    process.env = { ...env };
+    jest.useRealTimers();
+    jest.clearAllMocks();
+  });
+
+  describe('converting', () => {
+    it('knows only USD before any rates are loaded', () => {
+      const rates = build();
+
+      expect(rates.toUsd(120_000, 'USD')).toBe(120_000);
+      expect(rates.toUsd(120_000, 'EUR')).toBeNull();
+      expect(rates.currencyCount).toBe(1);
+    });
+
+    it('converts with the fetched rates, rounding to whole dollars', async () => {
+      mockGet.mockResolvedValueOnce(response());
+      const rates = build();
+
+      await expect(rates.refresh(NOW)).resolves.toBe(true);
+
+      expect(rates.toUsd(24_000_000, 'ARS')).toBe(15_806);
+      expect(rates.toUsd(90_000, ' eur ')).toBe(105_300);
+      expect(rates.toUsd(99_999.6, 'USD')).toBe(100_000);
+      expect(rates.toUsd(1000, 'ZZZ')).toBeNull();
+      expect(rates.toUsd(1000, null)).toBeNull();
+      expect(rates.toUsd(null, 'EUR')).toBeNull();
+      expect(rates.toUsd(Number.NaN, 'EUR')).toBeNull();
+      expect(rates.currencyCount).toBe(4);
+    });
+
+    it('gives null for a result too large for an integer column', async () => {
+      mockGet.mockResolvedValueOnce(response({ rates: { USD: 1, KWD: 0.3 } }));
+      const rates = build();
+      await rates.refresh(NOW);
+
+      expect(rates.toUsd(1_000_000_000, 'KWD')).toBeNull();
+    });
+  });
+
+  describe('refresh', () => {
+    it('fetches the configured URL, stores the rates and recomputes the USD salaries', async () => {
+      process.env.EXCHANGE_RATES_URL = 'http://localhost:5999/rates';
+      mockGet.mockResolvedValueOnce(response());
+      const rates = build();
+
+      await rates.refresh(NOW);
+
+      expect(mockGet).toHaveBeenCalledWith('http://localhost:5999/rates');
+      // One INSERT ... ON CONFLICT, then one UPDATE of the postings.
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+      const [insert, ...values] = prisma.$executeRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        ...unknown[],
+      ];
+      expect(insert.join('?')).toContain('ON CONFLICT (code) DO UPDATE');
+      expect(values).toEqual([
+        new Date('2026-10-10T00:02:31Z'),
+        new Date(NOW),
+        ['USD', 'ARS', 'EUR', 'BRL'],
+        [1, 1 / 1518.44, 1 / 0.8547, 1 / 5.32],
+      ]);
+      const [update] = prisma.$executeRaw.mock.calls[1] as [
+        TemplateStringsArray,
+      ];
+      expect(update.join('?')).toContain(
+        'UPDATE "user_content"."job_postings"',
+      );
+      expect(logger.log).toHaveBeenCalledWith(
+        'Exchange rates refreshed: 4 currencies (updated 2026-10-10T00:02:31.000Z), 7 postings recomputed',
+      );
+    });
+
+    it('uses the default endpoint', async () => {
+      delete process.env.EXCHANGE_RATES_URL;
+      mockGet.mockResolvedValueOnce(response());
+
+      await build().refresh(NOW);
+
+      expect(mockGet).toHaveBeenCalledWith(EXCHANGE_RATES_DEFAULT_URL);
+    });
+
+    it('keeps the old rates when a fetch fails or answers something else', async () => {
+      mockGet
+        .mockResolvedValueOnce(response())
+        .mockRejectedValueOnce(axiosError(503))
+        .mockResolvedValueOnce(response({ result: 'error' }));
+      const rates = build();
+      await rates.refresh(NOW);
+
+      await expect(
+        rates.refresh(NOW + EXCHANGE_RATES_MIN_FETCH_GAP_MS),
+      ).resolves.toBe(false);
+      await expect(
+        rates.refresh(NOW + 2 * EXCHANGE_RATES_MIN_FETCH_GAP_MS),
+      ).resolves.toBe(false);
+
+      expect(rates.toUsd(24_000_000, 'ARS')).toBe(15_806);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Exchange rate fetch failed (HTTP 503); keeping the old rates',
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Exchange rate API returned an unexpected response; keeping the old rates',
+      );
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the old rates when they cannot be stored', async () => {
+      mockGet.mockResolvedValueOnce(response());
+      prisma.$executeRaw.mockRejectedValueOnce(new Error('db down'));
+      const rates = build();
+
+      await expect(rates.refresh(NOW)).resolves.toBe(false);
+
+      expect(rates.toUsd(100, 'EUR')).toBeNull();
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Could not store the exchange rates (db down); keeping the old rates',
+      );
+    });
+
+    it('never fetches twice within an hour', async () => {
+      mockGet.mockResolvedValue(response());
+      const rates = build();
+
+      await rates.refresh(NOW);
+      await expect(
+        rates.refresh(NOW + EXCHANGE_RATES_MIN_FETCH_GAP_MS - 1),
+      ).resolves.toBe(false);
+      await expect(
+        rates.refresh(NOW + EXCHANGE_RATES_MIN_FETCH_GAP_MS),
+      ).resolves.toBe(true);
+
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits 25 minutes after a 429, keeping the old rates', async () => {
+      mockGet
+        .mockRejectedValueOnce(axiosError(429))
+        .mockResolvedValue(response());
+      const rates = build();
+
+      await expect(rates.refresh(NOW)).resolves.toBe(false);
+      // An hour later the hour gap allows a fetch, but the block is shorter.
+      expect(EXCHANGE_RATES_RATE_LIMIT_WAIT_MS).toBe(25 * 60 * 1000);
+      await expect(rates.refresh(NOW + HOUR)).resolves.toBe(true);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Exchange rate API rate limit (HTTP 429): no fetch for 25 minutes; keeping the old rates',
+      );
+    });
+
+    it('logs an announced end of life as a warning and still uses the rates', async () => {
+      mockGet.mockResolvedValueOnce(
+        response({ time_eol_unix: Date.parse('2027-01-01T00:00:00Z') / 1000 }),
+      );
+      const rates = build();
+
+      await expect(rates.refresh(NOW)).resolves.toBe(true);
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        `The exchange rate endpoint ${EXCHANGE_RATES_DEFAULT_URL} reaches its end of life on 2027-01-01T00:00:00.000Z; move to its successor`,
+      );
+      expect(rates.toUsd(100, 'EUR')).toBe(117);
+    });
+  });
+
+  describe('schedule', () => {
+    it('fetches at startup when nothing is stored', async () => {
+      mockGet.mockResolvedValueOnce(response());
+      const rates = build();
+
+      await rates.start(NOW);
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses stored rates fetched within 24 hours without fetching', async () => {
+      prisma.currencyRate.findMany.mockResolvedValueOnce([
+        {
+          code: 'ARS',
+          usd_per_unit: 1 / 1500,
+          source_updated_at: new Date(NOW - 12 * HOUR),
+          fetched_at: new Date(NOW - 11 * HOUR),
+        },
+        {
+          code: 'USD',
+          usd_per_unit: 1,
+          source_updated_at: new Date(NOW - 12 * HOUR),
+          fetched_at: new Date(NOW - 11 * HOUR),
+        },
+      ]);
+      const rates = build();
+
+      await rates.start(NOW);
+
+      expect(mockGet).not.toHaveBeenCalled();
+      expect(rates.toUsd(30_000_000, 'ARS')).toBe(20_000);
+    });
+
+    it('fetches at startup when the stored rates are older than 24 hours', async () => {
+      prisma.currencyRate.findMany.mockResolvedValueOnce([
+        {
+          code: 'ARS',
+          usd_per_unit: 1 / 1500,
+          source_updated_at: new Date(NOW - 30 * HOUR),
+          fetched_at: new Date(NOW - 25 * HOUR),
+        },
+      ]);
+      mockGet.mockResolvedValueOnce(response());
+      const rates = build();
+
+      await rates.start(NOW);
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(rates.toUsd(24_000_000, 'ARS')).toBe(15_806);
+    });
+
+    it('a check fetches only after the announced next update', async () => {
+      mockGet.mockResolvedValue(response());
+      const rates = build();
+      await rates.refresh(NOW);
+      const nextUpdate = Date.parse('2026-10-11T00:12:51Z');
+
+      await expect(rates.checkForUpdate(nextUpdate - 1)).resolves.toBe(false);
+      await expect(rates.checkForUpdate(nextUpdate)).resolves.toBe(true);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('checks every 6 hours once bootstrapped, and not at all in tests or when disabled', () => {
+      jest.useFakeTimers();
+      process.env.NODE_ENV = 'production';
+      process.env.EXCHANGE_RATES_DISABLED = 'false';
+      const running = build();
+      const start = jest.spyOn(running, 'start').mockResolvedValue();
+      const check = jest
+        .spyOn(running, 'checkForUpdate')
+        .mockResolvedValue(false);
+
+      running.onApplicationBootstrap();
+      jest.advanceTimersByTime(EXCHANGE_RATES_CHECK_INTERVAL_MS);
+
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(check).toHaveBeenCalledTimes(1);
+      running.onModuleDestroy();
+
+      for (const [nodeEnv, disabled] of [
+        ['test', 'false'],
+        ['production', 'true'],
+      ]) {
+        process.env.NODE_ENV = nodeEnv;
+        process.env.EXCHANGE_RATES_DISABLED = disabled;
+        const idle = build();
+        const idleStart = jest.spyOn(idle, 'start');
+        idle.onApplicationBootstrap();
+        expect(idleStart).not.toHaveBeenCalled();
+      }
+    });
+  });
+
+  describe('parseRates', () => {
+    it('turns units per USD into USD per unit, keeping valid codes only', () => {
+      const parsed = parseRates(response().data);
+
+      expect([...(parsed?.usdPerUnit.keys() ?? [])]).toEqual([
+        'USD',
+        'ARS',
+        'EUR',
+        'BRL',
+      ]);
+      expect(parsed?.usdPerUnit.get('ARS')).toBeCloseTo(1 / 1518.44, 12);
+      expect(parsed?.nextUpdateAt).toEqual(new Date('2026-10-11T00:12:51Z'));
+      expect(parsed?.endOfLife).toBeNull();
+    });
+
+    it.each([
+      null,
+      'nope',
+      { result: 'error', 'error-type': 'unsupported-code' },
+      { result: 'success' },
+      { result: 'success', rates: { ARS: -1, EUR: 'x' } },
+    ])('reads %p as no rates', (body) => {
+      expect(parseRates(body)).toBeNull();
+    });
+  });
+});

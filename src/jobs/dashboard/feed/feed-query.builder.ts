@@ -82,9 +82,11 @@ export type FeedFlagRow = Pick<
  * - `remote` = `is_remote`; `employmentTypes` = `employment_type IN (...)`;
  *   `seniorities` = `seniority IN (...)`, an unclassified posting counting
  *   as `mid`; `maxYearsExperience` keeps `min_years_experience <= N` and
- *   null; `salaryMin` = `COALESCE(salary_max, salary_min) >= value`, a
- *   posting that lists no salary kept; `salaryRequired` = a min or max
- *   salary (so both together drop it); `sources` =
+ *   null; `salaryMin` (annual USD) =
+ *   `COALESCE(salary_max_usd, salary_min_usd) >= value`, a posting with no
+ *   salary in USD (none listed, or not convertible) kept; `salaryRequired`
+ *   = a min or max salary in any currency (so both together drop one that
+ *   lists none); `sources` =
  *   `source IN (...)`; `matchTiers` = `match_tier IN (...)`, `unscored`
  *   being a null tier. An empty list is no filter.
  * - free-text lists: `posting_id IN ctx.termMatchIds` when set.
@@ -529,9 +531,9 @@ function filterConditions(
     conditions.push({
       posting: {
         OR: [
-          { salary_max: { gte: params.salaryMin } },
-          { salary_max: null, salary_min: { gte: params.salaryMin } },
-          { salary_max: null, salary_min: null },
+          { salary_max_usd: { gte: params.salaryMin } },
+          { salary_max_usd: null, salary_min_usd: { gte: params.salaryMin } },
+          { salary_max_usd: null, salary_min_usd: null },
         ],
       },
     });

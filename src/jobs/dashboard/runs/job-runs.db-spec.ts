@@ -41,6 +41,7 @@ import type {
 } from '../../shared/extraction/requirement-extractor.service';
 import { MatchingService } from '../../shared/matching/matching.service';
 import { SkillMatcherService } from '../../shared/matching/skill-matcher.service';
+import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { ProviderQueryLogService } from '../../shared/postings/provider-query-log.service';
 import { DeduplicationService } from '../../shared/providers/deduplication.service';
@@ -146,7 +147,11 @@ function buildHarness() {
   } satisfies JobProvider;
   const registry = new ProviderRegistry();
   registry.register(provider);
-  const postings = new JobPostingsService(prisma, logger);
+  const postings = new JobPostingsService(
+    prisma,
+    logger,
+    new ExchangeRatesService(prisma, logger),
+  );
   const jobSearch = new JobSearchService(
     registry,
     new DeduplicationService(),

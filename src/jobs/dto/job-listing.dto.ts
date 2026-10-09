@@ -66,6 +66,23 @@ export class JobListingDto {
   @ApiPropertyOptional({ description: 'ISO 4217 code', example: 'USD' })
   salaryCurrency?: string;
 
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description:
+      'salaryMin in annual USD, converted with daily exchange rates (Rates By Exchange Rate API, https://www.exchangerate-api.com); null when it cannot be converted. Set wherever a stored posting is mapped.',
+    example: 15800,
+  })
+  salaryMinUsd?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'salaryMax in annual USD, as salaryMinUsd',
+    example: 21100,
+  })
+  salaryMaxUsd?: number | null;
+
   @ApiProperty({ description: 'ISO 8601', format: 'date-time' })
   postedDate: string;
 

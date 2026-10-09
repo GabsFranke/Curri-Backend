@@ -34,6 +34,8 @@ function row(overrides: Partial<JobPosting> = {}): JobPosting {
     salary_min: null,
     salary_max: null,
     salary_currency: null,
+    salary_min_usd: null,
+    salary_max_usd: null,
     posted_at: null,
     seniority: 'senior',
     min_years_experience: null,
@@ -76,7 +78,16 @@ function build() {
     $transaction: jest.fn(),
   };
   const logger = { warn: jest.fn(), log: jest.fn(), error: jest.fn() };
-  const service = new JobPostingsService(prisma as never, logger as never);
+  // USD only: other currencies have no rate here.
+  const rates = {
+    toUsd: (amount: number | null, currency: string | null) =>
+      currency === 'USD' ? amount : null,
+  };
+  const service = new JobPostingsService(
+    prisma as never,
+    logger as never,
+    rates as never,
+  );
 
   /** Makes the transaction resolve to one stored row per upsert. */
   const storeEachUpsert = () =>
@@ -132,6 +143,8 @@ describe('JobPostingsService', () => {
         salary_min: 100_000,
         salary_max: 120_000,
         salary_currency: 'USD',
+        salary_min_usd: 100_000,
+        salary_max_usd: 120_000,
         posted_at: new Date('2026-10-01T12:00:00.000Z'),
         seniority: 'senior',
         min_years_experience: null,
@@ -183,6 +196,8 @@ describe('JobPostingsService', () => {
         salary_max: null,
         employment_type: null,
         salary_currency: null,
+        salary_min_usd: null,
+        salary_max_usd: null,
       });
     });
 

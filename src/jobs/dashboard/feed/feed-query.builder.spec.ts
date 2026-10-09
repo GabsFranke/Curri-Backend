@@ -180,14 +180,14 @@ describe('buildFeedQuery', () => {
         },
       ],
       [
-        'salaryMin: COALESCE(salary_max, salary_min) >= value, no salary kept',
+        'salaryMin: COALESCE(salary_max_usd, salary_min_usd) >= value (annual USD), no USD salary kept',
         { salaryMin: 90000 },
         {
           posting: {
             OR: [
-              { salary_max: { gte: 90000 } },
-              { salary_max: null, salary_min: { gte: 90000 } },
-              { salary_max: null, salary_min: null },
+              { salary_max_usd: { gte: 90000 } },
+              { salary_max_usd: null, salary_min_usd: { gte: 90000 } },
+              { salary_max_usd: null, salary_min_usd: null },
             ],
           },
         },
@@ -198,9 +198,9 @@ describe('buildFeedQuery', () => {
         {
           posting: {
             OR: [
-              { salary_max: { gte: 0 } },
-              { salary_max: null, salary_min: { gte: 0 } },
-              { salary_max: null, salary_min: null },
+              { salary_max_usd: { gte: 0 } },
+              { salary_max_usd: null, salary_min_usd: { gte: 0 } },
+              { salary_max_usd: null, salary_min_usd: null },
             ],
           },
         },
@@ -316,7 +316,7 @@ describe('buildFeedQuery', () => {
       });
 
       expect(JSON.stringify(salaryMin)).toContain(
-        '{"salary_max":null,"salary_min":null}',
+        '{"salary_max_usd":null,"salary_min_usd":null}',
       );
       expect(salaryRequired).toEqual({
         posting: {

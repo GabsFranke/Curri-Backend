@@ -33,6 +33,8 @@ export type PostingData = Pick<
   | 'salary_min'
   | 'salary_max'
   | 'salary_currency'
+  | 'salary_min_usd'
+  | 'salary_max_usd'
   | 'posted_at'
   | 'seniority'
   | 'min_years_experience'
@@ -44,6 +46,15 @@ export type PostingData = Pick<
   | 'content_hash'
   | 'last_seen_at'
 >;
+
+/**
+ * Annual `amount` in `currency` as annual USD, or null when it cannot be
+ * converted (`ExchangeRatesService.toUsd`).
+ */
+export type UsdConverter = (
+  amount: number | null,
+  currency: string | null,
+) => number | null;
 
 /** `(source, external_id)` of a posting, the key of its unique index. */
 export function postingKey(source: string, externalId: string): string {
@@ -68,7 +79,9 @@ export function normalizeSource(source: string): string {
  * - `url` keeps only http(s) URLs.
  * - `is_remote` is the provider flag, else inferred from location and title.
  * - Salaries are rounded; values that are not finite or do not fit the
- *   integer column are dropped.
+ *   integer column are dropped. `salary_min_usd` and `salary_max_usd` are
+ *   them in annual USD through `toUsd` (null when unconvertible, or
+ *   without a converter).
  * - `posted_at` and `expires_at` are `null` for a missing or invalid date.
  * - `seniority` is the provider's level when it is a known
  *   {@link Seniority}, else {@link classifySeniority} of the title;
@@ -85,6 +98,7 @@ export function normalizeSource(source: string): string {
 export function listingToPostingData(
   listing: JobListing,
   seenAt: Date,
+  toUsd: UsdConverter = () => null,
 ): PostingData | null {
   const source =
     typeof listing?.source === 'string' ? normalizeSource(listing.source) : '';
@@ -100,6 +114,9 @@ export function listingToPostingData(
     POSTING_DESCRIPTION_MAX_CHARS,
   );
   const isRemote = inferRemote(listing);
+  const salaryMin = toSalary(listing.salaryMin);
+  const salaryMax = toSalary(listing.salaryMax);
+  const salaryCurrency = stringOr(listing.salaryCurrency, '') || null;
   const restrictions = isRemote
     ? [...new Set(listing.locationRestrictions ?? [])].filter(isCountryCode)
     : [];
@@ -115,9 +132,13 @@ export function listingToPostingData(
     location: stringOr(listing.location, ''),
     is_remote: isRemote,
     employment_type: stringOr(listing.employmentType, '') || null,
-    salary_min: toSalary(listing.salaryMin),
-    salary_max: toSalary(listing.salaryMax),
-    salary_currency: stringOr(listing.salaryCurrency, '') || null,
+    salary_min: salaryMin,
+    salary_max: salaryMax,
+    salary_currency: salaryCurrency,
+    salary_min_usd:
+      salaryMin === null ? null : toUsd(salaryMin, salaryCurrency),
+    salary_max_usd:
+      salaryMax === null ? null : toUsd(salaryMax, salaryCurrency),
     posted_at: toDate(listing.postedDate),
     seniority: knownSeniority(listing.seniority) ?? classifySeniority(title),
     min_years_experience:
@@ -169,6 +190,12 @@ export function postingToListing(row: JobPosting): JobListing {
   }
   if (row.salary_currency) {
     listing.salaryCurrency = row.salary_currency;
+  }
+  if (row.salary_min_usd !== null) {
+    listing.salaryMinUsd = row.salary_min_usd;
+  }
+  if (row.salary_max_usd !== null) {
+    listing.salaryMaxUsd = row.salary_max_usd;
   }
   if (row.seniority) {
     listing.seniority = row.seniority;

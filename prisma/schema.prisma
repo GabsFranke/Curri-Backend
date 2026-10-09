@@ -714,6 +714,8 @@ model JobPosting {
   salary_min            Int?      @map("salary_min") // annualized, rounded
   salary_max            Int?      @map("salary_max") // annualized, rounded
   salary_currency       String?   @map("salary_currency")
+  salary_min_usd        Int?      @map("salary_min_usd") // salary_min in annual USD (daily exchange rates), rounded; null when not convertible
+  salary_max_usd        Int?      @map("salary_max_usd") // salary_max in annual USD, as salary_min_usd
   posted_at             DateTime? @map("posted_at")
   seniority             String? // 'intern' | 'entry' | 'mid' | 'senior' | 'lead' | 'director' from the title at upsert; null = not classified yet
   min_years_experience  Int?      @map("min_years_experience") // smallest years-of-experience figure in title + description, null when none
@@ -732,6 +734,17 @@ model JobPosting {
 
   @@unique([source, external_id])
   @@map("job_postings")
+  @@schema("user_content")
+}
+
+/// Daily exchange rates (Exchange Rate API, open.er-api.com): what one unit of each currency is worth in USD.
+model CurrencyRate {
+  code              String    @id // ISO 4217, uppercase
+  usd_per_unit      Float     @map("usd_per_unit")
+  source_updated_at DateTime? @map("source_updated_at") @db.Timestamptz(3) // the API's time_last_update_utc
+  fetched_at        DateTime  @map("fetched_at") @db.Timestamptz(3)
+
+  @@map("currency_rates")
   @@schema("user_content")
 }
 

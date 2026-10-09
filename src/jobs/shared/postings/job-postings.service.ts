@@ -3,6 +3,7 @@ import { JobPosting, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import type { JobListing } from '../../types/job.types';
+import { ExchangeRatesService } from '../currency/exchange-rates.service';
 import {
   PostingData,
   listingToPostingData,
@@ -23,6 +24,7 @@ export class JobPostingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
+    private readonly rates: ExchangeRatesService,
   ) {}
 
   /**
@@ -30,7 +32,8 @@ export class JobPostingsService {
    * per distinct `(source, external_id)` in first-seen input order.
    *
    * Every provider column is overwritten, `last_seen_at` becomes `seenAt` and
-   * `first_seen_at` is kept. Listings without a source or id are skipped.
+   * `first_seen_at` is kept. The USD salary columns are converted with the
+   * current exchange rates ({@link ExchangeRatesService.toUsd}). Listings without a source or id are skipped.
    * Rows are written in key order, so two concurrent upserts of overlapping
    * listings lock them in the same order and cannot deadlock.
    *
@@ -46,8 +49,12 @@ export class JobPostingsService {
     seenAt: Date = new Date(),
   ): Promise<JobPosting[]> {
     const byKey = new Map<string, PostingData>();
+    const toUsd = (amount: number | null, currency: string | null) =>
+      this.rates.toUsd(amount, currency);
     for (const listing of listings ?? []) {
-      const data = listing ? listingToPostingData(listing, seenAt) : null;
+      const data = listing
+        ? listingToPostingData(listing, seenAt, toUsd)
+        : null;
       if (!data) {
         continue;
       }

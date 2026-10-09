@@ -6,7 +6,8 @@
  * upsert classification, the flags and counts, the state mutations and the
  * tailor claim on real timestamps, and who can apply (location contract
  * 1.6: eligibility filters, reach facets, stale by expiry, the reach
- * columns' types).
+ * columns' types), and salaries in USD (the exchange-rate recompute and
+ * the USD salary filter).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -25,6 +26,7 @@ import { PrismaClient } from '@prisma/client';
 import type { CvService } from '../../../cv/cv.service';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
+import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { PostingBackfillService } from '../../shared/postings/posting-backfill.service';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
@@ -51,10 +53,12 @@ const USER = `auth0|feed-db-${TAG}`;
 const OTHER = `auth0|feed-db-other-${TAG}`;
 const WORDS = `auth0|feed-db-words-${TAG}`;
 const REACH = `auth0|feed-db-reach-${TAG}`;
+const PAY = `auth0|feed-db-pay-${TAG}`;
 const SRC_A = `fdb-${TAG}`;
 const SRC_B = `fdb-${TAG}-b`;
 const SRC_W = `fdb-${TAG}-w`;
 const SRC_R = `fdb-${TAG}-r`;
+const SRC_P = `fdb-${TAG}-p`;
 
 interface Seed {
   title: string;
@@ -289,7 +293,11 @@ describe('jobs feed on a real database (5899)', () => {
     log: jest.fn(),
     error: jest.fn(),
   } as unknown as LoggerService);
-  const postings = new JobPostingsService(asService, logger);
+  const rates = new ExchangeRatesService(asService, {
+    log: jest.fn(),
+    warn: jest.fn(),
+  } as unknown as LoggerService);
+  const postings = new JobPostingsService(asService, logger, rates);
 
   const now = Date.now();
   const runStarts = {
@@ -369,6 +377,11 @@ describe('jobs feed on a real database (5899)', () => {
           employment_type: seed.employmentType,
           salary_min: seed.salaryMin,
           salary_max: seed.salaryMax,
+          // USD, so the USD columns hold the same values.
+          salary_currency:
+            seed.salaryMin === null && seed.salaryMax === null ? null : 'USD',
+          salary_min_usd: seed.salaryMin,
+          salary_max_usd: seed.salaryMax,
           posted_at:
             seed.postedDaysAgo === null
               ? null
@@ -1395,6 +1408,161 @@ describe('jobs feed on a real database (5899)', () => {
         SELECT pg_typeof(expires_at)::text AS type
         FROM "user_content"."job_postings" WHERE id = ${row.id}`;
       expect(type).toBe('timestamp with time zone');
+    });
+  });
+
+  describe('salaries in USD (exchange rates)', () => {
+    const payIds: Record<string, string> = {};
+    /** USD per unit of the test currencies. */
+    const RATES: Record<string, number> = { USD: 1, ARS: 1 / 1500, EUR: 1.1 };
+    const PAY_SEEDS: Record<
+      string,
+      { min: number | null; max: number | null; currency: string | null }
+    > = {
+      ars: { min: 24_000_000, max: 36_000_000, currency: 'ARS' },
+      eur: { min: 90_000, max: null, currency: ' eur ' },
+      usd: { min: 110_000, max: 130_000, currency: 'USD' },
+      unknown: { min: 500_000, max: null, currency: 'ZZZ' },
+      none: { min: 60_000, max: null, currency: null },
+      unpaid: { min: null, max: null, currency: 'EUR' },
+    };
+    let savedRates: Array<{
+      code: string;
+      usd_per_unit: number;
+      source_updated_at: Date | null;
+      fetched_at: Date;
+    }> = [];
+    let recomputed = 0;
+
+    const payFeed = async (query: FeedQueryDto) =>
+      (await feed.getFeed(PAY, { limit: 50, ...query })).items
+        .map(
+          (item) =>
+            Object.keys(payIds).find((key) => payIds[key] === item.postingId) ??
+            '?',
+        )
+        .sort();
+
+    beforeAll(async () => {
+      savedRates = await prisma.currencyRate.findMany({
+        where: { code: { in: Object.keys(RATES) } },
+      });
+      for (const [code, usdPerUnit] of Object.entries(RATES)) {
+        await prisma.currencyRate.upsert({
+          where: { code },
+          create: { code, usd_per_unit: usdPerUnit, fetched_at: new Date() },
+          update: { usd_per_unit: usdPerUnit },
+        });
+      }
+      await prisma.appUser.create({
+        data: { auth0_user_id: PAY, email: `${TAG}-pay@feed-db.invalid` },
+      });
+      for (const [key, seed] of Object.entries(PAY_SEEDS)) {
+        const posting = await prisma.jobPosting.create({
+          data: {
+            source: SRC_P,
+            external_id: `${TAG}-${key}`,
+            title: `Pay ${key}`,
+            company: 'Pay Co',
+            description: `Pay posting ${key}.`,
+            salary_min: seed.min,
+            salary_max: seed.max,
+            salary_currency: seed.currency,
+            posted_at: new Date(now - DAY),
+            content_hash: `hash-pay-${key}`,
+          },
+        });
+        payIds[key] = posting.id;
+        await prisma.userJobState.create({
+          data: { auth0_user_id: PAY, posting_id: posting.id },
+        });
+      }
+      recomputed = await rates.recomputeUsdSalaries();
+    });
+
+    afterAll(async () => {
+      await prisma.userJobState.deleteMany({ where: { auth0_user_id: PAY } });
+      await prisma.jobPosting.deleteMany({ where: { source: SRC_P } });
+      await prisma.appUser.deleteMany({ where: { auth0_user_id: PAY } });
+      await prisma.currencyRate.deleteMany({
+        where: { code: { in: Object.keys(RATES) } },
+      });
+      if (savedRates.length > 0) {
+        await prisma.currencyRate.createMany({ data: savedRates });
+      }
+    });
+
+    it('the recompute converts every posting with a salary in a known currency, in one UPDATE', async () => {
+      const rows = await prisma.jobPosting.findMany({
+        where: { source: SRC_P },
+        select: {
+          external_id: true,
+          salary_min_usd: true,
+          salary_max_usd: true,
+        },
+      });
+      const usd = Object.fromEntries(
+        rows.map((row) => [
+          row.external_id.slice(TAG.length + 1),
+          [row.salary_min_usd, row.salary_max_usd],
+        ]),
+      );
+
+      expect(usd).toEqual({
+        ars: [16_000, 24_000],
+        eur: [99_000, null],
+        usd: [110_000, 130_000],
+        unknown: [null, null],
+        none: [null, null],
+        unpaid: [null, null],
+      });
+      // The pay postings with a known currency and a salary, at least.
+      expect(recomputed).toBeGreaterThanOrEqual(3);
+    });
+
+    it('salaryMin compares annual USD, keeping salaries it cannot convert', async () => {
+      expect(await payFeed({ salaryMin: 50_000 })).toEqual([
+        'eur',
+        'none',
+        'unknown',
+        'unpaid',
+        'usd',
+      ]);
+      expect(await payFeed({ salaryMin: 100_000 })).toEqual([
+        'none',
+        'unknown',
+        'unpaid',
+        'usd',
+      ]);
+      expect(await payFeed({ salaryMin: 20_000 })).toEqual([
+        'ars',
+        'eur',
+        'none',
+        'unknown',
+        'unpaid',
+        'usd',
+      ]);
+    });
+
+    it('salaryRequired still reads the salary in any currency', async () => {
+      expect(
+        await payFeed({ salaryMin: 100_000, salaryRequired: true }),
+      ).toEqual(['none', 'unknown', 'usd']);
+    });
+
+    it('the feed item carries the USD salaries', async () => {
+      const { items } = await feed.getFeed(PAY, { limit: 50 });
+      const ars = items.find((item) => item.postingId === payIds.ars);
+
+      expect(ars?.job).toMatchObject({
+        salaryMin: 24_000_000,
+        salaryCurrency: 'ARS',
+        salaryMinUsd: 16_000,
+        salaryMaxUsd: 24_000,
+      });
+      expect(
+        items.find((item) => item.postingId === payIds.unknown)?.job,
+      ).toMatchObject({ salaryMinUsd: null, salaryMaxUsd: null });
     });
   });
 });

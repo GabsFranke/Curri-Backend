@@ -69,6 +69,56 @@ describe('posting.mapper', () => {
       ).toBe(false);
     });
 
+    it('converts the salaries to annual USD with the given converter', () => {
+      const toUsd = (amount: number | null, currency: string | null) =>
+        currency === 'ARS' && amount !== null ? amount / 1500 : null;
+
+      const ars = listingToPostingData(
+        listing({
+          salaryMin: 24_000_000,
+          salaryMax: 36_000_000,
+          salaryCurrency: 'ARS',
+        }),
+        SEEN_AT,
+        toUsd,
+      );
+      const unknown = listingToPostingData(
+        listing({ salaryMin: 50_000, salaryCurrency: 'ZZZ' }),
+        SEEN_AT,
+        toUsd,
+      );
+
+      expect([ars?.salary_min_usd, ars?.salary_max_usd]).toEqual([
+        16_000, 24_000,
+      ]);
+      expect([unknown?.salary_min_usd, unknown?.salary_max_usd]).toEqual([
+        null,
+        null,
+      ]);
+      expect(
+        listingToPostingData(
+          listing({ salaryMin: 5, salaryCurrency: 'ARS' }),
+          SEEN_AT,
+        )?.salary_min_usd,
+      ).toBeNull();
+    });
+
+    it('keeps the USD salaries on the domain listing of a stored posting', () => {
+      const row = stored(
+        listingToPostingData(
+          listing({ salaryMin: 90_000, salaryCurrency: 'USD' }),
+          SEEN_AT,
+          (amount) => amount,
+        ),
+      );
+
+      expect(postingToListing(row)).toMatchObject({
+        salaryMin: 90_000,
+        salaryMinUsd: 90_000,
+      });
+      expect(postingToListing(row).salaryMaxUsd).toBeUndefined();
+    });
+
     it('drops negative salaries', () => {
       expect(
         listingToPostingData(listing({ salaryMin: -10 }), SEEN_AT)?.salary_min,

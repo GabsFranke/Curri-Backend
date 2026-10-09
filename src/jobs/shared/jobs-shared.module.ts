@@ -4,6 +4,7 @@ import { DatabaseModule } from '../../database/database.module';
 import { ProfileDataModule } from '../../profile-data/profile-data.module';
 import { JobCacheService } from './cache/job-cache.service';
 import { JobsMaintenanceService } from './cache/jobs-maintenance.service';
+import { ExchangeRatesService } from './currency/exchange-rates.service';
 import { RequirementExtractorService } from './extraction/requirement-extractor.service';
 import { SkillMatcherService } from './matching/skill-matcher.service';
 import { MatchingService } from './matching/matching.service';
@@ -29,6 +30,7 @@ import { JobSearchService } from './services/job-search.service';
 @Module({
   imports: [LlmProxyModule, DatabaseModule, ProfileDataModule],
   providers: [
+    ExchangeRatesService,
     JobCacheService,
     JobsMaintenanceService,
     RequirementExtractorService,
@@ -71,6 +73,7 @@ import { JobSearchService } from './services/job-search.service';
     JobSearchService,
   ],
   exports: [
+    ExchangeRatesService,
     JobCacheService,
     JobsMaintenanceService,
     RequirementExtractorService,

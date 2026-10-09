@@ -877,7 +877,9 @@ export class JobSearchService {
    * kept), for every provider and the public board. A task for one
    * Location country then keeps only the listings open to it
    * ({@link isOpenToCountry}): a remote listing restricted to other
-   * countries is not stored, whatever the provider returned.
+   * countries is not stored, whatever the provider returned. A listing
+   * with a salary but no currency gets the provider's
+   * `defaultSalaryCurrency`, when it declares one.
    *
    * @throws JobProviderError when the call fails or times out, or the
    *   provider answers something that is not a list
@@ -932,9 +934,16 @@ export class JobSearchService {
     }
 
     const country = query.filters.country;
-    const eligible = recent.filter(
-      (listing) => country === undefined || isOpenToCountry(listing, country),
-    );
+    const defaultCurrency = providerTraits(provider).defaultSalaryCurrency;
+    const eligible = recent
+      .filter(
+        (listing) => country === undefined || isOpenToCountry(listing, country),
+      )
+      .map((listing) =>
+        defaultCurrency && withoutCurrency(listing)
+          ? { ...listing, salaryCurrency: defaultCurrency }
+          : listing,
+      );
     if (eligible.length < recent.length) {
       this.logger.debug(
         `${provider.source} "${query.text}" ${country ?? ''}: ${recent.length - eligible.length} of ${recent.length} listings dropped, not open to the Location country`,
@@ -1389,6 +1398,15 @@ function mergedCopies(
     }
   }
   return [...ids];
+}
+
+/** Whether a listing gives a salary but no currency for it. */
+function withoutCurrency(listing: JobListing): boolean {
+  return (
+    (typeof listing.salaryMin === 'number' ||
+      typeof listing.salaryMax === 'number') &&
+    !listing.salaryCurrency?.trim()
+  );
 }
 
 /**

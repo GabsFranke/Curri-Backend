@@ -163,7 +163,7 @@ export class FeedQueryDto {
 
   @ApiPropertyOptional({
     description:
-      'Minimum annual salary: COALESCE(salary_max, salary_min) >= value; postings that list no salary are kept (salaryRequired drops them)',
+      'Minimum annual salary in USD: COALESCE(salary_max_usd, salary_min_usd) >= value, salaries in other currencies converted with daily exchange rates; postings that list no salary, or one that cannot be converted, are kept (salaryRequired drops those that list none)',
     minimum: 0,
   })
   @IsOptional()

@@ -127,6 +127,8 @@ function stateRow(userId: string, postingId: string): Row {
       salary_min: null,
       salary_max: 120000,
       salary_currency: 'USD',
+      salary_min_usd: null,
+      salary_max_usd: 120000,
       posted_at: new Date(now - 2 * DAY),
       country: null,
       location_restrictions: [],
@@ -425,9 +427,9 @@ describe('JobsFeedController (HTTP)', () => {
           {
             posting: {
               OR: [
-                { salary_max: { gte: 50000 } },
-                { salary_max: null, salary_min: { gte: 50000 } },
-                { salary_max: null, salary_min: null },
+                { salary_max_usd: { gte: 50000 } },
+                { salary_max_usd: null, salary_min_usd: { gte: 50000 } },
+                { salary_max_usd: null, salary_min_usd: null },
               ],
             },
           },

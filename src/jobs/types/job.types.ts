@@ -39,6 +39,10 @@ export interface JobListing {
   salaryMax?: number;
   /** Salary currency code (e.g., "USD", "EUR") */
   salaryCurrency?: string;
+  /** `salaryMin` in annual USD (daily exchange rates); stored postings only */
+  salaryMinUsd?: number;
+  /** `salaryMax` in annual USD, as `salaryMinUsd` */
+  salaryMaxUsd?: number;
   /** Date the job was posted */
   postedDate: Date;
   /** Source provider identifier (e.g., "jsearch", "indeed") */

@@ -19,8 +19,13 @@ describe('providerTraits', () => {
       syndicationAllowed: true,
       publicBoard: true,
       requiresClient: false,
+      defaultSalaryCurrency: undefined,
     });
     expect(providerTraits(undefined)).toEqual(providerTraits(bare));
+    expect(
+      providerTraits({ ...bare, defaultSalaryCurrency: ' eur ' })
+        .defaultSalaryCurrency,
+    ).toBe('EUR');
   });
 
   it("keeps a provider's own traits", () => {

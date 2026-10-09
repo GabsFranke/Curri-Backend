@@ -92,6 +92,8 @@ export type PostingListingRow = Pick<
   | 'salary_min'
   | 'salary_max'
   | 'salary_currency'
+  | 'salary_min_usd'
+  | 'salary_max_usd'
   | 'posted_at'
   | 'seniority'
   | 'min_years_experience'
@@ -213,6 +215,12 @@ export function toJobListingDto(
   if (listing.salaryCurrency) {
     dto.salaryCurrency = listing.salaryCurrency;
   }
+  if (typeof listing.salaryMinUsd === 'number') {
+    dto.salaryMinUsd = listing.salaryMinUsd;
+  }
+  if (typeof listing.salaryMaxUsd === 'number') {
+    dto.salaryMaxUsd = listing.salaryMaxUsd;
+  }
   if (listing.sourceTags?.length) {
     dto.sourceTags = [...listing.sourceTags];
   }
@@ -231,8 +239,9 @@ export function toJobListingDto(
  * Stored posting to wire `JobListing`: `id` is the provider external id (as
  * on the public board), `postedDate` is `''` when the posting has no date,
  * the description is a snippet or the full text as in
- * {@link toJobListingDto}, and `seniority` and `minYearsExperience` are
- * always present (null when the column is null).
+ * {@link toJobListingDto}, and `seniority`, `minYearsExperience`,
+ * `salaryMinUsd` and `salaryMaxUsd` are always present (null when the
+ * column is null).
  */
 export function postingToJobListingDto(
   row: PostingListingRow,
@@ -263,6 +272,8 @@ export function postingToJobListingDto(
   );
   dto.seniority = toSeniority(row.seniority);
   dto.minYearsExperience = row.min_years_experience;
+  dto.salaryMinUsd = row.salary_min_usd;
+  dto.salaryMaxUsd = row.salary_max_usd;
   return dto;
 }
 
