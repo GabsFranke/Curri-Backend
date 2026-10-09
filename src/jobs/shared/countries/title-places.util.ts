@@ -1,8 +1,4 @@
-import {
-  ISO_COUNTRY_CODES,
-  countryCodeFromName,
-  normalizeCountryName,
-} from './countries.util';
+import { ISO_COUNTRY_CODES, countryCodeFromName } from './countries.util';
 import { REGION_COUNTRY_CODES, RegionId } from './regions';
 
 /** The countries and regions a job title names ({@link titlePlaces}). */
@@ -18,14 +14,24 @@ export interface TitlePlaces {
 /** Most words of a country or region name. */
 const MAX_PLACE_WORDS = 4;
 
-/** Region names (normalized) in English, Spanish and Portuguese. */
+/**
+ * Region names ({@link normalizePlaceName}) in English, Spanish,
+ * Portuguese and the other languages of the Careerjet sites.
+ */
 const REGION_NAMES: ReadonlyMap<string, RegionId> = new Map<string, RegionId>([
   ['latam', 'latam'],
   ['latin america', 'latam'],
   ['latinoamerica', 'latam'],
   ['america latina', 'latam'],
+  ['lateinamerika', 'latam'],
+  ['amerique latine', 'latam'],
+  ['latijns amerika', 'latam'],
+  ['ameryka łacinska', 'latam'],
+  ['латинская америка', 'latam'],
   ['europe', 'europe'],
   ['europa', 'europe'],
+  ['европа', 'europe'],
+  ['європа', 'europe'],
   ['emea', 'emea'],
   ['apac', 'apac'],
 ]);
@@ -91,10 +97,41 @@ const NEGATIONS = new Set([
   'except',
   'excepto',
   'excluding',
+  'kein',
+  'keine',
+  'nicht',
+  'ohne',
+  'ausser',
+  'sauf',
+  'hors',
+  'sans',
+  'pas',
+  'tranne',
+  'behalve',
+  'bez',
+  'nie',
+  'utom',
+  'не',
+  'без',
+  'кроме',
 ]);
 
 /** Words before a name that make it another place ("New Mexico"). */
-const PLACE_PREFIXES = new Set(['new', 'nuevo', 'nueva', 'novo', 'nova']);
+const PLACE_PREFIXES = new Set([
+  'new',
+  'nuevo',
+  'nueva',
+  'novo',
+  'nova',
+  'neu',
+  'nouveau',
+  'nouvelle',
+  'nuovo',
+  'nuova',
+  'nieuw',
+  'nowy',
+  'nowa',
+]);
 
 /** Words after a name that make it a city ("Panama City"). */
 const CITY_WORDS = new Set(['city']);
@@ -102,44 +139,78 @@ const CITY_WORDS = new Set(['city']);
 /** Two-letter words read as countries, in capitals only. */
 const TWO_LETTER_CODES = new Set(['US', 'UK']);
 
-let localizedNames: Map<string, string> | undefined;
+/**
+ * A place name as compared, in any script: accents removed, lowercase,
+ * "&" read as "and", apostrophes dropped, every other run of
+ * non-letters one space.
+ */
+export function normalizePlaceName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .replace(/&/g, ' and ')
+    .replace(/['’`]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
 
-/** Normalized Spanish and Portuguese CLDR names, plus the aliases (built once). */
-function localizedCountryNames(): Map<string, string> {
-  if (localizedNames) {
-    return localizedNames;
-  }
-  const index = new Map<string, string>(Object.entries(COUNTRY_ALIASES));
-  for (const locale of ['es', 'pt']) {
-    const names = new Intl.DisplayNames([locale], { type: 'region' });
-    for (const code of ISO_COUNTRY_CODES) {
-      const name = names.of(code);
-      const key = name && name !== code ? normalizeCountryName(name) : '';
-      if (key && !index.has(key)) {
-        index.set(key, code);
+/** Country names by language set (see {@link localizedCountryNames}). */
+const localizedNames = new Map<string, Map<string, string>>();
+
+/**
+ * Normalized CLDR country names in Spanish, Portuguese and `language`
+ * (the Careerjet site's), plus the aliases; built once per language.
+ */
+function localizedCountryNames(language?: string): Map<string, string> {
+  const locales = [
+    ...new Set(['es', 'pt', ...(language ? [language.toLowerCase()] : [])]),
+  ].filter((locale) => locale !== 'en');
+  const key = locales.join('+');
+  let index = localizedNames.get(key);
+  if (!index) {
+    index = new Map<string, string>(Object.entries(COUNTRY_ALIASES));
+    for (const locale of locales) {
+      let names: Intl.DisplayNames;
+      try {
+        names = new Intl.DisplayNames([locale], { type: 'region' });
+      } catch {
+        continue;
+      }
+      for (const code of ISO_COUNTRY_CODES) {
+        const name = names.of(code);
+        const normalized =
+          name && name !== code ? normalizePlaceName(name) : '';
+        if (normalized && !index.has(normalized)) {
+          index.set(normalized, code);
+        }
       }
     }
+    localizedNames.set(key, index);
   }
-  localizedNames = index;
   return index;
 }
 
 /**
- * The country a title word or phrase names: an English, Spanish or
- * Portuguese name or alias (accents and case ignored); an acronym of up to
- * three letters only in capitals ("USA", "EUA"), and of two letters only
- * US or UK, so "usa React" or "IT" is no country.
+ * The country a title word or phrase names: an English name or alias, or
+ * a CLDR name in Spanish, Portuguese or the site's `language` (accents and
+ * case ignored). A Latin word of up to three letters counts only in
+ * capitals ("USA", "EUA"), and of two letters only as US or UK, so "usa
+ * React" or "IT" is no country.
  */
-function countryOf(name: string): string | null {
-  if (name.length <= 3 && name !== name.toUpperCase()) {
-    return null;
-  }
-  if (name.length === 2) {
-    return TWO_LETTER_CODES.has(name) ? countryCodeFromName(name) : null;
+function countryOf(name: string, language?: string): string | null {
+  if (/^[a-z]{1,3}$/i.test(name)) {
+    if (name !== name.toUpperCase()) {
+      return null;
+    }
+    if (name.length === 2) {
+      return TWO_LETTER_CODES.has(name) ? countryCodeFromName(name) : null;
+    }
   }
   return (
     countryCodeFromName(name) ??
-    localizedCountryNames().get(normalizeCountryName(name)) ??
+    localizedCountryNames(language).get(normalizePlaceName(name)) ??
     null
   );
 }
@@ -176,17 +247,18 @@ function standsAlone(
  * The countries and regions a job title names, longest names first
  * ("United States" before "States", "Papua New Guinea" before "Guinea"):
  * region words (LATAM, EMEA, APAC, Europe, Latin America, Latinoamérica,
- * América Latina, Europa) and country names in English, Spanish or
- * Portuguese ("España", "Brasil", "Reino Unido", "EEUU"), see
- * {@link countryOf}. A name right after "New"/"Nuevo" or before "City", or
- * within two words after a negation ("not US", "excepto Chile"), does not
- * count; nor does an ambiguous name (Georgia, Jersey, Chad, ...) unless a
- * remote marker is right before it, nor a name that is also a local place
- * ("Santa Elena", "San Martín").
+ * América Latina, Europa, Lateinamerika, ...) and country names in
+ * English, Spanish, Portuguese or the site's `language` ("España",
+ * "Brasil", "Reino Unido", "EEUU", "Deutschland", "Allemagne"), see
+ * {@link countryOf}. A name right after "New"/"Nuevo"/"Nouveau" or before
+ * "City", or within two words after a negation ("not US", "excepto
+ * Chile", "sauf France"), does not count; nor does an ambiguous name
+ * (Georgia, Jersey, Chad, ...) unless a remote marker is right before it,
+ * nor a name that is also a local place ("Santa Elena", "San Martín").
  */
-export function titlePlaces(title: string): TitlePlaces {
+export function titlePlaces(title: string, language?: string): TitlePlaces {
   const tokens = title.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '');
-  const words = tokens.map((token) => normalizeCountryName(token));
+  const words = tokens.map((token) => normalizePlaceName(token));
   const codes = new Set<string>();
   const named: string[] = [];
   let regionListed = false;
@@ -196,8 +268,8 @@ export function titlePlaces(title: string): TitlePlaces {
     let size = Math.min(MAX_PLACE_WORDS, tokens.length - start);
     for (; size >= 1; size--) {
       const name = tokens.slice(start, start + size).join(' ');
-      const region = REGION_NAMES.get(normalizeCountryName(name));
-      const code = region ? null : countryOf(name);
+      const region = REGION_NAMES.get(normalizePlaceName(name));
+      const code = region ? null : countryOf(name, language);
       if (!region && !code) {
         continue;
       }

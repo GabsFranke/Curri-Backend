@@ -20,6 +20,11 @@ import {
   remoteLocationText,
   stringOr,
 } from '../postings/listing-normalizers';
+import {
+  arrangementVocabulary,
+  foldText,
+  stated,
+} from './careerjet-arrangement.vocab';
 import { htmlToText } from './html-text.util';
 import {
   ProviderHttpClient,
@@ -164,47 +169,6 @@ const SALARY_TYPE_TO_ANNUAL: Record<string, number> = {
 };
 
 /**
- * Hybrid work in a title or excerpt (accents removed, lowercase), not the
- * technology ("hybrid cloud", "nube híbrida", "hybrid apps").
- */
-const HYBRID_WORDS =
-  /(?<!nube )\b(hibrido|hibrida|hybrid)\b(?! (cloud|apps?|mobile))/g;
-/** On-site work stated as such. */
-const ON_SITE_WORDS = /\bpresencial\b/g;
-/** Phrases that state a remote job, in a title or excerpt. */
-const REMOTE_PHRASES = new RegExp(
-  [
-    '\\b100 ?% ?remot[oae]\\b',
-    '\\btrabajo remoto\\b',
-    '\\btrabalho remoto\\b',
-    '\\bmodalidad remota\\b',
-    '\\bfull[ -]?remote\\b',
-    '\\bfully remote\\b',
-    '\\bremote (position|role|job)\\b',
-    '\\bwork from home full[ -]?time\\b',
-    '\\bteletrabajo\\b',
-    '\\bwork from anywhere\\b',
-  ].join('|'),
-  'g',
-);
-/**
- * "Remote" or "Remoto" as its own word in a title ("Developer - Remote",
- * "Desarrollador/a Remoto/a"), not a technical term ("remote sensing",
- * "remote teams").
- */
-const TITLE_REMOTE_MARKER =
-  /\b(remote|remoto|remota)\b(?! (sensing|sensors?|teams?|monitoring|controls?|access|desktop))/g;
-/**
- * A title that opens a remote job to anyone: "worldwide", "anywhere in the
- * world", "global remote", "cualquier parte del mundo", or "anywhere" (not
- * "anywhere in Spain").
- */
-const WORLDWIDE_WORDS =
-  /\bworldwide\b|\banywhere in the world\b|\bglobal(ly)? remote\b|\bcualquier (parte|lugar) del mundo\b|\banywhere\b(?! in\b)/g;
-/** Words that negate the phrase right after them ("no remoto", "sin home office"). */
-const NEGATIONS = new Set(['no', 'sin', 'not', 'non', 'without']);
-
-/**
  * The external id of a Careerjet job: Careerjet gives no id and its job URL
  * is a tracking link that changes on every request, so the id is the first
  * 32 hex characters of the SHA-256 of the normalized "locale | title |
@@ -224,30 +188,38 @@ export function careerjetJobId(
 
 /**
  * Where a job is done, from its title and excerpt (Careerjet has no field
- * for it). Case and accents are ignored, and a phrase right after "no",
- * "sin", "not", "non" or "without" (within two words) does not count:
- * 1. "híbrido", "hibrido" or "hybrid" (not "hybrid cloud") is hybrid;
- * 2. "presencial" is on-site;
- * 3. a remote phrase ("100% remoto", "trabajo remoto", "modalidad remota",
- *    "full remote", "fully remote", "remote position/role/job", "work from
- *    home full time", "teletrabajo", "work from anywhere") or "Remote" /
- *    "Remoto" as its own word in the title is remote (who may apply:
+ * for it), in the words of the site's `language` plus English (English,
+ * Spanish and Portuguese without one; see `ARRANGEMENT_VOCABULARY`). Case
+ * and accents are ignored, and a negated phrase does not count ("no
+ * remoto", "kein Homeoffice", "pas de télétravail", "リモート不可"):
+ * 1. hybrid words ("híbrido", "hybrid", not "hybrid cloud") and partial
+ *    remote phrases ("Homeoffice möglich", "télétravail partiel") are
+ *    hybrid;
+ * 2. on-site words ("presencial", "vor Ort", "sur site", "出社") are on-site;
+ * 3. a remote phrase ("100% remoto", "trabajo remoto", "fully remote",
+ *    "Homeoffice", "télétravail", "praca zdalna", "リモート", "远程") or a
+ *    standalone title marker ("Remote", "Remoto") is remote (who may apply:
  *    {@link careerjetRemoteReach});
  * 4. anything else is on-site ("1 día de home office" included).
  */
 export function careerjetArrangement(
   title: string,
   excerpt = '',
+  language?: string,
 ): 'hybrid' | 'remote' | 'onsite' {
-  const titleText = normalizeText(title);
-  const text = `${titleText}\n${normalizeText(excerpt)}`;
-  if (stated(text, HYBRID_WORDS)) {
+  const vocabulary = arrangementVocabulary(language);
+  const titleText = foldText(title);
+  const text = `${titleText}\n${foldText(excerpt)}`;
+  if (stated(text, vocabulary.hybrid, vocabulary)) {
     return 'hybrid';
   }
-  if (stated(text, ON_SITE_WORDS)) {
+  if (stated(text, vocabulary.onSite, vocabulary)) {
     return 'onsite';
   }
-  if (stated(text, REMOTE_PHRASES) || stated(titleText, TITLE_REMOTE_MARKER)) {
+  if (
+    stated(text, vocabulary.remote, vocabulary) ||
+    stated(titleText, vocabulary.titleMarker, vocabulary)
+  ) {
     return 'remote';
   }
   return 'onsite';
@@ -263,28 +235,30 @@ export interface CareerjetReach {
 }
 
 /**
- * Who may apply to a remote job found on the Careerjet site of `country`.
- * Careerjet searches one country's market, so the job is open to that
- * country, unless its TITLE says otherwise (the excerpt is too noisy):
- * worldwide words ("worldwide", "anywhere in the world", "global remote",
- * "work from anywhere", not "anywhere in <place>") open it to anyone;
- * countries or regions it names ("Remote - USA", "Remoto LATAM", "Remoto
- * - España", see {@link titlePlaces}) restrict it to those. The location
- * line follows the other boards ("Remote: Argentina", "Remote, worldwide",
- * "Remote: LATAM").
+ * Who may apply to a remote job found on the Careerjet site of `country`
+ * (in `language`). Careerjet searches one country's market, so the job is
+ * open to that country, unless its TITLE says otherwise (the excerpt is
+ * too noisy): worldwide words ("worldwide", "anywhere in the world",
+ * "global remote", "work from anywhere", not "anywhere in <place>",
+ * "weltweit") open it to anyone; countries or regions it names ("Remote -
+ * USA", "Remoto LATAM", "Remoto - España", "Remote - Deutschland", see
+ * {@link titlePlaces}) restrict it to those. The location line follows the
+ * other boards ("Remote: Argentina", "Remote, worldwide", "Remote: LATAM").
  */
 export function careerjetRemoteReach(
   title: string,
   country: string,
+  language?: string,
 ): CareerjetReach {
-  if (stated(normalizeText(title), WORLDWIDE_WORDS)) {
+  const vocabulary = arrangementVocabulary(language);
+  if (stated(foldText(title), vocabulary.worldwide, vocabulary)) {
     return {
       remoteScope: 'worldwide',
       locationRestrictions: [],
       location: remoteLocationText('worldwide', []),
     };
   }
-  const named = titlePlaces(title);
+  const named = titlePlaces(title, language);
   const codes = named.codes.length > 0 ? named.codes : [country];
   return {
     remoteScope: 'restricted',
@@ -295,21 +269,6 @@ export function careerjetRemoteReach(
       named.regionListed ? named.words : [],
     ),
   };
-}
-
-/** Whether `pattern` (global) matches `text` once without a negation before it. */
-function stated(text: string, pattern: RegExp): boolean {
-  for (const match of text.matchAll(pattern)) {
-    const before = text
-      .slice(0, match.index)
-      .split(/[^a-z0-9%]+/)
-      .filter((word) => word !== '')
-      .slice(-2);
-    if (!before.some((word) => NEGATIONS.has(word))) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /**
@@ -612,9 +571,12 @@ export class CareerjetProvider implements JobProvider {
     const company = stringOr(job.company, '').trim() || 'Unknown Company';
     const locations = stringOr(job.locations, '').trim();
     const description = htmlToText(stringOr(job.description, ''));
-    const arrangement = careerjetArrangement(title, description);
+    const language = locale.split('_')[0];
+    const arrangement = careerjetArrangement(title, description, language);
     const reach =
-      arrangement === 'remote' ? careerjetRemoteReach(title, country) : null;
+      arrangement === 'remote'
+        ? careerjetRemoteReach(title, country, language)
+        : null;
     const salary = annualizeSalary(
       numericAmount(job.salary_min),
       numericAmount(job.salary_max),
