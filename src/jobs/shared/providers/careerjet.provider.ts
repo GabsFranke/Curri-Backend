@@ -10,10 +10,18 @@ import {
   ProviderSearchFilter,
   SearchPlanContext,
 } from '../../interfaces/job-provider.interface';
-import { JobListing, SearchQuery } from '../../types/job.types';
-import { isCountryCode } from '../countries/countries.util';
+import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
+import {
+  countryCodeFromName,
+  isCountryCode,
+} from '../countries/countries.util';
+import { regionCountryCodes } from '../countries/regions';
 import { JobProviderError } from '../errors/job-errors';
-import { annualizeSalary, stringOr } from '../postings/listing-normalizers';
+import {
+  annualizeSalary,
+  remoteLocationText,
+  stringOr,
+} from '../postings/listing-normalizers';
 import { htmlToText } from './html-text.util';
 import {
   ProviderHttpClient,
@@ -188,8 +196,17 @@ const REMOTE_PHRASES = new RegExp(
  */
 const TITLE_REMOTE_MARKER =
   /\b(remote|remoto|remota)\b(?! (sensing|sensors?|teams?|monitoring|controls?|access|desktop))/g;
-/** Remote work open to anyone: "anywhere", but not "anywhere in Spain". */
-const ANYWHERE_WORDS = /\banywhere\b(?! in\b)/g;
+/**
+ * A title that opens a remote job to anyone: "worldwide", "anywhere in the
+ * world", "global remote", "cualquier parte del mundo", or "anywhere" (not
+ * "anywhere in Spain").
+ */
+const WORLDWIDE_WORDS =
+  /\bworldwide\b|\banywhere in the world\b|\bglobal(ly)? remote\b|\bcualquier (parte|lugar) del mundo\b|\banywhere\b(?! in\b)/g;
+/** Most words of a country or region name looked up in a title. */
+const MAX_PLACE_WORDS = 4;
+/** Two-letter words read as countries in a title, as written. */
+const TITLE_COUNTRY_CODES = new Set(['US', 'UK']);
 /** Words that negate the phrase right after them ("no remoto", "sin home office"). */
 const NEGATIONS = new Set(['no', 'sin', 'not', 'non', 'without']);
 
@@ -220,14 +237,14 @@ export function careerjetJobId(
  * 3. a remote phrase ("100% remoto", "trabajo remoto", "modalidad remota",
  *    "full remote", "fully remote", "remote position/role/job", "work from
  *    home full time", "teletrabajo", "work from anywhere") or "Remote" /
- *    "Remoto" as its own word in the title is remote: open to anyone when
- *    it says "anywhere" (unless "anywhere in <place>");
+ *    "Remoto" as its own word in the title is remote (who may apply:
+ *    {@link careerjetRemoteReach});
  * 4. anything else is on-site ("1 día de home office" included).
  */
 export function careerjetArrangement(
   title: string,
   excerpt = '',
-): 'hybrid' | 'remote' | 'worldwide' | 'onsite' {
+): 'hybrid' | 'remote' | 'onsite' {
   const titleText = normalizeText(title);
   const text = `${titleText}\n${normalizeText(excerpt)}`;
   if (stated(text, HYBRID_WORDS)) {
@@ -237,9 +254,107 @@ export function careerjetArrangement(
     return 'onsite';
   }
   if (stated(text, REMOTE_PHRASES) || stated(titleText, TITLE_REMOTE_MARKER)) {
-    return stated(text, ANYWHERE_WORDS) ? 'worldwide' : 'remote';
+    return 'remote';
   }
   return 'onsite';
+}
+
+/** Who may apply to a remote Careerjet job ({@link careerjetRemoteReach}). */
+export interface CareerjetReach {
+  remoteScope: RemoteScope;
+  /** ISO codes, sorted; regions expanded to their countries. */
+  locationRestrictions: string[];
+  /** The listing's location line. */
+  location: string;
+}
+
+/**
+ * Who may apply to a remote job found on the Careerjet site of `country`.
+ * Careerjet searches one country's market, so the job is open to that
+ * country, unless its TITLE says otherwise (the excerpt is too noisy):
+ * worldwide words ("worldwide", "anywhere in the world", "global remote",
+ * "work from anywhere", not "anywhere in <place>") open it to anyone;
+ * countries or regions it names ("Remote - USA", "Remoto LATAM") restrict
+ * it to those. The location line follows the other boards ("Remote:
+ * Argentina", "Remote, worldwide", "Remote: LATAM").
+ */
+export function careerjetRemoteReach(
+  title: string,
+  country: string,
+): CareerjetReach {
+  if (stated(normalizeText(title), WORLDWIDE_WORDS)) {
+    return {
+      remoteScope: 'worldwide',
+      locationRestrictions: [],
+      location: remoteLocationText('worldwide', []),
+    };
+  }
+  const named = titlePlaces(title);
+  const codes = named.codes.length > 0 ? named.codes : [country];
+  return {
+    remoteScope: 'restricted',
+    locationRestrictions: codes,
+    location: remoteLocationText(
+      'restricted',
+      codes,
+      named.regionListed ? named.words : [],
+    ),
+  };
+}
+
+/**
+ * The countries and regions a title names, longest names first ("United
+ * States" before "States"): region words (LATAM, EMEA, APAC, Europe, Latin
+ * America) and English country names, any case; an acronym (USA, UAE, and
+ * the two-letter US and UK) only in capitals, so "usa React" or "IT" is no
+ * country. `codes` are sorted, regions expanded; `words` are the names as
+ * written.
+ */
+function titlePlaces(title: string): {
+  codes: string[];
+  words: string[];
+  regionListed: boolean;
+} {
+  const tokens = title.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '');
+  const codes = new Set<string>();
+  const words: string[] = [];
+  let regionListed = false;
+  for (let start = 0; start < tokens.length; start++) {
+    for (let size = MAX_PLACE_WORDS; size >= 1; size--) {
+      if (start + size > tokens.length) {
+        continue;
+      }
+      const name = tokens.slice(start, start + size).join(' ');
+      const region = regionCountryCodes(name);
+      const code = region ? null : titleCountryCode(name);
+      if (!region && !code) {
+        continue;
+      }
+      if (region) {
+        regionListed = true;
+        region.forEach((regionCode) => codes.add(regionCode));
+      } else if (code) {
+        codes.add(code);
+      }
+      if (!words.includes(name)) {
+        words.push(name);
+      }
+      start += size - 1;
+      break;
+    }
+  }
+  return { codes: [...codes].sort(), words, regionListed };
+}
+
+/** The country a title word or phrase names ({@link titlePlaces}). */
+function titleCountryCode(name: string): string | null {
+  if (name.length <= 3 && name !== name.toUpperCase()) {
+    return null;
+  }
+  if (name.length === 2 && !TITLE_COUNTRY_CODES.has(name)) {
+    return null;
+  }
+  return countryCodeFromName(name);
 }
 
 /** Whether `pattern` (global) matches `text` once without a negation before it. */
@@ -294,7 +409,9 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  * Jobs carry only an excerpt of their description (`descriptionComplete:
  * false`) and a tracking URL that changes per request (refreshed on every
  * upsert), so the id is {@link careerjetJobId}. Remote and hybrid work is
- * read from the title and excerpt ({@link careerjetArrangement}). Postings
+ * read from the title and excerpt ({@link careerjetArrangement}); a remote
+ * job is open to the searched country unless its title says otherwise
+ * ({@link careerjetRemoteReach}). Postings
  * credit Careerjet with a link to the job and are not syndicated.
  *
  * Failures are thrown as {@link JobProviderError}; a 403 (unregistered
@@ -545,6 +662,8 @@ export class CareerjetProvider implements JobProvider {
     const locations = stringOr(job.locations, '').trim();
     const description = htmlToText(stringOr(job.description, ''));
     const arrangement = careerjetArrangement(title, description);
+    const reach =
+      arrangement === 'remote' ? careerjetRemoteReach(title, country) : null;
     const salary = annualizeSalary(
       numericAmount(job.salary_min),
       numericAmount(job.salary_max),
@@ -560,9 +679,12 @@ export class CareerjetProvider implements JobProvider {
       description: description || 'No description available.',
       descriptionComplete: false,
       url,
-      location:
-        arrangement === 'hybrid' ? `Hybrid: ${locations}`.trim() : locations,
-      isRemote: arrangement === 'remote' || arrangement === 'worldwide',
+      location: reach
+        ? reach.location
+        : arrangement === 'hybrid'
+          ? `Hybrid: ${locations}`.trim()
+          : locations,
+      isRemote: arrangement === 'remote',
       salaryMin: salary.min,
       salaryMax: salary.max,
       salaryCurrency:
@@ -571,10 +693,9 @@ export class CareerjetProvider implements JobProvider {
       country,
       source: CAREERJET_SOURCE,
     };
-    if (arrangement === 'remote') {
-      listing.remoteScope = 'unknown';
-    } else if (arrangement === 'worldwide') {
-      listing.remoteScope = 'worldwide';
+    if (reach) {
+      listing.remoteScope = reach.remoteScope;
+      listing.locationRestrictions = reach.locationRestrictions;
     }
     return listing;
   }

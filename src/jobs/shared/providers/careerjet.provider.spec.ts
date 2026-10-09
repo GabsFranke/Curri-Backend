@@ -9,6 +9,7 @@ import {
   DEFAULT_CAREERJET_QUERY_TTL_MS,
   careerjetArrangement,
   careerjetJobId,
+  careerjetRemoteReach,
 } from './careerjet.provider';
 import { isCountryCode } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
@@ -413,9 +414,11 @@ describe('CareerjetProvider', () => {
           'Desarrollador/A De Software - Remoto, Contratista Independiente',
         ),
       ).toMatchObject({
-        location: 'Quilmes, Provincia de Buenos Aires - Buenos Aires',
+        location: 'Remote: Argentina',
         isRemote: true,
-        remoteScope: 'unknown',
+        remoteScope: 'restricted',
+        locationRestrictions: ['AR'],
+        country: 'AR',
       });
       expect(byTitle('Desarrollador/A De Software Semi Senior')).toMatchObject({
         location: 'Buenos Aires',
@@ -428,7 +431,7 @@ describe('CareerjetProvider', () => {
       );
     });
 
-    it('reads "work from anywhere" as open worldwide', async () => {
+    it('opens remote jobs to the searched country unless the title says otherwise', async () => {
       mockGet.mockResolvedValueOnce({ data: REACT_DEVELOPER });
 
       const listings = await searchAr();
@@ -438,7 +441,12 @@ describe('CareerjetProvider', () => {
 
       expect(
         byTitle.get('Senior React/Node Developer - Work From Anywhere'),
-      ).toMatchObject({ isRemote: true, remoteScope: 'worldwide' });
+      ).toMatchObject({
+        isRemote: true,
+        remoteScope: 'worldwide',
+        locationRestrictions: [],
+        location: 'Remote, worldwide',
+      });
       expect(byTitle.get('Frontend Developer SR REACT- Hibrido')).toMatchObject(
         {
           isRemote: false,
@@ -447,7 +455,17 @@ describe('CareerjetProvider', () => {
       );
       expect(
         byTitle.get('Remote Senior Fullstack Developer | Api & React Expert'),
-      ).toMatchObject({ isRemote: true, remoteScope: 'unknown' });
+      ).toMatchObject({
+        isRemote: true,
+        remoteScope: 'restricted',
+        locationRestrictions: ['AR'],
+        location: 'Remote: Argentina',
+      });
+      const remote = listings.filter((listing) => listing.isRemote);
+      expect(remote.length).toBeGreaterThan(2);
+      expect(remote.every((listing) => listing.remoteScope !== 'unknown')).toBe(
+        true,
+      );
     });
 
     it('reads a LOCATIONS answer as no results', async () => {
@@ -709,8 +727,8 @@ describe('careerjetArrangement', () => {
     ['Java Developer', 'Ofrecemos trabajo remoto', 'remote'],
     ['Java Developer', 'Fully remote position for LATAM', 'remote'],
     ['Java Developer', 'Teletrabajo', 'remote'],
-    ['Senior React/Node Developer - Work From Anywhere', '', 'worldwide'],
-    ['Remote, from anywhere', '', 'worldwide'],
+    ['Senior React/Node Developer - Work From Anywhere', '', 'remote'],
+    ['Remote, from anywhere', '', 'remote'],
     ['Remote - work from anywhere in the US', '', 'remote'],
     ['Java Developer', 'Puesto presencial, no remoto', 'onsite'],
     ['Puesto presencial, no remoto', '', 'onsite'],
@@ -724,5 +742,96 @@ describe('careerjetArrangement', () => {
     ['Remotely located servers engineer', '', 'onsite'],
   ])('reads %p with %p as %s', (title, excerpt, expected) => {
     expect(careerjetArrangement(title, excerpt)).toBe(expected);
+  });
+});
+
+describe('careerjetRemoteReach', () => {
+  const AR = ['AR'];
+
+  it.each([
+    // Real titles of the es_AR samples and the user's run.
+    [
+      'Remote Senior Fullstack Developer | Api & React Expert',
+      AR,
+      'Remote: Argentina',
+    ],
+    ['Desarrollador/a Remoto/a', AR, 'Remote: Argentina'],
+    [
+      'Desarrollador/a De Software - Remoto, Contratista Independiente Santa Fe',
+      AR,
+      'Remote: Argentina',
+    ],
+    [
+      'Senior Full-Stack Developer - Remote, React/Java (Rincón de los Sauces)',
+      AR,
+      'Remote: Argentina',
+    ],
+    [
+      'Remote Senior Full-Stack Developer - Api & React/Angular (Santa Fe)',
+      AR,
+      'Remote: Argentina',
+    ],
+    ['Frontend Developer SR REACT - Remoto', AR, 'Remote: Argentina'],
+    ['IT Support Analyst - Remote', AR, 'Remote: Argentina'],
+    ['Empresa que usa React busca dev remoto', AR, 'Remote: Argentina'],
+    // Countries named in the title.
+    ['Backend Engineer - Remote - USA', ['US'], 'Remote: United States'],
+    ['Remote - work from anywhere in the US', ['US'], 'Remote: United States'],
+    ['React Developer (Remote, UK)', ['GB'], 'Remote: United Kingdom'],
+    [
+      'Remote Developer - United States or Canada',
+      ['CA', 'US'],
+      'Remote: Canada, United States',
+    ],
+    ['Desarrollador remoto - Chile', ['CL'], 'Remote: Chile'],
+    ['Desarrollador Remoto Argentina', AR, 'Remote: Argentina'],
+  ])('restricts %p to %p', (title, codes, location) => {
+    expect(careerjetRemoteReach(title, 'AR')).toEqual({
+      remoteScope: 'restricted',
+      locationRestrictions: codes,
+      location,
+    });
+  });
+
+  it.each([
+    'Remoto LATAM - Desarrollador React',
+    'Senior Developer (Latin America, remote)',
+  ])('restricts %p to the region named', (title) => {
+    const reach = careerjetRemoteReach(title, 'AR');
+
+    expect(reach.remoteScope).toBe('restricted');
+    expect(reach.locationRestrictions).toEqual(
+      expect.arrayContaining(['AR', 'BR', 'MX']),
+    );
+    expect(reach.locationRestrictions).not.toContain('US');
+    expect(reach.location).toMatch(/^Remote: (LATAM|Latin America)$/);
+  });
+
+  it.each([
+    'Senior React/Node Developer - Work From Anywhere',
+    'Remote Engineer - Worldwide',
+    'Developer, anywhere in the world',
+    'Global Remote Backend Engineer',
+    'Desarrollador remoto desde cualquier parte del mundo',
+  ])('opens %p to anyone', (title) => {
+    expect(careerjetRemoteReach(title, 'AR')).toEqual({
+      remoteScope: 'worldwide',
+      locationRestrictions: [],
+      location: 'Remote, worldwide',
+    });
+  });
+
+  it('uses the searched country of another site', () => {
+    expect(careerjetRemoteReach('Desarrollador Remoto', 'MX')).toEqual({
+      remoteScope: 'restricted',
+      locationRestrictions: ['MX'],
+      location: 'Remote: Mexico',
+    });
+  });
+
+  it('does not read "not worldwide" as worldwide', () => {
+    expect(
+      careerjetRemoteReach('Remote Developer (not worldwide)', 'AR'),
+    ).toMatchObject({ remoteScope: 'restricted', locationRestrictions: AR });
   });
 });
