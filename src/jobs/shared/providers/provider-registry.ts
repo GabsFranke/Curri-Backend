@@ -3,6 +3,7 @@ import { LoggerService } from '../../../logger/logger.service';
 import {
   JobProvider,
   ProviderListingTerms,
+  providerTraits,
 } from '../../interfaces/job-provider.interface';
 
 /**
@@ -13,11 +14,8 @@ import {
 export function listingTermsOf(
   provider: JobProvider | undefined,
 ): ProviderListingTerms {
-  const name = provider?.attributionName?.trim();
-  return {
-    attributionName: name ? name : null,
-    syndicationAllowed: provider?.syndicationAllowed !== false,
-  };
+  const { attributionName, syndicationAllowed } = providerTraits(provider);
+  return { attributionName, syndicationAllowed };
 }
 
 /**

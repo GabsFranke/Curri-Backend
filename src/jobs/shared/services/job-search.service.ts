@@ -8,6 +8,7 @@ import {
   ProviderSearchFilter,
   SearchClient,
   SearchPlanContext,
+  providerTraits,
 } from '../../interfaces/job-provider.interface';
 import {
   JobListing,
@@ -592,7 +593,7 @@ export class JobSearchService {
   private publicBoardProviders(): JobProvider[] {
     return this.providerRegistry
       .getAll()
-      .filter((provider) => provider.publicBoard !== false);
+      .filter((provider) => providerTraits(provider).publicBoard);
   }
 
   /**
@@ -851,7 +852,7 @@ export class JobSearchService {
   ): FanOutTask[] {
     const tasks: FanOutTask[] = [];
     for (const provider of providers) {
-      if (provider.requiresClient === true && !context.hasClient) {
+      if (providerTraits(provider).requiresClient && !context.hasClient) {
         continue;
       }
       for (const query of this.fetchQueries(
@@ -874,12 +875,12 @@ export class JobSearchService {
   private searchFiltersOf(
     provider: JobProvider,
   ): readonly ProviderSearchFilter[] {
-    return provider.supportedSearchFilters ?? PROVIDER_SEARCH_FILTERS;
+    return providerTraits(provider).searchFilters;
   }
 
   /** Query-log freshness of a provider: its own TTL, else the log's. */
   private queryLogTtlOf(provider: JobProvider): number {
-    const ttl = provider.queryLogTtlMs;
+    const ttl = providerTraits(provider).queryLogTtlMs;
     return typeof ttl === 'number' && Number.isFinite(ttl) && ttl > 0
       ? ttl
       : this.queryLog.ttlMs;

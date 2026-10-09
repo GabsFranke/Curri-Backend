@@ -67,6 +67,12 @@ export interface ProviderListingTerms {
  * Each provider (Himalayas, the dev fixture provider, ...) implements this
  * interface to normalize job search results into a unified JobListing shape.
  *
+ * Besides `source`, `search` and `getJob`, a provider declares optional
+ * traits (search filters, query-log TTL, attribution, syndication, public
+ * board, end-user requirement); {@link providerTraits} resolves them with
+ * their defaults, in one place. `canSearch` says per search whether a
+ * request would be made.
+ *
  * Providers throw {@link JobProviderError} on failure instead of returning an
  * empty result, so the search service can report outages as `degraded`.
  */
@@ -150,4 +156,36 @@ export interface JobProvider {
     externalId: string,
     options?: ProviderCallOptions,
   ): Promise<JobListing | null>;
+}
+
+/** A provider's traits with their defaults applied ({@link providerTraits}). */
+export interface ProviderTraits {
+  /** The search filters it honours. Default: every {@link ProviderSearchFilter}. */
+  searchFilters: readonly ProviderSearchFilter[];
+  /** Its query-log freshness, when it sets one (else the log's own TTL). */
+  queryLogTtlMs?: number;
+  /** The source to credit; null (the default) when none, a blank name too. */
+  attributionName: string | null;
+  /** Whether its postings may be syndicated. Default true. */
+  syndicationAllowed: boolean;
+  /** Whether the public board searches it. Default true. */
+  publicBoard: boolean;
+  /** Whether it can only search for an identified end user. Default false. */
+  requiresClient: boolean;
+}
+
+/**
+ * The traits of a provider with the defaults of its unset optional
+ * members; the defaults of an unknown provider for `undefined`.
+ */
+export function providerTraits(provider?: JobProvider): ProviderTraits {
+  const name = provider?.attributionName?.trim();
+  return {
+    searchFilters: provider?.supportedSearchFilters ?? PROVIDER_SEARCH_FILTERS,
+    queryLogTtlMs: provider?.queryLogTtlMs,
+    attributionName: name ? name : null,
+    syndicationAllowed: provider?.syndicationAllowed !== false,
+    publicBoard: provider?.publicBoard !== false,
+    requiresClient: provider?.requiresClient === true,
+  };
 }
