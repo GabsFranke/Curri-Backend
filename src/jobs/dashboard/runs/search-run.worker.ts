@@ -4,7 +4,10 @@ import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { jsonStringArray, toSearchFiltersDto } from '../../dto/job.mappers';
 import { JobSearchService } from '../../shared/services/job-search.service';
-import type { FetchPostingsResult } from '../../types/job-search.types';
+import {
+  SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+  type FetchPostingsResult,
+} from '../../types/job-search.types';
 import { FREE_MATCH_JOB_LIMIT } from '../core/jobs-dashboard.constants';
 import {
   FREE_MATCH_UNAVAILABLE_REASONS,
@@ -55,7 +58,8 @@ export function searchRunStatus(
  *    timestamp used as `started_at` and as the `foundAt` of every posting
  *    it records (critic fix V11), and renews the lease every 15 s.
  * 2. `JobSearchService.fetchPostings` over the snapshot queries: query-log
- *    hits reuse stored postings, misses call the providers.
+ *    hits reuse stored postings, misses call the providers with the longer
+ *    background budget ({@link SEARCH_RUN_PROVIDER_TIMEOUT_MS}).
  * 3. Records the postings in `user_job_states` and caps the user's feed
  *    (`RunResultsWriter.pruneFeed`) in one lease-guarded transaction, so a
  *    worker whose run was recovered (or deleted) writes nothing.
@@ -133,7 +137,10 @@ export class SearchRunWorker {
         query,
         filters: filters.remote === true ? { remote: true } : undefined,
       })),
-      { refresh: run.refresh },
+      {
+        refresh: run.refresh,
+        providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+      },
     );
     if (signal.aborted) {
       this.logger.warn(`Search run ${run.id} stopped: its lease was lost`);

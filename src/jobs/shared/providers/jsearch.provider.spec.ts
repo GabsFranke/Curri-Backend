@@ -669,6 +669,32 @@ describe('JSearchProvider', () => {
       expect(mockWarn).toHaveBeenCalledTimes(3); // 2 retry warnings + 1 error
     });
 
+    it.each<[string, Error, string]>([
+      [
+        'a request timeout',
+        axiosError('timeout of 20000ms exceeded', { code: 'ECONNABORTED' }),
+        'attempt 1/3: no response within 20000ms',
+      ],
+      [
+        'a server error',
+        axiosError('Bad Gateway', { status: 502 }),
+        'attempt 1/3: HTTP 502',
+      ],
+      [
+        'a network error',
+        axiosError('socket hang up', { code: 'ECONNRESET' }),
+        'attempt 1/3: ECONNRESET',
+      ],
+    ])('logs why the attempt failed on %s', async (_label, failure, reason) => {
+      mockGet
+        .mockRejectedValueOnce(failure)
+        .mockResolvedValueOnce({ data: mockJSearchSuccessResponse });
+
+      await settleWithTimers(provider.search(baseSearchQuery));
+
+      expect(mockWarn).toHaveBeenCalledWith(expect.stringContaining(reason));
+    });
+
     it('passes the abort signal to the HTTP client', async () => {
       const controller = new AbortController();
       mockGet.mockResolvedValueOnce({ data: mockJSearchSuccessResponse });

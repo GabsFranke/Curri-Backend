@@ -4,7 +4,10 @@ import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import { jobsHttpError } from '../../dto/jobs-http-errors';
 import type { JobSearchService } from '../../shared/services/job-search.service';
-import type { FetchPostingsResult } from '../../types/job-search.types';
+import {
+  SEARCH_RUN_PROVIDER_TIMEOUT_MS,
+  type FetchPostingsResult,
+} from '../../types/job-search.types';
 import type { MatchRunsService } from './match-runs.service';
 import type { RunResultsWriter } from './run-results.writer';
 import { SearchRunWorker, searchRunStatus } from './search-run.worker';
@@ -125,7 +128,7 @@ describe('SearchRunWorker', () => {
         { query: 'react', filters: { remote: true } },
         { query: 'node', filters: { remote: true } },
       ],
-      { refresh: false },
+      { refresh: false, providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS },
     );
     const startedAt = run.started_at as Date;
     expect(startedAt).toBeInstanceOf(Date);
@@ -178,7 +181,7 @@ describe('SearchRunWorker', () => {
         { query: 'react', filters: undefined },
         { query: 'node', filters: undefined },
       ],
-      { refresh: false },
+      { refresh: false, providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS },
     );
   });
 

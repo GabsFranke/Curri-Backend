@@ -273,7 +273,7 @@ export class JSearchProvider implements JobProvider {
 
         const delay = INITIAL_RETRY_DELAY_MS * Math.pow(2, attempt);
         this.logger.warn(
-          `JSearch API request failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms...`,
+          `JSearch API request failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}: ${this.describeFailure(error)}), retrying in ${delay}ms...`,
         );
         await this.delay(delay, signal);
         if (signal?.aborted) {
@@ -319,6 +319,21 @@ export class JSearchProvider implements JobProvider {
     return Number.isFinite(parsed) && parsed >= 0
       ? Math.floor(parsed)
       : DEFAULT_MIN_INTERVAL_MS;
+  }
+
+  /** Why one attempt failed, short enough for the retry log line. */
+  private describeFailure(error: unknown): string {
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status;
+      if (status !== undefined) {
+        return `HTTP ${status}`;
+      }
+      if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+        return `no response within ${REQUEST_TIMEOUT_MS}ms`;
+      }
+      return error.code ?? error.message;
+    }
+    return error instanceof Error ? error.message : 'unknown error';
   }
 
   private isRetryable(error: unknown): boolean {
