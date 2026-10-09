@@ -4,6 +4,7 @@ import { join } from 'path';
 import {
   DEFAULT_HIMALAYAS_QUERY_TTL_MS,
   HIMALAYAS_MAX_DESCRIPTION_LENGTH,
+  HIMALAYAS_PAGING,
   HimalayasProvider,
   himalayasJobId,
   himalayasLocationText,
@@ -184,6 +185,90 @@ describe('HimalayasProvider', () => {
         });
       },
     );
+  });
+
+  describe('paging', () => {
+    /** `count` distinct jobs of the real response shape. */
+    function jobs(count: number, overrides: Record<string, unknown> = {}) {
+      return Array.from({ length: count }, (_, index) =>
+        job({
+          guid: `https://himalayas.app/companies/acme/jobs/role-${index}`,
+          ...overrides,
+        }),
+      );
+    }
+
+    it('pages 20 jobs at a time, at most 5 pages', () => {
+      expect(provider.paging).toEqual({ pageSize: 20, maxPages: 5 });
+      expect(provider.paging).toBe(HIMALAYAS_PAGING);
+    });
+
+    it('sends the 1-based page after the first and reads hasMore from totalCount', async () => {
+      mockGet
+        .mockResolvedValueOnce({ data: { totalCount: 45, jobs: jobs(20) } })
+        .mockResolvedValueOnce({ data: { totalCount: 45, jobs: jobs(5) } });
+
+      const second = await provider.searchPage(
+        { query: 'react', filters: { country: 'AR' } },
+        { page: 2 },
+      );
+      const third = await provider.searchPage({ query: 'react' }, { page: 3 });
+
+      expect(mockGet.mock.calls).toEqual([
+        [
+          '/jobs/api/search',
+          {
+            params: { q: 'react', country: 'AR', page: '2' },
+            signal: undefined,
+          },
+        ],
+        [
+          '/jobs/api/search',
+          { params: { q: 'react', page: '3' }, signal: undefined },
+        ],
+      ]);
+      expect(second).toMatchObject({ hasMore: true });
+      expect(second.listings).toHaveLength(20);
+      expect(third).toMatchObject({ hasMore: false });
+    });
+
+    it('reads hasMore before skipping volunteer roles', async () => {
+      mockGet.mockResolvedValueOnce({
+        data: {
+          totalCount: 100,
+          jobs: jobs(20, { employmentType: 'Volunteer' }),
+        },
+      });
+
+      await expect(
+        provider.searchPage({ query: 'react' }, { page: 1 }),
+      ).resolves.toEqual({ listings: [], hasMore: true });
+    });
+
+    it('takes a full page as more without a totalCount', async () => {
+      mockGet
+        .mockResolvedValueOnce({ data: { jobs: jobs(20) } })
+        .mockResolvedValueOnce({ data: { jobs: jobs(19) } });
+
+      const full = await provider.searchPage({ query: 'q' }, { page: 1 });
+      const short = await provider.searchPage({ query: 'q' }, { page: 2 });
+
+      expect(full.hasMore).toBe(true);
+      expect(short.hasMore).toBe(false);
+    });
+
+    it('passes the call options through and search reads the first page', async () => {
+      mockGet.mockResolvedValueOnce(response(jobs(3)));
+      const signal = new AbortController().signal;
+
+      const listings = await provider.search({ query: 'q' }, { signal });
+
+      expect(listings).toHaveLength(3);
+      expect(mockGet).toHaveBeenCalledWith('/jobs/api/search', {
+        params: { q: 'q' },
+        signal,
+      });
+    });
   });
 
   describe('mapping the saved real responses', () => {

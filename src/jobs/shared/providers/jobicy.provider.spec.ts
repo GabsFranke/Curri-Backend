@@ -198,7 +198,7 @@ describe('JobicyProvider', () => {
       });
 
       expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
-        params: { count: '50', tag: 'software developer', geo: 'argentina' },
+        params: { count: '100', tag: 'software developer', geo: 'argentina' },
         signal: expect.any(AbortSignal),
       });
     });
@@ -218,7 +218,7 @@ describe('JobicyProvider', () => {
       await provider.search({ query: 'react', filters: { country } });
 
       expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
-        params: { count: '50', tag: 'react', geo },
+        params: { count: '100', tag: 'react', geo },
         signal: expect.any(AbortSignal),
       });
     });
@@ -238,7 +238,7 @@ describe('JobicyProvider', () => {
         await provider.search({ query: 'react', filters: { country } });
 
         expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
-          params: { count: '50', tag: 'react', geo },
+          params: { count: '100', tag: 'react', geo },
           signal: expect.any(AbortSignal),
         });
       },
@@ -263,7 +263,7 @@ describe('JobicyProvider', () => {
         await provider.search({ query: 'react', filters: { country } });
 
         expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
-          params: { count: '50', tag: 'react' },
+          params: { count: '100', tag: 'react' },
           signal: expect.any(AbortSignal),
         });
       },
@@ -275,7 +275,7 @@ describe('JobicyProvider', () => {
       await provider.search({ query: '  ' });
 
       expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
-        params: { count: '50' },
+        params: { count: '100' },
         signal: expect.any(AbortSignal),
       });
     });
@@ -491,7 +491,7 @@ describe('JobicyProvider', () => {
       });
 
       expect(mockGet).toHaveBeenCalledWith('/api/v2/remote-jobs', {
-        params: { count: '50', geo: 'latam' },
+        params: { count: '100', geo: 'latam' },
         signal: expect.any(AbortSignal),
       });
       expect(listings).toHaveLength(LATAM_DEVELOPER.jobs.length - 3);

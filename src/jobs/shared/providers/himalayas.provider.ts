@@ -3,6 +3,9 @@ import { LoggerService } from '../../../logger/logger.service';
 import {
   JobProvider,
   ProviderCallOptions,
+  ProviderPage,
+  ProviderPageOptions,
+  ProviderPaging,
   ProviderSearchFilter,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
@@ -79,6 +82,12 @@ export const HIMALAYAS_MAX_DESCRIPTION_LENGTH = MAX_LISTING_DESCRIPTION_LENGTH;
  * nothing.
  */
 export const DEFAULT_HIMALAYAS_QUERY_TTL_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Paging of a search: 20 jobs a page (the API's page size), at most 5
+ * pages (`JOBS_MAX_PAGES_PER_QUERY` caps it lower by default).
+ */
+export const HIMALAYAS_PAGING: ProviderPaging = { pageSize: 20, maxPages: 5 };
 
 const DEFAULT_BASE_URL = 'https://himalayas.app';
 const SEARCH_PATH = '/jobs/api/search';
@@ -168,8 +177,9 @@ export function himalayasJobId(
  * Himalayas remote job board provider (free public API, no key).
  *
  * `search` calls `GET /jobs/api/search` with `q` and, when the query has
- * one, the ISO `country` the candidate can work from; only the first page
- * (20 jobs) is read. Every job is remote, so `filters.remote` is not a
+ * one, the ISO `country` the candidate can work from, 20 jobs a page;
+ * `searchPage` reads later pages ({@link HIMALAYAS_PAGING}, `page` 1-based,
+ * more while `totalCount` exceeds the pages read). Every job is remote, so `filters.remote` is not a
  * supported search filter. `getJob` always returns null: there is no single-job
  * endpoint, and the public detail page reads the stored posting first.
  *
@@ -200,6 +210,7 @@ export class HimalayasProvider implements JobProvider {
     'country',
   ];
   readonly queryLogTtlMs: number;
+  readonly paging = HIMALAYAS_PAGING;
 
   private readonly logger = new LoggerService(HimalayasProvider.name);
   private readonly http: ProviderHttpClient;
@@ -249,17 +260,39 @@ export class HimalayasProvider implements JobProvider {
     query: SearchQuery,
     options: ProviderCallOptions = {},
   ): Promise<JobListing[]> {
+    return (await this.searchPage(query, { ...options, page: 1 })).listings;
+  }
+
+  /**
+   * One page of {@link search} (`page` 1-based; the first request sends no
+   * `page`). `hasMore` reads the raw `totalCount`, before volunteer roles
+   * are skipped; without one, a full page means more may follow.
+   */
+  async searchPage(
+    query: SearchQuery,
+    options: ProviderPageOptions,
+  ): Promise<ProviderPage> {
+    const { page, ...callOptions } = options;
     const params: Record<string, string> = { q: query.query };
     const country = query.filters?.country;
     if (isCountryCode(country)) {
       params.country = country;
     }
+    if (page > 1) {
+      params.page = String(page);
+    }
     const response = await this.http.get<HimalayasSearchResponse>(
       SEARCH_PATH,
       params,
-      options,
+      callOptions,
     );
-    return this.transformResponse(response);
+    const listings = this.transformResponse(response);
+    const total = response.totalCount;
+    const hasMore =
+      typeof total === 'number' && Number.isFinite(total)
+        ? page * HIMALAYAS_PAGING.pageSize < total
+        : (response.jobs as unknown[]).length >= HIMALAYAS_PAGING.pageSize;
+    return { listings, hasMore };
   }
 
   /** Himalayas has no single-job endpoint: always null. */

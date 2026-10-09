@@ -82,8 +82,11 @@ export const JOBICY_ATTRIBUTION_NAME = 'Jobicy';
 /** Full descriptions are kept, capped at this many characters. */
 export const JOBICY_MAX_DESCRIPTION_LENGTH = MAX_LISTING_DESCRIPTION_LENGTH;
 
-/** Jobs asked for in the one request of a search (first page only). */
-export const JOBICY_PAGE_SIZE = 50;
+/**
+ * Jobs asked for in the one request of a search. Jobicy has no paging; 100
+ * returns its whole recent window for a `geo` and `tag`.
+ */
+export const JOBICY_PAGE_SIZE = 100;
 
 /**
  * Query-log freshness when `JOBICY_QUERY_TTL_MS` is unset or invalid.
@@ -382,12 +385,12 @@ export function jobicyPubDate(value: unknown): Date {
 /**
  * Jobicy remote job board provider (free public API, no key).
  *
- * `search` calls `GET /api/v2/remote-jobs` with `count` 50, `tag` = the
+ * `search` calls `GET /api/v2/remote-jobs` with `count` 100, `tag` = the
  * query text and, when the query has a country, `geo` = its Jobicy
  * location ({@link jobicyGeoSlug}: the country's slug, else its region's).
  * A country neither has is not searched at all (an empty result, no
  * request), never searched without `geo`. A query without a country (the
- * public board) sends no `geo`. Only the first page is read. A response
+ * public board) sends no `geo`. There is no paging. A response
  * (or a request in flight) is reused {@link JOBICY_RESPONSE_REUSE_MS} long
  * for the same `geo` and `tag`, then filtered per country: jobs restricted
  * to countries other than the Location's are dropped (a region search

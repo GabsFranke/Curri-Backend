@@ -4,6 +4,9 @@ import { LoggerService } from '../../../logger/logger.service';
 import {
   JobProvider,
   ProviderCallOptions,
+  ProviderPage,
+  ProviderPageOptions,
+  ProviderPaging,
   ProviderSearchFilter,
   SearchPlanContext,
 } from '../../interfaces/job-provider.interface';
@@ -26,6 +29,7 @@ import { httpUrlOrEmpty } from './safe-url.util';
 interface CareerjetResponse {
   type?: unknown;
   hits?: unknown;
+  pages?: unknown;
   jobs?: unknown;
 }
 
@@ -49,8 +53,12 @@ export const CAREERJET_SOURCE = 'careerjet';
 /** Name credited next to Careerjet jobs ("View on Careerjet"). */
 export const CAREERJET_ATTRIBUTION_NAME = 'Careerjet';
 
-/** Jobs asked for in the one request of a search (first page only). */
-export const CAREERJET_PAGE_SIZE = 50;
+/**
+ * Paging of a search: 20 jobs a page (what the API returns, whatever
+ * `page_size` asks for), pages 1 to 10 (`JOBS_MAX_PAGES_PER_QUERY` caps it
+ * lower by default).
+ */
+export const CAREERJET_PAGING: ProviderPaging = { pageSize: 20, maxPages: 10 };
 
 /** Query-log freshness when `CAREERJET_QUERY_TTL_MS` is unset or invalid. */
 export const DEFAULT_CAREERJET_QUERY_TTL_MS = 6 * 60 * 60 * 1000;
@@ -250,6 +258,25 @@ function stated(text: string, pattern: RegExp): boolean {
 }
 
 /**
+ * Whether a Careerjet search has jobs after `page`, from its raw response:
+ * its `pages`, else its `hits`, else a full page; never past page 10 nor
+ * after a `LOCATIONS` answer.
+ */
+function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
+  if (response.type === 'LOCATIONS' || page >= CAREERJET_PAGING.maxPages) {
+    return false;
+  }
+  const { pages, hits, jobs } = response;
+  if (typeof pages === 'number' && Number.isFinite(pages)) {
+    return page < pages;
+  }
+  if (typeof hits === 'number' && Number.isFinite(hits)) {
+    return page * CAREERJET_PAGING.pageSize < hits;
+  }
+  return Array.isArray(jobs) && jobs.length >= CAREERJET_PAGING.pageSize;
+}
+
+/**
  * Careerjet provider (`CAREERJET_API_KEY`): local jobs (on-site, hybrid,
  * remote) of one country, where the remote job boards only list remote
  * ones.
@@ -257,7 +284,8 @@ function stated(text: string, pattern: RegExp): boolean {
  * `search` calls `GET /v4/query` with the Location country's locale
  * ({@link CAREERJET_LOCALES}; a country without one is not searched),
  * `keywords` = the query text, no `location` (country-wide),
- * `sort=relevance`, `page_size` 50, page 1, and the end user's IP and
+ * `sort=relevance`, `page_size` 20, `page` 1 ({@link searchPage} reads
+ * the next ones, {@link CAREERJET_PAGING}), and the end user's IP and
  * User-Agent, which Careerjet requires with every search: a call without
  * them (`options.client`, see `requiresClient`) or without a Location is
  * not made. Requests carry the registered site as `Referer`, and come
@@ -304,6 +332,7 @@ export class CareerjetProvider implements JobProvider {
     'country',
   ];
   readonly queryLogTtlMs: number;
+  readonly paging = CAREERJET_PAGING;
 
   private readonly logger = new LoggerService(CareerjetProvider.name);
   private readonly http: ProviderHttpClient;
@@ -362,6 +391,19 @@ export class CareerjetProvider implements JobProvider {
     query: SearchQuery,
     options: ProviderCallOptions = {},
   ): Promise<JobListing[]> {
+    return (await this.searchPage(query, { ...options, page: 1 })).listings;
+  }
+
+  /**
+   * One page of {@link search} (`page` 1 to 10). `hasMore` reads the raw
+   * `pages` (else `hits`, else a full page), before repeated jobs are
+   * dropped.
+   */
+  async searchPage(
+    query: SearchQuery,
+    options: ProviderPageOptions,
+  ): Promise<ProviderPage> {
+    const { page, ...callOptions } = options;
     this.assertConfigured();
     const country = query.filters?.country;
     const locale = isCountryCode(country)
@@ -371,30 +413,38 @@ export class CareerjetProvider implements JobProvider {
       this.logger.debug(
         `No Careerjet site for ${country ?? 'a search without a Location'}: not searched`,
       );
-      return [];
+      return { listings: [], hasMore: false };
     }
-    if (!options.client) {
+    if (!callOptions.client) {
       this.logger.debug(
         'Careerjet search without an end user (IP and User-Agent): not searched',
       );
-      return [];
+      return { listings: [], hasMore: false };
+    }
+    if (page > CAREERJET_PAGING.maxPages) {
+      return { listings: [], hasMore: false };
     }
 
     const params: Record<string, string> = {
       locale_code: locale,
       keywords: query.query.trim(),
       sort: 'relevance',
-      page_size: String(CAREERJET_PAGE_SIZE),
-      page: '1',
-      user_ip: options.client.ip,
-      user_agent: options.client.userAgent,
+      page_size: String(CAREERJET_PAGING.pageSize),
+      page: String(page),
+      user_ip: callOptions.client.ip,
+      user_agent: callOptions.client.userAgent,
     };
     const response = await this.http.get<CareerjetResponse>(
       SEARCH_PATH,
       params,
-      options,
+      callOptions,
     );
-    return this.transformResponse(response, country as string, locale);
+    const listings = this.transformResponse(
+      response,
+      country as string,
+      locale,
+    );
+    return { listings, hasMore: careerjetHasMore(response, page) };
   }
 
   /**

@@ -4,6 +4,7 @@ import { join } from 'path';
 import { inspect } from 'util';
 import {
   CAREERJET_LOCALES,
+  CAREERJET_PAGING,
   CareerjetProvider,
   DEFAULT_CAREERJET_QUERY_TTL_MS,
   careerjetArrangement,
@@ -202,6 +203,93 @@ describe('CareerjetProvider', () => {
     );
   });
 
+  describe('paging', () => {
+    /** Page `page` of an Argentina search for the end user. */
+    const pageAr = (page: number, client: typeof CLIENT | null = CLIENT) =>
+      provider.searchPage(
+        { query: 'react developer', filters: { country: 'AR' } },
+        client ? { client, page } : { page },
+      );
+
+    it('pages 20 jobs at a time, pages 1 to 10', () => {
+      expect(provider.paging).toBe(CAREERJET_PAGING);
+      expect(CAREERJET_PAGING).toEqual({ pageSize: 20, maxPages: 10 });
+    });
+
+    it('asks for the page and reads hasMore from the raw pages', async () => {
+      mockGet
+        .mockResolvedValueOnce({ data: DESARROLLADOR })
+        .mockResolvedValueOnce({ data: { ...DESARROLLADOR, pages: 3 } });
+
+      const third = await pageAr(3);
+      const last = await pageAr(3);
+
+      expect(mockGet.mock.calls[0][1]).toMatchObject({
+        params: { page: '3', page_size: '20' },
+      });
+      expect(third.hasMore).toBe(true);
+      expect(third.listings.length).toBeGreaterThan(0);
+      expect(last.hasMore).toBe(false);
+    });
+
+    it('falls back to hits, then to a full page', async () => {
+      mockGet
+        .mockResolvedValueOnce({ data: { type: 'JOBS', hits: 45, jobs: [] } })
+        .mockResolvedValueOnce({ data: { type: 'JOBS', hits: 45, jobs: [] } })
+        .mockResolvedValueOnce({
+          data: { type: 'JOBS', jobs: DESARROLLADOR.jobs },
+        })
+        .mockResolvedValueOnce({
+          data: { type: 'JOBS', jobs: DESARROLLADOR.jobs.slice(1) },
+        });
+
+      expect((await pageAr(2)).hasMore).toBe(true);
+      expect((await pageAr(3)).hasMore).toBe(false);
+      expect((await pageAr(1)).hasMore).toBe(true);
+      expect((await pageAr(1)).hasMore).toBe(false);
+    });
+
+    it('reads hasMore before repeated jobs are dropped', async () => {
+      mockGet.mockResolvedValueOnce({
+        data: {
+          type: 'JOBS',
+          pages: 5,
+          jobs: Array.from({ length: 20 }, () => job()),
+        },
+      });
+
+      const page = await pageAr(1);
+
+      expect(page.listings).toHaveLength(1);
+      expect(page.hasMore).toBe(true);
+    });
+
+    it('never goes past page 10', async () => {
+      mockGet.mockResolvedValueOnce({ data: DESARROLLADOR });
+
+      expect((await pageAr(10)).hasMore).toBe(false);
+      await expect(pageAr(11)).resolves.toEqual({
+        listings: [],
+        hasMore: false,
+      });
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no more after a LOCATIONS answer or without an end user', async () => {
+      mockGet.mockResolvedValueOnce({ data: { type: 'LOCATIONS', pages: 4 } });
+
+      await expect(pageAr(1)).resolves.toEqual({
+        listings: [],
+        hasMore: false,
+      });
+      await expect(pageAr(2, null)).resolves.toEqual({
+        listings: [],
+        hasMore: false,
+      });
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('search request', () => {
     it("searches the country's site with the end user's IP and User-Agent", async () => {
       mockGet.mockResolvedValueOnce(response([]));
@@ -216,7 +304,7 @@ describe('CareerjetProvider', () => {
           locale_code: 'es_AR',
           keywords: 'react developer',
           sort: 'relevance',
-          page_size: '50',
+          page_size: '20',
           page: '1',
           user_ip: '203.0.113.7',
           user_agent: 'Mozilla/5.0 (test)',
