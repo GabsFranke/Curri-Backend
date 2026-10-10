@@ -5,6 +5,10 @@ import { LoggerService } from '../../logger/logger.service';
 import {
   INITIAL_QUERIES_PREFERENCE,
   JobsUserStateService,
+  pendingPostingIds,
+  pendingPostings,
+  reservedCents,
+  skippedPostingIds,
 } from './jobs-user-state.service';
 
 const USER = 'auth0|user-1';
@@ -369,6 +373,116 @@ describe('JobsUserStateService', () => {
         },
         orderBy: { created_at: 'desc' },
       });
+    });
+  });
+
+  describe('claimFreeMatchTx', () => {
+    it('claims with one conditional insert in the transaction', async () => {
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([{ auth0_user_id: USER }]),
+      };
+
+      await expect(
+        service.claimFreeMatchTx(
+          tx as unknown as Prisma.TransactionClient,
+          USER,
+        ),
+      ).resolves.toBe(true);
+      const [sql, ...params] = tx.$queryRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        ...unknown[],
+      ];
+      expect(sql.join('?')).toContain('ON CONFLICT (auth0_user_id) DO NOTHING');
+      expect(params).toEqual([USER]);
+      expect(prisma.jobsFreeMatchClaim.create).not.toHaveBeenCalled();
+    });
+
+    it('reports a claim already taken without raising', async () => {
+      const tx = { $queryRaw: jest.fn().mockResolvedValue([]) };
+
+      await expect(
+        service.claimFreeMatchTx(
+          tx as unknown as Prisma.TransactionClient,
+          USER,
+        ),
+      ).resolves.toBe(false);
+    });
+  });
+
+  describe('activeRuns', () => {
+    it('reads every queued or running run, by lane then queue order, with no lease filter', async () => {
+      const runs = [{ id: 'mrun-1' }];
+      const tx = { jobMatchRun: { findMany: jest.fn() } };
+      tx.jobMatchRun.findMany.mockResolvedValue(runs);
+
+      await expect(
+        service.activeRuns(tx as unknown as Prisma.TransactionClient, USER),
+      ).resolves.toBe(runs);
+      const [args] = tx.jobMatchRun.findMany.mock.calls[0] as [
+        Prisma.JobMatchRunFindManyArgs,
+      ];
+      expect(args.where).toEqual({
+        auth0_user_id: USER,
+        status: { in: ['queued', 'running'] },
+      });
+      expect(args.orderBy).toEqual([{ lane: 'asc' }, { queue_seq: 'asc' }]);
+      expect(args.select).toMatchObject({
+        posting_ids: true,
+        skipped: true,
+        estimated_cost_cents: true,
+        lane: true,
+      });
+    });
+  });
+
+  describe('pending postings and reservations', () => {
+    const run = (overrides: Record<string, unknown>) => ({
+      status: 'queued',
+      free: false,
+      estimated_cost_cents: null,
+      posting_ids: ['a', 'b', 'c'],
+      skipped: [] as Prisma.JsonValue,
+      ...overrides,
+    });
+
+    it('a queued run holds all its postings, a running one those it did not skip', () => {
+      const skipped = [
+        { postingId: 'b', reason: 'EXTRACTION_FAILED' },
+        { postingId: 'z', reason: 'NOT_FOUND' },
+        { reason: 'NOT_FOUND' },
+        'junk',
+      ];
+
+      expect(pendingPostingIds(run({ skipped }))).toEqual(['a', 'b', 'c']);
+      expect(pendingPostingIds(run({ status: 'running', skipped }))).toEqual([
+        'a',
+        'c',
+      ]);
+      expect([...skippedPostingIds(skipped)]).toEqual(['b', 'z']);
+      expect(skippedPostingIds({ not: 'a list' }).size).toBe(0);
+    });
+
+    it('maps each pending posting to its run', () => {
+      const first = run({ posting_ids: ['a'] });
+      const second = run({ status: 'running', posting_ids: ['b', 'c'] });
+
+      const pending = pendingPostings([first, second]);
+
+      expect([...pending.keys()]).toEqual(['a', 'b', 'c']);
+      expect(pending.get('a')).toBe(first);
+      expect(pending.get('c')).toBe(second);
+    });
+
+    it('reserves the estimates of paid runs only', () => {
+      expect(
+        reservedCents([
+          run({ estimated_cost_cents: new Prisma.Decimal('1.25') }),
+          run({ estimated_cost_cents: new Prisma.Decimal('0.0001') }),
+          run({ free: true, estimated_cost_cents: new Prisma.Decimal(9) }),
+          run({ estimated_cost_cents: null }),
+        ]),
+      ).toBe(1.2501);
+      expect(reservedCents([])).toBe(0);
     });
   });
 

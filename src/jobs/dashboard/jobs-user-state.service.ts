@@ -104,6 +104,27 @@ export class JobsUserStateService {
     }
   }
 
+  /**
+   * {@link claimFreeMatch} inside the caller's transaction: an
+   * `INSERT ... ON CONFLICT DO NOTHING`, so a claim already taken never
+   * raises (a `P2002` would abort the transaction). The claim commits or
+   * rolls back with the transaction.
+   *
+   * @returns `true` when this transaction claimed it
+   */
+  async claimFreeMatchTx(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<boolean> {
+    const claimed = await tx.$queryRaw<Array<{ auth0_user_id: string }>>`
+      INSERT INTO "user_content"."jobs_free_match_claims" (auth0_user_id, claimed_at)
+      VALUES (${userId}, CURRENT_TIMESTAMP)
+      ON CONFLICT (auth0_user_id) DO NOTHING
+      RETURNING auth0_user_id
+    `;
+    return claimed.length === 1;
+  }
+
   /** Gives the free match back (no job could be scored). Idempotent. */
   async releaseFreeMatch(userId: string): Promise<void> {
     await this.prisma.jobsFreeMatchClaim.deleteMany({
@@ -255,6 +276,28 @@ export class JobsUserStateService {
   }
 
   /**
+   * Every `queued` or `running` match run of the user, by lane, then in
+   * queue order (the `(auth0_user_id, status, lane, queue_seq)` index).
+   * Queued runs have no lease, so none is filtered out by its lease; a
+   * running run whose worker died stays until recovery. Pass the
+   * transaction client of {@link withBilledOperationLock} when deciding
+   * under the lock.
+   */
+  async activeRuns(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<ActiveMatchRun[]> {
+    return tx.jobMatchRun.findMany({
+      where: {
+        auth0_user_id: userId,
+        status: { in: [...ACTIVE_RUN_STATUSES] },
+      },
+      orderBy: [{ lane: 'asc' }, { queue_seq: 'asc' }],
+      select: ACTIVE_RUN_SELECT,
+    });
+  }
+
+  /**
    * The user's active match run: `queued` or `running` with a lease that has
    * not expired (newest first). A run whose lease expired is left to
    * recovery and does not count. Pass the transaction client of
@@ -289,6 +332,90 @@ export class JobsUserStateService {
       now.getTime() - startedAt.getTime() < SUGGEST_LOCK_MS
     );
   }
+}
+
+/** The columns of an active match run the queue decides on. */
+const ACTIVE_RUN_SELECT = {
+  id: true,
+  status: true,
+  origin: true,
+  lane: true,
+  free: true,
+  posting_ids: true,
+  skipped: true,
+  estimated_cost_cents: true,
+  total: true,
+  queue_seq: true,
+  search_run_id: true,
+  started_at: true,
+  created_at: true,
+} satisfies Prisma.JobMatchRunSelect;
+
+/** A queued or running match run (see {@link JobsUserStateService.activeRuns}). */
+export type ActiveMatchRun = Prisma.JobMatchRunGetPayload<{
+  select: typeof ACTIVE_RUN_SELECT;
+}>;
+
+/** The posting ids of a run's stored `skipped` JSON. */
+export function skippedPostingIds(value: Prisma.JsonValue): Set<string> {
+  const ids = new Set<string>();
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (isJsonObject(item) && typeof item.postingId === 'string') {
+        ids.add(item.postingId);
+      }
+    }
+  }
+  return ids;
+}
+
+/**
+ * The postings an active run still has to score: all of a queued run's,
+ * and those of a running run that it has not skipped. The pending sets of
+ * one user's active runs are pairwise disjoint (every enqueue subtracts
+ * them under the billed-operation lock).
+ */
+export function pendingPostingIds(
+  run: Pick<ActiveMatchRun, 'status' | 'posting_ids' | 'skipped'>,
+): string[] {
+  if (run.status !== 'running') {
+    return [...run.posting_ids];
+  }
+  const skipped = skippedPostingIds(run.skipped);
+  return run.posting_ids.filter((id) => !skipped.has(id));
+}
+
+/** Every pending posting of `runs`, mapped to the run that holds it. */
+export function pendingPostings<
+  T extends Pick<ActiveMatchRun, 'status' | 'posting_ids' | 'skipped'>,
+>(runs: readonly T[]): Map<string, T> {
+  const pending = new Map<string, T>();
+  for (const run of runs) {
+    for (const postingId of pendingPostingIds(run)) {
+      pending.set(postingId, run);
+    }
+  }
+  return pending;
+}
+
+/**
+ * The balance reserved by active paid runs: the sum of their
+ * `estimated_cost_cents` (a run is charged only when it ends, so a running
+ * run's full estimate is still reserved).
+ */
+export function reservedCents(
+  runs: ReadonlyArray<Pick<ActiveMatchRun, 'free' | 'estimated_cost_cents'>>,
+): number {
+  return runs
+    .reduce(
+      (total, run) =>
+        run.free || run.estimated_cost_cents === null
+          ? total
+          : total.plus(run.estimated_cost_cents),
+      new Prisma.Decimal(0),
+    )
+    .toDecimalPlaces(4)
+    .toNumber();
 }
 
 /** A raw query rejected by a foreign key (Postgres `23503`). */
