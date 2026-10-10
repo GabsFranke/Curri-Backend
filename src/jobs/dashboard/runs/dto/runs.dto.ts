@@ -40,12 +40,12 @@ export type MatchRunStatus = (typeof MATCH_RUN_STATUSES)[number];
 export const ACTIVE_RUN_STATUSES = ['queued', 'running'] as const;
 export type ActiveRunStatus = (typeof ACTIVE_RUN_STATUSES)[number];
 
-/** Run error codes (contract 3.1 `RunErrorCode`). */
-export const RUN_ERROR_CODES = [
-  'INTERRUPTED',
-  'PROVIDER_BUDGET_EXCEEDED',
-  'INTERNAL',
-] as const;
+/**
+ * Run error codes (contract 3.1 `RunErrorCode`): `INTERRUPTED` (the lease
+ * lapsed and the run was recovered) and `INTERNAL` (the worker failed). A
+ * spent provider budget refuses the start (429) and never becomes a run.
+ */
+export const RUN_ERROR_CODES = ['INTERRUPTED', 'INTERNAL'] as const;
 export type RunErrorCode = (typeof RUN_ERROR_CODES)[number];
 
 /**
@@ -70,11 +70,14 @@ export const FREE_MATCH_OUTCOME_STATUSES = [
 export type FreeMatchOutcomeStatus =
   (typeof FREE_MATCH_OUTCOME_STATUSES)[number];
 
-/** Why an automatic free match did not start (contract 3.1 `FreeMatchOutcome.reason`). */
+/**
+ * Why an automatic free match did not start (contract 3.1
+ * `FreeMatchOutcome.reason`). It asks for at most the free match limit with
+ * `expectFree`, so a refusal over the limit is `FREE_MATCH_UNAVAILABLE`.
+ */
 export const FREE_MATCH_UNAVAILABLE_REASONS = [
   'FREE_MATCH_UNAVAILABLE',
   'MATCH_IN_PROGRESS',
-  'MATCH_LIMIT_EXCEEDED',
 ] as const;
 export type FreeMatchUnavailableReason =
   (typeof FREE_MATCH_UNAVAILABLE_REASONS)[number];

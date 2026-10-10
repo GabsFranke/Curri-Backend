@@ -533,7 +533,6 @@ describe('SearchRunWorker', () => {
     it.each([
       ['FREE_MATCH_UNAVAILABLE', HttpStatus.CONFLICT],
       ['MATCH_IN_PROGRESS', HttpStatus.CONFLICT],
-      ['MATCH_LIMIT_EXCEEDED', HttpStatus.BAD_REQUEST],
     ] as const)('reports %s as unavailable', async (code, status) => {
       matchRuns.start.mockRejectedValue(jobsHttpError(code, status, 'no'));
 

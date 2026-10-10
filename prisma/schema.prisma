@@ -822,7 +822,7 @@ model JobSearchRun {
   postings_found     Int       @default(0) @map("postings_found")
   new_postings       Int       @default(0) @map("new_postings")
   failures           Json      @default("[]") // ProviderFailure[]
-  error              String? // 'INTERRUPTED' | 'PROVIDER_BUDGET_EXCEEDED' | 'INTERNAL'
+  error              String? // 'INTERRUPTED' | 'INTERNAL'
   lease_expires_at   DateTime? @map("lease_expires_at")
   started_at         DateTime? @map("started_at")
   finished_at        DateTime? @map("finished_at")
