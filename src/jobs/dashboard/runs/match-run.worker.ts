@@ -20,10 +20,7 @@ import {
 import { AUTO_SCORE_DEFAULT } from '../core/jobs-dashboard.constants';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsBillingService } from '../jobs-billing.service';
-import {
-  JobsUserStateService,
-  reservedCents,
-} from '../jobs-user-state.service';
+import { JobsUserStateService } from '../jobs-user-state.service';
 import type {
   MatchRunErrorCode,
   MatchRunStatus,
@@ -311,7 +308,8 @@ export class MatchRunWorker {
         await this.userState.activeRuns(this.prisma, userId)
       ).filter((other) => other.id !== run.id && other.status === 'running');
       const available =
-        (await this.billing.getBalanceCents(userId)) - reservedCents(others);
+        (await this.billing.getBalanceCents(userId)) -
+        (await this.userState.heldCents(this.prisma, userId, others));
       const prefix = this.billing.largestAffordablePrefix(
         priced,
         available,

@@ -1493,6 +1493,46 @@ describe('job runs on a real database (5899)', () => {
         expect(estimateDto.availableCents).toBeCloseTo(estimate * 0.5, 4);
       });
 
+      it('keeps holding the estimate of a paid run that ended but is not charged yet', async () => {
+        const userId = await createUser();
+        const [a] = await seedMany(userId, 1);
+        const estimate = await estimateOf(userId, [a]);
+        await setBalance(userId, estimate + 4);
+        // Interrupted, and its charge failed: recovery retries it later.
+        await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'failed',
+            error: 'INTERRUPTED',
+            posting_ids: [randomUUID()],
+            total: 1,
+            usage: [{ ...EXTRACTION_USAGE }],
+            estimated_cost_cents: 5,
+            charge_error: 'billing database unavailable',
+          },
+        });
+
+        // The billing database is still down: recovery cannot charge it yet.
+        const deduct = jest
+          .spyOn(h.billingService, 'deductBalance')
+          .mockRejectedValue(new Error('billing database unavailable'));
+        try {
+          await expect(
+            h.matchRuns.start(userId, { postingIds: [a] }),
+          ).rejects.toBeInstanceOf(InsufficientFundsException);
+          const dto = await h.matchRuns.estimate(userId, { postingIds: [a] });
+          expect(dto.reservedCents).toBe(5);
+          expect(dto.sufficientBalance).toBe(false);
+        } finally {
+          deduct.mockRestore();
+        }
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: userId, status: 'queued' },
+          }),
+        ).toBe(0);
+      });
+
       it('two lanes charging at once use two keys and never overdraw', async () => {
         const userId = await createUser({ balanceCents: 1000 });
         const [a, b, c] = await seedMany(userId, 3);

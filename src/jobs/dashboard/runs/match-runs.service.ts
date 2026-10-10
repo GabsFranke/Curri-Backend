@@ -9,7 +9,6 @@ import {
   JobsUserStateService,
   pendingPostingIds,
   pendingPostings,
-  reservedCents,
 } from '../jobs-user-state.service';
 import {
   ACTIVE_RUN_STATUSES,
@@ -108,7 +107,11 @@ export class MatchRunsService {
     const estimatedCostCents = free
       ? 0
       : this.billing.estimateRunCostCents(priced);
-    const reserved = reservedCents(active);
+    const reserved = await this.userState.heldCents(
+      this.prisma,
+      userId,
+      active,
+    );
     const availableCents = new Prisma.Decimal(balanceCents)
       .minus(reserved)
       .toDecimalPlaces(4)

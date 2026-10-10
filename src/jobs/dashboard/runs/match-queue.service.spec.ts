@@ -4,7 +4,10 @@ import { InsufficientFundsException } from '../../../billing/billing.service';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import type { JobsBillingService } from '../jobs-billing.service';
-import type { JobsUserStateService } from '../jobs-user-state.service';
+import {
+  type JobsUserStateService,
+  reservedCents,
+} from '../jobs-user-state.service';
 import type { JobRunScheduler } from './job-run.scheduler';
 import type {
   MatchPricingService,
@@ -95,7 +98,7 @@ describe('MatchQueueService', () => {
   let runs: Array<ReturnType<typeof active>>;
   let lockDone: boolean;
   let userState: Record<
-    'withBilledOperationLock' | 'activeRuns' | 'claimFreeMatchTx',
+    'withBilledOperationLock' | 'activeRuns' | 'claimFreeMatchTx' | 'heldCents',
     jest.Mock
   >;
   let billing: Record<
@@ -167,6 +170,14 @@ describe('MatchQueueService', () => {
       ),
       activeRuns: jest.fn(() => Promise.resolve(runs)),
       claimFreeMatchTx: jest.fn().mockResolvedValue(true),
+      // Reservations as the real service sums them, with no ended run.
+      heldCents: jest.fn(
+        (
+          _tx: unknown,
+          _user: string,
+          counted: Parameters<typeof reservedCents>[0],
+        ) => Promise.resolve(reservedCents(counted)),
+      ),
     };
     billing = {
       estimateRunCostCents: jest.fn((jobs: unknown[]) => jobs.length * 1.5),

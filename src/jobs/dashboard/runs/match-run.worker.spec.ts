@@ -13,7 +13,10 @@ import type { JobPostingsService } from '../../shared/postings/job-postings.serv
 import type { JobListing } from '../../types/job.types';
 import type { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import type { JobsBillingService, PricedJob } from '../jobs-billing.service';
-import type { JobsUserStateService } from '../jobs-user-state.service';
+import {
+  type JobsUserStateService,
+  reservedCents,
+} from '../jobs-user-state.service';
 import type { MatchPricingService } from './match-pricing.service';
 import type { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
@@ -113,7 +116,7 @@ describe('MatchRunWorker', () => {
     getBalanceCents: jest.Mock;
     largestAffordablePrefix: jest.Mock;
   };
-  let userState: { activeRuns: jest.Mock };
+  let userState: { activeRuns: jest.Mock; heldCents: jest.Mock };
   let postings: JobPosting[];
   let states: StateRow[];
   let autoScore: boolean | null;
@@ -289,7 +292,17 @@ describe('MatchRunWorker', () => {
         },
       ),
     };
-    userState = { activeRuns: jest.fn().mockResolvedValue([]) };
+    userState = {
+      activeRuns: jest.fn().mockResolvedValue([]),
+      // Reservations as the real service sums them, with no ended run.
+      heldCents: jest.fn(
+        (
+          _tx: unknown,
+          _user: string,
+          counted: Parameters<typeof reservedCents>[0],
+        ) => Promise.resolve(reservedCents(counted)),
+      ),
+    };
 
     worker = new MatchRunWorker(
       prisma as unknown as PrismaService,

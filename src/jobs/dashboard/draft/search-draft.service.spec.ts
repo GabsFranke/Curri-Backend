@@ -594,9 +594,9 @@ describe('SearchDraftService', () => {
       expect(duringCall.updated_at).toEqual(SAVED);
     });
 
-    it('is not blocked by queued or running match runs, and pre-checks what they reserve', async () => {
+    it('is not blocked by queued or running match runs, and pre-checks what they and uncharged ended runs hold', async () => {
       setUp(settings({ draft_queries: ['react developer'] }));
-      prisma.jobMatchRun.findMany.mockResolvedValue([
+      const active = [
         {
           status: 'running',
           free: false,
@@ -611,13 +611,21 @@ describe('SearchDraftService', () => {
           posting_ids: [],
           skipped: [],
         },
-      ]);
+      ];
+      const endedUncharged = [
+        { free: false, estimated_cost_cents: new Prisma.Decimal(2) },
+      ];
+      prisma.jobMatchRun.findMany.mockImplementation(
+        ({ where }: { where: { charged_at?: null } }) =>
+          Promise.resolve('charged_at' in where ? endedUncharged : active),
+      );
 
       await service.suggest(USER);
 
       expect(queryBuilder.suggestQueries).toHaveBeenCalledTimes(1);
-      // 0.25 for the suggestion plus 12.5 reserved by the running run.
-      expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 12.75);
+      // 0.25 for the suggestion, 12.5 for the running run, 2 for the ended
+      // run whose charge has not gone through.
+      expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 14.75);
       expect(prisma.jobMatchRun.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {

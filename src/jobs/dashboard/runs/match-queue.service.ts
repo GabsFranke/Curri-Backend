@@ -23,7 +23,6 @@ import {
   type ActiveMatchRun,
   JobsUserStateService,
   pendingPostings,
-  reservedCents,
 } from '../jobs-user-state.service';
 import {
   ACTIVE_RUN_STATUSES,
@@ -347,7 +346,7 @@ export class MatchQueueService {
           );
           const balanceCents = await this.billing.getBalanceCents(userId, tx);
           const availableCents = new Prisma.Decimal(balanceCents)
-            .minus(reservedCents(active))
+            .minus(await this.userState.heldCents(tx, userId, active))
             .toDecimalPlaces(4)
             .toNumber();
           const budget = Math.min(limitCents, availableCents);
@@ -733,8 +732,9 @@ export class MatchQueueService {
   }
 
   /**
-   * 402 when `estimate` is above the balance minus the reservations. The
-   * balance is read through the lock's transaction.
+   * 402 when `estimate` is above the balance minus what the user's paid
+   * runs hold ({@link JobsUserStateService.heldCents}). The balance is read
+   * through the lock's transaction.
    */
   private async assertAvailable(
     tx: Prisma.TransactionClient,
@@ -744,7 +744,7 @@ export class MatchQueueService {
   ): Promise<void> {
     const balance = await this.billing.getBalanceCents(userId, tx);
     const available = new Prisma.Decimal(balance)
-      .minus(reservedCents(active))
+      .minus(await this.userState.heldCents(tx, userId, active))
       .toDecimalPlaces(4)
       .toNumber();
     if (estimate > available) {

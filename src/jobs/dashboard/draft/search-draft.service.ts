@@ -19,10 +19,7 @@ import { SUGGEST_CHARGE_DESCRIPTION } from '../core/jobs-dashboard.constants';
 import { DEFAULT_FEED_SORT, isFeedSort } from '../feed/dto/feed.dto';
 import type { FeedSort } from '../feed/dto/feed.dto';
 import { ChargeSummary, JobsBillingService } from '../jobs-billing.service';
-import {
-  JobsUserStateService,
-  reservedCents,
-} from '../jobs-user-state.service';
+import { JobsUserStateService } from '../jobs-user-state.service';
 import {
   QueryBuilderService,
   QuerySuggestions,
@@ -343,7 +340,7 @@ export class SearchDraftService {
           count,
         ),
       )
-        .plus(reservedCents(active))
+        .plus(await this.userState.heldCents(this.prisma, userId, active))
         .toDecimalPlaces(4)
         .toNumber(),
     );

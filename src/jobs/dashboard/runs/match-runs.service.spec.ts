@@ -3,7 +3,10 @@ import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
 import type { JobsBillingService } from '../jobs-billing.service';
-import type { JobsUserStateService } from '../jobs-user-state.service';
+import {
+  type JobsUserStateService,
+  reservedCents,
+} from '../jobs-user-state.service';
 import type { MatchPricingService } from './match-pricing.service';
 import type { MatchQueueService } from './match-queue.service';
 import { MatchRunsService, requestedSelection } from './match-runs.service';
@@ -113,7 +116,7 @@ describe('MatchRunsService', () => {
     };
   };
   let userState: Record<
-    'isFreeMatchUsed' | 'countFilledSections' | 'activeRuns',
+    'isFreeMatchUsed' | 'countFilledSections' | 'activeRuns' | 'heldCents',
     jest.Mock
   >;
   let billing: Record<
@@ -137,6 +140,14 @@ describe('MatchRunsService', () => {
       isFreeMatchUsed: jest.fn().mockResolvedValue(true),
       countFilledSections: jest.fn().mockResolvedValue(5),
       activeRuns: jest.fn().mockResolvedValue([]),
+      // Reservations as the real service sums them, with no ended run.
+      heldCents: jest.fn(
+        (
+          _tx: unknown,
+          _user: string,
+          counted: Parameters<typeof reservedCents>[0],
+        ) => Promise.resolve(reservedCents(counted)),
+      ),
     };
     billing = {
       getBalanceCents: jest.fn().mockResolvedValue(100),

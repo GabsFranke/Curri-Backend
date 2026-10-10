@@ -10,7 +10,10 @@ import { LoggerService } from '../../logger/logger.service';
 import { accountNotFoundError } from '../dto/jobs-http-errors';
 import { SUGGEST_LOCK_MS } from './core/jobs-dashboard.constants';
 import { isJsonObject } from './json-object.util';
-import { ACTIVE_RUN_STATUSES } from './runs/dto/runs.dto';
+import {
+  ACTIVE_RUN_STATUSES,
+  TERMINAL_MATCH_RUN_STATUSES,
+} from './runs/dto/runs.dto';
 
 /** `AppUser.preferences` key caching the first-time query build. */
 export const INITIAL_QUERIES_PREFERENCE = 'jobs_initial_queries';
@@ -294,6 +297,33 @@ export class JobsUserStateService {
       orderBy: [{ lane: 'asc' }, { queue_seq: 'asc' }],
       select: ACTIVE_RUN_SELECT,
     });
+  }
+
+  /**
+   * What the user's paid match runs hold on the balance (estimated cents):
+   * the estimates of `active` (the active runs that count here), plus those
+   * of paid runs that ended but are not charged yet. A run that fails
+   * (`INTERNAL`, `INTERRUPTED`) or is cancelled turns terminal before its
+   * charge, and a failed charge is retried by recovery, so until then its
+   * usage has not left the balance.
+   */
+  async heldCents(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    active: ReadonlyArray<
+      Pick<ActiveMatchRun, 'free' | 'estimated_cost_cents'>
+    >,
+  ): Promise<number> {
+    const uncharged = await tx.jobMatchRun.findMany({
+      where: {
+        auth0_user_id: userId,
+        free: false,
+        charged_at: null,
+        status: { in: [...TERMINAL_MATCH_RUN_STATUSES] },
+      },
+      select: { free: true, estimated_cost_cents: true },
+    });
+    return reservedCents([...active, ...uncharged]);
   }
 
   /**

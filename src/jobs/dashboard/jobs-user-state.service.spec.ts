@@ -448,6 +448,35 @@ describe('JobsUserStateService', () => {
       expect(pending.get('c')).toBe(second);
     });
 
+    it('holds the counted runs and every paid run that ended uncharged', async () => {
+      const tx = {
+        jobMatchRun: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue([
+              { free: false, estimated_cost_cents: new Prisma.Decimal(3) },
+            ]),
+        },
+      };
+
+      expect(
+        await service.heldCents(
+          tx as unknown as Prisma.TransactionClient,
+          USER,
+          [run({ estimated_cost_cents: new Prisma.Decimal('1.5') })],
+        ),
+      ).toBe(4.5);
+      expect(tx.jobMatchRun.findMany).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: USER,
+          free: false,
+          charged_at: null,
+          status: { in: ['completed', 'failed', 'cancelled'] },
+        },
+        select: { free: true, estimated_cost_cents: true },
+      });
+    });
+
     it('reserves the estimates of paid runs only', () => {
       expect(
         reservedCents([
