@@ -40,6 +40,13 @@ import { publicJobsTracker } from './public-throttle.util';
 
 export const PUBLIC_SEARCH_CACHE_CONTROL =
   'public, max-age=60, s-maxage=300, stale-while-revalidate=600';
+/**
+ * A search whose results are incomplete (`degraded`) or missing
+ * (`unavailable`) is cached briefly, so the board recovers soon after the
+ * sources do.
+ */
+export const PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL =
+  'public, max-age=0, s-maxage=30';
 export const PUBLIC_DETAIL_CACHE_CONTROL =
   'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400';
 
@@ -62,7 +69,8 @@ export const PUBLIC_JOBS_RATE_LIMIT = 60;
  * traffic is counted per end user rather than per Next.js server.
  *
  * Cache-Control is set only on successful responses, so CDNs never cache a
- * 404 or a 503.
+ * 404 or a 503, and a degraded or unavailable search is cached only
+ * briefly ({@link PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL}).
  */
 @ApiTags('Jobs (public)')
 @Public()
@@ -136,7 +144,12 @@ export class PublicJobsController {
       },
     );
 
-    res.setHeader('Cache-Control', PUBLIC_SEARCH_CACHE_CONTROL);
+    res.setHeader(
+      'Cache-Control',
+      result.degraded || result.unavailable
+        ? PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL
+        : PUBLIC_SEARCH_CACHE_CONTROL,
+    );
     return {
       jobs: result.jobs.map((job) =>
         toJobListingDto(job, {
@@ -150,7 +163,9 @@ export class PublicJobsController {
       hasMore: result.hasMore,
       degraded: result.degraded,
       unavailable: result.unavailable,
-      ...(result.total === 0 ? { message: NO_RESULTS_MESSAGE } : {}),
+      ...(result.total === 0 && !result.unavailable
+        ? { message: NO_RESULTS_MESSAGE }
+        : {}),
       providers,
     };
   }

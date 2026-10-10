@@ -21,6 +21,7 @@ import {
   NO_RESULTS_MESSAGE,
   PUBLIC_DETAIL_CACHE_CONTROL,
   PUBLIC_SEARCH_CACHE_CONTROL,
+  PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL,
   PublicJobsController,
 } from './public-jobs.controller';
 import {
@@ -395,6 +396,31 @@ describe('PublicJobsController (HTTP)', () => {
         degraded: true,
         unavailable: true,
       });
+      // An outage is not "nothing matched".
+      expect(res.body).not.toHaveProperty('message');
+      expect(res.headers['cache-control']).toBe(
+        PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL,
+      );
+    });
+
+    it('caches a degraded result briefly', async () => {
+      searchService.search.mockResolvedValue(
+        searchResult({
+          degraded: true,
+          failures: [
+            { provider: 'fixture', query: 'react', reason: 'timeout' },
+          ],
+        }),
+      );
+
+      const res = await get('/search?q=react').expect(200);
+
+      expect(res.headers['cache-control']).toBe(
+        PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL,
+      );
+      expect(PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL).toBe(
+        'public, max-age=0, s-maxage=30',
+      );
     });
   });
 

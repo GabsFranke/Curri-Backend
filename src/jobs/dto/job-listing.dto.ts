@@ -211,7 +211,7 @@ export class PublicJobSearchResponseDto {
 
   @ApiPropertyOptional({
     description:
-      'Set when q is empty or nothing matched, e.g. "Enter a keyword to search jobs."',
+      'Set when q is empty or nothing matched (not when unavailable), e.g. "Enter a keyword to search jobs."',
   })
   message?: string;
 
