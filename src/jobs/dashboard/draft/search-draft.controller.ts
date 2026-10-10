@@ -78,11 +78,14 @@ export class SearchDraftController {
       'Append up to 3 AI query suggestions to the draft (billed per token)',
   })
   @ApiOkResponse({ type: SuggestQueriesResponseDto })
-  @ApiPaymentRequiredResponse({ description: 'Insufficient balance' })
+  @ApiPaymentRequiredResponse({
+    description:
+      'Insufficient balance for the estimate plus what queued and running match runs reserve',
+  })
   @ApiNotFoundResponse({ description: ACCOUNT_NOT_FOUND_DOC })
   @ApiConflictResponse({
     description:
-      'MATCH_IN_PROGRESS: a match run or another suggestion is running',
+      'MATCH_IN_PROGRESS: another query suggestion is running (match runs never block it)',
   })
   @ApiServiceUnavailableResponse({
     description: 'The model call failed; nothing was charged',

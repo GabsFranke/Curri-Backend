@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import type { JobsUserSettings } from '@prisma/client';
+import { type JobsUserSettings, Prisma } from '@prisma/client';
 import { InsufficientFundsException } from '../../../billing/billing.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
@@ -74,7 +74,7 @@ function createDb(initial: JobsUserSettings | null) {
     }),
     $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
     jobsUserSettings,
-    jobMatchRun: { findFirst: jest.fn().mockResolvedValue(null) },
+    jobMatchRun: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const prisma = {
     ...tx,
@@ -594,29 +594,38 @@ describe('SearchDraftService', () => {
       expect(duringCall.updated_at).toEqual(SAVED);
     });
 
-    it('returns 409 MATCH_IN_PROGRESS with the runId while a match run is active', async () => {
+    it('is not blocked by queued or running match runs, and pre-checks what they reserve', async () => {
       setUp(settings({ draft_queries: ['react developer'] }));
-      tx.jobMatchRun.findFirst.mockResolvedValue({ id: 'run-1' });
+      prisma.jobMatchRun.findMany.mockResolvedValue([
+        {
+          status: 'running',
+          free: false,
+          estimated_cost_cents: new Prisma.Decimal('12.5'),
+          posting_ids: [],
+          skipped: [],
+        },
+        {
+          status: 'queued',
+          free: true,
+          estimated_cost_cents: null,
+          posting_ids: [],
+          skipped: [],
+        },
+      ]);
 
-      const { status, body } = await httpError(service.suggest(USER));
+      await service.suggest(USER);
 
-      expect(status).toBe(409);
-      expect(body).toEqual(
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledTimes(1);
+      // 0.25 for the suggestion plus 12.5 reserved by the running run.
+      expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 12.75);
+      expect(prisma.jobMatchRun.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          code: 'MATCH_IN_PROGRESS',
-          details: { runId: 'run-1' },
-        }),
-      );
-      expect(tx.jobMatchRun.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
+          where: {
             auth0_user_id: USER,
             status: { in: ['queued', 'running'] },
-          }),
+          },
         }),
       );
-      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
-      expect(db.row?.suggest_started_at).toBeNull();
     });
 
     it('returns 409 MATCH_IN_PROGRESS while another suggestion holds the lease, and keeps it', async () => {
@@ -632,7 +641,11 @@ describe('SearchDraftService', () => {
 
       expect(status).toBe(409);
       expect(body).toEqual(
-        expect.objectContaining({ code: 'MATCH_IN_PROGRESS' }),
+        expect.objectContaining({
+          code: 'MATCH_IN_PROGRESS',
+          message:
+            'A query suggestion is already running for this account. Wait for it to finish.',
+        }),
       );
       expect(body).not.toHaveProperty('details');
       expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();

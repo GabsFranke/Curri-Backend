@@ -3,7 +3,7 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { JobsUserSettings, Prisma } from '@prisma/client';
+import { type JobsUserSettings, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { JobSearchFiltersDto } from '../../dto/job-search-filters.dto';
@@ -19,7 +19,10 @@ import { SUGGEST_CHARGE_DESCRIPTION } from '../core/jobs-dashboard.constants';
 import { DEFAULT_FEED_SORT, isFeedSort } from '../feed/dto/feed.dto';
 import type { FeedSort } from '../feed/dto/feed.dto';
 import { ChargeSummary, JobsBillingService } from '../jobs-billing.service';
-import { JobsUserStateService } from '../jobs-user-state.service';
+import {
+  JobsUserStateService,
+  reservedCents,
+} from '../jobs-user-state.service';
 import {
   QueryBuilderService,
   QuerySuggestions,
@@ -250,13 +253,16 @@ export class SearchDraftService {
   /**
    * `POST search-draft/suggest` (billed, D7). In order:
    *
-   * 1. Under the billed-operation lock: 409 `MATCH_IN_PROGRESS` while a match
-   *    run is active or another suggestion holds `suggest_started_at`
-   *    (younger than `SUGGEST_LOCK_MS`). Otherwise claims it.
+   * 1. Under the billed-operation lock: 409 `MATCH_IN_PROGRESS` while
+   *    another suggestion holds `suggest_started_at` (younger than
+   *    `SUGGEST_LOCK_MS`). Otherwise claims it. Match runs do not block it:
+   *    they queue, and auto-score would otherwise block "Suggest more" for
+   *    minutes after every search.
    * 2. `count = min(3, 10 - queries)`, plus 3 per non-English Location
    *    language in the first term (`maxSuggestionsFor`); 0 returns the
    *    draft with no model call and no charge.
-   * 3. Pre-checks the estimated cost (402).
+   * 3. Pre-checks the estimated cost plus what the user's queued and running
+   *    paid match runs reserve (402).
    * 4. Calls the fast model. A failure is a 503 with no charge.
    * 5. Appends the suggestions to the draft and marks them as AI.
    * 6. Only then charges the actual usage, once.
@@ -272,17 +278,11 @@ export class SearchDraftService {
         const row = await tx.jobsUserSettings.findUniqueOrThrow({
           where: { auth0_user_id: userId },
         });
-        const activeRun = await this.userState.activeMatchRun(
-          tx,
-          userId,
-          startedAt,
-        );
-        if (activeRun || this.userState.suggestionInFlight(row, startedAt)) {
+        if (this.userState.suggestionInFlight(row, startedAt)) {
           throw jobsHttpError(
             'MATCH_IN_PROGRESS',
             HttpStatus.CONFLICT,
-            'A match or query suggestion is already running for this account. Wait for it to finish.',
-            activeRun ? { runId: activeRun.id } : undefined,
+            'A query suggestion is already running for this account. Wait for it to finish.',
           );
         }
 
@@ -329,10 +329,23 @@ export class SearchDraftService {
     count: number,
     locations: string[],
   ): Promise<SuggestQueriesResponseDto> {
-    const profile = await this.matchingService.buildUserProfile(userId);
+    const [profile, active] = await Promise.all([
+      this.matchingService.buildUserProfile(userId),
+      this.userState.activeRuns(this.prisma, userId),
+    ]);
     await this.billing.assertSufficientBalance(
       userId,
-      this.billing.estimateSuggestCostCents(profile, queries, locations, count),
+      new Prisma.Decimal(
+        this.billing.estimateSuggestCostCents(
+          profile,
+          queries,
+          locations,
+          count,
+        ),
+      )
+        .plus(reservedCents(active))
+        .toDecimalPlaces(4)
+        .toNumber(),
     );
 
     let result: QuerySuggestions;

@@ -351,31 +351,6 @@ describe('JobsUserStateService', () => {
     });
   });
 
-  describe('activeMatchRun', () => {
-    it('finds the newest queued or running run whose lease has not expired', async () => {
-      const now = new Date('2026-10-08T12:00:00.000Z');
-      const run = { id: 'mrun-1', status: 'running' };
-      const tx = { jobMatchRun: { findFirst: jest.fn() } };
-      tx.jobMatchRun.findFirst.mockResolvedValue(run);
-
-      await expect(
-        service.activeMatchRun(
-          tx as unknown as Prisma.TransactionClient,
-          USER,
-          now,
-        ),
-      ).resolves.toBe(run);
-      expect(tx.jobMatchRun.findFirst).toHaveBeenCalledWith({
-        where: {
-          auth0_user_id: USER,
-          status: { in: ['queued', 'running'] },
-          lease_expires_at: { gte: now },
-        },
-        orderBy: { created_at: 'desc' },
-      });
-    });
-  });
-
   describe('claimFreeMatchTx', () => {
     it('claims with one conditional insert in the transaction', async () => {
       const tx = {

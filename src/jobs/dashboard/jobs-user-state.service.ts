@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-  JobMatchRun,
   JobsUserSettings,
   Prisma,
   ProfileItemStatus,
@@ -223,8 +222,9 @@ export class JobsUserStateService {
 
   /**
    * Runs `fn` while holding the user's billed-operation lock, so the billed
-   * operations of one user (match run starts, query suggestions) are
-   * serialized across instances.
+   * operations of one user (match run enqueues and card clicks, query
+   * suggestions, draft and scoring settings writes) are serialized across
+   * instances.
    *
    * One transaction: create the user's `jobs_user_settings` row if missing
    * (so there is a row to lock), lock it `FOR UPDATE`, then run `fn` with the
@@ -241,11 +241,10 @@ export class JobsUserStateService {
    *
    * Errors are never caught here: an error thrown by `fn` rolls everything
    * back and is rethrown. A Postgres transaction that hit an error (for
-   * example a `P2002` on `job_match_runs_one_active_per_user`) cannot run
-   * another statement, so:
-   * - inside `fn`, read the conflicting run first (see
-   *   {@link activeMatchRun}) and throw the 409 with `details.runId` from
-   *   that read, before inserting;
+   * example a `P2002`) cannot run another statement, so:
+   * - inside `fn`, read what could conflict first (see {@link activeRuns})
+   *   and decide from that read, or use `ON CONFLICT` (see
+   *   {@link claimFreeMatchTx});
    * - handle a `P2002` only around this call, with a fresh query outside the
    *   transaction.
    */
@@ -294,27 +293,6 @@ export class JobsUserStateService {
       },
       orderBy: [{ lane: 'asc' }, { queue_seq: 'asc' }],
       select: ACTIVE_RUN_SELECT,
-    });
-  }
-
-  /**
-   * The user's active match run: `queued` or `running` with a lease that has
-   * not expired (newest first). A run whose lease expired is left to
-   * recovery and does not count. Pass the transaction client of
-   * {@link withBilledOperationLock} when checking under the lock.
-   */
-  async activeMatchRun(
-    tx: Prisma.TransactionClient,
-    userId: string,
-    now: Date = new Date(),
-  ): Promise<JobMatchRun | null> {
-    return tx.jobMatchRun.findFirst({
-      where: {
-        auth0_user_id: userId,
-        status: { in: [...ACTIVE_RUN_STATUSES] },
-        lease_expires_at: { gte: now },
-      },
-      orderBy: { created_at: 'desc' },
     });
   }
 
