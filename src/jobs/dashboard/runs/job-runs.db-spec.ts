@@ -3058,6 +3058,98 @@ describe('job runs on a real database (5899)', () => {
       expectAddsUp(outcome);
     });
 
+    it('classifies every row once when a row leaves the candidates between two pages', async () => {
+      const userId = await scorer(100_000);
+      const { run, postingIds } = await foundByRun(userId, scorable(210));
+      await settings().put(userId, { limitCents: 500 });
+      // A running card run of the user holds the first 5.
+      const held = postingIds.slice(0, 5);
+      const running = await h.prisma.jobMatchRun.create({
+        data: {
+          auth0_user_id: userId,
+          status: 'running',
+          lane: 'single',
+          origin: 'card',
+          posting_ids: held,
+          total: held.length,
+          estimated_cost_cents: 1,
+          started_at: new Date(),
+          lease_expires_at: new Date(Date.now() + 60_000),
+        },
+      });
+      // It scores them after the first page of 200 is read.
+      const spy = jest
+        .spyOn(h.queue, 'enqueueAuto')
+        .mockImplementationOnce((user, input) => {
+          spy.mockRestore();
+          return h.queue.enqueueAuto(user, {
+            ...input,
+            readCandidates: (tx, pendingIds, take) => {
+              let pages = 0;
+              const reading = {
+                userJobState: {
+                  findMany: async (args: Prisma.UserJobStateFindManyArgs) => {
+                    const rows = await tx.userJobState.findMany(args);
+                    pages += 1;
+                    if (pages === 1) {
+                      await h.prisma.userJobState.updateMany({
+                        where: {
+                          auth0_user_id: user,
+                          posting_id: { in: held },
+                        },
+                        data: {
+                          match_scored_at: new Date(),
+                          match_overall: 70,
+                        },
+                      });
+                    }
+                    return rows;
+                  },
+                },
+                jobRequirementsCache: tx.jobRequirementsCache,
+              };
+              return input.readCandidates(
+                reading as unknown as Prisma.TransactionClient,
+                pendingIds,
+                take,
+              );
+            },
+          });
+        });
+      let outcome: StoredAutoScoreOutcome;
+      try {
+        outcome = await h.autoScore.enqueueFor(run);
+      } finally {
+        spy.mockRestore();
+        h.scheduler.clear();
+        await h.prisma.jobMatchRun.update({
+          where: { id: running.id },
+          data: { status: 'completed', lease_expires_at: null },
+        });
+      }
+
+      expect(outcome).toMatchObject({
+        status: 'queued',
+        candidates: 210,
+        inOtherRuns: 5,
+        queued: 200,
+        leftUnscored: 5,
+        stoppedBy: 'job_cap',
+      });
+      expectAddsUp(outcome);
+      const autoRun = (await autoRunOf(run.id))!;
+      expect(
+        await h.prisma.userJobState.count({
+          where: {
+            auth0_user_id: userId,
+            last_run_id: run.id,
+            match_scored_at: null,
+            posting_id: { notIn: autoRun.posting_ids },
+          },
+        }),
+      ).toBe(outcome.leftUnscored);
+    });
+
     it('selects with the filters snapshotted at the start, not the draft edited since', async () => {
       const userId = await scorer();
       const tag = `snap ${randomUUID().slice(0, 8)}`;

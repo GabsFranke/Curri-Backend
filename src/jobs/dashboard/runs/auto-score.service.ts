@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { JobSearchRun, Prisma } from '@prisma/client';
+import type { JobSearchRun, Prisma, UserJobState } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { toSearchFiltersDto } from '../../dto/job.mappers';
@@ -10,6 +10,7 @@ import {
   MAX_JOBS_PER_RUN,
   PROFILE_SECTIONS_REQUIRED,
 } from '../core/jobs-dashboard.constants';
+import { FEED_SORT_ORDERS } from '../feed/feed-query.builder';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import type {
   AutoScoreOutcomeDto,
@@ -34,6 +35,33 @@ function scoringFilters(
   const filters: JobSearchFiltersDto = { ...toSearchFiltersDto(run.filters) };
   delete filters.matchTiers;
   return filters;
+}
+
+/**
+ * `where` fragment: the rows after `last` in the feed's relevance order
+ * (`last_found_at desc, relevance_rank asc nulls last, id asc`), for keyset
+ * pages that neither skip nor repeat a row when rows leave the query
+ * between pages.
+ */
+function afterInRelevanceOrder(
+  last: Pick<UserJobState, 'id' | 'last_found_at' | 'relevance_rank'>,
+): Prisma.UserJobStateWhereInput {
+  const laterSameFound: Prisma.UserJobStateWhereInput =
+    last.relevance_rank === null
+      ? { relevance_rank: null, id: { gt: last.id } }
+      : {
+          OR: [
+            { relevance_rank: { gt: last.relevance_rank } },
+            { relevance_rank: null },
+            { relevance_rank: last.relevance_rank, id: { gt: last.id } },
+          ],
+        };
+  return {
+    OR: [
+      { last_found_at: { lt: last.last_found_at } },
+      { AND: [{ last_found_at: last.last_found_at }, laterSameFound] },
+    ],
+  };
 }
 
 /** "Score the rest" over the run's filters: the top `n` unscored postings. */
@@ -251,10 +279,13 @@ export class AutoScoreService {
   }
 
   /**
-   * The rows of `base` in `tx`, in relevance order, a page of 200 at a
-   * time, every one classified: too short to score (`unscorable`), else a
-   * candidate, pending in the user's runs (`pendingIds`: `inOtherRuns`) or
-   * not (the first `take` of those kept and priced through `tx`).
+   * The rows of `base` in `tx`, in the feed's relevance order (the order
+   * "score the rest" resolves in), a keyset page of 200 at a time (each
+   * page after the last row of the one before, so a row scored or hidden
+   * meanwhile shifts nothing), every one classified: too short to score
+   * (`unscorable`), else a candidate, pending in the user's runs
+   * (`pendingIds`: `inOtherRuns`) or not (the first `take` of those kept
+   * and priced through `tx`).
    */
   private async readCandidates(
     tx: Prisma.TransactionClient,
@@ -266,16 +297,16 @@ export class AutoScoreService {
     let candidates = 0;
     let inOtherRuns = 0;
     let unscorable = 0;
-    for (let skip = 0; ; skip += MAX_JOBS_PER_RUN) {
+    let after: Prisma.UserJobStateWhereInput | null = null;
+    for (;;) {
       const rows = await tx.userJobState.findMany({
-        where: base,
-        orderBy: [
-          { relevance_rank: { sort: 'asc', nulls: 'last' } },
-          { id: 'asc' },
-        ],
-        skip,
+        where: after ? { AND: [base, after] } : base,
+        orderBy: FEED_SORT_ORDERS.relevance(),
         take: MAX_JOBS_PER_RUN,
         select: {
+          id: true,
+          last_found_at: true,
+          relevance_rank: true,
           posting_id: true,
           custom_description: true,
           match_scored_at: true,
@@ -297,6 +328,7 @@ export class AutoScoreService {
       if (rows.length < MAX_JOBS_PER_RUN) {
         break;
       }
+      after = afterInRelevanceOrder(rows[rows.length - 1]);
     }
     return {
       candidates,

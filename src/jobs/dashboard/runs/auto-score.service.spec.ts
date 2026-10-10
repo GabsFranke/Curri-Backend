@@ -21,7 +21,16 @@ const USER = 'auth0|auto-score';
 const LONG =
   'Build and ship product features with React and TypeScript. '.repeat(3);
 
-const row = (id: string, description = LONG) => ({
+const FOUND_AT = new Date('2026-10-10T09:00:00Z');
+
+const row = (
+  id: string,
+  description = LONG,
+  relevanceRank: number | null = 0,
+) => ({
+  id: `state-${id}`,
+  last_found_at: FOUND_AT,
+  relevance_rank: relevanceRank,
   posting_id: id,
   custom_description: null,
   match_scored_at: null,
@@ -136,13 +145,22 @@ describe('AutoScoreService', () => {
   }
 
   /** A transaction whose `user_job_states` reads answer `pages` in turn. */
-  const txReading = (...pages: Array<ReturnType<typeof row>[]>) => ({
-    userJobState: {
-      findMany: jest.fn(({ skip }: { skip: number }) =>
-        Promise.resolve(pages[skip / 200] ?? []),
-      ),
-    },
-  });
+  const txReading = (...pages: Array<ReturnType<typeof row>[]>) => {
+    let read = 0;
+    return {
+      userJobState: {
+        findMany: jest.fn(() => Promise.resolve(pages[read++] ?? [])),
+      },
+    };
+  };
+
+  /** The `where` of the `index`th page read through `tx`. */
+  const pageWhere = (tx: ReturnType<typeof txReading>, index: number) =>
+    (
+      tx.userJobState.findMany.mock.calls[index] as unknown as [
+        Prisma.UserJobStateFindManyArgs,
+      ]
+    )[0].where;
 
   it("selects the run's unscored rows passing its filters (matchTiers ignored) by relevance, in the queue transaction", async () => {
     const read = await candidateReader();
@@ -154,7 +172,7 @@ describe('AutoScoreService', () => {
       { remote: true, view: 'all', sort: 'relevance' },
       { userId: USER, now: new Date() },
     );
-    const [findArgs] = tx.userJobState.findMany.mock.calls[0] as [
+    const [findArgs] = tx.userJobState.findMany.mock.calls[0] as unknown as [
       Prisma.UserJobStateFindManyArgs,
     ];
     const base = findArgs.where as { AND: unknown[] };
@@ -167,11 +185,14 @@ describe('AutoScoreService', () => {
       { last_run_id: 'search-1' },
       { match_scored_at: null },
     ]);
+    // The feed's relevance order, as "score the rest" resolves.
     expect(findArgs.orderBy).toEqual([
+      { last_found_at: 'desc' },
       { relevance_rank: { sort: 'asc', nulls: 'last' } },
       { id: 'asc' },
     ]);
-    expect(findArgs).toMatchObject({ skip: 0, take: 200 });
+    expect(findArgs.take).toBe(200);
+    expect(findArgs.skip).toBeUndefined();
     // Nothing is read outside the queue's transaction.
     expect(prisma.userJobState.findMany).not.toHaveBeenCalled();
     expect(prisma.userJobState.count).not.toHaveBeenCalled();
@@ -182,7 +203,7 @@ describe('AutoScoreService', () => {
     const first = [
       row('pending-1'),
       row('short', 'too short'),
-      ...Array.from({ length: 198 }, (_, i) => row(`p${i}`)),
+      ...Array.from({ length: 198 }, (_, i) => row(`p${i}`, LONG, i + 2)),
     ];
     const tx = txReading(first, [row('short-2', 'tiny'), row('late')]);
 
@@ -192,11 +213,32 @@ describe('AutoScoreService', () => {
       3,
     );
 
-    expect(
-      tx.userJobState.findMany.mock.calls.map(
-        ([args]: [{ skip: number }]) => args.skip,
-      ),
-    ).toEqual([0, 200]);
+    // The second page starts after the last row of the first (keyset), so
+    // rows leaving the query meanwhile shift nothing.
+    const base = pageWhere(tx, 0);
+    expect(pageWhere(tx, 1)).toEqual({
+      AND: [
+        base,
+        {
+          OR: [
+            { last_found_at: { lt: FOUND_AT } },
+            {
+              AND: [
+                { last_found_at: FOUND_AT },
+                {
+                  OR: [
+                    { relevance_rank: { gt: 199 } },
+                    { relevance_rank: null },
+                    { relevance_rank: 199, id: { gt: 'state-p197' } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(tx.userJobState.findMany).toHaveBeenCalledTimes(2);
     expect(candidates).toMatchObject({
       // 199 scorable on the first page, 1 on the second.
       candidates: 200,
@@ -212,6 +254,33 @@ describe('AutoScoreService', () => {
       [first[2], first[3], first[4]],
       tx,
     );
+  });
+
+  it('starts the next page after a last row with no rank among the unranked ones', async () => {
+    const read = await candidateReader();
+    const first = Array.from({ length: 200 }, (_, i) =>
+      row(`p${i}`, LONG, i === 199 ? null : i),
+    );
+    const tx = txReading(first, []);
+
+    await read(tx as unknown as Prisma.TransactionClient, new Set(), 201);
+
+    expect(pageWhere(tx, 1)).toEqual({
+      AND: [
+        pageWhere(tx, 0),
+        {
+          OR: [
+            { last_found_at: { lt: FOUND_AT } },
+            {
+              AND: [
+                { last_found_at: FOUND_AT },
+                { relevance_rank: null, id: { gt: 'state-p199' } },
+              ],
+            },
+          ],
+        },
+      ],
+    });
   });
 
   it('hands the scorable candidates to the queue and adds the counts up', async () => {
