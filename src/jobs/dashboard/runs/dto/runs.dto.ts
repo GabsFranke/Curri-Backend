@@ -140,7 +140,7 @@ export class SearchRunDto {
   @ApiProperty({
     enum: [...SEARCH_RUN_STATUSES],
     description:
-      'failed: no provider task or query-log hit succeeded; partial: some tasks failed (not counting not_configured) and at least one succeeded, possibly with 0 postings; completed: otherwise',
+      'failed: something failed and no provider task or query-log hit succeeded; partial: some tasks failed (not counting not_configured) and at least one succeeded, possibly with 0 postings; completed: otherwise, including only not_configured failures beside a success, and a search with no task to run and no failure',
   })
   status: SearchRunStatus;
 
