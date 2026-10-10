@@ -50,6 +50,7 @@ import { DeduplicationService } from '../../shared/providers/deduplication.servi
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import type { JobListing, SearchQuery } from '../../types/job.types';
+import { contentHashForUser } from '../core/custom-description.util';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
 import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
@@ -3468,15 +3469,39 @@ describe('job runs on a real database (5899)', () => {
         expect(items.get(pasted)?.requirements).not.toBeNull();
 
         // A pasted description is scored instead: its own hash decides.
+        const text = 'The full description. '.repeat(20);
         await h.prisma.userJobState.updateMany({
           where: { auth0_user_id: userId, posting_id: pasted },
           data: {
-            custom_description: 'The full description. '.repeat(20),
+            custom_description: text,
             custom_description_updated_at: new Date(),
           },
         });
         items = await itemsOf(userId);
         expect(items.get(pasted)?.requirements).toBeNull();
+
+        // Its chips once an extraction of the pasted text is cached.
+        const pastedHash = contentHashForUser(
+          postings.find((p) => p.id === pasted)!,
+          text,
+        );
+        hashes.push(pastedHash);
+        await h.prisma.jobRequirementsCache.create({
+          data: {
+            ...requirements(pastedHash, 'quality-model'),
+            must_have_skills: ['Go'],
+            nice_to_have_skills: [],
+            min_years_experience: 0,
+            seniority_level: 'mid',
+          },
+        });
+        items = await itemsOf(userId);
+        expect(items.get(pasted)?.requirements).toEqual({
+          mustHaveSkills: ['Go'],
+          niceToHaveSkills: [],
+          minYearsExperience: 0,
+          seniority: 'mid',
+        });
       } finally {
         await h.prisma.jobRequirementsCache.deleteMany({
           where: { job_hash: { in: hashes } },
