@@ -808,26 +808,29 @@ model UserJobState {
 }
 
 model JobSearchRun {
-  id                 String    @id @default(uuid())
-  auth0_user_id      String    @map("auth0_user_id")
-  app_user           AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  status             String // 'queued' | 'running' | 'completed' | 'partial' | 'failed'
-  queries            Json // string[] snapshot of the draft
-  filters            Json      @default("{}") // JobSearchFilters snapshot (only remote=true reaches providers)
-  locations          Json      @default("[]") // string[] ISO country codes snapshot; each query runs once per location
-  refresh            Boolean   @default(false)
-  auto_free_match    Boolean   @default(false) @map("auto_free_match")
-  free_match_outcome Json?     @map("free_match_outcome") // FreeMatchOutcome
-  provider_calls     Int       @default(0) @map("provider_calls")
-  postings_found     Int       @default(0) @map("postings_found")
-  new_postings       Int       @default(0) @map("new_postings")
-  failures           Json      @default("[]") // ProviderFailure[]
-  error              String? // 'INTERRUPTED' | 'INTERNAL'
-  lease_expires_at   DateTime? @map("lease_expires_at")
-  started_at         DateTime? @map("started_at")
-  finished_at        DateTime? @map("finished_at")
-  created_at         DateTime  @default(now()) @map("created_at")
-  updated_at         DateTime  @updatedAt @map("updated_at")
+  id                     String    @id @default(uuid())
+  auth0_user_id          String    @map("auth0_user_id")
+  app_user               AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  status                 String // 'queued' | 'running' | 'completed' | 'partial' | 'failed'
+  queries                Json // string[] snapshot of the draft
+  filters                Json      @default("{}") // JobSearchFilters snapshot (only remote=true reaches providers)
+  locations              Json      @default("[]") // string[] ISO country codes snapshot; each query runs once per location
+  refresh                Boolean   @default(false)
+  auto_free_match        Boolean   @default(false) @map("auto_free_match")
+  free_match_outcome     Json?     @map("free_match_outcome") // FreeMatchOutcome
+  auto_score             Boolean   @default(false) @map("auto_score") // settings snapshot at start (consent)
+  auto_score_limit_cents Int?      @map("auto_score_limit_cents") // snapshot of the limit; null when auto_score is false
+  auto_score_outcome     Json?     @map("auto_score_outcome") // AutoScoreOutcome
+  provider_calls         Int       @default(0) @map("provider_calls")
+  postings_found         Int       @default(0) @map("postings_found")
+  new_postings           Int       @default(0) @map("new_postings")
+  failures               Json      @default("[]") // ProviderFailure[]
+  error                  String? // 'INTERRUPTED' | 'INTERNAL'
+  lease_expires_at       DateTime? @map("lease_expires_at")
+  started_at             DateTime? @map("started_at")
+  finished_at            DateTime? @map("finished_at")
+  created_at             DateTime  @default(now()) @map("created_at")
+  updated_at             DateTime  @updatedAt @map("updated_at")
 
   // Raw-SQL partial unique index job_search_runs_one_active_per_user (migration 20261008100200).
   @@index([auth0_user_id, created_at(sort: Desc)])
@@ -836,47 +839,61 @@ model JobSearchRun {
 }
 
 model JobMatchRun {
-  id                String    @id @default(uuid())
-  auth0_user_id     String    @map("auth0_user_id")
-  app_user          AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  status            String // 'queued' | 'running' | 'completed' | 'failed'
-  posting_ids       String[]  @map("posting_ids")
-  total             Int
-  scored            Int       @default(0)
-  skipped           Json      @default("[]") // SkippedPosting[]
-  free              Boolean   @default(false)
-  usage             Json      @default("[]") // TokenUsage[] (one per LLM call), appended as calls finish
-  cached_jobs       Int       @default(0) @map("cached_jobs")
-  cost_cents        Decimal?  @map("cost_cents") @db.Decimal(10, 4)
-  prompt_tokens     Int       @default(0) @map("prompt_tokens")
-  completion_tokens Int       @default(0) @map("completion_tokens")
-  charged_at        DateTime? @map("charged_at") // charge-once guard (D6)
-  charge_error      String?   @map("charge_error")
-  error             String? // 'INTERRUPTED' | 'INTERNAL'
-  lease_expires_at  DateTime? @map("lease_expires_at")
-  started_at        DateTime? @map("started_at")
-  finished_at       DateTime? @map("finished_at")
-  created_at        DateTime  @default(now()) @map("created_at")
-  updated_at        DateTime  @updatedAt @map("updated_at")
+  id                   String    @id @default(uuid())
+  auth0_user_id        String    @map("auth0_user_id")
+  app_user             AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  status               String // 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
+  origin               String    @default("manual") // 'manual' (Score dialog) | 'card' (per-card button) | 'auto' (after a search run)
+  lane                 String    @default("bulk") // 'bulk' | 'single': one running run per user and lane
+  queue_seq            Int       @default(autoincrement()) @map("queue_seq") // FIFO order within (user, lane)
+  search_run_id        String?   @map("search_run_id") // the search run that queued an 'auto' run
+  estimated_cost_cents Decimal?  @map("estimated_cost_cents") @db.Decimal(10, 4) // balance reservation while queued/running; null when free
+  selection            Json? // the selection as requested ({ kind, ... }); audit only, never re-resolved
+  posting_ids          String[]  @map("posting_ids")
+  total                Int
+  scored               Int       @default(0)
+  skipped              Json      @default("[]") // SkippedPosting[]
+  free                 Boolean   @default(false)
+  usage                Json      @default("[]") // TokenUsage[] (one per LLM call), appended as calls finish
+  cached_jobs          Int       @default(0) @map("cached_jobs")
+  cost_cents           Decimal?  @map("cost_cents") @db.Decimal(10, 4)
+  prompt_tokens        Int       @default(0) @map("prompt_tokens")
+  completion_tokens    Int       @default(0) @map("completion_tokens")
+  charged_at           DateTime? @map("charged_at") // charge-once guard (D6)
+  charge_error         String?   @map("charge_error")
+  error                String? // 'INTERRUPTED' | 'INTERNAL' | 'INSUFFICIENT_BALANCE' | 'CANCELLED' | 'AUTO_SCORE_OFF' | 'EXPIRED'
+  lease_expires_at     DateTime? @map("lease_expires_at") // running runs only; a queued run has none
+  started_at           DateTime? @map("started_at")
+  finished_at          DateTime? @map("finished_at")
+  created_at           DateTime  @default(now()) @map("created_at")
+  updated_at           DateTime  @updatedAt @map("updated_at")
 
-  // Raw-SQL partial unique index job_match_runs_one_active_per_user (migration 20261008100200).
+  // Raw SQL (migration 20261014100100): partial unique index
+  // job_match_runs_one_running_per_lane (auth0_user_id, lane) WHERE status = 'running',
+  // and partial index job_match_runs_active_idx (status, lease_expires_at)
+  // WHERE status IN ('queued', 'running').
+  @@unique([search_run_id, free]) // at most one free and one paid auto run per search run (NULLs are distinct)
   @@index([auth0_user_id, created_at(sort: Desc)])
+  @@index([auth0_user_id, status, lane, queue_seq]) // lane head, active-run reads, feed status
   @@map("job_match_runs")
   @@schema("user_content")
 }
 
 /// Server-side search draft (D7) and the per-user billed-operation lock row.
 model JobsUserSettings {
-  auth0_user_id      String    @id @map("auth0_user_id")
-  app_user           AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  draft_queries      Json      @default("[]") @map("draft_queries") // string[]
-  draft_filters      Json      @default("{}") @map("draft_filters") // JobSearchFilters
-  draft_sort         String    @default("found") @map("draft_sort") // FeedSort
-  draft_locations    Json      @default("[]") @map("draft_locations") // string[] of ISO 3166-1 alpha-2 codes
-  ai_query_keys      Json      @default("[]") @map("ai_query_keys") // string[] of queryKey()
-  suggest_started_at DateTime? @map("suggest_started_at") // billed suggestion in flight (2 min lease)
-  created_at         DateTime  @default(now()) @map("created_at")
-  updated_at         DateTime  @updatedAt @map("updated_at")
+  auth0_user_id             String    @id @map("auth0_user_id")
+  app_user                  AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  draft_queries             Json      @default("[]") @map("draft_queries") // string[]
+  draft_filters             Json      @default("{}") @map("draft_filters") // JobSearchFilters
+  draft_sort                String    @default("found") @map("draft_sort") // FeedSort
+  draft_locations           Json      @default("[]") @map("draft_locations") // string[] of ISO 3166-1 alpha-2 codes
+  ai_query_keys             Json      @default("[]") @map("ai_query_keys") // string[] of queryKey()
+  suggest_started_at        DateTime? @map("suggest_started_at") // billed suggestion in flight (2 min lease)
+  auto_score                Boolean   @default(true) @map("auto_score") // score what each search run finds; snapshotted per search run
+  auto_score_limit_cents    Int       @default(100) @map("auto_score_limit_cents") // per-search estimated spend cap, 10..500
+  score_settings_updated_at DateTime? @map("score_settings_updated_at") @db.Timestamptz(3) // null = defaults never changed
+  created_at                DateTime  @default(now()) @map("created_at")
+  updated_at                DateTime  @updatedAt @map("updated_at")
 
   @@map("jobs_user_settings")
   @@schema("user_content")
