@@ -45,6 +45,7 @@ import {
   MatchBreakdownKey,
 } from './job-match-score.dto';
 import {
+  CURRENCY_CODE_PATTERN,
   DATE_POSTED_VALUES,
   EMPLOYMENT_TYPES,
   FILTER_FLAGS,
@@ -56,6 +57,7 @@ import {
   MAX_FILTER_TERM_LENGTH,
   MAX_FILTER_TERMS,
   MAX_YEARS_EXPERIENCE_FILTER,
+  SALARY_FILTER_PERIODS,
 } from './job-search-filters.dto';
 
 /** Longest description snippet on list endpoints. */
@@ -500,6 +502,16 @@ export function toSearchFiltersDto(
   }
   if (isIntegerIn(value.salaryMin, 0, Number.MAX_SAFE_INTEGER)) {
     filters.salaryMin = value.salaryMin;
+  }
+  if (
+    typeof value.salaryCurrency === 'string' &&
+    CURRENCY_CODE_PATTERN.test(value.salaryCurrency)
+  ) {
+    filters.salaryCurrency = value.salaryCurrency;
+  }
+  const salaryPeriod = oneOf(SALARY_FILTER_PERIODS, value.salaryPeriod);
+  if (salaryPeriod) {
+    filters.salaryPeriod = salaryPeriod;
   }
   if (isIntegerIn(value.maxYearsExperience, 0, MAX_YEARS_EXPERIENCE_FILTER)) {
     filters.maxYearsExperience = value.maxYearsExperience;

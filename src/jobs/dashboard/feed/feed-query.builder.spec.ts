@@ -1,3 +1,4 @@
+import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
 import { FeedQueryDto } from './dto/feed.dto';
@@ -12,6 +13,7 @@ import {
   isScoreOutdated,
   isStalePosting,
   newCountWhere,
+  salaryMinInUsd,
   termPattern,
   termsPattern,
 } from './feed-query.builder';
@@ -704,6 +706,75 @@ describe('feed flags', () => {
     it('is null without countries and without excludeWorldwide', () => {
       expect(eligibilityCondition(undefined, undefined)).toBeNull();
       expect(eligibilityCondition([], false)).toBeNull();
+    });
+  });
+
+  describe('salaryMinInUsd', () => {
+    const rates: Record<string, number> = {
+      USD: 1,
+      ARS: 1 / 1500,
+      PLN: 1 / 4,
+      EUR: 1.1,
+    };
+    const usdPerUnitOf = (currency: string) => rates[currency] ?? null;
+
+    it.each([
+      [{ salaryMin: 100_000 }, 100_000],
+      [
+        { salaryMin: 100_000, salaryCurrency: 'USD', salaryPeriod: 'year' },
+        100_000,
+      ],
+      [
+        { salaryMin: 2_000_000, salaryCurrency: 'ARS', salaryPeriod: 'month' },
+        16_000,
+      ],
+      [
+        { salaryMin: 30_000, salaryCurrency: 'PLN', salaryPeriod: 'month' },
+        90_000,
+      ],
+      [{ salaryMin: 120_000, salaryCurrency: 'PLN' }, 30_000],
+      [
+        { salaryMin: 50_000, salaryCurrency: 'EUR', salaryPeriod: 'year' },
+        55_000,
+      ],
+      [{ salaryMin: 8_000, salaryPeriod: 'month' }, 96_000],
+    ] as Array<[Partial<FeedQueryDto>, number]>)(
+      'converts %p to %p annual USD',
+      (params, expected) => {
+        expect(salaryMinInUsd(params, usdPerUnitOf)).toBe(expected);
+      },
+    );
+
+    it('has nothing to convert without an amount', () => {
+      expect(salaryMinInUsd({ salaryCurrency: 'ARS' }, usdPerUnitOf)).toBe(
+        undefined,
+      );
+    });
+
+    it('throws 400 UNKNOWN_CURRENCY for a currency with no rate', () => {
+      let error: unknown;
+      try {
+        salaryMinInUsd({ salaryCurrency: 'ZZZ' }, usdPerUnitOf);
+      } catch (caught) {
+        error = caught;
+      }
+
+      expect((error as HttpException).getStatus()).toBe(400);
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'UNKNOWN_CURRENCY',
+        details: { currency: 'ZZZ' },
+      });
+    });
+
+    it('is the amount the feed query compares', () => {
+      const { where } = buildFeedQuery(
+        { salaryMin: 2_000_000, salaryCurrency: 'ARS', salaryPeriod: 'month' },
+        { userId: USER, now: NOW, salaryMinUsd: 16_000 },
+      );
+
+      expect(JSON.stringify(where)).toContain(
+        '{"salary_max_usd":{"gte":16000}}',
+      );
     });
   });
 

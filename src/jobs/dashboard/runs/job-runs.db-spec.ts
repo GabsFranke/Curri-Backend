@@ -262,6 +262,7 @@ function buildHarness() {
     new ProfileFingerprintService(prisma),
     new JobsStatusService(prisma, userState, jobSearch),
     registry,
+    new ExchangeRatesService(prisma, logger),
   );
 
   return {

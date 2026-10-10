@@ -9,6 +9,7 @@ import {
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
 import type { ProviderListingTerms } from '../../interfaces/job-provider.interface';
 import { isCountryCode } from '../../shared/countries/countries.util';
+import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import {
@@ -35,6 +36,7 @@ import {
   isScoreOutdated,
   isStalePosting,
   newCountWhere,
+  salaryMinInUsd,
 } from './feed-query.builder';
 import { JobsStatusService } from './jobs-status.service';
 
@@ -91,6 +93,7 @@ export class JobFeedService {
     private readonly fingerprints: ProfileFingerprintService,
     private readonly status: JobsStatusService,
     private readonly providers: ProviderRegistry,
+    private readonly rates: ExchangeRatesService,
   ) {}
 
   /**
@@ -100,11 +103,23 @@ export class JobFeedService {
    *
    * Free-text filters are resolved first by one raw query
    * ({@link buildTermMatchQuery}), made only when the request sets one.
+   * The salary minimum is converted to annual USD first
+   * ({@link salaryMinInUsd}): 400 `UNKNOWN_CURRENCY` for a currency with
+   * no exchange rate.
    */
   async getFeed(userId: string, query: FeedQueryDto): Promise<FeedResponseDto> {
     const now = new Date();
+    const salaryMinUsd =
+      query.salaryCurrency !== undefined || typeof query.salaryMin === 'number'
+        ? salaryMinInUsd(query, (currency) => this.rates.usdPerUnitOf(currency))
+        : undefined;
     const termMatchIds = await this.termMatchIds(userId, query, now);
-    const feed = buildFeedQuery(query, { userId, now, termMatchIds });
+    const feed = buildFeedQuery(query, {
+      userId,
+      now,
+      termMatchIds,
+      salaryMinUsd,
+    });
     const counts = feedCountWheres(userId);
 
     const [rows, total, saved, applied, hidden, latestRun, fingerprint] =

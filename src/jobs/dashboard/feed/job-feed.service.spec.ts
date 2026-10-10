@@ -1,3 +1,4 @@
+import type { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
@@ -120,6 +121,12 @@ function run(startedAt: Date): JobSearchRun {
 
 type CountArgs = { where: Prisma.UserJobStateWhereInput };
 
+/** USD per unit: USD, ARS (1500 per USD) and PLN (4 per USD) only. */
+const RATES = {
+  usdPerUnitOf: (currency: string): number | null =>
+    ({ USD: 1, ARS: 1 / 1500, PLN: 0.25 })[currency] ?? null,
+};
+
 describe('JobFeedService', () => {
   let prisma: {
     userJobState: {
@@ -169,6 +176,7 @@ describe('JobFeedService', () => {
       fingerprints as unknown as ProfileFingerprintService,
       status as unknown as JobsStatusService,
       registry,
+      RATES as unknown as ExchangeRatesService,
     );
   });
 

@@ -353,6 +353,27 @@ describe('jsonStringArray', () => {
 });
 
 describe('toSearchFiltersDto', () => {
+  it('keeps the salary currency and period of a stored filter', () => {
+    expect(
+      toSearchFiltersDto({
+        salaryMin: 2_000_000,
+        salaryCurrency: 'ARS',
+        salaryPeriod: 'month',
+      }),
+    ).toEqual({
+      salaryMin: 2_000_000,
+      salaryCurrency: 'ARS',
+      salaryPeriod: 'month',
+    });
+    expect(
+      toSearchFiltersDto({
+        salaryMin: 100_000,
+        salaryCurrency: 'ars',
+        salaryPeriod: 'week',
+      }),
+    ).toEqual({ salaryMin: 100_000 });
+  });
+
   it('keeps only well-typed filter fields', () => {
     expect(
       toSearchFiltersDto({

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { JobPosting, UserJobState } from '@prisma/client';
 import { DATE_POSTED_DAYS } from '../../dto/job-search-filters.dto';
+import { unknownCurrencyError } from '../../dto/jobs-http-errors';
 import { contentHashForUser } from '../core/custom-description.util';
 import type {
   DatePosted,
@@ -29,6 +30,36 @@ export interface FeedQueryContext {
    * request ({@link buildTermMatchQuery}); absent when it sets none.
    */
   termMatchIds?: readonly string[];
+  /**
+   * `salaryMin` converted to annual USD ({@link salaryMinInUsd}); the
+   * request's `salaryMin` read as annual USD when absent.
+   */
+  salaryMinUsd?: number;
+}
+
+/**
+ * A feed salary filter's minimum in annual USD: `salaryMin` in
+ * `salaryCurrency` (default USD) per `salaryPeriod` (default year), times
+ * 12 for a month, times what one unit is worth in USD, rounded; undefined
+ * without a `salaryMin`.
+ *
+ * @param usdPerUnitOf - USD per unit of a currency, null when it has none
+ * @throws 400 `UNKNOWN_CURRENCY` when the currency has no exchange rate
+ */
+export function salaryMinInUsd(
+  params: Pick<FeedQueryDto, 'salaryMin' | 'salaryCurrency' | 'salaryPeriod'>,
+  usdPerUnitOf: (currency: string) => number | null,
+): number | undefined {
+  const currency = params.salaryCurrency ?? 'USD';
+  const rate = usdPerUnitOf(currency);
+  if (rate === null) {
+    throw unknownCurrencyError(currency);
+  }
+  if (typeof params.salaryMin !== 'number') {
+    return undefined;
+  }
+  const perYear = params.salaryPeriod === 'month' ? 12 : 1;
+  return Math.round(params.salaryMin * perYear * rate);
 }
 
 /** Prisma arguments of one feed page, plus the resolved paging. */
@@ -89,8 +120,9 @@ export type FeedFlagRow = Pick<
  * - `remote` = `is_remote`; `employmentTypes` = `employment_type IN (...)`;
  *   `seniorities` = `seniority IN (...)`, an unclassified posting counting
  *   as `mid`; `maxYearsExperience` keeps `min_years_experience <= N` and
- *   null; `salaryMin` (annual USD) =
- *   `COALESCE(salary_max_usd, salary_min_usd) >= value`, a posting with no
+ *   null; `salaryMin` (converted to annual USD:
+ *   `ctx.salaryMinUsd`) = `COALESCE(salary_max_usd, salary_min_usd) >=
+ *   value`, a posting with no
  *   salary in USD (none listed, or not convertible) kept; `salaryRequired`
  *   = a min or max salary in any currency (so both together drop one that
  *   lists none); `sources` =
@@ -539,11 +571,12 @@ function filterConditions(
     });
   }
   if (typeof params.salaryMin === 'number') {
+    const minUsd = ctx.salaryMinUsd ?? params.salaryMin;
     conditions.push({
       posting: {
         OR: [
-          { salary_max_usd: { gte: params.salaryMin } },
-          { salary_max_usd: null, salary_min_usd: { gte: params.salaryMin } },
+          { salary_max_usd: { gte: minUsd } },
+          { salary_max_usd: null, salary_min_usd: { gte: minUsd } },
           { salary_max_usd: null, salary_min_usd: null },
         ],
       },

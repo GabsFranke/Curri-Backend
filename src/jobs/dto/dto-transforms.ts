@@ -43,6 +43,12 @@ export function toBooleanFlag({ obj, key }: RawTransformParams): unknown {
  * query parameter) are passed through unchanged so `@IsString()` rejects them
  * instead of implicit conversion joining them into one string.
  */
+/** A currency code trimmed and uppercased; other values unchanged. */
+export function toCurrencyCode({ obj, key }: RawTransformParams): unknown {
+  const raw = obj[key];
+  return typeof raw === 'string' ? raw.trim().toUpperCase() : raw;
+}
+
 export function trimString({ obj, key }: RawTransformParams): unknown {
   const raw = obj[key];
   return typeof raw === 'string' ? raw.trim() : raw;

@@ -1,3 +1,4 @@
+import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { INestApplication, Injectable, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { PassportModule, PassportStrategy } from '@nestjs/passport';
@@ -221,6 +222,13 @@ describe('JobsFeedController (HTTP)', () => {
         {
           provide: JobSearchService,
           useValue: { getRegisteredSources: () => ['fixture'] },
+        },
+        {
+          provide: ExchangeRatesService,
+          useValue: {
+            usdPerUnitOf: (currency: string): number | null =>
+              ({ USD: 1, ARS: 1 / 1500 })[currency] ?? null,
+          },
         },
         {
           provide: ProviderRegistry,
@@ -566,6 +574,45 @@ describe('JobsFeedController (HTTP)', () => {
       ]);
       getFeed.mockRestore();
     });
+
+    it('converts salaryMin in another currency and per month to annual USD', async () => {
+      await request(app.getHttpServer())
+        .get(
+          `${BASE}/feed?salaryMin=2000000&salaryCurrency=ars&salaryPeriod=month`,
+        )
+        .set(auth)
+        .expect(200);
+
+      const [{ where }] = prisma.userJobState.findMany.mock.calls[0] as [
+        { where: unknown },
+      ];
+      expect(JSON.stringify(where)).toContain(
+        '{"salary_max_usd":{"gte":16000}}',
+      );
+    });
+
+    it.each([
+      ['salaryCurrency=ZZZ', 'UNKNOWN_CURRENCY'],
+      ['salaryMin=100&salaryCurrency=ZZZ', 'UNKNOWN_CURRENCY'],
+    ])('answers 400 %s with %s', async (query, code) => {
+      const response = await request(app.getHttpServer())
+        .get(`${BASE}/feed?${query}`)
+        .set(auth)
+        .expect(400);
+
+      expect(response.body.message).toMatchObject({ code });
+    });
+
+    it.each(['salaryCurrency=US', 'salaryCurrency=US1', 'salaryPeriod=week'])(
+      'answers 400 for the malformed %s',
+      async (query) => {
+        await request(app.getHttpServer())
+          .get(`${BASE}/feed?${query}`)
+          .set(auth)
+          .expect(400);
+        expect(prisma.userJobState.findMany).not.toHaveBeenCalled();
+      },
+    );
 
     it('reads empty integer keys as absent, not 0', async () => {
       const getFeed = jest.spyOn(app.get(JobFeedService), 'getFeed');

@@ -276,7 +276,17 @@ describe('jobs feed on a real database (5899)', () => {
     search: () => Promise.resolve([]),
     getJob: () => Promise.resolve(null),
   });
-  const feed = new JobFeedService(asService, fingerprints, status, registry);
+  const rates = new ExchangeRatesService(asService, {
+    log: jest.fn(),
+    warn: jest.fn(),
+  } as unknown as LoggerService);
+  const feed = new JobFeedService(
+    asService,
+    fingerprints,
+    status,
+    registry,
+    rates,
+  );
   const states = new JobStatesService(asService);
   const cvService = {
     patchCvMetadata: async (
@@ -295,10 +305,6 @@ describe('jobs feed on a real database (5899)', () => {
   const backfill = new PostingBackfillService(asService, {
     log: jest.fn(),
     error: jest.fn(),
-  } as unknown as LoggerService);
-  const rates = new ExchangeRatesService(asService, {
-    log: jest.fn(),
-    warn: jest.fn(),
   } as unknown as LoggerService);
   const postings = new JobPostingsService(asService, logger, rates);
 
@@ -1444,7 +1450,12 @@ describe('jobs feed on a real database (5899)', () => {
   describe('salaries in USD (exchange rates)', () => {
     const payIds: Record<string, string> = {};
     /** USD per unit of the test currencies. */
-    const RATES: Record<string, number> = { USD: 1, ARS: 1 / 1500, EUR: 1.1 };
+    const RATES: Record<string, number> = {
+      USD: 1,
+      ARS: 1 / 1500,
+      EUR: 1.1,
+      PLN: 0.25,
+    };
     const PAY_SEEDS: Record<
       string,
       { min: number | null; max: number | null; currency: string | null }
@@ -1672,6 +1683,119 @@ describe('jobs feed on a real database (5899)', () => {
       expect(
         items.find((item) => item.postingId === payIds.unknown)?.job,
       ).toMatchObject({ salaryMinUsd: null, salaryMaxUsd: null });
+    });
+
+    it('salaryMin in another currency and per month is converted to annual USD', async () => {
+      await rates.reload();
+
+      // ARS 2,000,000 a month = USD 16,000 a year: ARS (max 24,000) passes.
+      expect(
+        await payFeed({
+          salaryMin: 2_000_000,
+          salaryCurrency: 'ARS',
+          salaryPeriod: 'month',
+        }),
+      ).toEqual(['ars', 'eur', 'none', 'unknown', 'unpaid', 'usd']);
+      // ARS 3,500,000 a month = USD 28,000: ARS drops.
+      expect(
+        await payFeed({
+          salaryMin: 3_500_000,
+          salaryCurrency: 'ARS',
+          salaryPeriod: 'month',
+        }),
+      ).toEqual(['eur', 'none', 'unknown', 'unpaid', 'usd']);
+      // PLN 30,000 a month = USD 90,000: EUR (99,000) and USD pass.
+      expect(
+        await payFeed({
+          salaryMin: 30_000,
+          salaryCurrency: 'PLN',
+          salaryPeriod: 'month',
+        }),
+      ).toEqual(['eur', 'none', 'unknown', 'unpaid', 'usd']);
+      // EUR 100,000 a year = USD 110,000: EUR (99,000) drops.
+      expect(
+        await payFeed({ salaryMin: 100_000, salaryCurrency: 'EUR' }),
+      ).toEqual(['none', 'unknown', 'unpaid', 'usd']);
+      // Defaults: USD per year, as before.
+      expect(
+        await payFeed({
+          salaryMin: 100_000,
+          salaryCurrency: 'USD',
+          salaryPeriod: 'year',
+        }),
+      ).toEqual(await payFeed({ salaryMin: 100_000 }));
+    });
+
+    it('answers 400 UNKNOWN_CURRENCY for a currency with no rate', async () => {
+      const error = await feed
+        .getFeed(PAY, { salaryMin: 1_000, salaryCurrency: 'ZZZ' })
+        .catch((caught: unknown) => caught);
+
+      expect((error as HttpException).getStatus()).toBe(400);
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'UNKNOWN_CURRENCY',
+        details: { currency: 'ZZZ' },
+      });
+    });
+
+    it('the rates recompute drops implausible salaries in one statement', async () => {
+      const tiny = await prisma.jobPosting.create({
+        data: {
+          source: SRC_P,
+          external_id: `${TAG}-tiny`,
+          title: 'Pay tiny',
+          company: 'Pay Co',
+          description: 'A monthly amount read as yearly.',
+          // EUR 800 a year is USD 880.
+          salary_min: 800,
+          salary_max: 1_500,
+          salary_currency: 'EUR',
+          salary_period: 'year',
+          salary_min_usd: 880,
+          content_hash: 'hash-pay-tiny',
+        },
+      });
+      const huge = await prisma.jobPosting.create({
+        data: {
+          source: SRC_P,
+          external_id: `${TAG}-huge`,
+          title: 'Pay huge',
+          company: 'Pay Co',
+          description: 'A typo.',
+          salary_min: 3_000_000,
+          salary_max: 2_100_000,
+          salary_currency: 'USD',
+          content_hash: 'hash-pay-huge',
+        },
+      });
+      expect(await rates.dropImplausibleSalaries()).toBeGreaterThanOrEqual(2);
+      for (const id of [tiny.id, huge.id]) {
+        expect(
+          await prisma.jobPosting.findUniqueOrThrow({
+            where: { id },
+            select: {
+              salary_min: true,
+              salary_max: true,
+              salary_currency: true,
+              salary_period: true,
+              salary_min_usd: true,
+              salary_max_usd: true,
+            },
+          }),
+        ).toEqual({
+          salary_min: null,
+          salary_max: null,
+          salary_currency: null,
+          salary_period: null,
+          salary_min_usd: null,
+          salary_max_usd: null,
+        });
+      }
+      // The plausible ones keep their salary.
+      const ars = await prisma.jobPosting.findUniqueOrThrow({
+        where: { id: payIds.ars },
+      });
+      expect(ars.salary_min).toBe(24_000_000);
     });
   });
 });

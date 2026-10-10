@@ -21,10 +21,18 @@ import {
   emptyAsAbsent,
   toBooleanFlag,
   toCountryCodes,
+  toCurrencyCode,
   toRepeatedTermList,
   toTermItems,
 } from './dto-transforms';
 import { JOB_SOURCE_PATTERN } from './job-ref.dto';
+
+/** Periods a salary filter amount may be per. */
+export const SALARY_FILTER_PERIODS = ['month', 'year'] as const;
+export type SalaryFilterPeriod = (typeof SALARY_FILTER_PERIODS)[number];
+
+/** An ISO 4217 currency code, uppercase. */
+export const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/;
 
 /** Every {@link MatchTier}, for validation and Swagger. */
 export const MATCH_TIERS: readonly MatchTier[] = ['strong', 'moderate', 'weak'];
@@ -191,7 +199,7 @@ export class JobSearchFiltersDto {
 
   @ApiPropertyOptional({
     description:
-      'Minimum annual salary in USD: COALESCE(salary_max_usd, salary_min_usd) >= value, salaries in other currencies converted with daily exchange rates; postings that list no salary, or one that cannot be converted, are kept (salaryRequired drops those that list none)',
+      'Minimum salary in salaryCurrency (default USD) per salaryPeriod (default year), converted to annual USD (x12 for month, then daily exchange rates): COALESCE(salary_max_usd, salary_min_usd) >= value; postings that list no salary, or one that cannot be converted, are kept (salaryRequired drops those that list none)',
     minimum: 0,
     example: 100000,
   })
@@ -200,6 +208,27 @@ export class JobSearchFiltersDto {
   @IsInt()
   @Min(0)
   salaryMin?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'ISO 4217 code salaryMin is in; one with an exchange rate (GET salary-options lists them), else 400 UNKNOWN_CURRENCY. Default USD.',
+    example: 'ARS',
+  })
+  @IsOptional()
+  @Transform(toCurrencyCode)
+  @IsString()
+  @Matches(CURRENCY_CODE_PATTERN, {
+    message: 'salaryCurrency must be an ISO 4217 code',
+  })
+  salaryCurrency?: string;
+
+  @ApiPropertyOptional({
+    description: 'The period salaryMin is per. Default year.',
+    enum: [...SALARY_FILTER_PERIODS],
+  })
+  @IsOptional()
+  @IsIn(SALARY_FILTER_PERIODS)
+  salaryPeriod?: SalaryFilterPeriod;
 
   @ApiPropertyOptional({
     description: 'true = only postings that list a salary',

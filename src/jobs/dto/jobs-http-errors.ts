@@ -23,6 +23,8 @@ import {
  * - `SAVED_SEARCHES_LIMIT` 409, `SAVED_SEARCH_NOT_FOUND` 404
  * - `TAILOR_TARGET_INVALID` 400: exactly one of templateId / cvId
  * - `TEMPLATE_NOT_FOUND` 404
+ * - `UNKNOWN_CURRENCY` 400: a salary currency with no exchange rate
+ *   (`details.currency`)
  */
 export type JobsErrorCode =
   | 'JOB_NOT_FOUND'
@@ -40,7 +42,8 @@ export type JobsErrorCode =
   | 'SAVED_SEARCHES_LIMIT'
   | 'SAVED_SEARCH_NOT_FOUND'
   | 'TAILOR_TARGET_INVALID'
-  | 'TEMPLATE_NOT_FOUND';
+  | 'TEMPLATE_NOT_FOUND'
+  | 'UNKNOWN_CURRENCY';
 
 /**
  * Body of a jobs domain error. `AllExceptionsFilter` nests it whole under the
@@ -81,6 +84,16 @@ export function jobsHttpError(
 /** The 404 `JOB_NOT_FOUND` error. */
 export function jobNotFoundError(): HttpException {
   return jobsHttpError('JOB_NOT_FOUND', HttpStatus.NOT_FOUND, 'Job not found');
+}
+
+/** The 400 `UNKNOWN_CURRENCY` error: `currency` has no exchange rate. */
+export function unknownCurrencyError(currency: string): HttpException {
+  return jobsHttpError(
+    'UNKNOWN_CURRENCY',
+    HttpStatus.BAD_REQUEST,
+    `No exchange rate is known for ${currency}. Pick another currency.`,
+    { currency },
+  );
 }
 
 /** The 404 `RUN_NOT_FOUND` error: run id unknown or owned by another user. */
