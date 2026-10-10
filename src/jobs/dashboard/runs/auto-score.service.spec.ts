@@ -44,7 +44,10 @@ const decision = (
   run: { id: 'auto-run' } as AutoEnqueueDecision['run'],
   skipReason: null,
   limitCents: 120,
+  // 10 rows found, 1 too short to score.
+  candidates: 9,
   inOtherRuns: 2,
+  unscorable: 1,
   queued: 3,
   stoppedBy: 'cost_limit',
   estimatedCostCents: 118.5,
@@ -120,17 +123,41 @@ describe('AutoScoreService', () => {
     );
   });
 
-  it("selects the run's unscored rows passing its filters (matchTiers ignored) by relevance, leaving pending ones out", async () => {
+  /** The `readCandidates` the service handed to the queue. */
+  async function candidateReader(): Promise<
+    AutoEnqueueInput['readCandidates']
+  > {
     await service.enqueueFor(searchRun());
+    const [, input] = queue.enqueueAuto.mock.calls[0] as [
+      string,
+      AutoEnqueueInput,
+    ];
+    return input.readCandidates;
+  }
+
+  /** A transaction whose `user_job_states` reads answer `pages` in turn. */
+  const txReading = (...pages: Array<ReturnType<typeof row>[]>) => ({
+    userJobState: {
+      findMany: jest.fn(({ skip }: { skip: number }) =>
+        Promise.resolve(pages[skip / 200] ?? []),
+      ),
+    },
+  });
+
+  it("selects the run's unscored rows passing its filters (matchTiers ignored) by relevance, in the queue transaction", async () => {
+    const read = await candidateReader();
+    const tx = txReading([row('a')]);
+
+    await read(tx as unknown as Prisma.TransactionClient, new Set(), 201);
 
     const feed = buildFeedQuery(
       { remote: true, view: 'all', sort: 'relevance' },
       { userId: USER, now: new Date() },
     );
-    const [countArgs] = prisma.userJobState.count.mock.calls[0] as [
-      { where: Prisma.UserJobStateWhereInput },
+    const [findArgs] = tx.userJobState.findMany.mock.calls[0] as [
+      Prisma.UserJobStateFindManyArgs,
     ];
-    const base = countArgs.where as { AND: unknown[] };
+    const base = findArgs.where as { AND: unknown[] };
     expect(base.AND).toHaveLength(3);
     expect((base.AND[0] as { auth0_user_id: string }).auth0_user_id).toBe(USER);
     expect(JSON.stringify(base.AND[0])).toContain('"is_remote":true');
@@ -140,17 +167,51 @@ describe('AutoScoreService', () => {
       { last_run_id: 'search-1' },
       { match_scored_at: null },
     ]);
-    const [findArgs] = prisma.userJobState.findMany.mock.calls[0] as [
-      Prisma.UserJobStateFindManyArgs,
-    ];
-    expect(findArgs.where).toEqual({
-      AND: [base, { posting_id: { notIn: ['free-1', 'free-2'] } }],
-    });
     expect(findArgs.orderBy).toEqual([
       { relevance_rank: { sort: 'asc', nulls: 'last' } },
       { id: 'asc' },
     ]);
-    expect(findArgs.take).toBe(210);
+    expect(findArgs).toMatchObject({ skip: 0, take: 200 });
+    // Nothing is read outside the queue's transaction.
+    expect(prisma.userJobState.findMany).not.toHaveBeenCalled();
+    expect(prisma.userJobState.count).not.toHaveBeenCalled();
+  });
+
+  it('classifies every row page by page: unscorable, pending (inOtherRuns) or kept up to take, priced in the transaction', async () => {
+    const read = await candidateReader();
+    const first = [
+      row('pending-1'),
+      row('short', 'too short'),
+      ...Array.from({ length: 198 }, (_, i) => row(`p${i}`)),
+    ];
+    const tx = txReading(first, [row('short-2', 'tiny'), row('late')]);
+
+    const candidates = await read(
+      tx as unknown as Prisma.TransactionClient,
+      new Set(['pending-1', 'elsewhere']),
+      3,
+    );
+
+    expect(
+      tx.userJobState.findMany.mock.calls.map(
+        ([args]: [{ skip: number }]) => args.skip,
+      ),
+    ).toEqual([0, 200]);
+    expect(candidates).toMatchObject({
+      // 199 scorable on the first page, 1 on the second.
+      candidates: 200,
+      inOtherRuns: 1,
+      unscorable: 2,
+    });
+    expect(candidates.jobs.map((job) => job.postingId)).toEqual([
+      'p0',
+      'p1',
+      'p2',
+    ]);
+    expect(pricing.price).toHaveBeenCalledWith(
+      [first[2], first[3], first[4]],
+      tx,
+    );
   });
 
   it('hands the scorable candidates to the queue and adds the counts up', async () => {
@@ -170,13 +231,11 @@ describe('AutoScoreService', () => {
         filters: { remote: true },
       },
     });
-    expect(input.jobs.map((job) => job.postingId)).toEqual(['a', 'b', 'c']);
     expect(outcome).toEqual({
       status: 'queued',
       skipReason: null,
       matchRunId: 'auto-run',
       limitCents: 120,
-      // 10 found, 1 too short to score.
       candidates: 9,
       inOtherRuns: 2,
       unscorable: 1,
@@ -206,25 +265,6 @@ describe('AutoScoreService', () => {
     });
   });
 
-  it('counts the pending candidates in the transaction of the queue', async () => {
-    await service.enqueueFor(searchRun());
-    const [, input] = queue.enqueueAuto.mock.calls[0] as [
-      string,
-      AutoEnqueueInput,
-    ];
-    const tx = { userJobState: { count: jest.fn().mockResolvedValue(7) } };
-
-    expect(
-      await input.countPending(tx as unknown as Prisma.TransactionClient, [
-        'x',
-      ]),
-    ).toBe(7);
-    const [{ where }] = tx.userJobState.count.mock.calls[0] as [
-      { where: { AND: unknown[] } },
-    ];
-    expect(where.AND[1]).toEqual({ posting_id: { in: ['x'] } });
-  });
-
   it('skips a user with fewer than 3 profile sections, reading nothing else', async () => {
     userState.countFilledSections.mockResolvedValue(2);
 
@@ -237,7 +277,6 @@ describe('AutoScoreService', () => {
       candidates: 0,
       remainingSelection: null,
     });
-    expect(prisma.userJobState.count).not.toHaveBeenCalled();
     expect(queue.enqueueAuto).not.toHaveBeenCalled();
   });
 
@@ -296,21 +335,32 @@ describe('AutoScoreService', () => {
     expect(logger.warn).toHaveBeenCalled();
   });
 
-  it('recovers the outcome of a lapsed run from the auto run it queued, else not_started', async () => {
+  it('recovers the outcome of a lapsed run from the auto run it queued, counted as all there is, else not_started', async () => {
     prisma.jobMatchRun.findFirst.mockResolvedValueOnce({
       id: 'auto-run',
       total: 12,
       estimated_cost_cents: null,
     });
 
-    expect(
-      await recoveredAutoScore(prisma as unknown as PrismaService, searchRun()),
-    ).toMatchObject({
+    const recovered = await recoveredAutoScore(
+      prisma as unknown as PrismaService,
+      searchRun(),
+    );
+    expect(recovered).toMatchObject({
       status: 'queued',
       matchRunId: 'auto-run',
+      candidates: 12,
+      inOtherRuns: 0,
       queued: 12,
+      leftUnscored: 0,
       estimatedCostCents: 0,
       limitCents: 150,
+      remainingSelection: {
+        kind: 'top',
+        n: 200,
+        filters: { remote: true },
+        view: 'all',
+      },
     });
     expect(
       (

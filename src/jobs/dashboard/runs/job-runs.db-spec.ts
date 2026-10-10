@@ -17,6 +17,7 @@ import { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import {
   CreatorType,
+  type JobSearchRun,
   Prisma,
   PrismaClient,
   ProfileItemStatus,
@@ -65,9 +66,18 @@ import {
   MatchRunSettlementService,
   matchRunChargeKey,
 } from './match-run-settlement.service';
-import { AutoScoreService } from './auto-score.service';
-import { MatchPricingService } from './match-pricing.service';
-import { MatchQueueService } from './match-queue.service';
+import {
+  AutoScoreService,
+  type StoredAutoScoreOutcome,
+} from './auto-score.service';
+import {
+  MatchPricingService,
+  type PricedPosting,
+} from './match-pricing.service';
+import {
+  type AutoEnqueueInput,
+  MatchQueueService,
+} from './match-queue.service';
 import { MatchQueueSweeper } from './match-queue.sweeper';
 import { MatchRunWorker } from './match-run.worker';
 import { MatchRunsService } from './match-runs.service';
@@ -1370,6 +1380,17 @@ describe('job runs on a real database (5899)', () => {
       });
     }
 
+    /** `readCandidates` answering `jobs` as every candidate, none pending. */
+    const candidatesOf =
+      (jobs: PricedPosting[]): AutoEnqueueInput['readCandidates'] =>
+      (_tx, _pending, take) =>
+        Promise.resolve({
+          candidates: jobs.length,
+          inOtherRuns: 0,
+          unscorable: 0,
+          jobs: jobs.slice(0, take),
+        });
+
     /** Claims a queued run as the pump does, without executing it. */
     const claim = (runId: string) =>
       h.prisma.jobMatchRun.updateMany({
@@ -1636,8 +1657,7 @@ describe('job runs on a real database (5899)', () => {
         const decision = await h.queue.enqueueAuto(userId, {
           searchRunId: randomUUID(),
           limitAtStartCents: 100,
-          jobs: await h.pricing.price(states),
-          countPending: () => Promise.resolve(0),
+          readCandidates: candidatesOf(await h.pricing.price(states)),
           selection: { kind: 'auto' },
         });
         expect(decision.queued).toBe(12);
@@ -2107,8 +2127,7 @@ describe('job runs on a real database (5899)', () => {
         await h.queue.enqueueAuto(userId, {
           searchRunId: randomUUID(),
           limitAtStartCents: 100,
-          jobs: await h.pricing.price([state]),
-          countPending: () => Promise.resolve(0),
+          readCandidates: candidatesOf(await h.pricing.price([state])),
           selection: { kind: 'auto' },
         });
         h.scheduler.clear();
@@ -2786,6 +2805,258 @@ describe('job runs on a real database (5899)', () => {
       ).toEqual([matchRunChargeKey(autoRun.id)]);
     });
 
+    /**
+     * `descriptions.length` unscored postings found by one search run (seeded
+     * with its id; the run row is not needed), in relevance order, and that
+     * run as auto-score reads it.
+     */
+    async function foundByRun(
+      userId: string,
+      descriptions: string[],
+    ): Promise<{ run: JobSearchRun; postingIds: string[] }> {
+      const tag = randomUUID().slice(0, 8);
+      const rows = await h.postings.upsertListings(
+        descriptions.map((description, index) => ({
+          id: `found-${tag}-${index}`,
+          source: SOURCE,
+          title: `Engineer ${tag} ${index}`,
+          company: `Company ${tag}`,
+          description,
+          url: '',
+          location: 'Berlin',
+          postedDate: new Date(Date.now() - 24 * 60 * 60 * 1000),
+        })),
+      );
+      const run = {
+        id: randomUUID(),
+        auth0_user_id: userId,
+        filters: {},
+        auto_score_limit_cents: 500,
+      } as unknown as JobSearchRun;
+      const foundAt = new Date();
+      await h.prisma.userJobState.createMany({
+        data: rows.map((row, rank) => ({
+          auth0_user_id: userId,
+          posting_id: row.id,
+          relevance_rank: rank,
+          last_run_id: run.id,
+          last_found_at: foundAt,
+        })),
+      });
+      return { run, postingIds: rows.map((row) => row.id) };
+    }
+
+    const scorable = (count: number) =>
+      Array.from({ length: count }, (_, index) => `${LONG_TEXT} (${index})`);
+
+    /** The estimate of a run over the first `count` of `postingIds`. */
+    async function estimateOfFirst(
+      userId: string,
+      postingIds: string[],
+      count: number,
+    ): Promise<number> {
+      const states = await h.prisma.userJobState.findMany({
+        where: {
+          auth0_user_id: userId,
+          posting_id: { in: postingIds.slice(0, count) },
+        },
+        orderBy: { relevance_rank: 'asc' },
+        select: { posting_id: true, custom_description: true, posting: true },
+      });
+      return h.billing.estimateRunCostCents(await h.pricing.price(states));
+    }
+
+    /** The counts of `outcome` add up, and what stopped it is said. */
+    function expectAddsUp(outcome: StoredAutoScoreOutcome): void {
+      expect(outcome.inOtherRuns + outcome.queued + outcome.leftUnscored).toBe(
+        outcome.candidates,
+      );
+      expect(outcome.leftUnscored > 0).toBe(outcome.stoppedBy !== null);
+      expect(outcome.remainingSelection?.n ?? 0).toBe(
+        Math.min(outcome.leftUnscored, 200),
+      );
+    }
+
+    it('offers the rest as a selection that resolves to exactly the jobs left, never rows of older searches', async () => {
+      const userId = await scorer(10_000);
+      const older = await seedFeed(userId, 3);
+      await h.prisma.userJobState.updateMany({
+        where: { auth0_user_id: userId, posting_id: { in: older } },
+        data: { last_found_at: new Date(Date.now() - 60 * 60 * 1000) },
+      });
+      await setDraft(userId, queries(`rest ${randomUUID().slice(0, 8)}`, 6));
+      await settings().put(userId, { limitCents: 10 });
+      const queued = await h.searchRuns.start(userId, {});
+      await h.scheduler.take()();
+      h.scheduler.clear();
+
+      const outcome = (await h.searchRuns.get(userId, queued.id)).autoScore!;
+      expect(outcome.leftUnscored).toBeGreaterThan(0);
+      expectAddsUp(outcome);
+      const autoRun = (await autoRunOf(queued.id))!;
+      const leftovers = (
+        await h.prisma.userJobState.findMany({
+          where: {
+            auth0_user_id: userId,
+            last_run_id: queued.id,
+            posting_id: { notIn: autoRun.posting_ids },
+          },
+          orderBy: { relevance_rank: 'asc' },
+        })
+      ).map((state) => state.posting_id);
+      const resolved = await h.selections.resolve(
+        userId,
+        outcome.remainingSelection!,
+        { pending: new Set(autoRun.posting_ids), free: false },
+      );
+      expect(resolved.states.map((state) => state.posting_id)).toEqual(
+        leftovers,
+      );
+    });
+
+    it('counts the candidates under the lock, so jobs scored meanwhile are counted nowhere and the counts add up', async () => {
+      const userId = await createUser({
+        balanceCents: 10_000,
+        freeEligible: true,
+      });
+      await setDraft(userId, queries(`race ${randomUUID().slice(0, 8)}`, 10));
+      const queued = await h.searchRuns.start(userId, {});
+      const enqueueAuto = h.queue.enqueueAuto.bind(h.queue);
+      const spy = jest
+        .spyOn(h.queue, 'enqueueAuto')
+        .mockImplementation(async (user, input) => {
+          // The free match scores 3 of its postings as auto-score starts.
+          const free = (await h.prisma.jobMatchRun.findFirst({
+            where: { search_run_id: queued.id, free: true },
+          }))!;
+          await h.prisma.userJobState.updateMany({
+            where: {
+              auth0_user_id: user,
+              posting_id: { in: free.posting_ids.slice(0, 3) },
+            },
+            data: { match_scored_at: new Date(), match_overall: 70 },
+          });
+          return enqueueAuto(user, input);
+        });
+      try {
+        await h.scheduler.take()();
+      } finally {
+        spy.mockRestore();
+      }
+      h.scheduler.clear();
+
+      const outcome = (await h.searchRuns.get(userId, queued.id)).autoScore!;
+      expect(outcome).toMatchObject({
+        candidates: 27,
+        inOtherRuns: 22,
+        queued: 5,
+        leftUnscored: 0,
+        stoppedBy: null,
+        remainingSelection: null,
+      });
+    });
+
+    it('counts every unscorable row, past the first 210 too, so nothing is left with nothing said', async () => {
+      const userId = await scorer(10_000);
+      const { run } = await foundByRun(userId, [
+        ...scorable(5),
+        ...Array<string>(205).fill('Too short.'),
+        ...scorable(5),
+      ]);
+      await settings().put(userId, { limitCents: 500 });
+
+      const outcome = await h.autoScore.enqueueFor(run);
+      h.scheduler.clear();
+
+      expect(outcome).toMatchObject({
+        status: 'queued',
+        candidates: 10,
+        unscorable: 205,
+        queued: 10,
+        leftUnscored: 0,
+        stoppedBy: null,
+        remainingSelection: null,
+      });
+    });
+
+    it('stops at the balance with stoppedBy balance', async () => {
+      const userId = await scorer();
+      const { run, postingIds } = await foundByRun(userId, scorable(6));
+      const three = await estimateOfFirst(userId, postingIds, 3);
+      await h.prisma.appUser.update({
+        where: { auth0_user_id: userId },
+        data: { balance_usd_cents: three, purchased_balance_usd_cents: three },
+      });
+
+      const outcome = await h.autoScore.enqueueFor(run);
+      h.scheduler.clear();
+
+      expect(outcome).toMatchObject({
+        status: 'queued',
+        candidates: 6,
+        queued: 3,
+        leftUnscored: 3,
+        stoppedBy: 'balance',
+      });
+      expectAddsUp(outcome);
+    });
+
+    it('stops at 200 jobs with stoppedBy job_cap when the next one still fits', async () => {
+      const userId = await scorer(100_000);
+      const { run, postingIds } = await foundByRun(userId, scorable(205));
+      await settings().put(userId, { limitCents: 500 });
+      expect(
+        await estimateOfFirst(userId, postingIds, 201),
+      ).toBeLessThanOrEqual(500);
+
+      const outcome = await h.autoScore.enqueueFor(run);
+      h.scheduler.clear();
+
+      expect(outcome).toMatchObject({
+        status: 'queued',
+        candidates: 205,
+        queued: 200,
+        leftUnscored: 5,
+        stoppedBy: 'job_cap',
+      });
+      expectAddsUp(outcome);
+    });
+
+    it('stops at the room left under the 500 pending postings with stoppedBy queue_cap', async () => {
+      const userId = await scorer(100_000);
+      const { run, postingIds } = await foundByRun(userId, scorable(150));
+      await settings().put(userId, { limitCents: 500 });
+      // 400 postings already wait in a free run (which holds no balance).
+      const waiting = await h.prisma.jobMatchRun.create({
+        data: {
+          auth0_user_id: userId,
+          status: 'queued',
+          posting_ids: Array.from({ length: 400 }, () => randomUUID()),
+          total: 400,
+          free: true,
+        },
+      });
+      expect(
+        await estimateOfFirst(userId, postingIds, 101),
+      ).toBeLessThanOrEqual(500);
+
+      const outcome = await h.autoScore.enqueueFor(run);
+      h.scheduler.clear();
+      await h.prisma.jobMatchRun.update({
+        where: { id: waiting.id },
+        data: { status: 'cancelled', error: 'CANCELLED' },
+      });
+
+      expect(outcome).toMatchObject({
+        status: 'queued',
+        candidates: 150,
+        queued: 100,
+        leftUnscored: 50,
+        stoppedBy: 'queue_cap',
+      });
+      expectAddsUp(outcome);
+    });
+
     it('selects with the filters snapshotted at the start, not the draft edited since', async () => {
       const userId = await scorer();
       const tag = `snap ${randomUUID().slice(0, 8)}`;
@@ -2980,7 +3251,7 @@ describe('job runs on a real database (5899)', () => {
       expect(await autoRunOf(queued.id)).toBeNull();
     });
 
-    it('recovery records the auto run a lapsed search run queued, else not_started', async () => {
+    it('recovery records the auto run a lapsed search run queued, counted as all there is, else not_started', async () => {
       const userId = await createUser({ balanceCents: 1000 });
       const lapsed = () =>
         h.prisma.jobSearchRun.create({
@@ -3018,8 +3289,16 @@ describe('job runs on a real database (5899)', () => {
         autoScore: {
           status: 'queued',
           matchRunId: autoRun.id,
+          candidates: 1,
+          inOtherRuns: 0,
           queued: 1,
+          leftUnscored: 0,
           estimatedCostCents: 2,
+          remainingSelection: {
+            kind: 'top',
+            n: 200,
+            filters: { remote: true },
+          },
           run: { status: 'queued', scored: 0 },
         },
       });

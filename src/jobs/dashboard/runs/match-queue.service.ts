@@ -65,34 +65,56 @@ export interface EnqueueInput {
   searchRunId?: string;
 }
 
+/**
+ * A search run's auto-score candidates as read under the lock (see
+ * {@link AutoEnqueueInput.readCandidates}).
+ */
+export interface AutoCandidates {
+  /** Scorable candidates, pending in the user's runs or not. */
+  candidates: number;
+  /** Of `candidates`, those pending in the user's runs. */
+  inOtherRuns: number;
+  /** Candidate rows too short to score, pending or not. */
+  unscorable: number;
+  /**
+   * The first scorable candidates not pending, in relevance order, priced
+   * (at most the `take` asked for).
+   */
+  jobs: PricedPosting[];
+}
+
 /** What {@link MatchQueueService.enqueueAuto} packs into an auto-score run. */
 export interface AutoEnqueueInput {
   /** The search run whose results these are. */
   searchRunId: string;
   /** The limit snapshotted when the search started (consent). */
   limitAtStartCents: number;
-  /** Scorable candidates in relevance order, priced. */
-  jobs: PricedPosting[];
   /**
-   * How many candidates (scorable or not) are among `pendingIds`, read in
-   * the transaction: the `inOtherRuns` of the outcome.
+   * Reads the candidates in the lock's transaction: every posting of
+   * `pendingIds` counted as pending, and at most `take` jobs.
    */
-  countPending: (
+  readCandidates: (
     tx: Prisma.TransactionClient,
-    pendingIds: string[],
-  ) => Promise<number>;
+    pendingIds: ReadonlySet<string>,
+    take: number,
+  ) => Promise<AutoCandidates>;
   /** Stored on the run for audit. */
   selection: Prisma.InputJsonObject;
 }
 
-/** {@link MatchQueueService.enqueueAuto}'s decision. */
+/**
+ * {@link MatchQueueService.enqueueAuto}'s decision. The counts add up:
+ * `candidates = inOtherRuns + queued + ` the scorable candidates left.
+ */
 export interface AutoEnqueueDecision {
   /** The queued run; null when skipped. */
   run: JobMatchRun | null;
   skipReason: AutoScoreSkipReason | null;
   /** The limit applied: the lower of the snapshot and the current one. */
   limitCents: number;
+  candidates: number;
   inOtherRuns: number;
+  unscorable: number;
   queued: number;
   stoppedBy: AutoScoreStoppedBy | null;
   estimatedCostCents: number;
@@ -268,20 +290,24 @@ export class MatchQueueService {
   /**
    * Queues a search run's paid auto-score run, packed instead of refused.
    * Under the lock, in order:
-   * 1. The scoring settings are read again: auto-score turned off since the
-   *    search started skips (`disabled`), and the limit applied is the
-   *    lower of the snapshot and the current one (withdrawn or lowered
-   *    consent wins).
-   * 2. Candidates pending in the user's runs (the free match among them)
-   *    are left out and counted (`inOtherRuns`); none left skips
-   *    (`no_candidates`), a full queue too (`queue_full`).
-   * 3. The largest prefix (at most 200, and the room left under the
-   *    500-posting cap) whose estimate fits min(limit, balance minus the
-   *    reservations). None: `limit_too_low` when the first job alone is over
-   *    the limit, else `insufficient_balance`, with that job's estimate.
-   * 4. Inserts the queued run with that estimate as its reservation.
+   * 1. The scoring settings are read again: the limit applied is the lower
+   *    of the snapshot and the current one (withdrawn or lowered consent
+   *    wins).
+   * 2. The candidates are read and counted in the same transaction
+   *    (`readCandidates`), those pending in the user's runs (the free match
+   *    among them) as `inOtherRuns`, so the counts add up.
+   * 3. Auto-score turned off since the search started skips (`disabled`);
+   *    no candidate left skips (`no_candidates`), a full queue too
+   *    (`queue_full`).
+   * 4. The largest prefix (at most 200, and the room left under the
+   *    500-posting cap) whose estimate fits min(limit, balance minus what
+   *    the paid runs hold). None: `limit_too_low` when the first job alone
+   *    is over the limit, else `insufficient_balance`, with that job's
+   *    estimate. A shorter prefix says what stopped it (`stoppedBy`).
+   * 5. Inserts the queued run with that estimate as its reservation.
    * A second auto-score run for the same search run (a zombie worker) hits
-   * `job_match_runs_search_run_id_free_key`: the existing one is returned.
+   * `job_match_runs_search_run_id_free_key`: the existing one is returned,
+   * counted as all there is (`candidates = queued`).
    */
   async enqueueAuto(
     userId: string,
@@ -306,6 +332,23 @@ export class MatchQueueService {
             input.limitAtStartCents,
             settings.limitCents,
           );
+          const active = await this.userState.activeRuns(tx, userId);
+          const pending = pendingPostings(active);
+          const maxJobs = Math.max(
+            0,
+            Math.min(MAX_JOBS_PER_RUN, MAX_ACTIVE_JOBS_PER_USER - pending.size),
+          );
+          // One more job than fits, to tell what stopped the prefix.
+          const read = await input.readCandidates(
+            tx,
+            new Set(pending.keys()),
+            maxJobs + 1,
+          );
+          const counts = {
+            candidates: read.candidates,
+            inOtherRuns: read.inOtherRuns,
+            unscorable: read.unscorable,
+          };
           const skipped = (
             skipReason: AutoScoreSkipReason,
             more: Partial<AutoEnqueueDecision> = {},
@@ -313,7 +356,7 @@ export class MatchQueueService {
             run: null,
             skipReason,
             limitCents,
-            inOtherRuns: 0,
+            ...counts,
             queued: 0,
             stoppedBy: null,
             estimatedCostCents: 0,
@@ -325,25 +368,14 @@ export class MatchQueueService {
           if (!settings.autoScore) {
             return skipped('disabled');
           }
-
-          const active = await this.userState.activeRuns(tx, userId);
-          const pending = pendingPostings(active);
-          const inOtherRuns =
-            pending.size > 0
-              ? await input.countPending(tx, [...pending.keys()])
-              : 0;
-          const jobs = input.jobs.filter((job) => !pending.has(job.postingId));
+          const jobs = read.jobs;
           if (jobs.length === 0) {
-            return skipped('no_candidates', { inOtherRuns });
+            return skipped('no_candidates');
           }
           if (!queueHasRoom(active, pending.size, 1, 1)) {
-            return skipped('queue_full', { inOtherRuns });
+            return skipped('queue_full');
           }
 
-          const maxJobs = Math.min(
-            MAX_JOBS_PER_RUN,
-            MAX_ACTIVE_JOBS_PER_USER - pending.size,
-          );
           const balanceCents = await this.billing.getBalanceCents(userId, tx);
           const availableCents = new Prisma.Decimal(balanceCents)
             .minus(await this.userState.heldCents(tx, userId, active))
@@ -355,7 +387,10 @@ export class MatchQueueService {
             budget,
             maxJobs,
           );
-          const amounts = { inOtherRuns, balanceCents, availableCents };
+          const amounts = {
+            balanceCents,
+            availableCents: Math.max(0, availableCents),
+          };
           if (prefix.jobs === 0) {
             const requiredCents = this.billing.estimateRunCostCents(
               jobs.slice(0, 1),
@@ -368,6 +403,7 @@ export class MatchQueueService {
             );
           }
 
+          // `jobs` holds the job after a shorter prefix (one more was read).
           let stoppedBy: AutoScoreStoppedBy | null = null;
           if (prefix.jobs < jobs.length) {
             const nextFits =
@@ -376,7 +412,9 @@ export class MatchQueueService {
               ) <= budget;
             stoppedBy =
               prefix.jobs === maxJobs && nextFits
-                ? 'job_cap'
+                ? maxJobs < MAX_JOBS_PER_RUN
+                  ? 'queue_cap'
+                  : 'job_cap'
                 : limitCents <= availableCents
                   ? 'cost_limit'
                   : 'balance';
@@ -402,6 +440,7 @@ export class MatchQueueService {
             run,
             skipReason: null,
             limitCents,
+            ...counts,
             ...amounts,
             queued: prefix.jobs,
             stoppedBy,
@@ -424,7 +463,9 @@ export class MatchQueueService {
         run: existing,
         skipReason: null,
         limitCents: input.limitAtStartCents,
+        candidates: existing.total,
         inOtherRuns: 0,
+        unscorable: 0,
         queued: existing.total,
         stoppedBy: null,
         estimatedCostCents: existing.estimated_cost_cents?.toNumber() ?? 0,

@@ -881,6 +881,19 @@ describe('toSearchRunDto', () => {
     });
   });
 
+  it('maps the queue_cap stop of an auto-score outcome', () => {
+    const dto = toSearchRunDto(
+      searchRun({
+        auto_score: true,
+        auto_score_limit_cents: 100,
+        auto_score_outcome: { status: 'queued', stoppedBy: 'queue_cap' },
+      }),
+      null,
+    );
+
+    expect(dto.autoScore?.stoppedBy).toBe('queue_cap');
+  });
+
   it('reads a malformed stored auto-score outcome defensively', () => {
     const dto = toSearchRunDto(
       searchRun({

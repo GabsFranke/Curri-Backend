@@ -355,11 +355,21 @@ export const AUTO_SCORE_SKIP_REASONS = [
 ] as const;
 export type AutoScoreSkipReason = (typeof AUTO_SCORE_SKIP_REASONS)[number];
 
-/** What stopped an auto-score run from taking more postings. */
+/**
+ * What stopped an auto-score run from taking more postings
+ * (`AutoScoreOutcome.stoppedBy`; null when it took every candidate not in
+ * other runs):
+ * - `cost_limit`: the limit binds;
+ * - `balance`: the available balance binds;
+ * - `job_cap`: the run holds 200 postings and the next one still fitted;
+ * - `queue_cap`: the room left under the 500 postings one user may have
+ *   waiting or scoring binds, and the next one still fitted.
+ */
 export const AUTO_SCORE_STOPPED_BY = [
   'cost_limit',
   'balance',
   'job_cap',
+  'queue_cap',
 ] as const;
 export type AutoScoreStoppedBy = (typeof AUTO_SCORE_STOPPED_BY)[number];
 
@@ -469,7 +479,8 @@ export class AutoScoreOutcomeDto {
   @ApiProperty({
     type: Number,
     nullable: true,
-    description: 'Balance minus the reservations of queued and running runs',
+    description:
+      'Balance minus what the paid runs hold (queued, running, ended and not charged yet), at least 0',
   })
   availableCents: number | null;
 

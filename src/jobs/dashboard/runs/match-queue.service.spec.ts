@@ -481,13 +481,27 @@ describe('MatchQueueService', () => {
             cached: false,
           }) as unknown as PricedPosting,
       );
+    /**
+     * `readCandidates` over `pool` (scorable, in relevance order) as the
+     * auto-score service reads it: the pending ones counted, the first
+     * `take` others kept.
+     */
+    const reading = (pool: PricedPosting[], unscorable = 0) =>
+      jest.fn((_tx: unknown, pendingIds: ReadonlySet<string>, take: number) => {
+        const left = pool.filter((job) => !pendingIds.has(job.postingId));
+        return Promise.resolve({
+          candidates: pool.length,
+          inOtherRuns: pool.length - left.length,
+          unscorable,
+          jobs: left.slice(0, take),
+        });
+      });
     const autoInput = (
       overrides: Partial<AutoEnqueueInput> = {},
     ): AutoEnqueueInput => ({
       searchRunId: 'search-1',
       limitAtStartCents: 150,
-      jobs: priced(4),
-      countPending: jest.fn().mockResolvedValue(0),
+      readCandidates: reading(priced(4)),
       selection: { kind: 'auto', searchRunId: 'search-1', filters: {} },
       ...overrides,
     });
@@ -513,6 +527,9 @@ describe('MatchQueueService', () => {
       expect(decision).toMatchObject({
         skipReason: null,
         limitCents: 150,
+        candidates: 4,
+        inOtherRuns: 0,
+        unscorable: 0,
         queued: 4,
         stoppedBy: null,
         estimatedCostCents: 6,
@@ -521,6 +538,18 @@ describe('MatchQueueService', () => {
       });
       expect(billing.getBalanceCents).toHaveBeenCalledWith(USER, tx);
       expect(scheduler.schedule).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the candidates in the lock transaction, one more than fits', async () => {
+      const readCandidates = reading(priced(4), 2);
+
+      const decision = await queue.enqueueAuto(
+        USER,
+        autoInput({ readCandidates }),
+      );
+
+      expect(readCandidates).toHaveBeenCalledWith(tx, new Set(), 201);
+      expect(decision).toMatchObject({ candidates: 4, unscorable: 2 });
     });
 
     it('applies the lower of the snapshot and the current limit, and stops at it', async () => {
@@ -532,7 +561,7 @@ describe('MatchQueueService', () => {
 
       const decision = await queue.enqueueAuto(
         USER,
-        autoInput({ jobs: priced(40) }),
+        autoInput({ readCandidates: reading(priced(40)) }),
       );
 
       expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
@@ -554,7 +583,7 @@ describe('MatchQueueService', () => {
 
       const decision = await queue.enqueueAuto(
         USER,
-        autoInput({ jobs: priced(40) }),
+        autoInput({ readCandidates: reading(priced(40)) }),
       );
 
       expect(decision).toMatchObject({
@@ -569,27 +598,81 @@ describe('MatchQueueService', () => {
 
       const decision = await queue.enqueueAuto(
         USER,
-        autoInput({ limitAtStartCents: 500, jobs: priced(250) }),
+        autoInput({
+          limitAtStartCents: 500,
+          readCandidates: reading(priced(250)),
+        }),
       );
 
-      expect(decision).toMatchObject({ queued: 200, stoppedBy: 'job_cap' });
+      expect(decision).toMatchObject({
+        candidates: 250,
+        queued: 200,
+        stoppedBy: 'job_cap',
+      });
     });
 
-    it('leaves pending candidates out and counts them as in other runs', async () => {
-      runs = [active({ posting_ids: ['j0', 'j1', 'other'] })];
-      const countPending = jest.fn().mockResolvedValue(3);
+    it('stops at the room left under the 500 pending postings with queue_cap', async () => {
+      billing.getBalanceCents.mockResolvedValue(10_000);
+      runs = [
+        active({
+          posting_ids: priced(400, 'w').map((job) => job.postingId),
+          estimated_cost_cents: null,
+        }),
+      ];
+      const readCandidates = reading(priced(250));
 
       const decision = await queue.enqueueAuto(
         USER,
-        autoInput({ countPending }),
+        autoInput({ limitAtStartCents: 500, readCandidates }),
       );
 
-      expect(countPending).toHaveBeenCalledWith(tx, ['j0', 'j1', 'other']);
+      expect(readCandidates.mock.calls[0][2]).toBe(101);
+      expect(decision).toMatchObject({
+        candidates: 250,
+        inOtherRuns: 0,
+        queued: 100,
+        stoppedBy: 'queue_cap',
+      });
+    });
+
+    it('leaves pending candidates out and counts them as in other runs, the counts adding up', async () => {
+      runs = [active({ posting_ids: ['j0', 'j1', 'other'] })];
+      const readCandidates = reading(priced(6));
+      // 1 cent held by that run: room for one job.
+      billing.getBalanceCents.mockResolvedValue(2.5);
+
+      const decision = await queue.enqueueAuto(
+        USER,
+        autoInput({ readCandidates }),
+      );
+
+      expect(readCandidates).toHaveBeenCalledWith(
+        tx,
+        new Set(['j0', 'j1', 'other']),
+        201,
+      );
       expect(tx.jobMatchRun.create.mock.calls[0][0].data.posting_ids).toEqual([
         'j2',
-        'j3',
       ]);
-      expect(decision).toMatchObject({ inOtherRuns: 3, queued: 2 });
+      expect(decision).toMatchObject({
+        candidates: 6,
+        inOtherRuns: 2,
+        queued: 1,
+        stoppedBy: 'balance',
+      });
+    });
+
+    it('reports the available balance as 0 when the paid runs hold more than the balance', async () => {
+      billing.getBalanceCents.mockResolvedValue(1);
+      runs = [active({ estimated_cost_cents: new Prisma.Decimal(5) })];
+
+      const decision = await queue.enqueueAuto(USER, autoInput());
+
+      expect(decision).toMatchObject({
+        skipReason: 'insufficient_balance',
+        balanceCents: 1,
+        availableCents: 0,
+      });
     });
 
     it.each([
@@ -602,14 +685,14 @@ describe('MatchQueueService', () => {
             score_settings_updated_at: new Date(),
           });
         },
-        {},
+        { candidates: 4, inOtherRuns: 0 },
       ],
       [
         'no_candidates',
         (): void => {
           runs = [active({ posting_ids: ['j0', 'j1', 'j2', 'j3'] })];
         },
-        {},
+        { candidates: 4, inOtherRuns: 4 },
       ],
       [
         'queue_full',
@@ -668,6 +751,9 @@ describe('MatchQueueService', () => {
       });
       expect(decision).toMatchObject({
         run: { id: 'auto-0' },
+        candidates: 4,
+        inOtherRuns: 0,
+        unscorable: 0,
         queued: 4,
         estimatedCostCents: 6,
       });

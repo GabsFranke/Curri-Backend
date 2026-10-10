@@ -9,19 +9,15 @@ import {
   AUTO_SCORE_DEFAULT_LIMIT_CENTS,
   MAX_JOBS_PER_RUN,
   PROFILE_SECTIONS_REQUIRED,
-  SELECTION_READ_SLACK,
 } from '../core/jobs-dashboard.constants';
-import {
-  JobsUserStateService,
-  pendingPostings,
-} from '../jobs-user-state.service';
+import { JobsUserStateService } from '../jobs-user-state.service';
 import type {
   AutoScoreOutcomeDto,
   AutoScoreSkipReason,
   RemainingSelectionDto,
 } from './dto/runs.dto';
 import { MatchPricingService } from './match-pricing.service';
-import { MatchQueueService } from './match-queue.service';
+import { type AutoCandidates, MatchQueueService } from './match-queue.service';
 import {
   isScorable,
   selectionFeedQuery,
@@ -104,8 +100,10 @@ export function notStartedAutoScore(
 /**
  * The outcome recovery stores for a run that had auto-score on and stopped
  * before storing one: `queued` with the auto-score run this search run
- * queued, if any (a later write of its worker corrects the counts), else
- * {@link notStartedAutoScore}.
+ * queued, if any, counted as all there is (`candidates = queued`; a later
+ * write of its worker corrects the counts) and, as nothing else was
+ * counted, "score the rest" over the top 200 unscored postings of its
+ * filters; else {@link notStartedAutoScore}.
  */
 export async function recoveredAutoScore(
   prisma: PrismaService,
@@ -120,8 +118,10 @@ export async function recoveredAutoScore(
   }
   return outcomeOf(run, 'queued', {
     matchRunId: queued.id,
+    candidates: queued.total,
     queued: queued.total,
     estimatedCostCents: queued.estimated_cost_cents?.toNumber() ?? 0,
+    remainingSelection: remainingSelection(run, MAX_JOBS_PER_RUN),
   });
 }
 
@@ -148,13 +148,15 @@ export function autoScoreJson(
  * Candidates: the run's rows (`last_run_id`) that pass the feed query of
  * the filter snapshot (view `all`, so not hidden and posted in the last 60
  * days unless the filters say otherwise; `matchTiers` ignored) and are
- * unscored, by `relevance_rank`, at most 210 read; rows too short to score
- * are dropped and counted. The snapshot, not the current draft, decides:
- * the search ran with it, and the user pressed Search with it visible.
- * `MatchQueueService.enqueueAuto` then decides under the lock (settings
- * read again, pending postings left out, packing within min(limit,
- * available)). A user with fewer than 3 profile sections is skipped
- * (`profile_incomplete`): scoring against an empty profile buys no signal.
+ * unscored, by `relevance_rank`. The snapshot, not the current draft,
+ * decides: the search ran with it, and the user pressed Search with it
+ * visible. `MatchQueueService.enqueueAuto` decides under the lock
+ * (settings read again, packing within min(limit, available)) and reads
+ * the candidates in that transaction ({@link readCandidates}), so the
+ * counts add up and "score the rest" (`top` over the same filters, the
+ * newest search first) resolves to exactly the scorable ones left. A user
+ * with fewer than 3 profile sections is skipped (`profile_incomplete`):
+ * scoring against an empty profile buys no signal.
  */
 @Injectable()
 export class AutoScoreService {
@@ -213,50 +215,17 @@ export class AutoScoreService {
     const base: Prisma.UserJobStateWhereInput = {
       AND: [feed.where, { last_run_id: run.id }, { match_scored_at: null }],
     };
-    const before = [
-      ...pendingPostings(
-        await this.userState.activeRuns(this.prisma, userId),
-      ).keys(),
-    ];
-    const [total, rows] = await Promise.all([
-      this.prisma.userJobState.count({ where: base }),
-      this.prisma.userJobState.findMany({
-        where:
-          before.length > 0
-            ? { AND: [base, { posting_id: { notIn: before } }] }
-            : base,
-        orderBy: [
-          { relevance_rank: { sort: 'asc', nulls: 'last' } },
-          { id: 'asc' },
-        ],
-        take: MAX_JOBS_PER_RUN + SELECTION_READ_SLACK,
-        select: {
-          posting_id: true,
-          custom_description: true,
-          match_scored_at: true,
-          posting: true,
-        },
-      }),
-    ]);
-    const scorable: SelectedState[] = rows.filter(isScorable);
-    const unscorable = rows.length - scorable.length;
-    const candidates = Math.max(0, total - unscorable);
 
     const decision = await this.queue.enqueueAuto(userId, {
       searchRunId: run.id,
       limitAtStartCents: limitAtStart(run),
-      jobs: await this.pricing.price(scorable),
-      countPending: (tx, pendingIds) =>
-        tx.userJobState.count({
-          where: { AND: [base, { posting_id: { in: pendingIds } }] },
-        }),
+      readCandidates: (tx, pendingIds, take) =>
+        this.readCandidates(tx, base, pendingIds, take),
       selection: { kind: 'auto', searchRunId: run.id, filters: { ...filters } },
     });
 
-    const leftUnscored = Math.max(
-      0,
-      candidates - decision.inOtherRuns - decision.queued,
-    );
+    const leftUnscored =
+      decision.candidates - decision.inOtherRuns - decision.queued;
     const offersRest = !(
       ['disabled', 'profile_incomplete'] as Array<AutoScoreSkipReason | null>
     ).includes(decision.skipReason);
@@ -265,9 +234,9 @@ export class AutoScoreService {
       skipReason: decision.skipReason,
       matchRunId: decision.run?.id ?? null,
       limitCents: decision.limitCents,
-      candidates,
+      candidates: decision.candidates,
       inOtherRuns: decision.inOtherRuns,
-      unscorable,
+      unscorable: decision.unscorable,
       queued: decision.queued,
       leftUnscored,
       stoppedBy: decision.stoppedBy,
@@ -278,6 +247,62 @@ export class AutoScoreService {
       remainingSelection: offersRest
         ? remainingSelection(run, leftUnscored)
         : null,
+    };
+  }
+
+  /**
+   * The rows of `base` in `tx`, in relevance order, a page of 200 at a
+   * time, every one classified: too short to score (`unscorable`), else a
+   * candidate, pending in the user's runs (`pendingIds`: `inOtherRuns`) or
+   * not (the first `take` of those kept and priced through `tx`).
+   */
+  private async readCandidates(
+    tx: Prisma.TransactionClient,
+    base: Prisma.UserJobStateWhereInput,
+    pendingIds: ReadonlySet<string>,
+    take: number,
+  ): Promise<AutoCandidates> {
+    const kept: SelectedState[] = [];
+    let candidates = 0;
+    let inOtherRuns = 0;
+    let unscorable = 0;
+    for (let skip = 0; ; skip += MAX_JOBS_PER_RUN) {
+      const rows = await tx.userJobState.findMany({
+        where: base,
+        orderBy: [
+          { relevance_rank: { sort: 'asc', nulls: 'last' } },
+          { id: 'asc' },
+        ],
+        skip,
+        take: MAX_JOBS_PER_RUN,
+        select: {
+          posting_id: true,
+          custom_description: true,
+          match_scored_at: true,
+          posting: true,
+        },
+      });
+      for (const row of rows) {
+        if (!isScorable(row)) {
+          unscorable += 1;
+          continue;
+        }
+        candidates += 1;
+        if (pendingIds.has(row.posting_id)) {
+          inOtherRuns += 1;
+        } else if (kept.length < take) {
+          kept.push(row);
+        }
+      }
+      if (rows.length < MAX_JOBS_PER_RUN) {
+        break;
+      }
+    }
+    return {
+      candidates,
+      inOtherRuns,
+      unscorable,
+      jobs: await this.pricing.price(kept, tx),
     };
   }
 }
