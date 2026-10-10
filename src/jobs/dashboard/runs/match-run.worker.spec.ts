@@ -341,6 +341,20 @@ describe('MatchRunWorker', () => {
     );
   });
 
+  it('asks for the extraction slots first for a card run, in turn for a bulk run', async () => {
+    await executed();
+    run.lane = 'single';
+    run.status = 'running';
+    run.lease_expires_at = new Date(Date.now() + 60_000);
+    await executed();
+
+    expect(
+      matching.matchJobs.mock.calls.map(
+        (call: unknown[]) => (call[2] as MatchJobsHooks).priority,
+      ),
+    ).toEqual(['normal', 'high']);
+  });
+
   it('scores a posting with the description the user pasted, under its content hash', async () => {
     const text = 'The full description the user pasted. '.repeat(10);
     states[0].custom_description = text;

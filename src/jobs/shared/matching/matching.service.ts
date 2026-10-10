@@ -13,6 +13,7 @@ import {
   MAX_MUST_HAVE_SKILLS,
 } from '../types/job-requirements.types';
 import {
+  ExtractionPriority,
   RequirementExtraction,
   RequirementExtractorService,
 } from '../extraction/requirement-extractor.service';
@@ -47,7 +48,8 @@ import {
 } from './role-fit.util';
 
 /**
- * How many jobs have their requirements extracted at once.
+ * How many jobs of one `matchJobs` batch have their requirements extracted
+ * at once.
  *
  * Each uncached job costs one quality-model extraction call, so an unbounded
  * `Promise.all` over a large result set would open dozens of simultaneous LLM
@@ -55,6 +57,13 @@ import {
  * Bedrock account's per-minute quota for the quality model, so the default is
  * 2; set `JOBS_MATCH_CONCURRENCY` (1 to 8) for accounts with more headroom.
  * Throttled calls are retried with backoff either way.
+ *
+ * The bulk and single match lanes run batches side by side, so the calls of
+ * the whole process are also capped, by `JOBS_EXTRACTION_MAX_INFLIGHT`
+ * (default 3; see `extractionMaxInflight`), card batches first. A slot
+ * takes about 9 s per extraction (measured), so 80 uncached jobs take about
+ * 6 minutes at 2 per run and about 3 at 4. Raise both (4 per run, 6 per
+ * process) only after confirming the quality model's quota.
  */
 export const DEFAULT_MATCH_CONCURRENCY = 2;
 const MAX_MATCH_CONCURRENCY = 8;
@@ -326,7 +335,12 @@ export class MatchingService {
       jobs,
       matchConcurrency(),
       async (job) => {
-        const outcome = await this.evaluateJob(profile, candidate, job);
+        const outcome = await this.evaluateJob(
+          profile,
+          candidate,
+          job,
+          hooks.priority,
+        );
         if (!hooks.onJobEvaluated) return outcome;
 
         const score = outcome.scored && {
@@ -609,11 +623,14 @@ export class MatchingService {
     profile: UserMatchProfile,
     candidate: CandidateRole,
     job: JobListing,
+    priority: ExtractionPriority = 'normal',
   ): Promise<JobOutcome> {
     let extraction: RequirementExtraction;
     try {
-      extraction =
-        await this.requirementExtractor.extractRequirementsWithUsage(job);
+      extraction = await this.requirementExtractor.extractRequirementsWithUsage(
+        job,
+        { priority },
+      );
     } catch (error) {
       this.logger.error(
         `Failed to extract requirements for job "${job.title}" (${job.id}): ${(error as Error).message}`,

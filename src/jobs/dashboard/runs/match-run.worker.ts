@@ -383,6 +383,8 @@ export class MatchRunWorker {
       chunk.map((job) => job.listing),
       {
         signal: context.controller.signal,
+        // A card scored on its own overtakes the extractions of bulk runs.
+        priority: run.lane === 'single' ? 'high' : 'normal',
         onJobEvaluated: (event) => {
           writes = writes
             .then(() => this.recordEvaluation(context, event))

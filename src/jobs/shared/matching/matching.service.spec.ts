@@ -829,6 +829,24 @@ describe('MatchingService', () => {
       });
     });
 
+    it('passes the batch priority to every extraction, normal by default', async () => {
+      const jobs = ['job-1', 'job-2'].map((id) => createJob({ id }));
+      mockExtractor.extractRequirementsWithUsage.mockClear();
+
+      await service.matchJobs(USER_ID, jobs, { priority: 'high' });
+      await service.matchJobs(USER_ID, jobs.slice(0, 1));
+
+      expect(
+        mockExtractor.extractRequirementsWithUsage.mock.calls.map(
+          ([job, options]: [JobListing, unknown]) => [job.id, options],
+        ),
+      ).toEqual([
+        ['job-1', { priority: 'high' }],
+        ['job-2', { priority: 'high' }],
+        ['job-1', { priority: 'normal' }],
+      ]);
+    });
+
     it('returns the normal result when the signal is never aborted', async () => {
       const jobs = ['job-1', 'job-2'].map((id) => createJob({ id }));
       const without = await service.matchJobs(USER_ID, jobs);

@@ -198,8 +198,97 @@ export interface RequirementExtraction {
   fromCache: boolean;
 }
 
+/**
+ * Which waiting extraction gets the next free model slot: `high` (a card
+ * scored on its own) before `normal` (bulk runs), each in arrival order.
+ */
+export type ExtractionPriority = 'high' | 'normal';
+
+/** Options of {@link RequirementExtractorService.extractRequirementsWithUsage}. */
+export interface ExtractionOptions {
+  /** Default `normal`. */
+  priority?: ExtractionPriority;
+}
+
+/** Quality-model extraction calls in flight per process when the env is unset. */
+export const DEFAULT_EXTRACTION_MAX_INFLIGHT = 3;
+const MAX_EXTRACTION_MAX_INFLIGHT = 16;
+
+/**
+ * The process-wide cap on quality-model extraction calls in flight, from
+ * `JOBS_EXTRACTION_MAX_INFLIGHT`, clamped to 1..16 (default 3). It bounds
+ * the model traffic of every match run of this process together (each run
+ * also bounds its own, `JOBS_MATCH_CONCURRENCY`); it does not limit across
+ * instances.
+ */
+export function extractionMaxInflight(
+  raw: string | undefined = process.env.JOBS_EXTRACTION_MAX_INFLIGHT,
+): number {
+  const parsed = Number(raw);
+  if (raw === undefined || raw.trim() === '' || !Number.isInteger(parsed)) {
+    return DEFAULT_EXTRACTION_MAX_INFLIGHT;
+  }
+  return Math.min(MAX_EXTRACTION_MAX_INFLIGHT, Math.max(1, parsed));
+}
+
+/**
+ * At most `max` tasks at once; the others wait, `high` priority first, then
+ * in arrival order. A finishing task hands its slot to the next waiter.
+ */
+export class ExtractionLimiter {
+  private inFlight = 0;
+  private readonly waiting: Record<ExtractionPriority, Array<() => void>> = {
+    high: [],
+    normal: [],
+  };
+
+  constructor(readonly max: number) {}
+
+  /** Tasks running now. */
+  get active(): number {
+    return this.inFlight;
+  }
+
+  /** Runs `task` once a slot is free, and frees it when `task` settles. */
+  async run<T>(
+    priority: ExtractionPriority,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    await this.acquire(priority);
+    try {
+      return await task();
+    } finally {
+      this.release();
+    }
+  }
+
+  private acquire(priority: ExtractionPriority): Promise<void> {
+    if (this.inFlight < this.max) {
+      this.inFlight += 1;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => this.waiting[priority].push(resolve));
+  }
+
+  private release(): void {
+    const next = this.waiting.high.shift() ?? this.waiting.normal.shift();
+    if (next) {
+      // The slot passes straight to the waiter: the count is unchanged.
+      next();
+    } else {
+      this.inFlight -= 1;
+    }
+  }
+}
+
 @Injectable()
 export class RequirementExtractorService {
+  /** The quality-model calls of this process (one service instance per app). */
+  private readonly limiter = new ExtractionLimiter(extractionMaxInflight());
+
+  /** Extractions running for a content hash, joined by later callers. */
+  private readonly inFlight = new Map<string, Promise<RequirementExtraction>>();
+
   constructor(
     private readonly llmProxyService: LlmProxyService,
     private readonly jobCacheService: JobCacheService,
@@ -223,9 +312,17 @@ export class RequirementExtractorService {
    * entry. A fallback row cached before this rule existed is treated as a
    * miss. A cache write failure after a successful LLM call is logged and the
    * result is returned uncached, keeping the paid work.
+   *
+   * The model call waits for a slot of the process-wide
+   * {@link ExtractionLimiter} (`options.priority` first; cache hits never
+   * wait). A caller that finds an extraction of the same content hash
+   * already running joins it: it gets the same result with `usage: null`
+   * (like a cache hit, so it is never billed for the leader's call), so two
+   * runs never pay for the same extraction twice.
    */
   async extractRequirementsWithUsage(
     job: JobListing,
+    options: ExtractionOptions = {},
   ): Promise<RequirementExtraction> {
     const jobHash = this.hashFor(job);
 
@@ -248,6 +345,10 @@ export class RequirementExtractorService {
       `Extracting requirements for job "${job.title}" at ${job.company} [hash: ${jobHash.substring(0, 16)}...]`,
     );
 
+    const running = this.inFlight.get(jobHash);
+    if (running) {
+      return this.join(running);
+    }
     const cached = await this.jobCacheService.getByHash(jobHash);
     if (cached && cached.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL) {
       this.logger.log('Cache hit, returning cached requirements');
@@ -258,13 +359,53 @@ export class RequirementExtractorService {
         fromCache: true,
       };
     }
+    // Another caller may have started it while the cache was read.
+    const started = this.inFlight.get(jobHash);
+    if (started) {
+      return this.join(started);
+    }
 
+    const leading = this.extractUncached(
+      job,
+      jobHash,
+      options.priority ?? 'normal',
+    );
+    this.inFlight.set(jobHash, leading);
+    try {
+      return await leading;
+    } finally {
+      if (this.inFlight.get(jobHash) === leading) {
+        this.inFlight.delete(jobHash);
+      }
+    }
+  }
+
+  /**
+   * The result of another caller's running extraction of the same content,
+   * as a cache hit: no usage, so this caller is never billed for it.
+   */
+  private async join(
+    leading: Promise<RequirementExtraction>,
+  ): Promise<RequirementExtraction> {
+    this.logger.log('Joining a running extraction of the same content');
+    const result = await leading;
+    return { ...result, usage: null, fromCache: !result.fallback };
+  }
+
+  /** The model call (through the limiter), the cache write and the fallback. */
+  private async extractUncached(
+    job: JobListing,
+    jobHash: string,
+    priority: ExtractionPriority,
+  ): Promise<RequirementExtraction> {
     let extraction: {
       requirements: ExtractedRequirements | null;
       usage: TokenUsage | null;
     };
     try {
-      extraction = await this.extractWithLlm(job);
+      extraction = await this.limiter.run(priority, () =>
+        this.extractWithLlm(job),
+      );
     } catch (error) {
       this.logger.error(
         `LLM extraction call failed for "${job.title}": ${(error as Error).message}`,

@@ -1,5 +1,6 @@
 import { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { JobListing, MatchScore } from '../../types/job.types';
+import type { ExtractionPriority } from '../extraction/requirement-extractor.service';
 
 /**
  * The slice of a user's profile that the matcher actually scores against.
@@ -121,6 +122,12 @@ export interface MatchJobsHooks {
    * `matchJobs` rejects with the signal's reason instead of returning.
    */
   signal?: AbortSignal;
+  /**
+   * Priority of this batch's extraction calls for the process-wide model
+   * slots (`RequirementExtractorService`): `high` for a card scored on its
+   * own, so it overtakes the waiting calls of bulk runs. Default `normal`.
+   */
+  priority?: ExtractionPriority;
 }
 
 /**

@@ -1,5 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
+  ExtractionLimiter,
+  extractionMaxInflight,
+  type ExtractionPriority,
   extractionPromptChars,
   jobContentHash,
   MAX_EXTRACTION_PROMPT_CHARS,
@@ -939,6 +942,285 @@ describe('RequirementExtractorService', () => {
       expect(
         extractionPromptChars(createMockJob({ description: 'D'.repeat(6000) })),
       ).toBeLessThan(MAX_EXTRACTION_PROMPT_CHARS);
+    });
+  });
+});
+
+describe('ExtractionLimiter', () => {
+  /** A task that resolves when its `release` is called. */
+  const gated = () => {
+    let release!: () => void;
+    const done = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { release, task: () => done };
+  };
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('never runs more than max tasks at once, and hands a freed slot on', async () => {
+    const limiter = new ExtractionLimiter(2);
+    const tasks = [gated(), gated(), gated()];
+    const started: number[] = [];
+
+    const runs = tasks.map((gate, index) =>
+      limiter.run('normal', () => {
+        started.push(index);
+        return gate.task();
+      }),
+    );
+    await tick();
+    expect(started).toEqual([0, 1]);
+    expect(limiter.active).toBe(2);
+
+    tasks[0].release();
+    await tick();
+    expect(started).toEqual([0, 1, 2]);
+    expect(limiter.active).toBe(2);
+
+    tasks[1].release();
+    tasks[2].release();
+    await Promise.all(runs);
+    expect(limiter.active).toBe(0);
+  });
+
+  it('gives the next slot to a high priority task before earlier normal ones', async () => {
+    const limiter = new ExtractionLimiter(1);
+    const first = gated();
+    const order: string[] = [];
+    const run = (name: string, priority: ExtractionPriority) =>
+      limiter.run(priority, () => {
+        order.push(name);
+        return Promise.resolve();
+      });
+
+    const runs = [
+      limiter.run('normal', first.task),
+      run('bulk-1', 'normal'),
+      run('bulk-2', 'normal'),
+      run('card', 'high'),
+    ];
+    await tick();
+    first.release();
+    await Promise.all(runs);
+
+    expect(order).toEqual(['card', 'bulk-1', 'bulk-2']);
+  });
+
+  it('frees the slot of a task that throws', async () => {
+    const limiter = new ExtractionLimiter(1);
+
+    await expect(
+      limiter.run('normal', () => Promise.reject(new Error('boom'))),
+    ).rejects.toThrow('boom');
+    expect(limiter.active).toBe(0);
+    await expect(limiter.run('normal', () => Promise.resolve(7))).resolves.toBe(
+      7,
+    );
+  });
+
+  it.each([
+    [undefined, 3],
+    ['', 3],
+    ['x', 3],
+    ['2.5', 3],
+    ['0', 1],
+    ['6', 6],
+    ['99', 16],
+  ])('reads JOBS_EXTRACTION_MAX_INFLIGHT %p as %p', (raw, expected) => {
+    expect(extractionMaxInflight(raw)).toBe(expected);
+  });
+});
+
+describe('RequirementExtractorService LLM budget', () => {
+  const validLlmJson = JSON.stringify({
+    mustHaveSkills: ['React'],
+    niceToHaveSkills: [],
+    minYearsExperience: 2,
+    seniorityLevel: 'mid',
+    confidence: 0.9,
+  });
+  const logger = {
+    log: jest.fn(),
+    error: jest.fn(),
+    warn: jest.fn(),
+    debug: jest.fn(),
+  } as unknown as LoggerService;
+  let previous: string | undefined;
+  let gates: Array<() => void>;
+  let invoke: jest.Mock;
+  let cache: { getByHash: jest.Mock; set: jest.Mock };
+
+  /** A service whose model calls each wait for their gate. */
+  const build = (maxInflight: number) => {
+    process.env.JOBS_EXTRACTION_MAX_INFLIGHT = String(maxInflight);
+    return new RequirementExtractorService(
+      {
+        getChatModel: jest.fn(() => ({ invoke, modelName: 'quality-model' })),
+      } as unknown as LlmProxyService,
+      cache as unknown as JobCacheService,
+      logger,
+    );
+  };
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const job = (id: string) =>
+    createMockJob({ id, title: `Developer ${id}`, company: `Company ${id}` });
+
+  beforeEach(() => {
+    previous = process.env.JOBS_EXTRACTION_MAX_INFLIGHT;
+    gates = [];
+    invoke = jest.fn(
+      () =>
+        new Promise((resolve) => {
+          gates.push(() =>
+            resolve({
+              content: validLlmJson,
+              usage_metadata: { input_tokens: 900, output_tokens: 70 },
+            }),
+          );
+        }),
+    );
+    cache = {
+      getByHash: jest.fn().mockResolvedValue(null),
+      set: jest.fn((hash: string, requirements: ExtractedRequirements) =>
+        Promise.resolve({
+          id: `cache-${hash.slice(0, 6)}`,
+          jobHash: hash,
+          requirements,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+      ),
+    };
+  });
+
+  afterEach(() => {
+    if (previous === undefined) delete process.env.JOBS_EXTRACTION_MAX_INFLIGHT;
+    else process.env.JOBS_EXTRACTION_MAX_INFLIGHT = previous;
+  });
+
+  it('keeps at most JOBS_EXTRACTION_MAX_INFLIGHT model calls in flight, cache hits never waiting', async () => {
+    const service = build(2);
+    cache.getByHash.mockImplementation((hash: string) =>
+      Promise.resolve(
+        hash === jobContentHash(job('hit'))
+          ? {
+              id: 'hit',
+              jobHash: hash,
+              requirements: { modelUsed: 'quality-model' },
+            }
+          : null,
+      ),
+    );
+
+    const pending = ['a', 'b', 'c', 'd'].map((id) =>
+      service.extractRequirementsWithUsage(job(id)),
+    );
+    await tick();
+    await tick();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    const hit = await service.extractRequirementsWithUsage(job('hit'));
+    expect(hit.fromCache).toBe(true);
+
+    gates.shift()!();
+    await tick();
+    await tick();
+    expect(invoke).toHaveBeenCalledTimes(3);
+    while (gates.length > 0) {
+      gates.shift()!();
+      await tick();
+      await tick();
+    }
+    const results = await Promise.all(pending);
+    expect(invoke).toHaveBeenCalledTimes(4);
+    expect(results.every((result) => result.usage !== null)).toBe(true);
+  });
+
+  it('starts a waiting card extraction before waiting bulk ones', async () => {
+    const service = build(1);
+    const started: string[] = [];
+    invoke.mockImplementation((messages: Array<{ content: unknown }>) => {
+      started.push(
+        /Job Title: Developer (\w+)/.exec(String(messages[1].content))![1],
+      );
+      return new Promise((resolve) => {
+        gates.push(() => resolve({ content: validLlmJson }));
+      });
+    });
+
+    const pending = [
+      service.extractRequirementsWithUsage(job('first')),
+      service.extractRequirementsWithUsage(job('bulk')),
+      service.extractRequirementsWithUsage(job('card'), { priority: 'high' }),
+    ];
+    while (started.length < 3) {
+      await tick();
+      await tick();
+      gates.shift()?.();
+    }
+    gates.forEach((release) => release());
+    await Promise.all(pending);
+
+    expect(started).toEqual(['first', 'card', 'bulk']);
+  });
+
+  it('joins a running extraction of the same content: one model call, the second caller billed nothing', async () => {
+    const service = build(3);
+    const same = job('same');
+
+    const first = service.extractRequirementsWithUsage(same);
+    await tick();
+    const second = service.extractRequirementsWithUsage({
+      ...same,
+      id: 'other-posting',
+    });
+    await tick();
+    gates.shift()!();
+    const [lead, joined] = await Promise.all([first, second]);
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(lead).toMatchObject({ fallback: false, fromCache: false });
+    expect(lead.usage).toMatchObject({ promptTokens: 900 });
+    expect(joined).toMatchObject({
+      usage: null,
+      fallback: false,
+      fromCache: true,
+    });
+    expect(joined.requirements).toBe(lead.requirements);
+    expect(cache.set).toHaveBeenCalledTimes(1);
+
+    // Once it finished, the next caller reads the cache again.
+    cache.getByHash.mockResolvedValue(lead.requirements);
+    expect((await service.extractRequirementsWithUsage(same)).fromCache).toBe(
+      true,
+    );
+    // The joining caller read no cache: it found the running extraction.
+    expect(cache.getByHash).toHaveBeenCalledTimes(2);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('a joined failed extraction is a failure at no cost too', async () => {
+    const service = build(3);
+    invoke.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          gates.push(() => resolve({ content: 'not json' }));
+        }),
+    );
+    const same = job('broken');
+
+    const first = service.extractRequirementsWithUsage(same);
+    await tick();
+    const second = service.extractRequirementsWithUsage(same);
+    await tick();
+    gates.shift()!();
+    const [lead, joined] = await Promise.all([first, second]);
+
+    expect(lead.fallback).toBe(true);
+    expect(lead.usage).not.toBeNull();
+    expect(joined).toMatchObject({
+      fallback: true,
+      fromCache: false,
+      usage: null,
     });
   });
 });
