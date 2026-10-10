@@ -1,9 +1,11 @@
 import { ACTIVE_RUN_STATUSES } from './dto/runs.dto';
 
 /**
- * How long a search or match run's lease lasts after each renewal. A run
- * whose lease ran out (its worker's process died or stalled) is marked
- * `failed` with `INTERRUPTED` by the next read or start of that user.
+ * How long a search run's or a running match run's lease lasts after each
+ * renewal. A run whose lease ran out (its worker's process died or
+ * stalled) is marked `failed` with `INTERRUPTED` by the next read or start
+ * of that user (or, for match runs, by the queue sweeper). A queued match
+ * run has no lease: it may wait behind its lane.
  */
 export const RUN_LEASE_MS = 60_000;
 
@@ -12,7 +14,8 @@ export const RUN_HEARTBEAT_MS = 15_000;
 
 /**
  * Timeout of the interactive transactions that write a run's results (at
- * most about 100 `user_job_states` rows), above Prisma's 5 s default.
+ * most about 100 `user_job_states` rows; a match run writes one chunk of
+ * at most 50 at a time), above Prisma's 5 s default.
  */
 export const RUN_WRITE_TX_TIMEOUT_MS = 30_000;
 
@@ -35,8 +38,9 @@ export function leaseHeld(now: Date): {
 }
 
 /**
- * `where` fragment (either run table): the run is `queued` or `running`
- * and its lease is missing or expired at `now`, so no live worker owns it.
+ * `where` fragment of a search run (critic fix V6): the run is `queued` or
+ * `running` and its lease is missing or expired at `now`, so no live
+ * worker owns it.
  */
 export function leaseLapsed(now: Date): {
   status: { in: string[] };
@@ -44,6 +48,22 @@ export function leaseLapsed(now: Date): {
 } {
   return {
     status: { in: [...ACTIVE_RUN_STATUSES] },
+    OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
+  };
+}
+
+/**
+ * `where` fragment of a match run: the run is `running` and its lease is
+ * missing or expired at `now`, so no live worker owns it. Queued match runs
+ * have no lease and are never matched: they wait to be claimed (an amendment
+ * of critic fix V6; a 2-hour TTL cancels one that waits too long).
+ */
+export function runningLeaseLapsed(now: Date): {
+  status: 'running';
+  OR: Array<{ lease_expires_at: null } | { lease_expires_at: { lt: Date } }>;
+} {
+  return {
+    status: 'running',
     OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
   };
 }

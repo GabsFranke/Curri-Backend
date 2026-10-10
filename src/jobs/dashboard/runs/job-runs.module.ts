@@ -5,6 +5,8 @@ import { JobsDashboardCoreModule } from '../core/jobs-dashboard-core.module';
 import { JobRunScheduler } from './job-run.scheduler';
 import { JobRunsController } from './job-runs.controller';
 import { MatchPricingService } from './match-pricing.service';
+import { MatchQueueService } from './match-queue.service';
+import { MatchQueueSweeper } from './match-queue.sweeper';
 import { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
 import { MatchRunsService } from './match-runs.service';
@@ -15,7 +17,9 @@ import { SearchRunsService } from './search-runs.service';
 
 /**
  * Authenticated background run routes under `dashboard/jobs` (contract 3.3):
- * `search-runs` and `match-runs`, with their in-process workers.
+ * `search-runs`, `match-runs` (the per-user match queue) and
+ * `postings/:postingId/score`, with their in-process workers and the queue
+ * sweeper.
  */
 @Module({
   imports: [JobsDashboardCoreModule, JobsSharedModule, DatabaseModule],
@@ -27,10 +31,17 @@ import { SearchRunsService } from './search-runs.service';
     ScoreSelectionResolver,
     MatchRunSettlementService,
     MatchRunWorker,
+    MatchQueueService,
+    MatchQueueSweeper,
     MatchRunsService,
     SearchRunWorker,
     SearchRunsService,
   ],
-  exports: [SearchRunsService, MatchRunsService],
+  exports: [
+    SearchRunsService,
+    MatchRunsService,
+    MatchQueueService,
+    MatchRunSettlementService,
+  ],
 })
 export class JobRunsModule {}

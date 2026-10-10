@@ -55,14 +55,21 @@ import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobFeedService } from '../feed/job-feed.service';
 import { JobsStatusService } from '../feed/jobs-status.service';
 import { JobsBillingService } from '../jobs-billing.service';
-import { JobsUserStateService } from '../jobs-user-state.service';
+import {
+  JobsUserStateService,
+  pendingPostingIds,
+} from '../jobs-user-state.service';
 import type { JobRunScheduler } from './job-run.scheduler';
 import {
   MatchRunSettlementService,
   matchRunChargeKey,
 } from './match-run-settlement.service';
+import { MatchPricingService } from './match-pricing.service';
+import { MatchQueueService } from './match-queue.service';
+import { MatchQueueSweeper } from './match-queue.sweeper';
 import { MatchRunWorker } from './match-run.worker';
 import { MatchRunsService } from './match-runs.service';
+import { ScoreSelectionResolver } from './score-selection.resolver';
 import { RunResultsWriter } from './run-results.writer';
 import { SearchRunWorker } from './search-run.worker';
 import { SearchRunsService } from './search-runs.service';
@@ -109,6 +116,16 @@ class TestScheduler {
     while (this.queue.length > 0) {
       await this.take()();
     }
+  }
+
+  /** Drops every scheduled item without running it. */
+  clear(): void {
+    this.queue.length = 0;
+  }
+
+  /** How many items wait. */
+  get size(): number {
+    return this.queue.length;
   }
 }
 
@@ -234,6 +251,11 @@ function buildHarness() {
     logger,
   );
   const scheduler = new TestScheduler();
+  const pricing = new MatchPricingService(new JobCacheService(prisma, logger));
+  const feedWhere = new FeedWhereResolver(
+    prisma,
+    new ExchangeRatesService(prisma, logger),
+  );
   const matchWorker = new MatchRunWorker(
     prisma,
     matching,
@@ -241,16 +263,29 @@ function buildHarness() {
     new ProfileFingerprintService(prisma),
     writer,
     settlement,
+    pricing,
+    billing,
+    userState,
     logger,
   );
+  const queue = new MatchQueueService(
+    prisma,
+    userState,
+    billing,
+    pricing,
+    settlement,
+    matchWorker,
+    scheduler as unknown as JobRunScheduler,
+    logger,
+  );
+  const selections = new ScoreSelectionResolver(prisma, feedWhere);
   const matchRuns = new MatchRunsService(
     prisma,
     userState,
     billing,
-    new JobCacheService(prisma, logger),
-    settlement,
-    matchWorker,
-    scheduler as unknown as JobRunScheduler,
+    pricing,
+    selections,
+    queue,
   );
   const searchRuns = new SearchRunsService(
     prisma,
@@ -264,7 +299,7 @@ function buildHarness() {
     new ProfileFingerprintService(prisma),
     new JobsStatusService(prisma, userState, jobSearch),
     registry,
-    new FeedWhereResolver(prisma, new ExchangeRatesService(prisma, logger)),
+    feedWhere,
   );
 
   return {
@@ -283,6 +318,13 @@ function buildHarness() {
     searchRuns,
     feed,
     writer,
+    queue,
+    matchWorker,
+    logger,
+    matching,
+    pricing,
+    selections,
+    sweeper: new MatchQueueSweeper(prisma, queue, logger),
   };
 }
 
@@ -771,11 +813,11 @@ describe('job runs on a real database (5899)', () => {
       const queued = await h.searchRuns.start(userId, { autoFreeMatch: true });
       // The search worker's lease lapses as the free match starts, and a
       // poll recovers the run before the worker has stored the outcome.
-      const start = h.matchRuns.start.bind(
+      const start = h.matchRuns.startFreeMatch.bind(
         h.matchRuns,
-      ) as MatchRunsService['start'];
+      ) as MatchRunsService['startFreeMatch'];
       const spy = jest
-        .spyOn(h.matchRuns, 'start')
+        .spyOn(h.matchRuns, 'startFreeMatch')
         .mockImplementation(async (...args) => {
           const matchRun = await start(...args);
           await h.prisma.jobSearchRun.update({
@@ -954,7 +996,7 @@ describe('job runs on a real database (5899)', () => {
   });
 
   describe('match runs', () => {
-    it('answers a second tab with 409 MATCH_IN_PROGRESS and the first run id', async () => {
+    it('queues the same postings once: a second tab gets 409 NOTHING_TO_SCORE with the first run id', async () => {
       const userId = await createUser({ balanceCents: 1000 });
       const postingIds = await seedFeed(userId, 2);
 
@@ -968,10 +1010,11 @@ describe('job runs on a real database (5899)', () => {
       expect(started).toHaveLength(1);
       expect(refused).toHaveLength(1);
       const body = errorBody(refused[0].reason);
-      expect(body.code).toBe('MATCH_IN_PROGRESS');
-      expect(body.details?.runId).toBe(
-        (started[0] as PromiseFulfilledResult<{ id: string }>).value.id,
-      );
+      expect(body.code).toBe('NOTHING_TO_SCORE');
+      expect(body.details).toEqual({
+        alreadyQueued: 2,
+        runId: (started[0] as PromiseFulfilledResult<{ id: string }>).value.id,
+      });
       await h.scheduler.drain();
     });
 
@@ -1245,6 +1288,1022 @@ describe('job runs on a real database (5899)', () => {
         if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
         else process.env.JOBS_MATCH_CONCURRENCY = previous;
       }
+    });
+  });
+
+  describe('match queue', () => {
+    const HOUR = 60 * 60 * 1000;
+
+    /** `count` fresh postings in the user's feed, in relevance order. */
+    async function seedMany(userId: string, count: number): Promise<string[]> {
+      const tag = randomUUID().slice(0, 8);
+      const rows = await h.postings.upsertListings(
+        Array.from({ length: count }, (_, index) => ({
+          id: `many-${tag}-${index}`,
+          source: SOURCE,
+          title: `Engineer ${tag} ${index}`,
+          company: `Company ${tag}`,
+          description: `${LONG_TEXT} (${tag} ${index})`,
+          url: '',
+          location: 'Berlin',
+          postedDate: new Date(Date.now() - 24 * HOUR),
+        })),
+      );
+      await h.prisma.userJobState.createMany({
+        data: rows.map((row, rank) => ({
+          auth0_user_id: userId,
+          posting_id: row.id,
+          relevance_rank: rank,
+        })),
+      });
+      return rows.map((row) => row.id);
+    }
+
+    /** The estimate of a run over `postingIds` (in that order) now. */
+    async function estimateOf(
+      userId: string,
+      postingIds: string[],
+    ): Promise<number> {
+      const states = await h.prisma.userJobState.findMany({
+        where: { auth0_user_id: userId, posting_id: { in: postingIds } },
+        select: { posting_id: true, custom_description: true, posting: true },
+      });
+      const byId = new Map(states.map((state) => [state.posting_id, state]));
+      return h.billing.estimateRunCostCents(
+        await h.pricing.price(postingIds.map((id) => byId.get(id)!)),
+      );
+    }
+
+    /** Sets the user's balance (both balance columns). */
+    async function setBalance(userId: string, cents: number): Promise<void> {
+      await h.prisma.appUser.update({
+        where: { auth0_user_id: userId },
+        data: { balance_usd_cents: cents, purchased_balance_usd_cents: cents },
+      });
+    }
+
+    /** Claims a queued run as the pump does, without executing it. */
+    const claim = (runId: string) =>
+      h.prisma.jobMatchRun.updateMany({
+        where: { id: runId, status: 'queued' },
+        data: {
+          status: 'running',
+          started_at: new Date(),
+          lease_expires_at: new Date(Date.now() + 60_000),
+        },
+      });
+
+    const runOf = (runId: string) =>
+      h.prisma.jobMatchRun.findUniqueOrThrow({ where: { id: runId } });
+
+    /** The pending sets of the user's active runs, checked disjoint. */
+    async function expectDisjointPending(userId: string): Promise<void> {
+      const active = await h.userState.activeRuns(h.prisma, userId);
+      const seen = new Map<string, string>();
+      for (const run of active) {
+        for (const postingId of pendingPostingIds(run)) {
+          expect(seen.get(postingId) ?? run.id).toBe(run.id);
+          seen.set(postingId, run.id);
+        }
+      }
+    }
+
+    describe('billing', () => {
+      it('a run of 120 postings makes 3 chunked matchJobs calls with 3 insight calls and one deduction of the sum', async () => {
+        const userId = await createUser({ balanceCents: 100_000 });
+        await seedMany(userId, 120);
+        const matchJobs = jest.spyOn(h.matching, 'matchJobs');
+        const insights = h.insightInvoke.mock.calls.length;
+
+        try {
+          const queued = await h.matchRuns.start(userId, {
+            selection: { kind: 'top', n: 120 },
+          });
+          expect(queued).toMatchObject({
+            status: 'queued',
+            total: 120,
+            origin: 'manual',
+            lane: 'bulk',
+            queuePosition: 1,
+          });
+          await h.scheduler.drain();
+
+          expect(matchJobs).toHaveBeenCalledTimes(3);
+          expect(matchJobs.mock.calls.map(([, jobs]) => jobs.length)).toEqual([
+            50, 50, 20,
+          ]);
+          expect(h.insightInvoke.mock.calls.length - insights).toBe(3);
+          const run = await runOf(queued.id);
+          const usage = run.usage as unknown as TokenUsage[];
+          expect(usage).toHaveLength(123);
+          expect(
+            usage.filter((entry) => entry.model === 'fast-model'),
+          ).toHaveLength(3);
+          const charges = await chargesOf(userId);
+          expect(charges).toHaveLength(1);
+          expect(charges[0].idempotency_key).toBe(matchRunChargeKey(run.id));
+          expect(charges[0].amount_cents.toNumber()).toBe(-costOf(usage));
+          expect(run).toMatchObject({ status: 'completed', scored: 120 });
+          expect(run.cost_cents?.toNumber()).toBe(costOf(usage));
+          expect(run.charged_at).not.toBeNull();
+        } finally {
+          matchJobs.mockRestore();
+        }
+      });
+
+      it('two tabs racing for a balance that covers one run: exactly one 202 and one 402', async () => {
+        const userId = await createUser();
+        const [a1, a2, b1, b2] = await seedMany(userId, 4);
+        const estimate = await estimateOf(userId, [a1, a2]);
+        // 2E > B >= E.
+        await setBalance(userId, estimate * 1.5);
+
+        const results = await Promise.allSettled([
+          h.matchRuns.start(userId, { postingIds: [a1, a2] }),
+          h.matchRuns.start(userId, { postingIds: [b1, b2] }),
+        ]);
+
+        const refused = results.filter((r) => r.status === 'rejected');
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        expect(refused).toHaveLength(1);
+        expect(refused[0].reason).toBeInstanceOf(InsufficientFundsException);
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: userId },
+          }),
+        ).toBe(1);
+        h.scheduler.clear();
+      });
+
+      it("reserves a running run's full estimate until it is charged", async () => {
+        const userId = await createUser();
+        const [a, b] = await seedMany(userId, 2);
+        const estimate = await estimateOf(userId, [b]);
+        await setBalance(userId, estimate * 1.5);
+        await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'running',
+            posting_ids: [a],
+            total: 1,
+            estimated_cost_cents: estimate,
+            lease_expires_at: new Date(Date.now() + 60_000),
+            started_at: new Date(),
+          },
+        });
+
+        await expect(
+          h.matchRuns.start(userId, { postingIds: [b] }),
+        ).rejects.toBeInstanceOf(InsufficientFundsException);
+        const estimateDto = await h.matchRuns.estimate(userId, {
+          postingIds: [b],
+        });
+        expect(estimateDto).toMatchObject({
+          reservedCents: estimate,
+          sufficientBalance: false,
+          affordableJobs: 0,
+        });
+        expect(estimateDto.availableCents).toBeCloseTo(estimate * 0.5, 4);
+      });
+
+      it('two lanes charging at once use two keys and never overdraw', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const [a, b, c] = await seedMany(userId, 3);
+        const bulk = await h.matchRuns.start(userId, { postingIds: [a, b] });
+        const card = await h.matchRuns.scoreCard(userId, c);
+        h.scheduler.clear();
+        expect(card).toMatchObject({ postingId: c, scoring: 'queued' });
+        expect(card.run).toMatchObject({ lane: 'single', origin: 'card' });
+        // Another feature spends almost everything once both have started.
+        const extract = h.extractor.extractRequirementsWithUsage;
+        const original = extract.getMockImplementation()!;
+        let drained = false;
+        extract.mockImplementation(async () => {
+          if (!drained) {
+            drained = true;
+            await setBalance(userId, costOf([EXTRACTION_USAGE]) * 1.5);
+          }
+          return original();
+        });
+
+        try {
+          await Promise.all([
+            h.queue.pump(userId, 'bulk'),
+            h.queue.pump(userId, 'single'),
+          ]);
+        } finally {
+          extract.mockImplementation(original);
+        }
+
+        const charges = await chargesOf(userId);
+        expect(charges.map((charge) => charge.idempotency_key).sort()).toEqual(
+          [matchRunChargeKey(bulk.id), matchRunChargeKey(card.run.id)].sort(),
+        );
+        expect(await balanceOf(userId)).toBeGreaterThanOrEqual(0);
+        const total = charges.reduce(
+          (sum, charge) => sum + -charge.amount_cents.toNumber(),
+          0,
+        );
+        expect(total).toBeCloseTo(costOf([EXTRACTION_USAGE]) * 1.5, 4);
+        for (const id of [bulk.id, card.run.id]) {
+          expect((await runOf(id)).charged_at).not.toBeNull();
+        }
+      });
+
+      it('a run whose balance dropped after it queued scores the affordable prefix and skips the rest', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const postingIds = await seedMany(userId, 3);
+        const queued = await h.matchRuns.start(userId, { postingIds });
+        const one = await estimateOf(userId, postingIds.slice(0, 1));
+        await setBalance(userId, one);
+        const calls =
+          h.extractor.extractRequirementsWithUsage.mock.calls.length;
+
+        await h.scheduler.drain();
+
+        const run = await runOf(queued.id);
+        expect(
+          h.extractor.extractRequirementsWithUsage.mock.calls.length - calls,
+        ).toBe(1);
+        expect(run).toMatchObject({ status: 'completed', scored: 1 });
+        expect(run.skipped).toEqual([
+          { postingId: postingIds[1], reason: 'INSUFFICIENT_BALANCE' },
+          { postingId: postingIds[2], reason: 'INSUFFICIENT_BALANCE' },
+        ]);
+        expect(run.estimated_cost_cents?.toNumber()).toBe(one);
+        expect(run.charged_at).not.toBeNull();
+        expect(await balanceOf(userId)).toBeGreaterThanOrEqual(0);
+      });
+
+      it('a run with nothing affordable when it starts fails INSUFFICIENT_BALANCE with no LLM call and cost 0', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const postingIds = await seedMany(userId, 2);
+        const queued = await h.matchRuns.start(userId, { postingIds });
+        await setBalance(userId, 0);
+        const calls =
+          h.extractor.extractRequirementsWithUsage.mock.calls.length;
+        const insights = h.insightInvoke.mock.calls.length;
+
+        await h.scheduler.drain();
+
+        expect(h.extractor.extractRequirementsWithUsage.mock.calls.length).toBe(
+          calls,
+        );
+        expect(h.insightInvoke.mock.calls.length).toBe(insights);
+        const dto = await h.matchRuns.get(userId, queued.id);
+        expect(dto).toMatchObject({
+          status: 'failed',
+          error: 'INSUFFICIENT_BALANCE',
+          scored: 0,
+          charge: { costCents: 0, free: false },
+        });
+        expect(dto.skipped.map((skip) => skip.reason)).toEqual([
+          'INSUFFICIENT_BALANCE',
+          'INSUFFICIENT_BALANCE',
+        ]);
+        expect((await runOf(queued.id)).charged_at).not.toBeNull();
+        expect(await chargesOf(userId)).toHaveLength(0);
+      });
+
+      it('every terminal paid run ends charged: completed, failed and cancelled', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const [a, b, c] = await seedMany(userId, 3);
+        const completed = await h.matchRuns.start(userId, { postingIds: [a] });
+        await h.scheduler.drain();
+        const cancelled = await h.matchRuns.start(userId, { postingIds: [b] });
+        h.scheduler.clear();
+        expect(await h.matchRuns.cancel(userId, cancelled.id)).toMatchObject({
+          status: 'cancelled',
+          error: 'CANCELLED',
+          charge: { costCents: 0 },
+        });
+        const failed = await insertMatchRun(userId, {
+          status: 'running',
+          usage: [EXTRACTION_USAGE],
+          leaseExpiresAt: new Date(Date.now() - 1000),
+        });
+        await h.settlement.recoverExpired(userId);
+        await h.matchRuns.start(userId, { postingIds: [c] });
+        await h.scheduler.drain();
+
+        const runs = await h.prisma.jobMatchRun.findMany({
+          where: { auth0_user_id: userId },
+        });
+        expect(runs.map((run) => run.status).sort()).toEqual([
+          'cancelled',
+          'completed',
+          'completed',
+          'failed',
+        ]);
+        for (const run of runs) {
+          expect(run.charged_at).not.toBeNull();
+        }
+        expect(runs.find((run) => run.id === completed.id)?.status).toBe(
+          'completed',
+        );
+        expect(
+          runs.find((run) => run.id === cancelled.id)?.cost_cents?.toNumber(),
+        ).toBe(0);
+        expect(
+          runs.find((run) => run.id === failed.id)?.cost_cents?.toNumber(),
+        ).toBe(costOf([EXTRACTION_USAGE]));
+        expect(
+          (await chargesOf(userId)).map((charge) => charge.idempotency_key),
+        ).not.toContain(matchRunChargeKey(cancelled.id));
+      });
+
+      it('answers 409 ESTIMATE_CHANGED when the estimate is above maxCostCents, and queues at it', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const postingIds = await seedMany(userId, 2);
+        const estimate = (
+          await h.matchRuns.estimate(userId, {
+            selection: { kind: 'ids', postingIds },
+          })
+        ).estimatedCostCents;
+
+        const error: unknown = await h.matchRuns
+          .start(userId, {
+            selection: { kind: 'ids', postingIds },
+            maxCostCents: estimate - 0.0001,
+          })
+          .catch((e: unknown) => e);
+        expect(errorBody(error)).toMatchObject({
+          code: 'ESTIMATE_CHANGED',
+          details: { estimatedCostCents: estimate },
+        });
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: userId },
+          }),
+        ).toBe(0);
+
+        const queued = await h.matchRuns.start(userId, {
+          selection: { kind: 'ids', postingIds },
+          maxCostCents: estimate,
+        });
+        expect(queued.estimatedCostCents).toBe(estimate);
+        h.scheduler.clear();
+      });
+    });
+
+    describe('duplicates', () => {
+      it('keeps the pending sets of the active runs disjoint through enqueues, card clicks, claims, finishes and cancels', async () => {
+        const userId = await createUser({ balanceCents: 100_000 });
+        const postingIds = await seedMany(userId, 12);
+        const expectQueueRefusal = (error: unknown) => {
+          expect(['NOTHING_TO_SCORE', 'MATCH_QUEUE_FULL']).toContain(
+            errorBody(error).code,
+          );
+        };
+        let seed = 7;
+        const random = (max: number) => {
+          seed = (seed * 1103515245 + 12345) % 2 ** 31;
+          return seed % max;
+        };
+        const pick = () => postingIds[random(postingIds.length)];
+
+        for (let step = 0; step < 60; step++) {
+          const op = random(5);
+          if (op === 0) {
+            const ids = [...new Set([pick(), pick(), pick()])];
+            await h.matchRuns
+              .start(userId, { postingIds: ids })
+              .catch(expectQueueRefusal);
+          } else if (op === 1) {
+            await h.matchRuns
+              .scoreCard(userId, pick())
+              .catch(expectQueueRefusal);
+          } else if (op === 2) {
+            const heads = await h.prisma.jobMatchRun.findMany({
+              where: { auth0_user_id: userId, status: 'queued' },
+              orderBy: { queue_seq: 'asc' },
+            });
+            const head = heads[random(Math.max(1, heads.length))];
+            if (head) {
+              await claim(head.id).catch(() => undefined);
+            }
+          } else if (op === 3) {
+            await h.prisma.jobMatchRun.updateMany({
+              where: { auth0_user_id: userId, status: 'running' },
+              data: { status: 'completed', finished_at: new Date() },
+            });
+          } else {
+            const queued = await h.prisma.jobMatchRun.findFirst({
+              where: { auth0_user_id: userId, status: 'queued' },
+            });
+            if (queued) {
+              await h.matchRuns.cancel(userId, queued.id);
+            }
+          }
+          await expectDisjointPending(userId);
+        }
+        h.scheduler.clear();
+      });
+
+      it('a card click racing the claim of the bulk run holding its posting leaves it in exactly one run', async () => {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const userId = await createUser({ balanceCents: 1000 });
+          const [p, q] = await seedMany(userId, 2);
+          const bulk = await h.matchRuns.start(userId, { postingIds: [p, q] });
+          h.scheduler.clear();
+
+          const [card] = await Promise.all([
+            h.matchRuns.scoreCard(userId, p),
+            attempt % 2 === 0
+              ? claim(bulk.id)
+              : new Promise((resolve) => setImmediate(resolve)).then(() =>
+                  claim(bulk.id),
+                ),
+          ]);
+          h.scheduler.clear();
+
+          const holders = (
+            await h.prisma.jobMatchRun.findMany({
+              where: { auth0_user_id: userId },
+            })
+          ).filter(
+            (run) => run.status !== 'cancelled' && run.posting_ids.includes(p),
+          );
+          expect(holders).toHaveLength(1);
+          expect(card.run.id).toBe(holders[0].id);
+          expect(card.scoring).toBe(
+            holders[0].id === bulk.id ? 'scoring' : 'queued',
+          );
+          await expectDisjointPending(userId);
+        }
+      });
+
+      it('a card click on a posting being scored creates nothing, and never takes one from a free run', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const [a] = await seedMany(userId, 1);
+        const running = await h.matchRuns.start(userId, { postingIds: [a] });
+        h.scheduler.clear();
+        await claim(running.id);
+
+        const onRunning = await h.matchRuns.scoreCard(userId, a);
+
+        expect(onRunning).toMatchObject({
+          scoring: 'scoring',
+          run: { id: running.id, status: 'running' },
+        });
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: userId },
+          }),
+        ).toBe(1);
+
+        const freeUser = await createUser({ freeEligible: true });
+        const [f] = await seedMany(freeUser, 1);
+        const free = await h.matchRuns.start(freeUser, { postingIds: [f] });
+        h.scheduler.clear();
+        expect(free.free).toBe(true);
+
+        const onFree = await h.matchRuns.scoreCard(freeUser, f);
+
+        expect(onFree).toMatchObject({
+          scoring: 'queued',
+          run: { id: free.id, free: true, postingIds: [f], queuePosition: 1 },
+        });
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: freeUser },
+          }),
+        ).toBe(1);
+      });
+
+      it('moves a card out of a queued paid bulk run, cancels a run it empties, and collects up to 10 cards per run', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const postingIds = await seedMany(userId, 13);
+        const [p] = postingIds;
+        const bulk = await h.matchRuns.start(userId, { postingIds: [p] });
+        h.scheduler.clear();
+
+        const moved = await h.matchRuns.scoreCard(userId, p);
+
+        expect(moved).toMatchObject({
+          scoring: 'queued',
+          run: { lane: 'single', postingIds: [p] },
+        });
+        expect(await h.matchRuns.get(userId, bulk.id)).toMatchObject({
+          status: 'cancelled',
+          error: 'CANCELLED',
+          postingIds: [],
+          total: 0,
+          charge: { costCents: 0 },
+        });
+
+        for (const postingId of postingIds.slice(1)) {
+          await h.matchRuns.scoreCard(userId, postingId);
+        }
+        h.scheduler.clear();
+        const cards = await h.prisma.jobMatchRun.findMany({
+          where: { auth0_user_id: userId, lane: 'single' },
+          orderBy: { queue_seq: 'asc' },
+        });
+        expect(cards.map((run) => run.total)).toEqual([10, 3]);
+        const one = await estimateOf(userId, [p]);
+        expect(cards[0].estimated_cost_cents?.toNumber()).toBeCloseTo(
+          one * 10,
+          2,
+        );
+        await expectDisjointPending(userId);
+      });
+
+      it('answers 409 MATCH_QUEUE_FULL above 20 active runs', async () => {
+        const userId = await createUser({ balanceCents: 100_000 });
+        const postingIds = await seedMany(userId, 21);
+        for (const postingId of postingIds.slice(0, 20)) {
+          await h.matchRuns.start(userId, { postingIds: [postingId] });
+        }
+        h.scheduler.clear();
+
+        const error: unknown = await h.matchRuns
+          .start(userId, { postingIds: [postingIds[20]] })
+          .catch((e: unknown) => e);
+
+        expect(errorBody(error)).toMatchObject({
+          code: 'MATCH_QUEUE_FULL',
+          details: { maxRuns: 20, maxJobs: 500 },
+        });
+      });
+    });
+
+    describe('lanes and leases', () => {
+      it('runs one run per lane at a time, the bulk and single lanes at once, each in FIFO order', async () => {
+        const previous = process.env.JOBS_MATCH_CONCURRENCY;
+        process.env.JOBS_MATCH_CONCURRENCY = '1';
+        const userId = await createUser({ balanceCents: 1000 });
+        const [a, b, c] = await seedMany(userId, 3);
+        const first = await h.matchRuns.start(userId, { postingIds: [a] });
+        const second = await h.matchRuns.start(userId, { postingIds: [b] });
+        const card = await h.matchRuns.scoreCard(userId, c);
+        h.scheduler.clear();
+        const extract = h.extractor.extractRequirementsWithUsage;
+        const original = extract.getMockImplementation()!;
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let started = 0;
+        extract.mockImplementation(async () => {
+          started += 1;
+          await gate;
+          return original();
+        });
+
+        try {
+          // Two pumps race for the bulk lane; the single lane runs beside.
+          const pumps = [
+            h.queue.pump(userId, 'bulk'),
+            h.queue.pump(userId, 'bulk'),
+            h.queue.pump(userId, 'single'),
+          ];
+          await waitFor(() => started === 2);
+          const running = await h.prisma.jobMatchRun.findMany({
+            where: { auth0_user_id: userId, status: 'running' },
+          });
+          expect(running.map((run) => run.lane).sort()).toEqual([
+            'bulk',
+            'single',
+          ]);
+          expect(running.find((run) => run.lane === 'bulk')?.id).toBe(first.id);
+          release();
+          await Promise.all(pumps);
+          await h.scheduler.drain();
+        } finally {
+          release();
+          extract.mockImplementation(original);
+          if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
+          else process.env.JOBS_MATCH_CONCURRENCY = previous;
+        }
+
+        const [one, two, three] = await Promise.all(
+          [first.id, second.id, card.run.id].map(runOf),
+        );
+        expect([one.status, two.status, three.status]).toEqual([
+          'completed',
+          'completed',
+          'completed',
+        ]);
+        expect(one.finished_at!.getTime()).toBeLessThanOrEqual(
+          two.started_at!.getTime(),
+        );
+      });
+
+      it('an old instance claiming into a busy lane hits the per-lane index; the run stays queued for the pump', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const [a, b] = await seedMany(userId, 2);
+        const first = await h.matchRuns.start(userId, { postingIds: [a] });
+        const second = await h.matchRuns.start(userId, { postingIds: [b] });
+        h.scheduler.clear();
+        await claim(first.id);
+        const indexes = await h.prisma.$queryRaw<Array<{ indexname: string }>>`
+          SELECT indexname FROM pg_indexes
+          WHERE schemaname = 'user_content' AND tablename = 'job_match_runs'
+        `;
+        expect(indexes.map((row) => row.indexname)).not.toContain(
+          'job_match_runs_one_active_per_user',
+        );
+
+        // The old code's claim: a compare-and-set to running with a lease.
+        await expect(claim(second.id)).rejects.toMatchObject({ code: 'P2002' });
+        expect((await runOf(second.id)).status).toBe('queued');
+
+        await h.prisma.jobMatchRun.update({
+          where: { id: first.id },
+          data: { status: 'completed', finished_at: new Date() },
+        });
+        await h.matchRuns.getActive(userId);
+        await h.scheduler.drain();
+        expect(await runOf(second.id)).toMatchObject({
+          status: 'completed',
+          scored: 1,
+        });
+      });
+
+      it('a dead worker: its run is INTERRUPTED and charged once, queued runs wait, and the next read starts the next run', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const [a, b] = await seedMany(userId, 2);
+        const dead = await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'running',
+            posting_ids: [a],
+            total: 1,
+            usage: [{ ...EXTRACTION_USAGE }],
+            estimated_cost_cents: 5,
+            started_at: new Date(Date.now() - 120_000),
+            lease_expires_at: new Date(Date.now() - 1000),
+          },
+        });
+        const waiting = await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'queued',
+            posting_ids: [b],
+            total: 1,
+            estimated_cost_cents: 5,
+            created_at: new Date(Date.now() - HOUR),
+          },
+        });
+        h.scheduler.clear();
+
+        await h.settlement.recoverExpired(userId);
+        await h.settlement.recoverExpired(userId);
+        expect(await runOf(dead.id)).toMatchObject({
+          status: 'failed',
+          error: 'INTERRUPTED',
+        });
+        expect(await runOf(waiting.id)).toMatchObject({ status: 'queued' });
+        expect(await chargesOf(userId)).toHaveLength(1);
+
+        await h.matchRuns.getActive(userId);
+        await h.scheduler.drain();
+        expect(await runOf(waiting.id)).toMatchObject({
+          status: 'completed',
+          scored: 1,
+        });
+      });
+
+      it('the sweeper recovers lapsed runs and pumps idle lanes without a read', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const [a] = await seedMany(userId, 1);
+        const waiting = await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'queued',
+            posting_ids: [a],
+            total: 1,
+            estimated_cost_cents: 5,
+            created_at: new Date(Date.now() - 60_000),
+          },
+        });
+        h.scheduler.clear();
+
+        expect(await h.sweeper.sweep()).toBeGreaterThanOrEqual(1);
+        await h.scheduler.drain();
+
+        expect(await runOf(waiting.id)).toMatchObject({ status: 'completed' });
+      });
+
+      it('cancels a run queued for over 2 hours (EXPIRED), never charges it, and gives a free one its claim back', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const [a, b] = await seedMany(userId, 2);
+        const old = new Date(Date.now() - 3 * HOUR);
+        const paid = await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'queued',
+            posting_ids: [a],
+            total: 1,
+            estimated_cost_cents: 5,
+            created_at: old,
+          },
+        });
+        await h.userState.claimFreeMatch(userId);
+        const free = await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'queued',
+            posting_ids: [b],
+            total: 1,
+            free: true,
+            created_at: old,
+          },
+        });
+        const calls =
+          h.extractor.extractRequirementsWithUsage.mock.calls.length;
+
+        await h.queue.pump(userId, 'bulk');
+
+        expect(await runOf(paid.id)).toMatchObject({
+          status: 'cancelled',
+          error: 'EXPIRED',
+          scored: 0,
+        });
+        expect((await runOf(paid.id)).charged_at).not.toBeNull();
+        expect(await runOf(free.id)).toMatchObject({
+          status: 'cancelled',
+          error: 'EXPIRED',
+        });
+        expect(await h.userState.isFreeMatchUsed(userId)).toBe(false);
+        expect(await chargesOf(userId)).toHaveLength(0);
+        expect(h.extractor.extractRequirementsWithUsage.mock.calls.length).toBe(
+          calls,
+        );
+      });
+
+      it('a zombie that loses its lease mid-chunk starts no next chunk and writes nothing more', async () => {
+        const previous = process.env.JOBS_MATCH_CONCURRENCY;
+        process.env.JOBS_MATCH_CONCURRENCY = '1';
+        const userId = await createUser({ balanceCents: 100_000 });
+        await seedMany(userId, 60);
+        const extract = h.extractor.extractRequirementsWithUsage;
+        const original = extract.getMockImplementation()!;
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let calls = 0;
+        extract.mockImplementation(async () => {
+          calls += 1;
+          if (calls === 2) await gate;
+          return original();
+        });
+        const matchJobs = jest.spyOn(h.matching, 'matchJobs');
+        const insights = h.insightInvoke.mock.calls.length;
+
+        try {
+          const queued = await h.matchRuns.start(userId, {
+            selection: { kind: 'top', n: 60 },
+          });
+          h.scheduler.clear();
+          const pump = h.queue.pump(userId, 'bulk');
+          await waitFor(async () => (await runOf(queued.id)).scored === 1);
+          await h.prisma.jobMatchRun.update({
+            where: { id: queued.id },
+            data: { lease_expires_at: new Date(Date.now() - 1000) },
+          });
+          await h.settlement.recoverExpired(userId);
+          const recovered = await runOf(queued.id);
+
+          release();
+          await pump;
+
+          expect(calls).toBe(2);
+          expect(matchJobs).toHaveBeenCalledTimes(1);
+          expect(h.insightInvoke.mock.calls.length).toBe(insights);
+          const after = await runOf(queued.id);
+          expect(after).toMatchObject({
+            status: 'failed',
+            error: 'INTERRUPTED',
+            scored: 1,
+          });
+          expect(after.updated_at.getTime()).toBe(
+            recovered.updated_at.getTime(),
+          );
+          expect(await chargesOf(userId)).toHaveLength(1);
+        } finally {
+          release();
+          extract.mockImplementation(original);
+          matchJobs.mockRestore();
+          h.scheduler.clear();
+          if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
+          else process.env.JOBS_MATCH_CONCURRENCY = previous;
+        }
+      });
+
+      it('a queued run is never claimable before its free claim and reservation commit', async () => {
+        const userId = await createUser({ freeEligible: true });
+        const [a] = await seedMany(userId, 1);
+        let inserted!: () => void;
+        const insertedSignal = new Promise<void>((resolve) => {
+          inserted = resolve;
+        });
+        let commit!: () => void;
+        const commitGate = new Promise<void>((resolve) => {
+          commit = resolve;
+        });
+        // The enqueue's transaction pauses right after its insert.
+        const held = new Proxy(h.prisma, {
+          get(target, property) {
+            if (property !== '$transaction') {
+              return Reflect.get(target, property) as unknown;
+            }
+            return (fn: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+              target.$transaction(async (tx) => {
+                const result = await fn(tx);
+                inserted();
+                await commitGate;
+                return result;
+              });
+          },
+        });
+        const queue = new MatchQueueService(
+          h.prisma,
+          new JobsUserStateService(held, h.logger),
+          h.billing,
+          h.pricing,
+          h.settlement,
+          h.matchWorker,
+          h.scheduler as unknown as JobRunScheduler,
+          h.logger,
+        );
+
+        const enqueue = queue.enqueue(userId, {
+          origin: 'manual',
+          states: await h.prisma.userJobState.findMany({
+            where: { auth0_user_id: userId },
+            select: {
+              posting_id: true,
+              custom_description: true,
+              match_scored_at: true,
+              posting: true,
+            },
+          }),
+          notFound: [],
+          queuedIds: [],
+          alreadyQueued: 0,
+          selection: { kind: 'ids', postingIds: [a] },
+          freeEligible: true,
+        });
+        await insertedSignal;
+
+        await h.queue.pump(userId, 'bulk');
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: userId },
+          }),
+        ).toBe(0);
+        expect(await h.userState.isFreeMatchUsed(userId)).toBe(false);
+
+        commit();
+        const { run } = await enqueue;
+        expect(run.free).toBe(true);
+        expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
+        await h.scheduler.drain();
+        expect(await runOf(run.id)).toMatchObject({ status: 'completed' });
+      });
+    });
+
+    describe('selections', () => {
+      it('a filters selection is the unscored feed rows of the same filters and view, by relevance, ignoring matchTiers', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const postingIds = await seedMany(userId, 8);
+        // Scored, hidden and on-site rows fall out.
+        await h.prisma.userJobState.updateMany({
+          where: { auth0_user_id: userId, posting_id: postingIds[1] },
+          data: {
+            match_scored_at: new Date(),
+            match_score: { overall: 70 },
+            match_overall: 70,
+            match_tier: 'moderate',
+          },
+        });
+        await h.prisma.userJobState.updateMany({
+          where: { auth0_user_id: userId, posting_id: postingIds[2] },
+          data: { hidden_at: new Date() },
+        });
+        await h.prisma.jobPosting.updateMany({
+          where: { id: { in: postingIds.slice(0, 6) } },
+          data: { is_remote: true },
+        });
+        const filters = { remote: true };
+
+        const feed = await h.feed.getFeed(userId, {
+          ...filters,
+          view: 'all',
+          sort: 'relevance',
+          limit: 50,
+        });
+        const unscored = feed.items
+          .filter((item) => item.match === null)
+          .map((item) => item.postingId);
+        const resolved = await h.selections.resolve(
+          userId,
+          { kind: 'filters', filters, view: 'all' },
+          { pending: new Set(), free: false },
+        );
+        const withTiers = await h.selections.resolve(
+          userId,
+          {
+            kind: 'filters',
+            filters: { ...filters, matchTiers: ['strong'] },
+            view: 'all',
+          },
+          { pending: new Set(), free: false },
+        );
+
+        expect(unscored).toEqual([
+          postingIds[0],
+          postingIds[3],
+          postingIds[4],
+          postingIds[5],
+        ]);
+        expect(resolved.states.map((state) => state.posting_id)).toEqual(
+          unscored,
+        );
+        expect(withTiers.states.map((state) => state.posting_id)).toEqual(
+          unscored,
+        );
+        expect(resolved).toMatchObject({ matchingJobs: 4, capped: false });
+
+        const top = await h.matchRuns.estimate(userId, {
+          selection: { kind: 'top', n: 2, filters, view: 'all' },
+        });
+        expect(top).toMatchObject({
+          selectionKind: 'top',
+          selectedJobs: 2,
+          matchingJobs: 4,
+          capped: true,
+          cap: 200,
+        });
+      });
+
+      it('caps a filters selection at 200 jobs, and at 25 when free', async () => {
+        const userId = await createUser({ balanceCents: 100_000 });
+        await seedMany(userId, 205);
+
+        const paid = await h.matchRuns.estimate(userId, {
+          selection: { kind: 'filters', filters: {}, view: 'all' },
+        });
+        expect(paid).toMatchObject({
+          selectedJobs: 200,
+          matchingJobs: 205,
+          cap: 200,
+          maxJobs: 200,
+          capped: true,
+          free: false,
+        });
+
+        const freeUser = await createUser({ freeEligible: true });
+        await seedMany(freeUser, 30);
+        const free = await h.matchRuns.estimate(freeUser, {
+          selection: { kind: 'top', n: 200 },
+        });
+        expect(free).toMatchObject({
+          free: true,
+          selectedJobs: 25,
+          cap: 25,
+          capped: true,
+          estimatedCostCents: 0,
+        });
+      });
+
+      it('leaves postings already queued out of a selection and counts them', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const postingIds = await seedMany(userId, 5);
+        const first = await h.matchRuns.start(userId, {
+          selection: { kind: 'top', n: 2 },
+        });
+        h.scheduler.clear();
+        expect(first.postingIds).toEqual(postingIds.slice(0, 2));
+
+        const estimate = await h.matchRuns.estimate(userId, {
+          selection: { kind: 'filters', filters: {}, view: 'all' },
+        });
+        expect(estimate).toMatchObject({
+          matchingJobs: 5,
+          alreadyQueuedJobs: 2,
+          selectedJobs: 3,
+          queueAhead: { runs: 1, jobs: 2 },
+        });
+        expect(estimate.reservedCents).toBe(first.estimatedCostCents);
+
+        const second = await h.matchRuns.start(userId, {
+          selection: { kind: 'filters', filters: {}, view: 'all' },
+        });
+        expect(second.postingIds).toEqual(postingIds.slice(2));
+        expect(second.queuePosition).toBe(2);
+        const nothing: unknown = await h.matchRuns
+          .start(userId, { selection: { kind: 'top', n: 10 } })
+          .catch((e: unknown) => e);
+        expect(errorBody(nothing)).toMatchObject({
+          code: 'NOTHING_TO_SCORE',
+          details: { alreadyQueued: 5 },
+        });
+        h.scheduler.clear();
+      });
     });
   });
 
@@ -1591,8 +2650,8 @@ describe('job runs on a real database (5899)', () => {
       });
     });
 
-    it('recovers queued runs whose lease is NULL', async () => {
-      const userId = await createUser();
+    it('recovers queued search runs whose lease is NULL, and claims queued match runs (they have no lease)', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
       const search = await h.prisma.jobSearchRun.create({
         data: {
           auth0_user_id: userId,
@@ -1605,6 +2664,7 @@ describe('job runs on a real database (5899)', () => {
         status: 'queued',
         leaseExpiresAt: null,
       });
+      h.scheduler.clear();
 
       const searchDto = await h.searchRuns.get(userId, search.id);
       const active = await h.matchRuns.getActive(userId);
@@ -1614,12 +2674,21 @@ describe('job runs on a real database (5899)', () => {
         error: 'INTERRUPTED',
         freeMatch: { status: 'no_results' },
       });
-      expect(active).toBeNull();
+      // Waiting is not a failure: the read pumps its idle lane.
+      expect(active.runs).toEqual([
+        expect.objectContaining({
+          id: match.id,
+          status: 'queued',
+          queuePosition: 1,
+        }),
+      ]);
+      expect(active.run?.id).toBe(match.id);
+      await h.scheduler.drain();
       expect(
         await h.prisma.jobMatchRun.findUniqueOrThrow({
           where: { id: match.id },
         }),
-      ).toMatchObject({ status: 'failed', error: 'INTERRUPTED' });
+      ).toMatchObject({ status: 'completed', error: null, scored: 1 });
     });
   });
 });

@@ -1,4 +1,4 @@
-import type { JobPosting } from '@prisma/client';
+import type { JobMatchRun, JobPosting } from '@prisma/client';
 import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
@@ -12,11 +12,15 @@ import { jobContentHash } from '../../shared/extraction/requirement-extractor.se
 import type { JobPostingsService } from '../../shared/postings/job-postings.service';
 import type { JobListing } from '../../types/job.types';
 import type { ProfileFingerprintService } from '../core/profile-fingerprint.service';
+import type { JobsBillingService, PricedJob } from '../jobs-billing.service';
+import type { JobsUserStateService } from '../jobs-user-state.service';
+import type { MatchPricingService } from './match-pricing.service';
 import type { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
 import type { RunResultsWriter } from './run-results.writer';
 
 const USER = 'auth0|worker';
+const CREATED = new Date('2026-10-10T10:00:00.000Z');
 const EXTRACTION: TokenUsage = {
   model: 'quality-model',
   promptTokens: 1000,
@@ -27,6 +31,8 @@ const INSIGHT: TokenUsage = {
   promptTokens: 300,
   completionTokens: 50,
 };
+const FINAL_WRITE =
+  'update:cached_jobs,completion_tokens,prompt_tokens,scored,skipped,usage';
 
 const posting = (id: string): JobPosting =>
   ({
@@ -89,23 +95,33 @@ type RunRow = Record<string, unknown> & {
   skipped: unknown[];
 };
 
+type StateRow = {
+  posting_id: string;
+  custom_description: string | null;
+  hidden_at: Date | null;
+};
+
 describe('MatchRunWorker', () => {
   let run: RunRow;
   let events: string[];
   let prisma: Record<string, unknown>;
   let matching: { matchJobs: jest.Mock };
   let writer: { writeScore: jest.Mock };
-  let settlement: {
-    chargeOnce: jest.Mock;
-    releaseFreeClaimIfUnused: jest.Mock;
+  let settlement: { chargeOnce: jest.Mock; settleEnded: jest.Mock };
+  let pricing: { price: jest.Mock };
+  let billing: {
+    getBalanceCents: jest.Mock;
+    largestAffordablePrefix: jest.Mock;
   };
+  let userState: { activeRuns: jest.Mock };
+  let postings: JobPosting[];
+  let states: StateRow[];
+  let autoScore: boolean | null;
   let worker: MatchRunWorker;
   /** Jobs the fake matcher fails; the rest are scored. */
   let failing: Set<string>;
   /** Called after each reported job, before the next one. */
   let afterEvent: (index: number) => void;
-  /** The user's pasted descriptions the worker reads. */
-  let pasted: Array<{ posting_id: string; custom_description: string }>;
 
   /** A minimal in-memory `job_match_runs` row honouring the guards used. */
   const matches = (where: Record<string, unknown>): boolean => {
@@ -128,23 +144,35 @@ describe('MatchRunWorker', () => {
           : value;
     }
   };
+  const row = () => ({ ...run }) as unknown as JobMatchRun;
+  const executed = () => worker.execute(row());
 
   beforeEach(() => {
     events = [];
     failing = new Set();
-    pasted = [];
     afterEvent = () => undefined;
+    autoScore = null;
+    postings = [posting('p1'), posting('p2')];
+    states = [
+      { posting_id: 'p1', custom_description: null, hidden_at: null },
+      { posting_id: 'p2', custom_description: null, hidden_at: null },
+    ];
     run = {
       id: 'run-1',
       auth0_user_id: USER,
-      status: 'queued',
+      status: 'running',
+      origin: 'manual',
+      lane: 'bulk',
+      selection: { kind: 'ids', postingIds: ['p1', 'p2', 'gone'] },
       free: false,
       posting_ids: ['p1', 'p2', 'gone'],
       total: 3,
       scored: 0,
       skipped: [],
       usage: [],
-      lease_expires_at: null,
+      estimated_cost_cents: null,
+      lease_expires_at: new Date(Date.now() + 60_000),
+      created_at: CREATED,
     };
 
     const jobMatchRun = {
@@ -160,10 +188,10 @@ describe('MatchRunWorker', () => {
           apply(data);
           if (typeof data.status === 'string')
             events.push(`status:${data.status}`);
+          if ('skipped' in data) events.push('start-check');
           return Promise.resolve({ count: 1 });
         },
       ),
-      findUnique: jest.fn(() => Promise.resolve({ ...run })),
       findUniqueOrThrow: jest.fn(() => Promise.resolve({ ...run })),
       update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         apply(data);
@@ -174,7 +202,14 @@ describe('MatchRunWorker', () => {
     prisma = {
       jobMatchRun,
       userJobState: {
-        findMany: jest.fn(() => Promise.resolve(pasted)),
+        findMany: jest.fn(() => Promise.resolve(states)),
+      },
+      jobsUserSettings: {
+        findUnique: jest.fn(() =>
+          Promise.resolve(
+            autoScore === null ? null : { auto_score: autoScore },
+          ),
+        ),
       },
       $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
         fn(prisma),
@@ -229,25 +264,47 @@ describe('MatchRunWorker', () => {
         events.push('charge');
         return Promise.resolve();
       }),
-      releaseFreeClaimIfUnused: jest.fn(() => {
-        events.push('release-check');
-        return Promise.resolve(false);
+      settleEnded: jest.fn(() => {
+        events.push('settle');
+        return Promise.resolve();
       }),
     };
+    // One cent per posting; a priced job remembers its posting.
+    pricing = {
+      price: jest.fn((list: Array<{ posting: JobPosting }>) =>
+        Promise.resolve(
+          list.map((item) => ({ listing: item.posting, cached: false })),
+        ),
+      ),
+    };
+    billing = {
+      getBalanceCents: jest.fn().mockResolvedValue(100),
+      largestAffordablePrefix: jest.fn(
+        (jobs: PricedJob[], budget: number, max: number) => {
+          const fits = Math.max(
+            0,
+            Math.min(jobs.length, max, Math.floor(budget)),
+          );
+          return { jobs: fits, costCents: fits };
+        },
+      ),
+    };
+    userState = { activeRuns: jest.fn().mockResolvedValue([]) };
 
     worker = new MatchRunWorker(
       prisma as unknown as PrismaService,
       matching as unknown as MatchingService,
       {
-        findByIds: jest.fn(() =>
-          Promise.resolve([posting('p1'), posting('p2')]),
-        ),
+        findByIds: jest.fn(() => Promise.resolve(postings)),
       } as unknown as JobPostingsService,
       {
         compute: jest.fn(() => Promise.resolve('fp')),
       } as unknown as ProfileFingerprintService,
       writer as unknown as RunResultsWriter,
       settlement as unknown as MatchRunSettlementService,
+      pricing as unknown as MatchPricingService,
+      billing as unknown as JobsBillingService,
+      userState as unknown as JobsUserStateService,
       {
         log: jest.fn(),
         warn: jest.fn(),
@@ -256,34 +313,39 @@ describe('MatchRunWorker', () => {
     );
   });
 
-  it('writes each score as it is evaluated, then the final insights, then charges and completes', async () => {
-    await worker.run('run-1');
+  it('checks, writes each score as it is evaluated, then the final insights, then charges and completes', async () => {
+    await executed();
 
     expect(events).toEqual([
-      'status:running',
+      'start-check',
       'update:usage',
       'score:p1:provisional',
       'update:usage',
       'score:p2:provisional',
       'score:p1:final',
       'score:p2:final',
-      'update:cached_jobs,completion_tokens,prompt_tokens,scored,skipped,usage',
+      FINAL_WRITE,
       'charge',
       'status:completed',
+      'settle',
     ]);
     expect(run).toMatchObject({
       status: 'completed',
       scored: 2,
       error: null,
       lease_expires_at: null,
+      estimated_cost_cents: 2,
     });
+    expect(settlement.settleEnded).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'run-1', free: false }),
+    );
   });
 
   it('scores a posting with the description the user pasted, under its content hash', async () => {
     const text = 'The full description the user pasted. '.repeat(10);
-    pasted = [{ posting_id: 'p1', custom_description: text }];
+    states[0].custom_description = text;
 
-    await worker.run(run.id);
+    await executed();
 
     const [jobs] = matching.matchJobs.mock.calls.map(
       (call: unknown[]) => call[1] as JobListing[],
@@ -291,15 +353,6 @@ describe('MatchRunWorker', () => {
     expect(jobs[0]).toMatchObject({ id: 'ext-p1', description: text });
     expect(jobs[0].descriptionComplete).toBeUndefined();
     expect(jobs[1].description).toBe('A long enough description of the role.');
-    const states = prisma.userJobState as { findMany: jest.Mock };
-    expect(states.findMany).toHaveBeenCalledWith({
-      where: {
-        auth0_user_id: run.auth0_user_id,
-        posting_id: { in: ['p1', 'p2'] },
-        custom_description: { not: null },
-      },
-      select: { posting_id: true, custom_description: true },
-    });
     const hashes = writer.writeScore.mock.calls.map(
       (call: unknown[]) =>
         `${call[2] as string}:${(call[4] as { contentHash: string }).contentHash}`,
@@ -312,13 +365,18 @@ describe('MatchRunWorker', () => {
     expect(new Set(hashes)).toEqual(
       new Set([`p1:${pastedHash}`, 'p2:hash-p2']),
     );
+    // The re-pricing reads the pasted text too.
+    expect(pricing.price).toHaveBeenCalledWith([
+      expect.objectContaining({ posting_id: 'p1', custom_description: text }),
+      expect.objectContaining({ posting_id: 'p2', custom_description: null }),
+    ]);
   });
 
   it('scores progressively: scored grows with each recorded job', async () => {
     const seen: number[] = [];
     afterEvent = () => seen.push(run.scored);
 
-    await worker.run('run-1');
+    await executed();
 
     expect(seen).toEqual([1, 2]);
     expect(writer.writeScore).toHaveBeenCalledWith(
@@ -331,35 +389,52 @@ describe('MatchRunWorker', () => {
   });
 
   it('persists every usage entry, including the insight call, before charging', async () => {
-    await worker.run('run-1');
+    await executed();
 
     expect(run.usage).toEqual([EXTRACTION, EXTRACTION, INSIGHT]);
-    expect(
-      events.indexOf(
-        'update:cached_jobs,completion_tokens,prompt_tokens,scored,skipped,usage',
-      ),
-    ).toBeLessThan(events.indexOf('charge'));
+    expect(events.indexOf(FINAL_WRITE)).toBeLessThan(events.indexOf('charge'));
   });
 
-  it('records failed extractions and vanished postings as skipped', async () => {
+  it('skips vanished postings and states as NOT_FOUND before any call, and failed extractions as EXTRACTION_FAILED', async () => {
+    run.posting_ids = ['p1', 'p2', 'gone', 'unfollowed'];
+    run.skipped = [{ postingId: 'never', reason: 'NOT_FOUND' }];
+    postings = [posting('p1'), posting('p2'), posting('unfollowed')];
     failing.add('ext-p2');
+    let skippedAtStart: unknown[] = [];
+    matching.matchJobs.mockImplementationOnce(
+      (...args: Parameters<typeof matching.matchJobs>) => {
+        skippedAtStart = [...run.skipped];
+        return (
+          matching.matchJobs.getMockImplementation() as (
+            ...a: unknown[]
+          ) => Promise<MatchJobsResult>
+        )(...args);
+      },
+    );
 
-    await worker.run('run-1');
+    await executed();
 
+    expect(skippedAtStart).toEqual([
+      { postingId: 'never', reason: 'NOT_FOUND' },
+      { postingId: 'gone', reason: 'NOT_FOUND' },
+      { postingId: 'unfollowed', reason: 'NOT_FOUND' },
+    ]);
     expect(run.scored).toBe(1);
     expect(run.skipped).toEqual([
-      { postingId: 'gone', reason: 'NOT_FOUND' },
+      ...skippedAtStart,
       { postingId: 'p2', reason: 'EXTRACTION_FAILED' },
     ]);
   });
 
-  it('never charges a free run and lets the completing caller apply the claim rule', async () => {
+  it('never prices or charges a free run, and settles it with the claim rule', async () => {
     run.free = true;
 
-    await worker.run('run-1');
+    await executed();
 
+    expect(pricing.price).not.toHaveBeenCalled();
     expect(settlement.chargeOnce).not.toHaveBeenCalled();
-    expect(events.slice(-2)).toEqual(['status:completed', 'release-check']);
+    expect(events.slice(-2)).toEqual(['status:completed', 'settle']);
+    expect(run.estimated_cost_cents).toBeNull();
     // The free run still reports what it used.
     expect(run).toMatchObject({ prompt_tokens: 2300, completion_tokens: 250 });
   });
@@ -372,28 +447,36 @@ describe('MatchRunWorker', () => {
       }
     };
 
-    await worker.run('run-1');
+    await executed();
 
     expect(matching.matchJobs).toHaveBeenCalledTimes(1);
     expect(writer.writeScore).toHaveBeenCalledTimes(1);
     expect(events).not.toContain('status:completed');
-    expect(events).not.toContain(
-      'update:cached_jobs,completion_tokens,prompt_tokens,scored,skipped,usage',
-    );
+    expect(events).not.toContain(FINAL_WRITE);
     expect(settlement.chargeOnce).not.toHaveBeenCalled();
-    expect(settlement.releaseFreeClaimIfUnused).not.toHaveBeenCalled();
+    expect(settlement.settleEnded).not.toHaveBeenCalled();
   });
 
-  it('fails an unexpected error as INTERNAL and charges what a paid run recorded', async () => {
+  it('starts nothing when the lease is lost before the start checks are written', async () => {
+    run.status = 'failed';
+
+    await executed();
+
+    expect(matching.matchJobs).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+    expect(settlement.settleEnded).not.toHaveBeenCalled();
+  });
+
+  it('fails an unexpected error as INTERNAL and settles what a paid run recorded', async () => {
     afterEvent = (index) => {
       if (index === 0) throw new Error('model exploded');
     };
 
-    await worker.run('run-1');
+    await executed();
 
     expect(run).toMatchObject({ status: 'failed', error: 'INTERNAL' });
     expect(run.usage).toEqual([EXTRACTION]);
-    expect(events.slice(-2)).toEqual(['status:failed', 'charge']);
+    expect(events.slice(-2)).toEqual(['status:failed', 'settle']);
   });
 
   it('settles nothing when it loses the compare-and-set to recovery', async () => {
@@ -408,18 +491,214 @@ describe('MatchRunWorker', () => {
         : guarded(args),
     );
 
-    await worker.run('run-1');
+    await executed();
 
     expect(settlement.chargeOnce).not.toHaveBeenCalled();
-    expect(settlement.releaseFreeClaimIfUnused).not.toHaveBeenCalled();
+    expect(settlement.settleEnded).not.toHaveBeenCalled();
   });
 
-  it('does nothing when the run is no longer queued', async () => {
-    run.status = 'failed';
+  describe('chunks', () => {
+    beforeEach(() => {
+      postings = Array.from({ length: 120 }, (_, index) =>
+        posting(`p${index}`),
+      );
+      states = postings.map((p) => ({
+        posting_id: p.id,
+        custom_description: null,
+        hidden_at: null,
+      }));
+      run.posting_ids = postings.map((p) => p.id);
+      run.selection = { kind: 'top', n: 120 };
+      run.total = 120;
+      billing.getBalanceCents.mockResolvedValue(1000);
+    });
 
-    await worker.run('run-1');
+    it('scores 120 postings in chunks of 50, 50 and 20, in run order, with totals summed over the chunks', async () => {
+      const usageAfterChunk: number[] = [];
+      const update = (prisma.jobMatchRun as { update: jest.Mock }).update;
+      const write = update.getMockImplementation()!;
+      update.mockImplementation((args: { data: Record<string, unknown> }) => {
+        const result = write(args);
+        if ('cached_jobs' in args.data) usageAfterChunk.push(run.usage.length);
+        return result;
+      });
 
-    expect(matching.matchJobs).not.toHaveBeenCalled();
-    expect(events).toEqual([]);
+      await executed();
+
+      expect(
+        matching.matchJobs.mock.calls.map((call: unknown[]) =>
+          (call[1] as JobListing[]).map((job) => job.id),
+        ),
+      ).toEqual([
+        postings.slice(0, 50).map((p) => p.external_id),
+        postings.slice(50, 100).map((p) => p.external_id),
+        postings.slice(100).map((p) => p.external_id),
+      ]);
+      // Usage only grows: every chunk adds its extractions and its insight.
+      expect(usageAfterChunk).toEqual([51, 102, 123]);
+      expect(run).toMatchObject({ status: 'completed', scored: 120 });
+      expect(
+        (run.usage as TokenUsage[]).filter((u) => u.model === 'fast-model'),
+      ).toHaveLength(3);
+      expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
+      expect(events.filter((event) => event === FINAL_WRITE)).toHaveLength(3);
+    });
+
+    it('starts no next chunk once the lease is lost', async () => {
+      afterEvent = (index) => {
+        if (index === 49) run.status = 'failed';
+      };
+
+      await executed();
+
+      expect(matching.matchJobs).toHaveBeenCalledTimes(1);
+      expect(events).not.toContain(FINAL_WRITE);
+      expect(settlement.chargeOnce).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('start checks', () => {
+    it('skips postings hidden since a server-resolved selection queued them', async () => {
+      run.selection = { kind: 'filters', filters: {}, view: 'all' };
+      states[1].hidden_at = new Date(CREATED.getTime() + 1000);
+
+      await executed();
+
+      expect(run.skipped).toEqual([
+        { postingId: 'p2', reason: 'HIDDEN' },
+        { postingId: 'gone', reason: 'NOT_FOUND' },
+      ]);
+      expect(run.scored).toBe(1);
+    });
+
+    it('scores hidden postings the user listed by id, and those hidden before an auto run queued', async () => {
+      states[1].hidden_at = new Date(CREATED.getTime() + 1000);
+
+      await executed();
+      expect(run.scored).toBe(2);
+
+      run.status = 'running';
+      run.scored = 0;
+      run.origin = 'auto';
+      run.free = true;
+      run.lease_expires_at = new Date(Date.now() + 60_000);
+      states[1].hidden_at = new Date(CREATED.getTime() - 1000);
+      await executed();
+      expect(run.scored).toBe(2);
+    });
+
+    it('cancels a paid auto run once auto-score is off, with no LLM call', async () => {
+      run.origin = 'auto';
+      autoScore = false;
+
+      await executed();
+
+      expect(matching.matchJobs).not.toHaveBeenCalled();
+      expect(run).toMatchObject({
+        status: 'cancelled',
+        error: 'AUTO_SCORE_OFF',
+      });
+      expect(events).toEqual(['status:cancelled', 'settle']);
+    });
+
+    it('still runs a free auto run, and a paid one while auto-score is on or never set', async () => {
+      run.origin = 'auto';
+      run.free = true;
+      autoScore = false;
+      await executed();
+      expect(run.status).toBe('completed');
+
+      for (const setting of [true, null]) {
+        Object.assign(run, {
+          status: 'running',
+          free: false,
+          lease_expires_at: new Date(Date.now() + 60_000),
+        });
+        autoScore = setting;
+        await executed();
+        expect(run.status).toBe('completed');
+      }
+    });
+
+    it('trims to the prefix the balance affords, net of the other running paid run', async () => {
+      billing.getBalanceCents.mockResolvedValue(3);
+      userState.activeRuns.mockResolvedValue([
+        {
+          id: 'run-1',
+          status: 'running',
+          free: false,
+          estimated_cost_cents: 9,
+        },
+        {
+          id: 'other',
+          status: 'running',
+          free: false,
+          estimated_cost_cents: 2,
+        },
+        {
+          id: 'queued',
+          status: 'queued',
+          free: false,
+          estimated_cost_cents: 5,
+        },
+      ]);
+
+      await executed();
+
+      // 3 - 2 = 1 cent: one posting.
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        1,
+        2,
+      );
+      expect(run.skipped).toEqual([
+        { postingId: 'gone', reason: 'NOT_FOUND' },
+        { postingId: 'p2', reason: 'INSUFFICIENT_BALANCE' },
+      ]);
+      expect(run).toMatchObject({
+        status: 'completed',
+        scored: 1,
+        estimated_cost_cents: 1,
+      });
+      expect(
+        (matching.matchJobs.mock.calls[0] as unknown[])[1] as JobListing[],
+      ).toHaveLength(1);
+    });
+
+    it('fails INSUFFICIENT_BALANCE with no LLM call when nothing is affordable', async () => {
+      billing.getBalanceCents.mockResolvedValue(0);
+
+      await executed();
+
+      expect(matching.matchJobs).not.toHaveBeenCalled();
+      expect(run).toMatchObject({
+        status: 'failed',
+        error: 'INSUFFICIENT_BALANCE',
+        estimated_cost_cents: 0,
+      });
+      expect(run.skipped).toEqual([
+        { postingId: 'gone', reason: 'NOT_FOUND' },
+        { postingId: 'p1', reason: 'INSUFFICIENT_BALANCE' },
+        { postingId: 'p2', reason: 'INSUFFICIENT_BALANCE' },
+      ]);
+      expect(events).toEqual(['start-check', 'status:failed', 'settle']);
+    });
+
+    it('completes a paid run whose postings all vanished without pricing or calling the model', async () => {
+      postings = [];
+      states = [];
+
+      await executed();
+
+      expect(pricing.price).not.toHaveBeenCalled();
+      expect(matching.matchJobs).not.toHaveBeenCalled();
+      expect(run).toMatchObject({ status: 'completed', scored: 0 });
+      expect(events).toEqual([
+        'start-check',
+        'charge',
+        'status:completed',
+        'settle',
+      ]);
+    });
   });
 });

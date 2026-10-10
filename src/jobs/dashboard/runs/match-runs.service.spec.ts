@@ -1,49 +1,28 @@
-import { HttpException } from '@nestjs/common';
+import { BadRequestException, HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { InsufficientFundsException } from '../../../billing/billing.service';
 import type { PrismaService } from '../../../database/prisma.service';
-import type { JobCacheService } from '../../shared/cache/job-cache.service';
-import { KEYWORD_FALLBACK_MODEL } from '../../shared/cache/job-cache.service';
-import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
+import { jobNotFoundError } from '../../dto/jobs-http-errors';
 import type { JobsBillingService } from '../jobs-billing.service';
 import type { JobsUserStateService } from '../jobs-user-state.service';
-import type { JobRunScheduler } from './job-run.scheduler';
-import type { MatchRunSettlementService } from './match-run-settlement.service';
-import type { MatchRunWorker } from './match-run.worker';
-import { MatchRunsService } from './match-runs.service';
-import { RUN_LEASE_MS } from './run-lease';
+import type { MatchPricingService } from './match-pricing.service';
+import type { MatchQueueService } from './match-queue.service';
+import { MatchRunsService, requestedSelection } from './match-runs.service';
+import type {
+  ResolvedSelection,
+  ScoreSelectionResolver,
+} from './score-selection.resolver';
 
 const USER = 'auth0|match-runs';
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-const stateRow = (n: number, overrides: Record<string, unknown> = {}) => ({
+const SCORED_AT = new Date('2026-10-09T10:00:00Z');
+
+const state = (n: number, scored = false) => ({
   posting_id: ID(n),
-  match_scored_at: null,
   custom_description: null,
-  posting: {
-    id: ID(n),
-    source: 'fixture',
-    external_id: `ext-${n}`,
-    title: `Job ${n}`,
-    company: 'Acme',
-    description: 'x'.repeat(200),
-    url: '',
-    location: '',
-    is_remote: false,
-    employment_type: null,
-    salary_min: null,
-    salary_max: null,
-    salary_currency: null,
-    salary_min_usd: null,
-    salary_max_usd: null,
-    salary_period: null,
-    posted_at: null,
-    location_restrictions: [],
-    timezone_restrictions: [],
-    content_hash: `hash-${n}`,
-  },
-  ...overrides,
+  match_scored_at: scored ? SCORED_AT : null,
+  posting: { id: ID(n) },
 });
 
 const runRow = (overrides: Record<string, unknown> = {}) => ({
@@ -54,7 +33,7 @@ const runRow = (overrides: Record<string, unknown> = {}) => ({
   lane: 'bulk',
   queue_seq: 1,
   search_run_id: null,
-  estimated_cost_cents: null,
+  estimated_cost_cents: new Prisma.Decimal('2.5'),
   selection: null,
   free: false,
   posting_ids: [ID(1)],
@@ -69,7 +48,7 @@ const runRow = (overrides: Record<string, unknown> = {}) => ({
   charged_at: null,
   charge_error: null,
   error: null,
-  lease_expires_at: new Date(),
+  lease_expires_at: null,
   started_at: null,
   finished_at: null,
   created_at: new Date('2026-10-08T10:00:00Z'),
@@ -77,468 +56,460 @@ const runRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const uniqueViolation = () =>
-  new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-    code: 'P2002',
-    clientVersion: 'test',
+const activeRun = (overrides: Record<string, unknown>) => ({
+  id: 'active',
+  status: 'queued',
+  lane: 'bulk',
+  free: false,
+  posting_ids: [] as string[],
+  skipped: [],
+  estimated_cost_cents: null,
+  queue_seq: 1,
+  ...overrides,
+});
+
+const resolution = (
+  overrides: Partial<ResolvedSelection> = {},
+): ResolvedSelection => ({
+  kind: 'ids',
+  states: [state(1), state(2, true)] as unknown as ResolvedSelection['states'],
+  notFound: [],
+  matchingJobs: 2,
+  alreadyQueuedJobs: 0,
+  unscorableJobs: 0,
+  cap: 50,
+  capped: false,
+  json: { kind: 'ids', postingIds: [ID(1), ID(2)] },
+  ...overrides,
+});
+
+describe('requestedSelection', () => {
+  it('reads the legacy postingIds as an ids selection', () => {
+    expect(requestedSelection({ postingIds: [ID(1)] })).toEqual({
+      kind: 'ids',
+      postingIds: [ID(1)],
+    });
+    const top = { kind: 'top' as const, n: 3 };
+    expect(requestedSelection({ selection: top })).toBe(top);
   });
 
-/** The `code` and `details` of a thrown jobs error. */
-async function failure(promise: Promise<unknown>) {
-  const error = await promise.then(
-    () => {
-      throw new Error('expected a rejection');
-    },
-    (e: unknown) => e,
-  );
-  expect(error).toBeInstanceOf(HttpException);
-  const http = error as HttpException;
-  return {
-    status: http.getStatus(),
-    ...(http.getResponse() as {
-      code?: string;
-      details?: Record<string, unknown>;
-    }),
-  };
-}
+  it('answers 400 unless exactly one of the two is sent', () => {
+    expect(() => requestedSelection({})).toThrow(BadRequestException);
+    expect(() =>
+      requestedSelection({
+        postingIds: [ID(1)],
+        selection: { kind: 'top', n: 1 },
+      }),
+    ).toThrow(BadRequestException);
+  });
+});
 
 describe('MatchRunsService', () => {
   let prisma: {
-    userJobState: { findMany: jest.Mock };
-    jobMatchRun: Record<'findFirst' | 'update' | 'deleteMany', jest.Mock>;
-  };
-  let tx: {
-    jobsUserSettings: { findUnique: jest.Mock };
-    jobMatchRun: { create: jest.Mock };
+    jobMatchRun: {
+      findFirst: jest.Mock;
+      findMany: jest.Mock;
+      count: jest.Mock;
+    };
   };
   let userState: Record<
-    | 'isFreeMatchUsed'
-    | 'countFilledSections'
-    | 'claimFreeMatch'
-    | 'withBilledOperationLock'
-    | 'activeMatchRun'
-    | 'suggestionInFlight',
+    'isFreeMatchUsed' | 'countFilledSections' | 'activeRuns',
     jest.Mock
   >;
   let billing: Record<
-    'estimateMatchCostCents' | 'assertSufficientBalance' | 'getBalanceCents',
+    'getBalanceCents' | 'estimateRunCostCents' | 'largestAffordablePrefix',
     jest.Mock
   >;
-  let jobCache: { getByHashes: jest.Mock };
-  let settlement: { recoverExpired: jest.Mock };
-  let worker: { run: jest.Mock };
-  let scheduler: { schedule: jest.Mock };
+  let pricing: { price: jest.Mock };
+  let selections: { resolve: jest.Mock };
+  let queue: Record<'recover' | 'enqueue' | 'scoreCard' | 'cancel', jest.Mock>;
   let service: MatchRunsService;
-
-  const eligibleForFree = () => {
-    userState.isFreeMatchUsed.mockResolvedValue(false);
-    userState.countFilledSections.mockResolvedValue(3);
-  };
 
   beforeEach(() => {
     prisma = {
-      userJobState: {
-        findMany: jest.fn().mockResolvedValue([stateRow(1), stateRow(2)]),
-      },
       jobMatchRun: {
         findFirst: jest.fn().mockResolvedValue(null),
-        update: jest
-          .fn()
-          .mockImplementation(({ data }: { data: Record<string, unknown> }) =>
-            Promise.resolve(runRow(data)),
-          ),
-        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
-      },
-    };
-    tx = {
-      jobsUserSettings: { findUnique: jest.fn().mockResolvedValue(null) },
-      jobMatchRun: {
-        create: jest
-          .fn()
-          .mockImplementation(({ data }: { data: Record<string, unknown> }) =>
-            Promise.resolve(runRow(data)),
-          ),
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(1),
       },
     };
     userState = {
       isFreeMatchUsed: jest.fn().mockResolvedValue(true),
-      countFilledSections: jest.fn().mockResolvedValue(1),
-      claimFreeMatch: jest.fn().mockResolvedValue(true),
-      withBilledOperationLock: jest
-        .fn()
-        .mockImplementation((_user: string, fn: (t: unknown) => unknown) =>
-          fn(tx),
-        ),
-      activeMatchRun: jest.fn().mockResolvedValue(null),
-      suggestionInFlight: jest.fn().mockReturnValue(false),
+      countFilledSections: jest.fn().mockResolvedValue(5),
+      activeRuns: jest.fn().mockResolvedValue([]),
     };
     billing = {
-      estimateMatchCostCents: jest.fn().mockReturnValue(2.5),
-      assertSufficientBalance: jest.fn().mockResolvedValue(undefined),
       getBalanceCents: jest.fn().mockResolvedValue(100),
+      estimateRunCostCents: jest.fn().mockReturnValue(2.5),
+      largestAffordablePrefix: jest
+        .fn()
+        .mockReturnValue({ jobs: 2, costCents: 2.5 }),
     };
-    jobCache = { getByHashes: jest.fn().mockResolvedValue(new Map()) };
-    settlement = { recoverExpired: jest.fn().mockResolvedValue(undefined) };
-    worker = { run: jest.fn().mockResolvedValue(undefined) };
-    scheduler = { schedule: jest.fn() };
+    pricing = {
+      price: jest.fn((states: Array<{ posting_id: string }>) =>
+        Promise.resolve(
+          states.map((s, index) => ({
+            postingId: s.posting_id,
+            listing: {},
+            cached: index === 0,
+          })),
+        ),
+      ),
+    };
+    selections = { resolve: jest.fn().mockResolvedValue(resolution()) };
+    queue = {
+      recover: jest.fn().mockResolvedValue(undefined),
+      enqueue: jest.fn().mockResolvedValue({ run: runRow(), queuePosition: 3 }),
+      scoreCard: jest.fn(),
+      cancel: jest.fn(),
+    };
     service = new MatchRunsService(
       prisma as unknown as PrismaService,
       userState as unknown as JobsUserStateService,
       billing as unknown as JobsBillingService,
-      jobCache as unknown as JobCacheService,
-      settlement as unknown as MatchRunSettlementService,
-      worker as unknown as MatchRunWorker,
-      scheduler as unknown as JobRunScheduler,
+      pricing as unknown as MatchPricingService,
+      selections as unknown as ScoreSelectionResolver,
+      queue as unknown as MatchQueueService,
     );
   });
 
-  describe('start', () => {
-    it('inserts a queued paid run with a lease under the lock and schedules its worker (202)', async () => {
-      const before = Date.now();
-
-      const dto = await service.start(USER, {
-        postingIds: [ID(1), ID(2), ID(1), ID(9)],
-      });
-
-      expect(settlement.recoverExpired).toHaveBeenCalledWith(USER);
-      expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 2.5);
-      const { data } = tx.jobMatchRun.create.mock.calls[0][0] as {
-        data: Record<string, unknown> & { lease_expires_at: Date };
-      };
-      expect(data).toMatchObject({
-        auth0_user_id: USER,
-        status: 'queued',
-        posting_ids: [ID(1), ID(2)],
-        total: 2,
-        skipped: [{ postingId: ID(9), reason: 'NOT_FOUND' }],
-        free: false,
-      });
-      expect(data.lease_expires_at.getTime()).toBeGreaterThanOrEqual(
-        before + RUN_LEASE_MS,
-      );
-      expect(dto).toMatchObject({ status: 'queued', charge: null });
-      expect(scheduler.schedule).toHaveBeenCalledTimes(1);
-      await (scheduler.schedule.mock.calls[0][1] as () => Promise<void>)();
-      expect(worker.run).toHaveBeenCalledWith('run-new');
-    });
-
-    it('returns 404 JOB_NOT_FOUND when no posting is in the feed', async () => {
-      prisma.userJobState.findMany.mockResolvedValue([]);
-
-      const error = await failure(service.start(USER, { postingIds: [ID(5)] }));
-
-      expect(error).toMatchObject({ status: 404, code: 'JOB_NOT_FOUND' });
-      expect(userState.withBilledOperationLock).not.toHaveBeenCalled();
-    });
-
-    it('returns 402 before inserting when a paid run is not affordable', async () => {
-      billing.assertSufficientBalance.mockRejectedValue(
-        new InsufficientFundsException(2.5, 0),
-      );
-
-      await expect(
-        service.start(USER, { postingIds: [ID(1)] }),
-      ).rejects.toBeInstanceOf(InsufficientFundsException);
-      expect(userState.withBilledOperationLock).not.toHaveBeenCalled();
-      expect(scheduler.schedule).not.toHaveBeenCalled();
-    });
-
-    it('refuses expectFree without the free match (409 FREE_MATCH_UNAVAILABLE), never paid', async () => {
-      const error = await failure(
-        service.start(USER, { postingIds: [ID(1)], expectFree: true }),
-      );
-
-      expect(error).toMatchObject({
-        status: 409,
-        code: 'FREE_MATCH_UNAVAILABLE',
-      });
-      expect(billing.assertSufficientBalance).not.toHaveBeenCalled();
-      expect(userState.withBilledOperationLock).not.toHaveBeenCalled();
-    });
-
-    it('caps the free match at 25 postings', async () => {
-      eligibleForFree();
-      const many = Array.from({ length: 26 }, (_, i) => stateRow(i + 1));
-      prisma.userJobState.findMany.mockResolvedValue(many);
-      const postingIds = many.map((row) => row.posting_id);
-
-      expect(await failure(service.start(USER, { postingIds }))).toMatchObject({
-        status: 400,
-        code: 'MATCH_LIMIT_EXCEEDED',
-        details: { maxJobs: 25 },
-      });
-      expect(
-        await failure(service.start(USER, { postingIds, expectFree: true })),
-      ).toMatchObject({ status: 409, code: 'FREE_MATCH_UNAVAILABLE' });
-      expect(userState.withBilledOperationLock).not.toHaveBeenCalled();
-    });
-
-    it('answers an active run with 409 MATCH_IN_PROGRESS and its id, read under the lock', async () => {
-      userState.activeMatchRun.mockResolvedValue(runRow({ id: 'run-active' }));
-
-      const error = await failure(service.start(USER, { postingIds: [ID(1)] }));
-
-      expect(error).toMatchObject({
-        status: 409,
-        code: 'MATCH_IN_PROGRESS',
-        details: { runId: 'run-active' },
-      });
-      expect(userState.activeMatchRun).toHaveBeenCalledWith(
-        tx,
-        USER,
-        expect.any(Date),
-      );
-      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
-    });
-
-    it('answers a billed suggestion in flight with 409 MATCH_IN_PROGRESS', async () => {
-      const startedAt = new Date();
-      tx.jobsUserSettings.findUnique.mockResolvedValue({
-        suggest_started_at: startedAt,
-      });
-      userState.suggestionInFlight.mockReturnValue(true);
-
-      const error = await failure(service.start(USER, { postingIds: [ID(1)] }));
-
-      expect(error).toMatchObject({ status: 409, code: 'MATCH_IN_PROGRESS' });
-      expect(error.details).toBeUndefined();
-      expect(userState.suggestionInFlight).toHaveBeenCalledWith(
-        { suggest_started_at: startedAt },
-        expect.any(Date),
-      );
-      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
-    });
-
-    it('maps a P2002 on the one-active index to 409 with the run id from a fresh read', async () => {
-      userState.withBilledOperationLock.mockRejectedValue(uniqueViolation());
-      prisma.jobMatchRun.findFirst.mockResolvedValue({ id: 'run-stale' });
-
-      const error = await failure(service.start(USER, { postingIds: [ID(1)] }));
-
-      expect(error).toMatchObject({
-        status: 409,
-        code: 'MATCH_IN_PROGRESS',
-        details: { runId: 'run-stale' },
-      });
-      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { auth0_user_id: USER, status: { in: ['queued', 'running'] } },
+  describe('estimate', () => {
+    it('estimates the resolved selection net of the reservations, with the queue ahead', async () => {
+      userState.activeRuns.mockResolvedValue([
+        activeRun({
+          id: 'bulk-running',
+          status: 'running',
+          posting_ids: [ID(7), ID(8)],
+          skipped: [{ postingId: ID(8), reason: 'EXTRACTION_FAILED' }],
+          estimated_cost_cents: new Prisma.Decimal(30),
+        }),
+        activeRun({
+          id: 'bulk-queued',
+          posting_ids: [ID(9)],
+          estimated_cost_cents: new Prisma.Decimal(10),
+          queue_seq: 2,
+        }),
+        activeRun({
+          id: 'card',
+          lane: 'single',
+          posting_ids: [ID(6)],
+          estimated_cost_cents: new Prisma.Decimal('0.5'),
+        }),
+      ]);
+      selections.resolve.mockResolvedValue(
+        resolution({
+          kind: 'filters',
+          matchingJobs: 9,
+          alreadyQueuedJobs: 1,
+          unscorableJobs: 3,
+          cap: 200,
+          capped: true,
         }),
       );
-    });
 
-    it('claims the free match for an eligible user, with no balance check', async () => {
-      eligibleForFree();
-
-      const dto = await service.start(USER, {
-        postingIds: [ID(1)],
-        expectFree: true,
+      const estimate = await service.estimate(USER, {
+        selection: { kind: 'filters', filters: {}, view: 'all' },
       });
 
-      expect(dto.free).toBe(true);
-      expect(userState.claimFreeMatch).toHaveBeenCalledWith(USER);
-      expect(billing.assertSufficientBalance).not.toHaveBeenCalled();
-      expect(scheduler.schedule).toHaveBeenCalledTimes(1);
-    });
-
-    it('deletes the run when expectFree loses the claim (409), never paid', async () => {
-      eligibleForFree();
-      userState.claimFreeMatch.mockResolvedValue(false);
-
-      const error = await failure(
-        service.start(USER, { postingIds: [ID(1)], expectFree: true }),
+      const [, , options] = selections.resolve.mock.calls[0] as [
+        string,
+        unknown,
+        { pending: Set<string>; free: boolean },
+      ];
+      expect([...options.pending].sort()).toEqual([ID(6), ID(7), ID(9)].sort());
+      expect(options.free).toBe(false);
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        59.5,
+        2,
       );
-
-      expect(error).toMatchObject({ code: 'FREE_MATCH_UNAVAILABLE' });
-      expect(prisma.jobMatchRun.deleteMany).toHaveBeenCalledWith({
-        where: { id: 'run-new', status: 'queued' },
-      });
-      expect(prisma.jobMatchRun.update).not.toHaveBeenCalled();
-      expect(scheduler.schedule).not.toHaveBeenCalled();
-    });
-
-    it('turns a lost claim into a paid run behind the balance check', async () => {
-      eligibleForFree();
-      userState.claimFreeMatch.mockResolvedValue(false);
-
-      const dto = await service.start(USER, { postingIds: [ID(1)] });
-
-      expect(prisma.jobMatchRun.update).toHaveBeenCalledWith({
-        where: { id: 'run-new' },
-        data: { free: false },
-      });
-      expect(
-        prisma.jobMatchRun.update.mock.invocationCallOrder[0],
-      ).toBeLessThan(
-        billing.assertSufficientBalance.mock.invocationCallOrder[0],
-      );
-      expect(dto.free).toBe(false);
-      expect(scheduler.schedule).toHaveBeenCalledTimes(1);
-    });
-
-    it('deletes the run when the paid fallback is not affordable (402)', async () => {
-      eligibleForFree();
-      userState.claimFreeMatch.mockResolvedValue(false);
-      billing.assertSufficientBalance.mockRejectedValue(
-        new InsufficientFundsException(2.5, 0),
-      );
-
-      await expect(
-        service.start(USER, { postingIds: [ID(1)] }),
-      ).rejects.toBeInstanceOf(InsufficientFundsException);
-      expect(prisma.jobMatchRun.deleteMany).toHaveBeenCalledWith({
-        where: { id: 'run-new', status: 'queued' },
-      });
-      expect(scheduler.schedule).not.toHaveBeenCalled();
-    });
-
-    it('deletes the run and rethrows when the free claim fails with another error', async () => {
-      eligibleForFree();
-      const dbError = new Error('connection reset');
-      userState.claimFreeMatch.mockRejectedValue(dbError);
-
-      await expect(
-        service.start(USER, { postingIds: [ID(1)], expectFree: true }),
-      ).rejects.toBe(dbError);
-      expect(prisma.jobMatchRun.deleteMany).toHaveBeenCalledWith({
-        where: { id: 'run-new', status: 'queued' },
-      });
-      expect(scheduler.schedule).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('estimate', () => {
-    it('prices uncached postings, ignoring keyword-fallback cache rows', async () => {
-      prisma.userJobState.findMany.mockResolvedValue([
-        stateRow(1, { match_scored_at: new Date() }),
-        stateRow(2),
-        stateRow(3),
-      ]);
-      jobCache.getByHashes.mockResolvedValue(
-        new Map([
-          ['hash-1', { requirements: { modelUsed: 'quality-model' } }],
-          ['hash-2', { requirements: { modelUsed: KEYWORD_FALLBACK_MODEL } }],
-        ]),
-      );
-
-      const estimate = await service.estimate(USER, [
-        ID(1),
-        ID(2),
-        ID(3),
-        ID(3),
-      ]);
-
       expect(estimate).toEqual({
-        totalJobs: 3,
+        selectionKind: 'filters',
+        totalJobs: 2,
+        selectedJobs: 2,
+        matchingJobs: 9,
+        alreadyQueuedJobs: 1,
+        unscorableJobs: 3,
         cachedJobs: 1,
-        uncachedJobs: 2,
+        uncachedJobs: 1,
         alreadyScoredJobs: 1,
         free: false,
         freeMatchUsed: true,
-        freeMatchEligible: false,
-        profileSectionsFilled: 1,
-        maxJobs: 50,
+        freeMatchEligible: true,
+        profileSectionsFilled: 5,
+        maxJobs: 200,
+        cap: 200,
+        capped: true,
         estimatedCostCents: 2.5,
         balanceCents: 100,
+        reservedCents: 40.5,
+        availableCents: 59.5,
         sufficientBalance: true,
+        affordableJobs: 2,
+        queueAhead: { runs: 2, jobs: 2 },
       });
-      const priced = billing.estimateMatchCostCents.mock.calls[0][0] as {
-        cached: Array<{ id: string }>;
-        uncached: Array<{ id: string }>;
-        unresolved: number;
-      };
-      expect(priced.cached.map((job) => job.id)).toEqual(['ext-1']);
-      expect(priced.uncached.map((job) => job.id)).toEqual(['ext-2', 'ext-3']);
-      expect(priced.unresolved).toBe(0);
+      expect(queue.enqueue).not.toHaveBeenCalled();
     });
 
-    it('prices a posting with its pasted description, under that content hash', async () => {
-      const pasted = 'The full description the user pasted. '.repeat(10);
-      const pastedHash = jobContentHash({
-        title: 'Job 1',
-        company: 'Acme',
-        description: pasted,
-      });
-      prisma.userJobState.findMany.mockResolvedValue([
-        stateRow(1, { custom_description: pasted }),
-        stateRow(2),
-      ]);
-      jobCache.getByHashes.mockResolvedValue(
-        new Map([
-          // Cached under the posting's own hash only: not for this user.
-          ['hash-1', { requirements: { modelUsed: 'quality-model' } }],
-          ['hash-2', { requirements: { modelUsed: 'quality-model' } }],
-        ]),
-      );
-
-      const estimate = await service.estimate(USER, [ID(1), ID(2)]);
-
-      expect(jobCache.getByHashes).toHaveBeenCalledWith([pastedHash, 'hash-2']);
-      expect(estimate).toMatchObject({ cachedJobs: 1, uncachedJobs: 1 });
-      const priced = billing.estimateMatchCostCents.mock.calls[0][0] as {
-        uncached: Array<{ id: string; description: string }>;
-      };
-      expect(priced.uncached).toEqual([
-        expect.objectContaining({ id: 'ext-1', description: pasted }),
-      ]);
-    });
-
-    it('is free for an eligible user', async () => {
-      eligibleForFree();
+    it('is free, at no cost, for an eligible user', async () => {
+      userState.isFreeMatchUsed.mockResolvedValue(false);
       billing.getBalanceCents.mockResolvedValue(0);
 
-      const estimate = await service.estimate(USER, [ID(1)]);
+      const estimate = await service.estimate(USER, { postingIds: [ID(1)] });
 
+      expect(selections.resolve).toHaveBeenCalledWith(
+        USER,
+        { kind: 'ids', postingIds: [ID(1)] },
+        expect.objectContaining({ free: true }),
+      );
       expect(estimate).toMatchObject({
         free: true,
-        maxJobs: 25,
         estimatedCostCents: 0,
         sufficientBalance: true,
+        affordableJobs: 2,
       });
-      expect(billing.estimateMatchCostCents).not.toHaveBeenCalled();
+      expect(billing.estimateRunCostCents).not.toHaveBeenCalled();
     });
 
-    it('returns 404 JOB_NOT_FOUND when no posting is in the feed', async () => {
-      prisma.userJobState.findMany.mockResolvedValue([]);
-
-      expect(await failure(service.estimate(USER, [ID(1)]))).toMatchObject({
-        status: 404,
-        code: 'JOB_NOT_FOUND',
+    it('reports an insufficient available balance', async () => {
+      billing.getBalanceCents.mockResolvedValue(2);
+      billing.largestAffordablePrefix.mockReturnValue({
+        jobs: 1,
+        costCents: 1,
       });
+
+      expect(
+        await service.estimate(USER, { postingIds: [ID(1)] }),
+      ).toMatchObject({
+        sufficientBalance: false,
+        availableCents: 2,
+        affordableJobs: 1,
+      });
+    });
+
+    it('passes the 404 of a selection with no posting in the feed through', async () => {
+      selections.resolve.mockRejectedValue(jobNotFoundError());
+
+      await expect(
+        service.estimate(USER, { postingIds: [ID(1)] }),
+      ).rejects.toBeInstanceOf(HttpException);
     });
   });
 
-  describe('reads', () => {
-    it('recovers before returning a run, scoped to the user', async () => {
-      prisma.jobMatchRun.findFirst.mockResolvedValue(
-        runRow({ id: 'run-1', status: 'running' }),
+  describe('start', () => {
+    it('recovers, resolves against the pending postings and queues a manual run (202)', async () => {
+      userState.activeRuns.mockResolvedValue([
+        activeRun({ posting_ids: [ID(2), ID(5)] }),
+      ]);
+      selections.resolve.mockResolvedValue(
+        resolution({ alreadyQueuedJobs: 1, notFound: [ID(9)] }),
       );
 
-      const dto = await service.get(USER, 'run-1');
-
-      expect(settlement.recoverExpired).toHaveBeenCalledWith(USER);
-      expect(
-        settlement.recoverExpired.mock.invocationCallOrder[0],
-      ).toBeLessThan(prisma.jobMatchRun.findFirst.mock.invocationCallOrder[0]);
-      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledWith({
-        where: { id: 'run-1', auth0_user_id: USER },
+      const dto = await service.start(USER, {
+        postingIds: [ID(1), ID(2), ID(9)],
+        maxCostCents: 3,
       });
-      expect(dto).toMatchObject({ id: 'run-1', status: 'running' });
+
+      expect(queue.recover).toHaveBeenCalledWith(USER);
+      expect(queue.recover.mock.invocationCallOrder[0]).toBeLessThan(
+        selections.resolve.mock.invocationCallOrder[0],
+      );
+      expect(queue.enqueue).toHaveBeenCalledWith(USER, {
+        origin: 'manual',
+        states: resolution().states,
+        notFound: [ID(9)],
+        queuedIds: [ID(2)],
+        alreadyQueued: 1,
+        selection: resolution().json,
+        freeEligible: false,
+        expectFree: undefined,
+        maxCostCents: 3,
+        searchRunId: undefined,
+      });
+      expect(dto).toMatchObject({
+        id: 'run-new',
+        status: 'queued',
+        queuePosition: 3,
+        estimatedCostCents: 2.5,
+        origin: 'manual',
+        lane: 'bulk',
+      });
+    });
+
+    it('answers 400 before any work unless exactly one of selection and postingIds is sent', async () => {
+      await expect(service.start(USER, {})).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(queue.recover).not.toHaveBeenCalled();
+    });
+
+    it('refuses expectFree without the free match (409 FREE_MATCH_UNAVAILABLE), before resolving', async () => {
+      const used = await service
+        .start(USER, { postingIds: [ID(1)], expectFree: true })
+        .catch((e: unknown) => e);
+      userState.isFreeMatchUsed.mockResolvedValue(false);
+      userState.countFilledSections.mockResolvedValue(1);
+      const incomplete = await service
+        .start(USER, { postingIds: [ID(1)], expectFree: true })
+        .catch((e: unknown) => e);
+
+      for (const [error, message] of [
+        [used, 'The free match has already been used.'],
+        [
+          incomplete,
+          'Fill at least 3 profile sections to unlock the free match.',
+        ],
+      ] as const) {
+        expect((error as HttpException).getResponse()).toMatchObject({
+          code: 'FREE_MATCH_UNAVAILABLE',
+          message,
+        });
+      }
+      expect(selections.resolve).not.toHaveBeenCalled();
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('offers the free match when eligible, capped at 25 by the resolver', async () => {
+      userState.isFreeMatchUsed.mockResolvedValue(false);
+
+      await service.start(USER, { selection: { kind: 'top', n: 100 } });
+
+      expect(selections.resolve).toHaveBeenCalledWith(
+        USER,
+        { kind: 'top', n: 100 },
+        expect.objectContaining({ free: true }),
+      );
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        USER,
+        expect.objectContaining({ freeEligible: true, queuedIds: [] }),
+      );
+    });
+  });
+
+  it('queues the free match of a search run as an auto run with expectFree', async () => {
+    userState.isFreeMatchUsed.mockResolvedValue(false);
+
+    await service.startFreeMatch(USER, [ID(1), ID(2)], 'search-1');
+
+    expect(queue.enqueue).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({
+        origin: 'auto',
+        expectFree: true,
+        freeEligible: true,
+        searchRunId: 'search-1',
+      }),
+    );
+  });
+
+  it('scores a card through the queue and reports its run', async () => {
+    queue.scoreCard.mockResolvedValue({
+      run: runRow({ lane: 'single', origin: 'card' }),
+      scoring: 'queued',
+      queuePosition: 2,
+    });
+
+    expect(await service.scoreCard(USER, ID(1))).toMatchObject({
+      postingId: ID(1),
+      scoring: 'queued',
+      run: { lane: 'single', origin: 'card', queuePosition: 2 },
+    });
+    expect(queue.recover).toHaveBeenCalledWith(USER);
+  });
+
+  describe('reads', () => {
+    it('recovers before returning a run, scoped to the user, with its queue position', async () => {
+      prisma.jobMatchRun.findFirst.mockResolvedValue(runRow({ queue_seq: 12 }));
+      prisma.jobMatchRun.count.mockResolvedValue(4);
+
+      const dto = await service.get(USER, 'run-new');
+
+      expect(queue.recover).toHaveBeenCalledWith(USER);
+      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledWith({
+        where: { id: 'run-new', auth0_user_id: USER },
+      });
+      expect(prisma.jobMatchRun.count).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: USER,
+          lane: 'bulk',
+          status: 'queued',
+          queue_seq: { lte: 12 },
+        },
+      });
+      expect(dto.queuePosition).toBe(4);
+    });
+
+    it('reads no position for a run that is not queued', async () => {
+      prisma.jobMatchRun.findFirst.mockResolvedValue(
+        runRow({ status: 'completed' }),
+      );
+
+      expect((await service.get(USER, 'run-new')).queuePosition).toBeNull();
+      expect(prisma.jobMatchRun.count).not.toHaveBeenCalled();
     });
 
     it('returns 404 RUN_NOT_FOUND for an unknown or foreign run', async () => {
-      expect(await failure(service.get(USER, 'run-x'))).toMatchObject({
-        status: 404,
+      const error = await service.get(USER, 'nope').catch((e: unknown) => e);
+      expect((error as HttpException).getResponse()).toMatchObject({
         code: 'RUN_NOT_FOUND',
       });
     });
 
-    it('reports the active run or null', async () => {
-      await expect(service.getActive(USER)).resolves.toBeNull();
-      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledWith({
-        where: { auth0_user_id: USER, status: { in: ['queued', 'running'] } },
-        orderBy: { created_at: 'desc' },
+    it('lists every active run, bulk lane first, running first, then in queue order', async () => {
+      prisma.jobMatchRun.findMany.mockResolvedValue([
+        runRow({ id: 'b-queued-2', queue_seq: 9 }),
+        runRow({
+          id: 's-running',
+          lane: 'single',
+          status: 'running',
+          queue_seq: 3,
+        }),
+        runRow({ id: 'b-queued-1', queue_seq: 5 }),
+        runRow({ id: 'b-running', status: 'running', queue_seq: 7 }),
+        runRow({ id: 's-queued', lane: 'single', queue_seq: 4 }),
+      ]);
+
+      const active = await service.getActive(USER);
+
+      expect(queue.recover).toHaveBeenCalledWith(USER);
+      expect(active.runs.map((run) => [run.id, run.queuePosition])).toEqual([
+        ['b-running', null],
+        ['b-queued-1', 1],
+        ['b-queued-2', 2],
+        ['s-running', null],
+        ['s-queued', 1],
+      ]);
+      expect(active.run?.id).toBe('b-running');
+    });
+
+    it('reports the running single run, else the first queued run, else null, as run', async () => {
+      prisma.jobMatchRun.findMany.mockResolvedValueOnce([
+        runRow({ id: 'b-queued', queue_seq: 2 }),
+        runRow({ id: 's-running', lane: 'single', status: 'running' }),
+      ]);
+      expect((await service.getActive(USER)).run?.id).toBe('s-running');
+
+      prisma.jobMatchRun.findMany.mockResolvedValueOnce([
+        runRow({ id: 's-queued', lane: 'single', queue_seq: 1 }),
+        runRow({ id: 'b-queued', queue_seq: 2 }),
+      ]);
+      expect((await service.getActive(USER)).run?.id).toBe('b-queued');
+
+      prisma.jobMatchRun.findMany.mockResolvedValueOnce([]);
+      expect(await service.getActive(USER)).toEqual({ run: null, runs: [] });
+    });
+
+    it('cancels through the queue', async () => {
+      queue.cancel.mockResolvedValue(
+        runRow({ status: 'cancelled', error: 'CANCELLED' }),
+      );
+
+      expect(await service.cancel(USER, 'run-new')).toMatchObject({
+        status: 'cancelled',
+        error: 'CANCELLED',
+        queuePosition: null,
       });
+      expect(queue.cancel).toHaveBeenCalledWith(USER, 'run-new');
     });
   });
 });

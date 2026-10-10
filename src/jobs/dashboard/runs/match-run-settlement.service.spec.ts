@@ -19,6 +19,8 @@ const USAGE = [
 const runRow = (overrides: Record<string, unknown> = {}) => ({
   id: 'run-1',
   auth0_user_id: USER,
+  origin: 'auto',
+  search_run_id: 'search-1',
   free: false,
   charged_at: null,
   scored: 2,
@@ -79,7 +81,12 @@ describe('MatchRunSettlementService', () => {
         USER,
         USAGE,
         MATCH_CHARGE_DESCRIPTION,
-        expect.objectContaining({ matchRunId: 'run-1', jobsMatched: 2 }),
+        expect.objectContaining({
+          matchRunId: 'run-1',
+          origin: 'auto',
+          searchRunId: 'search-1',
+          jobsMatched: 2,
+        }),
         { idempotencyKey: 'jobs-match-run:run-1' },
       );
       expect(prisma.jobMatchRun.updateMany).toHaveBeenCalledWith({
@@ -253,10 +260,38 @@ describe('MatchRunSettlementService', () => {
     });
   });
 
+  describe('settleEnded', () => {
+    it('gives an unused free match back, and charges a paid run', async () => {
+      prisma.jobMatchRun.findUnique.mockResolvedValueOnce(
+        runRow({ free: true, scored: 0, usage: [] }),
+      );
+
+      await service.settleEnded({ id: 'run-1', free: true });
+      await service.settleEnded({ id: 'run-1', free: false });
+
+      expect(userState.releaseFreeMatch).toHaveBeenCalledWith(USER);
+      expect(billing.chargeUsage).toHaveBeenCalledTimes(1);
+    });
+
+    it('records a paid run that never ran as charged 0, with no deduction', async () => {
+      prisma.jobMatchRun.findUnique.mockResolvedValue(
+        runRow({ scored: 0, usage: [] }),
+      );
+
+      await service.settleEnded({ id: 'run-1', free: false });
+
+      expect(billing.chargeUsage).not.toHaveBeenCalled();
+      expect(prisma.jobMatchRun.updateMany).toHaveBeenCalledWith({
+        where: { id: 'run-1', charged_at: null },
+        data: expect.objectContaining({ cost_cents: 0 }),
+      });
+    });
+  });
+
   describe('recoverExpired', () => {
     const now = new Date('2026-10-08T10:00:00Z');
 
-    it('fails each lapsed run by compare-and-set and settles only the runs it won', async () => {
+    it('fails each lapsed running run by compare-and-set and settles only the runs it won (queued runs wait)', async () => {
       prisma.jobMatchRun.findMany
         .mockResolvedValueOnce([{ id: 'won' }, { id: 'lost' }])
         .mockResolvedValueOnce([]);
@@ -273,7 +308,7 @@ describe('MatchRunSettlementService', () => {
       expect(prisma.jobMatchRun.findMany).toHaveBeenNthCalledWith(1, {
         where: {
           auth0_user_id: USER,
-          status: { in: ['queued', 'running'] },
+          status: 'running',
           OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
         },
         select: { id: true },
@@ -281,7 +316,7 @@ describe('MatchRunSettlementService', () => {
       expect(prisma.jobMatchRun.updateMany).toHaveBeenCalledWith({
         where: {
           id: 'won',
-          status: { in: ['queued', 'running'] },
+          status: 'running',
           OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
         },
         data: {
@@ -314,7 +349,7 @@ describe('MatchRunSettlementService', () => {
           auth0_user_id: USER,
           free: false,
           charged_at: null,
-          status: { in: ['completed', 'failed'] },
+          status: { in: ['completed', 'failed', 'cancelled'] },
         },
         select: { id: true },
       });

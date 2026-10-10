@@ -1,52 +1,69 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import type { JobMatchRun, JobPosting, Prisma } from '@prisma/client';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma, type JobMatchRun } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { toMatchRunDto } from '../../dto/job.mappers';
+import { runNotFound } from '../../dto/jobs-http-errors';
+import { PROFILE_SECTIONS_REQUIRED } from '../core/jobs-dashboard.constants';
+import { JobsBillingService } from '../jobs-billing.service';
 import {
-  jobNotFoundError,
-  jobsHttpError,
-  runNotFound,
-} from '../../dto/jobs-http-errors';
-import {
-  JobCacheService,
-  KEYWORD_FALLBACK_MODEL,
-} from '../../shared/cache/job-cache.service';
-import { isUniqueViolation } from '../../shared/postings/job-postings.service';
-import {
-  FREE_MATCH_JOB_LIMIT,
-  PAID_MATCH_JOB_LIMIT,
-  PROFILE_SECTIONS_REQUIRED,
-} from '../core/jobs-dashboard.constants';
-import {
-  contentHashForUser,
-  listingForUser,
-} from '../core/custom-description.util';
-import { JobsBillingService, MatchJobsToPrice } from '../jobs-billing.service';
-import { JobsUserStateService } from '../jobs-user-state.service';
+  JobsUserStateService,
+  pendingPostingIds,
+  pendingPostings,
+  reservedCents,
+} from '../jobs-user-state.service';
 import {
   ACTIVE_RUN_STATUSES,
-  MatchEstimateDto,
+  ActiveMatchRunResponseDto,
   MatchRunDto,
-  SkippedPostingDto,
+  PostingScoreResponseDto,
+  ScoreEstimateDto,
+  ScoreSelection,
 } from './dto/runs.dto';
-import { JobRunScheduler } from './job-run.scheduler';
-import { MatchRunSettlementService } from './match-run-settlement.service';
-import { MatchRunWorker } from './match-run.worker';
-import { leaseExpiry } from './run-lease';
+import { MatchPricingService } from './match-pricing.service';
+import {
+  freeMatchUnavailable,
+  MatchQueueService,
+  queuePosition,
+} from './match-queue.service';
+import { ScoreSelectionResolver } from './score-selection.resolver';
 
-/** `POST match-runs` input (contract 3.2 `StartMatchRunRequest`). */
-export interface StartMatchRunInput {
-  postingIds: string[];
+/**
+ * A `match-runs/estimate` or `match-runs` body: exactly one of `selection`
+ * and the legacy `postingIds` (contract 3.2 `StartMatchRunRequest`).
+ */
+export interface MatchRunRequest {
+  selection?: ScoreSelection;
+  postingIds?: string[];
+}
+
+/** `POST match-runs` input. */
+export interface StartMatchRunInput extends MatchRunRequest {
   /** Only run as the free match; never fall back to a paid one. */
   expectFree?: boolean;
+  /** The estimate the user agreed to (409 `ESTIMATE_CHANGED` above it). */
+  maxCostCents?: number;
+}
+
+/** The selection of a request; 400 unless exactly one of the two is sent. */
+export function requestedSelection(request: MatchRunRequest): ScoreSelection {
+  if (
+    (request.selection === undefined) ===
+    (request.postingIds === undefined)
+  ) {
+    throw new BadRequestException(
+      'Send exactly one of selection and postingIds.',
+    );
+  }
+  return (
+    request.selection ?? { kind: 'ids', postingIds: request.postingIds ?? [] }
+  );
 }
 
 /**
- * Match runs (contract 3.3, 3.4; D5, D6): estimate, start, read. Starting
- * validates, reserves (free claim, balance pre-check, the billed-operation
- * lock), inserts a `queued` run with a lease and schedules
- * {@link MatchRunWorker}. Every read and start first recovers the user's
- * runs whose worker died.
+ * Match runs (contract 3.3, 3.4; D5, D6): estimate, start, read and cancel
+ * over the per-user queue ({@link MatchQueueService}), plus the per-card
+ * Score button. Every read and start first recovers the user's running
+ * runs whose worker died and pumps the lanes left idle.
  */
 @Injectable()
 export class MatchRunsService {
@@ -54,167 +71,178 @@ export class MatchRunsService {
     private readonly prisma: PrismaService,
     private readonly userState: JobsUserStateService,
     private readonly billing: JobsBillingService,
-    private readonly jobCache: JobCacheService,
-    private readonly settlement: MatchRunSettlementService,
-    private readonly worker: MatchRunWorker,
-    private readonly scheduler: JobRunScheduler,
+    private readonly pricing: MatchPricingService,
+    private readonly selections: ScoreSelectionResolver,
+    private readonly queue: MatchQueueService,
   ) {}
 
   /**
-   * `POST match-runs/estimate`. Makes no LLM and no provider call.
+   * `POST match-runs/estimate`: what starting `request` would queue and
+   * cost now. Makes no LLM call and takes no lock.
    *
-   * @throws 404 `JOB_NOT_FOUND` when none of the postings is in the feed
+   * @throws 400 unless exactly one of `selection` and `postingIds` is sent
+   * @throws 404 `JOB_NOT_FOUND` when none of the ids is in the feed
    */
   async estimate(
     userId: string,
-    postingIds: string[],
-  ): Promise<MatchEstimateDto> {
-    const states = await this.findStates(userId, unique(postingIds));
-    if (states.length === 0) {
-      throw jobNotFoundError();
-    }
-    const [freeMatchUsed, profileSectionsFilled, balanceCents, toPrice] =
+    request: MatchRunRequest,
+  ): Promise<ScoreEstimateDto> {
+    const selection = requestedSelection(request);
+    const [freeMatchUsed, profileSectionsFilled, balanceCents, active] =
       await Promise.all([
         this.userState.isFreeMatchUsed(userId),
         this.userState.countFilledSections(userId),
         this.billing.getBalanceCents(userId),
-        this.jobsToPrice(states),
+        this.userState.activeRuns(this.prisma, userId),
       ]);
-
     const freeMatchEligible =
       profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
     const free = !freeMatchUsed && freeMatchEligible;
+    const pending = pendingPostings(active);
+
+    const resolved = await this.selections.resolve(userId, selection, {
+      pending: new Set(pending.keys()),
+      free,
+    });
+    const priced = await this.pricing.price(resolved.states);
     const estimatedCostCents = free
       ? 0
-      : this.billing.estimateMatchCostCents(toPrice);
+      : this.billing.estimateRunCostCents(priced);
+    const reserved = reservedCents(active);
+    const availableCents = new Prisma.Decimal(balanceCents)
+      .minus(reserved)
+      .toDecimalPlaces(4)
+      .toNumber();
+    const cachedJobs = priced.filter((job) => job.cached).length;
+    const bulk = active.filter((run) => run.lane === 'bulk');
 
     return {
-      totalJobs: states.length,
-      cachedJobs: toPrice.cached.length,
-      uncachedJobs: states.length - toPrice.cached.length,
-      alreadyScoredJobs: states.filter(
+      selectionKind: resolved.kind,
+      totalJobs: priced.length,
+      selectedJobs: priced.length,
+      matchingJobs: resolved.matchingJobs,
+      alreadyQueuedJobs: resolved.alreadyQueuedJobs,
+      unscorableJobs: resolved.unscorableJobs,
+      cachedJobs,
+      uncachedJobs: priced.length - cachedJobs,
+      alreadyScoredJobs: resolved.states.filter(
         (state) => state.match_scored_at !== null,
       ).length,
       free,
       freeMatchUsed,
       freeMatchEligible,
       profileSectionsFilled,
-      maxJobs: free ? FREE_MATCH_JOB_LIMIT : PAID_MATCH_JOB_LIMIT,
+      maxJobs: resolved.cap,
+      cap: resolved.cap,
+      capped: resolved.capped,
       estimatedCostCents,
       balanceCents,
-      sufficientBalance: free || balanceCents >= estimatedCostCents,
+      reservedCents: reserved,
+      availableCents,
+      sufficientBalance: free || availableCents >= estimatedCostCents,
+      affordableJobs: free
+        ? priced.length
+        : this.billing.largestAffordablePrefix(
+            priced,
+            availableCents,
+            priced.length,
+          ).jobs,
+      queueAhead: {
+        runs: bulk.length,
+        jobs: bulk.reduce((sum, run) => sum + pendingPostingIds(run).length, 0),
+      },
     };
   }
 
   /**
-   * `POST match-runs` (contract 3.4 "Match runs"): returns the `queued` run
-   * (202) and scores it in the background.
+   * `POST match-runs` (202): resolves the selection again and queues it in
+   * the bulk lane (`MatchQueueService.enqueue`, origin `manual`). The free
+   * match is used when it is available (at most 25 postings).
    *
-   * 1. Recovers the user's stale runs.
-   * 2. Keeps the postings in the user's feed; the others are skipped as
-   *    `NOT_FOUND` (404 `JOB_NOT_FOUND` when none is).
-   * 3. Eligibility: `expectFree` without the free match gives 409
-   *    `FREE_MATCH_UNAVAILABLE`; a free match of more than 25 postings gives
-   *    400 `MATCH_LIMIT_EXCEEDED` (409 `FREE_MATCH_UNAVAILABLE` with
-   *    `expectFree`).
-   * 4. Paid: 402 when the estimate exceeds the balance, before any insert.
-   * 5. Under the billed-operation lock: 409 `MATCH_IN_PROGRESS` for an
-   *    active run (`details.runId`) or a suggestion in flight, else the
-   *    insert.
-   * 6. Free: claims the free match. A lost claim deletes the run with
-   *    `expectFree` (409 `FREE_MATCH_UNAVAILABLE`), else turns it into a
-   *    paid run behind the balance pre-check (402 deletes it).
+   * @throws 400 (one of selection and postingIds), `MATCH_LIMIT_EXCEEDED`
+   * @throws 402 when the estimate is above the available balance
+   * @throws 404 `JOB_NOT_FOUND`, `ACCOUNT_NOT_FOUND`
+   * @throws 409 `NOTHING_TO_SCORE`, `MATCH_QUEUE_FULL`, `ESTIMATE_CHANGED`,
+   *   `FREE_MATCH_UNAVAILABLE`
    */
   async start(userId: string, input: StartMatchRunInput): Promise<MatchRunDto> {
-    await this.settlement.recoverExpired(userId);
-
-    const requested = unique(input.postingIds);
-    const states = await this.findStates(userId, requested);
-    const stateById = new Map(states.map((state) => [state.posting_id, state]));
-    const known = requested.filter((id) => stateById.has(id));
-    if (known.length === 0) {
-      throw jobNotFoundError();
-    }
-    const postings = known.map((id) => stateById.get(id) as PricedState);
-    const notFound: SkippedPostingDto[] = requested
-      .filter((id) => !stateById.has(id))
-      .map((postingId) => ({ postingId, reason: 'NOT_FOUND' }));
-
-    const [freeMatchUsed, profileSectionsFilled] = await Promise.all([
-      this.userState.isFreeMatchUsed(userId),
-      this.userState.countFilledSections(userId),
-    ]);
-    const freeEligible =
-      !freeMatchUsed && profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
-
-    if (input.expectFree && !freeEligible) {
-      throw freeMatchUnavailable(
-        freeMatchUsed
-          ? 'The free match has already been used.'
-          : `Fill at least ${PROFILE_SECTIONS_REQUIRED} profile sections to unlock the free match.`,
-      );
-    }
-    if (freeEligible && known.length > FREE_MATCH_JOB_LIMIT) {
-      const message = `The free match scores at most ${FREE_MATCH_JOB_LIMIT} jobs.`;
-      if (input.expectFree) {
-        throw freeMatchUnavailable(message);
-      }
-      throw jobsHttpError(
-        'MATCH_LIMIT_EXCEEDED',
-        HttpStatus.BAD_REQUEST,
-        message,
-        { maxJobs: FREE_MATCH_JOB_LIMIT },
-      );
-    }
-    if (!freeEligible) {
-      await this.assertAffordable(userId, postings);
-    }
-
-    let run = await this.insertRun(userId, {
-      auth0_user_id: userId,
-      status: 'queued',
-      posting_ids: known,
-      total: known.length,
-      skipped: notFound.map((skip) => ({ ...skip })),
-      free: freeEligible,
+    const selection = requestedSelection(input);
+    await this.queue.recover(userId);
+    const queued = await this.enqueueSelection(userId, selection, {
+      origin: 'manual',
+      expectFree: input.expectFree,
+      maxCostCents: input.maxCostCents,
     });
-
-    // Any failure from here on deletes the run, which would otherwise stay
-    // queued with no worker until recovery.
-    try {
-      if (run.free && !(await this.userState.claimFreeMatch(userId))) {
-        // Claimed concurrently (another tab or instance) since the check.
-        if (input.expectFree) {
-          throw freeMatchUnavailable('The free match has already been used.');
-        }
-        // Paid from here on, before anything can recover the run as free.
-        run = await this.prisma.jobMatchRun.update({
-          where: { id: run.id },
-          data: { free: false },
-        });
-        await this.assertAffordable(userId, postings);
-      }
-    } catch (error) {
-      await this.deleteQueued(run.id);
-      throw error;
-    }
-
-    const runId = run.id;
-    this.scheduler.schedule(`Match run ${runId}`, () => this.worker.run(runId));
-    return toMatchRunDto(run);
+    return toMatchRunDto(queued.run, queued.queuePosition);
   }
 
-  /** `GET match-runs/active`: the user's queued or running run, or null. */
-  async getActive(userId: string): Promise<MatchRunDto | null> {
-    await this.settlement.recoverExpired(userId);
-    const run = await this.prisma.jobMatchRun.findFirst({
+  /**
+   * A search run's automatic free match (origin `auto`, `expectFree`): its
+   * top postings, queued in the bulk lane before its auto-score run.
+   */
+  async startFreeMatch(
+    userId: string,
+    postingIds: string[],
+    searchRunId: string,
+  ): Promise<MatchRunDto> {
+    await this.queue.recover(userId);
+    const queued = await this.enqueueSelection(
+      userId,
+      { kind: 'ids', postingIds },
+      { origin: 'auto', expectFree: true, searchRunId },
+    );
+    return toMatchRunDto(queued.run, queued.queuePosition);
+  }
+
+  /**
+   * `POST postings/:postingId/score` (202): the per-card Score button
+   * (`MatchQueueService.scoreCard`).
+   */
+  async scoreCard(
+    userId: string,
+    postingId: string,
+  ): Promise<PostingScoreResponseDto> {
+    await this.queue.recover(userId);
+    const card = await this.queue.scoreCard(userId, postingId);
+    return {
+      postingId,
+      scoring: card.scoring,
+      run: toMatchRunDto(card.run, card.queuePosition),
+    };
+  }
+
+  /**
+   * `GET match-runs/active`: every queued or running run of the user, the
+   * bulk lane first, each lane running first then in queue order; `run` is
+   * the running bulk run, else the running single run, else the first
+   * queued run.
+   */
+  async getActive(userId: string): Promise<ActiveMatchRunResponseDto> {
+    await this.queue.recover(userId);
+    const rows = await this.prisma.jobMatchRun.findMany({
       where: {
         auth0_user_id: userId,
         status: { in: [...ACTIVE_RUN_STATUSES] },
       },
-      orderBy: { created_at: 'desc' },
+      orderBy: [{ lane: 'asc' }, { queue_seq: 'asc' }],
     });
-    return run ? toMatchRunDto(run) : null;
+    const ordered = [...rows].sort(
+      (a, b) =>
+        a.lane.localeCompare(b.lane) ||
+        Number(b.status === 'running') - Number(a.status === 'running') ||
+        a.queue_seq - b.queue_seq,
+    );
+    const runs = ordered.map((row) => toActiveDto(row, rows));
+    const running = (lane: string) =>
+      runs.find((run) => run.lane === lane && run.status === 'running');
+    return {
+      run:
+        running('bulk') ??
+        running('single') ??
+        runs.find((run) => run.status === 'queued') ??
+        null,
+      runs,
+    };
   }
 
   /**
@@ -223,145 +251,95 @@ export class MatchRunsService {
    * @throws 404 `RUN_NOT_FOUND` for an unknown run or another user's
    */
   async get(userId: string, runId: string): Promise<MatchRunDto> {
-    await this.settlement.recoverExpired(userId);
+    await this.queue.recover(userId);
     const run = await this.prisma.jobMatchRun.findFirst({
       where: { id: runId, auth0_user_id: userId },
     });
     if (!run) {
       throw runNotFound();
     }
-    return toMatchRunDto(run);
+    return this.withPosition(run);
   }
 
   /**
-   * Inserts the run under the billed-operation lock (critic fix V7). The
-   * conflicting run is read before the insert, so the 409 carries its id;
-   * a `P2002` (a run whose lease expired, not yet recovered, still holds
-   * the one-active index) is handled outside the aborted transaction with
-   * a fresh query.
+   * `DELETE match-runs/:runId`: cancels a queued run.
+   *
+   * @throws 404 `RUN_NOT_FOUND`; 409 `RUN_NOT_CANCELLABLE` once it runs
    */
-  private async insertRun(
+  async cancel(userId: string, runId: string): Promise<MatchRunDto> {
+    return toMatchRunDto(await this.queue.cancel(userId, runId));
+  }
+
+  /** Resolves `selection` and queues it (see {@link start}). */
+  private async enqueueSelection(
     userId: string,
-    data: Prisma.JobMatchRunUncheckedCreateInput,
-  ): Promise<JobMatchRun> {
-    try {
-      return await this.userState.withBilledOperationLock(
-        userId,
-        async (tx) => {
-          const now = new Date();
-          const active = await this.userState.activeMatchRun(tx, userId, now);
-          if (active) {
-            throw matchInProgress(active.id);
-          }
-          const settings = await tx.jobsUserSettings.findUnique({
-            where: { auth0_user_id: userId },
-            select: { suggest_started_at: true },
-          });
-          if (this.userState.suggestionInFlight(settings, now)) {
-            throw matchInProgress(null);
-          }
-          return tx.jobMatchRun.create({
-            data: { ...data, lease_expires_at: leaseExpiry(now) },
-          });
-        },
+    selection: ScoreSelection,
+    options: {
+      origin: 'manual' | 'auto';
+      expectFree?: boolean;
+      maxCostCents?: number;
+      searchRunId?: string;
+    },
+  ) {
+    const [freeMatchUsed, profileSectionsFilled, active] = await Promise.all([
+      this.userState.isFreeMatchUsed(userId),
+      this.userState.countFilledSections(userId),
+      this.userState.activeRuns(this.prisma, userId),
+    ]);
+    const freeEligible =
+      !freeMatchUsed && profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
+    if (options.expectFree && !freeEligible) {
+      throw freeMatchUnavailable(
+        freeMatchUsed
+          ? 'The free match has already been used.'
+          : `Fill at least ${PROFILE_SECTIONS_REQUIRED} profile sections to unlock the free match.`,
       );
-    } catch (error) {
-      if (!isUniqueViolation(error)) {
-        throw error;
-      }
-      const active = await this.prisma.jobMatchRun.findFirst({
-        where: {
-          auth0_user_id: userId,
-          status: { in: [...ACTIVE_RUN_STATUSES] },
-        },
-        orderBy: { created_at: 'desc' },
-        select: { id: true },
-      });
-      throw matchInProgress(active?.id ?? null);
     }
+
+    const pending = pendingPostings(active);
+    const resolved = await this.selections.resolve(userId, selection, {
+      pending: new Set(pending.keys()),
+      free: freeEligible,
+    });
+    const queuedIds =
+      selection.kind === 'ids'
+        ? selection.postingIds.filter((id) => pending.has(id))
+        : [];
+    return this.queue.enqueue(userId, {
+      origin: options.origin,
+      states: resolved.states,
+      notFound: resolved.notFound,
+      queuedIds,
+      alreadyQueued: resolved.alreadyQueuedJobs,
+      selection: resolved.json,
+      freeEligible,
+      expectFree: options.expectFree,
+      maxCostCents: options.maxCostCents,
+      searchRunId: options.searchRunId,
+    });
   }
 
-  /** 402 when the estimated cost of scoring `postings` exceeds the balance. */
-  private async assertAffordable(
-    userId: string,
-    postings: PricedState[],
-  ): Promise<void> {
-    await this.billing.assertSufficientBalance(
-      userId,
-      this.billing.estimateMatchCostCents(await this.jobsToPrice(postings)),
-    );
-  }
-
-  /**
-   * Postings as the estimate prices them, as they will be scored (with the
-   * description the user pasted, when there is one): split by whether
-   * their requirements are cached under that content hash (fresh and not
-   * a keyword fallback, which the extractor treats as a miss).
-   */
-  private async jobsToPrice(states: PricedState[]): Promise<MatchJobsToPrice> {
-    const toPrice: MatchJobsToPrice = {
-      cached: [],
-      uncached: [],
-      unresolved: 0,
-    };
-    if (states.length === 0) {
-      return toPrice;
+  /** A run as `MatchRun`, with its queue position while queued. */
+  private async withPosition(run: JobMatchRun): Promise<MatchRunDto> {
+    if (run.status !== 'queued') {
+      return toMatchRunDto(run);
     }
-    const hashes = states.map((state) =>
-      contentHashForUser(state.posting, state.custom_description),
-    );
-    const cache = await this.jobCache.getByHashes(hashes);
-    states.forEach((state, index) => {
-      const entry = cache.get(hashes[index]);
-      const cached =
-        !!entry && entry.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL;
-      (cached ? toPrice.cached : toPrice.uncached).push(
-        listingForUser(state.posting, state.custom_description),
-      );
+    const ahead = await this.prisma.jobMatchRun.count({
+      where: {
+        auth0_user_id: run.auth0_user_id,
+        lane: run.lane,
+        status: 'queued',
+        queue_seq: { lte: run.queue_seq },
+      },
     });
-    return toPrice;
-  }
-
-  /** The user's state rows for `postingIds`, with their postings. */
-  private findStates(userId: string, postingIds: string[]) {
-    return this.prisma.userJobState.findMany({
-      where: { auth0_user_id: userId, posting_id: { in: postingIds } },
-      include: { posting: true },
-    });
-  }
-
-  /** Deletes a run that never started (the start failed after the insert). */
-  private async deleteQueued(runId: string): Promise<void> {
-    await this.prisma.jobMatchRun.deleteMany({
-      where: { id: runId, status: 'queued' },
-    });
+    return toMatchRunDto(run, ahead);
   }
 }
 
-/** A posting to price, with the description the user pasted for it. */
-type PricedState = {
-  posting: JobPosting;
-  custom_description: string | null;
-};
-
-/** Distinct values, first occurrence kept. */
-function unique(values: string[]): string[] {
-  return [...new Set(values)];
-}
-
-/** 409 `MATCH_IN_PROGRESS`, with `details.runId` when a run is active. */
-function matchInProgress(runId: string | null): HttpException {
-  return jobsHttpError(
-    'MATCH_IN_PROGRESS',
-    HttpStatus.CONFLICT,
-    runId
-      ? 'A match is already running for this account.'
-      : 'A query suggestion is running for this account. Try again in a moment.',
-    runId ? { runId } : undefined,
+/** One of the user's active runs as `MatchRun`, positioned among `all`. */
+function toActiveDto(run: JobMatchRun, all: JobMatchRun[]): MatchRunDto {
+  return toMatchRunDto(
+    run,
+    run.status === 'queued' ? queuePosition(all, run) : null,
   );
-}
-
-/** 409 `FREE_MATCH_UNAVAILABLE`. */
-function freeMatchUnavailable(message: string): HttpException {
-  return jobsHttpError('FREE_MATCH_UNAVAILABLE', HttpStatus.CONFLICT, message);
 }

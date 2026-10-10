@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { type JobMatchRun, Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { PrismaService } from '../../../database/prisma.service';
@@ -8,11 +8,9 @@ import { isUniqueViolation } from '../../shared/postings/job-postings.service';
 import { MATCH_CHARGE_DESCRIPTION } from '../core/jobs-dashboard.constants';
 import { JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
+import { TERMINAL_MATCH_RUN_STATUSES } from './dto/runs.dto';
 import { keepsFreeMatchClaim, readUsages } from './match-run-usage';
-import { leaseLapsed } from './run-lease';
-
-/** Terminal statuses of a match run. */
-const TERMINAL_MATCH_RUN_STATUSES = ['completed', 'failed'];
+import { runningLeaseLapsed } from './run-lease';
 
 /** Longest `charge_error` stored on a run (the full error is logged). */
 const CHARGE_ERROR_MAX_CHARS = 500;
@@ -36,10 +34,10 @@ export function toUsageJson(usage: TokenUsage): Prisma.InputJsonObject {
 }
 
 /**
- * Settles match runs (D6, critic fixes V1, V5, V6): charges a paid run's
+ * Settles match runs (D6, critic fixes V1, V5): charges a paid run's
  * recorded usage exactly once, gives an unused free match back, and
- * recovers runs whose worker died. Shared by the match worker and every
- * read or start of the user's match runs.
+ * recovers running runs whose worker died. Shared by the match worker,
+ * the queue and every read or start of the user's match runs.
  */
 @Injectable()
 export class MatchRunSettlementService {
@@ -84,6 +82,21 @@ export class MatchRunSettlementService {
   }
 
   /**
+   * Settles a run this caller just moved to a terminal status with a
+   * compare-and-set that updated 1 row: a free run gives the free match
+   * back when it used nothing ({@link releaseFreeClaimIfUnused}); a paid
+   * run is charged its recorded usage once ({@link chargeOnce}; a run that
+   * never ran is recorded as charged with cost 0). Never throws.
+   */
+  async settleEnded(run: Pick<JobMatchRun, 'id' | 'free'>): Promise<void> {
+    if (run.free) {
+      await this.releaseFreeClaimIfUnused(run.id);
+    } else {
+      await this.chargeOnce(run.id);
+    }
+  }
+
+  /**
    * Gives the free match back when the run used nothing (critic fix V5):
    * the run is free, scored no posting and recorded no usage. A free run
    * that scored only cached postings keeps the claim, or cache hits would
@@ -119,21 +132,25 @@ export class MatchRunSettlementService {
   }
 
   /**
-   * Recovery, run on every read and start of the user's match runs:
-   * 1. Each `queued`/`running` run whose lease is missing or expired becomes
+   * Recovery, run on every read and start of the user's match runs and by
+   * the queue sweeper:
+   * 1. Each `running` run whose lease is missing or expired becomes
    *    `failed` with `INTERRUPTED` through a per-run compare-and-set; the
-   *    caller that won it applies the free-claim rule.
+   *    caller that won it applies the free-claim rule. Queued runs have no
+   *    lease and are never interrupted for waiting.
    * 2. Every terminal paid run not yet charged (a crash before the charge,
    *    or a failed charge) is charged through {@link chargeOnce}.
+   *
+   * The queue pumps the lanes this leaves idle (`MatchQueueService.recover`).
    */
   async recoverExpired(userId: string, now: Date = new Date()): Promise<void> {
     const lapsed = await this.prisma.jobMatchRun.findMany({
-      where: { auth0_user_id: userId, ...leaseLapsed(now) },
+      where: { auth0_user_id: userId, ...runningLeaseLapsed(now) },
       select: { id: true },
     });
     for (const { id } of lapsed) {
       const won = await this.prisma.jobMatchRun.updateMany({
-        where: { id, ...leaseLapsed(now) },
+        where: { id, ...runningLeaseLapsed(now) },
         data: {
           status: 'failed',
           error: 'INTERRUPTED',
@@ -152,7 +169,7 @@ export class MatchRunSettlementService {
         auth0_user_id: userId,
         free: false,
         charged_at: null,
-        status: { in: TERMINAL_MATCH_RUN_STATUSES },
+        status: { in: [...TERMINAL_MATCH_RUN_STATUSES] },
       },
       select: { id: true },
     });
@@ -187,6 +204,8 @@ export class MatchRunSettlementService {
             MATCH_CHARGE_DESCRIPTION,
             {
               matchRunId: run.id,
+              origin: run.origin,
+              searchRunId: run.search_run_id,
               jobsMatched: run.scored,
               cachedJobs: run.cached_jobs,
               extractedJobs: Math.max(0, run.scored - run.cached_jobs),

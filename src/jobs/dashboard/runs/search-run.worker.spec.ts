@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import type { JobPosting } from '@prisma/client';
+import { type JobPosting, Prisma } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import { jobsHttpError } from '../../dto/jobs-http-errors';
@@ -63,11 +63,12 @@ describe('SearchRunWorker', () => {
     jobSearchRun: Record<'updateMany' | 'findUnique', jest.Mock>;
     userJobState: { findMany: jest.Mock };
     jobsFreeMatchClaim: { findUnique: jest.Mock };
+    jobMatchRun: { findFirst: jest.Mock };
     $transaction: jest.Mock;
   };
   let jobSearch: { fetchPostings: jest.Mock };
   let writer: { recordSearchResults: jest.Mock; pruneFeed: jest.Mock };
-  let matchRuns: { start: jest.Mock };
+  let matchRuns: { startFreeMatch: jest.Mock };
   let logger: Record<'log' | 'warn' | 'error', jest.Mock>;
   let worker: SearchRunWorker;
   let fetched: FetchPostingsResult;
@@ -125,6 +126,7 @@ describe('SearchRunWorker', () => {
           .mockResolvedValue([{ posting_id: 'p1' }, { posting_id: 'p2' }]),
       },
       jobsFreeMatchClaim: { findUnique: jest.fn().mockResolvedValue(null) },
+      jobMatchRun: { findFirst: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
         fn(prisma),
       ),
@@ -135,7 +137,7 @@ describe('SearchRunWorker', () => {
       pruneFeed: jest.fn().mockResolvedValue(0),
     };
     matchRuns = {
-      start: jest.fn().mockResolvedValue({ id: 'match-1' }),
+      startFreeMatch: jest.fn().mockResolvedValue({ id: 'match-1' }),
     };
     logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
     worker = new SearchRunWorker(
@@ -184,7 +186,7 @@ describe('SearchRunWorker', () => {
       failures: [],
       lease_expires_at: null,
     });
-    expect(matchRuns.start).not.toHaveBeenCalled();
+    expect(matchRuns.startFreeMatch).not.toHaveBeenCalled();
   });
 
   it('prunes the feed of the user after recording, in the same transaction', async () => {
@@ -370,7 +372,7 @@ describe('SearchRunWorker', () => {
 
     expect(writer.recordSearchResults).not.toHaveBeenCalled();
     expect(writer.pruneFeed).not.toHaveBeenCalled();
-    expect(matchRuns.start).not.toHaveBeenCalled();
+    expect(matchRuns.startFreeMatch).not.toHaveBeenCalled();
     expect(run.status).toBe('failed');
   });
 
@@ -459,10 +461,11 @@ describe('SearchRunWorker', () => {
         take: 25,
         select: { posting_id: true },
       });
-      expect(matchRuns.start).toHaveBeenCalledWith(USER, {
-        postingIds: ['p1', 'p2'],
-        expectFree: true,
-      });
+      expect(matchRuns.startFreeMatch).toHaveBeenCalledWith(
+        USER,
+        ['p1', 'p2'],
+        'run-1',
+      );
       expect(finishData().free_match_outcome).toEqual({
         status: 'started',
         matchRunId: 'match-1',
@@ -496,7 +499,7 @@ describe('SearchRunWorker', () => {
         ([args]) => args.where.status === 'running' && 'status' in args.data,
       );
       expect(early).toBeLessThan(finish);
-      expect(matchRuns.start.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(matchRuns.startFreeMatch.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.jobSearchRun.updateMany.mock.invocationCallOrder[early],
       );
     });
@@ -586,7 +589,9 @@ describe('SearchRunWorker', () => {
       ['FREE_MATCH_UNAVAILABLE', HttpStatus.CONFLICT],
       ['MATCH_IN_PROGRESS', HttpStatus.CONFLICT],
     ] as const)('reports %s as unavailable', async (code, status) => {
-      matchRuns.start.mockRejectedValue(jobsHttpError(code, status, 'no'));
+      matchRuns.startFreeMatch.mockRejectedValue(
+        jobsHttpError(code, status, 'no'),
+      );
 
       await worker.run('run-1');
 
@@ -598,8 +603,45 @@ describe('SearchRunWorker', () => {
       });
     });
 
+    it('reports no_results when every chosen posting is already queued or scoring', async () => {
+      matchRuns.startFreeMatch.mockRejectedValue(
+        jobsHttpError('NOTHING_TO_SCORE', HttpStatus.CONFLICT, 'no'),
+      );
+
+      await worker.run('run-1');
+
+      expect(finishData().free_match_outcome).toEqual({
+        status: 'no_results',
+        matchRunId: null,
+        postingIds: ['p1', 'p2'],
+        reason: null,
+      });
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('reports the free match a second worker of the run already queued as started', async () => {
+      matchRuns.startFreeMatch.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      prisma.jobMatchRun.findFirst.mockResolvedValue({ id: 'match-0' });
+
+      await worker.run('run-1');
+
+      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledWith({
+        where: { search_run_id: 'run-1', free: true },
+        select: { id: true },
+      });
+      expect(finishData().free_match_outcome).toMatchObject({
+        status: 'started',
+        matchRunId: 'match-0',
+      });
+    });
+
     it('reports any other refusal as unavailable without a reason', async () => {
-      matchRuns.start.mockRejectedValue(new Error('db down'));
+      matchRuns.startFreeMatch.mockRejectedValue(new Error('db down'));
 
       await worker.run('run-1');
 
@@ -614,7 +656,7 @@ describe('SearchRunWorker', () => {
 
       await worker.run('run-1');
 
-      expect(matchRuns.start).not.toHaveBeenCalled();
+      expect(matchRuns.startFreeMatch).not.toHaveBeenCalled();
       expect(finishData().free_match_outcome).toEqual({
         status: 'no_results',
         matchRunId: null,

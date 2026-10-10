@@ -1,6 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import { isUniqueViolation } from '../../shared/postings/job-postings.service';
 import { LoggerService } from '../../../logger/logger.service';
 import type { SearchClient } from '../../interfaces/job-provider.interface';
 import {
@@ -298,9 +299,13 @@ export class SearchRunWorker {
 
   /**
    * The automatic free match: the run's top {@link FREE_MATCH_JOB_LIMIT}
-   * postings by relevance that are not hidden, through
-   * `MatchRunsService.start` with `expectFree`, so it never starts a paid
-   * match. A refusal becomes `unavailable` with its reason.
+   * postings by relevance that are not hidden, queued through
+   * `MatchRunsService.startFreeMatch` (`expectFree`, so never a paid
+   * match). It is queued before the run's auto-score run, so it runs first.
+   * A refusal becomes `unavailable` with its reason; when every one of
+   * them is already queued or scoring it is `no_results` (the free match
+   * stays unclaimed). A free match this run already queued (a second
+   * worker of the same run) is reported as started.
    *
    * A started free match is stored on the run at once, not only when the
    * run finishes, so a run recovered from then on (its lease lapsed) keeps
@@ -333,17 +338,17 @@ export class SearchRunWorker {
 
     let started: FreeMatchOutcomeDto;
     try {
-      const matchRun = await this.matchRuns.start(run.auth0_user_id, {
-        postingIds,
-        expectFree: true,
-      });
-      started = {
-        status: 'started',
-        matchRunId: matchRun.id,
-        postingIds,
-        reason: null,
-      };
+      const matchRunId = await this.queueFreeMatch(run, postingIds);
+      started = { status: 'started', matchRunId, postingIds, reason: null };
     } catch (error) {
+      if (errorCode(error) === 'NOTHING_TO_SCORE') {
+        return {
+          status: 'no_results',
+          matchRunId: null,
+          postingIds,
+          reason: null,
+        };
+      }
       const reason = unavailableReason(error);
       if (!reason) {
         this.logger.error(
@@ -365,6 +370,37 @@ export class SearchRunWorker {
       );
     }
     return started;
+  }
+
+  /**
+   * Queues the free match of `run` and returns its match run id; a free
+   * match already queued for this run (`job_match_runs_search_run_id_free_key`)
+   * is returned instead.
+   */
+  private async queueFreeMatch(
+    run: JobSearchRun,
+    postingIds: string[],
+  ): Promise<string> {
+    try {
+      const matchRun = await this.matchRuns.startFreeMatch(
+        run.auth0_user_id,
+        postingIds,
+        run.id,
+      );
+      return matchRun.id;
+    } catch (error) {
+      if (!isUniqueViolation(error)) {
+        throw error;
+      }
+      const existing = await this.prisma.jobMatchRun.findFirst({
+        where: { search_run_id: run.id, free: true },
+        select: { id: true },
+      });
+      if (!existing) {
+        throw error;
+      }
+      return existing.id;
+    }
   }
 
   /** Compare-and-set from `running` to the terminal status in `data`. */
@@ -401,16 +437,20 @@ interface RunProgress {
   freeMatch?: FreeMatchOutcomeDto;
 }
 
-/** The `FreeMatchOutcome.reason` of a jobs error, or null for others. */
-function unavailableReason(error: unknown): FreeMatchUnavailableReason | null {
+/** The `code` of a jobs error, or null for others. */
+function errorCode(error: unknown): unknown {
   if (!(error instanceof HttpException)) {
     return null;
   }
   const body = error.getResponse();
-  const code =
-    typeof body === 'object' && body !== null && 'code' in body
-      ? (body as { code: unknown }).code
-      : null;
+  return typeof body === 'object' && body !== null && 'code' in body
+    ? (body as { code: unknown }).code
+    : null;
+}
+
+/** The `FreeMatchOutcome.reason` of a jobs error, or null for others. */
+function unavailableReason(error: unknown): FreeMatchUnavailableReason | null {
+  const code = errorCode(error);
   return (
     FREE_MATCH_UNAVAILABLE_REASONS.find((reason) => reason === code) ?? null
   );

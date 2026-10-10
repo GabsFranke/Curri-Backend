@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -28,9 +29,10 @@ import type { AuthenticatedRequest } from '../../../auth/authenticated-request.i
 import {
   ActiveMatchRunResponseDto,
   LatestSearchRunResponseDto,
-  MatchEstimateDto,
   MatchEstimateRequestDto,
   MatchRunDto,
+  PostingScoreResponseDto,
+  ScoreEstimateDto,
   SearchRunDto,
   StartMatchRunRequestDto,
   StartSearchRunRequestDto,
@@ -41,9 +43,11 @@ import { SearchRunsService } from './search-runs.service';
 
 /**
  * Background search and match runs (contract 3.3). POSTs return 202 with
- * the `queued` run; clients poll `GET .../:runId` about every 2 s while it
- * is `queued` or `running` (contract 3.5). The literal `latest` and
- * `active` routes are declared before `:runId`.
+ * the `queued` run; clients poll a search run (`GET search-runs/:runId`)
+ * and the match queue (`GET match-runs/active`) about every 2 s while
+ * something is `queued` or `running` (contract 3.5). Match runs queue per
+ * user and lane; `POST postings/:postingId/score` scores one card. The
+ * literal `latest` and `active` routes are declared before `:runId`.
  */
 @ApiTags('Jobs (dashboard)')
 @ApiBearerAuth()
@@ -107,61 +111,72 @@ export class JobRunsController {
   @Post('match-runs/estimate')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Estimate the cost of scoring postings (no LLM call)',
+    summary:
+      'Estimate scoring a selection of postings (no LLM call): what a start would queue and cost now',
   })
-  @ApiOkResponse({ type: MatchEstimateDto })
-  @ApiBadRequestResponse({ description: 'Invalid body' })
+  @ApiOkResponse({ type: ScoreEstimateDto })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid body (exactly one of selection and postingIds), or UNKNOWN_CURRENCY in the filters',
+  })
   @ApiNotFoundResponse({
     description:
-      "JOB_NOT_FOUND: none in the user's feed; ACCOUNT_NOT_FOUND: the account no longer exists (sign in again)",
+      "JOB_NOT_FOUND: no listed id is in the user's feed; ACCOUNT_NOT_FOUND: the account no longer exists (sign in again)",
   })
   estimateMatchRun(
     @Req() req: AuthenticatedRequest,
     @Body() body: MatchEstimateRequestDto,
-  ): Promise<MatchEstimateDto> {
-    return this.matchRuns.estimate(
-      req.user.auth0_user_id,
-      body.postingIds ?? [],
-    );
+  ): Promise<ScoreEstimateDto> {
+    return this.matchRuns.estimate(req.user.auth0_user_id, {
+      selection: body.selection,
+      postingIds: body.postingIds,
+    });
   }
 
   @Post('match-runs')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary:
-      'Start a match run (first match free, then billed; runs in the background)',
+      'Queue a match run over a selection (first match free, then billed; runs in the background, after the runs queued before it)',
   })
   @ApiAcceptedResponse({ type: MatchRunDto })
   @ApiBadRequestResponse({
-    description: 'Invalid body, or MATCH_LIMIT_EXCEEDED (details.maxJobs)',
+    description:
+      'Invalid body (exactly one of selection and postingIds), MATCH_LIMIT_EXCEEDED (details.maxJobs) or UNKNOWN_CURRENCY',
   })
-  @ApiPaymentRequiredResponse({ description: 'Insufficient balance' })
+  @ApiPaymentRequiredResponse({
+    description:
+      'The estimate is above the balance minus what queued and running runs reserve',
+  })
   @ApiNotFoundResponse({
     description:
-      "JOB_NOT_FOUND: none in the user's feed; ACCOUNT_NOT_FOUND: the account no longer exists (sign in again)",
+      "JOB_NOT_FOUND: no listed id is in the user's feed; ACCOUNT_NOT_FOUND: the account no longer exists (sign in again)",
   })
   @ApiConflictResponse({
     description:
-      'MATCH_IN_PROGRESS (details.runId when a match run is active), or FREE_MATCH_UNAVAILABLE (expectFree)',
+      'NOTHING_TO_SCORE (details.alreadyQueued, details.runId), MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs), ESTIMATE_CHANGED (details.estimatedCostCents) or FREE_MATCH_UNAVAILABLE (expectFree)',
   })
   startMatchRun(
     @Req() req: AuthenticatedRequest,
     @Body() body: StartMatchRunRequestDto,
   ): Promise<MatchRunDto> {
     return this.matchRuns.start(req.user.auth0_user_id, {
-      postingIds: body.postingIds ?? [],
+      selection: body.selection,
+      postingIds: body.postingIds,
       expectFree: body.expectFree,
+      maxCostCents: body.maxCostCents,
     });
   }
 
   @Get('match-runs/active')
-  @ApiOperation({ summary: "The user's queued or running match run, or null" })
+  @ApiOperation({
+    summary: "The user's queued and running match runs (poll while any)",
+  })
   @ApiOkResponse({ type: ActiveMatchRunResponseDto })
-  async getActiveMatchRun(
+  getActiveMatchRuns(
     @Req() req: AuthenticatedRequest,
   ): Promise<ActiveMatchRunResponseDto> {
-    const run = await this.matchRuns.getActive(req.user.auth0_user_id);
-    return { run, runs: run ? [run] : [] };
+    return this.matchRuns.getActive(req.user.auth0_user_id);
   }
 
   @Get('match-runs/:runId')
@@ -174,5 +189,46 @@ export class JobRunsController {
     @Param('runId', ParseUUIDPipe) runId: string,
   ): Promise<MatchRunDto> {
     return this.matchRuns.get(req.user.auth0_user_id, runId);
+  }
+
+  @Delete('match-runs/:runId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cancel a queued match run' })
+  @ApiOkResponse({ type: MatchRunDto, description: 'The cancelled run' })
+  @ApiBadRequestResponse({ description: 'runId is not a UUID' })
+  @ApiNotFoundResponse({ description: 'RUN_NOT_FOUND' })
+  @ApiConflictResponse({
+    description: 'RUN_NOT_CANCELLABLE: it started or ended (details.status)',
+  })
+  cancelMatchRun(
+    @Req() req: AuthenticatedRequest,
+    @Param('runId', ParseUUIDPipe) runId: string,
+  ): Promise<MatchRunDto> {
+    return this.matchRuns.cancel(req.user.auth0_user_id, runId);
+  }
+
+  @Post('postings/:postingId/score')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary:
+      'Score one posting now, in its own lane (paid, never the free match)',
+  })
+  @ApiAcceptedResponse({ type: PostingScoreResponseDto })
+  @ApiBadRequestResponse({ description: 'postingId is not a UUID' })
+  @ApiPaymentRequiredResponse({
+    description:
+      'The estimate is above the balance minus what queued and running runs reserve',
+  })
+  @ApiNotFoundResponse({
+    description: "JOB_NOT_FOUND: not in the user's feed; ACCOUNT_NOT_FOUND",
+  })
+  @ApiConflictResponse({
+    description: 'MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs)',
+  })
+  scorePosting(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<PostingScoreResponseDto> {
+    return this.matchRuns.scoreCard(req.user.auth0_user_id, postingId);
   }
 }

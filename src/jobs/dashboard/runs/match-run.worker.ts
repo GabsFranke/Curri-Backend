@@ -1,20 +1,35 @@
 import { Injectable } from '@nestjs/common';
 import type { JobMatchRun, JobPosting, Prisma } from '@prisma/client';
+import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { MatchingService } from '../../shared/matching/matching.service';
-import type {
-  JobEvaluatedEvent,
-  MatchJobsResult,
+import {
+  MAX_JOBS_PER_MATCH,
+  type JobEvaluatedEvent,
+  type JobMatchScore,
+  type MatchJobsResult,
 } from '../../shared/matching/matching.types';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { postingKey } from '../../shared/postings/posting.mapper';
+import type { JobListing } from '../../types/job.types';
 import {
   contentHashForUser,
   listingForUser,
 } from '../core/custom-description.util';
+import { AUTO_SCORE_DEFAULT } from '../core/jobs-dashboard.constants';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
-import type { RunErrorCode, SkippedPostingDto } from './dto/runs.dto';
+import { JobsBillingService } from '../jobs-billing.service';
+import {
+  JobsUserStateService,
+  reservedCents,
+} from '../jobs-user-state.service';
+import type {
+  MatchRunErrorCode,
+  MatchRunStatus,
+  SkippedPostingDto,
+} from './dto/runs.dto';
+import { MatchPricingService } from './match-pricing.service';
 import {
   MatchRunSettlementService,
   toUsageJson,
@@ -31,10 +46,8 @@ import { RunResultsWriter } from './run-results.writer';
 /** Everything one execution of a match run works with. */
 interface MatchRunContext {
   run: JobMatchRun;
-  /** The run's postings by `postingKey(source, external_id)`. */
+  /** The postings to score by `postingKey(source, external_id)`. */
   postings: Map<string, JobPosting>;
-  /** Requested postings that no longer exist. */
-  missing: string[];
   /**
    * Content hash each score is recorded under, by posting id: of the
    * description the user pasted, when there is one.
@@ -43,25 +56,83 @@ interface MatchRunContext {
   fingerprint: string;
   /** Aborted once the run's lease is lost. */
   controller: AbortController;
+  /** The run's `skipped` after the start checks (before any extraction). */
+  skippedAtStart: Prisma.InputJsonValue[];
+}
+
+/** What the finished chunks of a run add up to. */
+interface ChunkTotals {
+  scored: number;
+  failedIds: string[];
+  usage: TokenUsage[];
+  cachedJobs: number;
+}
+
+/** A posting the run will score, as it will score it. */
+interface RunJob {
+  posting: JobPosting;
+  listing: JobListing;
+  contentHash: string;
+}
+
+/** The start checks' outcome: the jobs to score, or a stop. */
+type StartCheck =
+  | { kind: 'score'; jobs: RunJob[]; skipped: Prisma.InputJsonValue[] }
+  | {
+      kind: 'stop';
+      status: Extract<MatchRunStatus, 'failed' | 'cancelled'>;
+      error: MatchRunErrorCode;
+    }
+  | { kind: 'lost' };
+
+/**
+ * Whether the run's postings were chosen by the server (a `filters` or
+ * `top` selection, or a search run), so a posting the user hid since is
+ * left out. Postings the user listed by id are scored as asked.
+ */
+function isServerResolved(run: JobMatchRun): boolean {
+  if (run.origin === 'auto') {
+    return true;
+  }
+  const selection = run.selection;
+  return (
+    typeof selection === 'object' &&
+    selection !== null &&
+    !Array.isArray(selection) &&
+    (selection.kind === 'filters' || selection.kind === 'top')
+  );
 }
 
 /**
- * Executes one match run (D5, D6) in the background.
+ * Executes one claimed match run (D5, D6). The queue claims it
+ * (`MatchQueueService.pump`); this renews its lease every 15 s, and a lost
+ * lease aborts the work.
  *
- * 1. Claims the `queued` run (compare-and-set to `running` with a lease)
- *    and renews the lease every 15 s; a lost lease aborts the work.
- * 2. Scores the postings with `MatchingService.matchJobs`. As each job is
- *    evaluated its score (with the provisional insight), the `scored`
- *    increment, its usage and an `EXTRACTION_FAILED` skip are written in
- *    one lease-guarded transaction, so progress is visible while it runs.
- * 3. Then, in one guarded transaction, every final score (with the model's
- *    insight) and the run's totals, including `usage = result.usage` with
- *    the batched insight call (critic fix V2).
- * 4. Paid: charges once (`MatchRunSettlementService.chargeOnce`). Then the
- *    compare-and-set to `completed`; its winner applies the free-claim rule.
+ * 1. Start checks, written in one lease-guarded transaction before any LLM
+ *    call: postings whose row or feed state is gone are skipped as
+ *    `NOT_FOUND`; postings of a server-resolved selection hidden since the
+ *    run was queued as `HIDDEN`. A paid auto-score run whose user turned
+ *    auto-score off ends `cancelled` (`AUTO_SCORE_OFF`). A paid run is
+ *    priced again (earlier runs may have cached requirements) against the
+ *    balance minus the reservation of the user's other running paid run:
+ *    the largest affordable prefix is scored, the rest is skipped as
+ *    `INSUFFICIENT_BALANCE`, and `estimated_cost_cents` becomes the
+ *    prefix's estimate; when nothing fits the run fails with
+ *    `INSUFFICIENT_BALANCE` and makes no LLM call.
+ * 2. The postings in run order, in chunks of {@link MAX_JOBS_PER_MATCH}:
+ *    `MatchingService.matchJobs` per chunk (one insight call each). As each
+ *    job is evaluated its score (with the provisional insight), the
+ *    `scored` increment, its usage and an `EXTRACTION_FAILED` skip are
+ *    written in one guarded transaction, so progress is visible while it
+ *    runs. After each chunk, in one guarded transaction, the chunk's final
+ *    scores (with the model's insight) and the run totals summed over every
+ *    finished chunk (`usage` included, critic fix V2): totals only grow.
+ *    The lease is checked between chunks.
+ * 3. Paid: charges once (`MatchRunSettlementService.chargeOnce`), then the
+ *    compare-and-set to `completed`; its winner settles.
  *
  * A worker whose lease was lost (the run was recovered elsewhere, or
- * deleted) writes nothing more and stops before its next job. An
+ * deleted) writes nothing more and stops before its next job or chunk. An
  * unexpected error marks the run `failed` with `INTERNAL`, and a paid run
  * is still charged for the usage it recorded.
  */
@@ -74,92 +145,244 @@ export class MatchRunWorker {
     private readonly fingerprints: ProfileFingerprintService,
     private readonly writer: RunResultsWriter,
     private readonly settlement: MatchRunSettlementService,
+    private readonly pricing: MatchPricingService,
+    private readonly billing: JobsBillingService,
+    private readonly userState: JobsUserStateService,
     private readonly logger: LoggerService,
   ) {}
 
-  /** Runs the match run `runId` if it is still `queued`. */
-  async run(runId: string): Promise<void> {
-    const startedAt = new Date();
-    const claimed = await this.prisma.jobMatchRun.updateMany({
-      where: { id: runId, status: 'queued' },
-      data: {
-        status: 'running',
-        started_at: startedAt,
-        lease_expires_at: leaseExpiry(startedAt),
-      },
-    });
-    if (claimed.count === 0) {
-      return;
-    }
-    const run = await this.prisma.jobMatchRun.findUnique({
-      where: { id: runId },
-    });
-    if (!run) {
-      return;
-    }
-
+  /**
+   * Runs `run`, already claimed (`running`, with a lease) by this process.
+   * Resolves when the run ended or this worker lost it; never rejects.
+   */
+  async execute(run: JobMatchRun): Promise<void> {
     const controller = new AbortController();
-    const heartbeat = startHeartbeat(() => this.renewLease(runId), {
-      onLost: () => controller.abort(new RunLeaseLostError(runId)),
+    const heartbeat = startHeartbeat(() => this.renewLease(run.id), {
+      onLost: () => controller.abort(new RunLeaseLostError(run.id)),
       onError: (error) =>
         this.logger.warn(
-          `Lease renewal of match run ${runId} failed: ${errorMessage(error)}`,
+          `Lease renewal of match run ${run.id} failed: ${errorMessage(error)}`,
         ),
     });
 
     try {
-      await this.execute(run, controller);
+      await this.process(run, controller);
     } catch (error) {
       if (controller.signal.aborted) {
         this.logger.warn(
-          `Match run ${runId} stopped: its lease was lost (${errorMessage(error)})`,
+          `Match run ${run.id} stopped: its lease was lost (${errorMessage(error)})`,
         );
         return;
       }
       this.logger.error(
-        `Match run ${runId} failed: ${errorMessage(error)}`,
+        `Match run ${run.id} failed: ${errorMessage(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
-      await this.finish(run, 'failed', 'INTERNAL');
+      try {
+        await this.finish(run, 'failed', 'INTERNAL');
+      } catch (finishError) {
+        this.logger.error(
+          `Match run ${run.id} could not be marked failed; recovery will: ${errorMessage(finishError)}`,
+        );
+      }
     } finally {
       heartbeat.stop();
     }
   }
 
-  private async execute(
+  private async process(
     run: JobMatchRun,
     controller: AbortController,
   ): Promise<void> {
-    const rows = await this.postings.findByIds(run.posting_ids);
-    const found = new Set(rows.map((row) => row.id));
-    const custom = await this.customDescriptions(
-      run.auth0_user_id,
-      rows.map((row) => row.id),
-    );
+    const check = await this.startCheck(run);
+    if (check.kind === 'lost') {
+      controller.abort(new RunLeaseLostError(run.id));
+      this.logger.warn(
+        `Match run ${run.id} stopped before it started: its lease was lost`,
+      );
+      return;
+    }
+    if (check.kind === 'stop') {
+      this.logger.log(`Match run ${run.id} ends unscored: ${check.error}`);
+      await this.finish(run, check.status, check.error);
+      return;
+    }
+
     const context: MatchRunContext = {
       run,
       postings: new Map(
-        rows.map((row) => [postingKey(row.source, row.external_id), row]),
-      ),
-      missing: run.posting_ids.filter((id) => !found.has(id)),
-      contentHashes: new Map(
-        rows.map((row) => [
-          row.id,
-          contentHashForUser(row, custom.get(row.id)),
+        check.jobs.map((job) => [
+          postingKey(job.posting.source, job.posting.external_id),
+          job.posting,
         ]),
+      ),
+      contentHashes: new Map(
+        check.jobs.map((job) => [job.posting.id, job.contentHash]),
       ),
       fingerprint: await this.fingerprints.compute(run.auth0_user_id),
       controller,
+      skippedAtStart: check.skipped,
+    };
+    const totals: ChunkTotals = {
+      scored: 0,
+      failedIds: [],
+      usage: [],
+      cachedJobs: 0,
     };
 
+    for (
+      let start = 0;
+      start < check.jobs.length;
+      start += MAX_JOBS_PER_MATCH
+    ) {
+      controller.signal.throwIfAborted();
+      const chunk = check.jobs.slice(start, start + MAX_JOBS_PER_MATCH);
+      const result = await this.scoreChunk(context, chunk);
+      if (!(await this.writeChunkFinal(context, result, totals))) {
+        controller.abort(new RunLeaseLostError(run.id));
+        this.logger.warn(
+          `Match run ${run.id} stopped before a chunk's final write: its lease was lost`,
+        );
+        return;
+      }
+    }
+
+    if (!run.free) {
+      await this.settlement.chargeOnce(run.id);
+    }
+    await this.finish(run, 'completed', null);
+  }
+
+  /**
+   * The start checks (see the class comment). Their result (the skips they
+   * add and a paid run's new estimate) is written with the lease guard
+   * before any LLM call.
+   */
+  private async startCheck(run: JobMatchRun): Promise<StartCheck> {
+    const userId = run.auth0_user_id;
+    if (run.origin === 'auto' && !run.free && !(await this.autoScoreOn(run))) {
+      return { kind: 'stop', status: 'cancelled', error: 'AUTO_SCORE_OFF' };
+    }
+
+    const [rows, states] = await Promise.all([
+      this.postings.findByIds(run.posting_ids),
+      this.prisma.userJobState.findMany({
+        where: { auth0_user_id: userId, posting_id: { in: run.posting_ids } },
+        select: { posting_id: true, custom_description: true, hidden_at: true },
+      }),
+    ]);
+    const postingById = new Map(rows.map((row) => [row.id, row]));
+    const stateById = new Map(states.map((state) => [state.posting_id, state]));
+    const serverResolved = isServerResolved(run);
+    const skipped: Prisma.InputJsonValue[] = jsonArray(run.skipped);
+    const candidates: Array<{
+      posting: JobPosting;
+      custom_description: string | null;
+    }> = [];
+    for (const postingId of run.posting_ids) {
+      const posting = postingById.get(postingId);
+      const state = stateById.get(postingId);
+      if (!posting || !state) {
+        skipped.push(skippedJson({ postingId, reason: 'NOT_FOUND' }));
+      } else if (
+        serverResolved &&
+        state.hidden_at !== null &&
+        state.hidden_at.getTime() >= run.created_at.getTime()
+      ) {
+        skipped.push(skippedJson({ postingId, reason: 'HIDDEN' }));
+      } else {
+        candidates.push({
+          posting,
+          custom_description: state.custom_description,
+        });
+      }
+    }
+
+    let scored = candidates;
+    let estimate: number | null = null;
+    if (!run.free && candidates.length > 0) {
+      const priced = await this.pricing.price(
+        candidates.map((candidate) => ({
+          posting_id: candidate.posting.id,
+          ...candidate,
+        })),
+      );
+      const others = (
+        await this.userState.activeRuns(this.prisma, userId)
+      ).filter((other) => other.id !== run.id && other.status === 'running');
+      const available =
+        (await this.billing.getBalanceCents(userId)) - reservedCents(others);
+      const prefix = this.billing.largestAffordablePrefix(
+        priced,
+        available,
+        priced.length,
+      );
+      scored = candidates.slice(0, prefix.jobs);
+      estimate = prefix.costCents;
+      for (const candidate of candidates.slice(prefix.jobs)) {
+        skipped.push(
+          skippedJson({
+            postingId: candidate.posting.id,
+            reason: 'INSUFFICIENT_BALANCE',
+          }),
+        );
+      }
+    }
+
+    // One guarded statement: written only while this worker owns the run.
+    const now = new Date();
+    const guard = await this.prisma.jobMatchRun.updateMany({
+      where: { id: run.id, ...leaseHeld(now) },
+      data: {
+        lease_expires_at: leaseExpiry(now),
+        skipped,
+        ...(estimate === null ? {} : { estimated_cost_cents: estimate }),
+      },
+    });
+    if (guard.count === 0) {
+      return { kind: 'lost' };
+    }
+    if (candidates.length > 0 && scored.length === 0) {
+      return {
+        kind: 'stop',
+        status: 'failed',
+        error: 'INSUFFICIENT_BALANCE',
+      };
+    }
+    return {
+      kind: 'score',
+      skipped,
+      jobs: scored.map(({ posting, custom_description }) => ({
+        posting,
+        listing: listingForUser(posting, custom_description),
+        contentHash: contentHashForUser(posting, custom_description),
+      })),
+    };
+  }
+
+  /** Whether the user still has auto-score on (the default without a row). */
+  private async autoScoreOn(run: JobMatchRun): Promise<boolean> {
+    const settings = await this.prisma.jobsUserSettings.findUnique({
+      where: { auth0_user_id: run.auth0_user_id },
+      select: { auto_score: true },
+    });
+    return settings?.auto_score ?? AUTO_SCORE_DEFAULT;
+  }
+
+  /** `matchJobs` over one chunk, recording each job as it is evaluated. */
+  private async scoreChunk(
+    context: MatchRunContext,
+    chunk: RunJob[],
+  ): Promise<MatchJobsResult> {
+    const { run } = context;
     // Events are written one at a time, in completion order. A failed event
-    // write is logged; the final write below reconciles the totals.
+    // write is logged; the chunk's final write reconciles the totals.
     let writes = Promise.resolve();
     const result = await this.matching.matchJobs(
       run.auth0_user_id,
-      rows.map((row) => listingForUser(row, custom.get(row.id))),
+      chunk.map((job) => job.listing),
       {
-        signal: controller.signal,
+        signal: context.controller.signal,
         onJobEvaluated: (event) => {
           writes = writes
             .then(() => this.recordEvaluation(context, event))
@@ -174,18 +397,7 @@ export class MatchRunWorker {
       },
     );
     await writes;
-
-    if (!(await this.writeFinal(context, result))) {
-      controller.abort(new RunLeaseLostError(run.id));
-      this.logger.warn(
-        `Match run ${run.id} stopped before its final write: its lease was lost`,
-      );
-      return;
-    }
-    if (!run.free) {
-      await this.settlement.chargeOnce(run.id);
-    }
-    await this.finish(run, 'completed', null);
+    return result;
   }
 
   /**
@@ -237,18 +449,7 @@ export class MatchRunWorker {
       }
 
       if (event.score) {
-        await this.writer.writeScore(
-          tx,
-          run.auth0_user_id,
-          posting.id,
-          event.score,
-          {
-            fingerprint: context.fingerprint,
-            contentHash:
-              context.contentHashes.get(posting.id) ?? posting.content_hash,
-            scoredAt: now,
-          },
-        );
+        await this.writeScore(tx, context, posting, event.score, now);
       }
       return true;
     });
@@ -259,63 +460,35 @@ export class MatchRunWorker {
   }
 
   /**
-   * The descriptions the user pasted for these postings, by posting id
-   * (only those with one): they replace the posting description when
-   * scoring, so the score reads the full text.
-   */
-  private async customDescriptions(
-    userId: string,
-    postingIds: string[],
-  ): Promise<Map<string, string>> {
-    if (postingIds.length === 0) {
-      return new Map();
-    }
-    const states = await this.prisma.userJobState.findMany({
-      where: {
-        auth0_user_id: userId,
-        posting_id: { in: postingIds },
-        custom_description: { not: null },
-      },
-      select: { posting_id: true, custom_description: true },
-    });
-    return new Map(
-      states.flatMap((state) =>
-        state.custom_description
-          ? [[state.posting_id, state.custom_description] as const]
-          : [],
-      ),
-    );
-  }
-
-  /**
-   * After `matchJobs` returned: every final score (the model's insight
-   * replaces the provisional one) and the run totals. `scored`, `skipped`
-   * and `usage` are recomputed from the result, which reconciles any event
-   * write that failed; they only grow.
+   * After a chunk's `matchJobs` returned: its final scores (the model's
+   * insight replaces the provisional one) and the run totals summed over
+   * every finished chunk (`totals`, updated here). `scored`, `skipped` and
+   * `usage` are recomputed, which reconciles any event write that failed;
+   * they only grow.
    *
    * @returns false when the lease was lost (nothing written)
    */
-  private async writeFinal(
+  private async writeChunkFinal(
     context: MatchRunContext,
     result: MatchJobsResult,
+    totals: ChunkTotals,
   ): Promise<boolean> {
     const { run } = context;
     const now = new Date();
-    const failedIds = result.failed.flatMap((job) => {
-      const posting = context.postings.get(postingKey(job.source, job.id));
-      return posting ? [posting.id] : [];
-    });
-    const skipped = [
-      ...jsonArray(run.skipped),
-      ...context.missing.map((postingId) =>
-        skippedJson({ postingId, reason: 'NOT_FOUND' }),
-      ),
-      ...failedIds.map((postingId) =>
-        skippedJson({ postingId, reason: 'EXTRACTION_FAILED' }),
-      ),
-    ];
+    const next: ChunkTotals = {
+      scored: totals.scored + result.matches.length,
+      failedIds: [
+        ...totals.failedIds,
+        ...result.failed.flatMap((job) => {
+          const posting = context.postings.get(postingKey(job.source, job.id));
+          return posting ? [posting.id] : [];
+        }),
+      ],
+      usage: [...totals.usage, ...result.usage],
+      cachedJobs: totals.cachedJobs + result.cachedJobs,
+    };
 
-    return this.prisma.$transaction(
+    const owned = await this.prisma.$transaction(
       async (tx) => {
         const guard = await tx.jobMatchRun.updateMany({
           where: { id: run.id, ...leaseHeld(now) },
@@ -330,18 +503,7 @@ export class MatchRunWorker {
             postingKey(match.source, match.jobId),
           );
           if (posting) {
-            await this.writer.writeScore(
-              tx,
-              run.auth0_user_id,
-              posting.id,
-              match,
-              {
-                fingerprint: context.fingerprint,
-                contentHash:
-                  context.contentHashes.get(posting.id) ?? posting.content_hash,
-                scoredAt: now,
-              },
-            );
+            await this.writeScore(tx, context, posting, match, now);
           }
         }
 
@@ -350,29 +512,60 @@ export class MatchRunWorker {
         await tx.jobMatchRun.update({
           where: { id: run.id },
           data: {
-            scored: result.matches.length,
-            skipped,
-            usage: result.usage.map(toUsageJson),
-            cached_jobs: result.cachedJobs,
-            prompt_tokens: sumTokens(result, 'promptTokens'),
-            completion_tokens: sumTokens(result, 'completionTokens'),
+            scored: next.scored,
+            skipped: [
+              ...context.skippedAtStart,
+              ...next.failedIds.map((postingId) =>
+                skippedJson({ postingId, reason: 'EXTRACTION_FAILED' }),
+              ),
+            ],
+            usage: next.usage.map(toUsageJson),
+            cached_jobs: next.cachedJobs,
+            prompt_tokens: sumTokens(next.usage, 'promptTokens'),
+            completion_tokens: sumTokens(next.usage, 'completionTokens'),
           },
         });
         return true;
       },
       { timeout: RUN_WRITE_TX_TIMEOUT_MS },
     );
+    if (owned) {
+      Object.assign(totals, next);
+    }
+    return owned;
+  }
+
+  private writeScore(
+    tx: Prisma.TransactionClient,
+    context: MatchRunContext,
+    posting: JobPosting,
+    score: JobMatchScore,
+    scoredAt: Date,
+  ): Promise<void> {
+    return this.writer.writeScore(
+      tx,
+      context.run.auth0_user_id,
+      posting.id,
+      score,
+      {
+        fingerprint: context.fingerprint,
+        contentHash:
+          context.contentHashes.get(posting.id) ?? posting.content_hash,
+        scoredAt,
+      },
+    );
   }
 
   /**
    * Compare-and-set from `running` to a terminal status. Only the caller
-   * that won it settles: the free-claim rule for a free run, and for a paid
-   * run that failed, the charge for the usage it recorded.
+   * that won it settles (`MatchRunSettlementService.settleEnded`): the
+   * free-claim rule for a free run, the charge of its recorded usage for a
+   * paid one (already made for a completed run, so a no-op then).
    */
   private async finish(
     run: JobMatchRun,
-    status: 'completed' | 'failed',
-    error: RunErrorCode | null,
+    status: Extract<MatchRunStatus, 'completed' | 'failed' | 'cancelled'>,
+    error: MatchRunErrorCode | null,
   ): Promise<void> {
     const won = await this.prisma.jobMatchRun.updateMany({
       where: { id: run.id, status: 'running' },
@@ -383,13 +576,8 @@ export class MatchRunWorker {
         lease_expires_at: null,
       },
     });
-    if (won.count === 0) {
-      return;
-    }
-    if (run.free) {
-      await this.settlement.releaseFreeClaimIfUnused(run.id);
-    } else if (status === 'failed') {
-      await this.settlement.chargeOnce(run.id);
+    if (won.count === 1) {
+      await this.settlement.settleEnded(run);
     }
   }
 
@@ -412,10 +600,10 @@ function jsonArray(value: Prisma.JsonValue): Prisma.InputJsonValue[] {
 }
 
 function sumTokens(
-  result: MatchJobsResult,
+  usages: TokenUsage[],
   key: 'promptTokens' | 'completionTokens',
 ): number {
-  return result.usage.reduce((total, usage) => total + usage[key], 0);
+  return usages.reduce((total, usage) => total + usage[key], 0);
 }
 
 function skippedJson(skipped: SkippedPostingDto): Prisma.InputJsonObject {

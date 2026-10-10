@@ -2,6 +2,7 @@ import {
   leaseExpiry,
   leaseHeld,
   leaseLapsed,
+  runningLeaseLapsed,
   RUN_HEARTBEAT_MS,
   RUN_LEASE_MS,
   startHeartbeat,
@@ -24,10 +25,18 @@ describe('run lease', () => {
     });
   });
 
-  it('treats an active run with a NULL or expired lease as lapsed', () => {
+  it('treats an active search run with a NULL or expired lease as lapsed', () => {
     const now = new Date('2026-10-08T10:00:00Z');
     expect(leaseLapsed(now)).toEqual({
       status: { in: ['queued', 'running'] },
+      OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
+    });
+  });
+
+  it('treats only a running match run with a NULL or expired lease as lapsed (queued runs wait)', () => {
+    const now = new Date('2026-10-08T10:00:00Z');
+    expect(runningLeaseLapsed(now)).toEqual({
+      status: 'running',
       OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
     });
   });
