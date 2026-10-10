@@ -388,6 +388,31 @@ describe('PublicJobsController (HTTP)', () => {
       expect(searchService.getJob).toHaveBeenCalledWith('fixture', 'fx-01');
     });
 
+    it('never exposes the USD salaries of a stored posting', async () => {
+      searchService.getJob.mockResolvedValue({
+        ...listing(),
+        salaryMinUsd: 140000,
+        salaryMaxUsd: 170000,
+      });
+      searchService.search.mockResolvedValue({
+        jobs: [{ ...listing(), salaryMinUsd: 140000 }],
+        total: 1,
+        offset: 0,
+        limit: 20,
+        hasMore: false,
+        degraded: false,
+        failures: [],
+      });
+
+      const detail = await get('/fixture/fx-01').expect(200);
+      const search = await get('/search?q=react').expect(200);
+
+      expect(detail.body.job.salaryMin).toBe(140000);
+      expect(detail.body.job).not.toHaveProperty('salaryMinUsd');
+      expect(detail.body.job).not.toHaveProperty('salaryMaxUsd');
+      expect(search.body.jobs[0]).not.toHaveProperty('salaryMinUsd');
+    });
+
     it('marks a non-syndicatable posting and credits its source', async () => {
       searchService.getJob.mockResolvedValue(himalayasListing());
 

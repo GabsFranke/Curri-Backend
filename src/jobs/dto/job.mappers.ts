@@ -169,6 +169,9 @@ export function toDescriptionSnippet(
  * {@link Seniority}). The reach fields are always present (`[]` and null
  * when unknown), `attribution` is `{ name, url }` when `options.terms`
  * names one (null otherwise) and `syndicationAllowed` follows the terms.
+ * The USD salaries are left out: the public endpoints map listings here,
+ * and the rates may not be passed on without their attribution (only
+ * {@link postingToJobListingDto}, for the dashboard, sets them).
  */
 export function toJobListingDto(
   listing: MappableJobListing,
@@ -215,12 +218,6 @@ export function toJobListingDto(
   }
   if (listing.salaryCurrency) {
     dto.salaryCurrency = listing.salaryCurrency;
-  }
-  if (typeof listing.salaryMinUsd === 'number') {
-    dto.salaryMinUsd = listing.salaryMinUsd;
-  }
-  if (typeof listing.salaryMaxUsd === 'number') {
-    dto.salaryMaxUsd = listing.salaryMaxUsd;
   }
   if (listing.sourceTags?.length) {
     dto.sourceTags = [...listing.sourceTags];

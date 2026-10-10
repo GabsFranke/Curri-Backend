@@ -70,7 +70,7 @@ export class JobListingDto {
     type: Number,
     nullable: true,
     description:
-      'salaryMin in annual USD, converted with daily exchange rates (Rates By Exchange Rate API, https://www.exchangerate-api.com); null when it cannot be converted. Set wherever a stored posting is mapped.',
+      'salaryMin in annual USD, converted with daily exchange rates (Rates By Exchange Rate API, https://www.exchangerate-api.com); null when it cannot be converted. Dashboard responses only (feed and posting detail); never on the public endpoints.',
     example: 15800,
   })
   salaryMinUsd?: number | null;
