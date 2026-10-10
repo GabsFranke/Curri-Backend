@@ -17,14 +17,18 @@ import {
   contentHashForUser,
   listingForUser,
 } from '../core/custom-description.util';
-import { AUTO_SCORE_DEFAULT } from '../core/jobs-dashboard.constants';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
+import {
+  type ScoreSettings,
+  toScoreSettings,
+} from '../settings/score-settings.util';
 import type {
   MatchRunErrorCode,
   MatchRunStatus,
   SkippedPostingDto,
+  SkippedPostingReason,
 } from './dto/runs.dto';
 import { MatchPricingService } from './match-pricing.service';
 import {
@@ -110,12 +114,15 @@ function isServerResolved(run: JobMatchRun): boolean {
  *    `NOT_FOUND`; postings of a server-resolved selection hidden since the
  *    run was queued as `HIDDEN`. A paid auto-score run whose user turned
  *    auto-score off ends `cancelled` (`AUTO_SCORE_OFF`). A paid run is
- *    priced again (earlier runs may have cached requirements) against the
- *    balance minus the reservation of the user's other running paid run:
- *    the largest affordable prefix is scored, the rest is skipped as
- *    `INSUFFICIENT_BALANCE`, and `estimated_cost_cents` becomes the
- *    prefix's estimate; when nothing fits the run fails with
- *    `INSUFFICIENT_BALANCE` and makes no LLM call.
+ *    priced again (earlier runs may have cached requirements, or cached
+ *    ones expired) within the lower of the balance minus what the other
+ *    lane's running run and the uncharged ended runs hold, and the cost
+ *    the user agreed to (the estimate when it was queued; for an
+ *    auto-score run also the auto-score limit now): the largest prefix
+ *    that fits is scored, the rest is skipped (`INSUFFICIENT_BALANCE` when
+ *    the balance binds, `COST_LIMIT` when the agreed cost does), and
+ *    `estimated_cost_cents` becomes the prefix's estimate; when nothing
+ *    fits the run fails with that reason and makes no LLM call.
  * 2. The postings in run order, in chunks of {@link MAX_JOBS_PER_MATCH}:
  *    `MatchingService.matchJobs` per chunk (one insight call each). As each
  *    job is evaluated its score (with the provisional insight), the
@@ -257,8 +264,18 @@ export class MatchRunWorker {
    */
   private async startCheck(run: JobMatchRun): Promise<StartCheck> {
     const userId = run.auth0_user_id;
-    if (run.origin === 'auto' && !run.free && !(await this.autoScoreOn(run))) {
-      return { kind: 'stop', status: 'cancelled', error: 'AUTO_SCORE_OFF' };
+    // The cost the user agreed to: the estimate when the run was queued
+    // and, for a paid auto-score run, the auto-score limit as it is now.
+    const costLimits: number[] = [];
+    if (run.estimated_cost_cents !== null) {
+      costLimits.push(run.estimated_cost_cents.toNumber());
+    }
+    if (run.origin === 'auto' && !run.free) {
+      const settings = await this.scoreSettings(run);
+      if (!settings.autoScore) {
+        return { kind: 'stop', status: 'cancelled', error: 'AUTO_SCORE_OFF' };
+      }
+      costLimits.push(settings.limitCents);
     }
 
     const [rows, states] = await Promise.all([
@@ -297,6 +314,10 @@ export class MatchRunWorker {
 
     let scored = candidates;
     let estimate: number | null = null;
+    let shortBy: Extract<
+      SkippedPostingReason,
+      'INSUFFICIENT_BALANCE' | 'COST_LIMIT'
+    > = 'INSUFFICIENT_BALANCE';
     if (!run.free && candidates.length > 0) {
       const priced = await this.pricing.price(
         candidates.map((candidate) => ({
@@ -304,25 +325,28 @@ export class MatchRunWorker {
           ...candidate,
         })),
       );
+      // Only the running run of the other lane can be charged before this
+      // one ends; queued runs start after it.
       const others = (
         await this.userState.activeRuns(this.prisma, userId)
-      ).filter((other) => other.id !== run.id && other.status === 'running');
+      ).filter(
+        (other) => other.lane !== run.lane && other.status === 'running',
+      );
       const available =
         (await this.billing.getBalanceCents(userId)) -
         (await this.userState.heldCents(this.prisma, userId, others));
+      const costLimit = Math.min(...costLimits);
+      shortBy = costLimit < available ? 'COST_LIMIT' : 'INSUFFICIENT_BALANCE';
       const prefix = this.billing.largestAffordablePrefix(
         priced,
-        available,
+        Math.min(available, costLimit),
         priced.length,
       );
       scored = candidates.slice(0, prefix.jobs);
       estimate = prefix.costCents;
       for (const candidate of candidates.slice(prefix.jobs)) {
         skipped.push(
-          skippedJson({
-            postingId: candidate.posting.id,
-            reason: 'INSUFFICIENT_BALANCE',
-          }),
+          skippedJson({ postingId: candidate.posting.id, reason: shortBy }),
         );
       }
     }
@@ -341,11 +365,7 @@ export class MatchRunWorker {
       return { kind: 'lost' };
     }
     if (candidates.length > 0 && scored.length === 0) {
-      return {
-        kind: 'stop',
-        status: 'failed',
-        error: 'INSUFFICIENT_BALANCE',
-      };
+      return { kind: 'stop', status: 'failed', error: shortBy };
     }
     return {
       kind: 'score',
@@ -358,13 +378,18 @@ export class MatchRunWorker {
     };
   }
 
-  /** Whether the user still has auto-score on (the default without a row). */
-  private async autoScoreOn(run: JobMatchRun): Promise<boolean> {
-    const settings = await this.prisma.jobsUserSettings.findUnique({
-      where: { auth0_user_id: run.auth0_user_id },
-      select: { auto_score: true },
-    });
-    return settings?.auto_score ?? AUTO_SCORE_DEFAULT;
+  /** The user's scoring settings now (the defaults without a row). */
+  private async scoreSettings(run: JobMatchRun): Promise<ScoreSettings> {
+    return toScoreSettings(
+      await this.prisma.jobsUserSettings.findUnique({
+        where: { auth0_user_id: run.auth0_user_id },
+        select: {
+          auto_score: true,
+          auto_score_limit_cents: true,
+          score_settings_updated_at: true,
+        },
+      }),
+    );
   }
 
   /** `matchJobs` over one chunk, recording each job as it is evaluated. */

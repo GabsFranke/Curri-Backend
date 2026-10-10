@@ -1,4 +1,4 @@
-import type { JobMatchRun, JobPosting } from '@prisma/client';
+import { type JobMatchRun, type JobPosting, Prisma } from '@prisma/client';
 import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
@@ -120,6 +120,7 @@ describe('MatchRunWorker', () => {
   let postings: JobPosting[];
   let states: StateRow[];
   let autoScore: boolean | null;
+  let autoLimit: number;
   let worker: MatchRunWorker;
   /** Jobs the fake matcher fails; the rest are scored. */
   let failing: Set<string>;
@@ -155,6 +156,7 @@ describe('MatchRunWorker', () => {
     failing = new Set();
     afterEvent = () => undefined;
     autoScore = null;
+    autoLimit = 500;
     postings = [posting('p1'), posting('p2')];
     states = [
       { posting_id: 'p1', custom_description: null, hidden_at: null },
@@ -210,7 +212,13 @@ describe('MatchRunWorker', () => {
       jobsUserSettings: {
         findUnique: jest.fn(() =>
           Promise.resolve(
-            autoScore === null ? null : { auto_score: autoScore },
+            autoScore === null
+              ? null
+              : {
+                  auto_score: autoScore,
+                  auto_score_limit_cents: autoLimit,
+                  score_settings_updated_at: null,
+                },
           ),
         ),
       },
@@ -358,6 +366,7 @@ describe('MatchRunWorker', () => {
     await executed();
     run.lane = 'single';
     run.status = 'running';
+    run.estimated_cost_cents = null;
     run.lease_expires_at = new Date(Date.now() + 60_000);
     await executed();
 
@@ -608,6 +617,7 @@ describe('MatchRunWorker', () => {
       run.scored = 0;
       run.origin = 'auto';
       run.free = true;
+      run.estimated_cost_cents = null;
       run.lease_expires_at = new Date(Date.now() + 60_000);
       states[1].hidden_at = new Date(CREATED.getTime() - 1000);
       await executed();
@@ -639,6 +649,7 @@ describe('MatchRunWorker', () => {
         Object.assign(run, {
           status: 'running',
           free: false,
+          estimated_cost_cents: null,
           lease_expires_at: new Date(Date.now() + 60_000),
         });
         autoScore = setting;
@@ -647,26 +658,36 @@ describe('MatchRunWorker', () => {
       }
     });
 
-    it('trims to the prefix the balance affords, net of the other running paid run', async () => {
+    it('trims to the prefix the balance affords, net of the running run of the other lane only', async () => {
       billing.getBalanceCents.mockResolvedValue(3);
       userState.activeRuns.mockResolvedValue([
         {
           id: 'run-1',
+          lane: 'bulk',
           status: 'running',
           free: false,
           estimated_cost_cents: 9,
         },
         {
           id: 'other',
+          lane: 'single',
           status: 'running',
           free: false,
           estimated_cost_cents: 2,
         },
         {
-          id: 'queued',
+          id: 'queued-here',
+          lane: 'bulk',
           status: 'queued',
           free: false,
           estimated_cost_cents: 5,
+        },
+        {
+          id: 'queued-there',
+          lane: 'single',
+          status: 'queued',
+          free: false,
+          estimated_cost_cents: 7,
         },
       ]);
 
@@ -690,6 +711,74 @@ describe('MatchRunWorker', () => {
       expect(
         (matching.matchJobs.mock.calls[0] as unknown[])[1] as JobListing[],
       ).toHaveLength(1);
+    });
+
+    it('never goes above the estimate it was queued with: the rest is COST_LIMIT', async () => {
+      run.estimated_cost_cents = new Prisma.Decimal(1);
+
+      await executed();
+
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        1,
+        2,
+      );
+      expect(run.skipped).toEqual([
+        { postingId: 'gone', reason: 'NOT_FOUND' },
+        { postingId: 'p2', reason: 'COST_LIMIT' },
+      ]);
+      expect(run).toMatchObject({ status: 'completed', scored: 1 });
+    });
+
+    it('fails COST_LIMIT with no LLM call when nothing fits the agreed estimate', async () => {
+      run.estimated_cost_cents = new Prisma.Decimal('0.5');
+
+      await executed();
+
+      expect(matching.matchJobs).not.toHaveBeenCalled();
+      expect(run).toMatchObject({ status: 'failed', error: 'COST_LIMIT' });
+      expect(events).toEqual(['start-check', 'status:failed', 'settle']);
+    });
+
+    it('says INSUFFICIENT_BALANCE when the balance binds before the agreed estimate', async () => {
+      run.estimated_cost_cents = new Prisma.Decimal(5);
+      billing.getBalanceCents.mockResolvedValue(1);
+
+      await executed();
+
+      expect(run.skipped).toContainEqual({
+        postingId: 'p2',
+        reason: 'INSUFFICIENT_BALANCE',
+      });
+    });
+
+    it('bounds a paid auto run by the auto-score limit as it is now', async () => {
+      postings = Array.from({ length: 12 }, (_, i) => posting(`a${i}`));
+      states = postings.map((p) => ({
+        posting_id: p.id,
+        custom_description: null,
+        hidden_at: null,
+      }));
+      Object.assign(run, {
+        origin: 'auto',
+        posting_ids: postings.map((p) => p.id),
+        total: 12,
+        estimated_cost_cents: new Prisma.Decimal(12),
+      });
+      autoScore = true;
+      autoLimit = 10;
+
+      await executed();
+
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        10,
+        12,
+      );
+      expect(run).toMatchObject({ status: 'completed', scored: 10 });
+      expect(
+        (run.skipped as Array<{ reason: string }>).map((s) => s.reason),
+      ).toEqual(['COST_LIMIT', 'COST_LIMIT']);
     });
 
     it('fails INSUFFICIENT_BALANCE with no LLM call when nothing is affordable', async () => {

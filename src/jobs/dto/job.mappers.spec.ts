@@ -1218,6 +1218,21 @@ describe('toMatchRunDto', () => {
     });
   });
 
+  it('reports COST_LIMIT failures and skips', () => {
+    expect(
+      toMatchRunDto(
+        matchRun({
+          status: 'failed',
+          error: 'COST_LIMIT',
+          skipped: [{ postingId: 'p-1', reason: 'COST_LIMIT' }],
+        }),
+      ),
+    ).toMatchObject({
+      error: 'COST_LIMIT',
+      skipped: [{ postingId: 'p-1', reason: 'COST_LIMIT' }],
+    });
+  });
+
   it('reports freeMatchUsed false for a paid run that scored jobs', () => {
     expect(
       toMatchRunDto(matchRun({ status: 'completed', scored: 3 })).charge

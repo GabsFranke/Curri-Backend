@@ -1533,6 +1533,165 @@ describe('job runs on a real database (5899)', () => {
         ).toBe(0);
       });
 
+      /**
+       * Queues a run over `count` new postings whose requirements are cached
+       * (cheap) at the estimate shown, then lets the cache expire before it
+       * starts (each posting now needs an extraction).
+       */
+      async function priceRiseAfterQueueing(count: number) {
+        const userId = await createUser({ balanceCents: 1000 });
+        const postingIds = await seedMany(userId, count);
+        const hashes = (
+          await h.prisma.jobPosting.findMany({
+            where: { id: { in: postingIds } },
+            select: { content_hash: true },
+          })
+        ).map((row) => row.content_hash);
+        await h.prisma.jobRequirementsCache.createMany({
+          data: hashes.map((jobHash) => ({
+            job_hash: jobHash,
+            must_have_skills: ['React'],
+            nice_to_have_skills: [],
+            seniority_level: 'mid',
+            model_used: 'quality-model',
+          })),
+        });
+        try {
+          const estimate = await h.matchRuns.estimate(userId, { postingIds });
+          expect(estimate.cachedJobs).toBe(count);
+          const queued = await h.matchRuns.start(userId, {
+            postingIds,
+            maxCostCents: estimate.estimatedCostCents,
+          });
+          await h.prisma.jobRequirementsCache.updateMany({
+            where: { job_hash: { in: hashes } },
+            data: { extracted_at: new Date(Date.now() - 31 * 24 * HOUR) },
+          });
+          const calls =
+            h.extractor.extractRequirementsWithUsage.mock.calls.length;
+          await h.scheduler.drain();
+          return {
+            userId,
+            agreed: estimate.estimatedCostCents,
+            run: await runOf(queued.id),
+            extractions:
+              h.extractor.extractRequirementsWithUsage.mock.calls.length -
+              calls,
+          };
+        } finally {
+          await h.prisma.jobRequirementsCache.deleteMany({
+            where: { job_hash: { in: hashes } },
+          });
+        }
+      }
+
+      it('scores only what fits the estimate the user agreed to when prices rose since, the rest COST_LIMIT', async () => {
+        const { userId, agreed, run, extractions } =
+          await priceRiseAfterQueueing(6);
+
+        expect(run.status).toBe('completed');
+        expect(run.scored).toBeGreaterThan(0);
+        expect(run.scored).toBeLessThan(6);
+        expect(extractions).toBe(run.scored);
+        expect(
+          (run.skipped as Array<{ reason: string }>).map((s) => s.reason),
+        ).toEqual(Array(6 - run.scored).fill('COST_LIMIT'));
+        expect(run.estimated_cost_cents!.toNumber()).toBeLessThanOrEqual(
+          agreed,
+        );
+        const [charge] = await chargesOf(userId);
+        expect(-charge.amount_cents.toNumber()).toBeLessThanOrEqual(agreed);
+      });
+
+      it('fails a run with COST_LIMIT, no LLM call and charged 0 when nothing fits the agreed estimate any more', async () => {
+        const { userId, run, extractions } = await priceRiseAfterQueueing(1);
+
+        expect(run).toMatchObject({
+          status: 'failed',
+          error: 'COST_LIMIT',
+          scored: 0,
+        });
+        expect(run.skipped).toEqual([
+          { postingId: run.posting_ids[0], reason: 'COST_LIMIT' },
+        ]);
+        expect(extractions).toBe(0);
+        expect(run.charged_at).not.toBeNull();
+        expect(await chargesOf(userId)).toHaveLength(0);
+      });
+
+      it('bounds a queued auto run by an auto-score limit lowered after it queued', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        await seedMany(userId, 12);
+        const states = await h.prisma.userJobState.findMany({
+          where: { auth0_user_id: userId },
+          orderBy: { relevance_rank: 'asc' },
+          select: {
+            posting_id: true,
+            custom_description: true,
+            match_scored_at: true,
+            posting: true,
+          },
+        });
+        const decision = await h.queue.enqueueAuto(userId, {
+          searchRunId: randomUUID(),
+          limitAtStartCents: 100,
+          jobs: await h.pricing.price(states),
+          countPending: () => Promise.resolve(0),
+          selection: { kind: 'auto' },
+        });
+        expect(decision.queued).toBe(12);
+        expect(decision.estimatedCostCents).toBeGreaterThan(10);
+        await new ScoreSettingsService(h.prisma, h.userState, h.settlement).put(
+          userId,
+          { limitCents: 10 },
+        );
+
+        await h.scheduler.drain();
+
+        const run = await runOf(decision.run!.id);
+        expect(run.status).toBe('completed');
+        expect(run.scored).toBeGreaterThan(0);
+        expect(run.scored).toBeLessThan(12);
+        expect(run.estimated_cost_cents!.toNumber()).toBeLessThanOrEqual(10);
+        const reasons = (run.skipped as Array<{ reason: string }>).map(
+          (s) => s.reason,
+        );
+        expect(reasons).toEqual(Array(12 - run.scored).fill('COST_LIMIT'));
+      });
+
+      it('at its start, holds back only what the running run of the other lane reserves, not queued runs', async () => {
+        const userId = await createUser();
+        const [a, b, c] = await seedMany(userId, 3);
+        const one = await estimateOf(userId, [a]);
+        await setBalance(userId, one + 1);
+        const head = await h.matchRuns.start(userId, { postingIds: [a] });
+        h.scheduler.clear();
+        // Queued behind it in the same lane, and queued in the other lane.
+        await h.prisma.jobMatchRun.createMany({
+          data: [
+            { lane: 'bulk', posting: b },
+            { lane: 'single', posting: c },
+          ].map(({ lane, posting }) => ({
+            auth0_user_id: userId,
+            status: 'queued',
+            lane,
+            origin: lane === 'bulk' ? 'manual' : 'card',
+            posting_ids: [posting],
+            total: 1,
+            estimated_cost_cents: 50,
+          })),
+        });
+
+        await h.queue.pump(userId, 'bulk');
+
+        expect(await runOf(head.id)).toMatchObject({
+          status: 'completed',
+          scored: 1,
+          skipped: [],
+        });
+        h.scheduler.clear();
+      });
+
       it('two lanes charging at once use two keys and never overdraw', async () => {
         const userId = await createUser({ balanceCents: 1000 });
         const [a, b, c] = await seedMany(userId, 3);

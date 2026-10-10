@@ -99,6 +99,10 @@ export type RunErrorCode = (typeof RUN_ERROR_CODES)[number];
  * Match run error codes: the {@link RUN_ERROR_CODES}, plus
  * - `INSUFFICIENT_BALANCE`: failed at its start, nothing affordable (no
  *   LLM call, cost 0);
+ * - `COST_LIMIT`: failed at its start, nothing fits the cost the user
+ *   agreed to: the estimate when it was queued (prices rose since, for
+ *   example cached requirements expired) or, for an auto-score run, the
+ *   auto-score limit lowered since (no LLM call, cost 0);
  * - `CANCELLED`: cancelled while queued (by the user, or emptied by card
  *   clicks that took its postings);
  * - `AUTO_SCORE_OFF`: a paid auto-score run cancelled because auto-score
@@ -108,6 +112,7 @@ export type RunErrorCode = (typeof RUN_ERROR_CODES)[number];
 export const MATCH_RUN_ERROR_CODES = [
   ...RUN_ERROR_CODES,
   'INSUFFICIENT_BALANCE',
+  'COST_LIMIT',
   'CANCELLED',
   'AUTO_SCORE_OFF',
   'EXPIRED',
@@ -154,13 +159,15 @@ export type FreeMatchUnavailableReason =
  * Why a requested posting was not scored (contract 3.1
  * `SkippedPosting.reason`): no longer in the feed (`NOT_FOUND`), no
  * requirements could be extracted (`EXTRACTION_FAILED`), not affordable
- * when the run started (`INSUFFICIENT_BALANCE`), or hidden after a
- * server-resolved selection chose it (`HIDDEN`).
+ * when the run started (`INSUFFICIENT_BALANCE`), over the cost the user
+ * agreed to when the run started (`COST_LIMIT`: see the error of that
+ * name), or hidden after a server-resolved selection chose it (`HIDDEN`).
  */
 export const SKIPPED_POSTING_REASONS = [
   'NOT_FOUND',
   'EXTRACTION_FAILED',
   'INSUFFICIENT_BALANCE',
+  'COST_LIMIT',
   'HIDDEN',
 ] as const;
 export type SkippedPostingReason = (typeof SKIPPED_POSTING_REASONS)[number];
