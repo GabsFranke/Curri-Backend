@@ -39,16 +39,19 @@ export function toBooleanFlag({ obj, key }: RawTransformParams): unknown {
 }
 
 /**
- * Trims a string value. Non-strings (for example an array from a repeated
- * query parameter) are passed through unchanged so `@IsString()` rejects them
- * instead of implicit conversion joining them into one string.
+ * A currency code trimmed and uppercased. Non-strings are passed through
+ * unchanged so `@IsString()` rejects them.
  */
-/** A currency code trimmed and uppercased; other values unchanged. */
 export function toCurrencyCode({ obj, key }: RawTransformParams): unknown {
   const raw = obj[key];
   return typeof raw === 'string' ? raw.trim().toUpperCase() : raw;
 }
 
+/**
+ * Trims a string value. Non-strings (for example an array from a repeated
+ * query parameter) are passed through unchanged so `@IsString()` rejects them
+ * instead of implicit conversion joining them into one string.
+ */
 export function trimString({ obj, key }: RawTransformParams): unknown {
   const raw = obj[key];
   return typeof raw === 'string' ? raw.trim() : raw;

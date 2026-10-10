@@ -109,10 +109,14 @@ export class JobFeedService {
    */
   async getFeed(userId: string, query: FeedQueryDto): Promise<FeedResponseDto> {
     const now = new Date();
-    const salaryMinUsd =
-      query.salaryCurrency !== undefined || typeof query.salaryMin === 'number'
-        ? salaryMinInUsd(query, (currency) => this.rates.usdPerUnitOf(currency))
-        : undefined;
+    let salaryMinUsd: number | undefined;
+    if (
+      query.salaryCurrency !== undefined ||
+      typeof query.salaryMin === 'number'
+    ) {
+      const rate = await this.rates.rateFor(query.salaryCurrency ?? 'USD');
+      salaryMinUsd = salaryMinInUsd(query, () => rate);
+    }
     const termMatchIds = await this.termMatchIds(userId, query, now);
     const feed = buildFeedQuery(query, {
       userId,

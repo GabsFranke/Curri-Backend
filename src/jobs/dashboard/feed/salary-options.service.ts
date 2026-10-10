@@ -43,7 +43,9 @@ export class SalaryOptionsService {
    * draft Location ({@link currencyOfCountry}), else USD (also when that
    * currency has no rate). Suggestions are {@link SALARY_SUGGESTIONS_USD}
    * in `query.currency` (default: the default currency) per
-   * `query.period` (default year), each to 2 significant figures.
+   * `query.period` (default year), each to 2 significant figures. The
+   * currencies, the default and the suggestions all come from the rates
+   * in memory, once loaded ({@link ExchangeRatesService.rateFor}).
    *
    * @throws 400 `UNKNOWN_CURRENCY` for a currency with no exchange rate
    */
@@ -51,12 +53,12 @@ export class SalaryOptionsService {
     userId: string,
     query: SalaryOptionsQueryDto,
   ): Promise<SalaryOptionsResponseDto> {
-    const [settings, rows] = await Promise.all([
+    const [settings] = await Promise.all([
       this.prisma.jobsUserSettings.findUnique({
         where: { auth0_user_id: userId },
         select: { draft_locations: true },
       }),
-      this.prisma.currencyRate.findMany({ select: { code: true } }),
+      this.rates.ready(),
     ]);
 
     const [firstLocation] = toCountryList(
@@ -65,20 +67,18 @@ export class SalaryOptionsService {
     );
     const local = firstLocation ? currencyOfCountry(firstLocation) : null;
     const defaultCurrency =
-      local && this.rates.usdPerUnitOf(local) !== null ? local : 'USD';
+      local && (await this.rates.rateFor(local)) !== null ? local : 'USD';
 
     const currency = query.currency ?? defaultCurrency;
-    const usdPerUnit = this.rates.usdPerUnitOf(currency);
+    const usdPerUnit = await this.rates.rateFor(currency);
     if (usdPerUnit === null) {
       throw unknownCurrencyError(currency);
     }
     const perYear = query.period === 'month' ? 12 : 1;
 
-    const codes = new Set(rows.map((row) => row.code));
-    codes.delete('USD');
     return {
       defaultCurrency,
-      currencies: ['USD', ...[...codes].sort()],
+      currencies: this.rates.currencyCodes(),
       suggestions: SALARY_SUGGESTIONS_USD.map((usd) =>
         roundToSignificant(usd / usdPerUnit / perYear),
       ),

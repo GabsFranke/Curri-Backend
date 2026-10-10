@@ -123,8 +123,8 @@ type CountArgs = { where: Prisma.UserJobStateWhereInput };
 
 /** USD per unit: USD, ARS (1500 per USD) and PLN (4 per USD) only. */
 const RATES = {
-  usdPerUnitOf: (currency: string): number | null =>
-    ({ USD: 1, ARS: 1 / 1500, PLN: 0.25 })[currency] ?? null,
+  rateFor: (currency: string): Promise<number | null> =>
+    Promise.resolve({ USD: 1, ARS: 1 / 1500, PLN: 0.25 }[currency] ?? null),
 };
 
 describe('JobFeedService', () => {
@@ -202,6 +202,32 @@ describe('JobFeedService', () => {
       expect(prisma.userJobState.count).toHaveBeenCalledWith({
         where: args.where,
       });
+    });
+
+    it('converts a salary filter with the rate of the loaded rates', async () => {
+      const rateFor = jest.spyOn(RATES, 'rateFor');
+
+      await service.getFeed(USER, {
+        salaryMin: 2_000_000,
+        salaryCurrency: 'ARS',
+        salaryPeriod: 'month',
+      });
+
+      expect(rateFor).toHaveBeenCalledWith('ARS');
+      const args = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(JSON.stringify(args.where)).toContain(
+        '{"salary_max_usd":{"gte":16000}}',
+      );
+      rateFor.mockRestore();
+    });
+
+    it('answers 400 UNKNOWN_CURRENCY when the loaded rates lack the currency', async () => {
+      await expect(
+        service.getFeed(USER, { salaryCurrency: 'ZZZ' }),
+      ).rejects.toMatchObject({
+        response: { code: 'UNKNOWN_CURRENCY', details: { currency: 'ZZZ' } },
+      });
+      expect(prisma.userJobState.findMany).not.toHaveBeenCalled();
     });
 
     it('maps rows to feed items with a snippet, state, flags and the stored match', async () => {

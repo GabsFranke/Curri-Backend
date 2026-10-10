@@ -203,6 +203,38 @@ describe('posting.mapper', () => {
         });
       });
 
+      it.each([
+        ['0', 0],
+        ['0.4 (rounds to 0)', 0.4],
+        ['negative', -5_000],
+      ])(
+        'treats a %s bound as absent before the sanity check',
+        (_label, bound) => {
+          // "USD 0 - 120,000": the 0 means "not given", it must not drop 120,000.
+          expect(
+            map({
+              salaryMin: bound,
+              salaryMax: 120_000,
+              salaryCurrency: 'USD',
+            }),
+          ).toMatchObject({
+            salary_min: null,
+            salary_max: 120_000,
+            salary_currency: 'USD',
+            salary_min_usd: null,
+            salary_max_usd: 120_000,
+          });
+          expect(
+            map({ salaryMin: 90_000, salaryMax: bound, salaryCurrency: 'USD' }),
+          ).toMatchObject({
+            salary_min: 90_000,
+            salary_max: null,
+            salary_min_usd: 90_000,
+            salary_max_usd: null,
+          });
+        },
+      );
+
       it('reads the stored period back onto the listing', () => {
         const row = stored(
           map({

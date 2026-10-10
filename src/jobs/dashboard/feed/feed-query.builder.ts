@@ -37,11 +37,16 @@ export interface FeedQueryContext {
   salaryMinUsd?: number;
 }
 
+/** Largest Postgres integer, the type of the USD salary columns. */
+const MAX_INT4 = 2_147_483_647;
+
 /**
  * A feed salary filter's minimum in annual USD: `salaryMin` in
  * `salaryCurrency` (default USD) per `salaryPeriod` (default year), times
- * 12 for a month, times what one unit is worth in USD, rounded; undefined
- * without a `salaryMin`.
+ * 12 for a month, times what one unit is worth in USD, rounded and capped
+ * at {@link MAX_INT4} (no stored USD value is above 2,000,000, so the cap
+ * keeps no posting a larger value would); undefined without a
+ * `salaryMin`.
  *
  * @param usdPerUnitOf - USD per unit of a currency, null when it has none
  * @throws 400 `UNKNOWN_CURRENCY` when the currency has no exchange rate
@@ -59,7 +64,7 @@ export function salaryMinInUsd(
     return undefined;
   }
   const perYear = params.salaryPeriod === 'month' ? 12 : 1;
-  return Math.round(params.salaryMin * perYear * rate);
+  return Math.min(Math.round(params.salaryMin * perYear * rate), MAX_INT4);
 }
 
 /** Prisma arguments of one feed page, plus the resolved paging. */

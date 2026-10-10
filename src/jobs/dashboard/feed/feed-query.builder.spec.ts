@@ -715,6 +715,7 @@ describe('feed flags', () => {
       ARS: 1 / 1500,
       PLN: 1 / 4,
       EUR: 1.1,
+      KWD: 1 / 0.3,
     };
     const usdPerUnitOf = (currency: string) => rates[currency] ?? null;
 
@@ -738,6 +739,12 @@ describe('feed flags', () => {
         55_000,
       ],
       [{ salaryMin: 8_000, salaryPeriod: 'month' }, 96_000],
+      // USD 2.4 billion a year: capped at the largest integer column value.
+      [
+        { salaryMin: 60_000_000, salaryCurrency: 'KWD', salaryPeriod: 'month' },
+        2_147_483_647,
+      ],
+      [{ salaryMin: 1_000_000_000_000 }, 2_147_483_647],
     ] as Array<[Partial<FeedQueryDto>, number]>)(
       'converts %p to %p annual USD',
       (params, expected) => {

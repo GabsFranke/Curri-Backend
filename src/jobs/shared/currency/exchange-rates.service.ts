@@ -56,6 +56,50 @@ interface ParsedRates {
   endOfLife: Date | null;
 }
 
+/** What one recompute did ({@link ExchangeRatesService.recomputeUsdSalaries}). */
+export interface UsdRecompute {
+  /** Postings whose USD values changed. */
+  changed: number;
+  /** Postings left without USD values because a bound is implausible. */
+  implausible: number;
+}
+
+/**
+ * Largest move of a rate between two fetches (50%): a currency whose new
+ * rate differs more keeps its stored rate (a bad daily value must not
+ * reprice every salary in it).
+ */
+export const MAX_RATE_MOVE = 0.5;
+
+/** Least time between two reloads made for a currency with no rate. */
+const MISS_RELOAD_GAP_MS = 60_000;
+
+/**
+ * Keeps the stored rate of every currency of `parsed` whose new rate moved
+ * more than {@link MAX_RATE_MOVE} from it (in place).
+ *
+ * @returns the codes that kept their stored rate
+ */
+export function keepSteadyRates(
+  parsed: { usdPerUnit: Map<string, number> },
+  stored: ReadonlyArray<{ code: string; usd_per_unit: number }>,
+): string[] {
+  const kept: string[] = [];
+  for (const { code, usd_per_unit: old } of stored) {
+    const fresh = parsed.usdPerUnit.get(code);
+    if (
+      fresh !== undefined &&
+      Number.isFinite(old) &&
+      old > 0 &&
+      Math.abs(fresh - old) / old > MAX_RATE_MOVE
+    ) {
+      parsed.usdPerUnit.set(code, old);
+      kept.push(code);
+    }
+  }
+  return kept.sort();
+}
+
 /**
  * Key of the Postgres advisory lock that lets one app instance at a time
  * fetch and store the rates.
@@ -114,6 +158,10 @@ export class ExchangeRatesService
   /** Epoch ms until which no fetch is made (after a 429). */
   private blockedUntil = 0;
   private timer?: NodeJS.Timeout;
+  /** The first load of the stored rates ({@link ready}). */
+  private firstLoad?: Promise<void>;
+  /** Epoch ms of the last reload made for a currency with no rate. */
+  private lastMissReloadAt = Number.NEGATIVE_INFINITY;
   private readonly url: string;
   private readonly http: AxiosInstance;
 
@@ -137,7 +185,7 @@ export class ExchangeRatesService
       return;
     }
     const fetching = process.env.EXCHANGE_RATES_DISABLED !== 'true';
-    void (fetching ? this.start() : this.reload());
+    void (fetching ? this.start() : this.ready());
     this.timer = setInterval(
       () => void (fetching ? this.checkForUpdate() : this.reload()),
       EXCHANGE_RATES_CHECK_INTERVAL_MS,
@@ -186,11 +234,51 @@ export class ExchangeRatesService
   }
 
   /**
+   * The codes with a rate in memory: USD first, then alphabetical. Codes
+   * only: the rates themselves are never sent to clients.
+   */
+  currencyCodes(): string[] {
+    return [
+      'USD',
+      ...[...this.usdPerUnit.keys()].filter((code) => code !== 'USD').sort(),
+    ];
+  }
+
+  /**
+   * Resolves once the stored rates were loaded a first time (at most one
+   * load runs; a failed load is logged and resolves too).
+   */
+  ready(): Promise<void> {
+    this.firstLoad ??= this.reload();
+    return this.firstLoad;
+  }
+
+  /**
+   * {@link usdPerUnitOf} once the stored rates are loaded ({@link ready}).
+   * A currency with no rate reloads the table once (at most once every
+   * {@link MISS_RELOAD_GAP_MS}) before it counts as unknown, so a request
+   * right after startup, or after another instance fetched, still finds it.
+   */
+  async rateFor(currency: string | null | undefined): Promise<number | null> {
+    await this.ready();
+    const rate = this.usdPerUnitOf(currency);
+    if (rate !== null) {
+      return rate;
+    }
+    const now = Date.now();
+    if (now - this.lastMissReloadAt >= MISS_RELOAD_GAP_MS) {
+      this.lastMissReloadAt = now;
+      await this.reload();
+    }
+    return this.usdPerUnitOf(currency);
+  }
+
+  /**
    * Loads the stored rates, then fetches when they are missing or older
    * than {@link EXCHANGE_RATES_MAX_AGE_MS}. Never throws.
    */
   async start(now: number = Date.now()): Promise<void> {
-    await this.reload();
+    await this.ready();
     if (
       !this.fetchedAt ||
       now - this.fetchedAt.getTime() >= EXCHANGE_RATES_MAX_AGE_MS
@@ -265,6 +353,15 @@ export class ExchangeRatesService
           }
           const parsed = await this.fetchRates(now);
           if (parsed) {
+            const stored = await tx.$queryRaw<
+              Array<{ code: string; usd_per_unit: number }>
+            >`SELECT code, usd_per_unit FROM "user_content"."currency_rates"`;
+            const kept = keepSteadyRates(parsed, stored);
+            if (kept.length > 0) {
+              this.logger.warn(
+                `Exchange rates moved more than ${MAX_RATE_MOVE * 100}% since the last fetch, old rates kept: ${kept.join(', ')}`,
+              );
+            }
             await this.store(tx, parsed, new Date(now));
           }
           return parsed;
@@ -288,10 +385,8 @@ export class ExchangeRatesService
     this.fetchedAt = new Date(now);
     this.nextUpdateAt = outcome.nextUpdateAt;
 
-    let recomputed: number | null = null;
-    let dropped: number | null = null;
+    let recomputed: UsdRecompute | null = null;
     try {
-      dropped = await this.dropImplausibleSalaries();
       recomputed = await this.recomputeUsdSalaries();
     } catch (error) {
       this.logger.warn(
@@ -299,61 +394,35 @@ export class ExchangeRatesService
       );
     }
     this.logger.log(
-      `Exchange rates refreshed: ${outcome.usdPerUnit.size} currencies (updated ${outcome.sourceUpdatedAt?.toISOString() ?? 'at an unknown time'})${recomputed === null ? '' : `, ${recomputed} postings recomputed`}${dropped ? `, ${dropped} implausible salaries dropped` : ''}`,
+      `Exchange rates refreshed: ${outcome.usdPerUnit.size} currencies (updated ${outcome.sourceUpdatedAt?.toISOString() ?? 'at an unknown time'})${recomputed === null ? '' : `, ${recomputed.changed} postings recomputed`}${recomputed?.implausible ? `, ${recomputed.implausible} implausible salaries left without USD values` : ''}`,
     );
     return true;
   }
 
   /**
-   * The upsert sanity rule for stored postings, in one UPDATE: a salary in
-   * a currency of `currency_rates` with a bound below
-   * {@link SALARY_MIN_PLAUSIBLE_USD} or above {@link SALARY_MAX_PLAUSIBLE_USD}
-   * a year in USD loses every salary column (amounts, currency, period,
-   * USD values).
-   *
-   * @returns how many postings lost their salary
-   */
-  async dropImplausibleSalaries(): Promise<number> {
-    return this.prisma.$executeRaw`
-      UPDATE "user_content"."job_postings" AS p
-      SET salary_min = NULL,
-          salary_max = NULL,
-          salary_currency = NULL,
-          salary_period = NULL,
-          salary_min_usd = NULL,
-          salary_max_usd = NULL
-      FROM "user_content"."currency_rates" AS r
-      WHERE r.code = upper(btrim(p.salary_currency))
-        AND (
-          (p.salary_min IS NOT NULL
-            AND (p.salary_min * r.usd_per_unit < ${SALARY_MIN_PLAUSIBLE_USD}
-              OR p.salary_min * r.usd_per_unit > ${SALARY_MAX_PLAUSIBLE_USD}))
-          OR (p.salary_max IS NOT NULL
-            AND (p.salary_max * r.usd_per_unit < ${SALARY_MIN_PLAUSIBLE_USD}
-              OR p.salary_max * r.usd_per_unit > ${SALARY_MAX_PLAUSIBLE_USD}))
-        )
-    `;
-  }
-
-  /**
    * Sets `salary_min_usd` and `salary_max_usd` of every posting with a
    * salary in a currency of `currency_rates`, from the stored rates
-   * (rounded; a value that does not fit an integer becomes null), in
-   * batches of {@link USD_RECOMPUTE_BATCH_SIZE} postings by id, so no
-   * UPDATE holds many row locks against upserts. Rows whose values do not
-   * change are not written. Postings in an unknown currency or without one
-   * are left as they are.
+   * (rounded), in batches of {@link USD_RECOMPUTE_BATCH_SIZE} postings by
+   * id, so no UPDATE holds many row locks against upserts. Rows whose
+   * values do not change are not written. Postings in an unknown currency
+   * or without one are left as they are.
    *
-   * @returns how many postings were changed
+   * The sanity rule of upserts, on the same rounded values: a posting with
+   * a bound below {@link SALARY_MIN_PLAUSIBLE_USD} or above
+   * {@link SALARY_MAX_PLAUSIBLE_USD} gets no USD values (so the salary
+   * filter treats it as not convertible), but keeps its salary as posted:
+   * a bad daily rate or a falling currency must not erase it.
+   *
+   * @returns how many postings changed, and how many are implausible
    */
   async recomputeUsdSalaries(
     batchSize: number = USD_RECOMPUTE_BATCH_SIZE,
-  ): Promise<number> {
+  ): Promise<UsdRecompute> {
     let after = '';
-    let changed = 0;
+    const total: UsdRecompute = { changed: 0, implausible: 0 };
     for (;;) {
       const [batch] = await this.prisma.$queryRaw<
-        Array<{ last: string | null; changed: number }>
+        Array<{ last: string | null; changed: number; implausible: number }>
       >`
         WITH batch AS (
           SELECT id FROM "user_content"."job_postings"
@@ -363,36 +432,45 @@ export class ExchangeRatesService
           LIMIT ${batchSize}
         ), converted AS (
           SELECT q.id,
-            CASE
-              WHEN q.salary_min IS NULL THEN NULL
-              WHEN abs(round((q.salary_min * r.usd_per_unit)::numeric)) <= 2147483647
-                THEN round((q.salary_min * r.usd_per_unit)::numeric)::int
-            END AS min_usd,
-            CASE
-              WHEN q.salary_max IS NULL THEN NULL
-              WHEN abs(round((q.salary_max * r.usd_per_unit)::numeric)) <= 2147483647
-                THEN round((q.salary_max * r.usd_per_unit)::numeric)::int
-            END AS max_usd
+            CASE WHEN q.salary_min IS NOT NULL
+              THEN round((q.salary_min * r.usd_per_unit)::numeric)
+            END AS min_raw,
+            CASE WHEN q.salary_max IS NOT NULL
+              THEN round((q.salary_max * r.usd_per_unit)::numeric)
+            END AS max_raw
           FROM batch b
           JOIN "user_content"."job_postings" q ON q.id = b.id
           JOIN "user_content"."currency_rates" r
             ON r.code = upper(btrim(q.salary_currency))
+        ), checked AS (
+          SELECT id, min_raw, max_raw,
+            coalesce(min_raw BETWEEN ${SALARY_MIN_PLAUSIBLE_USD} AND ${SALARY_MAX_PLAUSIBLE_USD}, true)
+              AND coalesce(max_raw BETWEEN ${SALARY_MIN_PLAUSIBLE_USD} AND ${SALARY_MAX_PLAUSIBLE_USD}, true)
+              AS plausible
+          FROM converted
+        ), target AS (
+          SELECT id, plausible,
+            CASE WHEN plausible THEN min_raw::int END AS min_usd,
+            CASE WHEN plausible THEN max_raw::int END AS max_usd
+          FROM checked
         ), updated AS (
           UPDATE "user_content"."job_postings" AS p
-          SET salary_min_usd = c.min_usd,
-              salary_max_usd = c.max_usd
-          FROM converted c
-          WHERE p.id = c.id
-            AND (p.salary_min_usd IS DISTINCT FROM c.min_usd
-              OR p.salary_max_usd IS DISTINCT FROM c.max_usd)
+          SET salary_min_usd = t.min_usd,
+              salary_max_usd = t.max_usd
+          FROM target t
+          WHERE p.id = t.id
+            AND (p.salary_min_usd IS DISTINCT FROM t.min_usd
+              OR p.salary_max_usd IS DISTINCT FROM t.max_usd)
           RETURNING p.id
         )
         SELECT (SELECT max(id) FROM batch) AS last,
-               (SELECT count(*) FROM updated)::int AS changed
+               (SELECT count(*) FROM updated)::int AS changed,
+               (SELECT count(*) FROM target WHERE NOT plausible)::int AS implausible
       `;
-      changed += batch?.changed ?? 0;
+      total.changed += batch?.changed ?? 0;
+      total.implausible += batch?.implausible ?? 0;
       if (!batch?.last) {
-        return changed;
+        return total;
       }
       after = batch.last;
     }

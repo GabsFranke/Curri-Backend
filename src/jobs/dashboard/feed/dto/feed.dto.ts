@@ -34,6 +34,7 @@ import {
   MATCH_TIER_FILTERS,
   MAX_ELIGIBLE_COUNTRIES,
   MAX_FILTER_SOURCES,
+  MAX_SALARY_FILTER,
   MAX_YEARS_EXPERIENCE_FILTER,
   SALARY_FILTER_PERIODS,
 } from '../../../dto/job-search-filters.dto';
@@ -174,11 +175,13 @@ export class FeedQueryDto {
     description:
       'Minimum salary in salaryCurrency (default USD) per salaryPeriod (default year), converted to annual USD (x12 for month, then daily exchange rates): COALESCE(salary_max_usd, salary_min_usd) >= value; postings that list no salary, or one that cannot be converted, are kept (salaryRequired drops those that list none)',
     minimum: 0,
+    maximum: MAX_SALARY_FILTER,
   })
   @IsOptional()
   @Transform(emptyAsAbsent)
   @IsInt()
   @Min(0)
+  @Max(MAX_SALARY_FILTER)
   salaryMin?: number;
 
   @ApiPropertyOptional({

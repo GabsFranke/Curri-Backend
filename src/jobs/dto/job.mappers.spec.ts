@@ -372,6 +372,10 @@ describe('toSearchFiltersDto', () => {
         salaryPeriod: 'week',
       }),
     ).toEqual({ salaryMin: 100_000 });
+    expect(toSearchFiltersDto({ salaryMin: 1_000_000_000_000 })).toEqual({
+      salaryMin: 1_000_000_000_000,
+    });
+    expect(toSearchFiltersDto({ salaryMin: 1_000_000_000_001 })).toEqual({});
   });
 
   it('keeps only well-typed filter fields', () => {

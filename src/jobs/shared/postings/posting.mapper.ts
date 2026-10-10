@@ -338,12 +338,17 @@ function stringOr(value: unknown, fallback: string): string {
   return typeof value === 'string' ? value : fallback;
 }
 
+/**
+ * A salary bound rounded; null when it is not a number, not above 0 (a
+ * provider's 0 means "not given", it must not make the salary implausible)
+ * or does not fit an integer.
+ */
 function toSalary(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return null;
   }
   const rounded = Math.round(value);
-  return rounded >= 0 && rounded <= MAX_INT_SALARY ? rounded : null;
+  return rounded > 0 && rounded <= MAX_INT_SALARY ? rounded : null;
 }
 
 function toDate(value: unknown): Date | null {

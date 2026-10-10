@@ -9,6 +9,7 @@ import {
   EXCHANGE_RATES_RATE_LIMIT_WAIT_MS,
   ExchangeRatesService,
   USD_RECOMPUTE_BATCH_SIZE,
+  keepSteadyRates,
   parseRates,
 } from './exchange-rates.service';
 
@@ -50,13 +51,14 @@ describe('ExchangeRatesService', () => {
   let prisma: {
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
-    $executeRaw: jest.Mock;
     currencyRate: { findMany: jest.Mock };
   };
   /** Whether the advisory lock is free. */
   let lockFree: boolean;
   /** `max(fetched_at)` of the table when a refresh re-reads it. */
   let storedFetchedAt: Date | null;
+  /** The rates of the table when a refresh compares the fetched ones. */
+  let storedRates: Array<{ code: string; usd_per_unit: number }>;
   let logger: { log: jest.Mock; warn: jest.Mock };
   const env = { ...process.env };
 
@@ -76,24 +78,29 @@ describe('ExchangeRatesService', () => {
     );
     lockFree = true;
     storedFetchedAt = null;
+    storedRates = [];
     tx = {
-      $queryRaw: jest.fn((sql: TemplateStringsArray) =>
-        Promise.resolve(
-          sql.join('?').includes('pg_try_advisory_xact_lock')
-            ? [{ locked: lockFree }]
+      $queryRaw: jest.fn((sql: TemplateStringsArray) => {
+        const text = sql.join('?');
+        if (text.includes('pg_try_advisory_xact_lock')) {
+          return Promise.resolve([{ locked: lockFree }]);
+        }
+        return Promise.resolve(
+          text.includes('SELECT code, usd_per_unit')
+            ? storedRates
             : [{ fetched_at: storedFetchedAt }],
-        ),
-      ),
+        );
+      }),
       $executeRaw: jest.fn().mockResolvedValue(4),
     };
     prisma = {
       $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) =>
         fn(tx),
       ),
-      // One recompute batch, the last.
-      $queryRaw: jest.fn().mockResolvedValue([{ last: null, changed: 7 }]),
-      // The implausible-salary rule: one dropped.
-      $executeRaw: jest.fn().mockResolvedValue(1),
+      // One recompute batch, the last: 7 changed, 2 implausible.
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValue([{ last: null, changed: 7, implausible: 2 }]),
       currencyRate: { findMany: jest.fn().mockResolvedValue([]) },
     };
     logger = { log: jest.fn(), warn: jest.fn() };
@@ -187,26 +194,61 @@ describe('ExchangeRatesService', () => {
         'DELETE FROM "user_content"."currency_rates"',
       );
       expect(codes).toEqual(['USD', 'ARS', 'EUR', 'BRL']);
-      // Then the recompute, outside the transaction, in batches.
-      const [update, after, size] = prisma.$queryRaw.mock.calls[0] as [
-        TemplateStringsArray,
-        string,
-        number,
-      ];
-      expect(update.join('?')).toContain(
-        'UPDATE "user_content"."job_postings"',
-      );
-      expect(update.join('?')).toContain('IS DISTINCT FROM');
+      // Then the recompute, outside the transaction, in batches, with the
+      // sanity rule on the rounded values: only the USD columns are set.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      const [update, after, size, ...bounds] = prisma.$queryRaw.mock
+        .calls[0] as [TemplateStringsArray, string, number, ...number[]];
+      const sql = update.join('?');
+      expect(sql).toContain('UPDATE "user_content"."job_postings"');
+      expect(sql).toContain('IS DISTINCT FROM');
+      expect(sql).toContain('round((q.salary_min * r.usd_per_unit)::numeric)');
+      expect(sql).toContain('min_raw BETWEEN ? AND ?');
+      expect(sql).not.toMatch(/SET[^;]*salary_(min|max|currency|period) =/);
       expect([after, size]).toEqual(['', USD_RECOMPUTE_BATCH_SIZE]);
-      // Before it, the sanity rule nulls the implausible salaries.
-      const [drop, ...bounds] = prisma.$executeRaw.mock.calls[0] as [
-        TemplateStringsArray,
-        ...number[],
-      ];
-      expect(drop.join('?')).toContain('salary_period = NULL');
       expect(bounds).toEqual([1_000, 2_000_000, 1_000, 2_000_000]);
       expect(logger.log).toHaveBeenCalledWith(
-        'Exchange rates refreshed: 4 currencies (updated 2026-10-10T00:02:31.000Z), 7 postings recomputed, 1 implausible salaries dropped',
+        'Exchange rates refreshed: 4 currencies (updated 2026-10-10T00:02:31.000Z), 7 postings recomputed, 2 implausible salaries left without USD values',
+      );
+    });
+
+    it('keeps the new rates when the recompute fails', async () => {
+      mockGet.mockResolvedValueOnce(response());
+      prisma.$queryRaw.mockRejectedValueOnce(new Error('deadlock'));
+      const rates = build();
+
+      await expect(rates.refresh(NOW)).resolves.toBe(true);
+
+      expect(rates.toUsd(24_000_000, 'ARS')).toBe(15_806);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Could not recompute the USD salaries: deadlock',
+      );
+      expect(logger.log).toHaveBeenCalledWith(
+        'Exchange rates refreshed: 4 currencies (updated 2026-10-10T00:02:31.000Z)',
+      );
+    });
+
+    it('keeps the stored rate of a currency that moved more than 50%, with a warning', async () => {
+      storedRates = [
+        // ARS 500 per USD stored, 1,518.44 fetched: down 67%.
+        { code: 'ARS', usd_per_unit: 1 / 500 },
+        // EUR barely moved.
+        { code: 'EUR', usd_per_unit: 1 / 0.85 },
+        // BRL 2 per USD stored, 5.32 fetched: down 62%.
+        { code: 'BRL', usd_per_unit: 1 / 2 },
+      ];
+      mockGet.mockResolvedValueOnce(response());
+      const rates = build();
+
+      await expect(rates.refresh(NOW)).resolves.toBe(true);
+
+      const values = tx.$executeRaw.mock.calls[0] as unknown[];
+      expect(values[4]).toEqual([1, 1 / 500, 1 / 0.8547, 1 / 2]);
+      expect(rates.toUsd(1_000, 'ARS')).toBe(2);
+      expect(rates.toUsd(1_000, 'BRL')).toBe(500);
+      expect(rates.toUsd(1_000, 'EUR')).toBe(1_170);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Exchange rates moved more than 50% since the last fetch, old rates kept: ARS, BRL',
       );
     });
 
@@ -289,11 +331,14 @@ describe('ExchangeRatesService', () => {
 
     it('recomputes batch after batch until the last', async () => {
       prisma.$queryRaw
-        .mockResolvedValueOnce([{ last: 'id-2', changed: 2 }])
-        .mockResolvedValueOnce([{ last: 'id-3', changed: 1 }])
-        .mockResolvedValueOnce([{ last: null, changed: 0 }]);
+        .mockResolvedValueOnce([{ last: 'id-2', changed: 2, implausible: 1 }])
+        .mockResolvedValueOnce([{ last: 'id-3', changed: 1, implausible: 0 }])
+        .mockResolvedValueOnce([{ last: null, changed: 0, implausible: 0 }]);
 
-      await expect(build().recomputeUsdSalaries(2)).resolves.toBe(3);
+      await expect(build().recomputeUsdSalaries(2)).resolves.toEqual({
+        changed: 3,
+        implausible: 1,
+      });
 
       const afters = prisma.$queryRaw.mock.calls.map(
         (call: unknown[]) => call[1],
@@ -343,6 +388,76 @@ describe('ExchangeRatesService', () => {
         `The exchange rate endpoint ${EXCHANGE_RATES_DEFAULT_URL} reaches its end of life on 2027-01-01T00:00:00.000Z; move to its successor`,
       );
       expect(rates.toUsd(100, 'EUR')).toBe(117);
+    });
+  });
+
+  describe('ready and rateFor', () => {
+    const EUR_ROW = {
+      code: 'EUR',
+      usd_per_unit: 1.1,
+      source_updated_at: new Date(NOW - HOUR),
+      fetched_at: new Date(NOW - HOUR),
+    };
+
+    it('waits for the first load of the stored rates, loading them once', async () => {
+      let loaded: (rows: unknown[]) => void = () => undefined;
+      prisma.currencyRate.findMany.mockReturnValueOnce(
+        new Promise((resolve) => {
+          loaded = resolve;
+        }),
+      );
+      const rates = build();
+
+      const first = rates.rateFor('EUR');
+      const second = rates.rateFor('eur');
+      expect(rates.usdPerUnitOf('EUR')).toBeNull();
+      loaded([EUR_ROW]);
+
+      await expect(first).resolves.toBe(1.1);
+      await expect(second).resolves.toBe(1.1);
+      await rates.ready();
+      expect(prisma.currencyRate.findMany).toHaveBeenCalledTimes(1);
+      expect(rates.currencyCodes()).toEqual(['USD', 'EUR']);
+    });
+
+    it('resolves even when the first load fails', async () => {
+      prisma.currencyRate.findMany.mockRejectedValueOnce(new Error('db down'));
+      const rates = build();
+
+      await expect(rates.rateFor('USD')).resolves.toBe(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Could not load the stored exchange rates: db down',
+      );
+    });
+
+    it('reloads the table once on a miss, at most once a minute', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      prisma.currencyRate.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([EUR_ROW]);
+      const rates = build();
+
+      // Stored after the first load (by another instance): found on a reload.
+      await expect(rates.rateFor('EUR')).resolves.toBe(1.1);
+      expect(prisma.currencyRate.findMany).toHaveBeenCalledTimes(2);
+
+      await expect(rates.rateFor('ZZZ')).resolves.toBeNull();
+      expect(prisma.currencyRate.findMany).toHaveBeenCalledTimes(2);
+
+      now.mockReturnValue(NOW + 60_000);
+      await expect(rates.rateFor('ZZZ')).resolves.toBeNull();
+      expect(prisma.currencyRate.findMany).toHaveBeenCalledTimes(3);
+      now.mockRestore();
+    });
+
+    it('lists the codes with USD first, then alphabetically', async () => {
+      mockGet.mockResolvedValueOnce(response());
+      const rates = build();
+      expect(rates.currencyCodes()).toEqual(['USD']);
+
+      await rates.refresh(NOW);
+
+      expect(rates.currencyCodes()).toEqual(['USD', 'ARS', 'BRL', 'EUR']);
     });
   });
 
@@ -462,6 +577,40 @@ describe('ExchangeRatesService', () => {
       await rates.checkForUpdate(NOW);
 
       expect(prisma.currencyRate.findMany).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('keepSteadyRates', () => {
+    it('keeps the stored rate when the new one moved more than 50% either way', () => {
+      const parsed = {
+        usdPerUnit: new Map([
+          ['USD', 1],
+          ['UP', 3.1],
+          ['DOWN', 0.49],
+          ['EDGE', 1.5],
+          ['NEW', 7],
+          ['ZERO', 2],
+        ]),
+      };
+
+      const kept = keepSteadyRates(parsed, [
+        { code: 'USD', usd_per_unit: 1 },
+        { code: 'UP', usd_per_unit: 2 },
+        { code: 'DOWN', usd_per_unit: 1 },
+        { code: 'EDGE', usd_per_unit: 1 },
+        { code: 'GONE', usd_per_unit: 1 },
+        { code: 'ZERO', usd_per_unit: 0 },
+      ]);
+
+      expect(kept).toEqual(['DOWN', 'UP']);
+      expect(Object.fromEntries(parsed.usdPerUnit)).toEqual({
+        USD: 1,
+        UP: 2,
+        DOWN: 1,
+        EDGE: 1.5,
+        NEW: 7,
+        ZERO: 2,
+      });
     });
   });
 

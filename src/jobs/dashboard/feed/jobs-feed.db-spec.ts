@@ -1518,7 +1518,7 @@ describe('jobs feed on a real database (5899)', () => {
           data: { auth0_user_id: PAY, posting_id: posting.id },
         });
       }
-      recomputed = await rates.recomputeUsdSalaries();
+      recomputed = (await rates.recomputeUsdSalaries()).changed;
     });
 
     afterAll(async () => {
@@ -1593,13 +1593,13 @@ describe('jobs feed on a real database (5899)', () => {
 
     it('a recompute rewrites no row whose USD values are current, and batches give the same values', async () => {
       await rates.recomputeUsdSalaries();
-      expect(await rates.recomputeUsdSalaries()).toBe(0);
+      expect((await rates.recomputeUsdSalaries()).changed).toBe(0);
 
       await prisma.jobPosting.updateMany({
         where: { source: SRC_P },
         data: { salary_min_usd: null, salary_max_usd: null },
       });
-      expect(await rates.recomputeUsdSalaries(2)).toBe(3);
+      expect((await rates.recomputeUsdSalaries(2)).changed).toBe(3);
       const ars = await prisma.jobPosting.findUniqueOrThrow({
         where: { id: payIds.ars },
       });
@@ -1609,8 +1609,16 @@ describe('jobs feed on a real database (5899)', () => {
     });
 
     it('an upsert without a rate for the currency keeps the stored USD values', async () => {
-      // `rates` never loaded the table: EUR has no rate in memory.
-      const [row] = await postings.upsertListings([
+      // A service that never loaded the table: EUR has no rate in memory.
+      const unloaded = new JobPostingsService(
+        asService,
+        logger,
+        new ExchangeRatesService(asService, {
+          log: jest.fn(),
+          warn: jest.fn(),
+        } as unknown as LoggerService),
+      );
+      const [row] = await unloaded.upsertListings([
         {
           id: `${TAG}-eur`,
           source: SRC_P,
@@ -1738,64 +1746,131 @@ describe('jobs feed on a real database (5899)', () => {
       });
     });
 
-    it('the rates recompute drops implausible salaries in one statement', async () => {
-      const tiny = await prisma.jobPosting.create({
-        data: {
-          source: SRC_P,
-          external_id: `${TAG}-tiny`,
-          title: 'Pay tiny',
-          company: 'Pay Co',
-          description: 'A monthly amount read as yearly.',
-          // EUR 800 a year is USD 880.
+    it('the recompute leaves implausible salaries without USD values, keeping them as posted', async () => {
+      const seed = async (
+        key: string,
+        salary: {
+          salary_min: number | null;
+          salary_max: number | null;
+          salary_currency: string;
+          salary_period?: string;
+          salary_min_usd?: number;
+          salary_max_usd?: number;
+        },
+      ) =>
+        (
+          await prisma.jobPosting.create({
+            data: {
+              source: SRC_P,
+              external_id: `${TAG}-${key}`,
+              title: `Pay ${key}`,
+              company: 'Pay Co',
+              description: `Pay posting ${key}.`,
+              content_hash: `hash-pay-${key}`,
+              ...salary,
+            },
+          })
+        ).id;
+      const ids: Record<string, string> = {
+        // A monthly amount read as yearly: EUR 800 is USD 880, below 1,000.
+        tiny: await seed('tiny', {
           salary_min: 800,
           salary_max: 1_500,
           salary_currency: 'EUR',
           salary_period: 'year',
           salary_min_usd: 880,
-          content_hash: 'hash-pay-tiny',
-        },
-      });
-      const huge = await prisma.jobPosting.create({
-        data: {
-          source: SRC_P,
-          external_id: `${TAG}-huge`,
-          title: 'Pay huge',
-          company: 'Pay Co',
-          description: 'A typo.',
+          salary_max_usd: 1_650,
+        }),
+        // A typo: USD 3,000,000, above 2,000,000.
+        huge: await seed('huge', {
           salary_min: 3_000_000,
           salary_max: 2_100_000,
           salary_currency: 'USD',
-          content_hash: 'hash-pay-huge',
+          salary_min_usd: 3_000_000,
+          salary_max_usd: 2_100_000,
+        }),
+        // EUR 909 is USD 999.9 and EUR 1,818,182 is USD 2,000,000.2: within
+        // the bounds once rounded, as on upsert.
+        edge: await seed('edge', {
+          salary_min: 909,
+          salary_max: 1_818_182,
+          salary_currency: 'EUR',
+        }),
+        // No rate for the currency: left as it is, however small.
+        norate: await seed('norate', {
+          salary_min: 10,
+          salary_max: null,
+          salary_currency: 'ZZZ',
+          salary_period: 'month',
+        }),
+      };
+
+      const result = await rates.recomputeUsdSalaries();
+
+      const rows = await prisma.jobPosting.findMany({
+        where: { id: { in: Object.values(ids) } },
+        select: {
+          id: true,
+          salary_min: true,
+          salary_max: true,
+          salary_currency: true,
+          salary_period: true,
+          salary_min_usd: true,
+          salary_max_usd: true,
         },
       });
-      expect(await rates.dropImplausibleSalaries()).toBeGreaterThanOrEqual(2);
-      for (const id of [tiny.id, huge.id]) {
-        expect(
-          await prisma.jobPosting.findUniqueOrThrow({
-            where: { id },
-            select: {
-              salary_min: true,
-              salary_max: true,
-              salary_currency: true,
-              salary_period: true,
-              salary_min_usd: true,
-              salary_max_usd: true,
-            },
-          }),
-        ).toEqual({
-          salary_min: null,
-          salary_max: null,
-          salary_currency: null,
+      const byKey = Object.fromEntries(
+        rows.map(
+          ({ id, ...salary }) =>
+            [
+              Object.keys(ids).find((key) => ids[key] === id) ?? id,
+              salary,
+            ] as const,
+        ),
+      );
+      expect(byKey).toEqual({
+        tiny: {
+          salary_min: 800,
+          salary_max: 1_500,
+          salary_currency: 'EUR',
+          salary_period: 'year',
+          salary_min_usd: null,
+          salary_max_usd: null,
+        },
+        huge: {
+          salary_min: 3_000_000,
+          salary_max: 2_100_000,
+          salary_currency: 'USD',
           salary_period: null,
           salary_min_usd: null,
           salary_max_usd: null,
-        });
-      }
-      // The plausible ones keep their salary.
+        },
+        edge: {
+          salary_min: 909,
+          salary_max: 1_818_182,
+          salary_currency: 'EUR',
+          salary_period: null,
+          salary_min_usd: 1_000,
+          salary_max_usd: 2_000_000,
+        },
+        norate: {
+          salary_min: 10,
+          salary_max: null,
+          salary_currency: 'ZZZ',
+          salary_period: 'month',
+          salary_min_usd: null,
+          salary_max_usd: null,
+        },
+      });
+      // At least these two (the table may hold other implausible rows).
+      expect(result.implausible).toBeGreaterThanOrEqual(2);
+      // The plausible ones keep their USD values.
       const ars = await prisma.jobPosting.findUniqueOrThrow({
         where: { id: payIds.ars },
       });
-      expect(ars.salary_min).toBe(24_000_000);
+      expect([ars.salary_min, ars.salary_min_usd]).toEqual([
+        24_000_000, 16_000,
+      ]);
     });
   });
 });

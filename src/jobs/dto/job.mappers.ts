@@ -56,6 +56,7 @@ import {
   MAX_ELIGIBLE_COUNTRIES,
   MAX_FILTER_TERM_LENGTH,
   MAX_FILTER_TERMS,
+  MAX_SALARY_FILTER,
   MAX_YEARS_EXPERIENCE_FILTER,
   SALARY_FILTER_PERIODS,
 } from './job-search-filters.dto';
@@ -500,7 +501,7 @@ export function toSearchFiltersDto(
       filters[flag] = raw;
     }
   }
-  if (isIntegerIn(value.salaryMin, 0, Number.MAX_SAFE_INTEGER)) {
+  if (isIntegerIn(value.salaryMin, 0, MAX_SALARY_FILTER)) {
     filters.salaryMin = value.salaryMin;
   }
   if (

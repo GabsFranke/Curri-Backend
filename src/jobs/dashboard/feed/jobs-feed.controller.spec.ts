@@ -230,13 +230,8 @@ describe('JobsFeedController (HTTP)', () => {
           provide: JobSearchService,
           useValue: { getRegisteredSources: () => ['fixture'] },
         },
-        {
-          provide: ExchangeRatesService,
-          useValue: {
-            usdPerUnitOf: (currency: string): number | null =>
-              ({ USD: 1, ARS: 1 / 1500 })[currency] ?? null,
-          },
-        },
+        // The real service, on the stored rates of the prisma mock.
+        ExchangeRatesService,
         {
           provide: ProviderRegistry,
           useValue: {
@@ -313,12 +308,20 @@ describe('JobsFeedController (HTTP)', () => {
     prisma.jobsUserSettings.findUnique.mockResolvedValue({
       draft_locations: ['AR', 'BR'],
     });
-    prisma.currencyRate.findMany.mockResolvedValue([
-      { code: 'EUR' },
-      { code: 'ARS' },
-      { code: 'USD' },
-      { code: 'BRL' },
-    ]);
+    prisma.currencyRate.findMany.mockResolvedValue(
+      Object.entries({
+        EUR: 1 / 0.85,
+        ARS: 1 / 1500,
+        USD: 1,
+        BRL: 1 / 5,
+        KWD: 1 / 0.3,
+      }).map(([code, usdPerUnit]) => ({
+        code,
+        usd_per_unit: usdPerUnit,
+        source_updated_at: null,
+        fetched_at: new Date('2026-10-09T00:05:00Z'),
+      })),
+    );
     prisma.$queryRaw.mockResolvedValue([{ posting_id: POSTING }]);
     cv.createCvDraft.mockResolvedValue({
       success: true,
@@ -607,6 +610,23 @@ describe('JobsFeedController (HTTP)', () => {
       );
     });
 
+    it('caps a converted salaryMin above any integer instead of failing', async () => {
+      // KWD 60,000,000 a month is USD 2.4 billion a year.
+      await request(app.getHttpServer())
+        .get(
+          `${BASE}/feed?salaryMin=60000000&salaryCurrency=KWD&salaryPeriod=month`,
+        )
+        .set(auth)
+        .expect(200);
+
+      const [{ where }] = prisma.userJobState.findMany.mock.calls[0] as [
+        { where: unknown },
+      ];
+      expect(JSON.stringify(where)).toContain(
+        '{"salary_max_usd":{"gte":2147483647}}',
+      );
+    });
+
     it.each([
       ['salaryCurrency=ZZZ', 'UNKNOWN_CURRENCY'],
       ['salaryMin=100&salaryCurrency=ZZZ', 'UNKNOWN_CURRENCY'],
@@ -701,6 +721,7 @@ describe('JobsFeedController (HTTP)', () => {
       ['a remote flag that is not true/false', { remote: 'yes' }],
       ['a hideStale flag that is not true/false', { hideStale: '1' }],
       ['a negative salary', { salaryMin: '-1' }],
+      ['a salary above 1e12', { salaryMin: '1000000000001' }],
       ['an invalid source id', { sources: 'JSearch' }],
       ['more than 10 sources', { sources: 'a,b,c,d,e,f,g,h,i,j,k' }],
       ['a blank term', { titleIncludes: '   ' }],
@@ -799,7 +820,7 @@ describe('JobsFeedController (HTTP)', () => {
       // ARS 1,500 per USD: USD 20,000 a year is ARS 2,500,000 a month.
       expect(response.body).toEqual({
         defaultCurrency: 'ARS',
-        currencies: ['USD', 'ARS', 'BRL', 'EUR'],
+        currencies: ['USD', 'ARS', 'BRL', 'EUR', 'KWD'],
         suggestions: [2_500_000, 4_400_000, 6_300_000, 10_000_000, 15_000_000],
       });
       expect(prisma.jobsUserSettings.findUnique).toHaveBeenCalledWith({

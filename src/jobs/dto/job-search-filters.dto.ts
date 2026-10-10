@@ -76,6 +76,12 @@ export const DATE_POSTED_DAYS: Record<Exclude<DatePosted, 'any'>, number> = {
 /** Highest `maxYearsExperience` filter. */
 export const MAX_YEARS_EXPERIENCE_FILTER = 20;
 
+/**
+ * Highest `salaryMin` filter (1e12): above any plausible salary in any
+ * currency (2,000,000 USD a year is about 1e11 in the weakest ones).
+ */
+export const MAX_SALARY_FILTER = 1_000_000_000_000;
+
 /** Most terms one free-text filter list may hold. */
 export const MAX_FILTER_TERMS = 20;
 
@@ -201,17 +207,19 @@ export class JobSearchFiltersDto {
     description:
       'Minimum salary in salaryCurrency (default USD) per salaryPeriod (default year), converted to annual USD (x12 for month, then daily exchange rates): COALESCE(salary_max_usd, salary_min_usd) >= value; postings that list no salary, or one that cannot be converted, are kept (salaryRequired drops those that list none)',
     minimum: 0,
+    maximum: MAX_SALARY_FILTER,
     example: 100000,
   })
   @IsOptional()
   @Transform(emptyAsAbsent)
   @IsInt()
   @Min(0)
+  @Max(MAX_SALARY_FILTER)
   salaryMin?: number;
 
   @ApiPropertyOptional({
     description:
-      'ISO 4217 code salaryMin is in; one with an exchange rate (GET salary-options lists them), else 400 UNKNOWN_CURRENCY. Default USD.',
+      'ISO 4217 code salaryMin is in (only the format is checked here; the feed answers 400 UNKNOWN_CURRENCY for a code with no exchange rate, GET salary-options lists those with one). Default USD.',
     example: 'ARS',
   })
   @IsOptional()
