@@ -2,6 +2,7 @@ import {
   leaseExpiry,
   leaseHeld,
   leaseLapsed,
+  queuedLeaseExpiry,
   runningLeaseLapsed,
   RUN_HEARTBEAT_MS,
   RUN_LEASE_MS,
@@ -14,6 +15,12 @@ describe('run lease', () => {
     expect(RUN_HEARTBEAT_MS).toBe(15_000);
     expect(leaseExpiry(new Date('2026-10-08T10:00:00Z'))).toEqual(
       new Date('2026-10-08T10:01:00Z'),
+    );
+  });
+
+  it('gives a queued match run the end of its 2-hour queue TTL as its lease', () => {
+    expect(queuedLeaseExpiry(new Date('2026-10-08T10:00:00Z'))).toEqual(
+      new Date('2026-10-08T12:00:00Z'),
     );
   });
 

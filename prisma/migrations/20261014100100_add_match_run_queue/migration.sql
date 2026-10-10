@@ -6,6 +6,11 @@ ADD COLUMN     "queue_seq" SERIAL NOT NULL,
 ADD COLUMN     "search_run_id" TEXT,
 ADD COLUMN     "selection" JSONB;
 
+-- Paid runs still active from the previous release keep a NULL
+-- estimated_cost_cents, so they reserve nothing until they end. Accepted as
+-- a deploy transient: the previous release allowed one active run per user
+-- and checked its estimate against the balance when it started.
+
 -- Backfill (before the unique index): runs started by the automatic free
 -- match of a search run.
 UPDATE "user_content"."job_match_runs" AS m

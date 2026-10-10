@@ -241,11 +241,12 @@ describe('MatchQueueService', () => {
   });
 
   describe('enqueue', () => {
-    it('inserts a queued paid bulk run without a lease, with its reservation, then schedules the pump', async () => {
+    it('inserts a queued paid bulk run with its reservation, then schedules the pump', async () => {
       runs = [
         active({ id: 'older', posting_ids: ['x'], queue_seq: 3 }),
         active({ id: 'card', lane: 'single', posting_ids: ['y'] }),
       ];
+      const before = Date.now();
 
       const queued = await queue.enqueue(
         USER,
@@ -265,9 +266,19 @@ describe('MatchQueueService', () => {
           estimated_cost_cents: 4.5,
           selection: { kind: 'ids', postingIds: ['a', 'b', 'c'] },
           search_run_id: 'search-1',
-          lease_expires_at: null,
+          lease_expires_at: expect.any(Date),
         },
       });
+      // The end of its queue TTL, for instances on the previous release.
+      const [[{ data }]] = tx.jobMatchRun.create.mock.calls as Array<
+        [{ data: { lease_expires_at: Date } }]
+      >;
+      expect(data.lease_expires_at.getTime()).toBeGreaterThanOrEqual(
+        before + 2 * HOUR,
+      );
+      expect(data.lease_expires_at.getTime()).toBeLessThanOrEqual(
+        Date.now() + 2 * HOUR,
+      );
       expect(queued.queuePosition).toBe(2);
       // The balance is read through the lock's transaction.
       expect(billing.getBalanceCents).toHaveBeenCalledWith(USER, tx);
@@ -496,7 +507,7 @@ describe('MatchQueueService', () => {
           estimated_cost_cents: 6,
           selection: { kind: 'auto', searchRunId: 'search-1', filters: {} },
           search_run_id: 'search-1',
-          lease_expires_at: null,
+          lease_expires_at: expect.any(Date),
         },
       });
       expect(decision).toMatchObject({
@@ -713,7 +724,7 @@ describe('MatchQueueService', () => {
           free: false,
           estimated_cost_cents: 1.5,
           selection: { kind: 'card' },
-          lease_expires_at: null,
+          lease_expires_at: expect.any(Date),
         },
       });
       expect(card).toMatchObject({ scoring: 'queued', queuePosition: 1 });

@@ -1,3 +1,4 @@
+import { QUEUE_MAX_WAIT_MS } from '../core/jobs-dashboard.constants';
 import { ACTIVE_RUN_STATUSES } from './dto/runs.dto';
 
 /**
@@ -5,7 +6,8 @@ import { ACTIVE_RUN_STATUSES } from './dto/runs.dto';
  * renewal. A run whose lease ran out (its worker's process died or
  * stalled) is marked `failed` with `INTERRUPTED` by the next read or start
  * of that user (or, for match runs, by the queue sweeper). A queued match
- * run has no lease: it may wait behind its lane.
+ * run holds no lease: it may wait behind its lane (see
+ * {@link queuedLeaseExpiry}).
  */
 export const RUN_LEASE_MS = 60_000;
 
@@ -22,6 +24,19 @@ export const RUN_WRITE_TX_TIMEOUT_MS = 30_000;
 /** When a lease taken or renewed at `now` expires. */
 export function leaseExpiry(now: Date = new Date()): Date {
   return new Date(now.getTime() + RUN_LEASE_MS);
+}
+
+/**
+ * `lease_expires_at` of a match run queued at `now`: the end of its queue
+ * TTL ({@link QUEUE_MAX_WAIT_MS}). This release reads the leases of
+ * `running` match runs only ({@link leaseHeld},
+ * {@link runningLeaseLapsed}). The value is for instances still on the
+ * previous release during a rolling deploy: their recovery fails any
+ * queued or running match run whose lease is missing or expired, and so
+ * leaves a run waiting in the queue alone.
+ */
+export function queuedLeaseExpiry(now: Date = new Date()): Date {
+  return new Date(now.getTime() + QUEUE_MAX_WAIT_MS);
 }
 
 /**
@@ -55,8 +70,9 @@ export function leaseLapsed(now: Date): {
 /**
  * `where` fragment of a match run: the run is `running` and its lease is
  * missing or expired at `now`, so no live worker owns it. Queued match runs
- * have no lease and are never matched: they wait to be claimed (an amendment
- * of critic fix V6; a 2-hour TTL cancels one that waits too long).
+ * hold no lease and are never matched: they wait to be claimed (an
+ * amendment of critic fix V6; a 2-hour TTL cancels one that waits too
+ * long).
  */
 export function runningLeaseLapsed(now: Date): {
   status: 'running';

@@ -38,7 +38,7 @@ import {
 import { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
 import { JobRunScheduler } from './job-run.scheduler';
-import { leaseExpiry } from './run-lease';
+import { leaseExpiry, queuedLeaseExpiry } from './run-lease';
 import type { SelectedState } from './score-selection.resolver';
 
 /** What {@link MatchQueueService.enqueue} queues. */
@@ -255,7 +255,7 @@ export class MatchQueueService {
             estimated_cost_cents: estimate,
             selection: input.selection,
             search_run_id: input.searchRunId ?? null,
-            lease_expires_at: null,
+            lease_expires_at: queuedLeaseExpiry(),
           },
         });
         return { run, queuePosition: queuedInLane(active, 'bulk') + 1 };
@@ -395,7 +395,7 @@ export class MatchQueueService {
               estimated_cost_cents: prefix.costCents,
               selection: input.selection,
               search_run_id: input.searchRunId,
-              lease_expires_at: null,
+              lease_expires_at: queuedLeaseExpiry(),
             },
           });
           return {
@@ -609,7 +609,7 @@ export class MatchQueueService {
             free: false,
             estimated_cost_cents: estimate,
             selection: { kind: 'card' },
-            lease_expires_at: null,
+            lease_expires_at: queuedLeaseExpiry(),
           },
         });
         return {

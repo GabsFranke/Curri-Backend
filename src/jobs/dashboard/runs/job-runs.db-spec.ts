@@ -73,6 +73,7 @@ import { MatchRunWorker } from './match-run.worker';
 import { MatchRunsService } from './match-runs.service';
 import { ScoreSelectionResolver } from './score-selection.resolver';
 import { RunResultsWriter } from './run-results.writer';
+import { leaseLapsed } from './run-lease';
 import { SearchRunWorker } from './search-run.worker';
 import { SearchRunsService } from './search-runs.service';
 
@@ -2089,6 +2090,50 @@ describe('job runs on a real database (5899)', () => {
     });
 
     describe('lanes and leases', () => {
+      it('gives queued runs the end of their queue TTL as a lease, so the previous release recovery leaves them alone', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const [a, b, c] = await seedMany(userId, 3);
+        await h.matchRuns.start(userId, { postingIds: [a] });
+        await h.matchRuns.scoreCard(userId, b);
+        const [state] = await h.prisma.userJobState.findMany({
+          where: { auth0_user_id: userId, posting_id: c },
+          select: {
+            posting_id: true,
+            custom_description: true,
+            match_scored_at: true,
+            posting: true,
+          },
+        });
+        await h.queue.enqueueAuto(userId, {
+          searchRunId: randomUUID(),
+          limitAtStartCents: 100,
+          jobs: await h.pricing.price([state]),
+          countPending: () => Promise.resolve(0),
+          selection: { kind: 'auto' },
+        });
+        h.scheduler.clear();
+
+        const queued = await h.prisma.jobMatchRun.findMany({
+          where: { auth0_user_id: userId, status: 'queued' },
+        });
+        expect(queued.map((run) => run.origin).sort()).toEqual([
+          'auto',
+          'card',
+          'manual',
+        ]);
+        for (const run of queued) {
+          const lease =
+            run.lease_expires_at!.getTime() - run.created_at.getTime();
+          expect(Math.abs(lease - 2 * HOUR)).toBeLessThan(5000);
+        }
+        // The previous release fails the active match runs this matches.
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: userId, ...leaseLapsed(new Date()) },
+          }),
+        ).toBe(0);
+      });
+
       it('runs one run per lane at a time, the bulk and single lanes at once, each in FIFO order', async () => {
         const previous = process.env.JOBS_MATCH_CONCURRENCY;
         process.env.JOBS_MATCH_CONCURRENCY = '1';

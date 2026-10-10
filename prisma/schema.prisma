@@ -862,7 +862,7 @@ model JobMatchRun {
   charged_at           DateTime? @map("charged_at") // charge-once guard (D6)
   charge_error         String?   @map("charge_error")
   error                String? // 'INTERRUPTED' | 'INTERNAL' | 'INSUFFICIENT_BALANCE' | 'CANCELLED' | 'AUTO_SCORE_OFF' | 'EXPIRED'
-  lease_expires_at     DateTime? @map("lease_expires_at") // running runs only; a queued run has none
+  lease_expires_at     DateTime? @map("lease_expires_at") // read for running runs only; a queued run's is its queue TTL end, for the previous release
   started_at           DateTime? @map("started_at")
   finished_at          DateTime? @map("finished_at")
   created_at           DateTime  @default(now()) @map("created_at")
