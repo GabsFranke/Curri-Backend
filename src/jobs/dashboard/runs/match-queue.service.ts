@@ -13,10 +13,12 @@ import {
   FREE_MATCH_JOB_LIMIT,
   MAX_ACTIVE_JOBS_PER_USER,
   MAX_ACTIVE_RUNS_PER_USER,
+  MAX_JOBS_PER_RUN,
   QUEUE_MAX_WAIT_MS,
   SINGLE_LANE_COALESCE_MAX,
 } from '../core/jobs-dashboard.constants';
 import { JobsBillingService } from '../jobs-billing.service';
+import { toScoreSettings } from '../settings/score-settings.util';
 import {
   type ActiveMatchRun,
   JobsUserStateService,
@@ -25,10 +27,15 @@ import {
 } from '../jobs-user-state.service';
 import {
   ACTIVE_RUN_STATUSES,
+  type AutoScoreSkipReason,
+  type AutoScoreStoppedBy,
   type MatchRunErrorCode,
   type MatchRunLane,
 } from './dto/runs.dto';
-import { MatchPricingService } from './match-pricing.service';
+import {
+  MatchPricingService,
+  type PricedPosting,
+} from './match-pricing.service';
 import { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
 import { JobRunScheduler } from './job-run.scheduler';
@@ -57,6 +64,42 @@ export interface EnqueueInput {
   maxCostCents?: number;
   /** The search run that queued it (`auto`). */
   searchRunId?: string;
+}
+
+/** What {@link MatchQueueService.enqueueAuto} packs into an auto-score run. */
+export interface AutoEnqueueInput {
+  /** The search run whose results these are. */
+  searchRunId: string;
+  /** The limit snapshotted when the search started (consent). */
+  limitAtStartCents: number;
+  /** Scorable candidates in relevance order, priced. */
+  jobs: PricedPosting[];
+  /**
+   * How many candidates (scorable or not) are among `pendingIds`, read in
+   * the transaction: the `inOtherRuns` of the outcome.
+   */
+  countPending: (
+    tx: Prisma.TransactionClient,
+    pendingIds: string[],
+  ) => Promise<number>;
+  /** Stored on the run for audit. */
+  selection: Prisma.InputJsonObject;
+}
+
+/** {@link MatchQueueService.enqueueAuto}'s decision. */
+export interface AutoEnqueueDecision {
+  /** The queued run; null when skipped. */
+  run: JobMatchRun | null;
+  skipReason: AutoScoreSkipReason | null;
+  /** The limit applied: the lower of the snapshot and the current one. */
+  limitCents: number;
+  inOtherRuns: number;
+  queued: number;
+  stoppedBy: AutoScoreStoppedBy | null;
+  estimatedCostCents: number;
+  requiredCents: number | null;
+  balanceCents: number | null;
+  availableCents: number | null;
 }
 
 /** A queued run and its 1-based position in its lane. */
@@ -221,6 +264,180 @@ export class MatchQueueService {
     );
     this.schedulePump(userId, 'bulk');
     return queued;
+  }
+
+  /**
+   * Queues a search run's paid auto-score run, packed instead of refused.
+   * Under the lock, in order:
+   * 1. The scoring settings are read again: auto-score turned off since the
+   *    search started skips (`disabled`), and the limit applied is the
+   *    lower of the snapshot and the current one (withdrawn or lowered
+   *    consent wins).
+   * 2. Candidates pending in the user's runs (the free match among them)
+   *    are left out and counted (`inOtherRuns`); none left skips
+   *    (`no_candidates`), a full queue too (`queue_full`).
+   * 3. The largest prefix (at most 200, and the room left under the
+   *    500-posting cap) whose estimate fits min(limit, balance minus the
+   *    reservations). None: `limit_too_low` when the first job alone is over
+   *    the limit, else `insufficient_balance`, with that job's estimate.
+   * 4. Inserts the queued run with that estimate as its reservation.
+   * A second auto-score run for the same search run (a zombie worker) hits
+   * `job_match_runs_search_run_id_free_key`: the existing one is returned.
+   */
+  async enqueueAuto(
+    userId: string,
+    input: AutoEnqueueInput,
+  ): Promise<AutoEnqueueDecision> {
+    let decision: AutoEnqueueDecision;
+    try {
+      decision = await this.userState.withBilledOperationLock(
+        userId,
+        async (tx) => {
+          const settings = toScoreSettings(
+            await tx.jobsUserSettings.findUnique({
+              where: { auth0_user_id: userId },
+              select: {
+                auto_score: true,
+                auto_score_limit_cents: true,
+                score_settings_updated_at: true,
+              },
+            }),
+          );
+          const limitCents = Math.min(
+            input.limitAtStartCents,
+            settings.limitCents,
+          );
+          const skipped = (
+            skipReason: AutoScoreSkipReason,
+            more: Partial<AutoEnqueueDecision> = {},
+          ): AutoEnqueueDecision => ({
+            run: null,
+            skipReason,
+            limitCents,
+            inOtherRuns: 0,
+            queued: 0,
+            stoppedBy: null,
+            estimatedCostCents: 0,
+            requiredCents: null,
+            balanceCents: null,
+            availableCents: null,
+            ...more,
+          });
+          if (!settings.autoScore) {
+            return skipped('disabled');
+          }
+
+          const active = await this.userState.activeRuns(tx, userId);
+          const pending = pendingPostings(active);
+          const inOtherRuns =
+            pending.size > 0
+              ? await input.countPending(tx, [...pending.keys()])
+              : 0;
+          const jobs = input.jobs.filter((job) => !pending.has(job.postingId));
+          if (jobs.length === 0) {
+            return skipped('no_candidates', { inOtherRuns });
+          }
+          if (!queueHasRoom(active, pending.size, 1, 1)) {
+            return skipped('queue_full', { inOtherRuns });
+          }
+
+          const maxJobs = Math.min(
+            MAX_JOBS_PER_RUN,
+            MAX_ACTIVE_JOBS_PER_USER - pending.size,
+          );
+          const balanceCents = await this.billing.getBalanceCents(userId);
+          const availableCents = new Prisma.Decimal(balanceCents)
+            .minus(reservedCents(active))
+            .toDecimalPlaces(4)
+            .toNumber();
+          const budget = Math.min(limitCents, availableCents);
+          const prefix = this.billing.largestAffordablePrefix(
+            jobs,
+            budget,
+            maxJobs,
+          );
+          const amounts = { inOtherRuns, balanceCents, availableCents };
+          if (prefix.jobs === 0) {
+            const requiredCents = this.billing.estimateRunCostCents(
+              jobs.slice(0, 1),
+            );
+            return skipped(
+              requiredCents > limitCents
+                ? 'limit_too_low'
+                : 'insufficient_balance',
+              { ...amounts, requiredCents },
+            );
+          }
+
+          let stoppedBy: AutoScoreStoppedBy | null = null;
+          if (prefix.jobs < jobs.length) {
+            const nextFits =
+              this.billing.estimateRunCostCents(
+                jobs.slice(0, prefix.jobs + 1),
+              ) <= budget;
+            stoppedBy =
+              prefix.jobs === maxJobs && nextFits
+                ? 'job_cap'
+                : limitCents <= availableCents
+                  ? 'cost_limit'
+                  : 'balance';
+          }
+          const run = await tx.jobMatchRun.create({
+            data: {
+              auth0_user_id: userId,
+              status: 'queued',
+              origin: 'auto',
+              lane: 'bulk',
+              posting_ids: jobs
+                .slice(0, prefix.jobs)
+                .map((job) => job.postingId),
+              total: prefix.jobs,
+              free: false,
+              estimated_cost_cents: prefix.costCents,
+              selection: input.selection,
+              search_run_id: input.searchRunId,
+              lease_expires_at: null,
+            },
+          });
+          return {
+            run,
+            skipReason: null,
+            limitCents,
+            ...amounts,
+            queued: prefix.jobs,
+            stoppedBy,
+            estimatedCostCents: prefix.costCents,
+            requiredCents: null,
+          };
+        },
+      );
+    } catch (error) {
+      if (!isUniqueViolation(error)) {
+        throw error;
+      }
+      const existing = await this.prisma.jobMatchRun.findFirst({
+        where: { search_run_id: input.searchRunId, free: false },
+      });
+      if (!existing) {
+        throw error;
+      }
+      return {
+        run: existing,
+        skipReason: null,
+        limitCents: input.limitAtStartCents,
+        inOtherRuns: 0,
+        queued: existing.total,
+        stoppedBy: null,
+        estimatedCostCents: existing.estimated_cost_cents?.toNumber() ?? 0,
+        requiredCents: null,
+        balanceCents: null,
+        availableCents: null,
+      };
+    }
+    if (decision.run) {
+      this.schedulePump(userId, 'bulk');
+    }
+    return decision;
   }
 
   /**

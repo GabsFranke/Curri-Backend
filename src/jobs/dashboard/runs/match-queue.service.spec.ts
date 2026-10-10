@@ -6,8 +6,12 @@ import type { LoggerService } from '../../../logger/logger.service';
 import type { JobsBillingService } from '../jobs-billing.service';
 import type { JobsUserStateService } from '../jobs-user-state.service';
 import type { JobRunScheduler } from './job-run.scheduler';
-import type { MatchPricingService } from './match-pricing.service';
+import type {
+  MatchPricingService,
+  PricedPosting,
+} from './match-pricing.service';
 import {
+  type AutoEnqueueInput,
   type EnqueueInput,
   MatchQueueService,
   queuePosition,
@@ -75,6 +79,7 @@ describe('MatchQueueService', () => {
       jest.Mock
     >;
     $queryRaw: jest.Mock;
+    jobsUserSettings: { findUnique: jest.Mock };
   };
   let prisma: {
     userJobState: { findUnique: jest.Mock };
@@ -93,7 +98,10 @@ describe('MatchQueueService', () => {
     'withBilledOperationLock' | 'activeRuns' | 'claimFreeMatchTx',
     jest.Mock
   >;
-  let billing: Record<'estimateRunCostCents' | 'getBalanceCents', jest.Mock>;
+  let billing: Record<
+    'estimateRunCostCents' | 'getBalanceCents' | 'largestAffordablePrefix',
+    jest.Mock
+  >;
   let pricing: { price: jest.Mock };
   let settlement: Record<'settleEnded' | 'recoverExpired', jest.Mock>;
   let worker: { execute: jest.Mock };
@@ -127,6 +135,13 @@ describe('MatchQueueService', () => {
         ),
       },
       $queryRaw: jest.fn().mockResolvedValue([{ remaining: 1 }]),
+      jobsUserSettings: {
+        findUnique: jest.fn().mockResolvedValue({
+          auto_score: true,
+          auto_score_limit_cents: 500,
+          score_settings_updated_at: null,
+        }),
+      },
     };
     prisma = {
       userJobState: {
@@ -156,6 +171,16 @@ describe('MatchQueueService', () => {
     billing = {
       estimateRunCostCents: jest.fn((jobs: unknown[]) => jobs.length * 1.5),
       getBalanceCents: jest.fn().mockResolvedValue(100),
+      // Every job costs 1.5 cents: the largest k with 1.5k <= budget.
+      largestAffordablePrefix: jest.fn(
+        (jobs: unknown[], budget: number, max: number) => {
+          const fits = Math.max(
+            0,
+            Math.min(jobs.length, max, Math.floor(budget / 1.5)),
+          );
+          return { jobs: fits, costCents: fits * 1.5 };
+        },
+      ),
     };
     pricing = {
       price: jest.fn((states: SelectedState[]) =>
@@ -411,6 +436,209 @@ describe('MatchQueueService', () => {
         details: { requiredCents: 4.5, availableCents: 4 },
       });
       expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('enqueueAuto', () => {
+    const priced = (count: number, prefix = 'j') =>
+      Array.from(
+        { length: count },
+        (_, i) =>
+          ({
+            postingId: `${prefix}${i}`,
+            listing: {},
+            cached: false,
+          }) as unknown as PricedPosting,
+      );
+    const autoInput = (
+      overrides: Partial<AutoEnqueueInput> = {},
+    ): AutoEnqueueInput => ({
+      searchRunId: 'search-1',
+      limitAtStartCents: 150,
+      jobs: priced(4),
+      countPending: jest.fn().mockResolvedValue(0),
+      selection: { kind: 'auto', searchRunId: 'search-1', filters: {} },
+      ...overrides,
+    });
+
+    it('packs every candidate within the limit into a queued paid auto run', async () => {
+      const decision = await queue.enqueueAuto(USER, autoInput());
+
+      expect(tx.jobMatchRun.create).toHaveBeenCalledWith({
+        data: {
+          auth0_user_id: USER,
+          status: 'queued',
+          origin: 'auto',
+          lane: 'bulk',
+          posting_ids: ['j0', 'j1', 'j2', 'j3'],
+          total: 4,
+          free: false,
+          estimated_cost_cents: 6,
+          selection: { kind: 'auto', searchRunId: 'search-1', filters: {} },
+          search_run_id: 'search-1',
+          lease_expires_at: null,
+        },
+      });
+      expect(decision).toMatchObject({
+        skipReason: null,
+        limitCents: 150,
+        queued: 4,
+        stoppedBy: null,
+        estimatedCostCents: 6,
+        balanceCents: 100,
+        availableCents: 100,
+      });
+      expect(scheduler.schedule).toHaveBeenCalledTimes(1);
+    });
+
+    it('applies the lower of the snapshot and the current limit, and stops at it', async () => {
+      tx.jobsUserSettings.findUnique.mockResolvedValue({
+        auto_score: true,
+        auto_score_limit_cents: 30,
+        score_settings_updated_at: new Date(),
+      });
+
+      const decision = await queue.enqueueAuto(
+        USER,
+        autoInput({ jobs: priced(40) }),
+      );
+
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        30,
+        200,
+      );
+      expect(decision).toMatchObject({
+        limitCents: 30,
+        queued: 20,
+        stoppedBy: 'cost_limit',
+        estimatedCostCents: 30,
+      });
+    });
+
+    it('stops at the balance net of the reservations when it is below the limit', async () => {
+      billing.getBalanceCents.mockResolvedValue(20);
+      runs = [active({ estimated_cost_cents: new Prisma.Decimal(5) })];
+
+      const decision = await queue.enqueueAuto(
+        USER,
+        autoInput({ jobs: priced(40) }),
+      );
+
+      expect(decision).toMatchObject({
+        queued: 10,
+        stoppedBy: 'balance',
+        availableCents: 15,
+      });
+    });
+
+    it('stops at 200 jobs when the next one still fits', async () => {
+      billing.getBalanceCents.mockResolvedValue(10_000);
+
+      const decision = await queue.enqueueAuto(
+        USER,
+        autoInput({ limitAtStartCents: 500, jobs: priced(250) }),
+      );
+
+      expect(decision).toMatchObject({ queued: 200, stoppedBy: 'job_cap' });
+    });
+
+    it('leaves pending candidates out and counts them as in other runs', async () => {
+      runs = [active({ posting_ids: ['j0', 'j1', 'other'] })];
+      const countPending = jest.fn().mockResolvedValue(3);
+
+      const decision = await queue.enqueueAuto(
+        USER,
+        autoInput({ countPending }),
+      );
+
+      expect(countPending).toHaveBeenCalledWith(tx, ['j0', 'j1', 'other']);
+      expect(tx.jobMatchRun.create.mock.calls[0][0].data.posting_ids).toEqual([
+        'j2',
+        'j3',
+      ]);
+      expect(decision).toMatchObject({ inOtherRuns: 3, queued: 2 });
+    });
+
+    it.each([
+      [
+        'disabled',
+        (): void => {
+          tx.jobsUserSettings.findUnique.mockResolvedValue({
+            auto_score: false,
+            auto_score_limit_cents: 100,
+            score_settings_updated_at: new Date(),
+          });
+        },
+        {},
+      ],
+      [
+        'no_candidates',
+        (): void => {
+          runs = [active({ posting_ids: ['j0', 'j1', 'j2', 'j3'] })];
+        },
+        {},
+      ],
+      [
+        'queue_full',
+        (): void => {
+          runs = Array.from({ length: 20 }, (_, i) => active({ id: `r${i}` }));
+        },
+        {},
+      ],
+      [
+        'insufficient_balance',
+        (): void => {
+          billing.getBalanceCents.mockResolvedValue(1);
+        },
+        { requiredCents: 1.5, balanceCents: 1, availableCents: 1 },
+      ],
+      [
+        'limit_too_low',
+        (): void => undefined,
+        { requiredCents: 1.5, limitCents: 1 },
+      ],
+    ] as const)(
+      'skips with %s and queues nothing',
+      async (skipReason, arrange, more) => {
+        arrange();
+
+        const decision = await queue.enqueueAuto(
+          USER,
+          autoInput(
+            skipReason === 'limit_too_low' ? { limitAtStartCents: 1 } : {},
+          ),
+        );
+
+        expect(decision).toMatchObject({
+          run: null,
+          skipReason,
+          queued: 0,
+          ...more,
+        });
+        expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
+        expect(scheduler.schedule).not.toHaveBeenCalled();
+      },
+    );
+
+    it('returns the auto run a second worker of the search run already queued', async () => {
+      tx.jobMatchRun.create.mockRejectedValue(uniqueViolation());
+      prisma.jobMatchRun.findFirst.mockResolvedValue({
+        id: 'auto-0',
+        total: 4,
+        estimated_cost_cents: new Prisma.Decimal(6),
+      });
+
+      const decision = await queue.enqueueAuto(USER, autoInput());
+
+      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledWith({
+        where: { search_run_id: 'search-1', free: false },
+      });
+      expect(decision).toMatchObject({
+        run: { id: 'auto-0' },
+        queued: 4,
+        estimatedCostCents: 6,
+      });
     });
   });
 

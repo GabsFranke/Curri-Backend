@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../../database/database.module';
 import { JobsSharedModule } from '../../shared/jobs-shared.module';
 import { JobsDashboardCoreModule } from '../core/jobs-dashboard-core.module';
+import { AutoScoreService } from './auto-score.service';
 import { JobRunScheduler } from './job-run.scheduler';
 import { JobRunsController } from './job-runs.controller';
 import { MatchPricingService } from './match-pricing.service';
@@ -18,8 +19,8 @@ import { SearchRunsService } from './search-runs.service';
 /**
  * Authenticated background run routes under `dashboard/jobs` (contract 3.3):
  * `search-runs`, `match-runs` (the per-user match queue) and
- * `postings/:postingId/score`, with their in-process workers and the queue
- * sweeper.
+ * `postings/:postingId/score`, with their in-process workers, auto-score
+ * and the queue sweeper.
  */
 @Module({
   imports: [JobsDashboardCoreModule, JobsSharedModule, DatabaseModule],
@@ -34,6 +35,7 @@ import { SearchRunsService } from './search-runs.service';
     MatchQueueService,
     MatchQueueSweeper,
     MatchRunsService,
+    AutoScoreService,
     SearchRunWorker,
     SearchRunsService,
   ],

@@ -16,7 +16,11 @@ import {
 } from '../../dto/jobs-http-errors';
 import { isUniqueViolation } from '../../shared/postings/job-postings.service';
 import { JobSearchService } from '../../shared/services/job-search.service';
+import { PROFILE_SECTIONS_REQUIRED } from '../core/jobs-dashboard.constants';
 import { MAX_SEARCH_LOCATIONS } from '../draft/dto/draft.dto';
+import { JobsUserStateService } from '../jobs-user-state.service';
+import { toScoreSettings } from '../settings/score-settings.util';
+import { autoScoreJson, recoveredAutoScore } from './auto-score.service';
 import { ACTIVE_RUN_STATUSES, SearchRunDto } from './dto/runs.dto';
 import { JobRunScheduler } from './job-run.scheduler';
 import { leaseExpiry, leaseLapsed } from './run-lease';
@@ -30,9 +34,10 @@ export interface StartSearchRunInput {
 
 /**
  * Search runs (contract 3.3, 3.4; D3, D5): start and read. A run snapshots
- * the server-side draft, reserves the user's provider budget for the
- * query-log misses and runs {@link SearchRunWorker} in the background.
- * Every read and start first recovers the user's runs whose worker died.
+ * the server-side draft and the auto-score settings, reserves the user's
+ * provider budget for the query-log misses and runs {@link SearchRunWorker}
+ * in the background. Every read and start first recovers the user's runs
+ * whose worker died.
  */
 @Injectable()
 export class SearchRunsService {
@@ -41,6 +46,7 @@ export class SearchRunsService {
     private readonly jobSearch: JobSearchService,
     private readonly worker: SearchRunWorker,
     private readonly scheduler: JobRunScheduler,
+    private readonly userState: JobsUserStateService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -53,7 +59,10 @@ export class SearchRunsService {
    * 3. 409 `SEARCH_IN_PROGRESS` (`details.runId`) when a run is active:
    *    read before the insert, and on a `P2002` from the one-active index.
    * 4. Inserts the `queued` run with a lease and snapshots of the draft
-   *    queries, filters and Locations.
+   *    queries, filters and Locations, and of auto-score and its limit
+   *    (the consent of this search). With auto-score on, the run also
+   *    starts the free match whenever it is available, so the free match
+   *    is always used before any paid auto-scoring.
    * 5. Reserves each provider's budget for its query-log misses, one task
    *    per provider, query and Location (every task with `refresh`) that
    *    would make a request. Over any budget the run is deleted: 429
@@ -74,6 +83,9 @@ export class SearchRunsService {
         draft_queries: true,
         draft_filters: true,
         draft_locations: true,
+        auto_score: true,
+        auto_score_limit_cents: true,
+        score_settings_updated_at: true,
       },
     });
     const queries = jsonStringArray(settings?.draft_queries ?? []).filter(
@@ -99,13 +111,17 @@ export class SearchRunsService {
     }
     const filters = toSearchFiltersDto(settings?.draft_filters ?? {}) ?? {};
     const refresh = input.refresh === true;
+    const scoring = toScoreSettings(settings);
 
     const run = await this.insertRun(userId, {
       queries,
       filters: { ...filters },
       locations,
       refresh,
-      autoFreeMatch: input.autoFreeMatch === true,
+      autoFreeMatch:
+        input.autoFreeMatch === true ||
+        (scoring.autoScore && (await this.freeMatchAvailable(userId))),
+      autoScoreLimitCents: scoring.autoScore ? scoring.limitCents : null,
     });
 
     try {
@@ -138,7 +154,7 @@ export class SearchRunsService {
       where: { auth0_user_id: userId },
       orderBy: { created_at: 'desc' },
     });
-    return run ? toSearchRunDto(run) : null;
+    return run ? this.toDto(run) : null;
   }
 
   /**
@@ -154,7 +170,44 @@ export class SearchRunsService {
     if (!run) {
       throw runNotFound();
     }
-    return toSearchRunDto(run);
+    return this.toDto(run);
+  }
+
+  /** Whether the user's one-time free match is available now. */
+  private async freeMatchAvailable(userId: string): Promise<boolean> {
+    const [used, sections] = await Promise.all([
+      this.userState.isFreeMatchUsed(userId),
+      this.userState.countFilledSections(userId),
+    ]);
+    return !used && sections >= PROFILE_SECTIONS_REQUIRED;
+  }
+
+  /**
+   * Wire `SearchRun`, with `autoScore.run` read now from the auto-score
+   * match run (one primary-key read).
+   */
+  private async toDto(run: JobSearchRun): Promise<SearchRunDto> {
+    const outcome = run.auto_score_outcome;
+    const matchRunId =
+      typeof outcome === 'object' &&
+      outcome !== null &&
+      !Array.isArray(outcome) &&
+      typeof outcome.matchRunId === 'string'
+        ? outcome.matchRunId
+        : null;
+    const autoScoreRun = matchRunId
+      ? await this.prisma.jobMatchRun.findUnique({
+          where: { id: matchRunId },
+          select: {
+            status: true,
+            scored: true,
+            skipped: true,
+            cost_cents: true,
+            charged_at: true,
+          },
+        })
+      : null;
+    return toSearchRunDto(run, autoScoreRun);
   }
 
   /**
@@ -163,17 +216,29 @@ export class SearchRunsService {
    * that requested the free match keeps a stored outcome (a started free
    * match is stored as soon as its match run exists); without one it gets
    * {@link stoppedFreeMatch} (`no_results` only while the free match is
-   * unclaimed), so clients never wait on it.
+   * unclaimed), so clients never wait on it. Likewise a run with
+   * auto-score on keeps a stored auto-score outcome, and without one gets
+   * {@link recoveredAutoScore} (`queued` with the auto-score run it queued,
+   * else `not_started`).
    *
-   * The outcome is read before the update, so a worker may store `started`
-   * in between: the update that writes an outcome also requires that none
-   * is stored, and when it misses, a status-only compare-and-set follows,
-   * which keeps the worker's outcome.
+   * The outcomes are read before the update, so a worker may store one in
+   * between: the update that writes outcomes also requires that none of
+   * them is stored, and when it misses, a status-only compare-and-set
+   * follows, then each outcome still missing is filled where none is
+   * stored, which keeps the worker's.
    */
   async recoverExpired(userId: string, now: Date = new Date()): Promise<void> {
     const lapsed = await this.prisma.jobSearchRun.findMany({
       where: { auth0_user_id: userId, ...leaseLapsed(now) },
-      select: { id: true, auto_free_match: true, free_match_outcome: true },
+      select: {
+        id: true,
+        filters: true,
+        auto_free_match: true,
+        free_match_outcome: true,
+        auto_score: true,
+        auto_score_limit_cents: true,
+        auto_score_outcome: true,
+      },
     });
     for (const run of lapsed) {
       const where = { id: run.id, ...leaseLapsed(now) };
@@ -183,13 +248,30 @@ export class SearchRunsService {
         finished_at: now,
         lease_expires_at: null,
       };
+      const freeMatch =
+        run.auto_free_match && run.free_match_outcome === null
+          ? await stoppedFreeMatch(this.prisma, userId)
+          : null;
+      const autoScore =
+        run.auto_score && run.auto_score_outcome === null
+          ? autoScoreJson(await recoveredAutoScore(this.prisma, run))
+          : null;
       let recovered = { count: 0 };
-      if (run.auto_free_match && run.free_match_outcome === null) {
+      if (freeMatch || autoScore) {
         recovered = await this.prisma.jobSearchRun.updateMany({
-          where: { ...where, free_match_outcome: { equals: Prisma.DbNull } },
+          where: {
+            ...where,
+            ...(freeMatch
+              ? { free_match_outcome: { equals: Prisma.DbNull } }
+              : {}),
+            ...(autoScore
+              ? { auto_score_outcome: { equals: Prisma.DbNull } }
+              : {}),
+          },
           data: {
             ...interrupted,
-            free_match_outcome: await stoppedFreeMatch(this.prisma, userId),
+            ...(freeMatch ? { free_match_outcome: freeMatch } : {}),
+            ...(autoScore ? { auto_score_outcome: autoScore } : {}),
           },
         });
       }
@@ -198,6 +280,24 @@ export class SearchRunsService {
           where,
           data: interrupted,
         });
+        if (recovered.count === 1 && freeMatch) {
+          await this.prisma.jobSearchRun.updateMany({
+            where: {
+              id: run.id,
+              free_match_outcome: { equals: Prisma.DbNull },
+            },
+            data: { free_match_outcome: freeMatch },
+          });
+        }
+        if (recovered.count === 1 && autoScore) {
+          await this.prisma.jobSearchRun.updateMany({
+            where: {
+              id: run.id,
+              auto_score_outcome: { equals: Prisma.DbNull },
+            },
+            data: { auto_score_outcome: autoScore },
+          });
+        }
       }
       if (recovered.count === 1) {
         this.logger.warn(
@@ -220,6 +320,8 @@ export class SearchRunsService {
       locations: string[];
       refresh: boolean;
       autoFreeMatch: boolean;
+      /** The auto-score limit snapshot; null when auto-score is off. */
+      autoScoreLimitCents: number | null;
     },
   ): Promise<JobSearchRun> {
     const active = await this.findActiveId(userId);
@@ -237,6 +339,8 @@ export class SearchRunsService {
           locations: snapshot.locations,
           refresh: snapshot.refresh,
           auto_free_match: snapshot.autoFreeMatch,
+          auto_score: snapshot.autoScoreLimitCents !== null,
+          auto_score_limit_cents: snapshot.autoScoreLimitCents,
           lease_expires_at: leaseExpiry(now),
         },
       });

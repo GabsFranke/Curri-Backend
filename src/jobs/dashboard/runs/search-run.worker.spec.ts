@@ -8,11 +8,29 @@ import {
   SEARCH_RUN_PROVIDER_TIMEOUT_MS,
   type FetchPostingsResult,
 } from '../../types/job-search.types';
+import type { AutoScoreService } from './auto-score.service';
 import type { MatchRunsService } from './match-runs.service';
 import type { RunResultsWriter } from './run-results.writer';
 import { SearchRunWorker, searchRunStatus } from './search-run.worker';
 
 const USER = 'auth0|search-worker';
+const QUEUED_AUTO = {
+  status: 'queued',
+  skipReason: null,
+  matchRunId: 'auto-1',
+  limitCents: 100,
+  candidates: 2,
+  inOtherRuns: 0,
+  unscorable: 0,
+  queued: 2,
+  leftUnscored: 0,
+  stoppedBy: null,
+  estimatedCostCents: 3,
+  requiredCents: null,
+  balanceCents: 500,
+  availableCents: 500,
+  remainingSelection: null,
+};
 const rows = (...ids: string[]) => ids.map((id) => ({ id }) as JobPosting);
 const failure = {
   provider: 'jsearch',
@@ -69,6 +87,7 @@ describe('SearchRunWorker', () => {
   let jobSearch: { fetchPostings: jest.Mock };
   let writer: { recordSearchResults: jest.Mock; pruneFeed: jest.Mock };
   let matchRuns: { startFreeMatch: jest.Mock };
+  let autoScore: { enqueueFor: jest.Mock };
   let logger: Record<'log' | 'warn' | 'error', jest.Mock>;
   let worker: SearchRunWorker;
   let fetched: FetchPostingsResult;
@@ -139,12 +158,14 @@ describe('SearchRunWorker', () => {
     matchRuns = {
       startFreeMatch: jest.fn().mockResolvedValue({ id: 'match-1' }),
     };
+    autoScore = { enqueueFor: jest.fn().mockResolvedValue(QUEUED_AUTO) };
     logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
     worker = new SearchRunWorker(
       prisma as unknown as PrismaService,
       jobSearch as unknown as JobSearchService,
       writer as unknown as RunResultsWriter,
       matchRuns as unknown as MatchRunsService,
+      autoScore as unknown as AutoScoreService,
       logger as unknown as LoggerService,
     );
   });
@@ -445,6 +466,95 @@ describe('SearchRunWorker', () => {
     await worker.run('run-1');
 
     expect(jobSearch.fetchPostings).not.toHaveBeenCalled();
+  });
+
+  describe('auto-score', () => {
+    it('makes no auto-score run when the run snapshotted it off', async () => {
+      await worker.run('run-1');
+
+      expect(autoScore.enqueueFor).not.toHaveBeenCalled();
+      expect(finishData()).not.toHaveProperty('auto_score_outcome');
+    });
+
+    it('queues the auto-score run after the free match and finishes with both outcomes', async () => {
+      run.auto_score = true;
+      run.auto_free_match = true;
+
+      await worker.run('run-1');
+
+      expect(autoScore.enqueueFor).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'run-1', auth0_user_id: USER }),
+      );
+      expect(matchRuns.startFreeMatch.mock.invocationCallOrder[0]).toBeLessThan(
+        autoScore.enqueueFor.mock.invocationCallOrder[0],
+      );
+      expect(
+        writer.recordSearchResults.mock.invocationCallOrder[0],
+      ).toBeLessThan(autoScore.enqueueFor.mock.invocationCallOrder[0]);
+      expect(finishData()).toMatchObject({
+        status: 'completed',
+        free_match_outcome: { status: 'started' },
+        auto_score_outcome: QUEUED_AUTO,
+      });
+    });
+
+    it('fails with the auto-score outcome it had, else not_started', async () => {
+      run.auto_score = true;
+      run.filters = { remote: true };
+      const updateMany = prisma.jobSearchRun.updateMany.getMockImplementation();
+      prisma.jobSearchRun.updateMany.mockImplementation(
+        (args: { where: { status?: string }; data: { status?: string } }) =>
+          args.data.status === 'completed'
+            ? Promise.reject(new Error('connection lost'))
+            : updateMany?.(args),
+      );
+
+      await worker.run('run-1');
+      expect(run).toMatchObject({
+        status: 'failed',
+        error: 'INTERNAL',
+        auto_score_outcome: QUEUED_AUTO,
+      });
+
+      Object.assign(run, { status: 'queued', auto_score_outcome: null });
+      jobSearch.fetchPostings.mockRejectedValueOnce(
+        new Error('providers down'),
+      );
+      await worker.run('run-1');
+      expect(run).toMatchObject({
+        status: 'failed',
+        auto_score_outcome: {
+          status: 'not_started',
+          remainingSelection: {
+            kind: 'top',
+            n: 200,
+            filters: { remote: true },
+            view: 'all',
+          },
+        },
+      });
+    });
+
+    it('starts no auto-score run once the lease is lost', async () => {
+      jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+      try {
+        run.auto_score = true;
+        run.auto_free_match = true;
+        matchRuns.startFreeMatch.mockImplementation(async () => {
+          // Recovered elsewhere: the next lease renewal finds no row.
+          run.status = 'failed';
+          jest.advanceTimersByTime(15_000);
+          await new Promise((resolve) => setImmediate(resolve));
+          return { id: 'match-1' };
+        });
+
+        await worker.run('run-1');
+
+        expect(autoScore.enqueueFor).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe('automatic free match', () => {

@@ -25,6 +25,12 @@ import {
   FreeMatchUnavailableReason,
   SearchRunStatus,
 } from './dto/runs.dto';
+import {
+  AutoScoreService,
+  autoScoreJson,
+  notStartedAutoScore,
+  type StoredAutoScoreOutcome,
+} from './auto-score.service';
 import { MatchRunsService } from './match-runs.service';
 import {
   leaseExpiry,
@@ -110,13 +116,19 @@ export function searchRunStatus(
  * 3. Records the postings in `user_job_states` and caps the user's feed
  *    (`RunResultsWriter.pruneFeed`) in one lease-guarded transaction, so a
  *    worker whose run was recovered (or deleted) writes nothing.
- * 4. `autoFreeMatch`: starts the one-time free match on the run's top
+ * 4. `autoFreeMatch`: queues the one-time free match on the run's top
  *    postings with `expectFree` semantics (never a paid match), and stores
  *    a started one at once.
- * 5. Compare-and-set to the terminal status with the run's counts.
+ * 5. Auto-score (the run snapshotted it on): queues a paid run over the
+ *    new jobs passing the run's filters, after the free match so it runs
+ *    first and leaves its postings out (`AutoScoreService.enqueueFor`,
+ *    which stores its outcome at once).
+ * 6. Compare-and-set to the terminal status with the run's counts and both
+ *    outcomes.
  *
  * An unexpected error marks the run `failed` with `INTERNAL`, with the
- * free match outcome the worker already had, else {@link stoppedFreeMatch}.
+ * free match outcome the worker already had, else {@link stoppedFreeMatch},
+ * and the auto-score outcome it had, else `not_started`.
  */
 @Injectable()
 export class SearchRunWorker {
@@ -125,6 +137,7 @@ export class SearchRunWorker {
     private readonly jobSearch: JobSearchService,
     private readonly writer: RunResultsWriter,
     private readonly matchRuns: MatchRunsService,
+    private readonly autoScore: AutoScoreService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -177,6 +190,13 @@ export class SearchRunWorker {
         error: 'INTERNAL',
         ...(run.auto_free_match
           ? { free_match_outcome: await this.failedFreeMatch(run, progress) }
+          : {}),
+        ...(run.auto_score
+          ? {
+              auto_score_outcome: autoScoreJson(
+                progress.autoScore ?? notStartedAutoScore(run),
+              ),
+            }
           : {}),
       });
     } finally {
@@ -282,6 +302,14 @@ export class SearchRunWorker {
       ? await this.startFreeMatch(run)
       : undefined;
     progress.freeMatch = freeMatch;
+    if (run.auto_score && signal.aborted) {
+      this.logger.warn(`Search run ${run.id} stopped: its lease was lost`);
+      return;
+    }
+    const autoScore = run.auto_score
+      ? await this.autoScore.enqueueFor(run)
+      : undefined;
+    progress.autoScore = autoScore;
 
     await this.finish(run, {
       status: searchRunStatus(result),
@@ -294,6 +322,7 @@ export class SearchRunWorker {
         reason: failure.reason,
       })),
       ...(freeMatch ? { free_match_outcome: { ...freeMatch } } : {}),
+      ...(autoScore ? { auto_score_outcome: autoScoreJson(autoScore) } : {}),
     });
   }
 
@@ -435,6 +464,8 @@ export class SearchRunWorker {
 interface RunProgress {
   /** The automatic free match outcome, once the worker has one. */
   freeMatch?: FreeMatchOutcomeDto;
+  /** The auto-score outcome, once the worker has one. */
+  autoScore?: StoredAutoScoreOutcome;
 }
 
 /** The `code` of a jobs error, or null for others. */

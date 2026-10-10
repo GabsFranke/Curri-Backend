@@ -55,6 +55,7 @@ import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobFeedService } from '../feed/job-feed.service';
 import { JobsStatusService } from '../feed/jobs-status.service';
 import { JobsBillingService } from '../jobs-billing.service';
+import { ScoreSettingsService } from '../settings/score-settings.service';
 import {
   JobsUserStateService,
   pendingPostingIds,
@@ -64,6 +65,7 @@ import {
   MatchRunSettlementService,
   matchRunChargeKey,
 } from './match-run-settlement.service';
+import { AutoScoreService } from './auto-score.service';
 import { MatchPricingService } from './match-pricing.service';
 import { MatchQueueService } from './match-queue.service';
 import { MatchQueueSweeper } from './match-queue.sweeper';
@@ -287,11 +289,27 @@ function buildHarness() {
     selections,
     queue,
   );
+  const autoScore = new AutoScoreService(
+    prisma,
+    userState,
+    feedWhere,
+    pricing,
+    queue,
+    logger,
+  );
   const searchRuns = new SearchRunsService(
     prisma,
     jobSearch,
-    new SearchRunWorker(prisma, jobSearch, writer, matchRuns, logger),
+    new SearchRunWorker(
+      prisma,
+      jobSearch,
+      writer,
+      matchRuns,
+      autoScore,
+      logger,
+    ),
     scheduler as unknown as JobRunScheduler,
+    userState,
     logger,
   );
   const feed = new JobFeedService(
@@ -325,6 +343,7 @@ function buildHarness() {
     pricing,
     selections,
     sweeper: new MatchQueueSweeper(prisma, queue, logger),
+    autoScore,
   };
 }
 
@@ -878,6 +897,11 @@ describe('job runs on a real database (5899)', () => {
       });
       await h.userState.claimFreeMatch(userId);
       await setDraft(userId, ['used free match']);
+      // Auto-score (on by default) would queue a paid run of its own.
+      await h.prisma.jobsUserSettings.update({
+        where: { auth0_user_id: userId },
+        data: { auto_score: false },
+      });
 
       const queued = await h.searchRuns.start(userId, { autoFreeMatch: true });
       await h.scheduler.drain();
@@ -2307,6 +2331,389 @@ describe('job runs on a real database (5899)', () => {
     });
   });
 
+  describe('auto-score', () => {
+    const settings = () =>
+      new ScoreSettingsService(h.prisma, h.userState, h.settlement);
+
+    /** A user with a filled profile who already used the free match. */
+    async function scorer(balanceCents = 1000): Promise<string> {
+      const userId = await createUser({ balanceCents, freeEligible: true });
+      await h.userState.claimFreeMatch(userId);
+      return userId;
+    }
+
+    const queries = (tag: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${tag} ${index}`);
+
+    const autoRunOf = (searchRunId: string) =>
+      h.prisma.jobMatchRun.findFirst({
+        where: { search_run_id: searchRunId, free: false },
+      });
+
+    const runOfId = (id: string) =>
+      h.prisma.jobMatchRun.findUniqueOrThrow({ where: { id } });
+
+    it('queues the new jobs passing the run filters within min(snapshot, current) limit, best first, the counts adding up', async () => {
+      const userId = await scorer();
+      const tag = `auto ${randomUUID().slice(0, 8)}`;
+      await setDraft(userId, queries(tag, 4));
+      const queued = await h.searchRuns.start(userId, {});
+      expect(queued.autoScore).toMatchObject({
+        status: 'requested',
+        limitCents: 100,
+      });
+      // Lowered after the search started: the lower limit applies.
+      await h.prisma.jobsUserSettings.update({
+        where: { auth0_user_id: userId },
+        data: { auto_score_limit_cents: 10 },
+      });
+      await h.scheduler.take()();
+
+      const run = await h.searchRuns.get(userId, queued.id);
+      const outcome = run.autoScore!;
+      expect(outcome).toMatchObject({
+        status: 'queued',
+        skipReason: null,
+        limitCents: 10,
+        candidates: 12,
+        inOtherRuns: 0,
+        unscorable: 0,
+        stoppedBy: 'cost_limit',
+        requiredCents: null,
+      });
+      expect(outcome.queued).toBeGreaterThan(0);
+      expect(outcome.leftUnscored).toBeGreaterThan(0);
+      expect(outcome.inOtherRuns + outcome.queued + outcome.leftUnscored).toBe(
+        outcome.candidates,
+      );
+      expect(outcome.estimatedCostCents).toBeLessThanOrEqual(10);
+      expect(outcome.estimatedCostCents).toBeLessThanOrEqual(
+        outcome.availableCents!,
+      );
+      expect(outcome.remainingSelection).toEqual({
+        kind: 'top',
+        n: outcome.leftUnscored,
+        filters: {},
+        view: 'all',
+      });
+      const autoRun = (await autoRunOf(queued.id))!;
+      expect(autoRun).toMatchObject({
+        id: outcome.matchRunId,
+        status: 'queued',
+        origin: 'auto',
+        lane: 'bulk',
+        free: false,
+        total: outcome.queued,
+      });
+      expect(autoRun.estimated_cost_cents?.toNumber()).toBe(
+        outcome.estimatedCostCents,
+      );
+      // Every queued job ranks before every job left unscored.
+      const states = await h.prisma.userJobState.findMany({
+        where: { auth0_user_id: userId, last_run_id: queued.id },
+      });
+      const queuedIds = new Set(autoRun.posting_ids);
+      const ranks = (keep: boolean) =>
+        states
+          .filter((state) => queuedIds.has(state.posting_id) === keep)
+          .map((state) => state.relevance_rank!);
+      expect(Math.max(...ranks(true))).toBeLessThan(Math.min(...ranks(false)));
+
+      await h.scheduler.drain();
+      const done = await h.searchRuns.get(userId, queued.id);
+      expect(done.autoScore?.run).toMatchObject({
+        status: 'completed',
+        scored: outcome.queued,
+        skipped: 0,
+      });
+      expect(done.autoScore?.run?.costCents).toBeGreaterThan(0);
+      expect(
+        (await chargesOf(userId)).map((charge) => charge.idempotency_key),
+      ).toEqual([matchRunChargeKey(autoRun.id)]);
+    });
+
+    it('selects with the filters snapshotted at the start, not the draft edited since', async () => {
+      const userId = await scorer();
+      const tag = `snap ${randomUUID().slice(0, 8)}`;
+      await setDraft(userId, queries(tag, 3));
+      await h.prisma.jobsUserSettings.update({
+        where: { auth0_user_id: userId },
+        data: { draft_filters: { titleExcludes: [`${tag} 1`] } },
+      });
+      const queued = await h.searchRuns.start(userId, {});
+      await h.prisma.jobsUserSettings.update({
+        where: { auth0_user_id: userId },
+        data: { draft_filters: {} },
+      });
+      await h.scheduler.take()();
+
+      const outcome = (await h.searchRuns.get(userId, queued.id)).autoScore!;
+      expect(outcome).toMatchObject({ candidates: 6, queued: 6 });
+      const autoRun = (await autoRunOf(queued.id))!;
+      const titles = await h.prisma.jobPosting.findMany({
+        where: { id: { in: autoRun.posting_ids } },
+        select: { title: true },
+      });
+      expect(titles.some((row) => row.title.startsWith(`${tag} 1`))).toBe(
+        false,
+      );
+      h.scheduler.clear();
+    });
+
+    it('never queues when auto-score was off at the start, or turned off before the run decides', async () => {
+      const off = await scorer();
+      await setDraft(off, queries(`off ${randomUUID().slice(0, 8)}`, 1));
+      await settings().put(off, { autoScore: false });
+      const offRun = await h.searchRuns.start(off, {});
+      expect(offRun.autoScore).toBeNull();
+      await h.scheduler.take()();
+      expect(await autoRunOf(offRun.id)).toBeNull();
+      expect((await h.searchRuns.get(off, offRun.id)).autoScore).toBeNull();
+
+      const turned = await scorer();
+      await setDraft(turned, queries(`turned ${randomUUID().slice(0, 8)}`, 1));
+      const turnedRun = await h.searchRuns.start(turned, {});
+      await settings().put(turned, { autoScore: false });
+      await h.scheduler.take()();
+      expect(await autoRunOf(turnedRun.id)).toBeNull();
+      expect(
+        (await h.searchRuns.get(turned, turnedRun.id)).autoScore,
+      ).toMatchObject({
+        status: 'skipped',
+        skipReason: 'disabled',
+        queued: 0,
+        remainingSelection: null,
+      });
+      h.scheduler.clear();
+    });
+
+    it('turning auto-score off cancels the queued paid auto run, charged 0, and keeps the free match', async () => {
+      const userId = await createUser({
+        balanceCents: 1000,
+        freeEligible: true,
+      });
+      const tag = `cancel ${randomUUID().slice(0, 8)}`;
+      await setDraft(userId, queries(tag, 10));
+      const queued = await h.searchRuns.start(userId, {});
+      await h.scheduler.take()();
+      const autoRun = (await autoRunOf(queued.id))!;
+      const freeRun = (await h.prisma.jobMatchRun.findFirst({
+        where: { search_run_id: queued.id, free: true },
+      }))!;
+      expect(autoRun.status).toBe('queued');
+
+      const saved = await settings().put(userId, { autoScore: false });
+
+      expect(saved).toMatchObject({
+        autoScore: false,
+        cancelledRunIds: [autoRun.id],
+      });
+      const cancelled = await runOfId(autoRun.id);
+      expect(cancelled).toMatchObject({
+        status: 'cancelled',
+        error: 'AUTO_SCORE_OFF',
+        scored: 0,
+      });
+      expect(cancelled.charged_at).not.toBeNull();
+      expect(cancelled.cost_cents?.toNumber()).toBe(0);
+      expect((await runOfId(freeRun.id)).status).toBe('queued');
+
+      await h.scheduler.drain();
+      expect((await runOfId(freeRun.id)).status).toBe('completed');
+      expect(await chargesOf(userId)).toHaveLength(0);
+    });
+
+    it('starts the free match whenever it is available, before the paid auto run, which leaves its 25 out', async () => {
+      const userId = await createUser({
+        balanceCents: 1000,
+        freeEligible: true,
+      });
+      await setDraft(userId, queries(`free ${randomUUID().slice(0, 8)}`, 10));
+
+      // The client did not ask for it.
+      const queued = await h.searchRuns.start(userId, {});
+      expect(queued.freeMatch).toMatchObject({ status: 'requested' });
+      await h.scheduler.take()();
+
+      const run = await h.searchRuns.get(userId, queued.id);
+      expect(run.freeMatch).toMatchObject({ status: 'started' });
+      expect(run.autoScore).toMatchObject({
+        status: 'queued',
+        candidates: 30,
+        inOtherRuns: 25,
+        queued: 5,
+        leftUnscored: 0,
+        stoppedBy: null,
+        remainingSelection: null,
+      });
+      const free = await runOfId(run.freeMatch!.matchRunId!);
+      const paid = (await autoRunOf(queued.id))!;
+      expect(free).toMatchObject({ free: true, origin: 'auto', total: 25 });
+      expect(free.queue_seq).toBeLessThan(paid.queue_seq);
+      expect(
+        paid.posting_ids.filter((id) => free.posting_ids.includes(id)),
+      ).toEqual([]);
+
+      await h.scheduler.drain();
+      const [freeDone, paidDone] = await Promise.all([
+        runOfId(free.id),
+        runOfId(paid.id),
+      ]);
+      expect(freeDone.status).toBe('completed');
+      expect(paidDone.status).toBe('completed');
+      expect(freeDone.finished_at!.getTime()).toBeLessThanOrEqual(
+        paidDone.started_at!.getTime(),
+      );
+      expect(await chargesOf(userId)).toHaveLength(1);
+    });
+
+    it('covers every candidate with the paid run when the free match claim is lost', async () => {
+      const userId = await createUser({
+        balanceCents: 1000,
+        freeEligible: true,
+      });
+      await setDraft(userId, queries(`lost ${randomUUID().slice(0, 8)}`, 4));
+      const queued = await h.searchRuns.start(userId, {});
+      // Another tab used the free match before the worker got to it.
+      await h.userState.claimFreeMatch(userId);
+      await h.scheduler.take()();
+
+      const run = await h.searchRuns.get(userId, queued.id);
+      expect(run.freeMatch).toMatchObject({
+        status: 'unavailable',
+        reason: 'FREE_MATCH_UNAVAILABLE',
+      });
+      expect(run.autoScore).toMatchObject({
+        status: 'queued',
+        candidates: 12,
+        inOtherRuns: 0,
+        queued: 12,
+      });
+      h.scheduler.clear();
+    });
+
+    it('skips with insufficient_balance and the estimate of one job when the balance covers none', async () => {
+      const userId = await scorer(1);
+      await setDraft(userId, queries(`poor ${randomUUID().slice(0, 8)}`, 1));
+      const queued = await h.searchRuns.start(userId, {});
+      await h.scheduler.take()();
+
+      const outcome = (await h.searchRuns.get(userId, queued.id)).autoScore!;
+      expect(outcome).toMatchObject({
+        status: 'skipped',
+        skipReason: 'insufficient_balance',
+        matchRunId: null,
+        queued: 0,
+        candidates: 3,
+        leftUnscored: 3,
+        balanceCents: 1,
+        availableCents: 1,
+      });
+      expect(outcome.requiredCents).toBeGreaterThan(1);
+      expect(outcome.requiredCents).toBeLessThanOrEqual(outcome.limitCents);
+      expect(await autoRunOf(queued.id)).toBeNull();
+    });
+
+    it('skips a user with fewer than 3 profile sections', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      await setDraft(userId, queries(`thin ${randomUUID().slice(0, 8)}`, 1));
+      const queued = await h.searchRuns.start(userId, {});
+      await h.scheduler.take()();
+
+      expect(
+        (await h.searchRuns.get(userId, queued.id)).autoScore,
+      ).toMatchObject({ status: 'skipped', skipReason: 'profile_incomplete' });
+      expect(await autoRunOf(queued.id)).toBeNull();
+    });
+
+    it('recovery records the auto run a lapsed search run queued, else not_started', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      const lapsed = () =>
+        h.prisma.jobSearchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'running',
+            queries: ['x'],
+            filters: { remote: true },
+            auto_score: true,
+            auto_score_limit_cents: 100,
+            lease_expires_at: new Date(Date.now() - 1000),
+          },
+        });
+      const withRun = await lapsed();
+      const [postingId] = await seedFeed(userId, 1);
+      const autoRun = await h.prisma.jobMatchRun.create({
+        data: {
+          auth0_user_id: userId,
+          status: 'queued',
+          origin: 'auto',
+          posting_ids: [postingId],
+          total: 1,
+          estimated_cost_cents: 2,
+          search_run_id: withRun.id,
+        },
+      });
+      h.scheduler.clear();
+      await h.searchRuns.recoverExpired(userId);
+      const without = await lapsed();
+      h.scheduler.clear();
+
+      expect(await h.searchRuns.get(userId, withRun.id)).toMatchObject({
+        status: 'failed',
+        error: 'INTERRUPTED',
+        autoScore: {
+          status: 'queued',
+          matchRunId: autoRun.id,
+          queued: 1,
+          estimatedCostCents: 2,
+          run: { status: 'queued', scored: 0 },
+        },
+      });
+      expect(
+        (await h.searchRuns.get(userId, without.id)).autoScore,
+      ).toMatchObject({
+        status: 'not_started',
+        remainingSelection: {
+          kind: 'top',
+          n: 200,
+          filters: { remote: true },
+        },
+      });
+      h.scheduler.clear();
+    });
+
+    it('a settings write never marks a never-saved draft as saved', async () => {
+      const fresh = await createUser();
+      await settings().put(fresh, { limitCents: 250 });
+      const created = await h.prisma.jobsUserSettings.findUniqueOrThrow({
+        where: { auth0_user_id: fresh },
+      });
+      expect(created.updated_at.getTime()).toBe(created.created_at.getTime());
+      expect(created).toMatchObject({
+        auto_score: true,
+        auto_score_limit_cents: 250,
+      });
+      expect(created.score_settings_updated_at).not.toBeNull();
+      expect(await settings().get(fresh)).toMatchObject({
+        autoScore: true,
+        limitCents: 250,
+        updatedAt: created.score_settings_updated_at!.toISOString(),
+      });
+
+      const saved = await createUser();
+      await setDraft(saved, ['a saved draft']);
+      const before = await h.prisma.jobsUserSettings.findUniqueOrThrow({
+        where: { auth0_user_id: saved },
+      });
+      await settings().put(saved, { autoScore: false });
+      const after = await h.prisma.jobsUserSettings.findUniqueOrThrow({
+        where: { auth0_user_id: saved },
+      });
+      expect(after.updated_at.getTime()).toBe(before.updated_at.getTime());
+      expect(after.auto_score).toBe(false);
+    });
+  });
+
   describe('growth limits', () => {
     const DAY = 24 * 60 * 60 * 1000;
 
@@ -2565,6 +2972,7 @@ describe('job runs on a real database (5899)', () => {
         h.jobSearch,
         undefined as unknown as SearchRunWorker,
         h.scheduler as unknown as JobRunScheduler,
+        h.userState,
         { warn: jest.fn() } as unknown as LoggerService,
       );
 
