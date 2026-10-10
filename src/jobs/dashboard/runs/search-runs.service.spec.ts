@@ -59,6 +59,7 @@ describe('SearchRunsService', () => {
       'findFirst' | 'findMany' | 'create' | 'deleteMany' | 'updateMany',
       jest.Mock
     >;
+    jobsFreeMatchClaim: { findUnique: jest.Mock };
   };
   let jobSearch: {
     countProviderMissesBySource: jest.Mock;
@@ -88,6 +89,7 @@ describe('SearchRunsService', () => {
         deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
+      jobsFreeMatchClaim: { findUnique: jest.fn().mockResolvedValue(null) },
     };
     jobSearch = {
       countProviderMissesBySource: jest
@@ -296,6 +298,35 @@ describe('SearchRunsService', () => {
         [{ where: { id: 'done-chain', ...lapsed }, data: interrupted }],
         [{ where: { id: 'plain', ...lapsed }, data: interrupted }],
       ]);
+      expect(prisma.jobsFreeMatchClaim.findUnique).toHaveBeenCalledTimes(1);
+      expect(prisma.jobsFreeMatchClaim.findUnique).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER },
+        select: { auth0_user_id: true },
+      });
+    });
+
+    it('never reports a claimed free match as still available after recovery', async () => {
+      prisma.jobSearchRun.findMany.mockResolvedValue([
+        { id: 'auto', auto_free_match: true, free_match_outcome: null },
+      ]);
+      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
+        auth0_user_id: USER,
+      });
+
+      await service.recoverExpired(USER, now);
+
+      expect(prisma.jobSearchRun.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({ id: 'auto' }) as unknown,
+        data: expect.objectContaining({
+          error: 'INTERRUPTED',
+          free_match_outcome: {
+            status: 'unavailable',
+            matchRunId: null,
+            postingIds: [],
+            reason: null,
+          },
+        }) as unknown,
+      });
     });
 
     it('returns the newest run after recovery, or null', async () => {

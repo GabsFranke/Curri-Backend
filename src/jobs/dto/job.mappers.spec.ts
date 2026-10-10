@@ -933,6 +933,7 @@ describe('toMatchRunDto', () => {
       completionTokens: 300,
       jobsMatched: 2,
       cachedJobs: 1,
+      freeMatchUsed: false,
     });
   });
 
@@ -952,5 +953,41 @@ describe('toMatchRunDto', () => {
       error: 'INTERRUPTED',
       charge: { free: false, costCents: 0 },
     });
+  });
+
+  it.each([
+    ['scored a job', { scored: 1 }, true],
+    [
+      'scored nothing but used tokens',
+      {
+        scored: 0,
+        usage: [
+          { model: 'quality-model', promptTokens: 9, completionTokens: 1 },
+        ],
+      },
+      true,
+    ],
+    ['used nothing (the free match was given back)', { scored: 0 }, false],
+    [
+      'recorded only malformed usage',
+      { scored: 0, usage: [{ model: 'quality-model' }] },
+      false,
+    ],
+  ])(
+    'reports freeMatchUsed of a terminal free run that %s',
+    (_label, overrides: Partial<JobMatchRun>, used) => {
+      expect(
+        toMatchRunDto(
+          matchRun({ status: 'completed', free: true, ...overrides }),
+        ).charge?.freeMatchUsed,
+      ).toBe(used);
+    },
+  );
+
+  it('reports freeMatchUsed false for a paid run that scored jobs', () => {
+    expect(
+      toMatchRunDto(matchRun({ status: 'completed', scored: 3 })).charge
+        ?.freeMatchUsed,
+    ).toBe(false);
   });
 });

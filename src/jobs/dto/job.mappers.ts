@@ -22,6 +22,7 @@ import {
   SKIPPED_POSTING_REASONS,
   SkippedPostingDto,
 } from '../dashboard/runs/dto/runs.dto';
+import { keepsFreeMatchClaim } from '../dashboard/runs/match-run-settlement.service';
 import {
   JobMatchScore,
   MATCH_WEIGHTS,
@@ -447,7 +448,8 @@ export function toSearchRunDto(row: JobSearchRun): SearchRunDto {
 /**
  * A `job_match_runs` row to wire `MatchRun`. `charge` is null until the run
  * is terminal (`completed` or `failed`); it then reports the stored cost and
- * token columns, and `costCents: 0` for a free run.
+ * token columns, `costCents: 0` for a free run, and whether the run used the
+ * free match (the settlement's rule, {@link keepsFreeMatchClaim}).
  */
 export function toMatchRunDto(row: JobMatchRun): MatchRunDto {
   const status = oneOf(MATCH_RUN_STATUSES, row.status) ?? 'failed';
@@ -470,6 +472,7 @@ export function toMatchRunDto(row: JobMatchRun): MatchRunDto {
           completionTokens: row.completion_tokens,
           jobsMatched: row.scored,
           cachedJobs: row.cached_jobs,
+          freeMatchUsed: keepsFreeMatchClaim(row),
         }
       : null,
     error: oneOf(RUN_ERROR_CODES, row.error),

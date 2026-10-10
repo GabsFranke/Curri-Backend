@@ -20,7 +20,7 @@ import { MAX_SEARCH_LOCATIONS } from '../draft/dto/draft.dto';
 import { ACTIVE_RUN_STATUSES, SearchRunDto } from './dto/runs.dto';
 import { JobRunScheduler } from './job-run.scheduler';
 import { leaseExpiry, leaseLapsed } from './run-lease';
-import { noResultsFreeMatch, SearchRunWorker } from './search-run.worker';
+import { SearchRunWorker, stoppedFreeMatch } from './search-run.worker';
 
 /** `POST search-runs` input (contract 3.2 `StartSearchRunRequest`). */
 export interface StartSearchRunInput {
@@ -160,8 +160,10 @@ export class SearchRunsService {
   /**
    * Marks the user's `queued`/`running` runs whose lease is missing or
    * expired as `failed` with `INTERRUPTED` (per-run compare-and-set). A run
-   * that requested the free match and has no outcome yet gets `no_results`,
-   * so clients never wait on it.
+   * that requested the free match keeps a stored outcome (a started free
+   * match is stored as soon as its match run exists); without one it gets
+   * {@link stoppedFreeMatch} (`no_results` only while the free match is
+   * unclaimed), so clients never wait on it.
    */
   async recoverExpired(userId: string, now: Date = new Date()): Promise<void> {
     const lapsed = await this.prisma.jobSearchRun.findMany({
@@ -177,7 +179,9 @@ export class SearchRunsService {
           finished_at: now,
           lease_expires_at: null,
           ...(run.auto_free_match && run.free_match_outcome === null
-            ? { free_match_outcome: noResultsFreeMatch() }
+            ? {
+                free_match_outcome: await stoppedFreeMatch(this.prisma, userId),
+              }
             : {}),
         },
       });

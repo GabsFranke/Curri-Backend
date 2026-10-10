@@ -219,6 +219,12 @@ export class MatchChargeDto extends ChargeSummaryDto {
     description: 'Scored postings whose requirements came from the cache',
   })
   cachedJobs: number;
+
+  @ApiProperty({
+    description:
+      'true when this run used the one-time free match (a free run that scored a job or used tokens keeps it); false for paid runs and for a free run that used nothing, whose free match was given back',
+  })
+  freeMatchUsed: boolean;
 }
 
 /** A match run (contract 3.1 `MatchRun`). */

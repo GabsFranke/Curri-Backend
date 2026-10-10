@@ -62,11 +62,13 @@ describe('SearchRunWorker', () => {
   let prisma: {
     jobSearchRun: Record<'updateMany' | 'findUnique', jest.Mock>;
     userJobState: { findMany: jest.Mock };
+    jobsFreeMatchClaim: { findUnique: jest.Mock };
     $transaction: jest.Mock;
   };
   let jobSearch: { fetchPostings: jest.Mock };
   let writer: { recordSearchResults: jest.Mock; pruneFeed: jest.Mock };
   let matchRuns: { start: jest.Mock };
+  let logger: Record<'log' | 'warn' | 'error', jest.Mock>;
   let worker: SearchRunWorker;
   let fetched: FetchPostingsResult;
 
@@ -105,10 +107,10 @@ describe('SearchRunWorker', () => {
             where,
             data,
           }: {
-            where: { status: string };
+            where: { status?: string };
             data: Record<string, unknown>;
           }) => {
-            if (where.status !== run.status) {
+            if (where.status !== undefined && where.status !== run.status) {
               return Promise.resolve({ count: 0 });
             }
             Object.assign(run, data);
@@ -122,6 +124,7 @@ describe('SearchRunWorker', () => {
           .fn()
           .mockResolvedValue([{ posting_id: 'p1' }, { posting_id: 'p2' }]),
       },
+      jobsFreeMatchClaim: { findUnique: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
         fn(prisma),
       ),
@@ -134,16 +137,13 @@ describe('SearchRunWorker', () => {
     matchRuns = {
       start: jest.fn().mockResolvedValue({ id: 'match-1' }),
     };
+    logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
     worker = new SearchRunWorker(
       prisma as unknown as PrismaService,
       jobSearch as unknown as JobSearchService,
       writer as unknown as RunResultsWriter,
       matchRuns as unknown as MatchRunsService,
-      {
-        log: jest.fn(),
-        warn: jest.fn(),
-        error: jest.fn(),
-      } as unknown as LoggerService,
+      logger as unknown as LoggerService,
     );
   });
 
@@ -385,6 +385,31 @@ describe('SearchRunWorker', () => {
       error: 'INTERNAL',
       free_match_outcome: { status: 'no_results' },
     });
+    expect(prisma.jobsFreeMatchClaim.findUnique).toHaveBeenCalledWith({
+      where: { auth0_user_id: USER },
+      select: { auth0_user_id: true },
+    });
+  });
+
+  it('never reports the free match as available after an error once it is claimed', async () => {
+    run.auto_free_match = true;
+    prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
+      auth0_user_id: USER,
+    });
+    jobSearch.fetchPostings.mockRejectedValue(new Error('db down'));
+
+    await worker.run('run-1');
+
+    expect(finishData()).toMatchObject({
+      status: 'failed',
+      error: 'INTERNAL',
+      free_match_outcome: {
+        status: 'unavailable',
+        matchRunId: null,
+        postingIds: [],
+        reason: null,
+      },
+    });
   });
 
   it('does nothing when the run is no longer queued', async () => {
@@ -419,6 +444,90 @@ describe('SearchRunWorker', () => {
         postingIds: ['p1', 'p2'],
         reason: null,
       });
+    });
+
+    it('stores the started free match at once, before the run finishes', async () => {
+      const outcome = {
+        status: 'started',
+        matchRunId: 'match-1',
+        postingIds: ['p1', 'p2'],
+        reason: null,
+      };
+
+      await worker.run('run-1');
+
+      const calls = prisma.jobSearchRun.updateMany.mock.calls as Array<
+        [{ where: Record<string, unknown>; data: Record<string, unknown> }]
+      >;
+      const early = calls.findIndex(
+        ([args]) =>
+          !('status' in args.where) && 'free_match_outcome' in args.data,
+      );
+      expect(calls[early][0]).toEqual({
+        where: { id: 'run-1' },
+        data: { free_match_outcome: outcome },
+      });
+      const finish = calls.findIndex(
+        ([args]) => args.where.status === 'running' && 'status' in args.data,
+      );
+      expect(early).toBeLessThan(finish);
+      expect(matchRuns.start.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.jobSearchRun.updateMany.mock.invocationCallOrder[early],
+      );
+    });
+
+    it('still finishes with the started free match when storing it early fails', async () => {
+      const updateMany = prisma.jobSearchRun.updateMany.getMockImplementation();
+      prisma.jobSearchRun.updateMany.mockImplementation(
+        (args: { where: { status?: string } }) =>
+          args.where.status === undefined
+            ? Promise.reject(new Error('connection lost'))
+            : updateMany?.(args),
+      );
+
+      await worker.run('run-1');
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('could not store the started free match'),
+      );
+      expect(finishData()).toMatchObject({
+        status: 'completed',
+        free_match_outcome: { status: 'started', matchRunId: 'match-1' },
+      });
+    });
+
+    it('keeps the stored started free match when finishing fails', async () => {
+      const updateMany = prisma.jobSearchRun.updateMany.getMockImplementation();
+      let finishes = 0;
+      prisma.jobSearchRun.updateMany.mockImplementation(
+        (args: {
+          where: { status?: string };
+          data: Record<string, unknown>;
+        }) => {
+          if (
+            args.where.status === 'running' &&
+            args.data.status === 'completed' &&
+            finishes++ === 0
+          ) {
+            return Promise.reject(new Error('connection lost'));
+          }
+          return updateMany?.(args);
+        },
+      );
+
+      await worker.run('run-1');
+
+      expect(run).toMatchObject({
+        status: 'failed',
+        error: 'INTERNAL',
+        free_match_outcome: {
+          status: 'started',
+          matchRunId: 'match-1',
+          postingIds: ['p1', 'p2'],
+          reason: null,
+        },
+      });
+      expect(prisma.jobsFreeMatchClaim.findUnique).not.toHaveBeenCalled();
     });
 
     it.each([

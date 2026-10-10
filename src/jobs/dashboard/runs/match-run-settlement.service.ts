@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { type JobMatchRun, Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { PrismaService } from '../../../database/prisma.service';
@@ -48,6 +48,19 @@ export function readUsages(value: Prisma.JsonValue): TokenUsage[] {
     }
   }
   return usages;
+}
+
+/**
+ * Whether a match run keeps the one-time free match (critic fix V5): it is
+ * free and scored a posting or recorded usage. A free run that used nothing
+ * gives the claim back when it ends (see
+ * {@link MatchRunSettlementService.releaseFreeClaimIfUnused}); a paid run
+ * never holds it. Final once the run is terminal.
+ */
+export function keepsFreeMatchClaim(
+  run: Pick<JobMatchRun, 'free' | 'scored' | 'usage'>,
+): boolean {
+  return run.free && (run.scored > 0 || readUsages(run.usage).length > 0);
 }
 
 /** A usage entry as stored in a run's `usage` JSON. */
@@ -124,7 +137,7 @@ export class MatchRunSettlementService {
       where: { id: runId },
       select: { auth0_user_id: true, free: true, scored: true, usage: true },
     });
-    if (!run?.free || run.scored > 0 || readUsages(run.usage).length > 0) {
+    if (!run?.free || keepsFreeMatchClaim(run)) {
       return false;
     }
     try {
