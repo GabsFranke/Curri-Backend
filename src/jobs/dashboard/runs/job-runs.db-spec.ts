@@ -1460,6 +1460,64 @@ describe('job runs on a real database (5899)', () => {
   });
 
   describe('recovery', () => {
+    it('keeps a started free match the worker stores between the reads and the update of a recovery', async () => {
+      const userId = await createUser({ freeEligible: true });
+      const run = await h.prisma.jobSearchRun.create({
+        data: {
+          auth0_user_id: userId,
+          status: 'running',
+          queries: ['race'],
+          auto_free_match: true,
+          lease_expires_at: new Date(Date.now() - 1000),
+        },
+      });
+      const started = {
+        status: 'started',
+        matchRunId: randomUUID(),
+        postingIds: [randomUUID()],
+        reason: null,
+      };
+      // Right after the recovery reads the claim, the (throttled) worker
+      // claims the free match and stores the started outcome by id.
+      const { prisma } = h;
+      const racing = new Proxy(prisma, {
+        get(target, property) {
+          if (property !== 'jobsFreeMatchClaim') {
+            return Reflect.get(target, property) as unknown;
+          }
+          return {
+            findUnique: async (
+              args: Prisma.JobsFreeMatchClaimFindUniqueArgs,
+            ) => {
+              const read = await target.jobsFreeMatchClaim.findUnique(args);
+              await h.userState.claimFreeMatch(userId);
+              await target.jobSearchRun.updateMany({
+                where: { id: run.id },
+                data: { free_match_outcome: started },
+              });
+              return read;
+            },
+          };
+        },
+      });
+      const recovery = new SearchRunsService(
+        racing,
+        h.jobSearch,
+        undefined as unknown as SearchRunWorker,
+        h.scheduler as unknown as JobRunScheduler,
+        { warn: jest.fn() } as unknown as LoggerService,
+      );
+
+      await recovery.recoverExpired(userId);
+
+      expect(await h.searchRuns.get(userId, run.id)).toMatchObject({
+        status: 'failed',
+        error: 'INTERRUPTED',
+        freeMatch: started,
+      });
+      expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
+    });
+
     it('only the compare-and-set winner releases the free claim of a run that used nothing', async () => {
       const userId = await createUser();
       await h.userState.claimFreeMatch(userId);

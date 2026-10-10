@@ -283,7 +283,11 @@ describe('SearchRunsService', () => {
       expect(prisma.jobSearchRun.updateMany.mock.calls).toEqual([
         [
           {
-            where: { id: 'auto', ...lapsed },
+            where: {
+              id: 'auto',
+              ...lapsed,
+              free_match_outcome: { equals: Prisma.DbNull },
+            },
             data: {
               ...interrupted,
               free_match_outcome: {
@@ -326,6 +330,41 @@ describe('SearchRunsService', () => {
             reason: null,
           },
         }) as unknown,
+      });
+    });
+
+    it('keeps an outcome stored since its read with a status-only compare-and-set', async () => {
+      prisma.jobSearchRun.findMany.mockResolvedValue([
+        { id: 'auto', auto_free_match: true, free_match_outcome: null },
+      ]);
+      // The worker stored `started` after the read: the guarded update misses.
+      prisma.jobSearchRun.updateMany
+        .mockResolvedValueOnce({ count: 0 })
+        .mockResolvedValueOnce({ count: 1 });
+
+      await service.recoverExpired(USER, now);
+
+      const lapsed = {
+        status: { in: ['queued', 'running'] },
+        OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
+      };
+      const calls = prisma.jobSearchRun.updateMany.mock.calls as Array<
+        [{ where: Record<string, unknown>; data: Record<string, unknown> }]
+      >;
+      expect(calls).toHaveLength(2);
+      expect(calls[0][0].where).toEqual({
+        id: 'auto',
+        ...lapsed,
+        free_match_outcome: { equals: Prisma.DbNull },
+      });
+      expect(calls[1][0]).toEqual({
+        where: { id: 'auto', ...lapsed },
+        data: {
+          status: 'failed',
+          error: 'INTERRUPTED',
+          finished_at: now,
+          lease_expires_at: null,
+        },
       });
     });
 

@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import type { JobSearchRun, Prisma } from '@prisma/client';
+import { type JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import type { SearchClient } from '../../interfaces/job-provider.interface';
 import { LoggerService } from '../../../logger/logger.service';
@@ -164,6 +164,11 @@ export class SearchRunsService {
    * match is stored as soon as its match run exists); without one it gets
    * {@link stoppedFreeMatch} (`no_results` only while the free match is
    * unclaimed), so clients never wait on it.
+   *
+   * The outcome is read before the update, so a worker may store `started`
+   * in between: the update that writes an outcome also requires that none
+   * is stored, and when it misses, a status-only compare-and-set follows,
+   * which keeps the worker's outcome.
    */
   async recoverExpired(userId: string, now: Date = new Date()): Promise<void> {
     const lapsed = await this.prisma.jobSearchRun.findMany({
@@ -171,20 +176,29 @@ export class SearchRunsService {
       select: { id: true, auto_free_match: true, free_match_outcome: true },
     });
     for (const run of lapsed) {
-      const recovered = await this.prisma.jobSearchRun.updateMany({
-        where: { id: run.id, ...leaseLapsed(now) },
-        data: {
-          status: 'failed',
-          error: 'INTERRUPTED',
-          finished_at: now,
-          lease_expires_at: null,
-          ...(run.auto_free_match && run.free_match_outcome === null
-            ? {
-                free_match_outcome: await stoppedFreeMatch(this.prisma, userId),
-              }
-            : {}),
-        },
-      });
+      const where = { id: run.id, ...leaseLapsed(now) };
+      const interrupted = {
+        status: 'failed',
+        error: 'INTERRUPTED',
+        finished_at: now,
+        lease_expires_at: null,
+      };
+      let recovered = { count: 0 };
+      if (run.auto_free_match && run.free_match_outcome === null) {
+        recovered = await this.prisma.jobSearchRun.updateMany({
+          where: { ...where, free_match_outcome: { equals: Prisma.DbNull } },
+          data: {
+            ...interrupted,
+            free_match_outcome: await stoppedFreeMatch(this.prisma, userId),
+          },
+        });
+      }
+      if (recovered.count === 0) {
+        recovered = await this.prisma.jobSearchRun.updateMany({
+          where,
+          data: interrupted,
+        });
+      }
       if (recovered.count === 1) {
         this.logger.warn(
           `Search run ${run.id} of user ${userId} was interrupted`,
