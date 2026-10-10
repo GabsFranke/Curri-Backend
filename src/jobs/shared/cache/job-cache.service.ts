@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { LoggerService } from '../../../logger/logger.service';
 import { PrismaService } from '../../../database/prisma.service';
 import {
@@ -106,12 +107,14 @@ export class JobCacheService {
   }
 
   /**
-   * Batch lookup in one query. The map holds only fresh rows, keyed by job
-   * hash; expired and unknown hashes are absent. Lookup errors are logged and
-   * yield an empty map (every hash is a miss).
+   * Batch lookup in one query, through `client` (a caller's transaction,
+   * for example one holding a lock) or the pool. The map holds only fresh
+   * rows, keyed by job hash; expired and unknown hashes are absent. Lookup
+   * errors are logged and yield an empty map (every hash is a miss).
    */
   async getByHashes(
     jobHashes: string[],
+    client: Prisma.TransactionClient = this.prisma,
   ): Promise<Map<string, CachedJobRequirements>> {
     const unique = [...new Set(jobHashes.filter((hash) => !!hash))];
     const found = new Map<string, CachedJobRequirements>();
@@ -121,7 +124,7 @@ export class JobCacheService {
     }
 
     try {
-      const rows = await this.prisma.jobRequirementsCache.findMany({
+      const rows = await client.jobRequirementsCache.findMany({
         where: {
           job_hash: { in: unique },
           extracted_at: { gte: expiryCutoff() },

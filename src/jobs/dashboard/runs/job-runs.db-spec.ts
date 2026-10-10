@@ -2035,6 +2035,40 @@ describe('job runs on a real database (5899)', () => {
         await expectDisjointPending(userId);
       });
 
+      it('moves a card out of a queued paid bulk run that holds the balance, which gives up the posting share of its reservation', async () => {
+        const userId = await createUser();
+        const postingIds = await seedMany(userId, 3);
+        const [p] = postingIds;
+        const all = await estimateOf(userId, postingIds);
+        const rest = await estimateOf(userId, postingIds.slice(1));
+        const one = await estimateOf(userId, [p]);
+        // Enough for the rest of the bulk run and the card as its own run
+        // (each run pays its own insight call), not for both runs whole.
+        expect(rest + one).toBeGreaterThan(all);
+        await setBalance(userId, rest + one);
+        const bulk = await h.matchRuns.start(userId, {
+          postingIds,
+          maxCostCents: all,
+        });
+        h.scheduler.clear();
+
+        const moved = await h.matchRuns.scoreCard(userId, p);
+        h.scheduler.clear();
+
+        expect(moved).toMatchObject({
+          scoring: 'queued',
+          run: { lane: 'single', postingIds: [p] },
+        });
+        const after = await runOf(bulk.id);
+        expect(after).toMatchObject({
+          status: 'queued',
+          posting_ids: postingIds.slice(1),
+          total: 2,
+        });
+        expect(after.estimated_cost_cents!.toNumber()).toBeCloseTo(rest, 4);
+        await expectDisjointPending(userId);
+      });
+
       it('answers 409 MATCH_QUEUE_FULL above 20 active runs', async () => {
         const userId = await createUser({ balanceCents: 100_000 });
         const postingIds = await seedMany(userId, 21);

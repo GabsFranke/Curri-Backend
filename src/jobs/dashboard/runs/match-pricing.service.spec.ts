@@ -79,12 +79,10 @@ describe('MatchPricingService', () => {
     ]);
 
     expect(jobCache.getByHashes).toHaveBeenCalledTimes(1);
-    expect(jobCache.getByHashes).toHaveBeenCalledWith([
-      'hash-1',
-      pastedHash,
-      'hash-3',
-      'hash-4',
-    ]);
+    expect(jobCache.getByHashes).toHaveBeenCalledWith(
+      ['hash-1', pastedHash, 'hash-3', 'hash-4'],
+      undefined,
+    );
     expect(
       priced.map(({ postingId, cached }) => ({ postingId, cached })),
     ).toEqual([
@@ -97,6 +95,27 @@ describe('MatchPricingService', () => {
     ]);
     expect(priced[1].listing.description).toBe(pasted);
     expect(priced[0].listing).toMatchObject({ id: 'ext-1', title: 'Job 1' });
+  });
+
+  it('reads the cache through the transaction it is given', async () => {
+    const jobCache = { getByHashes: jest.fn().mockResolvedValue(new Map()) };
+    const service = new MatchPricingService(
+      jobCache as unknown as JobCacheService,
+    );
+    const tx = {};
+
+    await service.price(
+      [
+        {
+          posting_id: 'posting-1',
+          posting: posting(1),
+          custom_description: null,
+        },
+      ],
+      tx as never,
+    );
+
+    expect(jobCache.getByHashes).toHaveBeenCalledWith(['hash-1'], tx);
   });
 
   it('makes no query for no postings', async () => {

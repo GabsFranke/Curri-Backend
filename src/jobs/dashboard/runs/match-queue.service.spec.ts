@@ -83,6 +83,7 @@ describe('MatchQueueService', () => {
     >;
     $queryRaw: jest.Mock;
     jobsUserSettings: { findUnique: jest.Mock };
+    userJobState: { findMany: jest.Mock };
   };
   let prisma: {
     userJobState: { findUnique: jest.Mock };
@@ -138,6 +139,12 @@ describe('MatchQueueService', () => {
         ),
       },
       $queryRaw: jest.fn().mockResolvedValue([{ remaining: 1 }]),
+      userJobState: {
+        findMany: jest.fn(
+          ({ where }: { where: { posting_id: { in: string[] } } }) =>
+            Promise.resolve(where.posting_id.in.map(state)),
+        ),
+      },
       jobsUserSettings: {
         findUnique: jest.fn().mockResolvedValue({
           auto_score: true,
@@ -757,8 +764,11 @@ describe('MatchQueueService', () => {
         ...unknown[],
       ];
       expect(sql.join('?')).toContain('array_remove(posting_ids, ?)');
+      expect(sql.join('?')).toContain('estimated_cost_cents = ?');
       expect(sql.join('?')).toContain("status = 'queued'");
-      expect(params).toEqual(['p', 'bulk', 'p']);
+      // An emptied run holds nothing; only the card is priced.
+      expect(params).toEqual(['p', new Prisma.Decimal(0), 'bulk', 'p']);
+      expect(pricing.price).toHaveBeenCalledTimes(1);
       expect(tx.jobMatchRun.updateMany).toHaveBeenCalledWith({
         where: { id: 'bulk', status: 'queued' },
         data: expect.objectContaining({
@@ -774,6 +784,82 @@ describe('MatchQueueService', () => {
       expect(tx.jobMatchRun.create).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['the posting share', 4.5, 3],
+      ['at most the card estimate when the rest got cheaper', 9, 7.5],
+      ['nothing when the rest costs more now', 2, 2],
+    ])(
+      'moves a posting out of a queued paid bulk run, whose reservation gives up %s',
+      async (_label, before, after) => {
+        runs = [
+          active({
+            id: 'bulk',
+            posting_ids: ['q', 'p', 'r'],
+            estimated_cost_cents: new Prisma.Decimal(before),
+          }),
+        ];
+
+        await queue.scoreCard(USER, 'p');
+
+        // The rest priced as it is now, in run order, under the lock.
+        expect(pricing.price).toHaveBeenLastCalledWith(
+          [state('q'), state('r')],
+          tx,
+        );
+        const [, ...params] = tx.$queryRaw.mock.calls[0] as unknown[];
+        expect(params).toEqual(['p', new Prisma.Decimal(after), 'bulk', 'p']);
+      },
+    );
+
+    it('keeps a bulk run without an estimate as it is', async () => {
+      runs = [
+        active({
+          id: 'bulk',
+          posting_ids: ['p', 'q'],
+          estimated_cost_cents: null,
+        }),
+      ];
+
+      await queue.scoreCard(USER, 'p');
+
+      const [, ...params] = tx.$queryRaw.mock.calls[0] as unknown[];
+      expect(params).toEqual(['p', null, 'bulk', 'p']);
+      expect(tx.userJobState.findMany).not.toHaveBeenCalled();
+    });
+
+    it('checks only what the card adds to the reservation the bulk run gives up', async () => {
+      runs = [
+        active({
+          id: 'bulk',
+          posting_ids: ['p', 'q', 'r'],
+          estimated_cost_cents: new Prisma.Decimal(4.5),
+        }),
+      ];
+      billing.getBalanceCents.mockResolvedValue(4.5);
+
+      const card = await queue.scoreCard(USER, 'p');
+
+      expect(card.scoring).toBe('queued');
+      expect(userState.heldCents).toHaveBeenCalledWith(tx, USER, [
+        expect.objectContaining({
+          id: 'bulk',
+          estimated_cost_cents: new Prisma.Decimal(3),
+        }),
+      ]);
+
+      billing.getBalanceCents.mockResolvedValue(4.4);
+      runs = [
+        active({
+          id: 'bulk',
+          posting_ids: ['p', 'q', 'r'],
+          estimated_cost_cents: new Prisma.Decimal(4.5),
+        }),
+      ];
+      await expect(queue.scoreCard(USER, 'p')).rejects.toBeInstanceOf(
+        InsufficientFundsException,
+      );
+    });
+
     it('reports scoring in the bulk run when it was claimed before the move', async () => {
       runs = [active({ id: 'bulk', posting_ids: ['p', 'q'] })];
       tx.$queryRaw.mockResolvedValue([]);
@@ -785,13 +871,15 @@ describe('MatchQueueService', () => {
       expect(scheduler.schedule).not.toHaveBeenCalled();
     });
 
-    it('answers 402 and 409 MATCH_QUEUE_FULL before any write', async () => {
+    it('answers 402 before creating the card run (the move rolls back with it), and 409 MATCH_QUEUE_FULL before any write', async () => {
       billing.getBalanceCents.mockResolvedValue(1);
       runs = [active({ id: 'bulk', posting_ids: ['p'] })];
       await expect(queue.scoreCard(USER, 'p')).rejects.toBeInstanceOf(
         InsufficientFundsException,
       );
+      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
 
+      tx.$queryRaw.mockClear();
       billing.getBalanceCents.mockResolvedValue(100);
       runs = Array.from({ length: 20 }, (_, i) => active({ id: `r${i}` }));
       expect(await failure(queue.scoreCard(USER, 'p'))).toMatchObject({

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { JobPosting } from '@prisma/client';
+import type { JobPosting, Prisma } from '@prisma/client';
 import {
   JobCacheService,
   KEYWORD_FALLBACK_MODEL,
@@ -35,15 +35,22 @@ export interface PricedPosting extends PricedJob {
 export class MatchPricingService {
   constructor(private readonly jobCache: JobCacheService) {}
 
-  /** `states` priced, in the same order. */
-  async price(states: readonly PricingState[]): Promise<PricedPosting[]> {
+  /**
+   * `states` priced, in the same order. `client`: the transaction to read
+   * the cache through (a caller holding the billed-operation lock), else
+   * the pool.
+   */
+  async price(
+    states: readonly PricingState[],
+    client?: Prisma.TransactionClient,
+  ): Promise<PricedPosting[]> {
     if (states.length === 0) {
       return [];
     }
     const hashes = states.map((state) =>
       contentHashForUser(state.posting, state.custom_description),
     );
-    const cache = await this.jobCache.getByHashes(hashes);
+    const cache = await this.jobCache.getByHashes(hashes, client);
     return states.map((state, index) => {
       const entry = cache.get(hashes[index]);
       return {

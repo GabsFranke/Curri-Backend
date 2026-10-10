@@ -281,6 +281,21 @@ describe('JobCacheService', () => {
       });
     });
 
+    it('reads through the client it is given', async () => {
+      const { service, table } = build();
+      const { table: txTable } = makeTable([
+        row({ id: 'r1', job_hash: 'fresh', extracted_at: daysAgo(1) }),
+      ]);
+
+      const found = await service.getByHashes(['fresh'], {
+        jobRequirementsCache: txTable,
+      } as never);
+
+      expect(found.get('fresh')?.id).toBe('r1');
+      expect(txTable.findMany).toHaveBeenCalledTimes(1);
+      expect(table.findMany).not.toHaveBeenCalled();
+    });
+
     it('makes no query for an empty input', async () => {
       const { service, table } = build();
 

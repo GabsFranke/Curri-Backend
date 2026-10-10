@@ -446,13 +446,17 @@ export class MatchQueueService {
    *   `scoring` (nothing is created or charged);
    * - a posting queued in a single-lane run or a free run: that run,
    *   `queued` (free work is never moved to a paid run);
-   * - a posting queued in a paid bulk run: moved out of it (an emptied run
-   *   is cancelled; its reservation is left as it was), unless that run was
-   *   claimed meanwhile (then it is `scoring` there);
+   * - a posting queued in a paid bulk run: moved out of it, unless that run
+   *   was claimed meanwhile (then it is `scoring` there). In the same
+   *   statement the run's reservation gives up the moved posting's share:
+   *   the reservation minus what the rest costs now, at most the card's
+   *   estimate (the rest keeps what the user agreed to for it) and never
+   *   below 0. An emptied run is cancelled and holds nothing;
    * - otherwise, and after a move: appended to the newest queued
    *   single-lane run with fewer than 10 postings, else a new one.
-   * Checked first: 409 `MATCH_QUEUE_FULL`, 402 when the estimate is above
-   * the balance minus the reservations of the active paid runs.
+   * Checked: 409 `MATCH_QUEUE_FULL` first, then 402 when the estimate is
+   * above the balance minus what the paid runs hold after the move (a 402
+   * rolls the move back).
    *
    * @throws 404 `JOB_NOT_FOUND` when the posting is not in the user's feed
    */
@@ -500,14 +504,43 @@ export class MatchQueueService {
         if (!queueHasRoom(active, pendingAfterMove, target ? 0 : 1, 1)) {
           throw matchQueueFull();
         }
-        await this.assertAvailable(tx, userId, active, estimate);
 
         let emptied: string | null = null;
+        let held: readonly ActiveMatchRun[] = active;
         if (holder) {
+          // The holder's postings cannot change while the lock is held.
+          const rest = holder.posting_ids.filter((id) => id !== postingId);
+          let reserved = holder.estimated_cost_cents;
+          if (reserved !== null && rest.length === 0) {
+            reserved = new Prisma.Decimal(0);
+          } else if (reserved !== null) {
+            const states = await tx.userJobState.findMany({
+              where: { auth0_user_id: userId, posting_id: { in: rest } },
+              select: {
+                posting_id: true,
+                custom_description: true,
+                posting: true,
+              },
+            });
+            const byId = new Map(states.map((row) => [row.posting_id, row]));
+            const restCost = this.billing.estimateRunCostCents(
+              await this.pricing.price(
+                rest.flatMap((id) => byId.get(id) ?? []),
+                tx,
+              ),
+            );
+            reserved = reserved.minus(
+              Prisma.Decimal.min(
+                estimate,
+                Prisma.Decimal.max(0, reserved.minus(restCost)),
+              ),
+            );
+          }
           const moved = await tx.$queryRaw<Array<{ remaining: number }>>`
             UPDATE "user_content"."job_match_runs"
             SET posting_ids = array_remove(posting_ids, ${postingId}),
                 total = total - 1,
+                estimated_cost_cents = ${reserved},
                 updated_at = now() AT TIME ZONE 'UTC'
             WHERE id = ${holder.id}
               AND status = 'queued'
@@ -521,6 +554,11 @@ export class MatchQueueService {
               emptied: null,
             };
           }
+          held = active.map((run) =>
+            run.id === holder.id
+              ? { ...run, estimated_cost_cents: reserved }
+              : run,
+          );
           if (Number(moved[0].remaining) === 0) {
             const cancelled = await tx.jobMatchRun.updateMany({
               where: { id: holder.id, status: 'queued' },
@@ -533,6 +571,7 @@ export class MatchQueueService {
             emptied = cancelled.count === 1 ? holder.id : null;
           }
         }
+        await this.assertAvailable(tx, userId, held, estimate);
 
         if (target) {
           const appended = await tx.jobMatchRun.updateMany({
