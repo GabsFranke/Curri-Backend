@@ -20,6 +20,8 @@
  */
 import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
+import { createServer } from 'http';
+import type { AddressInfo } from 'net';
 import { join } from 'path';
 import { HttpException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
@@ -1871,6 +1873,112 @@ describe('jobs feed on a real database (5899)', () => {
       expect([ars.salary_min, ars.salary_min_usd]).toEqual([
         24_000_000, 16_000,
       ]);
+    });
+
+    // Last of the block: it moves the ARS rate the tests above rely on.
+    it('a rate that moved more than 50% waits for a fetch 12 hours later to confirm it', async () => {
+      const HOUR = 60 * 60 * 1000;
+      // A local stand-in for the rates API (stored ARS: 1,500 per USD).
+      let arsPerUsd = 3_500;
+      const server = createServer((_request, response) => {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(
+          JSON.stringify({
+            result: 'success',
+            time_last_update_utc: 'Fri, 09 Oct 2026 00:02:31 +0000',
+            time_next_update_utc: 'Sat, 10 Oct 2026 00:02:31 +0000',
+            base_code: 'USD',
+            rates: { USD: 1, ARS: arsPerUsd, EUR: 1 / 1.1, PLN: 4 },
+          }),
+        );
+      });
+      await new Promise<void>((resolve) =>
+        server.listen(0, '127.0.0.1', resolve),
+      );
+      const { port } = server.address() as AddressInfo;
+      process.env.EXCHANGE_RATES_URL = `http://127.0.0.1:${port}/rates`;
+      const log = jest.fn();
+      const warn = jest.fn();
+      const local = new ExchangeRatesService(asService, {
+        log,
+        warn,
+      } as unknown as LoggerService);
+      delete process.env.EXCHANGE_RATES_URL;
+      // ARS per USD, rounded: a float sent as a raw query parameter can come
+      // back one unit off in its last digit.
+      const storedArs = async () => {
+        const row = await prisma.currencyRate.findUniqueOrThrow({
+          where: { code: 'ARS' },
+        });
+        return {
+          perUsd: Math.round(1 / row.usd_per_unit),
+          pendingPerUsd:
+            row.pending_usd_per_unit === null
+              ? null
+              : Math.round(1 / row.pending_usd_per_unit),
+          pendingSince: row.pending_since,
+        };
+      };
+      // Past the hour gap of the rates stored in beforeAll.
+      const start = Date.now() + 2 * HOUR;
+
+      try {
+        // Down 57%: the stored rate stays, the new one is pending.
+        expect(await local.refresh(start)).toBe(true);
+        expect(await storedArs()).toEqual({
+          perUsd: 1_500,
+          pendingPerUsd: 3_500,
+          pendingSince: new Date(start),
+        });
+        expect(local.toUsd(1_500, 'ARS')).toBe(1);
+
+        // 6 hours later, 2.9% off the pending rate: still waiting.
+        arsPerUsd = 3_600;
+        expect(await local.refresh(start + 6 * HOUR)).toBe(true);
+        expect(await storedArs()).toEqual({
+          perUsd: 1_500,
+          pendingPerUsd: 3_500,
+          pendingSince: new Date(start),
+        });
+
+        // 12 hours after it was first fetched: the new rate is taken.
+        expect(await local.refresh(start + 12 * HOUR)).toBe(true);
+        expect(await storedArs()).toEqual({
+          perUsd: 3_600,
+          pendingPerUsd: null,
+          pendingSince: null,
+        });
+        expect(local.toUsd(3_600, 'ARS')).toBe(1);
+        expect(warn).toHaveBeenCalledWith(
+          'Exchange rate moves of more than 50% confirmed 12 hours later, new rates taken: ARS',
+        );
+        // The salaries follow: ARS 24,000,000 is USD 6,667 now.
+        const ars = await prisma.jobPosting.findUniqueOrThrow({
+          where: { id: payIds.ars },
+        });
+        expect(ars.salary_min_usd).toBe(6_667);
+
+        // A spike, then a fetch back near the stored rate: dropped.
+        arsPerUsd = 9_000;
+        expect(await local.refresh(start + 13 * HOUR)).toBe(true);
+        expect(await storedArs()).toEqual({
+          perUsd: 3_600,
+          pendingPerUsd: 9_000,
+          pendingSince: new Date(start + 13 * HOUR),
+        });
+        arsPerUsd = 3_700;
+        expect(await local.refresh(start + 14 * HOUR)).toBe(true);
+        expect(await storedArs()).toEqual({
+          perUsd: 3_700,
+          pendingPerUsd: null,
+          pendingSince: null,
+        });
+        expect(log).toHaveBeenCalledWith(
+          'Pending exchange rate moves dropped, back within 50% of the stored rates: ARS',
+        );
+      } finally {
+        server.close();
+      }
     });
   });
 });

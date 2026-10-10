@@ -740,10 +740,14 @@ model JobPosting {
 
 /// Daily exchange rates (Exchange Rate API, open.er-api.com): what one unit of each currency is worth in USD.
 model CurrencyRate {
-  code              String    @id // ISO 4217, uppercase
-  usd_per_unit      Float     @map("usd_per_unit")
-  source_updated_at DateTime? @map("source_updated_at") @db.Timestamptz(3) // the API's time_last_update_utc
-  fetched_at        DateTime  @map("fetched_at") @db.Timestamptz(3)
+  code                 String    @id // ISO 4217, uppercase
+  usd_per_unit         Float     @map("usd_per_unit")
+  source_updated_at    DateTime? @map("source_updated_at") @db.Timestamptz(3) // the API's time_last_update_utc
+  fetched_at           DateTime  @map("fetched_at") @db.Timestamptz(3)
+  // A fetched rate that moved more than 50% from usd_per_unit, kept aside
+  // until a fetch 12 hours later confirms it (within 5%); null when none.
+  pending_usd_per_unit Float?    @map("pending_usd_per_unit")
+  pending_since        DateTime? @map("pending_since") @db.Timestamptz(3)
 
   @@map("currency_rates")
   @@schema("user_content")

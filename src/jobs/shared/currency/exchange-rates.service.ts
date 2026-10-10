@@ -66,38 +66,111 @@ export interface UsdRecompute {
 
 /**
  * Largest move of a rate between two fetches (50%): a currency whose new
- * rate differs more keeps its stored rate (a bad daily value must not
- * reprice every salary in it).
+ * rate differs more keeps its stored rate until a later fetch confirms the
+ * new one ({@link reconcileRates}), so one bad daily value does not reprice
+ * every salary in it.
  */
 export const MAX_RATE_MOVE = 0.5;
+
+/** Largest gap between a pending rate and the fetched rate that confirms it (5%). */
+export const PENDING_RATE_TOLERANCE = 0.05;
+
+/** Least time from the first fetch of a pending rate to the one that confirms it (12 hours). */
+export const PENDING_RATE_CONFIRM_MS = 12 * 60 * 60 * 1000;
 
 /** Least time between two reloads made for a currency with no rate. */
 const MISS_RELOAD_GAP_MS = 60_000;
 
+/** A row of `currency_rates` as {@link reconcileRates} reads it. */
+export interface StoredRate {
+  code: string;
+  usd_per_unit: number;
+  pending_usd_per_unit: number | null;
+  pending_since: Date | null;
+}
+
+/** A fetched rate kept aside, and when it was first fetched. */
+export interface PendingRate {
+  rate: number;
+  since: Date;
+}
+
+/** What {@link reconcileRates} decided; codes sorted. */
+export interface RateMoves {
+  /** Moved more than {@link MAX_RATE_MOVE}: stored rate kept, new one pending. */
+  held: string[];
+  /** Pending rate confirmed: the fetched rate taken. */
+  accepted: string[];
+  /** Pending rate dropped: the fetched rate is back near the stored one. */
+  dropped: string[];
+  /** The pending rates to store, by code. */
+  pending: Map<string, PendingRate>;
+}
+
+function relativeMove(from: number, to: number): number {
+  return Math.abs(to - from) / from;
+}
+
+function pendingOf(row: StoredRate): PendingRate | null {
+  const rate = row.pending_usd_per_unit;
+  return rate !== null && Number.isFinite(rate) && rate > 0 && row.pending_since
+    ? { rate, since: row.pending_since }
+    : null;
+}
+
 /**
- * Keeps the stored rate of every currency of `parsed` whose new rate moved
- * more than {@link MAX_RATE_MOVE} from it (in place).
- *
- * @returns the codes that kept their stored rate
+ * Checks the fetched rates of `parsed` against the stored ones, in place.
+ * A rate that moved more than {@link MAX_RATE_MOVE} from the stored one
+ * keeps the stored rate and becomes pending. A later fetch at least
+ * {@link PENDING_RATE_CONFIRM_MS} after the pending rate was first fetched,
+ * within {@link PENDING_RATE_TOLERANCE} of it, takes the fetched rate (a
+ * real devaluation); one that differs more replaces the pending rate; one
+ * back within {@link MAX_RATE_MOVE} of the stored rate drops it. Currencies
+ * new to the table are taken as fetched.
  */
-export function keepSteadyRates(
+export function reconcileRates(
   parsed: { usdPerUnit: Map<string, number> },
-  stored: ReadonlyArray<{ code: string; usd_per_unit: number }>,
-): string[] {
-  const kept: string[] = [];
-  for (const { code, usd_per_unit: old } of stored) {
-    const fresh = parsed.usdPerUnit.get(code);
-    if (
-      fresh !== undefined &&
-      Number.isFinite(old) &&
-      old > 0 &&
-      Math.abs(fresh - old) / old > MAX_RATE_MOVE
-    ) {
-      parsed.usdPerUnit.set(code, old);
-      kept.push(code);
+  stored: ReadonlyArray<StoredRate>,
+  now: Date,
+): RateMoves {
+  const moves: RateMoves = {
+    held: [],
+    accepted: [],
+    dropped: [],
+    pending: new Map(),
+  };
+  for (const row of stored) {
+    const fresh = parsed.usdPerUnit.get(row.code);
+    const old = row.usd_per_unit;
+    if (fresh === undefined || !Number.isFinite(old) || old <= 0) {
+      continue;
     }
+    const pending = pendingOf(row);
+    if (relativeMove(old, fresh) <= MAX_RATE_MOVE) {
+      if (pending) {
+        moves.dropped.push(row.code);
+      }
+      continue;
+    }
+    if (
+      pending &&
+      relativeMove(pending.rate, fresh) <= PENDING_RATE_TOLERANCE
+    ) {
+      if (now.getTime() - pending.since.getTime() >= PENDING_RATE_CONFIRM_MS) {
+        moves.accepted.push(row.code);
+        continue;
+      }
+      moves.pending.set(row.code, pending);
+    } else {
+      moves.pending.set(row.code, { rate: fresh, since: now });
+    }
+    parsed.usdPerUnit.set(row.code, old);
+    moves.held.push(row.code);
   }
-  return kept.sort();
+  moves.held.sort();
+  moves.accepted.sort();
+  moves.dropped.sort();
+  return moves;
 }
 
 /**
@@ -332,7 +405,11 @@ export class ExchangeRatesService
     }
     this.lastAttemptAt = now;
 
-    let outcome: ParsedRates | 'busy' | 'current' | null;
+    let outcome:
+      | { parsed: ParsedRates; moves: RateMoves }
+      | 'busy'
+      | 'current'
+      | null;
     try {
       outcome = await this.prisma.$transaction(
         async (tx) => {
@@ -352,19 +429,16 @@ export class ExchangeRatesService
             return 'current';
           }
           const parsed = await this.fetchRates(now);
-          if (parsed) {
-            const stored = await tx.$queryRaw<
-              Array<{ code: string; usd_per_unit: number }>
-            >`SELECT code, usd_per_unit FROM "user_content"."currency_rates"`;
-            const kept = keepSteadyRates(parsed, stored);
-            if (kept.length > 0) {
-              this.logger.warn(
-                `Exchange rates moved more than ${MAX_RATE_MOVE * 100}% since the last fetch, old rates kept: ${kept.join(', ')}`,
-              );
-            }
-            await this.store(tx, parsed, new Date(now));
+          if (!parsed) {
+            return null;
           }
-          return parsed;
+          const stored = await tx.$queryRaw<StoredRate[]>`
+            SELECT code, usd_per_unit, pending_usd_per_unit, pending_since
+            FROM "user_content"."currency_rates"
+          `;
+          const moves = reconcileRates(parsed, stored, new Date(now));
+          await this.store(tx, parsed, new Date(now), moves.pending);
+          return { parsed, moves };
         },
         { timeout: STORE_TRANSACTION_TIMEOUT_MS },
       );
@@ -381,9 +455,11 @@ export class ExchangeRatesService
     if (!outcome) {
       return false;
     }
-    this.usdPerUnit = outcome.usdPerUnit;
+    const { parsed, moves } = outcome;
+    this.usdPerUnit = parsed.usdPerUnit;
     this.fetchedAt = new Date(now);
-    this.nextUpdateAt = outcome.nextUpdateAt;
+    this.nextUpdateAt = parsed.nextUpdateAt;
+    this.logMoves(moves);
 
     let recomputed: UsdRecompute | null = null;
     try {
@@ -394,9 +470,30 @@ export class ExchangeRatesService
       );
     }
     this.logger.log(
-      `Exchange rates refreshed: ${outcome.usdPerUnit.size} currencies (updated ${outcome.sourceUpdatedAt?.toISOString() ?? 'at an unknown time'})${recomputed === null ? '' : `, ${recomputed.changed} postings recomputed`}${recomputed?.implausible ? `, ${recomputed.implausible} implausible salaries left without USD values` : ''}`,
+      `Exchange rates refreshed: ${parsed.usdPerUnit.size} currencies (updated ${parsed.sourceUpdatedAt?.toISOString() ?? 'at an unknown time'})${recomputed === null ? '' : `, ${recomputed.changed} postings recomputed`}${recomputed?.implausible ? `, ${recomputed.implausible} implausible salaries left without USD values` : ''}`,
     );
     return true;
+  }
+
+  /** Logs what a refresh did with the rates that moved ({@link reconcileRates}). */
+  private logMoves(moves: RateMoves): void {
+    const percent = MAX_RATE_MOVE * 100;
+    const hours = PENDING_RATE_CONFIRM_MS / (60 * 60 * 1000);
+    if (moves.held.length > 0) {
+      this.logger.warn(
+        `Exchange rates moved more than ${percent}% since the last fetch, old rates kept until a fetch ${hours} hours later confirms the new ones: ${moves.held.join(', ')}`,
+      );
+    }
+    if (moves.accepted.length > 0) {
+      this.logger.warn(
+        `Exchange rate moves of more than ${percent}% confirmed ${hours} hours later, new rates taken: ${moves.accepted.join(', ')}`,
+      );
+    }
+    if (moves.dropped.length > 0) {
+      this.logger.log(
+        `Pending exchange rate moves dropped, back within ${percent}% of the stored rates: ${moves.dropped.join(', ')}`,
+      );
+    }
   }
 
   /**
@@ -551,12 +648,14 @@ export class ExchangeRatesService
 
   /**
    * Replaces `currency_rates` with `parsed`: every rate upserted in one
-   * statement, and the codes the API no longer lists deleted.
+   * statement (clearing the pending rates), the codes the API no longer
+   * lists deleted, then the `pending` rates set ({@link reconcileRates}).
    */
   private async store(
     tx: Prisma.TransactionClient,
     parsed: ParsedRates,
     fetchedAt: Date,
+    pending: ReadonlyMap<string, PendingRate>,
   ): Promise<void> {
     const codes = [...parsed.usdPerUnit.keys()];
     const values = codes.map((code) => parsed.usdPerUnit.get(code) as number);
@@ -568,12 +667,28 @@ export class ExchangeRatesService
       ON CONFLICT (code) DO UPDATE
       SET usd_per_unit = EXCLUDED.usd_per_unit,
           source_updated_at = EXCLUDED.source_updated_at,
-          fetched_at = EXCLUDED.fetched_at
+          fetched_at = EXCLUDED.fetched_at,
+          pending_usd_per_unit = NULL,
+          pending_since = NULL
     `;
     await tx.$executeRaw`
       DELETE FROM "user_content"."currency_rates"
       WHERE NOT (code = ANY(${codes}::text[]))
     `;
+    if (pending.size > 0) {
+      const entries = [...pending];
+      const pendingCodes = entries.map(([code]) => code);
+      const rates = entries.map(([, each]) => each.rate);
+      const since = entries.map(([, each]) => each.since.toISOString());
+      await tx.$executeRaw`
+        UPDATE "user_content"."currency_rates" AS r
+        SET pending_usd_per_unit = p.rate,
+            pending_since = p.since::timestamptz
+        FROM unnest(${pendingCodes}::text[], ${rates}::float8[], ${since}::text[])
+          AS p(code, rate, since)
+        WHERE r.code = p.code
+      `;
+    }
   }
 }
 

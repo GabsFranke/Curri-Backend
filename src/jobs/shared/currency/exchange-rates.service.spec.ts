@@ -9,8 +9,8 @@ import {
   EXCHANGE_RATES_RATE_LIMIT_WAIT_MS,
   ExchangeRatesService,
   USD_RECOMPUTE_BATCH_SIZE,
-  keepSteadyRates,
   parseRates,
+  reconcileRates,
 } from './exchange-rates.service';
 
 // Mock axios: the real API is never called.
@@ -58,7 +58,12 @@ describe('ExchangeRatesService', () => {
   /** `max(fetched_at)` of the table when a refresh re-reads it. */
   let storedFetchedAt: Date | null;
   /** The rates of the table when a refresh compares the fetched ones. */
-  let storedRates: Array<{ code: string; usd_per_unit: number }>;
+  let storedRates: Array<{
+    code: string;
+    usd_per_unit: number;
+    pending_usd_per_unit: number | null;
+    pending_since: Date | null;
+  }>;
   let logger: { log: jest.Mock; warn: jest.Mock };
   const env = { ...process.env };
 
@@ -228,27 +233,85 @@ describe('ExchangeRatesService', () => {
       );
     });
 
-    it('keeps the stored rate of a currency that moved more than 50%, with a warning', async () => {
+    it('keeps the stored rate of a currency that moved more than 50%, pending the new one', async () => {
+      const stored = (code: string, usdPerUnit: number) => ({
+        code,
+        usd_per_unit: usdPerUnit,
+        pending_usd_per_unit: null,
+        pending_since: null,
+      });
       storedRates = [
         // ARS 500 per USD stored, 1,518.44 fetched: down 67%.
-        { code: 'ARS', usd_per_unit: 1 / 500 },
+        stored('ARS', 1 / 500),
         // EUR barely moved.
-        { code: 'EUR', usd_per_unit: 1 / 0.85 },
+        stored('EUR', 1 / 0.85),
         // BRL 2 per USD stored, 5.32 fetched: down 62%.
-        { code: 'BRL', usd_per_unit: 1 / 2 },
+        stored('BRL', 1 / 2),
       ];
       mockGet.mockResolvedValueOnce(response());
       const rates = build();
 
       await expect(rates.refresh(NOW)).resolves.toBe(true);
 
-      const values = tx.$executeRaw.mock.calls[0] as unknown[];
-      expect(values[4]).toEqual([1, 1 / 500, 1 / 0.8547, 1 / 2]);
+      // The upsert keeps the stored ARS and BRL rates and clears every
+      // pending rate; the pending ones are then set apart.
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(3);
+      const [upsert, ...values] = tx.$executeRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        ...unknown[],
+      ];
+      expect(upsert.join('?')).toContain('pending_usd_per_unit = NULL');
+      expect(values[3]).toEqual([1, 1 / 500, 1 / 0.8547, 1 / 2]);
+      const [pending, ...pendingValues] = tx.$executeRaw.mock.calls[2] as [
+        TemplateStringsArray,
+        ...unknown[],
+      ];
+      expect(pending.join('?')).toContain('SET pending_usd_per_unit = p.rate');
+      expect(pendingValues).toEqual([
+        ['ARS', 'BRL'],
+        [1 / 1518.44, 1 / 5.32],
+        [new Date(NOW).toISOString(), new Date(NOW).toISOString()],
+      ]);
       expect(rates.toUsd(1_000, 'ARS')).toBe(2);
       expect(rates.toUsd(1_000, 'BRL')).toBe(500);
       expect(rates.toUsd(1_000, 'EUR')).toBe(1_170);
       expect(logger.warn).toHaveBeenCalledWith(
-        'Exchange rates moved more than 50% since the last fetch, old rates kept: ARS, BRL',
+        'Exchange rates moved more than 50% since the last fetch, old rates kept until a fetch 12 hours later confirms the new ones: ARS, BRL',
+      );
+    });
+
+    it('takes a pending rate a fetch confirms 12 hours later, and drops one back near the stored rate', async () => {
+      storedRates = [
+        // Pending since 13 hours ago at 1,500 per USD; 1,518.44 is 1.2% off.
+        {
+          code: 'ARS',
+          usd_per_unit: 1 / 500,
+          pending_usd_per_unit: 1 / 1500,
+          pending_since: new Date(NOW - 13 * HOUR),
+        },
+        // Pending at 10 per USD; 5.32 is within 50% of the stored 4.
+        {
+          code: 'BRL',
+          usd_per_unit: 1 / 4,
+          pending_usd_per_unit: 1 / 10,
+          pending_since: new Date(NOW - 13 * HOUR),
+        },
+      ];
+      mockGet.mockResolvedValueOnce(response());
+      const rates = build();
+
+      await expect(rates.refresh(NOW)).resolves.toBe(true);
+
+      // No pending rate left to store.
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+      const values = tx.$executeRaw.mock.calls[0] as unknown[];
+      expect(values[4]).toEqual([1, 1 / 1518.44, 1 / 0.8547, 1 / 5.32]);
+      expect(rates.toUsd(24_000_000, 'ARS')).toBe(15_806);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Exchange rate moves of more than 50% confirmed 12 hours later, new rates taken: ARS',
+      );
+      expect(logger.log).toHaveBeenCalledWith(
+        'Pending exchange rate moves dropped, back within 50% of the stored rates: BRL',
       );
     });
 
@@ -580,8 +643,21 @@ describe('ExchangeRatesService', () => {
     });
   });
 
-  describe('keepSteadyRates', () => {
-    it('keeps the stored rate when the new one moved more than 50% either way', () => {
+  describe('reconcileRates', () => {
+    const AT = new Date(NOW);
+    const row = (
+      code: string,
+      usdPerUnit: number,
+      pending: [number, number] | null = null,
+    ) => ({
+      code,
+      usd_per_unit: usdPerUnit,
+      pending_usd_per_unit: pending ? pending[0] : null,
+      // pending[1]: hours before AT the pending rate was first fetched.
+      pending_since: pending ? new Date(NOW - pending[1] * HOUR) : null,
+    });
+
+    it('holds a move of more than 50% either way, pending the new rate', () => {
       const parsed = {
         usdPerUnit: new Map([
           ['USD', 1],
@@ -593,16 +669,28 @@ describe('ExchangeRatesService', () => {
         ]),
       };
 
-      const kept = keepSteadyRates(parsed, [
-        { code: 'USD', usd_per_unit: 1 },
-        { code: 'UP', usd_per_unit: 2 },
-        { code: 'DOWN', usd_per_unit: 1 },
-        { code: 'EDGE', usd_per_unit: 1 },
-        { code: 'GONE', usd_per_unit: 1 },
-        { code: 'ZERO', usd_per_unit: 0 },
-      ]);
+      const moves = reconcileRates(
+        parsed,
+        [
+          row('USD', 1),
+          row('UP', 2),
+          row('DOWN', 1),
+          row('EDGE', 1),
+          row('GONE', 1),
+          row('ZERO', 0),
+        ],
+        AT,
+      );
 
-      expect(kept).toEqual(['DOWN', 'UP']);
+      expect(moves).toEqual({
+        held: ['DOWN', 'UP'],
+        accepted: [],
+        dropped: [],
+        pending: new Map([
+          ['UP', { rate: 3.1, since: AT }],
+          ['DOWN', { rate: 0.49, since: AT }],
+        ]),
+      });
       expect(Object.fromEntries(parsed.usdPerUnit)).toEqual({
         USD: 1,
         UP: 2,
@@ -611,6 +699,75 @@ describe('ExchangeRatesService', () => {
         NEW: 7,
         ZERO: 2,
       });
+    });
+
+    it('takes a pending rate confirmed within 5% at least 12 hours later', () => {
+      const parsed = {
+        usdPerUnit: new Map([
+          // 4.8% from the pending 0.4, first fetched 12 hours ago.
+          ['ARS', 0.4 * 0.952],
+          // 4.8% the other way, 24 hours ago.
+          ['BRL', 0.4 * 1.048],
+        ]),
+      };
+
+      const moves = reconcileRates(
+        parsed,
+        [row('ARS', 1, [0.4, 12]), row('BRL', 1, [0.4, 24])],
+        AT,
+      );
+
+      expect(moves).toEqual({
+        held: [],
+        accepted: ['ARS', 'BRL'],
+        dropped: [],
+        pending: new Map(),
+      });
+      expect(parsed.usdPerUnit.get('ARS')).toBeCloseTo(0.3808, 12);
+      expect(parsed.usdPerUnit.get('BRL')).toBeCloseTo(0.4192, 12);
+    });
+
+    it('keeps waiting before 12 hours, and restarts on a rate more than 5% off', () => {
+      const parsed = {
+        usdPerUnit: new Map([
+          // Within 5% of the pending rate, but first fetched 11 hours ago.
+          ['ARS', 0.39],
+          // 10% off the pending rate: a new pending rate, from now.
+          ['BRL', 0.36],
+        ]),
+      };
+
+      const moves = reconcileRates(
+        parsed,
+        [row('ARS', 1, [0.4, 11]), row('BRL', 1, [0.4, 30])],
+        AT,
+      );
+
+      expect(moves).toEqual({
+        held: ['ARS', 'BRL'],
+        accepted: [],
+        dropped: [],
+        pending: new Map([
+          ['ARS', { rate: 0.4, since: new Date(NOW - 11 * HOUR) }],
+          ['BRL', { rate: 0.36, since: AT }],
+        ]),
+      });
+      expect(parsed.usdPerUnit.get('ARS')).toBe(1);
+      expect(parsed.usdPerUnit.get('BRL')).toBe(1);
+    });
+
+    it('drops a pending rate when a fetch is back within 50% of the stored one', () => {
+      const parsed = { usdPerUnit: new Map([['ARS', 0.6]]) };
+
+      const moves = reconcileRates(parsed, [row('ARS', 1, [0.4, 30])], AT);
+
+      expect(moves).toEqual({
+        held: [],
+        accepted: [],
+        dropped: ['ARS'],
+        pending: new Map(),
+      });
+      expect(parsed.usdPerUnit.get('ARS')).toBe(0.6);
     });
   });
 
