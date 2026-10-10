@@ -1,4 +1,10 @@
-import { HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { CvService } from '../../../cv/cv.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
@@ -33,11 +39,17 @@ async function expectHttpError(
   promise: Promise<unknown>,
   status: HttpStatus,
   code: string,
+  hiddenId?: string,
 ): Promise<void> {
   const error = await promise.catch((caught: unknown) => caught);
   expect(error).toBeInstanceOf(HttpException);
   expect((error as HttpException).getStatus()).toBe(status);
   expect((error as HttpException).getResponse()).toMatchObject({ code });
+  if (hiddenId) {
+    expect(
+      JSON.stringify((error as HttpException).getResponse()),
+    ).not.toContain(hiddenId);
+  }
 }
 
 describe('JobTailorService', () => {
@@ -312,8 +324,59 @@ describe('JobTailorService', () => {
       expect(state.tailor_started_at).toBeNull();
     });
 
-    it('is cleared when the CV write fails, and the error passes through', async () => {
-      const failure = new NotFoundException('Template with ID x not found.');
+    it('is cleared when the CV write fails, which answers 404 TEMPLATE_NOT_FOUND without the id', async () => {
+      cv.createCvDraft.mockResolvedValueOnce({
+        success: false,
+        error: new NotFoundException(
+          `Template with ID ${PUBLIC_TEMPLATE} not found.`,
+        ),
+      });
+
+      await expectHttpError(
+        tailor({ templateId: PUBLIC_TEMPLATE }),
+        HttpStatus.NOT_FOUND,
+        'TEMPLATE_NOT_FOUND',
+        PUBLIC_TEMPLATE,
+      );
+      expect(state).toEqual({ tailored_cv_id: null, tailor_started_at: null });
+    });
+
+    it("answers a CV that is not the user's with 404 CV_NOT_FOUND without the id and clears the claim", async () => {
+      const cvId = '9c4f5061-7d8e-4f90-a012-c3d4e5f6a7b8';
+
+      await expectHttpError(
+        tailor({ cvId }),
+        HttpStatus.NOT_FOUND,
+        'CV_NOT_FOUND',
+        cvId,
+      );
+      expect(state).toEqual({ tailored_cv_id: null, tailor_started_at: null });
+    });
+
+    it('answers a failed CV write with a 500 that names no id', async () => {
+      cv.patchCvMetadata.mockResolvedValueOnce({
+        success: false,
+        error: new InternalServerErrorException(
+          `Could not patch CV metadata for CV ID ${EXISTING_CV}.`,
+        ),
+      });
+
+      const error: unknown = await tailor({ cvId: EXISTING_CV }).catch(
+        (caught: unknown) => caught,
+      );
+
+      expect(error).toBeInstanceOf(InternalServerErrorException);
+      expect((error as HttpException).message).toBe(
+        'Could not write the job onto the CV. Please try again.',
+      );
+      expect(
+        JSON.stringify((error as HttpException).getResponse()),
+      ).not.toContain(EXISTING_CV);
+      expect(state).toEqual({ tailored_cv_id: null, tailor_started_at: null });
+    });
+
+    it('passes any other CV service error through unchanged', async () => {
+      const failure = new BadRequestException('Invalid template');
       cv.createCvDraft.mockResolvedValueOnce({
         success: false,
         error: failure,
@@ -322,14 +385,6 @@ describe('JobTailorService', () => {
       await expect(tailor({ templateId: PUBLIC_TEMPLATE })).rejects.toBe(
         failure,
       );
-      expect(state).toEqual({ tailored_cv_id: null, tailor_started_at: null });
-    });
-
-    it("a CV that is not the user's passes the 404 through and clears the claim", async () => {
-      await expect(
-        tailor({ cvId: '9c4f5061-7d8e-4f90-a012-c3d4e5f6a7b8' }),
-      ).rejects.toBeInstanceOf(NotFoundException);
-      expect(state).toEqual({ tailored_cv_id: null, tailor_started_at: null });
     });
 
     it('does not clear a newer claim taken after this one expired', async () => {
@@ -393,11 +448,14 @@ describe('JobTailorService', () => {
   ])(
     'rejects %p with 400 TAILOR_TARGET_INVALID before any read',
     async (body) => {
-      await expectHttpError(
-        tailor(body),
-        HttpStatus.BAD_REQUEST,
-        'TAILOR_TARGET_INVALID',
-      );
+      const error: unknown = await tailor(body).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(HttpStatus.BAD_REQUEST);
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'TAILOR_TARGET_INVALID',
+        message: 'Choose either a template or one of your CVs.',
+      });
       expect(prisma.userJobState.findUnique).not.toHaveBeenCalled();
     },
   );

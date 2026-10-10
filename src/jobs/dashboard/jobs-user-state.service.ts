@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   JobMatchRun,
   JobsUserSettings,
@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerService } from '../../logger/logger.service';
+import { accountNotFoundError } from '../dto/jobs-http-errors';
 import { SUGGEST_LOCK_MS } from './core/jobs-dashboard.constants';
 import { isJsonObject } from './json-object.util';
 import { ACTIVE_RUN_STATUSES } from './runs/dto/runs.dto';
@@ -214,8 +215,8 @@ export class JobsUserStateService {
    * created here holds the column defaults (an empty draft) with
    * `updated_at = created_at`. The row references `app_users`, so for a
    * user without one (an account deleted while the request was in flight)
-   * the insert fails and this throws a 404 `NotFoundException` without
-   * running `fn`.
+   * the insert fails and this throws a 404 `ACCOUNT_NOT_FOUND` (the user id
+   * is never in the message) without running `fn`.
    *
    * Errors are never caught here: an error thrown by `fn` rolls everything
    * back and is rethrown. A Postgres transaction that hit an error (for
@@ -240,7 +241,7 @@ export class JobsUserStateService {
         `;
       } catch (error) {
         if (isForeignKeyViolation(error)) {
-          throw new NotFoundException(`User with Auth0 ID ${userId} not found`);
+          throw accountNotFoundError();
         }
         throw error;
       }

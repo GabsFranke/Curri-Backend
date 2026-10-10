@@ -13,7 +13,7 @@
  * source, and is deleted afterwards. No LLM or job provider is called.
  */
 import { randomUUID } from 'crypto';
-import { HttpException, NotFoundException } from '@nestjs/common';
+import { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import {
   CreatorType,
@@ -1433,14 +1433,24 @@ describe('job runs on a real database (5899)', () => {
         await h.prisma.jobSearchRun.count({ where: { id: search.id } }),
       ).toBe(0);
 
-      // The billed-operation lock cannot recreate the settings row: 404.
+      // The billed-operation lock cannot recreate the settings row: 404
+      // ACCOUNT_NOT_FOUND, and so does billing, neither naming the user.
       const fn = jest.fn(() => Promise.resolve('ran'));
       const error: unknown = await h.userState
         .withBilledOperationLock(userId, fn)
         .catch((e: unknown) => e);
-      expect(error).toBeInstanceOf(NotFoundException);
-      expect((error as NotFoundException).getStatus()).toBe(404);
+      expect(errorBody(error).code).toBe('ACCOUNT_NOT_FOUND');
+      expect((error as HttpException).getStatus()).toBe(404);
       expect(fn).not.toHaveBeenCalled();
+      const billingError: unknown = await h.billing
+        .getBalanceCents(userId)
+        .catch((e: unknown) => e);
+      expect(errorBody(billingError).code).toBe('ACCOUNT_NOT_FOUND');
+      for (const thrown of [error, billingError]) {
+        expect(
+          JSON.stringify((thrown as HttpException).getResponse()),
+        ).not.toContain(userId);
+      }
 
       await expect(h.userState.claimFreeMatch(userId)).rejects.toBeInstanceOf(
         Prisma.PrismaClientKnownRequestError,

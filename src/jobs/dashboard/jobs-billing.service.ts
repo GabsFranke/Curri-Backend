@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import {
@@ -8,6 +8,7 @@ import {
 import { TokenUsage } from '../../billing/dto/token-usage.dto';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
+import { accountNotFoundError } from '../dto/jobs-http-errors';
 import {
   extractionPromptChars,
   hasExtractableDescription,
@@ -100,9 +101,19 @@ type ModelUsage = {
 };
 
 /**
+ * `BillingService` answers a user without an account row with a
+ * `NotFoundException` whose message names the user id: the jobs 404
+ * `ACCOUNT_NOT_FOUND` instead. Any other error is returned unchanged.
+ */
+function accountErrorOf(error: unknown): unknown {
+  return error instanceof NotFoundException ? accountNotFoundError() : error;
+}
+
+/**
  * Jobs For You billing, mirroring the agent billing flow: estimate, pre-check
  * the balance (402 on shortfall), call the model, then deduct the actual
  * usage through `BillingService.deductBalance` (a `DEDUCTION` transaction).
+ * A user without an account row gets the 404 `ACCOUNT_NOT_FOUND`.
  */
 @Injectable()
 export class JobsBillingService {
@@ -200,7 +211,7 @@ export class JobsBillingService {
 
   /** The user's balance in cents. */
   async getBalanceCents(userId: string): Promise<number> {
-    return (await this.billingService.getBalance(userId)).toNumber();
+    return (await this.balanceOf(userId)).toNumber();
   }
 
   /**
@@ -211,12 +222,19 @@ export class JobsBillingService {
     userId: string,
     requiredCents: number,
   ): Promise<void> {
-    if (
-      await this.billingService.checkSufficientBalance(userId, requiredCents)
-    ) {
+    let sufficient: boolean;
+    try {
+      sufficient = await this.billingService.checkSufficientBalance(
+        userId,
+        requiredCents,
+      );
+    } catch (error) {
+      throw accountErrorOf(error);
+    }
+    if (sufficient) {
       return;
     }
-    const available = await this.billingService.getBalance(userId);
+    const available = await this.balanceOf(userId);
     this.logger.warn(
       `Insufficient funds for user ${userId}: required ${requiredCents} cents, available ${available.toString()} cents`,
     );
@@ -229,8 +247,8 @@ export class JobsBillingService {
    * The work is already done when this runs, so a balance that dropped below
    * the actual cost since the pre-check does not discard it: the remaining
    * balance is deducted instead and a warning is logged. Other billing errors
-   * propagate. No usage at all means nothing was consumed and nothing is
-   * deducted.
+   * propagate (a missing account as `ACCOUNT_NOT_FOUND`). No usage at all
+   * means nothing was consumed and nothing is deducted.
    *
    * @param extra - feature fields merged into the transaction metadata
    * @param options.idempotencyKey - stored on the DEDUCTION transaction,
@@ -303,14 +321,14 @@ export class JobsBillingService {
       return summary;
     } catch (error) {
       if (!(error instanceof InsufficientFundsException)) {
-        throw error;
+        throw accountErrorOf(error);
       }
     }
 
     // The balance fell below the actual cost after the pre-check. Charge
     // what is left, never more than the actual cost, rather than giving the
     // completed work away.
-    const available = await this.billingService.getBalance(userId);
+    const available = await this.balanceOf(userId);
     const charge = Decimal.min(available, amount);
     this.logger.warn(
       `Actual cost ${amount.toString()} cents exceeds the balance ${available.toString()} cents of user ${userId}; deducting ${charge.toString()} cents`,
@@ -327,13 +345,22 @@ export class JobsBillingService {
       summary.costCents = charge.toNumber();
     } catch (error) {
       if (!(error instanceof InsufficientFundsException)) {
-        throw error;
+        throw accountErrorOf(error);
       }
       this.logger.error(
         `Could not charge user ${userId} for ${description}: balance changed again during deduction`,
       );
     }
     return summary;
+  }
+
+  /** `BillingService.getBalance`, with {@link accountErrorOf}. */
+  private async balanceOf(userId: string): Promise<Decimal> {
+    try {
+      return await this.billingService.getBalance(userId);
+    } catch (error) {
+      throw accountErrorOf(error);
+    }
   }
 
   /** Billed model name of a model group; unknown names use fallback pricing. */

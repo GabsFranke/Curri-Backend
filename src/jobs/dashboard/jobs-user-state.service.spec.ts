@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { HttpException } from '@nestjs/common';
 import { Prisma, ProfileItemStatus, SectionType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerService } from '../../logger/logger.service';
@@ -298,7 +298,7 @@ describe('JobsUserStateService', () => {
       expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     });
 
-    it('answers a missing app user (foreign key violation) with 404, without running fn', async () => {
+    it('answers a missing app user (foreign key violation) with 404 ACCOUNT_NOT_FOUND, without running fn', async () => {
       const tx = lockTx([]);
       tx.$executeRaw.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError('Raw query failed', {
@@ -312,9 +312,20 @@ describe('JobsUserStateService', () => {
       );
       const fn = jest.fn();
 
-      await expect(
-        service.withBilledOperationLock(USER, fn),
-      ).rejects.toBeInstanceOf(NotFoundException);
+      const error: unknown = await service
+        .withBilledOperationLock(USER, fn)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(404);
+      expect((error as HttpException).getResponse()).toEqual({
+        statusCode: 404,
+        error: 'Not Found',
+        code: 'ACCOUNT_NOT_FOUND',
+        message: 'Your account could not be found. Sign in again.',
+      });
+      expect(
+        JSON.stringify((error as HttpException).getResponse()),
+      ).not.toContain(USER);
       expect(tx.$queryRaw).not.toHaveBeenCalled();
       expect(fn).not.toHaveBeenCalled();
     });

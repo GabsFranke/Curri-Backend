@@ -14,6 +14,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiPaymentRequiredResponse,
@@ -30,6 +31,9 @@ import {
   SuggestQueriesResponseDto,
 } from './dto/draft.dto';
 import { SearchDraftService } from './search-draft.service';
+
+const ACCOUNT_NOT_FOUND_DOC =
+  'ACCOUNT_NOT_FOUND: the account no longer exists (sign in again)';
 
 /**
  * The server-side search draft (contract 3.3): `search-draft`,
@@ -59,6 +63,7 @@ export class SearchDraftController {
   })
   @ApiOkResponse({ type: SearchDraftDto })
   @ApiBadRequestResponse({ description: 'Invalid body' })
+  @ApiNotFoundResponse({ description: ACCOUNT_NOT_FOUND_DOC })
   putDraft(
     @Req() req: AuthenticatedRequest,
     @Body() body: PutSearchDraftRequestDto,
@@ -74,6 +79,7 @@ export class SearchDraftController {
   })
   @ApiOkResponse({ type: SuggestQueriesResponseDto })
   @ApiPaymentRequiredResponse({ description: 'Insufficient balance' })
+  @ApiNotFoundResponse({ description: ACCOUNT_NOT_FOUND_DOC })
   @ApiConflictResponse({
     description:
       'MATCH_IN_PROGRESS: a match run or another suggestion is running',
@@ -95,6 +101,7 @@ export class SearchDraftController {
   })
   @ApiOkResponse({ type: BuildQueriesResponseDto })
   @ApiBadRequestResponse({ description: 'Invalid body' })
+  @ApiNotFoundResponse({ description: ACCOUNT_NOT_FOUND_DOC })
   build(
     @Req() req: AuthenticatedRequest,
     @Body() body: BuildQueriesRequestDto,

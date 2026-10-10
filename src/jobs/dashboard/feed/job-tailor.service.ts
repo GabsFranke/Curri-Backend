@@ -1,4 +1,10 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { JobPosting } from '@prisma/client';
 import { CvService } from '../../../cv/cv.service';
 import { PrismaService } from '../../../database/prisma.service';
@@ -47,8 +53,9 @@ export class JobTailorService {
    * Order: target check (400 `TAILOR_TARGET_INVALID`), state row (404
    * `JOB_NOT_FOUND`), reuse, template access (404 `TEMPLATE_NOT_FOUND`),
    * claim (409), write, then `tailored_cv_id` is stored. The claim is
-   * cleared whether the write succeeds or fails. CV service errors (for
-   * example an unknown `cvId`) pass through unchanged.
+   * cleared whether the write succeeds or fails. CV service errors name
+   * internal ids, so they are answered without their message (see
+   * {@link tailorWriteError}): an unknown `cvId` is 404 `CV_NOT_FOUND`.
    */
   async tailor(
     userId: string,
@@ -59,7 +66,7 @@ export class JobTailorService {
       throw jobsHttpError(
         'TAILOR_TARGET_INVALID',
         HttpStatus.BAD_REQUEST,
-        'Send exactly one of templateId and cvId',
+        'Choose either a template or one of your CVs.',
       );
     }
 
@@ -140,7 +147,7 @@ export class JobTailorService {
       job.jobPostUrl || undefined,
     );
     if (!created.success) {
-      throw created.error;
+      throw tailorWriteError(created.error, templateNotFound);
     }
     return {
       cvId: created.data.id,
@@ -163,7 +170,7 @@ export class JobTailorService {
       job_post_url: job.jobPostUrl,
     });
     if (!updated.success) {
-      throw updated.error;
+      throw tailorWriteError(updated.error, cvNotFound);
     }
     return {
       cvId: updated.data.id,
@@ -250,13 +257,44 @@ export class JobTailorService {
       select: { id: true },
     });
     if (!template) {
-      throw jobsHttpError(
-        'TEMPLATE_NOT_FOUND',
-        HttpStatus.NOT_FOUND,
-        'Template not found',
-      );
+      throw templateNotFound();
     }
   }
+}
+
+/** The 404 `TEMPLATE_NOT_FOUND` error. */
+function templateNotFound(): HttpException {
+  return jobsHttpError(
+    'TEMPLATE_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Template not found',
+  );
+}
+
+/** The 404 `CV_NOT_FOUND` error: the CV to write onto is not the user's. */
+function cvNotFound(): HttpException {
+  return jobsHttpError('CV_NOT_FOUND', HttpStatus.NOT_FOUND, 'CV not found');
+}
+
+/**
+ * A failed CV service write as the tailor answers it. Its messages name
+ * internal ids (the CV or template id), so a 404 becomes `notFound()` and a
+ * 500 a message without them (the CV service logs its cause); any other
+ * error passes through unchanged.
+ */
+function tailorWriteError(
+  error: HttpException,
+  notFound: () => HttpException,
+): HttpException {
+  if (error instanceof NotFoundException) {
+    return notFound();
+  }
+  if (error instanceof InternalServerErrorException) {
+    return new InternalServerErrorException(
+      'Could not write the job onto the CV. Please try again.',
+    );
+  }
+  return error;
 }
 
 /**

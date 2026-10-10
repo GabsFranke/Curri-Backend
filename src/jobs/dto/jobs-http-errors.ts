@@ -23,8 +23,11 @@ import {
  * - `SAVED_SEARCHES_LIMIT` 409, `SAVED_SEARCH_NOT_FOUND` 404
  * - `TAILOR_TARGET_INVALID` 400: exactly one of templateId / cvId
  * - `TEMPLATE_NOT_FOUND` 404
+ * - `CV_NOT_FOUND` 404: the CV to tailor is not the user's
  * - `UNKNOWN_CURRENCY` 400: a salary currency with no exchange rate
  *   (`details.currency`)
+ * - `ACCOUNT_NOT_FOUND` 404: the signed-in user has no account row (for
+ *   example it was deleted while a request was in flight)
  */
 export type JobsErrorCode =
   | 'JOB_NOT_FOUND'
@@ -43,7 +46,9 @@ export type JobsErrorCode =
   | 'SAVED_SEARCH_NOT_FOUND'
   | 'TAILOR_TARGET_INVALID'
   | 'TEMPLATE_NOT_FOUND'
-  | 'UNKNOWN_CURRENCY';
+  | 'CV_NOT_FOUND'
+  | 'UNKNOWN_CURRENCY'
+  | 'ACCOUNT_NOT_FOUND';
 
 /**
  * Body of a jobs domain error. `AllExceptionsFilter` nests it whole under the
@@ -99,6 +104,15 @@ export function unknownCurrencyError(currency: string): HttpException {
 /** The 404 `RUN_NOT_FOUND` error: run id unknown or owned by another user. */
 export function runNotFound(): HttpException {
   return jobsHttpError('RUN_NOT_FOUND', HttpStatus.NOT_FOUND, 'Run not found');
+}
+
+/** The 404 `ACCOUNT_NOT_FOUND` error: the user has no account row. */
+export function accountNotFoundError(): HttpException {
+  return jobsHttpError(
+    'ACCOUNT_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Your account could not be found. Sign in again.',
+  );
 }
 
 /**

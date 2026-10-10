@@ -6,6 +6,7 @@ import {
   UnknownJobSourceError,
 } from '../shared/errors/job-errors';
 import {
+  accountNotFoundError,
   jobNotFoundError,
   JobsErrorCode,
   jobsHttpError,
@@ -102,6 +103,18 @@ describe('jobsHttpError', () => {
       error: 'Not Found',
       code: 'RUN_NOT_FOUND',
       message: 'Run not found',
+    });
+  });
+
+  it('builds the 404 ACCOUNT_NOT_FOUND error', () => {
+    const error = accountNotFoundError();
+
+    expect(error.getStatus()).toBe(404);
+    expect(error.getResponse()).toEqual({
+      statusCode: 404,
+      error: 'Not Found',
+      code: 'ACCOUNT_NOT_FOUND',
+      message: 'Your account could not be found. Sign in again.',
     });
   });
 });

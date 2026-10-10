@@ -275,7 +275,7 @@ export class JobsFeedController {
     description: 'Invalid body, or TAILOR_TARGET_INVALID',
   })
   @ApiNotFoundResponse({
-    description: 'JOB_NOT_FOUND, TEMPLATE_NOT_FOUND, or CV not found',
+    description: 'JOB_NOT_FOUND, TEMPLATE_NOT_FOUND, or CV_NOT_FOUND',
   })
   @ApiConflictResponse({
     description:

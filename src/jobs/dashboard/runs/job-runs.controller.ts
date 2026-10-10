@@ -112,7 +112,8 @@ export class JobRunsController {
   @ApiOkResponse({ type: MatchEstimateDto })
   @ApiBadRequestResponse({ description: 'Invalid body' })
   @ApiNotFoundResponse({
-    description: "JOB_NOT_FOUND: none in the user's feed",
+    description:
+      "JOB_NOT_FOUND: none in the user's feed; ACCOUNT_NOT_FOUND: the account no longer exists (sign in again)",
   })
   estimateMatchRun(
     @Req() req: AuthenticatedRequest,
@@ -133,7 +134,8 @@ export class JobRunsController {
   })
   @ApiPaymentRequiredResponse({ description: 'Insufficient balance' })
   @ApiNotFoundResponse({
-    description: "JOB_NOT_FOUND: none in the user's feed",
+    description:
+      "JOB_NOT_FOUND: none in the user's feed; ACCOUNT_NOT_FOUND: the account no longer exists (sign in again)",
   })
   @ApiConflictResponse({
     description:

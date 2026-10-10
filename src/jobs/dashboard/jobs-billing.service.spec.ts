@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { HttpException, NotFoundException } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/library';
 import {
   BillingService,
@@ -555,13 +555,57 @@ describe('JobsBillingService', () => {
     });
 
     it('propagates billing errors other than insufficient funds', async () => {
-      billing.deductBalance.mockRejectedValueOnce(
-        new NotFoundException('no user'),
+      const failure = new Error('billing down');
+      billing.deductBalance.mockRejectedValueOnce(failure);
+
+      await expect(service.chargeUsage(USER, usages, 'matching')).rejects.toBe(
+        failure,
+      );
+    });
+  });
+
+  describe('a user without an account row', () => {
+    const missing = () =>
+      Promise.reject(
+        new NotFoundException(`User with Auth0 ID ${USER} not found`),
       );
 
-      await expect(
-        service.chargeUsage(USER, usages, 'matching'),
-      ).rejects.toBeInstanceOf(NotFoundException);
+    /** The rejection of `promise`, checked to be ACCOUNT_NOT_FOUND without the user id. */
+    async function expectAccountNotFound(promise: Promise<unknown>) {
+      const error: unknown = await promise.catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(404);
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'ACCOUNT_NOT_FOUND',
+        message: 'Your account could not be found. Sign in again.',
+      });
+      expect(
+        JSON.stringify((error as HttpException).getResponse()),
+      ).not.toContain(USER);
+    }
+
+    it('answers the balance read with 404 ACCOUNT_NOT_FOUND', async () => {
+      billing.getBalance.mockImplementation(missing);
+
+      await expectAccountNotFound(service.getBalanceCents(USER));
+    });
+
+    it('answers the balance pre-check with 404 ACCOUNT_NOT_FOUND', async () => {
+      billing.checkSufficientBalance.mockImplementation(missing);
+
+      await expectAccountNotFound(service.assertSufficientBalance(USER, 5));
+    });
+
+    it('answers the charge with 404 ACCOUNT_NOT_FOUND', async () => {
+      billing.deductBalance.mockImplementation(missing);
+
+      await expectAccountNotFound(
+        service.chargeUsage(
+          USER,
+          [{ model: 'quality-model', promptTokens: 10, completionTokens: 1 }],
+          'matching',
+        ),
+      );
     });
   });
 });
