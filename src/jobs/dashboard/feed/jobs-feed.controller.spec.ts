@@ -1,5 +1,6 @@
 import { SalaryOptionsService } from './salary-options.service';
 import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
+import { FeedWhereResolver } from '../core/feed-where.resolver';
 import { INestApplication, Injectable, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { PassportModule, PassportStrategy } from '@nestjs/passport';
@@ -230,8 +231,9 @@ describe('JobsFeedController (HTTP)', () => {
           provide: JobSearchService,
           useValue: { getRegisteredSources: () => ['fixture'] },
         },
-        // The real service, on the stored rates of the prisma mock.
+        // The real services, on the stored rates of the prisma mock.
         ExchangeRatesService,
+        FeedWhereResolver,
         {
           provide: ProviderRegistry,
           useValue: {

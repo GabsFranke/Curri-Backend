@@ -9,6 +9,7 @@ import { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
 import { MatchRunsService } from './match-runs.service';
 import { RunResultsWriter } from './run-results.writer';
+import { ScoreSelectionResolver } from './score-selection.resolver';
 import { SearchRunWorker } from './search-run.worker';
 import { SearchRunsService } from './search-runs.service';
 
@@ -23,6 +24,7 @@ import { SearchRunsService } from './search-runs.service';
     JobRunScheduler,
     RunResultsWriter,
     MatchPricingService,
+    ScoreSelectionResolver,
     MatchRunSettlementService,
     MatchRunWorker,
     MatchRunsService,

@@ -3,6 +3,7 @@ import { HttpException, HttpStatus } from '@nestjs/common';
 import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
+import { FeedWhereResolver } from '../core/feed-where.resolver';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { buildFeedQuery, buildTermMatchQuery } from './feed-query.builder';
 import {
@@ -176,7 +177,10 @@ describe('JobFeedService', () => {
       fingerprints as unknown as ProfileFingerprintService,
       status as unknown as JobsStatusService,
       registry,
-      RATES as unknown as ExchangeRatesService,
+      new FeedWhereResolver(
+        prisma as unknown as PrismaService,
+        RATES as unknown as ExchangeRatesService,
+      ),
     );
   });
 

@@ -9,8 +9,8 @@ import {
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
 import type { ProviderListingTerms } from '../../interfaces/job-provider.interface';
 import { isCountryCode } from '../../shared/countries/countries.util';
-import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
+import { FeedWhereResolver } from '../core/feed-where.resolver';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import {
   EMPLOYMENT_TYPES,
@@ -28,15 +28,12 @@ import {
   PostingDetailResponseDto,
 } from './dto/feed.dto';
 import {
-  buildFeedQuery,
-  buildTermMatchQuery,
   feedCountWheres,
   feedViewWhere,
   isNewState,
   isScoreOutdated,
   isStalePosting,
   newCountWhere,
-  salaryMinInUsd,
 } from './feed-query.builder';
 import { JobsStatusService } from './jobs-status.service';
 
@@ -93,7 +90,7 @@ export class JobFeedService {
     private readonly fingerprints: ProfileFingerprintService,
     private readonly status: JobsStatusService,
     private readonly providers: ProviderRegistry,
-    private readonly rates: ExchangeRatesService,
+    private readonly feedWhere: FeedWhereResolver,
   ) {}
 
   /**
@@ -101,29 +98,13 @@ export class JobFeedService {
    * badge counts (independent of view and filters). A page past the end
    * returns no items and `hasMore: false`.
    *
-   * Free-text filters are resolved first by one raw query
-   * ({@link buildTermMatchQuery}), made only when the request sets one.
-   * The salary minimum is converted to annual USD first
-   * ({@link salaryMinInUsd}): 400 `UNKNOWN_CURRENCY` for a currency with
-   * no exchange rate.
+   * The query comes from {@link FeedWhereResolver}, which first resolves
+   * the free-text filters and converts the salary minimum to annual USD:
+   * 400 `UNKNOWN_CURRENCY` for a currency with no exchange rate.
    */
   async getFeed(userId: string, query: FeedQueryDto): Promise<FeedResponseDto> {
     const now = new Date();
-    let salaryMinUsd: number | undefined;
-    if (
-      query.salaryCurrency !== undefined ||
-      typeof query.salaryMin === 'number'
-    ) {
-      const rate = await this.rates.rateFor(query.salaryCurrency ?? 'USD');
-      salaryMinUsd = salaryMinInUsd(query, () => rate);
-    }
-    const termMatchIds = await this.termMatchIds(userId, query, now);
-    const feed = buildFeedQuery(query, {
-      userId,
-      now,
-      termMatchIds,
-      salaryMinUsd,
-    });
+    const feed = await this.feedWhere.resolve(userId, query, now);
     const counts = feedCountWheres(userId);
 
     const [rows, total, saved, applied, hidden, latestRun, fingerprint] =
@@ -243,24 +224,6 @@ export class JobFeedService {
       }),
       customDescription: row.custom_description,
     };
-  }
-
-  /**
-   * Ids of the user's postings matching every free-text filter of `query`;
-   * undefined (no query made) when it sets none.
-   */
-  private async termMatchIds(
-    userId: string,
-    query: FeedQueryDto,
-    now: Date,
-  ): Promise<string[] | undefined> {
-    const sql = buildTermMatchQuery(userId, query, now);
-    if (!sql) {
-      return undefined;
-    }
-    const rows =
-      await this.prisma.$queryRaw<Array<{ posting_id: string }>>(sql);
-    return rows.map((row) => row.posting_id);
   }
 
   /** The rows' `tailored_cv_id` values that still name a CV of the user. */

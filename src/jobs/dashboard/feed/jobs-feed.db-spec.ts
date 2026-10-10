@@ -36,6 +36,7 @@ import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { PostingBackfillService } from '../../shared/postings/posting-backfill.service';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import type { JobSearchService } from '../../shared/services/job-search.service';
+import { FeedWhereResolver } from '../core/feed-where.resolver';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import { FeedItemDto, FeedQueryDto } from './dto/feed.dto';
@@ -287,7 +288,7 @@ describe('jobs feed on a real database (5899)', () => {
     fingerprints,
     status,
     registry,
-    rates,
+    new FeedWhereResolver(asService, rates),
   );
   const states = new JobStatesService(asService);
   const cvService = {

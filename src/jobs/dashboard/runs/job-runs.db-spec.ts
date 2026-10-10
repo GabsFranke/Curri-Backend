@@ -49,6 +49,7 @@ import { DeduplicationService } from '../../shared/providers/deduplication.servi
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import type { JobListing, SearchQuery } from '../../types/job.types';
+import { FeedWhereResolver } from '../core/feed-where.resolver';
 import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobFeedService } from '../feed/job-feed.service';
@@ -263,7 +264,7 @@ function buildHarness() {
     new ProfileFingerprintService(prisma),
     new JobsStatusService(prisma, userState, jobSearch),
     registry,
-    new ExchangeRatesService(prisma, logger),
+    new FeedWhereResolver(prisma, new ExchangeRatesService(prisma, logger)),
   );
 
   return {
