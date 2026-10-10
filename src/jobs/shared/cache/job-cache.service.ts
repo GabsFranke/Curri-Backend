@@ -110,11 +110,13 @@ export class JobCacheService {
    * Batch lookup in one query, through `client` (a caller's transaction,
    * for example one holding a lock) or the pool. The map holds only fresh
    * rows, keyed by job hash; expired and unknown hashes are absent. Lookup
-   * errors are logged and yield an empty map (every hash is a miss).
+   * errors are logged; through the pool they yield an empty map (every
+   * hash is a miss), through a transaction they are rethrown (the failed
+   * statement aborted it, so its next statement would fail anyway).
    */
   async getByHashes(
     jobHashes: string[],
-    client: Prisma.TransactionClient = this.prisma,
+    client?: Prisma.TransactionClient,
   ): Promise<Map<string, CachedJobRequirements>> {
     const unique = [...new Set(jobHashes.filter((hash) => !!hash))];
     const found = new Map<string, CachedJobRequirements>();
@@ -124,7 +126,7 @@ export class JobCacheService {
     }
 
     try {
-      const rows = await client.jobRequirementsCache.findMany({
+      const rows = await (client ?? this.prisma).jobRequirementsCache.findMany({
         where: {
           job_hash: { in: unique },
           extracted_at: { gte: expiryCutoff() },
@@ -144,6 +146,9 @@ export class JobCacheService {
         `Failed batch cache lookup for ${unique.length} job hashes: ${(error as Error).message}`,
         (error as Error).stack,
       );
+      if (client) {
+        throw error;
+      }
       return found;
     }
   }

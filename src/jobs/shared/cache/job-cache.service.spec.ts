@@ -296,6 +296,22 @@ describe('JobCacheService', () => {
       expect(table.findMany).not.toHaveBeenCalled();
     });
 
+    it('logs and rethrows a failed lookup through a transaction, which that error aborted', async () => {
+      const { service, logger } = build();
+      const { table: txTable } = makeTable();
+      txTable.findMany.mockRejectedValueOnce(new Error('tx failed'));
+
+      await expect(
+        service.getByHashes(['a'], {
+          jobRequirementsCache: txTable,
+        } as never),
+      ).rejects.toThrow('tx failed');
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('tx failed'),
+        expect.anything(),
+      );
+    });
+
     it('makes no query for an empty input', async () => {
       const { service, table } = build();
 
