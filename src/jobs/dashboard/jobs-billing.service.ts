@@ -19,7 +19,10 @@ import {
   resolveModelName,
 } from '../shared/llm/llm-usage.util';
 import { insightPromptChars } from '../shared/matching/matching.service';
-import type { UserMatchProfile } from '../shared/matching/matching.types';
+import {
+  MAX_JOBS_PER_MATCH,
+  type UserMatchProfile,
+} from '../shared/matching/matching.types';
 import type { JobListing } from '../types/job.types';
 import {
   MAX_SUGGESTIONS,
@@ -82,6 +85,22 @@ export interface MatchJobsToPrice {
   unresolved: number;
 }
 
+/** One job of a match run, in run order, as the estimate prices it. */
+export interface PricedJob {
+  /** The listing as it will be scored; null when it is not at hand. */
+  listing: JobListing | null;
+  /** Its requirements are cached (fresh, not a keyword fallback). */
+  cached: boolean;
+}
+
+/** {@link JobsBillingService.largestAffordablePrefix}'s answer. */
+export interface AffordablePrefix {
+  /** How many of the first jobs fit. */
+  jobs: number;
+  /** The estimate of those jobs; 0 when none fit. */
+  costCents: number;
+}
+
 /** What a request cost (contract 3.1 `ChargeSummary`). */
 export interface ChargeSummary {
   free: boolean;
@@ -124,13 +143,31 @@ export class JobsBillingService {
   ) {}
 
   /**
-   * Estimated cost of a paid match: one quality-model extraction per uncached
-   * job, sized from its listing (an unresolved ref at the extractor's field
-   * caps), plus one batched fast-model insight call over every job. A listing
-   * the extractor skips for a short description costs nothing: it makes no
-   * call and is never scored, so it gets no insight. Makes no LLM call.
+   * {@link estimateRunCostCents} of the cached listings, then the uncached
+   * ones, then the unresolved refs, in that order. Makes no LLM call.
    */
   estimateMatchCostCents(jobs: MatchJobsToPrice): number {
+    return this.estimateRunCostCents([
+      ...jobs.cached.map((listing) => ({ listing, cached: true })),
+      ...jobs.uncached.map((listing) => ({ listing, cached: false })),
+      ...Array.from({ length: jobs.unresolved }, () => ({
+        listing: null,
+        cached: false,
+      })),
+    ]);
+  }
+
+  /**
+   * Estimated cost of a paid match run over `jobs` in run order, as the
+   * worker runs it: one quality-model extraction per uncached job, sized
+   * from its listing (an unresolved ref at the extractor's field caps),
+   * plus, for each chunk of {@link MAX_JOBS_PER_MATCH} jobs, one batched
+   * fast-model insight call over that chunk's jobs. A listing the extractor
+   * skips for a short description costs nothing: it makes no call and is
+   * never scored, so it gets no insight. Never decreases as jobs are added.
+   * Makes no LLM call.
+   */
+  estimateRunCostCents(jobs: readonly PricedJob[]): number {
     const quality = this.modelName('quality');
     // Priced call by call: a tiered price depends on one call's prompt size.
     const extractionCost = (promptChars: number): Decimal =>
@@ -139,37 +176,69 @@ export class JobsBillingService {
         promptTokens: tokensOf(promptChars),
         completionTokens: withHeadroom(EXTRACTION_COMPLETION_TOKENS),
       });
-    const cached = jobs.cached.filter(hasExtractableDescription);
-    const uncached = jobs.uncached.filter(hasExtractableDescription);
+    const scored = (job: PricedJob): boolean =>
+      job.listing === null || hasExtractableDescription(job.listing);
 
     let cost = new Decimal(0);
-    for (const job of uncached) {
-      cost = cost.plus(extractionCost(extractionPromptChars(job)));
+    let unresolved = 0;
+    for (const job of jobs) {
+      if (job.listing === null) {
+        unresolved += 1;
+      } else if (!job.cached && scored(job)) {
+        cost = cost.plus(extractionCost(extractionPromptChars(job.listing)));
+      }
     }
-    if (jobs.unresolved > 0) {
+    if (unresolved > 0) {
       cost = cost.plus(
-        extractionCost(MAX_EXTRACTION_PROMPT_CHARS).times(jobs.unresolved),
+        extractionCost(MAX_EXTRACTION_PROMPT_CHARS).times(unresolved),
       );
     }
 
-    const insightJobs: Array<JobListing | null> = [
-      ...cached,
-      ...uncached,
-      ...Array<null>(jobs.unresolved).fill(null),
-    ];
-    if (insightJobs.length > 0) {
-      cost = cost.plus(
-        this.billingService.calculateCostInCents({
-          model: this.modelName('fast'),
-          promptTokens: tokensOf(insightPromptChars(insightJobs)),
-          completionTokens: tokensOf(
-            INSIGHT_REPLY_CHARS_PER_JOB * insightJobs.length,
-          ),
-        }),
-      );
+    for (let start = 0; start < jobs.length; start += MAX_JOBS_PER_MATCH) {
+      const insightJobs = jobs
+        .slice(start, start + MAX_JOBS_PER_MATCH)
+        .filter(scored)
+        .map((job) => job.listing);
+      if (insightJobs.length > 0) {
+        cost = cost.plus(
+          this.billingService.calculateCostInCents({
+            model: this.modelName('fast'),
+            promptTokens: tokensOf(insightPromptChars(insightJobs)),
+            completionTokens: tokensOf(
+              INSIGHT_REPLY_CHARS_PER_JOB * insightJobs.length,
+            ),
+          }),
+        );
+      }
     }
 
     return cost.toDecimalPlaces(4).toNumber();
+  }
+
+  /**
+   * The largest `k <= min(jobs.length, maxJobs)` whose first `k` jobs have
+   * an {@link estimateRunCostCents} within `budgetCents`, with that estimate.
+   * A binary search: the estimate never decreases as jobs are added.
+   */
+  largestAffordablePrefix(
+    jobs: readonly PricedJob[],
+    budgetCents: number,
+    maxJobs: number,
+  ): AffordablePrefix {
+    let low = 0;
+    let high = Math.max(0, Math.min(jobs.length, maxJobs));
+    let lowCost = 0;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      const cost = this.estimateRunCostCents(jobs.slice(0, middle));
+      if (cost <= budgetCents) {
+        low = middle;
+        lowCost = cost;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return { jobs: low, costCents: lowCost };
   }
 
   /**

@@ -4,6 +4,7 @@ import { JobsSharedModule } from '../../shared/jobs-shared.module';
 import { JobsDashboardCoreModule } from '../core/jobs-dashboard-core.module';
 import { JobRunScheduler } from './job-run.scheduler';
 import { JobRunsController } from './job-runs.controller';
+import { MatchPricingService } from './match-pricing.service';
 import { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
 import { MatchRunsService } from './match-runs.service';
@@ -21,6 +22,7 @@ import { SearchRunsService } from './search-runs.service';
   providers: [
     JobRunScheduler,
     RunResultsWriter,
+    MatchPricingService,
     MatchRunSettlementService,
     MatchRunWorker,
     MatchRunsService,

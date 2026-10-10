@@ -297,6 +297,121 @@ describe('JobsBillingService', () => {
       expect(billing.calculateCostInCents).not.toHaveBeenCalled();
     });
 
+    describe('runs in chunks', () => {
+      /** `count` uncached listings, each a little different. */
+      const run = (count: number, cached = false) =>
+        Array.from({ length: count }, (_, index) => ({
+          listing: posting(800 + index, { id: `job-${index}` }),
+          cached,
+        }));
+
+      it('prices one insight call per chunk of 50 jobs, each over its own jobs', () => {
+        const jobs = run(120);
+
+        service.estimateRunCostCents(jobs);
+
+        expect(pricedOn('quality-model')).toHaveLength(120);
+        const listings = jobs.map((job) => job.listing);
+        expect(pricedOn('fast-model')).toEqual(
+          [
+            listings.slice(0, 50),
+            listings.slice(50, 100),
+            listings.slice(100),
+          ].map((chunk) => ({
+            model: 'fast-model',
+            promptTokens: tokensOf(insightPromptChars(chunk)),
+            completionTokens: tokensOf(175 * chunk.length),
+          })),
+        );
+      });
+
+      it('chunks by run position, so skipped postings still take their place', () => {
+        const jobs = [
+          ...run(49),
+          { listing: posting(10), cached: false },
+          ...run(2, true),
+        ];
+
+        service.estimateRunCostCents(jobs);
+
+        // 49 scored jobs in the first chunk, 2 in the second.
+        expect(
+          pricedOn('fast-model').map((usage) => usage.completionTokens),
+        ).toEqual([tokensOf(175 * 49), tokensOf(175 * 2)]);
+      });
+
+      it('matches the unordered estimate for one chunk', () => {
+        const cached = posting(900);
+        const uncached = posting(1200);
+
+        expect(
+          service.estimateRunCostCents([
+            { listing: cached, cached: true },
+            { listing: uncached, cached: false },
+            { listing: null, cached: false },
+          ]),
+        ).toBe(
+          service.estimateMatchCostCents({
+            cached: [cached],
+            uncached: [uncached],
+            unresolved: 1,
+          }),
+        );
+      });
+
+      it('never decreases as jobs are added', () => {
+        const jobs = run(110);
+        let previous = 0;
+        for (let count = 0; count <= jobs.length; count += 1) {
+          const cost = service.estimateRunCostCents(jobs.slice(0, count));
+          expect(cost).toBeGreaterThanOrEqual(previous);
+          previous = cost;
+        }
+      });
+
+      it('finds the largest affordable prefix, the same as a linear scan', () => {
+        const jobs = [...run(30), ...run(40, true), ...run(60)];
+        const linear = (budget: number, max: number) => {
+          let fits = 0;
+          for (let count = 1; count <= Math.min(max, jobs.length); count++) {
+            if (service.estimateRunCostCents(jobs.slice(0, count)) <= budget) {
+              fits = count;
+            }
+          }
+          return fits;
+        };
+        const full = service.estimateRunCostCents(jobs);
+
+        for (const budget of [0, 0.5, 3, full / 2, full - 0.0001, full, 999]) {
+          for (const max of [200, 75]) {
+            const prefix = service.largestAffordablePrefix(jobs, budget, max);
+            expect(prefix.jobs).toBe(linear(budget, max));
+            expect(prefix.costCents).toBe(
+              service.estimateRunCostCents(jobs.slice(0, prefix.jobs)),
+            );
+            expect(prefix.costCents).toBeLessThanOrEqual(budget);
+          }
+        }
+      });
+
+      it('fits nothing when the first job is over the budget, and everything within it', () => {
+        const jobs = run(3);
+        const first = service.estimateRunCostCents(jobs.slice(0, 1));
+
+        expect(
+          service.largestAffordablePrefix(jobs, first - 0.0001, 200),
+        ).toEqual({ jobs: 0, costCents: 0 });
+        expect(service.largestAffordablePrefix(jobs, 10_000, 200)).toEqual({
+          jobs: 3,
+          costCents: service.estimateRunCostCents(jobs),
+        });
+        expect(service.largestAffordablePrefix([], 10, 200)).toEqual({
+          jobs: 0,
+          costCents: 0,
+        });
+      });
+    });
+
     describe('suggestions', () => {
       /** A profile at the suggest prompt's title and skill limits. */
       const fullProfile: UserMatchProfile = {
