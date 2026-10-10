@@ -2,15 +2,21 @@ import type { ExchangeRatesService } from '../../shared/currency/exchange-rates.
 import { HttpException, HttpStatus } from '@nestjs/common';
 import type { JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import type { JobCacheService } from '../../shared/cache/job-cache.service';
+import { KEYWORD_FALLBACK_MODEL } from '../../shared/cache/job-cache.service';
+import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
+import type { JobsUserStateService } from '../jobs-user-state.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { buildFeedQuery, buildTermMatchQuery } from './feed-query.builder';
 import {
   FacetRow,
+  feedScoring,
   FeedRow,
   JobFeedService,
   toFeedFacets,
+  toJobRequirementsDto,
 } from './job-feed.service';
 import { JobsStatusService } from './jobs-status.service';
 
@@ -140,6 +146,8 @@ describe('JobFeedService', () => {
   };
   let fingerprints: { compute: jest.Mock };
   let status: { latestCompletedRun: jest.Mock };
+  let jobCache: { getByHashes: jest.Mock };
+  let userState: { activeRuns: jest.Mock };
   let registry: ProviderRegistry;
   let service: JobFeedService;
   let total: number;
@@ -164,6 +172,8 @@ describe('JobFeedService', () => {
     };
     fingerprints = { compute: jest.fn().mockResolvedValue('fp-current') };
     status = { latestCompletedRun: jest.fn().mockResolvedValue(null) };
+    jobCache = { getByHashes: jest.fn().mockResolvedValue(new Map()) };
+    userState = { activeRuns: jest.fn().mockResolvedValue([]) };
     registry = new ProviderRegistry();
     registry.describe({
       source: 'himalayas',
@@ -181,6 +191,8 @@ describe('JobFeedService', () => {
         prisma as unknown as PrismaService,
         RATES as unknown as ExchangeRatesService,
       ),
+      jobCache as unknown as JobCacheService,
+      userState as unknown as JobsUserStateService,
     );
   });
 
@@ -271,6 +283,71 @@ describe('JobFeedService', () => {
       expect(item.providerLastSeenAt).toBe(
         row.posting.last_seen_at.toISOString(),
       );
+    });
+
+    it('adds the skill chips of the text to score and the scoring state of each item', async () => {
+      const pasted = 'The full description the user pasted. '.repeat(8);
+      const pastedHash = jobContentHash({
+        title: 'Frontend Engineer',
+        company: 'Quillberry',
+        description: pasted,
+      });
+      prisma.userJobState.findMany.mockResolvedValue([
+        stateRow(),
+        stateRow({ posting_id: POSTING_B, custom_description: pasted }),
+      ]);
+      jobCache.getByHashes.mockResolvedValue(
+        new Map([
+          [
+            'hash-1',
+            {
+              requirements: {
+                mustHaveSkills: ['React', 'TypeScript'],
+                niceToHaveSkills: ['GraphQL'],
+                minYearsExperience: 3,
+                seniorityLevel: 'mid',
+                modelUsed: 'quality-model',
+              },
+            },
+          ],
+        ]),
+      );
+      userState.activeRuns.mockResolvedValue([
+        {
+          id: 'run-q',
+          status: 'queued',
+          posting_ids: [POSTING_B],
+          skipped: [],
+          started_at: null,
+        },
+      ]);
+
+      const [plain, custom] = (await service.getFeed(USER, {})).items;
+
+      expect(jobCache.getByHashes).toHaveBeenCalledWith(['hash-1', pastedHash]);
+      expect(userState.activeRuns).toHaveBeenCalledWith(prisma, USER);
+      expect(plain).toMatchObject({
+        requirements: {
+          mustHaveSkills: ['React', 'TypeScript'],
+          niceToHaveSkills: ['GraphQL'],
+          minYearsExperience: 3,
+          seniority: 'mid',
+        },
+        scoring: null,
+        scoringRunId: null,
+      });
+      // The pasted text has no cached extraction yet.
+      expect(custom).toMatchObject({
+        requirements: null,
+        scoring: 'queued',
+        scoringRunId: 'run-q',
+      });
+    });
+
+    it('reads no runs or cache for an empty page', async () => {
+      await service.getFeed(USER, {});
+
+      expect(userState.activeRuns).not.toHaveBeenCalled();
     });
 
     it('flags an outdated score, a stale posting and a seen posting', async () => {
@@ -608,6 +685,92 @@ describe('JobFeedService', () => {
 
       expect(item.state.tailoredCvId).toBeNull();
     });
+
+    it('adds the skill chips and the scoring state too', async () => {
+      prisma.userJobState.findUnique.mockResolvedValue(stateRow());
+      userState.activeRuns.mockResolvedValue([
+        {
+          id: 'run-r',
+          status: 'running',
+          posting_ids: [POSTING_A],
+          skipped: [],
+          started_at: daysAgo(0.01),
+        },
+      ]);
+
+      const { item } = await service.getDetail(USER, POSTING_A);
+
+      expect(item).toMatchObject({
+        requirements: null,
+        scoring: 'scoring',
+        scoringRunId: 'run-r',
+      });
+    });
+  });
+});
+
+describe('feedScoring', () => {
+  const started = new Date('2026-10-10T10:00:00.000Z');
+  const runs = [
+    {
+      id: 'queued',
+      status: 'queued',
+      posting_ids: ['q'],
+      skipped: [],
+      started_at: null,
+    },
+    {
+      id: 'running',
+      status: 'running',
+      posting_ids: ['waiting', 'scored-before', 'scored-now', 'failed'],
+      skipped: [{ postingId: 'failed', reason: 'EXTRACTION_FAILED' }],
+      started_at: started,
+    },
+  ];
+  const row = (posting_id: string, scoredAt: Date | null = null) => ({
+    posting_id,
+    match_scored_at: scoredAt,
+  });
+
+  it('is queued, scoring until scored by the running run, else absent', () => {
+    const scoring = feedScoring(runs, [
+      row('q'),
+      row('waiting'),
+      row('scored-before', new Date(started.getTime() - 1000)),
+      row('scored-now', new Date(started.getTime() + 1000)),
+      row('failed'),
+      row('elsewhere'),
+    ]);
+
+    expect(Object.fromEntries(scoring)).toEqual({
+      q: { scoring: 'queued', runId: 'queued' },
+      waiting: { scoring: 'scoring', runId: 'running' },
+      'scored-before': { scoring: 'scoring', runId: 'running' },
+    });
+  });
+});
+
+describe('toJobRequirementsDto', () => {
+  it('maps a model extraction and leaves a keyword fallback out', () => {
+    const entry = (modelUsed: string) =>
+      ({
+        requirements: {
+          mustHaveSkills: ['Go'],
+          niceToHaveSkills: [],
+          minYearsExperience: 0,
+          seniorityLevel: 'senior',
+          modelUsed,
+        },
+      }) as unknown as Parameters<typeof toJobRequirementsDto>[0];
+
+    expect(toJobRequirementsDto(entry('quality-model'))).toEqual({
+      mustHaveSkills: ['Go'],
+      niceToHaveSkills: [],
+      minYearsExperience: 0,
+      seniority: 'senior',
+    });
+    expect(toJobRequirementsDto(entry(KEYWORD_FALLBACK_MODEL))).toBeNull();
+    expect(toJobRequirementsDto(undefined)).toBeNull();
   });
 });
 

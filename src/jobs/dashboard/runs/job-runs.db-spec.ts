@@ -318,6 +318,8 @@ function buildHarness() {
     new JobsStatusService(prisma, userState, jobSearch),
     registry,
     feedWhere,
+    new JobCacheService(prisma, logger),
+    userState,
   );
 
   return {
@@ -2711,6 +2713,144 @@ describe('job runs on a real database (5899)', () => {
       });
       expect(after.updated_at.getTime()).toBe(before.updated_at.getTime());
       expect(after.auto_score).toBe(false);
+    });
+  });
+
+  describe('feed scoring state and skill chips', () => {
+    const itemsOf = async (userId: string) =>
+      new Map(
+        (await h.feed.getFeed(userId, { limit: 50 })).items.map((item) => [
+          item.postingId,
+          item,
+        ]),
+      );
+
+    it('moves a posting from queued to scoring to none as its run claims and scores it', async () => {
+      const previous = process.env.JOBS_MATCH_CONCURRENCY;
+      process.env.JOBS_MATCH_CONCURRENCY = '1';
+      const userId = await createUser({ balanceCents: 1000 });
+      const [a, b] = await seedFeed(userId, 2);
+      const extract = h.extractor.extractRequirementsWithUsage;
+      const original = extract.getMockImplementation()!;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let calls = 0;
+      extract.mockImplementation(async () => {
+        calls += 1;
+        if (calls === 2) await gate;
+        return original();
+      });
+
+      try {
+        const run = await h.matchRuns.start(userId, { postingIds: [a, b] });
+        h.scheduler.clear();
+        let items = await itemsOf(userId);
+        expect([items.get(a)?.scoring, items.get(b)?.scoring]).toEqual([
+          'queued',
+          'queued',
+        ]);
+        expect(items.get(a)?.scoringRunId).toBe(run.id);
+
+        const pump = h.queue.pump(userId, 'bulk');
+        await waitFor(async () => {
+          const row = await h.prisma.jobMatchRun.findUniqueOrThrow({
+            where: { id: run.id },
+          });
+          return row.scored === 1 && calls === 2;
+        });
+        items = await itemsOf(userId);
+        // a is scored by this run; b is in flight.
+        expect(items.get(a)).toMatchObject({
+          scoring: null,
+          scoringRunId: null,
+        });
+        expect(items.get(a)?.match).not.toBeNull();
+        expect(items.get(b)).toMatchObject({
+          scoring: 'scoring',
+          scoringRunId: run.id,
+          match: null,
+        });
+        expect((await h.feed.getDetail(userId, b)).item.scoring).toBe(
+          'scoring',
+        );
+
+        release();
+        await pump;
+        items = await itemsOf(userId);
+        expect([items.get(a)?.scoring, items.get(b)?.scoring]).toEqual([
+          null,
+          null,
+        ]);
+      } finally {
+        release();
+        extract.mockImplementation(original);
+        if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
+        else process.env.JOBS_MATCH_CONCURRENCY = previous;
+      }
+    });
+
+    it('shows skill chips exactly when a fresh model extraction of the text to score is cached', async () => {
+      const userId = await createUser();
+      const [fresh, fallback, expired, pasted] = await seedFeed(userId, 3).then(
+        async (ids) => [...ids, ...(await seedFeed(userId, 1))],
+      );
+      const postings = await h.prisma.jobPosting.findMany({
+        where: { id: { in: [fresh, fallback, expired, pasted] } },
+      });
+      const hashOf = new Map(postings.map((p) => [p.id, p.content_hash]));
+      const requirements = (jobHash: string, modelUsed: string, days = 0) => ({
+        job_hash: jobHash,
+        must_have_skills: ['React', 'TypeScript'],
+        nice_to_have_skills: ['GraphQL'],
+        min_years_experience: 4,
+        seniority_level: 'senior',
+        extracted_at: new Date(Date.now() - days * 24 * 60 * 60 * 1000),
+        model_used: modelUsed,
+      });
+      const hashes = [
+        hashOf.get(fresh)!,
+        hashOf.get(fallback)!,
+        hashOf.get(expired)!,
+        hashOf.get(pasted)!,
+      ];
+      await h.prisma.jobRequirementsCache.createMany({
+        data: [
+          requirements(hashes[0], 'quality-model'),
+          requirements(hashes[1], 'keyword-fallback'),
+          requirements(hashes[2], 'quality-model', 400),
+          requirements(hashes[3], 'quality-model'),
+        ],
+      });
+
+      try {
+        let items = await itemsOf(userId);
+        expect(items.get(fresh)?.requirements).toEqual({
+          mustHaveSkills: ['React', 'TypeScript'],
+          niceToHaveSkills: ['GraphQL'],
+          minYearsExperience: 4,
+          seniority: 'senior',
+        });
+        expect(items.get(fallback)?.requirements).toBeNull();
+        expect(items.get(expired)?.requirements).toBeNull();
+        expect(items.get(pasted)?.requirements).not.toBeNull();
+
+        // A pasted description is scored instead: its own hash decides.
+        await h.prisma.userJobState.updateMany({
+          where: { auth0_user_id: userId, posting_id: pasted },
+          data: {
+            custom_description: 'The full description. '.repeat(20),
+            custom_description_updated_at: new Date(),
+          },
+        });
+        items = await itemsOf(userId);
+        expect(items.get(pasted)?.requirements).toBeNull();
+      } finally {
+        await h.prisma.jobRequirementsCache.deleteMany({
+          where: { job_hash: { in: hashes } },
+        });
+      }
     });
   });
 

@@ -8,10 +8,21 @@ import {
 } from '../../dto/job.mappers';
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
 import type { ProviderListingTerms } from '../../interfaces/job-provider.interface';
+import {
+  JobCacheService,
+  KEYWORD_FALLBACK_MODEL,
+} from '../../shared/cache/job-cache.service';
 import { isCountryCode } from '../../shared/countries/countries.util';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
+import type { CachedJobRequirements } from '../../shared/types/job-requirements.types';
+import { contentHashForUser } from '../core/custom-description.util';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
+import {
+  type ActiveMatchRun,
+  JobsUserStateService,
+  pendingPostings,
+} from '../jobs-user-state.service';
 import {
   EMPLOYMENT_TYPES,
   MATCH_TIERS,
@@ -23,7 +34,9 @@ import {
   FeedItemDto,
   FeedQueryDto,
   FeedResponseDto,
+  FeedScoringState,
   FeedView,
+  JobRequirementsDto,
   MAX_FACET_VALUES,
   PostingDetailResponseDto,
 } from './dto/feed.dto';
@@ -64,6 +77,70 @@ const UNINFORMATIVE_LOCATIONS = new Set([
   'location not specified',
 ]);
 
+/** A feed item's place in the user's match runs (see {@link feedScoring}). */
+export interface FeedScoring {
+  scoring: FeedScoringState;
+  runId: string;
+}
+
+/** The active-run columns {@link feedScoring} reads. */
+export type ScoringRun = Pick<
+  ActiveMatchRun,
+  'id' | 'status' | 'posting_ids' | 'skipped' | 'started_at'
+>;
+
+/**
+ * Each posting's place in the user's queued and running match runs: in a
+ * queued run, `queued`; in the running run that has not skipped it,
+ * `scoring` until it is scored (`match_scored_at` not before the run's
+ * `started_at`: scores are written job by job). Postings in no active run
+ * are absent (null on the wire). Derived from at most 20 small rows on
+ * every read, so it always agrees with recovery; nothing per posting is
+ * stored.
+ */
+export function feedScoring(
+  runs: readonly ScoringRun[],
+  rows: ReadonlyArray<Pick<UserJobState, 'posting_id' | 'match_scored_at'>>,
+): Map<string, FeedScoring> {
+  const pending = pendingPostings(runs);
+  const scoring = new Map<string, FeedScoring>();
+  for (const row of rows) {
+    const run = pending.get(row.posting_id);
+    if (!run) {
+      continue;
+    }
+    if (run.status === 'queued') {
+      scoring.set(row.posting_id, { scoring: 'queued', runId: run.id });
+    } else if (
+      row.match_scored_at === null ||
+      run.started_at === null ||
+      row.match_scored_at.getTime() < run.started_at.getTime()
+    ) {
+      scoring.set(row.posting_id, { scoring: 'scoring', runId: run.id });
+    }
+  }
+  return scoring;
+}
+
+/**
+ * The skill chips of a requirements cache entry: null for none, or for a
+ * keyword fallback (not an extraction the scoring would reuse).
+ */
+export function toJobRequirementsDto(
+  entry: CachedJobRequirements | undefined,
+): JobRequirementsDto | null {
+  if (!entry || entry.requirements.modelUsed === KEYWORD_FALLBACK_MODEL) {
+    return null;
+  }
+  const requirements = entry.requirements;
+  return {
+    mustHaveSkills: [...requirements.mustHaveSkills],
+    niceToHaveSkills: [...requirements.niceToHaveSkills],
+    minYearsExperience: requirements.minYearsExperience,
+    seniority: requirements.seniorityLevel,
+  };
+}
+
 /** Per-request inputs of {@link toFeedItem}. */
 export interface FeedItemContext {
   now: Date;
@@ -77,11 +154,17 @@ export interface FeedItemContext {
   snippet: boolean;
   /** Listing terms of a posting source (`ProviderRegistry.getListingTerms`). */
   listingTerms: (source: string) => ProviderListingTerms;
+  /** Fresh requirements cache entries by content hash. */
+  requirements: ReadonlyMap<string, CachedJobRequirements>;
+  /** Postings in the user's active match runs ({@link feedScoring}). */
+  scoring: ReadonlyMap<string, FeedScoring>;
 }
 
 /**
  * Reads the user's feed and posting detail (contract 3.3/3.4). Database reads
- * only: no provider or model call (D3).
+ * only: no provider or model call (D3). Each item carries its skill chips
+ * (the requirements cache entry of the text that is, or will be, scored)
+ * and its place in the user's match runs.
  */
 @Injectable()
 export class JobFeedService {
@@ -91,6 +174,8 @@ export class JobFeedService {
     private readonly status: JobsStatusService,
     private readonly providers: ProviderRegistry,
     private readonly feedWhere: FeedWhereResolver,
+    private readonly jobCache: JobCacheService,
+    private readonly userState: JobsUserStateService,
   ) {}
 
   /**
@@ -125,13 +210,15 @@ export class JobFeedService {
       ]);
 
     const latestRunStartedAt = latestRun?.started_at ?? null;
-    const [newCount, existingCvIds] = await Promise.all([
+    const [newCount, existingCvIds, requirements, scoring] = await Promise.all([
       latestRunStartedAt
         ? this.prisma.userJobState.count({
             where: newCountWhere(userId, latestRunStartedAt),
           })
         : 0,
       this.existingCvIds(userId, rows),
+      this.requirementsOf(rows),
+      this.scoringOf(userId, rows),
     ]);
 
     const context: FeedItemContext = {
@@ -141,6 +228,8 @@ export class JobFeedService {
       existingCvIds,
       snippet: true,
       listingTerms: (source) => this.providers.getListingTerms(source),
+      requirements,
+      scoring,
     };
     return {
       items: rows.map((row) => toFeedItem(row, context)),
@@ -212,7 +301,11 @@ export class JobFeedService {
       throw jobNotFoundError();
     }
 
-    const existingCvIds = await this.existingCvIds(userId, [row]);
+    const [existingCvIds, requirements, scoring] = await Promise.all([
+      this.existingCvIds(userId, [row]),
+      this.requirementsOf([row]),
+      this.scoringOf(userId, [row]),
+    ]);
     return {
       item: toFeedItem(row, {
         now,
@@ -221,9 +314,40 @@ export class JobFeedService {
         existingCvIds,
         snippet: false,
         listingTerms: (source) => this.providers.getListingTerms(source),
+        requirements,
+        scoring,
       }),
       customDescription: row.custom_description,
     };
+  }
+
+  /**
+   * The fresh requirements cache entries of the rows (one query by the
+   * unique job hash): under the content hash of the text that is, or will
+   * be, scored, so a pasted description has its own.
+   */
+  private requirementsOf(
+    rows: FeedRow[],
+  ): Promise<Map<string, CachedJobRequirements>> {
+    return this.jobCache.getByHashes(
+      rows.map((row) =>
+        contentHashForUser(row.posting, row.custom_description),
+      ),
+    );
+  }
+
+  /** {@link feedScoring} over the user's active runs (one indexed read). */
+  private async scoringOf(
+    userId: string,
+    rows: FeedRow[],
+  ): Promise<Map<string, FeedScoring>> {
+    if (rows.length === 0) {
+      return new Map();
+    }
+    return feedScoring(
+      await this.userState.activeRuns(this.prisma, userId),
+      rows,
+    );
   }
 
   /** The rows' `tailored_cv_id` values that still name a CV of the user. */
@@ -373,8 +497,12 @@ export function toFeedItem(row: FeedRow, ctx: FeedItemContext): FeedItemDto {
     providerLastSeenAt: row.posting.last_seen_at.toISOString(),
     match,
     scoreOutdated: match !== null && isScoreOutdated(row, ctx.fingerprint),
-    requirements: null,
-    scoring: null,
-    scoringRunId: null,
+    requirements: toJobRequirementsDto(
+      ctx.requirements.get(
+        contentHashForUser(row.posting, row.custom_description),
+      ),
+    ),
+    scoring: ctx.scoring.get(row.posting_id)?.scoring ?? null,
+    scoringRunId: ctx.scoring.get(row.posting_id)?.runId ?? null,
   };
 }

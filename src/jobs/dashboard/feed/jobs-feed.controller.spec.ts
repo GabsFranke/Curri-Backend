@@ -1,4 +1,5 @@
 import { SalaryOptionsService } from './salary-options.service';
+import { JobCacheService } from '../../shared/cache/job-cache.service';
 import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
 import { INestApplication, Injectable, ValidationPipe } from '@nestjs/common';
@@ -225,7 +226,12 @@ describe('JobsFeedController (HTTP)', () => {
           useValue: {
             isFreeMatchUsed: jest.fn().mockResolvedValue(false),
             countFilledSections: jest.fn().mockResolvedValue(3),
+            activeRuns: jest.fn().mockResolvedValue([]),
           },
+        },
+        {
+          provide: JobCacheService,
+          useValue: { getByHashes: jest.fn().mockResolvedValue(new Map()) },
         },
         {
           provide: JobSearchService,
