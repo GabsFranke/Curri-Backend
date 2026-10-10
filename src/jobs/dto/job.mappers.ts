@@ -22,7 +22,7 @@ import {
   SKIPPED_POSTING_REASONS,
   SkippedPostingDto,
 } from '../dashboard/runs/dto/runs.dto';
-import { keepsFreeMatchClaim } from '../dashboard/runs/match-run-settlement.service';
+import { keepsFreeMatchClaim } from '../dashboard/runs/match-run-usage';
 import {
   JobMatchScore,
   MATCH_WEIGHTS,

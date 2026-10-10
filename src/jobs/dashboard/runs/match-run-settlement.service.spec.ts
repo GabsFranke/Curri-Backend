@@ -8,7 +8,6 @@ import type { JobsUserStateService } from '../jobs-user-state.service';
 import {
   MatchRunSettlementService,
   matchRunChargeKey,
-  readUsages,
 } from './match-run-settlement.service';
 
 const USER = 'auth0|settle';
@@ -325,24 +324,6 @@ describe('MatchRunSettlementService', () => {
         { idempotencyKey: 'jobs-match-run:unpaid-1' },
         { idempotencyKey: 'jobs-match-run:unpaid-2' },
       ]);
-    });
-  });
-
-  describe('readUsages', () => {
-    it('keeps only well-formed entries', () => {
-      expect(
-        readUsages([
-          USAGE[0],
-          { model: 'x' },
-          null,
-          'text',
-          { model: 'y', promptTokens: 1, completionTokens: 2, extra: true },
-        ]),
-      ).toEqual([
-        USAGE[0],
-        { model: 'y', promptTokens: 1, completionTokens: 2 },
-      ]);
-      expect(readUsages({})).toEqual([]);
     });
   });
 });

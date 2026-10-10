@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type JobMatchRun, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { PrismaService } from '../../../database/prisma.service';
@@ -8,6 +8,7 @@ import { isUniqueViolation } from '../../shared/postings/job-postings.service';
 import { MATCH_CHARGE_DESCRIPTION } from '../core/jobs-dashboard.constants';
 import { JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
+import { keepsFreeMatchClaim, readUsages } from './match-run-usage';
 import { leaseLapsed } from './run-lease';
 
 /** Terminal statuses of a match run. */
@@ -23,44 +24,6 @@ const CHARGE_ERROR_MAX_CHARS = 500;
  */
 export function matchRunChargeKey(runId: string): string {
   return `jobs-match-run:${runId}`;
-}
-
-/** The well-formed entries of a run's stored `usage` JSON. */
-export function readUsages(value: Prisma.JsonValue): TokenUsage[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const usages: TokenUsage[] = [];
-  for (const item of value) {
-    if (
-      typeof item === 'object' &&
-      item !== null &&
-      !Array.isArray(item) &&
-      typeof item.model === 'string' &&
-      typeof item.promptTokens === 'number' &&
-      typeof item.completionTokens === 'number'
-    ) {
-      usages.push({
-        model: item.model,
-        promptTokens: item.promptTokens,
-        completionTokens: item.completionTokens,
-      });
-    }
-  }
-  return usages;
-}
-
-/**
- * Whether a match run keeps the one-time free match (critic fix V5): it is
- * free and scored a posting or recorded usage. A free run that used nothing
- * gives the claim back when it ends (see
- * {@link MatchRunSettlementService.releaseFreeClaimIfUnused}); a paid run
- * never holds it. Final once the run is terminal.
- */
-export function keepsFreeMatchClaim(
-  run: Pick<JobMatchRun, 'free' | 'scored' | 'usage'>,
-): boolean {
-  return run.free && (run.scored > 0 || readUsages(run.usage).length > 0);
 }
 
 /** A usage entry as stored in a run's `usage` JSON. */
