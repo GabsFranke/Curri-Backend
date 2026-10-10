@@ -412,6 +412,31 @@ describe('SearchRunWorker', () => {
     });
   });
 
+  it('still ends the run INTERNAL when the free match claim cannot be read', async () => {
+    run.auto_free_match = true;
+    jobSearch.fetchPostings.mockRejectedValue(new Error('db down'));
+    prisma.jobsFreeMatchClaim.findUnique.mockRejectedValue(
+      new Error('connection lost'),
+    );
+
+    await worker.run('run-1');
+
+    // Whether the free match was used cannot be known: never "still available".
+    expect(finishData()).toMatchObject({
+      status: 'failed',
+      error: 'INTERNAL',
+      free_match_outcome: {
+        status: 'unavailable',
+        matchRunId: null,
+        postingIds: [],
+        reason: null,
+      },
+    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('connection lost'),
+    );
+  });
+
   it('does nothing when the run is no longer queued', async () => {
     run.status = 'running';
 
@@ -513,6 +538,33 @@ describe('SearchRunWorker', () => {
           }
           return updateMany?.(args);
         },
+      );
+
+      await worker.run('run-1');
+
+      expect(run).toMatchObject({
+        status: 'failed',
+        error: 'INTERNAL',
+        free_match_outcome: {
+          status: 'started',
+          matchRunId: 'match-1',
+          postingIds: ['p1', 'p2'],
+          reason: null,
+        },
+      });
+      expect(prisma.jobsFreeMatchClaim.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('carries the started free match to the failed run when neither write stored it', async () => {
+      const updateMany = prisma.jobSearchRun.updateMany.getMockImplementation();
+      prisma.jobSearchRun.updateMany.mockImplementation(
+        (args: {
+          where: { status?: string };
+          data: Record<string, unknown>;
+        }) =>
+          args.where.status === undefined || args.data.status === 'completed'
+            ? Promise.reject(new Error('connection lost'))
+            : updateMany?.(args),
       );
 
       await worker.run('run-1');

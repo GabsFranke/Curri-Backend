@@ -114,9 +114,8 @@ export function searchRunStatus(
  *    a started one at once.
  * 5. Compare-and-set to the terminal status with the run's counts.
  *
- * An unexpected error marks the run `failed` with `INTERNAL`; a run that
- * requested the free match and stored no outcome gets
- * {@link stoppedFreeMatch}.
+ * An unexpected error marks the run `failed` with `INTERNAL`, with the
+ * free match outcome the worker already had, else {@link stoppedFreeMatch}.
  */
 @Injectable()
 export class SearchRunWorker {
@@ -164,8 +163,9 @@ export class SearchRunWorker {
         ),
     });
 
+    const progress: RunProgress = {};
     try {
-      await this.execute(run, startedAt, controller.signal, client);
+      await this.execute(run, startedAt, controller.signal, client, progress);
     } catch (error) {
       this.logger.error(
         `Search run ${runId} failed: ${errorMessage(error)}`,
@@ -174,7 +174,9 @@ export class SearchRunWorker {
       await this.finish(run, {
         status: 'failed',
         error: 'INTERNAL',
-        ...(run.auto_free_match ? await this.unstoredFreeMatch(run) : {}),
+        ...(run.auto_free_match
+          ? { free_match_outcome: await this.failedFreeMatch(run, progress) }
+          : {}),
       });
     } finally {
       heartbeat.stop();
@@ -182,33 +184,44 @@ export class SearchRunWorker {
   }
 
   /**
-   * The free match outcome to write for a run that failed: nothing when
-   * one is stored already (a started free match is stored as soon as its
-   * match run exists), else {@link stoppedFreeMatch}.
+   * The free match outcome of a run that failed: the one this worker got,
+   * when it got that far (a started free match is the truth even if it
+   * could not be stored), else {@link stoppedFreeMatch}. When the claim
+   * cannot be read either, `unavailable` with no reason, so the run still
+   * ends and never claims the free match is still available.
    */
-  private async unstoredFreeMatch(
+  private async failedFreeMatch(
     run: JobSearchRun,
-  ): Promise<{ free_match_outcome?: Prisma.InputJsonObject }> {
-    const stored = await this.prisma.jobSearchRun.findUnique({
-      where: { id: run.id },
-      select: { free_match_outcome: true },
-    });
-    if (stored?.free_match_outcome != null) {
-      return {};
+    progress: RunProgress,
+  ): Promise<Prisma.InputJsonObject> {
+    if (progress.freeMatch) {
+      return { ...progress.freeMatch };
     }
-    return {
-      free_match_outcome: await stoppedFreeMatch(
-        this.prisma,
-        run.auth0_user_id,
-      ),
-    };
+    try {
+      return await stoppedFreeMatch(this.prisma, run.auth0_user_id);
+    } catch (error) {
+      this.logger.warn(
+        `Search run ${run.id}: could not read the free match claim: ${errorMessage(error)}`,
+      );
+      return {
+        status: 'unavailable',
+        matchRunId: null,
+        postingIds: [],
+        reason: null,
+      };
+    }
   }
 
+  /**
+   * @param progress - receives the free match outcome as soon as there is
+   *   one, for {@link failedFreeMatch} if a later step throws
+   */
   private async execute(
     run: JobSearchRun,
     foundAt: Date,
     signal: AbortSignal,
     client: SearchClient | undefined,
+    progress: RunProgress,
   ): Promise<void> {
     const filters = toSearchFiltersDto(run.filters) ?? {};
     const result = await this.jobSearch.fetchPostings(
@@ -267,6 +280,7 @@ export class SearchRunWorker {
     const freeMatch = run.auto_free_match
       ? await this.startFreeMatch(run)
       : undefined;
+    progress.freeMatch = freeMatch;
 
     await this.finish(run, {
       status: searchRunStatus(result),
@@ -379,6 +393,12 @@ export class SearchRunWorker {
     });
     return renewed.count;
   }
+}
+
+/** What a run has done so far that its failure handling needs. */
+interface RunProgress {
+  /** The automatic free match outcome, once the worker has one. */
+  freeMatch?: FreeMatchOutcomeDto;
 }
 
 /** The `FreeMatchOutcome.reason` of a jobs error, or null for others. */
