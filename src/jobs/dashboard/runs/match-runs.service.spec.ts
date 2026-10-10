@@ -303,6 +303,39 @@ describe('MatchRunsService', () => {
       });
     });
 
+    it('reports an available balance of 0 when the paid runs hold more than the balance', async () => {
+      billing.getBalanceCents.mockResolvedValue(2);
+      userState.activeRuns.mockResolvedValue([
+        activeRun({ estimated_cost_cents: new Prisma.Decimal(5) }),
+      ]);
+
+      expect(
+        await service.estimate(USER, { postingIds: [ID(1)] }),
+      ).toMatchObject({
+        balanceCents: 2,
+        reservedCents: 5,
+        availableCents: 0,
+        sufficientBalance: false,
+      });
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        0,
+        expect.any(Number),
+      );
+    });
+
+    it('recovers the runs whose worker died before reading anything, as a start does', async () => {
+      await service.estimate(USER, { postingIds: [ID(1)] });
+
+      expect(queue.recover).toHaveBeenCalledWith(USER);
+      expect(queue.recover.mock.invocationCallOrder[0]).toBeLessThan(
+        userState.activeRuns.mock.invocationCallOrder[0],
+      );
+      expect(queue.recover.mock.invocationCallOrder[0]).toBeLessThan(
+        billing.getBalanceCents.mock.invocationCallOrder[0],
+      );
+    });
+
     it('passes the 404 of a selection with no posting in the feed through', async () => {
       selections.resolve.mockRejectedValue(jobNotFoundError());
 

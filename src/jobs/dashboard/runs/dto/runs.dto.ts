@@ -794,11 +794,11 @@ export class ScoreEstimateDto extends MatchEstimateDto {
 
   @ApiProperty({
     description:
-      "Estimated cost of the user's queued and running paid runs, reserved from the balance",
+      "Estimated cost of the user's queued and running paid runs, and of those ended but not charged yet, reserved from the balance",
   })
   reservedCents: number;
 
-  @ApiProperty({ description: 'balanceCents - reservedCents' })
+  @ApiProperty({ description: 'balanceCents - reservedCents, at least 0' })
   availableCents: number;
 
   @ApiProperty({

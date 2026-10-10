@@ -444,6 +444,26 @@ describe('MatchQueueService', () => {
       expect(tx.jobMatchRun.create).toHaveBeenCalledTimes(1);
     });
 
+    it('answers 409 ESTIMATE_CHANGED when the paid estimate the user agreed to would be free now', async () => {
+      expect(
+        await failure(
+          queue.enqueue(USER, input({ freeEligible: true, maxCostCents: 4.5 })),
+        ),
+      ).toMatchObject({
+        status: 409,
+        code: 'ESTIMATE_CHANGED',
+        details: { estimatedCostCents: 0 },
+      });
+      expect(userState.claimFreeMatchTx).not.toHaveBeenCalled();
+      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
+
+      // A free estimate agreed to (0) runs free.
+      await queue.enqueue(USER, input({ freeEligible: true, maxCostCents: 0 }));
+      expect(tx.jobMatchRun.create.mock.calls[0][0].data).toMatchObject({
+        free: true,
+      });
+    });
+
     it('answers 402 when the estimate is above the balance minus the reservations', async () => {
       billing.getBalanceCents.mockResolvedValue(10);
       runs = [

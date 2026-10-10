@@ -77,7 +77,8 @@ export class MatchRunsService {
 
   /**
    * `POST match-runs/estimate`: what starting `request` would queue and
-   * cost now. Makes no LLM call and takes no lock.
+   * cost now, after recovering the user's runs whose worker died (as a
+   * start does, so the two agree). Makes no LLM call and takes no lock.
    *
    * @throws 400 unless exactly one of `selection` and `postingIds` is sent
    * @throws 404 `JOB_NOT_FOUND` when none of the ids is in the feed
@@ -87,6 +88,7 @@ export class MatchRunsService {
     request: MatchRunRequest,
   ): Promise<ScoreEstimateDto> {
     const selection = requestedSelection(request);
+    await this.queue.recover(userId);
     const [freeMatchUsed, profileSectionsFilled, balanceCents, active] =
       await Promise.all([
         this.userState.isFreeMatchUsed(userId),
@@ -112,10 +114,13 @@ export class MatchRunsService {
       userId,
       active,
     );
-    const availableCents = new Prisma.Decimal(balanceCents)
-      .minus(reserved)
-      .toDecimalPlaces(4)
-      .toNumber();
+    const availableCents = Math.max(
+      0,
+      new Prisma.Decimal(balanceCents)
+        .minus(reserved)
+        .toDecimalPlaces(4)
+        .toNumber(),
+    );
     const cachedJobs = priced.filter((job) => job.cached).length;
     const bulk = active.filter((run) => run.lane === 'bulk');
 

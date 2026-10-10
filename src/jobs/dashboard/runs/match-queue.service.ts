@@ -199,7 +199,9 @@ export class MatchQueueService {
    *    is 409 `NOTHING_TO_SCORE` (`details.alreadyQueued`, and
    *    `details.runId` when one run holds them all).
    * 2. 409 `MATCH_QUEUE_FULL` above 20 active runs or 500 pending postings.
-   * 3. Free (eligible before the lock): more than 25 postings is 400
+   * 3. Free (eligible before the lock): 409 `ESTIMATE_CHANGED`
+   *    (`details.estimatedCostCents` 0) when the user agreed to a paid
+   *    estimate (`maxCostCents` above 0); more than 25 postings is 400
    *    `MATCH_LIMIT_EXCEEDED` (409 `FREE_MATCH_UNAVAILABLE` with
    *    `expectFree`); otherwise the free match is claimed in this
    *    transaction. A lost claim is 409 `FREE_MATCH_UNAVAILABLE` with
@@ -232,6 +234,10 @@ export class MatchQueueService {
 
         let free = false;
         if (input.freeEligible) {
+          // The estimate the user agreed to was paid; it is free now.
+          if ((input.maxCostCents ?? 0) > 0) {
+            throw estimateChanged(0);
+          }
           if (jobs.length > FREE_MATCH_JOB_LIMIT) {
             const message = `The free match scores at most ${FREE_MATCH_JOB_LIMIT} jobs.`;
             throw input.expectFree
