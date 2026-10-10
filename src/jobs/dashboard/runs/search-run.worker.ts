@@ -46,18 +46,25 @@ export function noResultsFreeMatch(): Prisma.InputJsonObject {
 
 /**
  * Status of a search run from its fetch (contract 3.4):
- * - `completed`: no provider task failed;
- * - `partial`: some failed, but at least one posting was found;
- * - `failed`: something failed and nothing was found (this covers "no
- *   provider registered" and "every task failed").
+ * - `failed`: something failed and no provider task or query-log hit
+ *   succeeded (this covers "no provider registered or configured" and
+ *   "every task failed");
+ * - `partial`: some tasks failed for a reason other than `not_configured`
+ *   and at least one succeeded, whether or not it found jobs (so a partial
+ *   run may have 0 postings);
+ * - `completed`: otherwise. A source that answered with no job succeeded,
+ *   and `not_configured` failures (a server configuration fault, only
+ *   logged) never make a run `partial` on their own.
  */
 export function searchRunStatus(
-  result: Pick<FetchPostingsResult, 'postings' | 'failures'>,
+  result: Pick<FetchPostingsResult, 'failures' | 'succeededTasks'>,
 ): SearchRunStatus {
-  if (result.failures.length === 0) {
-    return 'completed';
+  if (result.failures.length > 0 && result.succeededTasks === 0) {
+    return 'failed';
   }
-  return result.postings.length > 0 ? 'partial' : 'failed';
+  return result.failures.some((failure) => failure.reason !== 'not_configured')
+    ? 'partial'
+    : 'completed';
 }
 
 /**

@@ -60,6 +60,7 @@ function searchResult(
     limit: 20,
     hasMore: false,
     degraded: false,
+    unavailable: false,
     failures: [],
     ...overrides,
   };
@@ -165,6 +166,7 @@ describe('PublicJobsController (HTTP)', () => {
         limit: 20,
         hasMore: false,
         degraded: false,
+        unavailable: false,
         providers: ['fixture'],
       });
       const [job] = res.body.jobs;
@@ -252,6 +254,7 @@ describe('PublicJobsController (HTTP)', () => {
           limit: 20,
           hasMore: false,
           degraded: false,
+          unavailable: false,
           message: EMPTY_QUERY_MESSAGE,
           providers: ['fixture'],
         });
@@ -370,6 +373,29 @@ describe('PublicJobsController (HTTP)', () => {
       expect(res.body.failures).toBeUndefined();
       expect(JSON.stringify(res.body)).not.toContain('rate_limited');
     });
+
+    it('reports unavailable when every source failed and nothing was found', async () => {
+      searchService.search.mockResolvedValue(
+        searchResult({
+          jobs: [],
+          total: 0,
+          degraded: true,
+          unavailable: true,
+          failures: [
+            { provider: 'fixture', query: 'react', reason: 'unavailable' },
+          ],
+        }),
+      );
+
+      const res = await get('/search?q=react').expect(200);
+
+      expect(res.body).toMatchObject({
+        jobs: [],
+        total: 0,
+        degraded: true,
+        unavailable: true,
+      });
+    });
   });
 
   describe('GET /jobs/:source/:jobId', () => {
@@ -401,6 +427,7 @@ describe('PublicJobsController (HTTP)', () => {
         limit: 20,
         hasMore: false,
         degraded: false,
+        unavailable: false,
         failures: [],
       });
 

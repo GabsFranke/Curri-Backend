@@ -34,6 +34,7 @@ import type { LoggerService } from '../../../logger/logger.service';
 import type { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import type { JobProvider } from '../../interfaces/job-provider.interface';
 import { JobCacheService } from '../../shared/cache/job-cache.service';
+import { JobProviderError } from '../../shared/errors/job-errors';
 import { JobsMaintenanceService } from '../../shared/cache/jobs-maintenance.service';
 import type {
   RequirementExtraction,
@@ -588,6 +589,92 @@ describe('job runs on a real database (5899)', () => {
       expect(await h.searchRuns.get(userId, second.id)).toMatchObject({
         status: 'completed',
         providerCalls: 1,
+      });
+    });
+
+    describe('status from the provider answers', () => {
+      afterEach(() => {
+        h.provider.search.mockImplementation((query: SearchQuery) =>
+          Promise.resolve(listingsFor(query.query)),
+        );
+      });
+
+      /**
+       * Runs a search of one query per key of `answers` (made unique, so the
+       * query log never answers), the provider answering each with its
+       * value, and returns the finished run.
+       */
+      async function searchWith(
+        answers: Record<string, () => Promise<JobListing[]>>,
+      ) {
+        const userId = await createUser();
+        const suffix = ` ${randomUUID().slice(0, 8)}`;
+        h.provider.search.mockImplementation((query: SearchQuery) =>
+          answers[query.query.replace(suffix, '')](),
+        );
+        await setDraft(
+          userId,
+          Object.keys(answers).map((name) => `${name}${suffix}`),
+        );
+        const queued = await h.searchRuns.start(userId, {});
+        await h.scheduler.drain();
+        return h.searchRuns.get(userId, queued.id);
+      }
+
+      const fails = (kind: 'timeout' | 'not_configured') => () =>
+        Promise.reject(new JobProviderError(SOURCE, kind, `${kind} upstream`));
+
+      it('completes when the only failures are not_configured and another task found jobs', async () => {
+        const run = await searchWith({
+          found: () => Promise.resolve(listingsFor(`found ${randomUUID()}`)),
+          unconfigured: fails('not_configured'),
+        });
+
+        expect(run).toMatchObject({
+          status: 'completed',
+          postingsFound: 3,
+          failures: [],
+          error: null,
+        });
+      });
+
+      it('fails when the only failures are not_configured and nothing else succeeded', async () => {
+        const run = await searchWith({ unconfigured: fails('not_configured') });
+
+        expect(run).toMatchObject({
+          status: 'failed',
+          postingsFound: 0,
+          failures: [],
+          error: null,
+        });
+      });
+
+      it('is partial with 0 postings when one task timed out and another answered with no job', async () => {
+        const run = await searchWith({
+          empty: () => Promise.resolve([]),
+          slow: fails('timeout'),
+        });
+
+        expect(run).toMatchObject({
+          status: 'partial',
+          postingsFound: 0,
+          failures: [{ provider: SOURCE, reason: 'timeout' }],
+          error: null,
+        });
+      });
+
+      it('fails when every task failed', async () => {
+        const run = await searchWith({
+          slow: fails('timeout'),
+          unconfigured: fails('not_configured'),
+        });
+
+        expect(run).toMatchObject({
+          status: 'failed',
+          postingsFound: 0,
+          failures: [{ provider: SOURCE, reason: 'timeout' }],
+          error: null,
+        });
       });
     });
 

@@ -623,8 +623,64 @@ describe('JobSearchService', () => {
       const result = await service.search([{ query: 'react' }]);
 
       expect(result.degraded).toBe(false);
+      expect(result.unavailable).toBe(false);
       expect(result.failures).toEqual([]);
     });
+
+    it('is neither degraded nor unavailable when only not_configured providers failed beside an answer', async () => {
+      const healthy = new ProviderA(async () => [
+        listing({ id: 'ok-1', url: 'https://ok.com/1' }),
+      ]);
+      const unconfigured = new ProviderB(async () => {
+        throw new JobProviderError('provider-b', 'not_configured', 'no key');
+      });
+      const { service } = buildHarness([healthy, unconfigured]);
+
+      const result = await service.search([{ query: 'react' }]);
+
+      expect(result.jobs.map((job) => job.id)).toEqual(['ok-1']);
+      expect(result.degraded).toBe(false);
+      expect(result.unavailable).toBe(false);
+      expect(result.failures).toEqual([
+        { provider: 'provider-b', query: 'react', reason: 'not_configured' },
+      ]);
+    });
+
+    it('is degraded, not unavailable, when a source answered with no job and another failed', async () => {
+      const empty = new ProviderA(async () => []);
+      const broken = new ProviderB(async () => {
+        throw new JobProviderError('provider-b', 'rate_limited', '429');
+      });
+      const { service } = buildHarness([empty, broken]);
+
+      const result = await service.search([{ query: 'react' }]);
+
+      expect(result.total).toBe(0);
+      expect(result.degraded).toBe(true);
+      expect(result.unavailable).toBe(false);
+    });
+
+    it.each([
+      ['timeout', true],
+      ['not_configured', false],
+    ] as const)(
+      'is unavailable when every source failed (%s), degraded: %s',
+      async (kind, degraded) => {
+        const first = new ProviderA(async () => {
+          throw new JobProviderError('provider-a', kind, 'down');
+        });
+        const second = new ProviderB(async () => {
+          throw new JobProviderError('provider-b', 'not_configured', 'no key');
+        });
+        const { service } = buildHarness([first, second]);
+
+        const result = await service.search([{ query: 'react' }]);
+
+        expect(result.jobs).toEqual([]);
+        expect(result.unavailable).toBe(true);
+        expect(result.degraded).toBe(degraded);
+      },
+    );
   });
 
   describe('deduplication', () => {
@@ -1087,6 +1143,7 @@ describe('JobSearchService', () => {
         limit: DEFAULT_PAGE_SIZE,
         hasMore: false,
         degraded: false,
+        unavailable: false,
         failures: [],
       });
       expect(logger.warn).toHaveBeenCalledWith(
@@ -1107,14 +1164,16 @@ describe('JobSearchService', () => {
       );
     });
 
-    it('reports a degraded result when no providers are registered', async () => {
+    it('reports an unavailable result when no providers are registered', async () => {
       const { service, logger } = buildHarness([]);
 
       const result = await service.search([{ query: 'react' }]);
 
       expect(result.total).toBe(0);
-      // A misconfigured app must not look like "nothing matched your search".
-      expect(result.degraded).toBe(true);
+      // A misconfigured app must not look like "nothing matched your search",
+      // but a configuration fault is not a partial-results warning either.
+      expect(result.unavailable).toBe(true);
+      expect(result.degraded).toBe(false);
       expect(result.failures).toEqual([
         {
           provider: 'none',
@@ -1486,6 +1545,7 @@ describe('JobSearchService', () => {
         failures: [
           { provider: 'provider-a', query: 'react', reason: 'timeout' },
         ],
+        succeededTasks: 0,
       });
       expect(db.fetches).toHaveLength(0);
     });
@@ -1602,7 +1662,28 @@ describe('JobSearchService', () => {
         copies: {},
         providerCalls: 0,
         failures: [{ provider: 'none', query: '', reason: 'not_configured' }],
+        succeededTasks: 0,
       });
+    });
+
+    it('counts query-log hits and answers without jobs as succeeded tasks', async () => {
+      const answering = new ProviderA(async () => []);
+      const failing = new ProviderB(async () => {
+        throw new JobProviderError('provider-b', 'timeout', 'slow');
+      });
+      const { service } = buildHarness([answering, failing]);
+
+      const first = await service.fetchPostings([
+        { query: 'react' },
+        { query: 'vue' },
+      ]);
+      const logged = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(first).toMatchObject({ postings: [], succeededTasks: 2 });
+      expect(first.failures).toHaveLength(2);
+      // provider-a answers from the query log, provider-b fails again.
+      expect(logged).toMatchObject({ providerCalls: 1, succeededTasks: 1 });
+      expect(answering.search).toHaveBeenCalledTimes(2);
     });
   });
 

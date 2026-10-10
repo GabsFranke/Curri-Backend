@@ -801,6 +801,23 @@ describe('toSearchRunDto', () => {
     });
   });
 
+  it('leaves stored not_configured failures out', () => {
+    expect(
+      toSearchRunDto(
+        searchRun({
+          status: 'failed',
+          failures: [
+            { provider: 'careerjet', query: 'react', reason: 'not_configured' },
+            { provider: 'none', query: '', reason: 'not_configured' },
+            { provider: 'jsearch', query: 'react', reason: 'rate_limited' },
+          ],
+        }),
+      ).failures,
+    ).toEqual([
+      { provider: 'jsearch', query: 'react', reason: 'rate_limited' },
+    ]);
+  });
+
   it('reports a requested free match until the worker stores an outcome', () => {
     expect(
       toSearchRunDto(

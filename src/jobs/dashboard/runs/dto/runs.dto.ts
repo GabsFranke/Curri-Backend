@@ -48,12 +48,16 @@ export const RUN_ERROR_CODES = [
 ] as const;
 export type RunErrorCode = (typeof RUN_ERROR_CODES)[number];
 
-/** Every {@link ProviderFailureReason}, for reading stored failures. */
+/**
+ * The {@link ProviderFailureReason}s a run reports, for reading stored
+ * failures. A stored `not_configured` failure (a provider missing its
+ * configuration, or none registered) is a server fault the user cannot act
+ * on: it is logged and left out of the run's `failures`.
+ */
 export const PROVIDER_FAILURE_REASONS: readonly ProviderFailureReason[] = [
   'timeout',
   'rate_limited',
   'unavailable',
-  'not_configured',
 ];
 
 /** Outcomes of a search run's automatic free match (contract 3.1 `FreeMatchOutcome.status`). */
@@ -130,7 +134,11 @@ export class SearchRunDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  @ApiProperty({ enum: [...SEARCH_RUN_STATUSES] })
+  @ApiProperty({
+    enum: [...SEARCH_RUN_STATUSES],
+    description:
+      'failed: no provider task or query-log hit succeeded; partial: some tasks failed (not counting not_configured) and at least one succeeded, possibly with 0 postings; completed: otherwise',
+  })
   status: SearchRunStatus;
 
   @ApiProperty({ type: [String], description: 'Snapshot of the draft queries' })
@@ -166,7 +174,11 @@ export class SearchRunDto {
   })
   newPostings: number;
 
-  @ApiProperty({ type: [ProviderFailureDto] })
+  @ApiProperty({
+    type: [ProviderFailureDto],
+    description:
+      'Failed provider tasks; never not_configured (a server configuration fault, only logged)',
+  })
   failures: ProviderFailureDto[];
 
   @ApiProperty({ enum: [...RUN_ERROR_CODES], nullable: true })

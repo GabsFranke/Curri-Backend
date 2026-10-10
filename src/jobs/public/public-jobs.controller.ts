@@ -117,6 +117,7 @@ export class PublicJobsController {
         limit,
         hasMore: false,
         degraded: false,
+        unavailable: false,
         message: EMPTY_QUERY_MESSAGE,
         providers,
       };
@@ -148,6 +149,7 @@ export class PublicJobsController {
       limit: result.limit,
       hasMore: result.hasMore,
       degraded: result.degraded,
+      unavailable: result.unavailable,
       ...(result.total === 0 ? { message: NO_RESULTS_MESSAGE } : {}),
       providers,
     };

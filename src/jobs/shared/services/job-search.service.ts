@@ -303,10 +303,8 @@ export class JobSearchService {
     queries: SearchQuery[],
     options: FetchPostingsOptions = {},
   ): Promise<FetchPostingsResult> {
-    const { entries, providerCalls, failures } = await this.fetchEntries(
-      queries,
-      options,
-    );
+    const { entries, providerCalls, failures, succeededTasks } =
+      await this.fetchEntries(queries, options);
     const copies: Record<string, string[]> = {};
     for (const entry of entries) {
       if (entry.copies.length > 0) {
@@ -318,19 +316,22 @@ export class JobSearchService {
       copies,
       providerCalls,
       failures,
+      succeededTasks,
     };
   }
 
   /**
    * Public board search: {@link fetchPostings} over the public board
    * providers ({@link getPublicBoardSources}), then the post-filters,
-   * sorting and one page, in memory.
+   * sorting and one page, in memory. `degraded` leaves `not_configured`
+   * failures out; `unavailable` is set when something failed and no
+   * provider/query pair succeeded.
    */
   async search(
     queries: SearchQuery[],
     options?: JobSearchOptions,
   ): Promise<JobSearchResponse> {
-    const { entries, failures } = await this.fetchEntries(
+    const { entries, failures, succeededTasks } = await this.fetchEntries(
       queries,
       {
         refresh: options?.refresh,
@@ -352,7 +353,8 @@ export class JobSearchService {
 
     return {
       ...this.paginate(sorted, options?.offset, options?.limit),
-      degraded: failures.length > 0,
+      degraded: failures.some((failure) => failure.reason !== 'not_configured'),
+      unavailable: failures.length > 0 && succeededTasks === 0,
       failures,
     };
   }
@@ -675,7 +677,8 @@ export class JobSearchService {
    * Fan-out over `providers` (default: every registered one; without
    * `options.client`, those that require one are left out) through the
    * query log, then deduplication. Each surviving posting comes with its
-   * listing, which carries the merged `sourceTags`.
+   * listing, which carries the merged `sourceTags`. `succeededTasks` counts
+   * the tasks that did not fail (query-log hits and provider answers).
    */
   private async fetchEntries(
     queries: SearchQuery[],
@@ -685,12 +688,13 @@ export class JobSearchService {
     entries: FetchedEntry[];
     providerCalls: number;
     failures: JobSearchProviderFailure[];
+    succeededTasks: number;
   }> {
     const searches = this.fetchQueries(queries, PROVIDER_SEARCH_FILTERS);
 
     if (searches.length === 0) {
       this.logger.warn('Job search called with no usable queries');
-      return { entries: [], providerCalls: 0, failures: [] };
+      return { entries: [], providerCalls: 0, failures: [], succeededTasks: 0 };
     }
 
     const providers = options.client
@@ -707,6 +711,7 @@ export class JobSearchService {
         entries: [],
         providerCalls: 0,
         failures: [{ provider: 'none', query: '', reason: 'not_configured' }],
+        succeededTasks: 0,
       };
     }
 
@@ -865,7 +870,12 @@ export class JobSearchService {
       `Job search results: ${rows.length} raw -> ${entries.length} unique (${providerCalls} provider calls, ${failures.length} failures)`,
     );
 
-    return { entries, providerCalls, failures };
+    return {
+      entries,
+      providerCalls,
+      failures,
+      succeededTasks: tasks.length - failures.length,
+    };
   }
 
   /**

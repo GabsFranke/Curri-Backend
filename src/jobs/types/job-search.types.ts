@@ -121,6 +121,11 @@ export interface FetchPostingsResult {
   providerCalls: number;
   /** Details of every failed provider/query pair. */
   failures: JobSearchProviderFailure[];
+  /**
+   * Provider/query pairs that succeeded: query-log hits and provider
+   * answers, with or without jobs.
+   */
+  succeededTasks: number;
 }
 
 /** One page of already-filtered listings. */
@@ -189,10 +194,18 @@ export interface JobSearchResponse {
   /** Whether listings exist beyond this page. */
   hasMore: boolean;
   /**
-   * `true` when at least one provider/query pair failed, meaning results are
-   * incomplete. Callers may surface this as a partial-results warning.
+   * `true` when at least one provider/query pair failed for a reason other
+   * than `not_configured`, meaning results are incomplete. Callers may
+   * surface this as a partial-results warning. A `not_configured` failure
+   * is a server configuration fault: it is only logged.
    */
   degraded: boolean;
+  /**
+   * `true` when something failed and no provider/query pair succeeded (here
+   * `not_configured` counts as failed), so no job could be fetched at all:
+   * an outage, not "nothing matched".
+   */
+  unavailable: boolean;
   /** Details of every failed provider/query pair. */
   failures: JobSearchProviderFailure[];
 }

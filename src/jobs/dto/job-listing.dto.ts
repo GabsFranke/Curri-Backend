@@ -198,9 +198,16 @@ export class PublicJobSearchResponseDto {
   hasMore: boolean;
 
   @ApiProperty({
-    description: 'true when at least one provider call failed',
+    description:
+      'true when at least one provider call failed (not counting a provider missing its configuration, which is only logged): results may be incomplete',
   })
   degraded: boolean;
+
+  @ApiProperty({
+    description:
+      'true when every provider call failed (a provider missing its configuration counts as failed), so no job could be fetched: an outage, not "nothing matched"',
+  })
+  unavailable: boolean;
 
   @ApiPropertyOptional({
     description:

@@ -19,20 +19,41 @@ const failure = {
   query: 'react',
   reason: 'timeout' as const,
 };
+const notConfigured = {
+  provider: 'careerjet',
+  query: 'react',
+  reason: 'not_configured' as const,
+};
+const noProvider = {
+  provider: 'none',
+  query: '',
+  reason: 'not_configured' as const,
+};
 
 describe('searchRunStatus', () => {
   it.each([
-    ['completed', rows('p1'), []],
-    ['completed', [], []],
-    ['partial', rows('p1'), [failure]],
-    ['failed', [], [failure]],
+    ['completed', 'nothing failed', [], 2],
+    ['completed', 'nothing to ask', [], 0],
     [
-      'failed',
-      [],
-      [{ provider: 'none', query: '', reason: 'not_configured' as const }],
+      'completed',
+      'only not_configured failures and a success',
+      [notConfigured],
+      1,
     ],
-  ])('is %s for %p postings and %p failures', (status, postings, failures) => {
-    expect(searchRunStatus({ postings, failures })).toBe(status);
+    ['partial', 'a timeout and a source that answered', [failure], 1],
+    [
+      'partial',
+      'a timeout and not_configured and a success',
+      [failure, notConfigured],
+      1,
+    ],
+    ['failed', 'every task failed', [failure, failure], 0],
+    ['failed', 'only not_configured failures', [notConfigured], 0],
+    ['failed', 'no provider registered', [noProvider], 0],
+  ] as const)('is %s for %s', (status, _label, failures, succeededTasks) => {
+    expect(searchRunStatus({ failures: [...failures], succeededTasks })).toBe(
+      status,
+    );
   });
 });
 
@@ -75,6 +96,7 @@ describe('SearchRunWorker', () => {
       copies: { p1: ['p1-copy'] },
       providerCalls: 2,
       failures: [],
+      succeededTasks: 2,
     };
     prisma = {
       jobSearchRun: {
@@ -242,6 +264,7 @@ describe('SearchRunWorker', () => {
       copies: {},
       providerCalls: 2,
       failures: [failure],
+      succeededTasks: 1,
     };
 
     await worker.run('run-1');
@@ -252,21 +275,86 @@ describe('SearchRunWorker', () => {
     });
   });
 
-  it('fails when no provider is registered', async () => {
+  it('is partial with 0 postings when a source answered with no job and another timed out', async () => {
     fetched = {
       postings: [],
       copies: {},
-      providerCalls: 0,
-      failures: [{ provider: 'none', query: '', reason: 'not_configured' }],
+      providerCalls: 2,
+      failures: [failure],
+      succeededTasks: 1,
     };
     writer.recordSearchResults.mockResolvedValue(0);
 
     await worker.run('run-1');
 
     expect(finishData()).toMatchObject({
+      status: 'partial',
+      postings_found: 0,
+      failures: [failure],
+    });
+  });
+
+  it('completes when the only failures are not_configured and another source answered', async () => {
+    fetched = {
+      postings: rows('p1', 'p2'),
+      copies: {},
+      providerCalls: 1,
+      failures: [notConfigured],
+      succeededTasks: 1,
+    };
+
+    await worker.run('run-1');
+
+    expect(finishData()).toMatchObject({ status: 'completed' });
+  });
+
+  it('fails when the only failures are not_configured and nothing else succeeded', async () => {
+    fetched = {
+      postings: [],
+      copies: {},
+      providerCalls: 0,
+      failures: [notConfigured],
+      succeededTasks: 0,
+    };
+    writer.recordSearchResults.mockResolvedValue(0);
+
+    await worker.run('run-1');
+
+    expect(finishData()).toMatchObject({ status: 'failed', postings_found: 0 });
+  });
+
+  it('fails when every task failed', async () => {
+    fetched = {
+      postings: [],
+      copies: {},
+      providerCalls: 2,
+      failures: [failure, { ...failure, query: 'node' }],
+      succeededTasks: 0,
+    };
+    writer.recordSearchResults.mockResolvedValue(0);
+
+    await worker.run('run-1');
+
+    expect(finishData()).toMatchObject({ status: 'failed', postings_found: 0 });
+  });
+
+  it('fails when no provider is registered', async () => {
+    fetched = {
+      postings: [],
+      copies: {},
+      providerCalls: 0,
+      failures: [noProvider],
+      succeededTasks: 0,
+    };
+    writer.recordSearchResults.mockResolvedValue(0);
+
+    await worker.run('run-1');
+
+    // Stored for diagnosis; the run DTO leaves not_configured out.
+    expect(finishData()).toMatchObject({
       status: 'failed',
       postings_found: 0,
-      failures: [{ provider: 'none', query: '', reason: 'not_configured' }],
+      failures: [noProvider],
     });
     // A provider failure is reported in failures, not as a run error.
     expect(finishData()).not.toHaveProperty('error');

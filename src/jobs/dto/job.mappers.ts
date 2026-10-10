@@ -417,8 +417,10 @@ export function toJobStateDto(
 
 /**
  * A `job_search_runs` row to wire `SearchRun`. JSON columns are read
- * defensively (malformed items are dropped). A run that requested the free
- * match but has no stored outcome yet reports `freeMatch.status: 'requested'`.
+ * defensively (malformed items are dropped), and stored `not_configured`
+ * failures are left out (see `PROVIDER_FAILURE_REASONS`). A run that
+ * requested the free match but has no stored outcome yet reports
+ * `freeMatch.status: 'requested'`.
  */
 export function toSearchRunDto(row: JobSearchRun): SearchRunDto {
   return {
