@@ -496,6 +496,7 @@ export class FantasticJobsProvider implements JobProvider {
       employmentType: employmentType(job),
       salaryMin: salary.min,
       salaryMax: salary.max,
+      salaryPeriod: salary.period,
       salaryCurrency: stringOr(job.ai_salary_currency, '').trim() || undefined,
       postedDate: parseDate(job.date_posted) ?? new Date(Number.NaN),
       expiresAt: parseDate(job.date_valid_through),

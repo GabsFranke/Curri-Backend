@@ -1,4 +1,4 @@
-import { RemoteScope } from '../../types/job.types';
+import { RemoteScope, SalaryPeriod } from '../../types/job.types';
 import { SENIORITIES, Seniority } from '../../types/job-search.types';
 import { countryName } from '../countries/countries.util';
 
@@ -64,18 +64,32 @@ export function mostJuniorLevel(
 }
 
 /**
+ * How many of each salary period make a year: 2080 working hours (52 weeks
+ * of 40 hours), 260 days, 52 weeks, 12 months.
+ */
+export const SALARY_PERIOD_MULTIPLIERS: Readonly<Record<SalaryPeriod, number>> =
+  {
+    hour: 2080,
+    day: 260,
+    week: 52,
+    month: 12,
+    year: 1,
+  };
+
+/**
  * Minimum and maximum salary per year: each amount times the multiplier of
- * `period` in `periodTable` (looked up by {@link normalizeLabel}), rounded.
- * An amount that is not a finite number is left out, and both are left
- * out when the period is unknown (an amount of unknown period cannot be
- * compared with annual salaries).
+ * `period` in `periodTable` (looked up by {@link normalizeLabel}), rounded,
+ * plus the period as posted (the {@link SalaryPeriod} of that multiplier,
+ * only when an amount is kept). An amount that is not a finite number is
+ * left out, and both are left out when the period is unknown (an amount of
+ * unknown period cannot be compared with annual salaries).
  */
 export function annualizeSalary(
   min: unknown,
   max: unknown,
   period: unknown,
   periodTable: Readonly<Record<string, number>>,
-): { min?: number; max?: number } {
+): { min?: number; max?: number; period?: SalaryPeriod } {
   const multiplier = periodTable[normalizeLabel(period)];
   const annual = (amount: unknown): number | undefined =>
     typeof amount === 'number' &&
@@ -83,7 +97,17 @@ export function annualizeSalary(
     multiplier !== undefined
       ? Math.round(amount * multiplier)
       : undefined;
-  return { min: annual(min), max: annual(max) };
+  const result: { min?: number; max?: number; period?: SalaryPeriod } = {
+    min: annual(min),
+    max: annual(max),
+  };
+  const posted = (
+    Object.keys(SALARY_PERIOD_MULTIPLIERS) as SalaryPeriod[]
+  ).find((each) => SALARY_PERIOD_MULTIPLIERS[each] === multiplier);
+  if (posted && (result.min !== undefined || result.max !== undefined)) {
+    result.period = posted;
+  }
+  return result;
 }
 
 /**

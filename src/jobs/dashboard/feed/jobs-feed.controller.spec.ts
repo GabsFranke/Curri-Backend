@@ -134,6 +134,7 @@ function stateRow(userId: string, postingId: string): Row {
       salary_currency: 'USD',
       salary_min_usd: null,
       salary_max_usd: 120000,
+      salary_period: null,
       posted_at: new Date(now - 2 * DAY),
       country: null,
       location_restrictions: [],

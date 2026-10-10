@@ -7,6 +7,10 @@ import type { Prisma } from '@prisma/client';
 import axios, { AxiosInstance } from 'axios';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
+import {
+  SALARY_MAX_PLAUSIBLE_USD,
+  SALARY_MIN_PLAUSIBLE_USD,
+} from '../postings/posting.constants';
 import { PROVIDER_USER_AGENT } from '../providers/http/provider-http-client';
 
 /**
@@ -34,9 +38,6 @@ export const EXCHANGE_RATES_RATE_LIMIT_WAIT_MS = 25 * 60 * 1000;
 
 /** Request timeout of a fetch. */
 const FETCH_TIMEOUT_MS = 15_000;
-
-/** Largest value a Postgres `INTEGER` holds. */
-const MAX_INT = 2_147_483_647;
 
 /** A response of the API, read defensively. */
 interface ExchangeRatesResponse {
@@ -150,9 +151,9 @@ export class ExchangeRatesService
 
   /**
    * Annual `amount` in `currency` as rounded annual USD; null when either
-   * is missing, the currency has no rate (none loaded yet, or unknown), or
-   * the result does not fit an integer column. USD amounts are returned as
-   * they are.
+   * is missing or the currency has no rate (none loaded yet, or unknown).
+   * USD amounts are returned as they are. Not capped: an implausible
+   * result is for the caller to drop (see `isPlausibleUsd`).
    */
   toUsd(
     amount: number | null | undefined,
@@ -166,8 +167,17 @@ export class ExchangeRatesService
     if (rate === undefined) {
       return null;
     }
-    const usd = code === 'USD' ? Math.round(amount) : Math.round(amount * rate);
-    return Math.abs(usd) <= MAX_INT ? usd : null;
+    return code === 'USD' ? Math.round(amount) : Math.round(amount * rate);
+  }
+
+  /**
+   * What one unit of `currency` is worth in USD (1 for USD), or null when
+   * it has no rate. For conversions on the server only: rates are never
+   * sent to clients (the terms forbid passing the data on).
+   */
+  usdPerUnitOf(currency: string | null | undefined): number | null {
+    const code = currency?.trim().toUpperCase();
+    return code ? (this.usdPerUnit.get(code) ?? null) : null;
   }
 
   /** Number of currencies with a rate (USD included). */
@@ -279,7 +289,9 @@ export class ExchangeRatesService
     this.nextUpdateAt = outcome.nextUpdateAt;
 
     let recomputed: number | null = null;
+    let dropped: number | null = null;
     try {
+      dropped = await this.dropImplausibleSalaries();
       recomputed = await this.recomputeUsdSalaries();
     } catch (error) {
       this.logger.warn(
@@ -287,9 +299,40 @@ export class ExchangeRatesService
       );
     }
     this.logger.log(
-      `Exchange rates refreshed: ${outcome.usdPerUnit.size} currencies (updated ${outcome.sourceUpdatedAt?.toISOString() ?? 'at an unknown time'})${recomputed === null ? '' : `, ${recomputed} postings recomputed`}`,
+      `Exchange rates refreshed: ${outcome.usdPerUnit.size} currencies (updated ${outcome.sourceUpdatedAt?.toISOString() ?? 'at an unknown time'})${recomputed === null ? '' : `, ${recomputed} postings recomputed`}${dropped ? `, ${dropped} implausible salaries dropped` : ''}`,
     );
     return true;
+  }
+
+  /**
+   * The upsert sanity rule for stored postings, in one UPDATE: a salary in
+   * a currency of `currency_rates` with a bound below
+   * {@link SALARY_MIN_PLAUSIBLE_USD} or above {@link SALARY_MAX_PLAUSIBLE_USD}
+   * a year in USD loses every salary column (amounts, currency, period,
+   * USD values).
+   *
+   * @returns how many postings lost their salary
+   */
+  async dropImplausibleSalaries(): Promise<number> {
+    return this.prisma.$executeRaw`
+      UPDATE "user_content"."job_postings" AS p
+      SET salary_min = NULL,
+          salary_max = NULL,
+          salary_currency = NULL,
+          salary_period = NULL,
+          salary_min_usd = NULL,
+          salary_max_usd = NULL
+      FROM "user_content"."currency_rates" AS r
+      WHERE r.code = upper(btrim(p.salary_currency))
+        AND (
+          (p.salary_min IS NOT NULL
+            AND (p.salary_min * r.usd_per_unit < ${SALARY_MIN_PLAUSIBLE_USD}
+              OR p.salary_min * r.usd_per_unit > ${SALARY_MAX_PLAUSIBLE_USD}))
+          OR (p.salary_max IS NOT NULL
+            AND (p.salary_max * r.usd_per_unit < ${SALARY_MIN_PLAUSIBLE_USD}
+              OR p.salary_max * r.usd_per_unit > ${SALARY_MAX_PLAUSIBLE_USD}))
+        )
+    `;
   }
 
   /**

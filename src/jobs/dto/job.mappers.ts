@@ -29,7 +29,7 @@ import {
 import { dedupeSearchQueries } from '../shared/query-dedupe.util';
 import { cleanFilterTerm } from './dto-transforms';
 import { isCountryCode } from '../shared/countries/countries.util';
-import { REMOTE_SCOPES } from '../types/job.types';
+import { REMOTE_SCOPES, SALARY_PERIODS } from '../types/job.types';
 import type { JobListing } from '../types/job.types';
 import {
   MatchTier,
@@ -94,6 +94,7 @@ export type PostingListingRow = Pick<
   | 'salary_currency'
   | 'salary_min_usd'
   | 'salary_max_usd'
+  | 'salary_period'
   | 'posted_at'
   | 'seniority'
   | 'min_years_experience'
@@ -219,6 +220,10 @@ export function toJobListingDto(
   if (listing.salaryCurrency) {
     dto.salaryCurrency = listing.salaryCurrency;
   }
+  const period = oneOf(SALARY_PERIODS, listing.salaryPeriod);
+  if (period) {
+    dto.salaryPeriod = period;
+  }
   if (listing.sourceTags?.length) {
     dto.sourceTags = [...listing.sourceTags];
   }
@@ -238,8 +243,8 @@ export function toJobListingDto(
  * on the public board), `postedDate` is `''` when the posting has no date,
  * the description is a snippet or the full text as in
  * {@link toJobListingDto}, and `seniority`, `minYearsExperience`,
- * `salaryMinUsd` and `salaryMaxUsd` are always present (null when the
- * column is null).
+ * `salaryMinUsd`, `salaryMaxUsd` and `salaryPeriod` are always present
+ * (null when the column is null).
  */
 export function postingToJobListingDto(
   row: PostingListingRow,
@@ -272,6 +277,7 @@ export function postingToJobListingDto(
   dto.minYearsExperience = row.min_years_experience;
   dto.salaryMinUsd = row.salary_min_usd;
   dto.salaryMaxUsd = row.salary_max_usd;
+  dto.salaryPeriod = oneOf(SALARY_PERIODS, row.salary_period);
   return dto;
 }
 

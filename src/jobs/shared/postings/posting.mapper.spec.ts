@@ -121,6 +121,104 @@ describe('posting.mapper', () => {
       expect(postingToListing(row).salaryMaxUsd).toBeUndefined();
     });
 
+    describe('salary period and sanity', () => {
+      const toUsd = (amount: number | null, currency: string | null) =>
+        amount === null
+          ? null
+          : currency === 'USD'
+            ? amount
+            : currency === 'CAD'
+              ? Math.round(amount * 0.72)
+              : currency === 'PLN'
+                ? Math.round(amount / 3.9117)
+                : null;
+      const map = (overrides: Partial<JobListing>) =>
+        listingToPostingData(listing(overrides), SEEN_AT, toUsd);
+
+      it('stores the posted period next to the annual amounts', () => {
+        // Himalayas "PLN 120.00 - PLN 180.00 per hour".
+        expect(
+          map({
+            salaryMin: 249_600,
+            salaryMax: 374_400,
+            salaryCurrency: 'PLN',
+            salaryPeriod: 'hour',
+          }),
+        ).toMatchObject({
+          salary_min: 249_600,
+          salary_max: 374_400,
+          salary_currency: 'PLN',
+          salary_period: 'hour',
+          salary_min_usd: 63_809,
+          salary_max_usd: 95_713,
+        });
+        expect(map({ salaryMin: 90_000, salaryCurrency: 'USD' })).toMatchObject(
+          { salary_period: null },
+        );
+        expect(map({})).toMatchObject({ salary_period: null });
+      });
+
+      it.each([
+        [
+          'an annual minimum of CAD 1,200 (USD 864)',
+          { salaryMin: 1_200, salaryMax: 4_000, salaryCurrency: 'CAD' },
+        ],
+        [
+          'USD 5,000,000 a year',
+          { salaryMin: 90_000, salaryMax: 5_000_000, salaryCurrency: 'USD' },
+        ],
+        [
+          'USD 999 a year',
+          {
+            salaryMin: 999,
+            salaryCurrency: 'USD',
+            salaryPeriod: 'year' as const,
+          },
+        ],
+      ])('drops the whole salary of %s', (_label, overrides) => {
+        expect(map(overrides)).toMatchObject({
+          salary_min: null,
+          salary_max: null,
+          salary_currency: null,
+          salary_period: null,
+          salary_min_usd: null,
+          salary_max_usd: null,
+        });
+      });
+
+      it('keeps the bounds themselves and a salary it cannot convert', () => {
+        expect(
+          map({
+            salaryMin: 1_000,
+            salaryMax: 2_000_000,
+            salaryCurrency: 'USD',
+          }),
+        ).toMatchObject({ salary_min: 1_000, salary_max: 2_000_000 });
+        expect(
+          map({ salaryMin: 100, salaryCurrency: 'ZZZ', salaryPeriod: 'month' }),
+        ).toMatchObject({
+          salary_min: 100,
+          salary_currency: 'ZZZ',
+          salary_period: 'month',
+        });
+      });
+
+      it('reads the stored period back onto the listing', () => {
+        const row = stored(
+          map({
+            salaryMin: 36_000,
+            salaryCurrency: 'USD',
+            salaryPeriod: 'month',
+          }),
+        );
+
+        expect(postingToListing(row).salaryPeriod).toBe('month');
+        expect(
+          postingToListing({ ...row, salary_period: 'fortnight' }).salaryPeriod,
+        ).toBeUndefined();
+      });
+    });
+
     it('drops negative salaries', () => {
       expect(
         listingToPostingData(listing({ salaryMin: -10 }), SEEN_AT)?.salary_min,

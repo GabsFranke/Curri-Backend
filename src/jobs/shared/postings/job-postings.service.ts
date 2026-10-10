@@ -58,6 +58,17 @@ export class JobPostingsService {
       if (!data) {
         continue;
       }
+      if (
+        data.salary_min === null &&
+        data.salary_max === null &&
+        [listing.salaryMin, listing.salaryMax].some(
+          (amount) => typeof amount === 'number' && Number.isFinite(amount),
+        )
+      ) {
+        this.logger.debug(
+          `Salary dropped (implausible or out of range): ${data.source} ${data.external_id} (${String(listing.salaryMin)} to ${String(listing.salaryMax)} ${listing.salaryCurrency ?? ''} a year)`,
+        );
+      }
       const key = postingKey(data.source, data.external_id);
       if (!byKey.has(key)) {
         byKey.set(key, data);

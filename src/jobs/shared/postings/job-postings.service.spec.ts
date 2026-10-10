@@ -36,6 +36,7 @@ function row(overrides: Partial<JobPosting> = {}): JobPosting {
     salary_currency: null,
     salary_min_usd: null,
     salary_max_usd: null,
+    salary_period: null,
     posted_at: null,
     seniority: 'senior',
     min_years_experience: null,
@@ -77,7 +78,12 @@ function build() {
     },
     $transaction: jest.fn(),
   };
-  const logger = { warn: jest.fn(), log: jest.fn(), error: jest.fn() };
+  const logger = {
+    warn: jest.fn(),
+    log: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn(),
+  };
   // USD only: other currencies have no rate here.
   const rates = {
     toUsd: (amount: number | null, currency: string | null) =>
@@ -145,6 +151,7 @@ describe('JobPostingsService', () => {
         salary_currency: 'USD',
         salary_min_usd: 100_000,
         salary_max_usd: 120_000,
+        salary_period: null,
         posted_at: new Date('2026-10-01T12:00:00.000Z'),
         seniority: 'senior',
         min_years_experience: null,

@@ -509,25 +509,29 @@ describe('CareerjetProvider', () => {
     }
 
     it.each([
-      ['Y', 1],
-      ['M', 12],
-      ['W', 52],
-      ['D', 260],
-      ['H', 2080],
-    ])('annualizes a salary of type %s', async (type, multiplier) => {
-      const listing = await mapOne({
-        salary_min: 1000,
-        salary_max: '1500',
-        salary_type: type,
-        salary_currency_code: 'ARS',
-      });
+      ['Y', 1, 'year'],
+      ['M', 12, 'month'],
+      ['W', 52, 'week'],
+      ['D', 260, 'day'],
+      ['H', 2080, 'hour'],
+    ])(
+      'annualizes a salary of type %s, posted per %s',
+      async (type, multiplier, posted) => {
+        const listing = await mapOne({
+          salary_min: 1000,
+          salary_max: '1500',
+          salary_type: type,
+          salary_currency_code: 'ARS',
+        });
 
-      expect(listing).toMatchObject({
-        salaryMin: 1000 * multiplier,
-        salaryMax: 1500 * multiplier,
-        salaryCurrency: 'ARS',
-      });
-    });
+        expect(listing).toMatchObject({
+          salaryMin: 1000 * multiplier,
+          salaryMax: 1500 * multiplier,
+          salaryCurrency: 'ARS',
+          salaryPeriod: posted,
+        });
+      },
+    );
 
     it('drops amounts of an unknown period or that are not numbers', async () => {
       expect(

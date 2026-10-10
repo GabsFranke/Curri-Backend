@@ -1,3 +1,11 @@
+/**
+ * Plausible annual salaries in USD: a salary with a bound below or above
+ * is a misread (a monthly amount read as yearly, a typo) and is dropped,
+ * at upsert and by the exchange-rate recompute.
+ */
+export const SALARY_MIN_PLAUSIBLE_USD = 1_000;
+export const SALARY_MAX_PLAUSIBLE_USD = 2_000_000;
+
 /** One day in milliseconds. */
 export const DAY_MS = 24 * 60 * 60 * 1000;
 

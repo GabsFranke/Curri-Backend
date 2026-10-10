@@ -1,5 +1,6 @@
 import {
   MAX_LISTING_DESCRIPTION_LENGTH,
+  SALARY_PERIOD_MULTIPLIERS,
   annualizeSalary,
   capDescription,
   firstKnownLabel,
@@ -46,17 +47,31 @@ describe('listing normalizers', () => {
   });
 
   it.each([
-    ['yearly', 1],
-    ['Monthly', 12],
-    ['WEEK', 52],
-    ['d', 260],
-    ['hourly', 2080],
-  ])('annualizes a %s salary', (period, multiplier) => {
-    const table = { yearly: 1, monthly: 12, week: 52, d: 260, hourly: 2080 };
+    ['yearly', 1, 'year'],
+    ['Monthly', 12, 'month'],
+    ['WEEK', 52, 'week'],
+    ['d', 260, 'day'],
+    ['hourly', 2080, 'hour'],
+  ])(
+    'annualizes a %s salary and reports it as posted per %s',
+    (period, multiplier, posted) => {
+      const table = { yearly: 1, monthly: 12, week: 52, d: 260, hourly: 2080 };
 
-    expect(annualizeSalary(25, 30.5, period, table)).toEqual({
-      min: Math.round(25 * multiplier),
-      max: Math.round(30.5 * multiplier),
+      expect(annualizeSalary(25, 30.5, period, table)).toEqual({
+        min: Math.round(25 * multiplier),
+        max: Math.round(30.5 * multiplier),
+        period: posted,
+      });
+    },
+  );
+
+  it('uses the shared multipliers of every period', () => {
+    expect(SALARY_PERIOD_MULTIPLIERS).toEqual({
+      hour: 2080,
+      day: 260,
+      week: 52,
+      month: 12,
+      year: 1,
     });
   });
 
@@ -70,6 +85,7 @@ describe('listing normalizers', () => {
     expect(annualizeSalary('5000', 9000, 'yearly', table)).toEqual({
       min: undefined,
       max: 9000,
+      period: 'year',
     });
     expect(annualizeSalary(Number.NaN, null, 'yearly', table)).toEqual({
       min: undefined,

@@ -426,23 +426,27 @@ describe('HimalayasProvider', () => {
     });
 
     it.each([
-      ['annual', 1],
-      ['monthly', 12],
-      ['weekly', 52],
-      ['daily', 260],
-      ['hourly', 2080],
-    ])('annualizes a %s salary', async (period, multiplier) => {
-      const listing = await mapOne({
-        minSalary: 25,
-        maxSalary: 30.5,
-        salaryPeriod: period,
-        currency: 'EUR',
-      });
+      ['annual', 1, 'year'],
+      ['monthly', 12, 'month'],
+      ['weekly', 52, 'week'],
+      ['daily', 260, 'day'],
+      ['hourly', 2080, 'hour'],
+    ])(
+      'annualizes a %s salary, posted per %s',
+      async (period, multiplier, posted) => {
+        const listing = await mapOne({
+          minSalary: 25,
+          maxSalary: 30.5,
+          salaryPeriod: period,
+          currency: 'EUR',
+        });
 
-      expect(listing.salaryMin).toBe(Math.round(25 * multiplier));
-      expect(listing.salaryMax).toBe(Math.round(30.5 * multiplier));
-      expect(listing.salaryCurrency).toBe('EUR');
-    });
+        expect(listing.salaryMin).toBe(Math.round(25 * multiplier));
+        expect(listing.salaryMax).toBe(Math.round(30.5 * multiplier));
+        expect(listing.salaryCurrency).toBe('EUR');
+        expect(listing.salaryPeriod).toBe(posted);
+      },
+    );
 
     it('drops the amounts of an unknown period and non-numbers', async () => {
       const unknownPeriod = await mapOne({

@@ -611,6 +611,7 @@ export class CareerjetProvider implements JobProvider {
       isRemote: arrangement === 'remote',
       salaryMin: salary.min,
       salaryMax: salary.max,
+      salaryPeriod: salary.period,
       salaryCurrency:
         stringOr(job.salary_currency_code, '').trim() || undefined,
       postedDate: posted,

@@ -1,6 +1,10 @@
 import type { JobPosting } from '@prisma/client';
-import { REMOTE_SCOPES } from '../../types/job.types';
-import type { JobListing, RemoteScope } from '../../types/job.types';
+import { REMOTE_SCOPES, SALARY_PERIODS } from '../../types/job.types';
+import type {
+  JobListing,
+  RemoteScope,
+  SalaryPeriod,
+} from '../../types/job.types';
 import { SENIORITIES } from '../../types/job-search.types';
 import type { Seniority } from '../../types/job-search.types';
 import { isCountryCode } from '../countries/countries.util';
@@ -11,7 +15,11 @@ import {
   classifySeniority,
   extractMinYearsExperience,
 } from './posting-classifier.util';
-import { POSTING_DESCRIPTION_MAX_CHARS } from './posting.constants';
+import {
+  POSTING_DESCRIPTION_MAX_CHARS,
+  SALARY_MAX_PLAUSIBLE_USD,
+  SALARY_MIN_PLAUSIBLE_USD,
+} from './posting.constants';
 import { inferRemote } from './remote.util';
 
 /** Largest value a Postgres `INTEGER` salary column holds. */
@@ -37,6 +45,7 @@ export type PostingData = Pick<
   | 'salary_min'
   | 'salary_max'
   | 'salary_currency'
+  | 'salary_period'
   | 'posted_at'
   | 'seniority'
   | 'min_years_experience'
@@ -59,19 +68,70 @@ export type UsdConverter = (
   currency: string | null,
 ) => number | null;
 
+/** The salary columns of a posting ({@link listingToPostingData}). */
+type SalaryColumns = Pick<
+  PostingData,
+  | 'salary_min'
+  | 'salary_max'
+  | 'salary_currency'
+  | 'salary_period'
+  | 'salary_min_usd'
+  | 'salary_max_usd'
+>;
+
+/** Every salary column empty: no salary, or one dropped as implausible. */
+const NO_SALARY: SalaryColumns = {
+  salary_min: null,
+  salary_max: null,
+  salary_currency: null,
+  salary_period: null,
+  salary_min_usd: null,
+  salary_max_usd: null,
+};
+
 /**
- * A USD salary column: null without a salary, the converted value, or
- * undefined (not written) when it cannot be converted.
+ * The salary columns of a listing: the annual amounts, the currency, the
+ * posted period and the USD values (left out when not convertible), or
+ * {@link NO_SALARY} when a bound is implausible ({@link isPlausibleUsd}).
  */
-function usdColumn(
-  amount: number | null,
-  currency: string | null,
-  toUsd: UsdConverter,
-): number | null | undefined {
-  if (amount === null) {
-    return null;
+function postedSalary(listing: JobListing, toUsd: UsdConverter): SalaryColumns {
+  const min = toSalary(listing.salaryMin);
+  const max = toSalary(listing.salaryMax);
+  if (min === null && max === null) {
+    return NO_SALARY;
   }
-  return toUsd(amount, currency) ?? undefined;
+  const currency = stringOr(listing.salaryCurrency, '') || null;
+  const minUsd = min === null ? null : toUsd(min, currency);
+  const maxUsd = max === null ? null : toUsd(max, currency);
+  if (![minUsd, maxUsd].every(isPlausibleUsd)) {
+    return NO_SALARY;
+  }
+  return {
+    salary_min: min,
+    salary_max: max,
+    salary_currency: currency,
+    salary_period:
+      SALARY_PERIODS.find((each) => each === listing.salaryPeriod) ?? null,
+    salary_min_usd: min === null ? null : (minUsd ?? undefined),
+    salary_max_usd: max === null ? null : (maxUsd ?? undefined),
+  };
+}
+
+/**
+ * Whether an annual USD salary bound is plausible: between
+ * {@link SALARY_MIN_PLAUSIBLE_USD} and {@link SALARY_MAX_PLAUSIBLE_USD};
+ * null (no bound, or not convertible) counts as plausible.
+ */
+export function isPlausibleUsd(usd: number | null): boolean {
+  return (
+    usd === null ||
+    (usd >= SALARY_MIN_PLAUSIBLE_USD && usd <= SALARY_MAX_PLAUSIBLE_USD)
+  );
+}
+
+/** Whether `period` is a {@link SalaryPeriod}. */
+export function isSalaryPeriod(period: unknown): period is SalaryPeriod {
+  return SALARY_PERIODS.some((each) => each === period);
 }
 
 /** `(source, external_id)` of a posting, the key of its unique index. */
@@ -101,6 +161,11 @@ export function normalizeSource(source: string): string {
  *   them in annual USD through `toUsd`: null without a salary, left out
  *   (undefined: an update keeps the stored value) when `toUsd` cannot
  *   convert it (no rate loaded yet, an unknown currency, or no converter).
+ *   `salary_period` is the period as posted (null without a salary).
+ * - Sanity: a salary with a bound below {@link SALARY_MIN_PLAUSIBLE_USD} or
+ *   above {@link SALARY_MAX_PLAUSIBLE_USD} a year in USD (the amount itself
+ *   for USD) is dropped whole: amounts, currency, period and USD all null.
+ *   A salary that cannot be converted cannot be judged and is kept.
  * - `posted_at` and `expires_at` are `null` for a missing or invalid date.
  * - `seniority` is the provider's level when it is a known
  *   {@link Seniority}, else {@link classifySeniority} of the title;
@@ -133,9 +198,7 @@ export function listingToPostingData(
     POSTING_DESCRIPTION_MAX_CHARS,
   );
   const isRemote = inferRemote(listing);
-  const salaryMin = toSalary(listing.salaryMin);
-  const salaryMax = toSalary(listing.salaryMax);
-  const salaryCurrency = stringOr(listing.salaryCurrency, '') || null;
+  const posted = postedSalary(listing, toUsd);
   const restrictions = isRemote
     ? [...new Set(listing.locationRestrictions ?? [])].filter(isCountryCode)
     : [];
@@ -151,11 +214,7 @@ export function listingToPostingData(
     location: stringOr(listing.location, ''),
     is_remote: isRemote,
     employment_type: stringOr(listing.employmentType, '') || null,
-    salary_min: salaryMin,
-    salary_max: salaryMax,
-    salary_currency: salaryCurrency,
-    salary_min_usd: usdColumn(salaryMin, salaryCurrency, toUsd),
-    salary_max_usd: usdColumn(salaryMax, salaryCurrency, toUsd),
+    ...posted,
     posted_at: toDate(listing.postedDate),
     seniority: knownSeniority(listing.seniority) ?? classifySeniority(title),
     min_years_experience:
@@ -213,6 +272,10 @@ export function postingToListing(row: JobPosting): JobListing {
   }
   if (typeof row.salary_max_usd === 'number') {
     listing.salaryMaxUsd = row.salary_max_usd;
+  }
+  const period = SALARY_PERIODS.find((each) => each === row.salary_period);
+  if (period) {
+    listing.salaryPeriod = period;
   }
   if (row.seniority) {
     listing.seniority = row.seniority;

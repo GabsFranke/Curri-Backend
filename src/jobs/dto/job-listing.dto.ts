@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { REMOTE_SCOPES } from '../types/job.types';
-import type { RemoteScope } from '../types/job.types';
+import { REMOTE_SCOPES, SALARY_PERIODS } from '../types/job.types';
+import type { RemoteScope, SalaryPeriod } from '../types/job.types';
 import { SENIORITIES, Seniority } from '../types/job-search.types';
 
 /** The source a posting must be credited to (contract L4). */
@@ -65,6 +65,15 @@ export class JobListingDto {
 
   @ApiPropertyOptional({ description: 'ISO 4217 code', example: 'USD' })
   salaryCurrency?: string;
+
+  @ApiPropertyOptional({
+    enum: [...SALARY_PERIODS],
+    nullable: true,
+    description:
+      'The period the salary was posted per (salaryMin and salaryMax stay annualized: divide by 2080 for hour, 260 day, 52 week, 12 month); null or absent means per year',
+    example: 'hour',
+  })
+  salaryPeriod?: SalaryPeriod | null;
 
   @ApiPropertyOptional({
     type: Number,

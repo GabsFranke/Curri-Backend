@@ -716,6 +716,7 @@ model JobPosting {
   salary_currency       String?   @map("salary_currency")
   salary_min_usd        Int?      @map("salary_min_usd") // salary_min in annual USD (daily exchange rates), rounded; null when not convertible
   salary_max_usd        Int?      @map("salary_max_usd") // salary_max in annual USD, as salary_min_usd
+  salary_period         String?   @map("salary_period") // 'hour' | 'day' | 'week' | 'month' | 'year': the period as posted (amounts stay annualized); null = year
   posted_at             DateTime? @map("posted_at")
   seniority             String? // 'intern' | 'entry' | 'mid' | 'senior' | 'lead' | 'director' from the title at upsert; null = not classified yet
   min_years_experience  Int?      @map("min_years_experience") // smallest years-of-experience figure in title + description, null when none

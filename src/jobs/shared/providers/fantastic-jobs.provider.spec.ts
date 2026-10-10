@@ -450,23 +450,27 @@ describe('FantasticJobsProvider', () => {
     });
 
     it.each([
-      ['YEAR', 1],
-      ['MONTH', 12],
-      ['WEEK', 52],
-      ['DAY', 260],
-      ['HOUR', 2080],
-    ])('annualizes a salary per %s', async (unit, multiplier) => {
-      const listing = await mapOne({
-        ai_salary_min_value: 25,
-        ai_salary_max_value: 30.5,
-        ai_salary_unit_text: unit,
-        ai_salary_currency: 'USD',
-      });
+      ['YEAR', 1, 'year'],
+      ['MONTH', 12, 'month'],
+      ['WEEK', 52, 'week'],
+      ['DAY', 260, 'day'],
+      ['HOUR', 2080, 'hour'],
+    ])(
+      'annualizes a salary per %s, posted per %s',
+      async (unit, multiplier, posted) => {
+        const listing = await mapOne({
+          ai_salary_min_value: 25,
+          ai_salary_max_value: 30.5,
+          ai_salary_unit_text: unit,
+          ai_salary_currency: 'USD',
+        });
 
-      expect(listing.salaryMin).toBe(Math.round(25 * multiplier));
-      expect(listing.salaryMax).toBe(Math.round(30.5 * multiplier));
-      expect(listing.salaryCurrency).toBe('USD');
-    });
+        expect(listing.salaryMin).toBe(Math.round(25 * multiplier));
+        expect(listing.salaryMax).toBe(Math.round(30.5 * multiplier));
+        expect(listing.salaryCurrency).toBe('USD');
+        expect(listing.salaryPeriod).toBe(posted);
+      },
+    );
 
     it('uses a single salary value for both ends and drops unknown units', async () => {
       expect(

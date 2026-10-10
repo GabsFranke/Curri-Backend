@@ -46,6 +46,7 @@ const posting = (id: string): JobPosting =>
     salary_currency: null,
     salary_min_usd: null,
     salary_max_usd: null,
+    salary_period: null,
     posted_at: null,
     seniority: null,
     min_years_experience: null,

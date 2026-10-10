@@ -715,6 +715,7 @@ export class JobicyProvider implements JobProvider {
       employmentType: firstKnownLabel(job.jobType, EMPLOYMENT_TYPES),
       salaryMin: salary.min,
       salaryMax: salary.max,
+      salaryPeriod: salary.period,
       salaryCurrency: stringOr(job.salaryCurrency, '').trim() || undefined,
       postedDate: jobicyPubDate(job.pubDate),
       locationRestrictions: reach.locationRestrictions,

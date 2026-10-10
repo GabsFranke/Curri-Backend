@@ -66,6 +66,7 @@ function stateRow(overrides: Partial<FeedRow> = {}): FeedRow {
       salary_currency: 'USD',
       salary_min_usd: 90000,
       salary_max_usd: null,
+      salary_period: null,
       posted_at: daysAgo(3),
       seniority: 'mid',
       min_years_experience: 3,

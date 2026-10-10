@@ -390,6 +390,7 @@ export class HimalayasProvider implements JobProvider {
       employmentType: firstKnownLabel(job.employmentType, EMPLOYMENT_TYPES),
       salaryMin: salary.min,
       salaryMax: salary.max,
+      salaryPeriod: salary.period,
       salaryCurrency: stringOr(job.currency, '').trim() || undefined,
       postedDate: fromUnixSeconds(job.pubDate) ?? new Date(Number.NaN),
       expiresAt: fromUnixSeconds(job.expiryDate),

@@ -50,6 +50,7 @@ describe('ExchangeRatesService', () => {
   let prisma: {
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
+    $executeRaw: jest.Mock;
     currencyRate: { findMany: jest.Mock };
   };
   /** Whether the advisory lock is free. */
@@ -91,6 +92,8 @@ describe('ExchangeRatesService', () => {
       ),
       // One recompute batch, the last.
       $queryRaw: jest.fn().mockResolvedValue([{ last: null, changed: 7 }]),
+      // The implausible-salary rule: one dropped.
+      $executeRaw: jest.fn().mockResolvedValue(1),
       currencyRate: { findMany: jest.fn().mockResolvedValue([]) },
     };
     logger = { log: jest.fn(), warn: jest.fn() };
@@ -127,12 +130,23 @@ describe('ExchangeRatesService', () => {
       expect(rates.currencyCount).toBe(4);
     });
 
-    it('gives null for a result too large for an integer column', async () => {
+    it('converts without a cap: an implausible result is for the caller to drop', async () => {
       mockGet.mockResolvedValueOnce(response({ rates: { USD: 1, KWD: 0.3 } }));
       const rates = build();
       await rates.refresh(NOW);
 
-      expect(rates.toUsd(1_000_000_000, 'KWD')).toBeNull();
+      expect(rates.toUsd(1_000_000_000, 'KWD')).toBe(3_333_333_333);
+    });
+
+    it('tells the server what one unit is worth in USD', async () => {
+      mockGet.mockResolvedValueOnce(response());
+      const rates = build();
+      await rates.refresh(NOW);
+
+      expect(rates.usdPerUnitOf('ars')).toBeCloseTo(1 / 1518.44, 12);
+      expect(rates.usdPerUnitOf('USD')).toBe(1);
+      expect(rates.usdPerUnitOf('ZZZ')).toBeNull();
+      expect(rates.usdPerUnitOf(undefined)).toBeNull();
     });
   });
 
@@ -184,8 +198,15 @@ describe('ExchangeRatesService', () => {
       );
       expect(update.join('?')).toContain('IS DISTINCT FROM');
       expect([after, size]).toEqual(['', USD_RECOMPUTE_BATCH_SIZE]);
+      // Before it, the sanity rule nulls the implausible salaries.
+      const [drop, ...bounds] = prisma.$executeRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        ...number[],
+      ];
+      expect(drop.join('?')).toContain('salary_period = NULL');
+      expect(bounds).toEqual([1_000, 2_000_000, 1_000, 2_000_000]);
       expect(logger.log).toHaveBeenCalledWith(
-        'Exchange rates refreshed: 4 currencies (updated 2026-10-10T00:02:31.000Z), 7 postings recomputed',
+        'Exchange rates refreshed: 4 currencies (updated 2026-10-10T00:02:31.000Z), 7 postings recomputed, 1 implausible salaries dropped',
       );
     });
 

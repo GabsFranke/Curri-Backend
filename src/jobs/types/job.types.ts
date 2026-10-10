@@ -10,6 +10,13 @@ export const REMOTE_SCOPES = ['worldwide', 'restricted', 'unknown'] as const;
 export type RemoteScope = (typeof REMOTE_SCOPES)[number];
 
 /**
+ * The period a salary was posted per. Stored amounts are always annual;
+ * this keeps how the posting stated them ("PLN 120 per hour").
+ */
+export const SALARY_PERIODS = ['hour', 'day', 'week', 'month', 'year'] as const;
+export type SalaryPeriod = (typeof SALARY_PERIODS)[number];
+
+/**
  * Unified job listing shape returned by all job board providers.
  * Normalized from provider-specific API responses.
  */
@@ -43,6 +50,11 @@ export interface JobListing {
   salaryMinUsd?: number;
   /** `salaryMax` in annual USD, as `salaryMinUsd` */
   salaryMaxUsd?: number;
+  /**
+   * The period the salary was posted per (`salaryMin`/`salaryMax` are
+   * annualized all the same); absent means per year
+   */
+  salaryPeriod?: SalaryPeriod;
   /** Date the job was posted */
   postedDate: Date;
   /** Source provider identifier (e.g., "jsearch", "indeed") */
