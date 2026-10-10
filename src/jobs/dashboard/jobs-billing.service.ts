@@ -278,9 +278,29 @@ export class JobsBillingService {
       .toNumber();
   }
 
-  /** The user's balance in cents. */
-  async getBalanceCents(userId: string): Promise<number> {
-    return (await this.balanceOf(userId)).toNumber();
+  /**
+   * The user's balance in cents. Pass the transaction client when holding
+   * the billed-operation lock: the lock's transaction already holds a
+   * connection, and a read through another one would leave every lock
+   * holder waiting for a second connection of a small pool.
+   *
+   * @throws 404 `ACCOUNT_NOT_FOUND` when the user has no account row
+   */
+  async getBalanceCents(
+    userId: string,
+    client?: Prisma.TransactionClient,
+  ): Promise<number> {
+    if (!client) {
+      return (await this.balanceOf(userId)).toNumber();
+    }
+    const user = await client.appUser.findUnique({
+      where: { auth0_user_id: userId },
+      select: { balance_usd_cents: true },
+    });
+    if (!user) {
+      throw accountNotFoundError();
+    }
+    return user.balance_usd_cents.toNumber();
   }
 
   /**

@@ -346,6 +346,7 @@ function buildHarness() {
     selections,
     sweeper: new MatchQueueSweeper(prisma, queue, logger),
     autoScore,
+    llmProxy,
   };
 }
 
@@ -2189,6 +2190,79 @@ describe('job runs on a real database (5899)', () => {
         expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
         await h.scheduler.drain();
         expect(await runOf(run.id)).toMatchObject({ status: 'completed' });
+      });
+    });
+
+    describe('the billed-operation lock', () => {
+      it('never needs a second connection while it holds the lock (a pool of 2 serves concurrent billed operations)', async () => {
+        const small = new PrismaClient({
+          datasources: {
+            db: { url: `${DB_URL}?connection_limit=2&pool_timeout=10` },
+          },
+        }) as unknown as PrismaService;
+        const userState = new JobsUserStateService(small, h.logger);
+        const billing = new JobsBillingService(
+          new BillingService(
+            small,
+            { get: () => undefined } as unknown as ConfigService,
+            h.logger,
+          ),
+          h.llmProxy,
+          h.logger,
+        );
+        const pricing = new MatchPricingService(
+          new JobCacheService(small, h.logger),
+        );
+        const queue = new MatchQueueService(
+          small,
+          userState,
+          billing,
+          pricing,
+          new MatchRunSettlementService(small, billing, userState, h.logger),
+          h.matchWorker,
+          new TestScheduler() as unknown as JobRunScheduler,
+          h.logger,
+        );
+        try {
+          const one = await createUser({ balanceCents: 1000 });
+          const other = await createUser({ balanceCents: 1000 });
+          const [a, b] = await seedMany(one, 2);
+          const [c] = await seedMany(other, 1);
+          const started = Date.now();
+
+          const results = await Promise.allSettled([
+            queue.scoreCard(one, a),
+            queue.scoreCard(one, b),
+            queue.scoreCard(other, c),
+            queue.enqueue(other, {
+              origin: 'manual',
+              states: [],
+              notFound: [],
+              queuedIds: [],
+              alreadyQueued: 0,
+              selection: { kind: 'ids', postingIds: [] },
+              freeEligible: false,
+            }),
+          ]);
+
+          expect(results.slice(0, 3).map((result) => result.status)).toEqual([
+            'fulfilled',
+            'fulfilled',
+            'fulfilled',
+          ]);
+          // The empty enqueue is refused by its own rule, not by the pool.
+          expect(
+            errorBody((results[3] as PromiseRejectedResult).reason).code,
+          ).toBe('NOTHING_TO_SCORE');
+          expect(Date.now() - started).toBeLessThan(4000);
+          expect(
+            await h.prisma.jobMatchRun.count({
+              where: { auth0_user_id: { in: [one, other] } },
+            }),
+          ).toBe(2);
+        } finally {
+          await small.$disconnect();
+        }
       });
     });
 

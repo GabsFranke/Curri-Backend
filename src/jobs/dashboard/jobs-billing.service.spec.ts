@@ -1,4 +1,5 @@
 import { HttpException, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import {
   BillingService,
@@ -679,6 +680,31 @@ describe('JobsBillingService', () => {
     });
   });
 
+  describe('getBalanceCents', () => {
+    it('reads through the transaction client it is given, never another connection', async () => {
+      const tx = {
+        appUser: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ balance_usd_cents: new Decimal('12.5') }),
+        },
+      };
+
+      expect(
+        await service.getBalanceCents(
+          USER,
+          tx as unknown as Prisma.TransactionClient,
+        ),
+      ).toBe(12.5);
+      expect(tx.appUser.findUnique).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER },
+        select: { balance_usd_cents: true },
+      });
+      expect(billing.getBalance).not.toHaveBeenCalled();
+      expect(await service.getBalanceCents(USER)).toBe(100);
+    });
+  });
+
   describe('a user without an account row', () => {
     const missing = () =>
       Promise.reject(
@@ -703,6 +729,17 @@ describe('JobsBillingService', () => {
       billing.getBalance.mockImplementation(missing);
 
       await expectAccountNotFound(service.getBalanceCents(USER));
+    });
+
+    it('answers a balance read through a transaction with 404 ACCOUNT_NOT_FOUND', async () => {
+      const tx = { appUser: { findUnique: jest.fn().mockResolvedValue(null) } };
+
+      await expectAccountNotFound(
+        service.getBalanceCents(
+          USER,
+          tx as unknown as Prisma.TransactionClient,
+        ),
+      );
     });
 
     it('answers the balance pre-check with 404 ACCOUNT_NOT_FOUND', async () => {

@@ -237,7 +237,7 @@ export class MatchQueueService {
           ) {
             throw estimateChanged(estimate);
           }
-          await this.assertAvailable(userId, active, estimate);
+          await this.assertAvailable(tx, userId, active, estimate);
         }
 
         const run = await tx.jobMatchRun.create({
@@ -345,7 +345,7 @@ export class MatchQueueService {
             MAX_JOBS_PER_RUN,
             MAX_ACTIVE_JOBS_PER_USER - pending.size,
           );
-          const balanceCents = await this.billing.getBalanceCents(userId);
+          const balanceCents = await this.billing.getBalanceCents(userId, tx);
           const availableCents = new Prisma.Decimal(balanceCents)
             .minus(reservedCents(active))
             .toDecimalPlaces(4)
@@ -501,7 +501,7 @@ export class MatchQueueService {
         if (!queueHasRoom(active, pendingAfterMove, target ? 0 : 1, 1)) {
           throw matchQueueFull();
         }
-        await this.assertAvailable(userId, active, estimate);
+        await this.assertAvailable(tx, userId, active, estimate);
 
         let emptied: string | null = null;
         if (holder) {
@@ -732,13 +732,17 @@ export class MatchQueueService {
     }
   }
 
-  /** 402 when `estimate` is above the balance minus the reservations. */
+  /**
+   * 402 when `estimate` is above the balance minus the reservations. The
+   * balance is read through the lock's transaction.
+   */
   private async assertAvailable(
+    tx: Prisma.TransactionClient,
     userId: string,
     active: readonly ActiveMatchRun[],
     estimate: number,
   ): Promise<void> {
-    const balance = await this.billing.getBalanceCents(userId);
+    const balance = await this.billing.getBalanceCents(userId, tx);
     const available = new Prisma.Decimal(balance)
       .minus(reservedCents(active))
       .toDecimalPlaces(4)

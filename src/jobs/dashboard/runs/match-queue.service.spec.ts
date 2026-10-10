@@ -251,6 +251,8 @@ describe('MatchQueueService', () => {
         },
       });
       expect(queued.queuePosition).toBe(2);
+      // The balance is read through the lock's transaction.
+      expect(billing.getBalanceCents).toHaveBeenCalledWith(USER, tx);
       expect(scheduler.schedule).toHaveBeenCalledTimes(1);
       expect(userState.claimFreeMatchTx).not.toHaveBeenCalled();
     });
@@ -488,6 +490,7 @@ describe('MatchQueueService', () => {
         balanceCents: 100,
         availableCents: 100,
       });
+      expect(billing.getBalanceCents).toHaveBeenCalledWith(USER, tx);
       expect(scheduler.schedule).toHaveBeenCalledTimes(1);
     });
 
