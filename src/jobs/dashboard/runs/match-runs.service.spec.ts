@@ -96,14 +96,19 @@ describe('requestedSelection', () => {
     expect(requestedSelection({ selection: top })).toBe(top);
   });
 
-  it('answers 400 unless exactly one of the two is sent', () => {
-    expect(() => requestedSelection({})).toThrow(BadRequestException);
-    expect(() =>
-      requestedSelection({
-        postingIds: [ID(1)],
-        selection: { kind: 'top', n: 1 },
-      }),
-    ).toThrow(BadRequestException);
+  it('answers 400 unless exactly one of the two is sent, null counting as not sent', () => {
+    for (const request of [
+      {},
+      { postingIds: [ID(1)], selection: { kind: 'top' as const, n: 1 } },
+      { selection: null },
+      { postingIds: null },
+      { selection: null, postingIds: null },
+    ]) {
+      expect(() => requestedSelection(request)).toThrow(BadRequestException);
+    }
+    expect(
+      requestedSelection({ selection: null, postingIds: [ID(1)] }),
+    ).toEqual({ kind: 'ids', postingIds: [ID(1)] });
   });
 });
 

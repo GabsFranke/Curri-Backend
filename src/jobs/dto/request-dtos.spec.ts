@@ -451,21 +451,29 @@ describe('StartMatchRunRequestDto', () => {
     ['maxCostCents', { postingIds: [UUID_A], maxCostCents: -1 }],
     ['maxCostCents', { postingIds: [UUID_A], maxCostCents: 1.23456 }],
     ['maxCostCents', { postingIds: [UUID_A], maxCostCents: 'lots' }],
+    // Numbers JavaScript writes with an exponent.
+    ['maxCostCents', { postingIds: [UUID_A], maxCostCents: 1e-7 }],
+    ['maxCostCents', { postingIds: [UUID_A], maxCostCents: 5e-324 }],
+    ['maxCostCents', { postingIds: [UUID_A], maxCostCents: 1e21 }],
+    ['maxCostCents', { postingIds: [UUID_A], maxCostCents: 1_000_000 }],
   ])('rejects an invalid %s', async (property, plain) => {
     expect((await check(StartMatchRunRequestDto, plain)).errors).toContain(
       property,
     );
   });
 
-  it('accepts a maxCostCents with up to 4 decimals', async () => {
-    const { value, errors } = await check(StartMatchRunRequestDto, {
-      selection: { kind: 'ids', postingIds: [UUID_A] },
-      maxCostCents: 12.3456,
-    });
+  it.each([12.3456, 0, 0.0001, 999_999.9999, '7.5'])(
+    'accepts a maxCostCents of %p (up to 4 decimals, at most the largest balance)',
+    async (maxCostCents) => {
+      const { value, errors } = await check(StartMatchRunRequestDto, {
+        selection: { kind: 'ids', postingIds: [UUID_A] },
+        maxCostCents,
+      });
 
-    expect(errors).toEqual([]);
-    expect(value.maxCostCents).toBe(12.3456);
-  });
+      expect(errors).toEqual([]);
+      expect(value.maxCostCents).toBe(Number(maxCostCents));
+    },
+  );
 
   it('accepts each selection kind as its own class', async () => {
     const ids = await check(StartMatchRunRequestDto, {

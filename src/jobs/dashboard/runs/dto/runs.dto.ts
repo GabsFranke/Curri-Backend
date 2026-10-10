@@ -4,20 +4,22 @@ import {
   ApiPropertyOptional,
   getSchemaPath,
 } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  buildMessage,
   IsArray,
   IsBoolean,
   IsIn,
   IsInt,
-  IsNumber,
   IsObject,
   IsOptional,
   IsUUID,
   Max,
   Min,
+  ValidateBy,
   ValidateNested,
 } from 'class-validator';
 import { ChargeSummaryDto } from '../../../dto/charge-summary.dto';
@@ -866,6 +868,33 @@ export class MatchEstimateRequestDto {
   postingIds?: string[];
 }
 
+/** Most cents a balance holds (`balance_usd_cents` is `Decimal(10, 4)`). */
+const MAX_BALANCE_CENTS = 999_999.9999;
+
+/**
+ * A number of cents as estimates and balances hold them: finite, from 0 to
+ * {@link MAX_BALANCE_CENTS}, with at most 4 decimal places. The places are
+ * counted on the exact decimal value: class-validator's `maxDecimalPlaces`
+ * throws on a number JavaScript writes with an exponent (`1e-7`), a 500.
+ */
+function IsCents(): PropertyDecorator {
+  return ValidateBy({
+    name: 'isCents',
+    validator: {
+      validate: (value: unknown): boolean =>
+        typeof value === 'number' &&
+        Number.isFinite(value) &&
+        value >= 0 &&
+        value <= MAX_BALANCE_CENTS &&
+        new Prisma.Decimal(value).decimalPlaces() <= 4,
+      defaultMessage: buildMessage(
+        (eachPrefix) =>
+          `${eachPrefix}$property must be a number of cents from 0 to ${MAX_BALANCE_CENTS} with at most 4 decimal places`,
+      ),
+    },
+  });
+}
+
 /** `POST /dashboard/jobs/match-runs` body (contract 3.2 `StartMatchRunRequest`). */
 export class StartMatchRunRequestDto extends MatchEstimateRequestDto {
   @ApiPropertyOptional({
@@ -879,12 +908,12 @@ export class StartMatchRunRequestDto extends MatchEstimateRequestDto {
 
   @ApiPropertyOptional({
     minimum: 0,
+    maximum: MAX_BALANCE_CENTS,
     description:
-      'The estimate the user saw (estimatedCostCents). A higher estimate now gives 409 ESTIMATE_CHANGED with details.estimatedCostCents.',
+      'The estimate the user saw (estimatedCostCents), at most 4 decimal places. A higher estimate now gives 409 ESTIMATE_CHANGED with details.estimatedCostCents.',
   })
   @IsOptional()
-  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 4 })
-  @Min(0)
+  @IsCents()
   maxCostCents?: number;
 }
 

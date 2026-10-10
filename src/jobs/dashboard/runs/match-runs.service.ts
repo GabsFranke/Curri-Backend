@@ -31,8 +31,8 @@ import { ScoreSelectionResolver } from './score-selection.resolver';
  * and the legacy `postingIds` (contract 3.2 `StartMatchRunRequest`).
  */
 export interface MatchRunRequest {
-  selection?: ScoreSelection;
-  postingIds?: string[];
+  selection?: ScoreSelection | null;
+  postingIds?: string[] | null;
 }
 
 /** `POST match-runs` input. */
@@ -43,12 +43,12 @@ export interface StartMatchRunInput extends MatchRunRequest {
   maxCostCents?: number;
 }
 
-/** The selection of a request; 400 unless exactly one of the two is sent. */
+/**
+ * The selection of a request; 400 unless exactly one of the two is sent
+ * (`null` counts as not sent).
+ */
 export function requestedSelection(request: MatchRunRequest): ScoreSelection {
-  if (
-    (request.selection === undefined) ===
-    (request.postingIds === undefined)
-  ) {
+  if ((request.selection == null) === (request.postingIds == null)) {
     throw new BadRequestException(
       'Send exactly one of selection and postingIds.',
     );

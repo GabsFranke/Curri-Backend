@@ -53,13 +53,13 @@ export class ScoreSettingsService {
    * charged 0 after it commits; a running one finishes, and free ones
    * (the free match) stay.
    *
-   * @throws 400 when neither field is sent
+   * @throws 400 when neither field is sent (`null` counts as not sent)
    */
   async put(
     userId: string,
     request: PutScoreSettingsRequestDto,
   ): Promise<PutScoreSettingsResponseDto> {
-    if (request.autoScore === undefined && request.limitCents === undefined) {
+    if (request.autoScore == null && request.limitCents == null) {
       throw new BadRequestException('Send autoScore or limitCents.');
     }
     const saved = await this.userState.withBilledOperationLock(

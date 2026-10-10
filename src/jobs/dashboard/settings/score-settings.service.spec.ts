@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { JobsUserStateService } from '../jobs-user-state.service';
 import type { MatchRunSettlementService } from '../runs/match-run-settlement.service';
+import type { PutScoreSettingsRequestDto } from './dto/score-settings.dto';
 import { ScoreSettingsService } from './score-settings.service';
 import { toScoreSettings } from './score-settings.util';
 
@@ -176,10 +177,13 @@ describe('ScoreSettingsService', () => {
     expect(saved.autoScore).toBe(false);
   });
 
-  it('answers 400 when neither field is sent', async () => {
-    await expect(service.put(USER, {})).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
-    expect(userState.withBilledOperationLock).not.toHaveBeenCalled();
-  });
+  it.each([{}, { limitCents: null }, { autoScore: null, limitCents: null }])(
+    'answers 400 when neither field is sent (null counting as not sent): %p',
+    async (request) => {
+      await expect(
+        service.put(USER, request as unknown as PutScoreSettingsRequestDto),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(userState.withBilledOperationLock).not.toHaveBeenCalled();
+    },
+  );
 });
