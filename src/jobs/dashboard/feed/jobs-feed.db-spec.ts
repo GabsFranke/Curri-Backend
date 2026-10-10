@@ -26,7 +26,10 @@ import { PrismaClient } from '@prisma/client';
 import type { CvService } from '../../../cv/cv.service';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
-import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
+import {
+  EXCHANGE_RATES_LOCK_KEY,
+  ExchangeRatesService,
+} from '../../shared/currency/exchange-rates.service';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { PostingBackfillService } from '../../shared/postings/posting-backfill.service';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
@@ -1575,6 +1578,85 @@ describe('jobs feed on a real database (5899)', () => {
       expect(
         await payFeed({ salaryMin: 100_000, salaryRequired: true }),
       ).toEqual(['none', 'unknown', 'usd']);
+    });
+
+    it('a recompute rewrites no row whose USD values are current, and batches give the same values', async () => {
+      await rates.recomputeUsdSalaries();
+      expect(await rates.recomputeUsdSalaries()).toBe(0);
+
+      await prisma.jobPosting.updateMany({
+        where: { source: SRC_P },
+        data: { salary_min_usd: null, salary_max_usd: null },
+      });
+      expect(await rates.recomputeUsdSalaries(2)).toBe(3);
+      const ars = await prisma.jobPosting.findUniqueOrThrow({
+        where: { id: payIds.ars },
+      });
+      expect([ars.salary_min_usd, ars.salary_max_usd]).toEqual([
+        16_000, 24_000,
+      ]);
+    });
+
+    it('an upsert without a rate for the currency keeps the stored USD values', async () => {
+      // `rates` never loaded the table: EUR has no rate in memory.
+      const [row] = await postings.upsertListings([
+        {
+          id: `${TAG}-eur`,
+          source: SRC_P,
+          title: 'Pay eur',
+          company: 'Pay Co',
+          description: 'Pay posting eur.',
+          url: '',
+          location: '',
+          postedDate: new Date(now - DAY),
+          salaryMin: 90_000,
+          salaryCurrency: 'EUR',
+        },
+      ]);
+
+      expect(row.salary_min_usd).toBe(99_000);
+    });
+
+    it('a refresh leaves the fetch to the instance holding the lock, or to fresh rates', async () => {
+      const warn = jest.fn();
+      const quiet = { log: jest.fn(), warn } as unknown as LoggerService;
+      // Any fetch would fail fast: nothing listens there.
+      process.env.EXCHANGE_RATES_URL = 'http://127.0.0.1:9/rates';
+      const other = new ExchangeRatesService(asService, quiet);
+      const fresh = new ExchangeRatesService(asService, quiet);
+      delete process.env.EXCHANGE_RATES_URL;
+
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let taken!: () => void;
+      const lockTaken = new Promise<void>((resolve) => {
+        taken = resolve;
+      });
+      const holder = prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${EXCHANGE_RATES_LOCK_KEY}::bigint)`;
+          taken();
+          await held;
+        },
+        { timeout: 20_000 },
+      );
+      await lockTaken;
+      // A year on, so only the lock stops the fetch.
+      const whileLocked = await other.refresh(Date.now() + 365 * DAY);
+      release();
+      await holder;
+
+      expect(whileLocked).toBe(false);
+      // The test rates were fetched just now (beforeAll): fresh.
+      expect(await fresh.refresh(Date.now())).toBe(false);
+      expect(warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('fetch failed'),
+      );
+      // Both reloaded the stored rates instead.
+      expect(other.toUsd(1_500, 'ARS')).toBe(1);
+      expect(fresh.toUsd(100, 'EUR')).toBe(110);
     });
 
     it('the feed item carries the USD salaries', async () => {

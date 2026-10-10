@@ -107,7 +107,13 @@ class FakePostingsDb {
         const existing = this.findPosting(args.where);
         const now = new Date();
         if (existing) {
-          Object.assign(existing, args.update, { updated_at: now });
+          // Like Prisma, an undefined field is not written.
+          const update = Object.fromEntries(
+            Object.entries(args.update).filter(
+              ([, value]) => value !== undefined,
+            ),
+          );
+          Object.assign(existing, update, { updated_at: now });
           return { ...existing };
         }
         const row: JobPosting = {
@@ -116,6 +122,8 @@ class FakePostingsDb {
           created_at: now,
           updated_at: now,
           ...args.create,
+          salary_min_usd: args.create.salary_min_usd ?? null,
+          salary_max_usd: args.create.salary_max_usd ?? null,
         };
         this.postings.push(row);
         return { ...row };

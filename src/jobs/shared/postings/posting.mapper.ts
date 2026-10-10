@@ -17,7 +17,11 @@ import { inferRemote } from './remote.util';
 /** Largest value a Postgres `INTEGER` salary column holds. */
 const MAX_INT_SALARY = 2_147_483_647;
 
-/** The `job_postings` columns a provider listing sets on create and update. */
+/**
+ * The `job_postings` columns a provider listing sets on create and update.
+ * The USD salary columns are left out (undefined) when they cannot be
+ * computed, so an update keeps the values a recompute wrote.
+ */
 export type PostingData = Pick<
   JobPosting,
   | 'source'
@@ -33,8 +37,6 @@ export type PostingData = Pick<
   | 'salary_min'
   | 'salary_max'
   | 'salary_currency'
-  | 'salary_min_usd'
-  | 'salary_max_usd'
   | 'posted_at'
   | 'seniority'
   | 'min_years_experience'
@@ -45,7 +47,8 @@ export type PostingData = Pick<
   | 'expires_at'
   | 'content_hash'
   | 'last_seen_at'
->;
+> &
+  Partial<Pick<JobPosting, 'salary_min_usd' | 'salary_max_usd'>>;
 
 /**
  * Annual `amount` in `currency` as annual USD, or null when it cannot be
@@ -55,6 +58,21 @@ export type UsdConverter = (
   amount: number | null,
   currency: string | null,
 ) => number | null;
+
+/**
+ * A USD salary column: null without a salary, the converted value, or
+ * undefined (not written) when it cannot be converted.
+ */
+function usdColumn(
+  amount: number | null,
+  currency: string | null,
+  toUsd: UsdConverter,
+): number | null | undefined {
+  if (amount === null) {
+    return null;
+  }
+  return toUsd(amount, currency) ?? undefined;
+}
 
 /** `(source, external_id)` of a posting, the key of its unique index. */
 export function postingKey(source: string, externalId: string): string {
@@ -80,8 +98,9 @@ export function normalizeSource(source: string): string {
  * - `is_remote` is the provider flag, else inferred from location and title.
  * - Salaries are rounded; values that are not finite or do not fit the
  *   integer column are dropped. `salary_min_usd` and `salary_max_usd` are
- *   them in annual USD through `toUsd` (null when unconvertible, or
- *   without a converter).
+ *   them in annual USD through `toUsd`: null without a salary, left out
+ *   (undefined: an update keeps the stored value) when `toUsd` cannot
+ *   convert it (no rate loaded yet, an unknown currency, or no converter).
  * - `posted_at` and `expires_at` are `null` for a missing or invalid date.
  * - `seniority` is the provider's level when it is a known
  *   {@link Seniority}, else {@link classifySeniority} of the title;
@@ -135,10 +154,8 @@ export function listingToPostingData(
     salary_min: salaryMin,
     salary_max: salaryMax,
     salary_currency: salaryCurrency,
-    salary_min_usd:
-      salaryMin === null ? null : toUsd(salaryMin, salaryCurrency),
-    salary_max_usd:
-      salaryMax === null ? null : toUsd(salaryMax, salaryCurrency),
+    salary_min_usd: usdColumn(salaryMin, salaryCurrency, toUsd),
+    salary_max_usd: usdColumn(salaryMax, salaryCurrency, toUsd),
     posted_at: toDate(listing.postedDate),
     seniority: knownSeniority(listing.seniority) ?? classifySeniority(title),
     min_years_experience:
@@ -191,10 +208,10 @@ export function postingToListing(row: JobPosting): JobListing {
   if (row.salary_currency) {
     listing.salaryCurrency = row.salary_currency;
   }
-  if (row.salary_min_usd !== null) {
+  if (typeof row.salary_min_usd === 'number') {
     listing.salaryMinUsd = row.salary_min_usd;
   }
-  if (row.salary_max_usd !== null) {
+  if (typeof row.salary_max_usd === 'number') {
     listing.salaryMaxUsd = row.salary_max_usd;
   }
   if (row.seniority) {

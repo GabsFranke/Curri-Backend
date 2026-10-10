@@ -201,6 +201,21 @@ describe('JobPostingsService', () => {
       });
     });
 
+    it('leaves the USD columns out when the salary cannot be converted yet', async () => {
+      const { service, prisma, storeEachUpsert } = build();
+      storeEachUpsert();
+
+      // The stub has no EUR rate (rates not loaded, or an unknown currency).
+      await service.upsertListings([
+        listing({ salaryMin: 90_000, salaryCurrency: 'EUR' }),
+      ]);
+
+      const [args] = prisma.jobPosting.upsert.mock.calls[0];
+      expect(args.create.salary_min_usd).toBeUndefined();
+      expect(args.update.salary_min_usd).toBeUndefined();
+      expect(args.update.salary_max_usd).toBeNull();
+    });
+
     it('skips listings without a source or id and collapses repeats', async () => {
       const { service, prisma, storeEachUpsert } = build();
       storeEachUpsert();

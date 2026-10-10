@@ -5,8 +5,10 @@ import {
   EXCHANGE_RATES_CHECK_INTERVAL_MS,
   EXCHANGE_RATES_DEFAULT_URL,
   EXCHANGE_RATES_MIN_FETCH_GAP_MS,
+  EXCHANGE_RATES_LOCK_KEY,
   EXCHANGE_RATES_RATE_LIMIT_WAIT_MS,
   ExchangeRatesService,
+  USD_RECOMPUTE_BATCH_SIZE,
   parseRates,
 } from './exchange-rates.service';
 
@@ -43,10 +45,17 @@ function axiosError(status: number): Error {
 
 describe('ExchangeRatesService', () => {
   let mockGet: jest.Mock;
+  /** The transaction a refresh runs in: the lock, the re-read, the store. */
+  let tx: { $queryRaw: jest.Mock; $executeRaw: jest.Mock };
   let prisma: {
-    $executeRaw: jest.Mock;
+    $transaction: jest.Mock;
+    $queryRaw: jest.Mock;
     currencyRate: { findMany: jest.Mock };
   };
+  /** Whether the advisory lock is free. */
+  let lockFree: boolean;
+  /** `max(fetched_at)` of the table when a refresh re-reads it. */
+  let storedFetchedAt: Date | null;
   let logger: { log: jest.Mock; warn: jest.Mock };
   const env = { ...process.env };
 
@@ -64,8 +73,24 @@ describe('ExchangeRatesService', () => {
       (error: { isAxiosError?: boolean } | undefined) =>
         error?.isAxiosError === true,
     );
+    lockFree = true;
+    storedFetchedAt = null;
+    tx = {
+      $queryRaw: jest.fn((sql: TemplateStringsArray) =>
+        Promise.resolve(
+          sql.join('?').includes('pg_try_advisory_xact_lock')
+            ? [{ locked: lockFree }]
+            : [{ fetched_at: storedFetchedAt }],
+        ),
+      ),
+      $executeRaw: jest.fn().mockResolvedValue(4),
+    };
     prisma = {
-      $executeRaw: jest.fn().mockResolvedValue(7),
+      $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+      // One recompute batch, the last.
+      $queryRaw: jest.fn().mockResolvedValue([{ last: null, changed: 7 }]),
       currencyRate: { findMany: jest.fn().mockResolvedValue([]) },
     };
     logger = { log: jest.fn(), warn: jest.fn() };
@@ -120,9 +145,16 @@ describe('ExchangeRatesService', () => {
       await rates.refresh(NOW);
 
       expect(mockGet).toHaveBeenCalledWith('http://localhost:5999/rates');
-      // One INSERT ... ON CONFLICT, then one UPDATE of the postings.
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
-      const [insert, ...values] = prisma.$executeRaw.mock.calls[0] as [
+      // Under the advisory lock: the upsert of every rate, then the delete
+      // of the codes the API no longer lists.
+      const [lock, key] = tx.$queryRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        number,
+      ];
+      expect(lock.join('?')).toContain('pg_try_advisory_xact_lock');
+      expect(key).toBe(EXCHANGE_RATES_LOCK_KEY);
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+      const [insert, ...values] = tx.$executeRaw.mock.calls[0] as [
         TemplateStringsArray,
         ...unknown[],
       ];
@@ -133,12 +165,25 @@ describe('ExchangeRatesService', () => {
         ['USD', 'ARS', 'EUR', 'BRL'],
         [1, 1 / 1518.44, 1 / 0.8547, 1 / 5.32],
       ]);
-      const [update] = prisma.$executeRaw.mock.calls[1] as [
+      const [remove, codes] = tx.$executeRaw.mock.calls[1] as [
         TemplateStringsArray,
+        string[],
+      ];
+      expect(remove.join('?')).toContain(
+        'DELETE FROM "user_content"."currency_rates"',
+      );
+      expect(codes).toEqual(['USD', 'ARS', 'EUR', 'BRL']);
+      // Then the recompute, outside the transaction, in batches.
+      const [update, after, size] = prisma.$queryRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        string,
+        number,
       ];
       expect(update.join('?')).toContain(
         'UPDATE "user_content"."job_postings"',
       );
+      expect(update.join('?')).toContain('IS DISTINCT FROM');
+      expect([after, size]).toEqual(['', USD_RECOMPUTE_BATCH_SIZE]);
       expect(logger.log).toHaveBeenCalledWith(
         'Exchange rates refreshed: 4 currencies (updated 2026-10-10T00:02:31.000Z), 7 postings recomputed',
       );
@@ -175,12 +220,13 @@ describe('ExchangeRatesService', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         'Exchange rate API returned an unexpected response; keeping the old rates',
       );
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+      // Only the first refresh stored anything.
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
     });
 
     it('keeps the old rates when they cannot be stored', async () => {
       mockGet.mockResolvedValueOnce(response());
-      prisma.$executeRaw.mockRejectedValueOnce(new Error('db down'));
+      tx.$executeRaw.mockRejectedValueOnce(new Error('db down'));
       const rates = build();
 
       await expect(rates.refresh(NOW)).resolves.toBe(false);
@@ -189,6 +235,49 @@ describe('ExchangeRatesService', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         'Could not store the exchange rates (db down); keeping the old rates',
       );
+    });
+
+    it('reloads the table instead of fetching while another instance holds the lock', async () => {
+      lockFree = false;
+      const rates = build();
+
+      await expect(rates.refresh(NOW)).resolves.toBe(false);
+
+      expect(mockGet).not.toHaveBeenCalled();
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
+      expect(prisma.currencyRate.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('reloads the table instead of fetching when another instance fetched within the hour', async () => {
+      storedFetchedAt = new Date(NOW - 10 * 60 * 1000);
+      prisma.currencyRate.findMany.mockResolvedValueOnce([
+        {
+          code: 'EUR',
+          usd_per_unit: 1.1,
+          source_updated_at: new Date(NOW - HOUR),
+          fetched_at: storedFetchedAt,
+        },
+      ]);
+      const rates = build();
+
+      await expect(rates.refresh(NOW)).resolves.toBe(false);
+
+      expect(mockGet).not.toHaveBeenCalled();
+      expect(rates.toUsd(100, 'EUR')).toBe(110);
+    });
+
+    it('recomputes batch after batch until the last', async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ last: 'id-2', changed: 2 }])
+        .mockResolvedValueOnce([{ last: 'id-3', changed: 1 }])
+        .mockResolvedValueOnce([{ last: null, changed: 0 }]);
+
+      await expect(build().recomputeUsdSalaries(2)).resolves.toBe(3);
+
+      const afters = prisma.$queryRaw.mock.calls.map(
+        (call: unknown[]) => call[1],
+      );
+      expect(afters).toEqual(['', 'id-2', 'id-3']);
     });
 
     it('never fetches twice within an hour', async () => {
@@ -298,7 +387,7 @@ describe('ExchangeRatesService', () => {
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
-    it('checks every 6 hours once bootstrapped, and not at all in tests or when disabled', () => {
+    it('checks every 6 hours once bootstrapped', () => {
       jest.useFakeTimers();
       process.env.NODE_ENV = 'production';
       process.env.EXCHANGE_RATES_DISABLED = 'false';
@@ -314,18 +403,44 @@ describe('ExchangeRatesService', () => {
       expect(start).toHaveBeenCalledTimes(1);
       expect(check).toHaveBeenCalledTimes(1);
       running.onModuleDestroy();
+    });
 
-      for (const [nodeEnv, disabled] of [
-        ['test', 'false'],
-        ['production', 'true'],
-      ]) {
-        process.env.NODE_ENV = nodeEnv;
-        process.env.EXCHANGE_RATES_DISABLED = disabled;
-        const idle = build();
-        const idleStart = jest.spyOn(idle, 'start');
-        idle.onApplicationBootstrap();
-        expect(idleStart).not.toHaveBeenCalled();
-      }
+    it('still loads and reloads the stored rates when fetching is disabled', () => {
+      jest.useFakeTimers();
+      process.env.NODE_ENV = 'production';
+      process.env.EXCHANGE_RATES_DISABLED = 'true';
+      const disabled = build();
+      const start = jest.spyOn(disabled, 'start');
+      const reload = jest.spyOn(disabled, 'reload').mockResolvedValue();
+
+      disabled.onApplicationBootstrap();
+      jest.advanceTimersByTime(EXCHANGE_RATES_CHECK_INTERVAL_MS);
+
+      expect(start).not.toHaveBeenCalled();
+      expect(reload).toHaveBeenCalledTimes(2);
+      expect(mockGet).not.toHaveBeenCalled();
+      disabled.onModuleDestroy();
+    });
+
+    it('does nothing on its own in tests', () => {
+      process.env.NODE_ENV = 'test';
+      const idle = build();
+      const start = jest.spyOn(idle, 'start');
+      const reload = jest.spyOn(idle, 'reload');
+
+      idle.onApplicationBootstrap();
+
+      expect(start).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('a check reloads the table first', async () => {
+      const rates = build();
+      jest.spyOn(rates, 'refresh').mockResolvedValue(false);
+
+      await rates.checkForUpdate(NOW);
+
+      expect(prisma.currencyRate.findMany).toHaveBeenCalledTimes(1);
     });
   });
 

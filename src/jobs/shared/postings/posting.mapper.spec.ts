@@ -30,6 +30,9 @@ function stored(data: ReturnType<typeof listingToPostingData>): JobPosting {
     created_at: SEEN_AT,
     updated_at: SEEN_AT,
     ...data!,
+    // A column left out is stored as null.
+    salary_min_usd: data!.salary_min_usd ?? null,
+    salary_max_usd: data!.salary_max_usd ?? null,
   };
 }
 
@@ -91,16 +94,15 @@ describe('posting.mapper', () => {
       expect([ars?.salary_min_usd, ars?.salary_max_usd]).toEqual([
         16_000, 24_000,
       ]);
-      expect([unknown?.salary_min_usd, unknown?.salary_max_usd]).toEqual([
-        null,
-        null,
-      ]);
+      // Not convertible: left out, so an update keeps the stored values.
+      expect(unknown?.salary_min_usd).toBeUndefined();
+      expect(unknown?.salary_max_usd).toBeNull();
       expect(
         listingToPostingData(
           listing({ salaryMin: 5, salaryCurrency: 'ARS' }),
           SEEN_AT,
         )?.salary_min_usd,
-      ).toBeNull();
+      ).toBeUndefined();
     });
 
     it('keeps the USD salaries on the domain listing of a stored posting', () => {

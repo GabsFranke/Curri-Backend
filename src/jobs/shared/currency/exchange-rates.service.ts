@@ -3,6 +3,7 @@ import {
   OnApplicationBootstrap,
   OnModuleDestroy,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import axios, { AxiosInstance } from 'axios';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
@@ -55,28 +56,47 @@ interface ParsedRates {
 }
 
 /**
+ * Key of the Postgres advisory lock that lets one app instance at a time
+ * fetch and store the rates.
+ */
+export const EXCHANGE_RATES_LOCK_KEY = 7_310_520_811;
+
+/** Postings converted per UPDATE of {@link ExchangeRatesService.recomputeUsdSalaries}. */
+export const USD_RECOMPUTE_BATCH_SIZE = 1000;
+
+/** Longest a fetch and store may hold its transaction (and the lock). */
+const STORE_TRANSACTION_TIMEOUT_MS = 30_000;
+
+/**
  * Daily exchange rates, to compare salaries in one currency (annual USD).
  *
  * Keeps what one unit of each currency is worth in USD, in memory and in
  * `currency_rates`. On application bootstrap (in the background) it loads
  * the table and fetches when the stored rates are missing or older than
- * {@link EXCHANGE_RATES_MAX_AGE_MS}; then it checks every
- * {@link EXCHANGE_RATES_CHECK_INTERVAL_MS} and fetches only once the API's
+ * {@link EXCHANGE_RATES_MAX_AGE_MS}; then every
+ * {@link EXCHANGE_RATES_CHECK_INTERVAL_MS} it reloads the table (another
+ * instance may have fetched) and fetches only once the API's
  * `time_next_update_utc` has passed, never twice within
  * {@link EXCHANGE_RATES_MIN_FETCH_GAP_MS}, and not for
  * {@link EXCHANGE_RATES_RATE_LIMIT_WAIT_MS} after a 429. A failed fetch
  * keeps the old rates and logs a warning; an announced end of life
- * (`time_eol_unix`) is logged as a warning. After every successful fetch
- * one UPDATE recomputes `salary_min_usd` and `salary_max_usd` of every
- * posting with a salary ({@link recomputeUsdSalaries}).
+ * (`time_eol_unix`) is logged as a warning.
+ *
+ * Across app instances: a fetch runs under a Postgres advisory lock
+ * ({@link EXCHANGE_RATES_LOCK_KEY}) and re-reads the table first, so an
+ * instance that finds the rates fresh (or the lock taken) only reloads
+ * them. A successful fetch replaces the table (codes the API no longer
+ * lists are deleted), then recomputes `salary_min_usd` and
+ * `salary_max_usd` of every posting with a salary in batches
+ * ({@link recomputeUsdSalaries}).
  *
  * @remarks
  * Environment variables:
  * - `EXCHANGE_RATES_URL`: the endpoint (default
  *   {@link EXCHANGE_RATES_DEFAULT_URL})
- * - `EXCHANGE_RATES_DISABLED`: `true` turns fetching off (as does
- *   `NODE_ENV=test`); conversions then use whatever the table holds once
- *   loaded, or USD only
+ * - `EXCHANGE_RATES_DISABLED`: `true` turns fetching off; the stored rates
+ *   are still loaded and reloaded, so conversions keep working. Under
+ *   `NODE_ENV=test` nothing runs on its own.
  */
 @Injectable()
 export class ExchangeRatesService
@@ -112,15 +132,13 @@ export class ExchangeRatesService
   }
 
   onApplicationBootstrap(): void {
-    if (
-      process.env.NODE_ENV === 'test' ||
-      process.env.EXCHANGE_RATES_DISABLED === 'true'
-    ) {
+    if (process.env.NODE_ENV === 'test') {
       return;
     }
-    void this.start();
+    const fetching = process.env.EXCHANGE_RATES_DISABLED !== 'true';
+    void (fetching ? this.start() : this.reload());
     this.timer = setInterval(
-      () => void this.checkForUpdate(),
+      () => void (fetching ? this.checkForUpdate() : this.reload()),
       EXCHANGE_RATES_CHECK_INTERVAL_MS,
     );
     this.timer.unref?.();
@@ -132,8 +150,9 @@ export class ExchangeRatesService
 
   /**
    * Annual `amount` in `currency` as rounded annual USD; null when either
-   * is missing, the currency has no rate, or the result does not fit an
-   * integer column. USD amounts are returned as they are.
+   * is missing, the currency has no rate (none loaded yet, or unknown), or
+   * the result does not fit an integer column. USD amounts are returned as
+   * they are.
    */
   toUsd(
     amount: number | null | undefined,
@@ -161,13 +180,7 @@ export class ExchangeRatesService
    * than {@link EXCHANGE_RATES_MAX_AGE_MS}. Never throws.
    */
   async start(now: number = Date.now()): Promise<void> {
-    try {
-      await this.loadStored();
-    } catch (error) {
-      this.logger.warn(
-        `Could not load the stored exchange rates: ${describe(error)}`,
-      );
-    }
+    await this.reload();
     if (
       !this.fetchedAt ||
       now - this.fetchedAt.getTime() >= EXCHANGE_RATES_MAX_AGE_MS
@@ -176,13 +189,26 @@ export class ExchangeRatesService
     }
   }
 
+  /** Loads the stored rates into memory; a failure is logged. */
+  async reload(): Promise<void> {
+    try {
+      await this.loadStored();
+    } catch (error) {
+      this.logger.warn(
+        `Could not load the stored exchange rates: ${describe(error)}`,
+      );
+    }
+  }
+
   /**
-   * The periodic check: fetches once the API's announced next update has
-   * passed (or when it is unknown), within the limits of {@link refresh}.
+   * The periodic check: reloads the table, then fetches once the API's
+   * announced next update has passed (or when it is unknown), within the
+   * limits of {@link refresh}.
    *
    * @returns whether new rates were stored
    */
   async checkForUpdate(now: number = Date.now()): Promise<boolean> {
+    await this.reload();
     if (this.nextUpdateAt && now < this.nextUpdateAt.getTime()) {
       return false;
     }
@@ -192,10 +218,12 @@ export class ExchangeRatesService
   /**
    * Fetches the rates, stores them and recomputes the USD salaries, unless
    * a fetch was attempted within {@link EXCHANGE_RATES_MIN_FETCH_GAP_MS} or
-   * a 429 asked to wait. A failure keeps the old rates and logs a warning.
-   * Never throws.
+   * a 429 asked to wait. Under the advisory lock it re-reads the table
+   * first: when another instance holds the lock or fetched within the gap,
+   * it reloads the table instead. A failure keeps the old rates and logs a
+   * warning. Never throws.
    *
-   * @returns whether new rates were stored
+   * @returns whether new rates were stored by this call
    */
   async refresh(now: number = Date.now()): Promise<boolean> {
     if (
@@ -206,6 +234,132 @@ export class ExchangeRatesService
     }
     this.lastAttemptAt = now;
 
+    let outcome: ParsedRates | 'busy' | 'current' | null;
+    try {
+      outcome = await this.prisma.$transaction(
+        async (tx) => {
+          const [{ locked }] = await tx.$queryRaw<Array<{ locked: boolean }>>`
+            SELECT pg_try_advisory_xact_lock(${EXCHANGE_RATES_LOCK_KEY}::bigint) AS locked
+          `;
+          if (!locked) {
+            return 'busy';
+          }
+          const [{ fetched_at }] = await tx.$queryRaw<
+            Array<{ fetched_at: Date | null }>
+          >`SELECT max(fetched_at) AS fetched_at FROM "user_content"."currency_rates"`;
+          if (
+            fetched_at &&
+            now - fetched_at.getTime() < EXCHANGE_RATES_MIN_FETCH_GAP_MS
+          ) {
+            return 'current';
+          }
+          const parsed = await this.fetchRates(now);
+          if (parsed) {
+            await this.store(tx, parsed, new Date(now));
+          }
+          return parsed;
+        },
+        { timeout: STORE_TRANSACTION_TIMEOUT_MS },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not store the exchange rates (${describe(error)}); keeping the old rates`,
+      );
+      return false;
+    }
+    if (outcome === 'busy' || outcome === 'current') {
+      await this.reload();
+      return false;
+    }
+    if (!outcome) {
+      return false;
+    }
+    this.usdPerUnit = outcome.usdPerUnit;
+    this.fetchedAt = new Date(now);
+    this.nextUpdateAt = outcome.nextUpdateAt;
+
+    let recomputed: number | null = null;
+    try {
+      recomputed = await this.recomputeUsdSalaries();
+    } catch (error) {
+      this.logger.warn(
+        `Could not recompute the USD salaries: ${describe(error)}`,
+      );
+    }
+    this.logger.log(
+      `Exchange rates refreshed: ${outcome.usdPerUnit.size} currencies (updated ${outcome.sourceUpdatedAt?.toISOString() ?? 'at an unknown time'})${recomputed === null ? '' : `, ${recomputed} postings recomputed`}`,
+    );
+    return true;
+  }
+
+  /**
+   * Sets `salary_min_usd` and `salary_max_usd` of every posting with a
+   * salary in a currency of `currency_rates`, from the stored rates
+   * (rounded; a value that does not fit an integer becomes null), in
+   * batches of {@link USD_RECOMPUTE_BATCH_SIZE} postings by id, so no
+   * UPDATE holds many row locks against upserts. Rows whose values do not
+   * change are not written. Postings in an unknown currency or without one
+   * are left as they are.
+   *
+   * @returns how many postings were changed
+   */
+  async recomputeUsdSalaries(
+    batchSize: number = USD_RECOMPUTE_BATCH_SIZE,
+  ): Promise<number> {
+    let after = '';
+    let changed = 0;
+    for (;;) {
+      const [batch] = await this.prisma.$queryRaw<
+        Array<{ last: string | null; changed: number }>
+      >`
+        WITH batch AS (
+          SELECT id FROM "user_content"."job_postings"
+          WHERE id > ${after}
+            AND (salary_min IS NOT NULL OR salary_max IS NOT NULL)
+          ORDER BY id
+          LIMIT ${batchSize}
+        ), converted AS (
+          SELECT q.id,
+            CASE
+              WHEN q.salary_min IS NULL THEN NULL
+              WHEN abs(round((q.salary_min * r.usd_per_unit)::numeric)) <= 2147483647
+                THEN round((q.salary_min * r.usd_per_unit)::numeric)::int
+            END AS min_usd,
+            CASE
+              WHEN q.salary_max IS NULL THEN NULL
+              WHEN abs(round((q.salary_max * r.usd_per_unit)::numeric)) <= 2147483647
+                THEN round((q.salary_max * r.usd_per_unit)::numeric)::int
+            END AS max_usd
+          FROM batch b
+          JOIN "user_content"."job_postings" q ON q.id = b.id
+          JOIN "user_content"."currency_rates" r
+            ON r.code = upper(btrim(q.salary_currency))
+        ), updated AS (
+          UPDATE "user_content"."job_postings" AS p
+          SET salary_min_usd = c.min_usd,
+              salary_max_usd = c.max_usd
+          FROM converted c
+          WHERE p.id = c.id
+            AND (p.salary_min_usd IS DISTINCT FROM c.min_usd
+              OR p.salary_max_usd IS DISTINCT FROM c.max_usd)
+          RETURNING p.id
+        )
+        SELECT (SELECT max(id) FROM batch) AS last,
+               (SELECT count(*) FROM updated)::int AS changed
+      `;
+      changed += batch?.changed ?? 0;
+      if (!batch?.last) {
+        return changed;
+      }
+      after = batch.last;
+    }
+  }
+
+  /**
+   * One request to the API; the parsed rates, or null (logged) when it
+   * fails, answers 429 (then no fetch for a while) or something else.
+   */
+  private async fetchRates(now: number): Promise<ParsedRates | null> {
     let body: unknown;
     try {
       body = (await this.http.get<unknown>(this.url)).data;
@@ -220,7 +374,7 @@ export class ExchangeRatesService
           `Exchange rate fetch failed (${describe(error)}); keeping the old rates`,
         );
       }
-      return false;
+      return null;
     }
 
     const parsed = parseRates(body);
@@ -228,67 +382,14 @@ export class ExchangeRatesService
       this.logger.warn(
         'Exchange rate API returned an unexpected response; keeping the old rates',
       );
-      return false;
+      return null;
     }
     if (parsed.endOfLife) {
       this.logger.warn(
         `The exchange rate endpoint ${this.url} reaches its end of life on ${parsed.endOfLife.toISOString()}; move to its successor`,
       );
     }
-
-    const fetchedAt = new Date(now);
-    try {
-      await this.store(parsed, fetchedAt);
-    } catch (error) {
-      this.logger.warn(
-        `Could not store the exchange rates (${describe(error)}); keeping the old rates`,
-      );
-      return false;
-    }
-    this.usdPerUnit = parsed.usdPerUnit;
-    this.fetchedAt = fetchedAt;
-    this.nextUpdateAt = parsed.nextUpdateAt;
-
-    let recomputed: number | null = null;
-    try {
-      recomputed = await this.recomputeUsdSalaries();
-    } catch (error) {
-      this.logger.warn(
-        `Could not recompute the USD salaries: ${describe(error)}`,
-      );
-    }
-    this.logger.log(
-      `Exchange rates refreshed: ${parsed.usdPerUnit.size} currencies (updated ${parsed.sourceUpdatedAt?.toISOString() ?? 'at an unknown time'})${recomputed === null ? '' : `, ${recomputed} postings recomputed`}`,
-    );
-    return true;
-  }
-
-  /**
-   * Sets `salary_min_usd` and `salary_max_usd` of every posting with a
-   * salary in a currency of `currency_rates`, from the stored rates, in one
-   * UPDATE (rounded; a value that does not fit an integer becomes null).
-   * Postings in an unknown currency or without one are left as they are
-   * (null, as upserts store them).
-   *
-   * @returns how many postings were updated
-   */
-  async recomputeUsdSalaries(): Promise<number> {
-    return this.prisma.$executeRaw`
-      UPDATE "user_content"."job_postings" AS p
-      SET salary_min_usd = CASE
-            WHEN p.salary_min IS NULL THEN NULL
-            WHEN abs(round((p.salary_min * r.usd_per_unit)::numeric)) <= 2147483647
-              THEN round((p.salary_min * r.usd_per_unit)::numeric)::int
-          END,
-          salary_max_usd = CASE
-            WHEN p.salary_max IS NULL THEN NULL
-            WHEN abs(round((p.salary_max * r.usd_per_unit)::numeric)) <= 2147483647
-              THEN round((p.salary_max * r.usd_per_unit)::numeric)::int
-          END
-      FROM "user_content"."currency_rates" AS r
-      WHERE r.code = upper(btrim(p.salary_currency))
-        AND (p.salary_min IS NOT NULL OR p.salary_max IS NOT NULL)
-    `;
+    return parsed;
   }
 
   /** Loads `currency_rates` into memory (USD stays 1). */
@@ -316,17 +417,29 @@ export class ExchangeRatesService
     }
     this.usdPerUnit = rates;
     this.fetchedAt = fetchedAt;
-    // The API updates once a day; the announced time is not stored.
-    this.nextUpdateAt = sourceUpdatedAt
+    // The API updates once a day; the announced time is not stored, so a
+    // reload keeps the later of the two.
+    const expected = sourceUpdatedAt
       ? new Date(sourceUpdatedAt.getTime() + EXCHANGE_RATES_MAX_AGE_MS)
       : null;
+    this.nextUpdateAt =
+      expected && this.nextUpdateAt && this.nextUpdateAt > expected
+        ? this.nextUpdateAt
+        : expected;
   }
 
-  /** Upserts every rate of `parsed` into `currency_rates` in one statement. */
-  private async store(parsed: ParsedRates, fetchedAt: Date): Promise<void> {
+  /**
+   * Replaces `currency_rates` with `parsed`: every rate upserted in one
+   * statement, and the codes the API no longer lists deleted.
+   */
+  private async store(
+    tx: Prisma.TransactionClient,
+    parsed: ParsedRates,
+    fetchedAt: Date,
+  ): Promise<void> {
     const codes = [...parsed.usdPerUnit.keys()];
     const values = codes.map((code) => parsed.usdPerUnit.get(code) as number);
-    await this.prisma.$executeRaw`
+    await tx.$executeRaw`
       INSERT INTO "user_content"."currency_rates"
         (code, usd_per_unit, source_updated_at, fetched_at)
       SELECT rate.code, rate.usd_per_unit, ${parsed.sourceUpdatedAt}::timestamptz, ${fetchedAt}::timestamptz
@@ -335,6 +448,10 @@ export class ExchangeRatesService
       SET usd_per_unit = EXCLUDED.usd_per_unit,
           source_updated_at = EXCLUDED.source_updated_at,
           fetched_at = EXCLUDED.fetched_at
+    `;
+    await tx.$executeRaw`
+      DELETE FROM "user_content"."currency_rates"
+      WHERE NOT (code = ANY(${codes}::text[]))
     `;
   }
 }
