@@ -38,10 +38,15 @@ import {
   TailorCvRequestDto,
   TailorCvResponseDto,
 } from './dto/feed.dto';
+import {
+  SalaryOptionsQueryDto,
+  SalaryOptionsResponseDto,
+} from './dto/salary-options.dto';
 import { JobFeedService } from './job-feed.service';
 import { JobStatesService } from './job-states.service';
 import { JobTailorService } from './job-tailor.service';
 import { JobsStatusService } from './jobs-status.service';
+import { SalaryOptionsService } from './salary-options.service';
 
 const POSTING_PARAM = {
   name: 'postingId',
@@ -51,7 +56,8 @@ const POSTING_PARAM = {
 
 /**
  * Authenticated feed routes under `dashboard/jobs` (contract 3.3):
- * `search-status`, `feed`, `feed/facets`, `postings/:postingId` with its
+ * `search-status`, `feed`, `feed/facets`, `salary-options`,
+ * `postings/:postingId` with its
  * state mutations and pasted description, and tailor. The user id always comes from the JWT.
  */
 @ApiTags('Jobs (dashboard)')
@@ -65,6 +71,7 @@ export class JobsFeedController {
     private readonly feedService: JobFeedService,
     private readonly statesService: JobStatesService,
     private readonly tailorService: JobTailorService,
+    private readonly salaryOptions: SalaryOptionsService,
   ) {}
 
   @Get('search-status')
@@ -105,6 +112,23 @@ export class JobsFeedController {
       req.user.auth0_user_id,
       query.view ?? 'all',
     );
+  }
+
+  @Get('salary-options')
+  @ApiOperation({
+    summary:
+      'Salary filter options: the default currency (first draft Location), the currencies with an exchange rate (codes only) and 5 suggested minimums in a currency and period',
+  })
+  @ApiOkResponse({ type: SalaryOptionsResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'Malformed currency or period, or UNKNOWN_CURRENCY: no exchange rate for the currency',
+  })
+  getSalaryOptions(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: SalaryOptionsQueryDto,
+  ): Promise<SalaryOptionsResponseDto> {
+    return this.salaryOptions.getOptions(req.user.auth0_user_id, query);
   }
 
   @Get('postings/:postingId')

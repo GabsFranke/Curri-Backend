@@ -1,3 +1,4 @@
+import { SalaryOptionsService } from './salary-options.service';
 import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { INestApplication, Injectable, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
@@ -54,6 +55,7 @@ const ROUTES: Array<[method: 'get' | 'post' | 'put' | 'delete', path: string]> =
     ['get', `${BASE}/search-status`],
     ['get', `${BASE}/feed`],
     ['get', `${BASE}/feed/facets`],
+    ['get', `${BASE}/salary-options`],
     ['get', `${BASE}/postings/${POSTING}`],
     ['post', `${BASE}/postings/${POSTING}/seen`],
     ['post', `${BASE}/postings/${POSTING}/save`],
@@ -165,6 +167,8 @@ describe('JobsFeedController (HTTP)', () => {
     template: { findFirst: jest.Mock };
     savedJobSearch: { count: jest.Mock };
     jobSearchRun: { findFirst: jest.Mock };
+    jobsUserSettings: { findUnique: jest.Mock };
+    currencyRate: { findMany: jest.Mock };
     $queryRaw: jest.Mock;
   };
   let cv: { createCvDraft: jest.Mock; patchCvMetadata: jest.Mock };
@@ -192,6 +196,8 @@ describe('JobsFeedController (HTTP)', () => {
       template: { findFirst: jest.fn() },
       savedJobSearch: { count: jest.fn() },
       jobSearchRun: { findFirst: jest.fn() },
+      jobsUserSettings: { findUnique: jest.fn() },
+      currencyRate: { findMany: jest.fn() },
       $queryRaw: jest.fn(),
     };
     cv = { createCvDraft: jest.fn(), patchCvMetadata: jest.fn() };
@@ -205,6 +211,7 @@ describe('JobsFeedController (HTTP)', () => {
         JobFeedService,
         JobStatesService,
         JobTailorService,
+        SalaryOptionsService,
         { provide: PrismaService, useValue: prisma },
         { provide: CvService, useValue: cv },
         { provide: LoggerService, useValue: { warn: jest.fn() } },
@@ -303,6 +310,15 @@ describe('JobsFeedController (HTTP)', () => {
     );
     prisma.savedJobSearch.count.mockResolvedValue(2);
     prisma.jobSearchRun.findFirst.mockResolvedValue(null);
+    prisma.jobsUserSettings.findUnique.mockResolvedValue({
+      draft_locations: ['AR', 'BR'],
+    });
+    prisma.currencyRate.findMany.mockResolvedValue([
+      { code: 'EUR' },
+      { code: 'ARS' },
+      { code: 'USD' },
+      { code: 'BRL' },
+    ]);
     prisma.$queryRaw.mockResolvedValue([{ posting_id: POSTING }]);
     cv.createCvDraft.mockResolvedValue({
       success: true,
@@ -771,6 +787,59 @@ describe('JobsFeedController (HTTP)', () => {
         .expect(400);
       expect(prisma.userJobState.findMany).not.toHaveBeenCalled();
     });
+  });
+
+  describe('GET salary-options', () => {
+    it('defaults to the currency of the first draft Location and lists the codes only', async () => {
+      const response = await request(app.getHttpServer())
+        .get(`${BASE}/salary-options?period=month`)
+        .set(auth)
+        .expect(200);
+
+      // ARS 1,500 per USD: USD 20,000 a year is ARS 2,500,000 a month.
+      expect(response.body).toEqual({
+        defaultCurrency: 'ARS',
+        currencies: ['USD', 'ARS', 'BRL', 'EUR'],
+        suggestions: [2_500_000, 4_400_000, 6_300_000, 10_000_000, 15_000_000],
+      });
+      expect(prisma.jobsUserSettings.findUnique).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER },
+        select: { draft_locations: true },
+      });
+    });
+
+    it('suggests in the requested currency, per year by default', async () => {
+      const response = await request(app.getHttpServer())
+        .get(`${BASE}/salary-options?currency=usd`)
+        .set(auth)
+        .expect(200);
+
+      expect(response.body.suggestions).toEqual([
+        20_000, 35_000, 50_000, 80_000, 120_000,
+      ]);
+    });
+
+    it('answers 400 UNKNOWN_CURRENCY for a currency with no rate', async () => {
+      const response = await request(app.getHttpServer())
+        .get(`${BASE}/salary-options?currency=ZZZ`)
+        .set(auth)
+        .expect(400);
+
+      expect(response.body.message).toMatchObject({
+        code: 'UNKNOWN_CURRENCY',
+        details: { currency: 'ZZZ' },
+      });
+    });
+
+    it.each(['currency=AR', 'period=week'])(
+      'answers 400 for the malformed %s',
+      async (query) => {
+        await request(app.getHttpServer())
+          .get(`${BASE}/salary-options?${query}`)
+          .set(auth)
+          .expect(400);
+      },
+    );
   });
 
   describe('GET postings/:postingId', () => {

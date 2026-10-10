@@ -8,6 +8,7 @@ import { JobStatesService } from './job-states.service';
 import { JobTailorService } from './job-tailor.service';
 import { JobsFeedController } from './jobs-feed.controller';
 import { JobsStatusService } from './jobs-status.service';
+import { SalaryOptionsService } from './salary-options.service';
 
 /**
  * Authenticated feed routes under `dashboard/jobs` (contract 3.3):
@@ -27,6 +28,7 @@ import { JobsStatusService } from './jobs-status.service';
     JobFeedService,
     JobStatesService,
     JobTailorService,
+    SalaryOptionsService,
   ],
 })
 export class JobsFeedModule {}
