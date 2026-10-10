@@ -2921,10 +2921,9 @@ describe('job runs on a real database (5899)', () => {
       });
       await setDraft(userId, queries(`race ${randomUUID().slice(0, 8)}`, 10));
       const queued = await h.searchRuns.start(userId, {});
-      const enqueueAuto = h.queue.enqueueAuto.bind(h.queue);
       const spy = jest
         .spyOn(h.queue, 'enqueueAuto')
-        .mockImplementation(async (user, input) => {
+        .mockImplementationOnce(async (user, input) => {
           // The free match scores 3 of its postings as auto-score starts.
           const free = (await h.prisma.jobMatchRun.findFirst({
             where: { search_run_id: queued.id, free: true },
@@ -2936,7 +2935,8 @@ describe('job runs on a real database (5899)', () => {
             },
             data: { match_scored_at: new Date(), match_overall: 70 },
           });
-          return enqueueAuto(user, input);
+          spy.mockRestore();
+          return h.queue.enqueueAuto(user, input);
         });
       try {
         await h.scheduler.take()();
