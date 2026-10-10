@@ -345,6 +345,19 @@ describe('JobsBillingService', () => {
         expect(five.promptTokens).toBeGreaterThan(none.promptTokens);
       });
 
+      it('scales the completion estimate with the requested count, and doubles it for CJK languages', () => {
+        service.estimateSuggestCostCents(fullProfile, existing, [], 1);
+        service.estimateSuggestCostCents(fullProfile, existing, ['DE'], 6);
+        service.estimateSuggestCostCents(fullProfile, existing, ['JP'], 6);
+
+        const [one, german, japanese] = pricedOn('fast-model');
+        // Never below the estimate of a three-query reply.
+        expect(one.completionTokens).toBe(100);
+        expect(german.completionTokens).toBe(200);
+        expect(japanese.completionTokens).toBe(400);
+        expect(german.promptTokens).toBeGreaterThan(one.promptTokens);
+      });
+
       it('keeps a full profile within 2x of the observed call (279 prompt, 64 completion tokens)', () => {
         service.estimateSuggestCostCents(fullProfile, existing);
 

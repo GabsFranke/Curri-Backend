@@ -332,7 +332,7 @@ export class SearchDraftService {
     const profile = await this.matchingService.buildUserProfile(userId);
     await this.billing.assertSufficientBalance(
       userId,
-      this.billing.estimateSuggestCostCents(profile, queries, locations),
+      this.billing.estimateSuggestCostCents(profile, queries, locations, count),
     );
 
     let result: QuerySuggestions;

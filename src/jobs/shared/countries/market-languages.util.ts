@@ -3,8 +3,10 @@ import { isCountryCode } from './countries.util';
 /**
  * Job-market languages of the countries whose market language differs from
  * the main language CLDR gives (`Intl.Locale('und', { region })`, which
- * says hi for India, de for Switzerland, nl for Belgium): English markets
- * search in English only, multilingual ones in each of their languages.
+ * says hi for India, de for Switzerland, nl for Belgium, ak for Ghana):
+ * English markets search in English only, multilingual ones in each of
+ * their languages. Countries CLDR already gives English (JM, TT, BW, ZM,
+ * MW, FJ, ...) need no entry.
  */
 export const MARKET_LANGUAGE_OVERRIDES: Readonly<
   Record<string, readonly string[]>
@@ -12,26 +14,39 @@ export const MARKET_LANGUAGE_OVERRIDES: Readonly<
   AE: ['en'],
   AU: ['en'],
   BE: ['nl', 'fr'],
+  BH: ['en'],
   CA: ['en', 'fr'],
   CH: ['de', 'fr'],
   GB: ['en'],
+  GH: ['en'],
   HK: ['en'],
   IE: ['en'],
   IN: ['en'],
   KE: ['en'],
   KW: ['en'],
+  LK: ['en'],
+  LS: ['en'],
   LU: ['fr', 'de'],
+  MT: ['en'],
+  MU: ['en'],
   MY: ['en'],
+  NA: ['en'],
   NG: ['en'],
   NZ: ['en'],
   OM: ['en'],
+  PG: ['en'],
   PH: ['en'],
   PK: ['en'],
   QA: ['en'],
+  RW: ['en'],
   SA: ['en'],
   SG: ['en'],
+  SS: ['en'],
+  TZ: ['en'],
+  UG: ['en'],
   US: ['en'],
   ZA: ['en'],
+  ZW: ['en'],
 };
 
 /**

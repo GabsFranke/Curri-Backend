@@ -20,7 +20,11 @@ import {
 import { insightPromptChars } from '../shared/matching/matching.service';
 import type { UserMatchProfile } from '../shared/matching/matching.types';
 import type { JobListing } from '../types/job.types';
-import { suggestPromptChars } from './query-builder.service';
+import {
+  MAX_SUGGESTIONS,
+  localLanguages,
+  suggestPromptChars,
+} from './query-builder.service';
 
 /*
  * Estimates are sized from the prompts the calls will send (per job for a
@@ -60,6 +64,12 @@ function tokensOf(chars: number): number {
  * three short queries: a real call used 64.
  */
 const SUGGEST_COMPLETION_TOKENS = 80;
+
+/** Languages whose queries take about twice the tokens of English ones. */
+const UNSPACED_SCRIPT_LANGUAGES = new Set(['ja', 'ko', 'zh']);
+
+/** Completion token factor of {@link UNSPACED_SCRIPT_LANGUAGES}. */
+const UNSPACED_SCRIPT_TOKEN_FACTOR = 2;
 
 /** The jobs of a match as known before it runs. */
 export interface MatchJobsToPrice {
@@ -152,22 +162,37 @@ export class JobsBillingService {
   }
 
   /**
-   * Estimated cost of one fast-model query-suggestion call for `profile`
-   * and the user's `existing` queries, sized from the prompt the call will
-   * send. Makes no LLM call.
+   * Estimated cost of one fast-model query-suggestion call for `profile`,
+   * the user's `existing` queries and the draft `locations`, asking for
+   * `count` suggestions: the prompt the call will send, and
+   * {@link SUGGEST_COMPLETION_TOKENS} per {@link MAX_SUGGESTIONS} queries
+   * (never less), twice that with a Chinese, Japanese or Korean Location
+   * language. Makes no LLM call.
    */
   estimateSuggestCostCents(
     profile: UserMatchProfile,
     existing: string[],
     locations: readonly string[] = [],
+    count: number = MAX_SUGGESTIONS,
   ): number {
+    const scriptFactor = localLanguages(locations).some((language) =>
+      UNSPACED_SCRIPT_LANGUAGES.has(language),
+    )
+      ? UNSPACED_SCRIPT_TOKEN_FACTOR
+      : 1;
+    const completion = Math.ceil(
+      (SUGGEST_COMPLETION_TOKENS *
+        Math.max(count, MAX_SUGGESTIONS) *
+        scriptFactor) /
+        MAX_SUGGESTIONS,
+    );
     return this.billingService
       .calculateCostInCents({
         model: this.modelName('fast'),
         promptTokens: tokensOf(
           suggestPromptChars(profile, existing, locations),
         ),
-        completionTokens: withHeadroom(SUGGEST_COMPLETION_TOKENS),
+        completionTokens: withHeadroom(completion),
       })
       .toDecimalPlaces(4)
       .toNumber();

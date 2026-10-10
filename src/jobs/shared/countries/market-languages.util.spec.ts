@@ -33,6 +33,16 @@ describe('marketLanguages', () => {
     ['CH', ['de', 'fr']],
     ['CA', ['en', 'fr']],
     ['LU', ['fr', 'de']],
+    ['GH', ['en']],
+    ['UG', ['en']],
+    ['TZ', ['en']],
+    ['ZW', ['en']],
+    ['MT', ['en']],
+    ['NA', ['en']],
+    ['LK', ['en']],
+    ['RW', ['en']],
+    ['BH', ['en']],
+    ['PG', ['en']],
   ])('uses the job-market override of %s', (country, languages) => {
     expect(marketLanguages(country)).toEqual(languages);
   });
@@ -41,8 +51,15 @@ describe('marketLanguages', () => {
     expect(new Intl.Locale('und', { region: 'IN' }).maximize().language).toBe(
       'hi',
     );
-    expect(Object.keys(MARKET_LANGUAGE_OVERRIDES)).toHaveLength(23);
+    expect(Object.keys(MARKET_LANGUAGE_OVERRIDES)).toHaveLength(36);
   });
+
+  it.each(['JM', 'TT', 'BW', 'ZM', 'MW', 'FJ', 'KE', 'SL', 'GM'])(
+    'reads English for the English market %s',
+    (country) => {
+      expect(marketLanguages(country)).toEqual(['en']);
+    },
+  );
 
   it.each(['', 'ZZ', 'Argentina', '42'])(
     'falls back to English for %p',

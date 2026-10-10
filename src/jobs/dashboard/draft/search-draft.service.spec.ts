@@ -456,6 +456,7 @@ describe('SearchDraftService', () => {
         PROFILE,
         queries,
         [],
+        2,
       );
       expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 0.25);
       expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
@@ -490,6 +491,7 @@ describe('SearchDraftService', () => {
         PROFILE,
         ['react developer'],
         ['DE'],
+        6,
       );
 
       const queries = tenQueries().slice(0, 6);
