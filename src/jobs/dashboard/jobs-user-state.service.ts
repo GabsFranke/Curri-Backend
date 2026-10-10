@@ -280,7 +280,7 @@ export class JobsUserStateService {
   /**
    * Every `queued` or `running` match run of the user, by lane, then in
    * queue order (the `(auth0_user_id, status, lane, queue_seq)` index).
-   * Queued runs have no lease, so none is filtered out by its lease; a
+   * No run is filtered out by its lease (a queued run holds none): a
    * running run whose worker died stays until recovery. Pass the
    * transaction client of {@link withBilledOperationLock} when deciding
    * under the lock.
