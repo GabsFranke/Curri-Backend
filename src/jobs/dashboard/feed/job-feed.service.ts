@@ -410,5 +410,8 @@ export function toFeedItem(row: FeedRow, ctx: FeedItemContext): FeedItemDto {
     providerLastSeenAt: row.posting.last_seen_at.toISOString(),
     match,
     scoreOutdated: match !== null && isScoreOutdated(row, ctx.fingerprint),
+    requirements: null,
+    scoring: null,
+    scoringRunId: null,
   };
 }

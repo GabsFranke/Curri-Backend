@@ -12,8 +12,17 @@ import {
  * - `PROVIDER_UNAVAILABLE` 503: public detail provider fallback failed
  * - `PROVIDER_BUDGET_EXCEEDED` 429: `details.retryAfterSeconds`
  * - `MATCH_LIMIT_EXCEEDED` 400: `details.maxJobs`
- * - `MATCH_IN_PROGRESS` 409: an active match run (`details.runId`) or a
- *   billed suggestion is running
+ * - `MATCH_IN_PROGRESS` 409: a billed query suggestion is running (only from
+ *   `search-draft/suggest`; match runs queue instead)
+ * - `MATCH_QUEUE_FULL` 409: too many match runs or postings already wait
+ *   (`details.maxRuns`, `details.maxJobs`)
+ * - `NOTHING_TO_SCORE` 409: every selected posting is already queued or
+ *   scoring (`details.alreadyQueued`, `details.runId` when one run holds
+ *   them all)
+ * - `ESTIMATE_CHANGED` 409: the estimate is now above `maxCostCents`
+ *   (`details.estimatedCostCents`)
+ * - `RUN_NOT_CANCELLABLE` 409: the match run is no longer queued
+ *   (`details.status`)
  * - `FREE_MATCH_UNAVAILABLE` 409: `expectFree` could not be honoured
  * - `SEARCH_IN_PROGRESS` 409: `details.runId` of the active search run
  * - `DRAFT_EMPTY` 400: search run or saved search with no draft queries
@@ -36,6 +45,10 @@ export type JobsErrorCode =
   | 'PROVIDER_BUDGET_EXCEEDED'
   | 'MATCH_LIMIT_EXCEEDED'
   | 'MATCH_IN_PROGRESS'
+  | 'MATCH_QUEUE_FULL'
+  | 'NOTHING_TO_SCORE'
+  | 'ESTIMATE_CHANGED'
+  | 'RUN_NOT_CANCELLABLE'
   | 'FREE_MATCH_UNAVAILABLE'
   | 'SEARCH_IN_PROGRESS'
   | 'DRAFT_EMPTY'

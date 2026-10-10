@@ -80,12 +80,13 @@ describe('JobRunsController', () => {
     expect(matchRuns.estimate).toHaveBeenCalledWith(USER, ['p1']);
   });
 
-  it('wraps latest and active runs in { run }', async () => {
+  it('wraps the latest search run in { run } and the active match runs in { run, runs }', async () => {
     await expect(controller.getLatestSearchRun(req)).resolves.toEqual({
       run: null,
     });
     await expect(controller.getActiveMatchRun(req)).resolves.toEqual({
       run: { id: 'm1' },
+      runs: [{ id: 'm1' }],
     });
   });
 

@@ -50,6 +50,8 @@ import type {
   EmploymentType,
   MatchTierFilter,
 } from '../../../dto/job-search-filters.dto';
+import { SENIORITY_LEVELS } from '../../../shared/types/job-requirements.types';
+import type { SeniorityLevel } from '../../../shared/types/job-requirements.types';
 import { SENIORITIES } from '../../../types/job-search.types';
 import type { Seniority } from '../../../types/job-search.types';
 
@@ -365,6 +367,29 @@ export class JobStateDto {
   hasCustomDescription: boolean;
 }
 
+/**
+ * The extracted requirements of a posting (skill chips): the requirements
+ * cache entry of the text that is, or will be, scored (the description the
+ * user pasted, when there is one).
+ */
+export class JobRequirementsDto {
+  @ApiProperty({ type: [String], description: 'Most important first' })
+  mustHaveSkills: string[];
+
+  @ApiProperty({ type: [String] })
+  niceToHaveSkills: string[];
+
+  @ApiProperty({ description: '0 = not stated' })
+  minYearsExperience: number;
+
+  @ApiProperty({ enum: [...SENIORITY_LEVELS] })
+  seniority: SeniorityLevel;
+}
+
+/** A feed item's place in the user's match runs. */
+export const FEED_SCORING_STATES = ['queued', 'scoring'] as const;
+export type FeedScoringState = (typeof FEED_SCORING_STATES)[number];
+
 /** One posting in the user's feed (contract 3.1 `FeedItem`). */
 export class FeedItemDto {
   @ApiProperty({
@@ -408,6 +433,30 @@ export class FeedItemDto {
       'The profile or the posting changed since scoring; always false when match is null',
   })
   scoreOutdated: boolean;
+
+  @ApiProperty({
+    type: JobRequirementsDto,
+    nullable: true,
+    description:
+      'Present exactly when a fresh model extraction of the text to score is cached (so scoring it is cheap); null otherwise',
+  })
+  requirements: JobRequirementsDto | null;
+
+  @ApiProperty({
+    enum: [...FEED_SCORING_STATES],
+    nullable: true,
+    description:
+      'queued: waiting in a queued match run; scoring: in the running run and not scored by it yet; null: neither',
+  })
+  scoring: FeedScoringState | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'The match run of scoring; null when scoring is null',
+  })
+  scoringRunId: string | null;
 }
 
 /** Feed badge counts (contract 3.1 `FeedCounts`), independent of view and filters. */

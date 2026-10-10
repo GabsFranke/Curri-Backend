@@ -119,7 +119,10 @@ export class JobRunsController {
     @Req() req: AuthenticatedRequest,
     @Body() body: MatchEstimateRequestDto,
   ): Promise<MatchEstimateDto> {
-    return this.matchRuns.estimate(req.user.auth0_user_id, body.postingIds);
+    return this.matchRuns.estimate(
+      req.user.auth0_user_id,
+      body.postingIds ?? [],
+    );
   }
 
   @Post('match-runs')
@@ -146,7 +149,7 @@ export class JobRunsController {
     @Body() body: StartMatchRunRequestDto,
   ): Promise<MatchRunDto> {
     return this.matchRuns.start(req.user.auth0_user_id, {
-      postingIds: body.postingIds,
+      postingIds: body.postingIds ?? [],
       expectFree: body.expectFree,
     });
   }
@@ -157,7 +160,8 @@ export class JobRunsController {
   async getActiveMatchRun(
     @Req() req: AuthenticatedRequest,
   ): Promise<ActiveMatchRunResponseDto> {
-    return { run: await this.matchRuns.getActive(req.user.auth0_user_id) };
+    const run = await this.matchRuns.getActive(req.user.auth0_user_id);
+    return { run, runs: run ? [run] : [] };
   }
 
   @Get('match-runs/:runId')

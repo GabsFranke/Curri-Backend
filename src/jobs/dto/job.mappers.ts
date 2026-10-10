@@ -9,18 +9,28 @@ import { MAX_SEARCH_LOCATIONS } from '../dashboard/draft/dto/draft.dto';
 import type { JobStateDto } from '../dashboard/feed/dto/feed.dto';
 import type { ProviderListingTerms } from '../interfaces/job-provider.interface';
 import {
+  AUTO_SCORE_OUTCOME_STATUSES,
+  AUTO_SCORE_SKIP_REASONS,
+  AUTO_SCORE_STOPPED_BY,
+  AutoScoreOutcomeDto,
+  AutoScoreRunSummaryDto,
   FREE_MATCH_OUTCOME_STATUSES,
   FREE_MATCH_UNAVAILABLE_REASONS,
   FreeMatchOutcomeDto,
+  MATCH_RUN_ERROR_CODES,
+  MATCH_RUN_LANES,
+  MATCH_RUN_ORIGINS,
   MATCH_RUN_STATUSES,
   MatchRunDto,
   PROVIDER_FAILURE_REASONS,
   ProviderFailureDto,
+  RemainingSelectionDto,
   RUN_ERROR_CODES,
   SEARCH_RUN_STATUSES,
   SearchRunDto,
   SKIPPED_POSTING_REASONS,
   SkippedPostingDto,
+  TERMINAL_MATCH_RUN_STATUSES,
 } from '../dashboard/runs/dto/runs.dto';
 import { keepsFreeMatchClaim } from '../dashboard/runs/match-run-usage';
 import {
@@ -416,6 +426,12 @@ export function toJobStateDto(
   };
 }
 
+/** The columns of an auto-score match run that its summary reads. */
+export type AutoScoreRunRow = Pick<
+  JobMatchRun,
+  'status' | 'scored' | 'skipped' | 'cost_cents' | 'charged_at'
+>;
+
 /**
  * A `job_search_runs` row to wire `SearchRun`. JSON columns are read
  * defensively (malformed items are dropped), and stored `not_configured`
@@ -423,9 +439,16 @@ export function toJobStateDto(
  * stored before they stopped counting, with no failure left, reads as
  * `completed`; a stored `failed` run stays as it is. A run that requested
  * the free match but has no stored outcome yet reports
- * `freeMatch.status: 'requested'`.
+ * `freeMatch.status: 'requested'`, and likewise `autoScore.status` for a
+ * run that snapshotted auto-score on.
+ *
+ * @param autoScoreRun - the match run of `autoScore.matchRunId`, read now,
+ *   for `autoScore.run`; null when there is none
  */
-export function toSearchRunDto(row: JobSearchRun): SearchRunDto {
+export function toSearchRunDto(
+  row: JobSearchRun,
+  autoScoreRun: AutoScoreRunRow | null = null,
+): SearchRunDto {
   const status = oneOf(SEARCH_RUN_STATUSES, row.status) ?? 'failed';
   const failures = toProviderFailures(row.failures);
   return {
@@ -444,6 +467,7 @@ export function toSearchRunDto(row: JobSearchRun): SearchRunDto {
     freeMatch:
       toFreeMatchOutcome(row.free_match_outcome) ??
       (row.auto_free_match ? requestedFreeMatch() : null),
+    autoScore: row.auto_score ? toAutoScoreOutcome(row, autoScoreRun) : null,
     createdAt: row.created_at.toISOString(),
     startedAt: toIsoOrNull(row.started_at),
     finishedAt: toIsoOrNull(row.finished_at),
@@ -452,17 +476,32 @@ export function toSearchRunDto(row: JobSearchRun): SearchRunDto {
 
 /**
  * A `job_match_runs` row to wire `MatchRun`. `charge` is null until the run
- * is terminal (`completed` or `failed`); it then reports the stored cost and
- * token columns, `costCents: 0` for a free run, and whether the run used the
- * free match (the settlement's rule, {@link keepsFreeMatchClaim}).
+ * is terminal (`completed`, `failed` or `cancelled`); it then reports the
+ * stored cost and token columns, `costCents: 0` for a free run, and whether
+ * the run used the free match (the settlement's rule,
+ * {@link keepsFreeMatchClaim}). `estimatedCostCents` is null for a free run.
+ *
+ * @param queuePosition - 1-based position among the queued runs of its
+ *   lane; reported only while the run is `queued`
  */
-export function toMatchRunDto(row: JobMatchRun): MatchRunDto {
+export function toMatchRunDto(
+  row: JobMatchRun,
+  queuePosition: number | null = null,
+): MatchRunDto {
   const status = oneOf(MATCH_RUN_STATUSES, row.status) ?? 'failed';
-  const terminal = status === 'completed' || status === 'failed';
+  const terminal = oneOf(TERMINAL_MATCH_RUN_STATUSES, status) !== null;
 
   return {
     id: row.id,
     status,
+    origin: oneOf(MATCH_RUN_ORIGINS, row.origin) ?? 'manual',
+    lane: oneOf(MATCH_RUN_LANES, row.lane) ?? 'bulk',
+    queuePosition: status === 'queued' ? queuePosition : null,
+    estimatedCostCents:
+      row.free || row.estimated_cost_cents === null
+        ? null
+        : row.estimated_cost_cents.toNumber(),
+    searchRunId: row.search_run_id,
     free: row.free,
     postingIds: [...row.posting_ids],
     total: row.total,
@@ -480,10 +519,106 @@ export function toMatchRunDto(row: JobMatchRun): MatchRunDto {
           freeMatchUsed: keepsFreeMatchClaim(row),
         }
       : null,
-    error: oneOf(RUN_ERROR_CODES, row.error),
+    error: oneOf(MATCH_RUN_ERROR_CODES, row.error),
     createdAt: row.created_at.toISOString(),
     startedAt: toIsoOrNull(row.started_at),
     finishedAt: toIsoOrNull(row.finished_at),
+  };
+}
+
+/**
+ * An auto-score outcome with every count 0 and nothing decided, for
+ * `limitCents`; callers add the `status` and what they know.
+ */
+export function emptyAutoScoreOutcome(
+  limitCents: number,
+): Omit<AutoScoreOutcomeDto, 'status'> {
+  return {
+    skipReason: null,
+    matchRunId: null,
+    limitCents,
+    candidates: 0,
+    inOtherRuns: 0,
+    unscorable: 0,
+    queued: 0,
+    leftUnscored: 0,
+    stoppedBy: null,
+    estimatedCostCents: 0,
+    requiredCents: null,
+    balanceCents: null,
+    availableCents: null,
+    remainingSelection: null,
+    run: null,
+  };
+}
+
+/**
+ * The stored `auto_score_outcome` of a run that snapshotted auto-score on,
+ * read defensively (`requested`, with the snapshot limit, until one is
+ * stored), with `run` from `autoScoreRun`.
+ */
+function toAutoScoreOutcome(
+  row: Pick<JobSearchRun, 'auto_score_outcome' | 'auto_score_limit_cents'>,
+  autoScoreRun: AutoScoreRunRow | null,
+): AutoScoreOutcomeDto {
+  const stored: Prisma.JsonObject = isJsonObject(row.auto_score_outcome)
+    ? row.auto_score_outcome
+    : {};
+  const status = oneOf(AUTO_SCORE_OUTCOME_STATUSES, stored.status);
+  if (!status) {
+    return {
+      ...emptyAutoScoreOutcome(row.auto_score_limit_cents ?? 0),
+      status: 'requested',
+    };
+  }
+  return {
+    status,
+    skipReason: oneOf(AUTO_SCORE_SKIP_REASONS, stored.skipReason),
+    matchRunId:
+      typeof stored.matchRunId === 'string' ? stored.matchRunId : null,
+    limitCents: jsonNumber(stored.limitCents),
+    candidates: jsonNumber(stored.candidates),
+    inOtherRuns: jsonNumber(stored.inOtherRuns),
+    unscorable: jsonNumber(stored.unscorable),
+    queued: jsonNumber(stored.queued),
+    leftUnscored: jsonNumber(stored.leftUnscored),
+    stoppedBy: oneOf(AUTO_SCORE_STOPPED_BY, stored.stoppedBy),
+    estimatedCostCents: jsonNumber(stored.estimatedCostCents),
+    requiredCents: jsonNumberOrNull(stored.requiredCents),
+    balanceCents: jsonNumberOrNull(stored.balanceCents),
+    availableCents: jsonNumberOrNull(stored.availableCents),
+    remainingSelection: toRemainingSelection(stored.remainingSelection),
+    run: autoScoreRun ? toAutoScoreRunSummary(autoScoreRun) : null,
+  };
+}
+
+function toRemainingSelection(
+  value: Prisma.JsonValue | undefined,
+): RemainingSelectionDto | null {
+  if (
+    !isJsonObject(value) ||
+    value.kind !== 'top' ||
+    !isIntegerIn(value.n, 1, Number.MAX_SAFE_INTEGER)
+  ) {
+    return null;
+  }
+  return {
+    kind: 'top',
+    n: value.n,
+    filters: toSearchFiltersDto(value.filters ?? {}) ?? {},
+    view: 'all',
+  };
+}
+
+function toAutoScoreRunSummary(run: AutoScoreRunRow): AutoScoreRunSummaryDto {
+  return {
+    status: oneOf(MATCH_RUN_STATUSES, run.status) ?? 'failed',
+    scored: run.scored,
+    skipped: toSkippedPostings(run.skipped).length,
+    costCents:
+      run.charged_at === null || run.cost_cents === null
+        ? null
+        : run.cost_cents.toNumber(),
   };
 }
 
@@ -669,6 +804,10 @@ function jsonString(value: Prisma.JsonValue | undefined): string {
 
 function jsonNumber(value: Prisma.JsonValue | undefined): number {
   return typeof value === 'number' ? value : 0;
+}
+
+function jsonNumberOrNull(value: Prisma.JsonValue | undefined): number | null {
+  return typeof value === 'number' ? value : null;
 }
 
 function toProviderFailures(value: Prisma.JsonValue): ProviderFailureDto[] {

@@ -798,9 +798,120 @@ describe('toSearchRunDto', () => {
       ],
       error: null,
       freeMatch: null,
+      autoScore: null,
       createdAt: '2026-10-08T09:59:59.000Z',
       startedAt: '2026-10-08T10:00:00.000Z',
       finishedAt: '2026-10-08T10:00:05.000Z',
+    });
+  });
+
+  it('reports a requested auto-score with the snapshot limit until an outcome is stored', () => {
+    expect(
+      toSearchRunDto(
+        searchRun({ auto_score: true, auto_score_limit_cents: 150 }),
+      ).autoScore,
+    ).toEqual({
+      status: 'requested',
+      skipReason: null,
+      matchRunId: null,
+      limitCents: 150,
+      candidates: 0,
+      inOtherRuns: 0,
+      unscorable: 0,
+      queued: 0,
+      leftUnscored: 0,
+      stoppedBy: null,
+      estimatedCostCents: 0,
+      requiredCents: null,
+      balanceCents: null,
+      availableCents: null,
+      remainingSelection: null,
+      run: null,
+    });
+  });
+
+  it('maps a stored auto-score outcome with the run read now', () => {
+    const outcome = {
+      status: 'queued',
+      skipReason: null,
+      matchRunId: 'mrun-9',
+      limitCents: 100,
+      candidates: 90,
+      inOtherRuns: 25,
+      unscorable: 2,
+      queued: 60,
+      leftUnscored: 5,
+      stoppedBy: 'cost_limit',
+      estimatedCostCents: 98.5,
+      requiredCents: null,
+      balanceCents: 400,
+      availableCents: 380,
+      remainingSelection: {
+        kind: 'top',
+        n: 5,
+        filters: { remote: true, bogus: 1 },
+        view: 'all',
+      },
+    };
+
+    const dto = toSearchRunDto(
+      searchRun({
+        auto_score: true,
+        auto_score_limit_cents: 100,
+        auto_score_outcome: outcome,
+      }),
+      {
+        status: 'running',
+        scored: 12,
+        skipped: [{ postingId: 'p-1', reason: 'HIDDEN' }],
+        cost_cents: null,
+        charged_at: null,
+      },
+    );
+
+    expect(dto.autoScore).toEqual({
+      ...outcome,
+      remainingSelection: {
+        kind: 'top',
+        n: 5,
+        filters: { remote: true },
+        view: 'all',
+      },
+      run: { status: 'running', scored: 12, skipped: 1, costCents: null },
+    });
+  });
+
+  it('reads a malformed stored auto-score outcome defensively', () => {
+    const dto = toSearchRunDto(
+      searchRun({
+        auto_score: true,
+        auto_score_limit_cents: 100,
+        auto_score_outcome: {
+          status: 'skipped',
+          skipReason: 'bored',
+          stoppedBy: 'moon',
+          candidates: 'many',
+          requiredCents: '3',
+          remainingSelection: { kind: 'filters', n: 3 },
+        },
+      }),
+      {
+        status: 'completed',
+        scored: 3,
+        skipped: [],
+        cost_cents: new Prisma.Decimal('4.25'),
+        charged_at: new Date(),
+      },
+    );
+
+    expect(dto.autoScore).toMatchObject({
+      status: 'skipped',
+      skipReason: null,
+      stoppedBy: null,
+      candidates: 0,
+      requiredCents: null,
+      remainingSelection: null,
+      run: { status: 'completed', scored: 3, skipped: 0, costCents: 4.25 },
     });
   });
 
@@ -934,9 +1045,14 @@ describe('toMatchRunDto', () => {
   }
 
   it('reports progress with a null charge while active', () => {
-    expect(toMatchRunDto(matchRun())).toEqual({
+    expect(toMatchRunDto(matchRun(), 4)).toEqual({
       id: 'mrun-1',
       status: 'running',
+      origin: 'manual',
+      lane: 'bulk',
+      queuePosition: null,
+      estimatedCostCents: null,
+      searchRunId: null,
       free: false,
       postingIds: ['p-1', 'p-2', 'p-3'],
       total: 3,
@@ -1019,6 +1135,88 @@ describe('toMatchRunDto', () => {
       ).toBe(used);
     },
   );
+
+  it('reports the queue fields of a queued paid auto run', () => {
+    expect(
+      toMatchRunDto(
+        matchRun({
+          status: 'queued',
+          origin: 'auto',
+          lane: 'bulk',
+          search_run_id: 'srun-1',
+          estimated_cost_cents: new Prisma.Decimal('12.5'),
+          started_at: null,
+          lease_expires_at: null,
+        }),
+        2,
+      ),
+    ).toMatchObject({
+      status: 'queued',
+      origin: 'auto',
+      lane: 'bulk',
+      queuePosition: 2,
+      estimatedCostCents: 12.5,
+      searchRunId: 'srun-1',
+      charge: null,
+    });
+  });
+
+  it('reports a card run and hides the reservation of a free run', () => {
+    expect(
+      toMatchRunDto(matchRun({ origin: 'card', lane: 'single' })),
+    ).toMatchObject({ origin: 'card', lane: 'single' });
+    expect(
+      toMatchRunDto(
+        matchRun({ free: true, estimated_cost_cents: new Prisma.Decimal(3) }),
+      ).estimatedCostCents,
+    ).toBeNull();
+    expect(
+      toMatchRunDto(matchRun({ origin: 'robot', lane: 'fast' })),
+    ).toMatchObject({ origin: 'manual', lane: 'bulk' });
+  });
+
+  it.each(['CANCELLED', 'AUTO_SCORE_OFF', 'EXPIRED'])(
+    'reports a cancelled run (%s) as terminal with its charge',
+    (error) => {
+      expect(
+        toMatchRunDto(
+          matchRun({
+            status: 'cancelled',
+            error,
+            scored: 0,
+            cost_cents: new Prisma.Decimal(0),
+          }),
+          1,
+        ),
+      ).toMatchObject({
+        status: 'cancelled',
+        error,
+        queuePosition: null,
+        charge: { free: false, costCents: 0, jobsMatched: 0 },
+      });
+    },
+  );
+
+  it('reports INSUFFICIENT_BALANCE failures and the new skip reasons', () => {
+    expect(
+      toMatchRunDto(
+        matchRun({
+          status: 'failed',
+          error: 'INSUFFICIENT_BALANCE',
+          skipped: [
+            { postingId: 'p-1', reason: 'INSUFFICIENT_BALANCE' },
+            { postingId: 'p-2', reason: 'HIDDEN' },
+          ],
+        }),
+      ),
+    ).toMatchObject({
+      error: 'INSUFFICIENT_BALANCE',
+      skipped: [
+        { postingId: 'p-1', reason: 'INSUFFICIENT_BALANCE' },
+        { postingId: 'p-2', reason: 'HIDDEN' },
+      ],
+    });
+  });
 
   it('reports freeMatchUsed false for a paid run that scored jobs', () => {
     expect(

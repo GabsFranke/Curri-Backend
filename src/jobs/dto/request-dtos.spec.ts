@@ -9,10 +9,14 @@ import {
   TailorCvRequestDto,
 } from '../dashboard/feed/dto/feed.dto';
 import {
+  FiltersSelectionDto,
+  IdsSelectionDto,
   MatchEstimateRequestDto,
   StartMatchRunRequestDto,
   StartSearchRunRequestDto,
+  TopSelectionDto,
 } from '../dashboard/runs/dto/runs.dto';
+import { PutScoreSettingsRequestDto } from '../dashboard/settings/dto/score-settings.dto';
 import { CreateSavedSearchRequestDto } from '../dashboard/saved/dto/saved-search.dto';
 import { JobRefDto } from './job-ref.dto';
 import { JobSearchFiltersDto } from './job-search-filters.dto';
@@ -439,16 +443,83 @@ describe('StartMatchRunRequestDto', () => {
   });
 
   it.each([
-    ['postingIds', {}],
     ['postingIds', { postingIds: [] }],
     ['postingIds', { postingIds: ['fx-01'] }],
     ['postingIds', { postingIds: Array.from({ length: 51 }, () => UUID_A) }],
     ['expectFree', { postingIds: [UUID_A], expectFree: 'maybe' }],
     ['jobs', { postingIds: [UUID_A], jobs: [] }],
+    ['maxCostCents', { postingIds: [UUID_A], maxCostCents: -1 }],
+    ['maxCostCents', { postingIds: [UUID_A], maxCostCents: 1.23456 }],
+    ['maxCostCents', { postingIds: [UUID_A], maxCostCents: 'lots' }],
   ])('rejects an invalid %s', async (property, plain) => {
     expect((await check(StartMatchRunRequestDto, plain)).errors).toContain(
       property,
     );
+  });
+
+  it('accepts a maxCostCents with up to 4 decimals', async () => {
+    const { value, errors } = await check(StartMatchRunRequestDto, {
+      selection: { kind: 'ids', postingIds: [UUID_A] },
+      maxCostCents: 12.3456,
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.maxCostCents).toBe(12.3456);
+  });
+
+  it('accepts each selection kind as its own class', async () => {
+    const ids = await check(StartMatchRunRequestDto, {
+      selection: { kind: 'ids', postingIds: [UUID_A, UUID_B] },
+    });
+    const filters = await check(StartMatchRunRequestDto, {
+      selection: {
+        kind: 'filters',
+        filters: { remote: 'true', matchTiers: ['strong'] },
+        view: 'saved',
+      },
+    });
+    const top = await check(StartMatchRunRequestDto, {
+      selection: { kind: 'top', n: '200' },
+    });
+
+    expect([ids.errors, filters.errors, top.errors]).toEqual([[], [], []]);
+    expect(ids.value.selection).toBeInstanceOf(IdsSelectionDto);
+    expect(filters.value.selection).toBeInstanceOf(FiltersSelectionDto);
+    expect(filters.value.selection).toMatchObject({
+      kind: 'filters',
+      filters: { remote: true, matchTiers: ['strong'] },
+      view: 'saved',
+    });
+    expect(top.value.selection).toBeInstanceOf(TopSelectionDto);
+    expect(top.value.selection).toEqual({ kind: 'top', n: 200 });
+  });
+
+  it.each([
+    ['an unknown kind', { kind: 'all' }],
+    ['no kind', { postingIds: [UUID_A] }],
+    ['n of 0', { kind: 'top', n: 0 }],
+    ['n above 200', { kind: 'top', n: 201 }],
+    ['a fractional n', { kind: 'top', n: 2.5 }],
+    ['ids of another kind', { kind: 'top', n: 5, postingIds: [UUID_A] }],
+    ['filters without filters', { kind: 'filters', view: 'all' }],
+    ['filters without a view', { kind: 'filters', filters: {} }],
+    ['an unknown view', { kind: 'filters', filters: {}, view: 'mine' }],
+    ['an invalid filter', { kind: 'top', n: 5, filters: { remote: 'yes' } }],
+    ['an unknown filter', { kind: 'top', n: 5, filters: { colour: 'red' } }],
+    ['no ids', { kind: 'ids', postingIds: [] }],
+    ['too many ids', { kind: 'ids', postingIds: Array(51).fill(UUID_A) }],
+  ])('rejects a selection with %s', async (_name, selection) => {
+    expect(
+      (await check(StartMatchRunRequestDto, { selection })).errors,
+    ).toContain('selection');
+  });
+
+  it('rejects a selection that is not an object', async () => {
+    for (const selection of ['ids', 7, [{ kind: 'top', n: 1 }]]) {
+      expect(
+        (await check(MatchEstimateRequestDto, { selection })).errors,
+      ).toContain('selection');
+    }
   });
 
   it('shares the estimate body rules', async () => {
@@ -463,6 +534,33 @@ describe('StartMatchRunRequestDto', () => {
         })
       ).errors,
     ).toContain('expectFree');
+  });
+});
+
+describe('PutScoreSettingsRequestDto', () => {
+  it('accepts either field, each within its bounds', async () => {
+    for (const plain of [
+      { autoScore: false },
+      { limitCents: 10 },
+      { limitCents: 500 },
+      { autoScore: true, limitCents: 250 },
+    ]) {
+      expect((await check(PutScoreSettingsRequestDto, plain)).errors).toEqual(
+        [],
+      );
+    }
+  });
+
+  it.each([
+    ['limitCents', { limitCents: 9 }],
+    ['limitCents', { limitCents: 501 }],
+    ['limitCents', { limitCents: 12.5 }],
+    ['autoScore', { autoScore: 'off' }],
+    ['limit', { limit: 100 }],
+  ])('rejects an invalid %s', async (property, plain) => {
+    expect((await check(PutScoreSettingsRequestDto, plain)).errors).toContain(
+      property,
+    );
   });
 });
 
