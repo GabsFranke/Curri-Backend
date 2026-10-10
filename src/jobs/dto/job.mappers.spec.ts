@@ -818,6 +818,33 @@ describe('toSearchRunDto', () => {
     ]);
   });
 
+  it('reads a stored partial whose only failures are not_configured as completed', () => {
+    expect(
+      toSearchRunDto(
+        searchRun({
+          status: 'partial',
+          failures: [
+            { provider: 'careerjet', query: 'react', reason: 'not_configured' },
+          ],
+        }),
+      ),
+    ).toMatchObject({ status: 'completed', failures: [] });
+  });
+
+  it('keeps a stored partial with a reported failure, and a stored failed run', () => {
+    const failures = [
+      { provider: 'careerjet', query: 'react', reason: 'not_configured' },
+      { provider: 'jsearch', query: 'react', reason: 'timeout' },
+    ];
+    expect(
+      toSearchRunDto(searchRun({ status: 'partial', failures })).status,
+    ).toBe('partial');
+    expect(
+      toSearchRunDto(searchRun({ status: 'failed', failures: [failures[0]] }))
+        .status,
+    ).toBe('failed');
+  });
+
   it('reports a requested free match until the worker stores an outcome', () => {
     expect(
       toSearchRunDto(

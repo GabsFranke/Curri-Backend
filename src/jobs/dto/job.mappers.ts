@@ -419,14 +419,19 @@ export function toJobStateDto(
 /**
  * A `job_search_runs` row to wire `SearchRun`. JSON columns are read
  * defensively (malformed items are dropped), and stored `not_configured`
- * failures are left out (see `PROVIDER_FAILURE_REASONS`). A run that
- * requested the free match but has no stored outcome yet reports
+ * failures are left out (see `PROVIDER_FAILURE_REASONS`). A `partial` run
+ * stored before they stopped counting, with no failure left, reads as
+ * `completed`; a stored `failed` run stays as it is. A run that requested
+ * the free match but has no stored outcome yet reports
  * `freeMatch.status: 'requested'`.
  */
 export function toSearchRunDto(row: JobSearchRun): SearchRunDto {
+  const status = oneOf(SEARCH_RUN_STATUSES, row.status) ?? 'failed';
+  const failures = toProviderFailures(row.failures);
   return {
     id: row.id,
-    status: oneOf(SEARCH_RUN_STATUSES, row.status) ?? 'failed',
+    status:
+      status === 'partial' && failures.length === 0 ? 'completed' : status,
     queries: jsonStringArray(row.queries),
     filters: toSearchFiltersDto(row.filters) ?? {},
     locations: toCountryList(row.locations, MAX_SEARCH_LOCATIONS),
@@ -434,7 +439,7 @@ export function toSearchRunDto(row: JobSearchRun): SearchRunDto {
     providerCalls: row.provider_calls,
     postingsFound: row.postings_found,
     newPostings: row.new_postings,
-    failures: toProviderFailures(row.failures),
+    failures,
     error: oneOf(RUN_ERROR_CODES, row.error),
     freeMatch:
       toFreeMatchOutcome(row.free_match_outcome) ??
