@@ -272,9 +272,31 @@ describe('UsersService', () => {
 
     it('exportUserData includes every Jobs For You table for the user', async () => {
       const savedSearch = { id: 's1', name: 'Remote React' };
-      const settings = { auth0_user_id: auth0UserId, draft_queries: ['react'] };
-      const searchRun = { id: 'sr1', status: 'completed' };
-      const matchRun = { id: 'mr1', status: 'completed', scored: 3 };
+      const settings = {
+        auth0_user_id: auth0UserId,
+        draft_queries: ['react'],
+        auto_score: true,
+        auto_score_limit_cents: 150,
+        score_settings_updated_at: new Date('2026-10-02T00:00:00Z'),
+      };
+      const searchRun = {
+        id: 'sr1',
+        status: 'completed',
+        auto_score: true,
+        auto_score_limit_cents: 150,
+        auto_score_outcome: { status: 'queued', matchRunId: 'mr1', queued: 3 },
+      };
+      const matchRun = {
+        id: 'mr1',
+        status: 'completed',
+        scored: 3,
+        origin: 'auto',
+        lane: 'bulk',
+        queue_seq: 7,
+        search_run_id: 'sr1',
+        estimated_cost_cents: new Prisma.Decimal('4.5'),
+        selection: { kind: 'auto', searchRunId: 'sr1', filters: {} },
+      };
       const foundAt = new Date('2026-10-01T00:00:00Z');
       const jobState = {
         id: 'st1',
@@ -359,6 +381,12 @@ describe('UsersService', () => {
           where: { auth0_user_id: auth0UserId },
         });
       }
+      // The queue columns serialize: queue_seq is an Int, the reservation
+      // a Decimal string.
+      const json = JSON.stringify(result.jobs);
+      expect(json).toContain('"queue_seq":7');
+      expect(json).toContain('"estimated_cost_cents":"4.5"');
+      expect(json).toContain('"auto_score_limit_cents":150');
     });
 
     it('exportUserData reports a user without jobs data as empty lists and nulls', async () => {
