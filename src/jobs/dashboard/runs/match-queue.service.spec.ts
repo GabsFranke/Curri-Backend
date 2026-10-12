@@ -363,6 +363,37 @@ describe('MatchQueueService', () => {
       expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
     });
 
+    it('keeps the already scored or waiting text when nothing was left out as not scorable, or some jobs are pending', async () => {
+      runs = [];
+      // An empty selection (ids [], or filters/top with nothing unscored).
+      const empty = await failure(
+        queue.enqueue(
+          USER,
+          input({ states: [], queuedIds: [], alreadyQueued: 0 }),
+        ),
+      );
+      expect(empty).toMatchObject({
+        status: 409,
+        code: 'NOTHING_TO_SCORE',
+        message:
+          'All of these jobs are already scored or waiting to be scored.',
+      });
+      expect(empty.details).toEqual({ alreadyQueued: 0 });
+
+      // Some left out as not scorable, the rest pending.
+      const mixed = await failure(
+        queue.enqueue(
+          USER,
+          input({ states: [], queuedIds: [], alreadyQueued: 2, unscorable: 1 }),
+        ),
+      );
+      expect(mixed).toMatchObject({
+        message:
+          'All of these jobs are already scored or waiting to be scored.',
+        details: { alreadyQueued: 2, unscorable: 1 },
+      });
+    });
+
     it.each([
       [
         '20 active runs',

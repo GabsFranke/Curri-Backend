@@ -920,7 +920,12 @@ function soleHolder(
   return holders.size === 1 && only ? only : null;
 }
 
-/** 409 `NOTHING_TO_SCORE`. */
+/**
+ * 409 `NOTHING_TO_SCORE`. It says the descriptions are too short only when
+ * that is the whole reason: some postings were left out as not scorable and
+ * none is pending. Any other case (an empty selection included) keeps the
+ * "already scored or waiting" text.
+ */
 function nothingToScore(
   alreadyQueued: number,
   runId: string | null,
@@ -929,9 +934,9 @@ function nothingToScore(
   return jobsHttpError(
     'NOTHING_TO_SCORE',
     HttpStatus.CONFLICT,
-    alreadyQueued > 0
-      ? 'All of these jobs are already scored or waiting to be scored.'
-      : 'None of these jobs can be scored: their descriptions are too short.',
+    unscorable > 0 && alreadyQueued === 0
+      ? 'None of these jobs can be scored: their descriptions are too short.'
+      : 'All of these jobs are already scored or waiting to be scored.',
     {
       alreadyQueued,
       ...(runId ? { runId } : {}),
