@@ -88,7 +88,8 @@ export const MAX_CAREERJET_FRAGMENT_SIZE = 2000;
 
 /**
  * `CAREERJET_FRAGMENT_SIZE` as the excerpt length to ask for: a whole
- * number from 1 to {@link MAX_CAREERJET_FRAGMENT_SIZE}. Unset is
+ * number from 1 to {@link MAX_CAREERJET_FRAGMENT_SIZE}, or 0 to send no
+ * `fragment_size` at all (Careerjet's own default; a kill switch). Unset is
  * {@link DEFAULT_CAREERJET_FRAGMENT_SIZE}; anything else (empty, not a
  * whole number, out of range) is the default too, with one warning.
  */
@@ -100,11 +101,11 @@ export function careerjetFragmentSize(
     return DEFAULT_CAREERJET_FRAGMENT_SIZE;
   }
   const value = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-  if (value >= 1 && value <= MAX_CAREERJET_FRAGMENT_SIZE) {
+  if (value >= 0 && value <= MAX_CAREERJET_FRAGMENT_SIZE) {
     return value;
   }
   logger.warn(
-    `CAREERJET_FRAGMENT_SIZE must be a whole number from 1 to ${MAX_CAREERJET_FRAGMENT_SIZE}; using ${DEFAULT_CAREERJET_FRAGMENT_SIZE}`,
+    `CAREERJET_FRAGMENT_SIZE must be 0 (Careerjet's default) or a whole number from 1 to ${MAX_CAREERJET_FRAGMENT_SIZE}; using ${DEFAULT_CAREERJET_FRAGMENT_SIZE}`,
   );
   return DEFAULT_CAREERJET_FRAGMENT_SIZE;
 }
@@ -344,7 +345,8 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  * `keywords` = the query text, no `location` (country-wide),
  * `sort=relevance`, `page_size` 20, `page` 1 ({@link searchPage} reads
  * the next ones, {@link CAREERJET_PAGING}), `fragment_size` (the excerpt
- * length, {@link careerjetFragmentSize}), and the end user's IP and
+ * length, {@link careerjetFragmentSize}; none when it is 0), and the end
+ * user's IP and
  * User-Agent, which Careerjet requires with every search: a call without
  * them (`options.client`, see `requiresClient`) or without a Location is
  * not made. Requests carry the registered site as `Referer`, and come
@@ -374,8 +376,9 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  *   (default {@link DEFAULT_CAREERJET_QUERY_TTL_MS})
  * - `CAREERJET_FRAGMENT_SIZE`: the excerpt length asked for, in
  *   characters, 1 to {@link MAX_CAREERJET_FRAGMENT_SIZE} (default
- *   {@link DEFAULT_CAREERJET_FRAGMENT_SIZE}; anything else is the default,
- *   with a warning)
+ *   {@link DEFAULT_CAREERJET_FRAGMENT_SIZE}); 0 sends no `fragment_size`,
+ *   so Careerjet uses its own default (a kill switch, no warning); anything
+ *   else is the default, with a warning
  * - `JOBS_ALLOW_PRIVATE_CLIENT_IP`: `true` passes a non-public end-user
  *   IP on (local development); otherwise such a search has no end user
  *   and Careerjet is skipped. Production needs Express `trust proxy` so
@@ -403,7 +406,7 @@ export class CareerjetProvider implements JobProvider {
   private readonly http: ProviderHttpClient;
   private readonly apiKey: string;
   private readonly referer: string;
-  /** `fragment_size` of every search ({@link careerjetFragmentSize}). */
+  /** `fragment_size` of every search; 0 sends none ({@link careerjetFragmentSize}). */
   private readonly fragmentSize: number;
   /** Hosts a job URL may have: the tracking host and the API host. */
   private readonly jobUrlHosts: string[];
@@ -502,7 +505,9 @@ export class CareerjetProvider implements JobProvider {
       sort: 'relevance',
       page_size: String(CAREERJET_PAGING.pageSize),
       page: String(page),
-      fragment_size: String(this.fragmentSize),
+      ...(this.fragmentSize > 0
+        ? { fragment_size: String(this.fragmentSize) }
+        : {}),
       user_ip: callOptions.client.ip,
       user_agent: callOptions.client.userAgent,
     };

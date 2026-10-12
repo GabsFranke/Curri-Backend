@@ -172,7 +172,22 @@ describe('CareerjetProvider', () => {
       expect(mockWarn).not.toHaveBeenCalled();
     });
 
-    it.each(['', 'long', '0', '2001', '1.5', '-3'])(
+    it('sends no fragment_size when CAREERJET_FRAGMENT_SIZE is 0, quietly', async () => {
+      process.env.CAREERJET_FRAGMENT_SIZE = '0';
+      const off = new CareerjetProvider();
+      mockGet.mockResolvedValue({ data: { type: 'JOBS', jobs: [] } });
+
+      await searchAr('react developer', off);
+
+      const { params } = mockGet.mock.calls[0][1] as {
+        params: Record<string, string>;
+      };
+      expect(params).not.toHaveProperty('fragment_size');
+      expect(params).toMatchObject({ keywords: 'react developer' });
+      expect(mockWarn).not.toHaveBeenCalled();
+    });
+
+    it.each(['', 'long', '2001', '1.5', '-3', '-0'])(
       'falls back to 400 with one warning for CAREERJET_FRAGMENT_SIZE %j',
       (raw) => {
         const warn = jest.fn();
@@ -182,8 +197,9 @@ describe('CareerjetProvider', () => {
       },
     );
 
-    it('takes 1 to 2000 for CAREERJET_FRAGMENT_SIZE, and unset quietly as 400', () => {
+    it('takes 0 or 1 to 2000 for CAREERJET_FRAGMENT_SIZE, and unset quietly as 400', () => {
       const warn = jest.fn();
+      expect(careerjetFragmentSize('0', { warn })).toBe(0);
       expect(careerjetFragmentSize('1', { warn })).toBe(1);
       expect(careerjetFragmentSize('2000', { warn })).toBe(2000);
       expect(careerjetFragmentSize(undefined, { warn })).toBe(400);
