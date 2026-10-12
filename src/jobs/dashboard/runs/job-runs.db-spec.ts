@@ -3499,20 +3499,42 @@ describe('job runs on a real database (5899)', () => {
       ).toBe(0);
     });
 
-    it('the clear_excerpt_scores migration clears the scores of excerpts with no pasted description, and nothing else', async () => {
+    it('the clear_excerpt_scores migration clears the scores of excerpts and the scores made from an excerpt before a paste, and touches no other row', async () => {
       const userId = await createUser();
-      const [excerpt, withPaste, complete] = await seedFeed(userId, 3);
-      await excerpts([excerpt, withPaste]);
-      for (const postingId of [excerpt, withPaste, complete]) {
+      const [excerpt, withPaste, flaggedPaste] = await seedFeed(userId, 3);
+      const [complete, unscored] = await seedFeed(userId, 2);
+      await excerpts([excerpt, withPaste, flaggedPaste, unscored]);
+      for (const postingId of [excerpt, withPaste, flaggedPaste, complete]) {
         await h.prisma.userJobState.update({
           where: key(userId, postingId),
           data: { ...SCORE, saved_at: new Date() },
         });
       }
+      for (const postingId of [withPaste, flaggedPaste]) {
+        await h.prisma.userJobState.update({
+          where: key(userId, postingId),
+          data: pasted,
+        });
+      }
+      // Scored from the excerpt before the paste: the old matcher flagged it.
       await h.prisma.userJobState.update({
-        where: key(userId, withPaste),
-        data: pasted,
+        where: key(userId, flaggedPaste),
+        data: { match_score: { overall: 90, limitedDescription: true } },
       });
+      await h.prisma.userJobState.update({
+        where: key(userId, complete),
+        data: { match_score: { overall: 90, limitedDescription: false } },
+      });
+      // A row's xmin changes whenever an UPDATE rewrites it.
+      const versions = async () =>
+        new Map(
+          (
+            await h.prisma.$queryRaw<
+              Array<{ posting_id: string; version: string }>
+            >`SELECT posting_id, xmin::text AS version FROM "user_content"."user_job_states" WHERE auth0_user_id = ${userId}`
+          ).map((row) => [row.posting_id, row.version]),
+        );
+      const before = await versions();
       const sql = readFileSync(
         join(
           __dirname,
@@ -3527,23 +3549,33 @@ describe('job runs on a real database (5899)', () => {
         h.prisma.userJobState.findUniqueOrThrow({
           where: key(userId, postingId),
         });
-      const cleared = await row(excerpt);
-      expect(cleared).toMatchObject({
-        match_overall: null,
-        match_tier: null,
-        match_score: null,
-        match_scored_at: null,
-        match_profile_fingerprint: null,
-        match_content_hash: null,
-      });
-      // Nothing else changes.
-      expect(cleared.saved_at).not.toBeNull();
+      for (const postingId of [excerpt, flaggedPaste]) {
+        const cleared = await row(postingId);
+        expect(cleared).toMatchObject({
+          match_overall: null,
+          match_tier: null,
+          match_score: null,
+          match_scored_at: null,
+          match_profile_fingerprint: null,
+          match_content_hash: null,
+        });
+        // Nothing else changes.
+        expect(cleared.saved_at).not.toBeNull();
+      }
+      expect((await row(flaggedPaste)).custom_description).toBe(LONG_TEXT);
       for (const postingId of [withPaste, complete]) {
         expect(await row(postingId)).toMatchObject({
           match_overall: 90,
           match_tier: 'strong',
           match_content_hash: 'hash',
         });
+      }
+      expect((await row(unscored)).match_score).toBeNull();
+      // The rows it keeps are not even rewritten.
+      const after = await versions();
+      expect(after.get(excerpt)).not.toBe(before.get(excerpt));
+      for (const postingId of [withPaste, complete, unscored]) {
+        expect(after.get(postingId)).toBe(before.get(postingId));
       }
     });
   });
