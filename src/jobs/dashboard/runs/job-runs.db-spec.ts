@@ -3499,6 +3499,54 @@ describe('job runs on a real database (5899)', () => {
       ).toBe(0);
     });
 
+    it('writes no score onto an excerpt whose pasted description is gone, and scores the others', async () => {
+      const userId = await createUser();
+      const [excerpt, withPaste, complete] = await seedFeed(userId, 3);
+      await excerpts([excerpt, withPaste]);
+      await h.prisma.userJobState.update({
+        where: key(userId, withPaste),
+        data: pasted,
+      });
+      const score = {
+        jobId: 'ext',
+        source: SOURCE,
+        jobTitle: 'Engineer',
+        company: 'Acme',
+        overall: 70,
+        mustHaveSkills: 70,
+        niceToHaveSkills: 70,
+        experience: 70,
+        domain: 70,
+        roleFit: 70,
+        matchedMustHaveSkills: [],
+        missingMustHaveSkills: [],
+        matchedNiceToHaveSkills: [],
+        missingNiceToHaveSkills: [],
+        fitInsight: 'Fit.',
+      };
+      const context = {
+        fingerprint: 'fingerprint',
+        contentHash: 'hash',
+        scoredAt: new Date(),
+      };
+
+      for (const postingId of [excerpt, withPaste, complete]) {
+        await h.prisma.$transaction((tx) =>
+          h.writer.writeScore(tx, userId, postingId, score, context),
+        );
+      }
+
+      const overall = async (postingId: string) =>
+        (
+          await h.prisma.userJobState.findUniqueOrThrow({
+            where: key(userId, postingId),
+          })
+        ).match_overall;
+      expect(await overall(excerpt)).toBeNull();
+      expect(await overall(withPaste)).toBe(70);
+      expect(await overall(complete)).toBe(70);
+    });
+
     it('the clear_excerpt_scores migration clears the scores of excerpts and the scores made from an excerpt before a paste, and touches no other row', async () => {
       const userId = await createUser();
       const [excerpt, withPaste, flaggedPaste] = await seedFeed(userId, 3);

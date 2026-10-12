@@ -336,7 +336,15 @@ describe('RunResultsWriter', () => {
       });
 
       expect(tx.userJobState.updateMany).toHaveBeenCalledWith({
-        where: { auth0_user_id: USER, posting_id: 'p1' },
+        // Never onto an excerpt whose pasted description was removed meanwhile.
+        where: {
+          auth0_user_id: USER,
+          posting_id: 'p1',
+          NOT: {
+            custom_description: null,
+            posting: { description_complete: false },
+          },
+        },
         data: {
           match_overall: 80,
           match_tier: 'strong',

@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { toStoredScore } from '../../dto/job.mappers';
 import type { JobMatchScore } from '../../shared/matching/matching.types';
 import { toMatchTier } from '../../types/job-search.types';
+import { EXCERPT_ONLY_WHERE } from '../core/custom-description.util';
 import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 
 /** What a stored score was computed from (D13 `scoreOutdated`). */
@@ -221,7 +222,9 @@ export class RunResultsWriter {
 
   /**
    * Stores one posting's match score (overwriting any earlier one). A
-   * posting no longer in the user's feed is skipped.
+   * posting no longer in the user's feed, or no longer scorable, is
+   * skipped: an excerpt whose pasted description was removed after the
+   * run's start check ({@link EXCERPT_ONLY_WHERE}) gets no score.
    */
   async writeScore(
     tx: Prisma.TransactionClient,
@@ -232,7 +235,11 @@ export class RunResultsWriter {
   ): Promise<void> {
     const overall = Math.round(score.overall);
     await tx.userJobState.updateMany({
-      where: { auth0_user_id: userId, posting_id: postingId },
+      where: {
+        auth0_user_id: userId,
+        posting_id: postingId,
+        NOT: EXCERPT_ONLY_WHERE,
+      },
       data: {
         match_overall: overall,
         match_tier: toMatchTier(overall),
