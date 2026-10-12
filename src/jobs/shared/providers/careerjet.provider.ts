@@ -77,6 +77,39 @@ export const CAREERJET_PAGING: ProviderPaging = { pageSize: 20, maxPages: 10 };
 export const DEFAULT_CAREERJET_QUERY_TTL_MS = 6 * 60 * 60 * 1000;
 
 /**
+ * The excerpt length asked for (`fragment_size`, in characters; Careerjet's
+ * own default is 120) when `CAREERJET_FRAGMENT_SIZE` is unset or invalid.
+ * A longer excerpt reads better on a card; it is still an excerpt.
+ */
+export const DEFAULT_CAREERJET_FRAGMENT_SIZE = 400;
+
+/** The largest `CAREERJET_FRAGMENT_SIZE` taken (Careerjet documents none). */
+export const MAX_CAREERJET_FRAGMENT_SIZE = 2000;
+
+/**
+ * `CAREERJET_FRAGMENT_SIZE` as the excerpt length to ask for: a whole
+ * number from 1 to {@link MAX_CAREERJET_FRAGMENT_SIZE}. Unset is
+ * {@link DEFAULT_CAREERJET_FRAGMENT_SIZE}; anything else (empty, not a
+ * whole number, out of range) is the default too, with one warning.
+ */
+export function careerjetFragmentSize(
+  raw: string | undefined,
+  logger: Pick<LoggerService, 'warn'>,
+): number {
+  if (raw === undefined) {
+    return DEFAULT_CAREERJET_FRAGMENT_SIZE;
+  }
+  const value = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+  if (value >= 1 && value <= MAX_CAREERJET_FRAGMENT_SIZE) {
+    return value;
+  }
+  logger.warn(
+    `CAREERJET_FRAGMENT_SIZE must be a whole number from 1 to ${MAX_CAREERJET_FRAGMENT_SIZE}; using ${DEFAULT_CAREERJET_FRAGMENT_SIZE}`,
+  );
+  return DEFAULT_CAREERJET_FRAGMENT_SIZE;
+}
+
+/**
  * The Careerjet locale (site) searched for each country, from the locale
  * list of Careerjet's official API client
  * (github.com/careerjet/careerjet-api-client-python). Where a country has
@@ -310,7 +343,8 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  * ({@link CAREERJET_LOCALES}; a country without one is not searched),
  * `keywords` = the query text, no `location` (country-wide),
  * `sort=relevance`, `page_size` 20, `page` 1 ({@link searchPage} reads
- * the next ones, {@link CAREERJET_PAGING}), and the end user's IP and
+ * the next ones, {@link CAREERJET_PAGING}), `fragment_size` (the excerpt
+ * length, {@link careerjetFragmentSize}), and the end user's IP and
  * User-Agent, which Careerjet requires with every search: a call without
  * them (`options.client`, see `requiresClient`) or without a Location is
  * not made. Requests carry the registered site as `Referer`, and come
@@ -338,6 +372,10 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)
  * - `CAREERJET_QUERY_TTL_MS`: query-log freshness
  *   (default {@link DEFAULT_CAREERJET_QUERY_TTL_MS})
+ * - `CAREERJET_FRAGMENT_SIZE`: the excerpt length asked for, in
+ *   characters, 1 to {@link MAX_CAREERJET_FRAGMENT_SIZE} (default
+ *   {@link DEFAULT_CAREERJET_FRAGMENT_SIZE}; anything else is the default,
+ *   with a warning)
  * - `JOBS_ALLOW_PRIVATE_CLIENT_IP`: `true` passes a non-public end-user
  *   IP on (local development); otherwise such a search has no end user
  *   and Careerjet is skipped. Production needs Express `trust proxy` so
@@ -365,12 +403,18 @@ export class CareerjetProvider implements JobProvider {
   private readonly http: ProviderHttpClient;
   private readonly apiKey: string;
   private readonly referer: string;
+  /** `fragment_size` of every search ({@link careerjetFragmentSize}). */
+  private readonly fragmentSize: number;
   /** Hosts a job URL may have: the tracking host and the API host. */
   private readonly jobUrlHosts: string[];
 
   constructor() {
     this.apiKey = process.env.CAREERJET_API_KEY?.trim() ?? '';
     this.referer = process.env.CAREERJET_REFERER?.trim() ?? '';
+    this.fragmentSize = careerjetFragmentSize(
+      process.env.CAREERJET_FRAGMENT_SIZE,
+      this.logger,
+    );
     const ttl = readNonNegativeInt(
       process.env.CAREERJET_QUERY_TTL_MS,
       DEFAULT_CAREERJET_QUERY_TTL_MS,
@@ -458,6 +502,7 @@ export class CareerjetProvider implements JobProvider {
       sort: 'relevance',
       page_size: String(CAREERJET_PAGING.pageSize),
       page: String(page),
+      fragment_size: String(this.fragmentSize),
       user_ip: callOptions.client.ip,
       user_agent: callOptions.client.userAgent,
     };
