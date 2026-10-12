@@ -4,11 +4,13 @@ import { InsufficientFundsException } from '../../../billing/billing.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import {
+  descriptionTooShortError,
   jobNotFoundError,
   jobsHttpError,
   runNotFound,
 } from '../../dto/jobs-http-errors';
 import { isUniqueViolation } from '../../shared/postings/job-postings.service';
+import { isScorable } from '../core/custom-description.util';
 import {
   FREE_MATCH_JOB_LIMIT,
   MAX_ACTIVE_JOBS_PER_USER,
@@ -510,6 +512,8 @@ export class MatchQueueService {
    * rolls the move back).
    *
    * @throws 404 `JOB_NOT_FOUND` when the posting is not in the user's feed
+   * @throws 422 `DESCRIPTION_TOO_SHORT` when it cannot be scored
+   *   ({@link isScorable}), before any lock or change to the queue
    */
   async scoreCard(userId: string, postingId: string): Promise<CardScore> {
     const state = await this.prisma.userJobState.findUnique({
@@ -523,6 +527,9 @@ export class MatchQueueService {
     });
     if (!state) {
       throw jobNotFoundError();
+    }
+    if (!isScorable(state)) {
+      throw descriptionTooShortError();
     }
     const priced = await this.pricing.price([state]);
     const estimate = this.billing.estimateRunCostCents(priced);

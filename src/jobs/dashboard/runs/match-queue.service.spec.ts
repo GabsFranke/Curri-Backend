@@ -26,12 +26,15 @@ import type { SelectedState } from './score-selection.resolver';
 const USER = 'auth0|queue';
 const HOUR = 60 * 60 * 1000;
 
-const state = (id: string) =>
+const LONG =
+  'Build and ship product features with React and TypeScript. '.repeat(3);
+
+const state = (id: string, posting: Record<string, unknown> = {}) =>
   ({
     posting_id: id,
     custom_description: null,
     match_scored_at: null,
-    posting: { id },
+    posting: { id, description: LONG, description_complete: true, ...posting },
   }) as unknown as SelectedState;
 
 const active = (overrides: Record<string, unknown>) => ({
@@ -807,6 +810,40 @@ describe('MatchQueueService', () => {
         status: 404,
         code: 'JOB_NOT_FOUND',
       });
+    });
+
+    it.each([
+      ['only the source excerpt', { description_complete: false }],
+      ['too little description', { description: 'Senior React developer.' }],
+    ])(
+      'refuses a posting with %s with 422 DESCRIPTION_TOO_SHORT before any lock or queue change',
+      async (_label, posting) => {
+        runs = [active({ id: 'holder', posting_ids: ['p'] })];
+        prisma.userJobState.findUnique.mockResolvedValue(state('p', posting));
+
+        expect(await failure(queue.scoreCard(USER, 'p'))).toMatchObject({
+          status: 422,
+          code: 'DESCRIPTION_TOO_SHORT',
+          message:
+            'This job only has a short description. Add its full description to score it.',
+        });
+        expect(userState.withBilledOperationLock).not.toHaveBeenCalled();
+        expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
+        expect(tx.jobMatchRun.updateMany).not.toHaveBeenCalled();
+        expect(scheduler.schedule).not.toHaveBeenCalled();
+      },
+    );
+
+    it('scores an excerpt once its full description was pasted', async () => {
+      prisma.userJobState.findUnique.mockResolvedValue({
+        ...state('p', { description_complete: false, description: 'Teaser.' }),
+        custom_description: LONG,
+      });
+
+      const card = await queue.scoreCard(USER, 'p');
+
+      expect(card.scoring).toBe('queued');
+      expect(tx.jobMatchRun.create).toHaveBeenCalledTimes(1);
     });
 
     it.each([

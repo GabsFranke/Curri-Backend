@@ -24,6 +24,7 @@ import {
   ApiTags,
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
 import {
@@ -224,6 +225,10 @@ export class JobRunsController {
   })
   @ApiConflictResponse({
     description: 'MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs)',
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'DESCRIPTION_TOO_SHORT: the posting cannot be scored (only a short excerpt from the source with no pasted full description, or too little description); nothing is queued or charged. Pasting the full description (PUT postings/:postingId/description) makes it scorable.',
   })
   scorePosting(
     @Req() req: AuthenticatedRequest,

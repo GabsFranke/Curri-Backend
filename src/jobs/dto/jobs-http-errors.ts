@@ -38,6 +38,9 @@ import {
  *   (`details.currency`)
  * - `ACCOUNT_NOT_FOUND` 404: the signed-in user has no account row (for
  *   example it was deleted while a request was in flight)
+ * - `DESCRIPTION_TOO_SHORT` 422: the posting cannot be scored: it only has
+ *   the source's short excerpt and no pasted full description, or too
+ *   little description
  */
 export type JobsErrorCode =
   | 'JOB_NOT_FOUND'
@@ -62,7 +65,8 @@ export type JobsErrorCode =
   | 'TEMPLATE_NOT_FOUND'
   | 'CV_NOT_FOUND'
   | 'UNKNOWN_CURRENCY'
-  | 'ACCOUNT_NOT_FOUND';
+  | 'ACCOUNT_NOT_FOUND'
+  | 'DESCRIPTION_TOO_SHORT';
 
 /**
  * Body of a jobs domain error. `AllExceptionsFilter` nests it whole under the
@@ -103,6 +107,19 @@ export function jobsHttpError(
 /** The 404 `JOB_NOT_FOUND` error. */
 export function jobNotFoundError(): HttpException {
   return jobsHttpError('JOB_NOT_FOUND', HttpStatus.NOT_FOUND, 'Job not found');
+}
+
+/**
+ * The 422 `DESCRIPTION_TOO_SHORT` error: the posting cannot be scored (only
+ * the source's short excerpt with no pasted full description, or too
+ * little description). Pasting the full description makes it scorable.
+ */
+export function descriptionTooShortError(): HttpException {
+  return jobsHttpError(
+    'DESCRIPTION_TOO_SHORT',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'This job only has a short description. Add its full description to score it.',
+  );
 }
 
 /** The 400 `UNKNOWN_CURRENCY` error: `currency` has no exchange rate. */
