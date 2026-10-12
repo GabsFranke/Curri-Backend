@@ -13,6 +13,8 @@
  * source, and is deleted afterwards. No LLM or job provider is called.
  */
 import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import {
@@ -3437,6 +3439,112 @@ describe('job runs on a real database (5899)', () => {
       });
       expect(after.updated_at.getTime()).toBe(before.updated_at.getTime());
       expect(after.auto_score).toBe(false);
+    });
+  });
+
+  describe('short descriptions (only the source excerpt)', () => {
+    const key = (userId: string, postingId: string) => ({
+      auth0_user_id_posting_id: {
+        auth0_user_id: userId,
+        posting_id: postingId,
+      },
+    });
+    const SCORE = {
+      match_overall: 90,
+      match_tier: 'strong',
+      match_score: { overall: 90 },
+      match_scored_at: new Date(),
+      match_profile_fingerprint: 'fingerprint',
+      match_content_hash: 'hash',
+    };
+    const pasted = {
+      custom_description: LONG_TEXT,
+      custom_description_updated_at: new Date(),
+    };
+    const excerpts = (postingIds: string[]) =>
+      h.prisma.jobPosting.updateMany({
+        where: { id: { in: postingIds } },
+        data: { description_complete: false },
+      });
+
+    it('leaves excerpts out of every selection kind and counts them; ids that are all excerpts are nothing to score', async () => {
+      const userId = await createUser({ balanceCents: 10_000 });
+      const ids = await seedFeed(userId, 3);
+      await excerpts([ids[0], ids[2]]);
+      // The pasted full description makes this one scorable again.
+      await h.prisma.userJobState.update({
+        where: key(userId, ids[2]),
+        data: pasted,
+      });
+
+      for (const selection of [
+        { kind: 'ids' as const, postingIds: ids },
+        { kind: 'top' as const, n: 10 },
+        { kind: 'filters' as const, filters: {}, view: 'all' as const },
+      ]) {
+        expect(await h.matchRuns.estimate(userId, { selection })).toMatchObject(
+          { selectedJobs: 2, unscorableJobs: 1 },
+        );
+      }
+
+      const error = await h.matchRuns
+        .start(userId, { postingIds: [ids[0]] })
+        .catch((caught: unknown) => caught);
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'NOTHING_TO_SCORE',
+        details: { alreadyQueued: 0, unscorable: 1 },
+      });
+      expect(
+        await h.prisma.jobMatchRun.count({ where: { auth0_user_id: userId } }),
+      ).toBe(0);
+    });
+
+    it('the clear_excerpt_scores migration clears the scores of excerpts with no pasted description, and nothing else', async () => {
+      const userId = await createUser();
+      const [excerpt, withPaste, complete] = await seedFeed(userId, 3);
+      await excerpts([excerpt, withPaste]);
+      for (const postingId of [excerpt, withPaste, complete]) {
+        await h.prisma.userJobState.update({
+          where: key(userId, postingId),
+          data: { ...SCORE, saved_at: new Date() },
+        });
+      }
+      await h.prisma.userJobState.update({
+        where: key(userId, withPaste),
+        data: pasted,
+      });
+      const sql = readFileSync(
+        join(
+          __dirname,
+          '../../../../prisma/migrations/20261015100000_clear_excerpt_scores/migration.sql',
+        ),
+        'utf8',
+      );
+
+      await h.prisma.$executeRawUnsafe(sql);
+
+      const row = (postingId: string) =>
+        h.prisma.userJobState.findUniqueOrThrow({
+          where: key(userId, postingId),
+        });
+      const cleared = await row(excerpt);
+      expect(cleared).toMatchObject({
+        match_overall: null,
+        match_tier: null,
+        match_score: null,
+        match_scored_at: null,
+        match_profile_fingerprint: null,
+        match_content_hash: null,
+      });
+      // Nothing else changes.
+      expect(cleared.saved_at).not.toBeNull();
+      for (const postingId of [withPaste, complete]) {
+        expect(await row(postingId)).toMatchObject({
+          match_overall: 90,
+          match_tier: 'strong',
+          match_content_hash: 'hash',
+        });
+      }
     });
   });
 
