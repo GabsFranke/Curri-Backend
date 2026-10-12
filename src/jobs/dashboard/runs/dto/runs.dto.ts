@@ -167,7 +167,10 @@ export type FreeMatchUnavailableReason =
  * no longer scorable when the run started (`SHORT_DESCRIPTION`: only the
  * source's short excerpt, for example after the pasted full description
  * was removed while the run waited, or too little description). None of
- * them is charged.
+ * the start-time skips (`NOT_FOUND`, `HIDDEN`, `SHORT_DESCRIPTION`,
+ * `INSUFFICIENT_BALANCE`, `COST_LIMIT`) is charged. `EXTRACTION_FAILED`
+ * can be: the usage of a fallback extraction that still failed is
+ * recorded and charged.
  */
 export const SKIPPED_POSTING_REASONS = [
   'NOT_FOUND',
