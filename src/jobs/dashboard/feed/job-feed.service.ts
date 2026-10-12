@@ -15,7 +15,10 @@ import {
 import { isCountryCode } from '../../shared/countries/countries.util';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import type { CachedJobRequirements } from '../../shared/types/job-requirements.types';
-import { contentHashForUser } from '../core/custom-description.util';
+import {
+  contentHashForUser,
+  isScorable,
+} from '../core/custom-description.util';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import {
@@ -497,6 +500,7 @@ export function toFeedItem(row: FeedRow, ctx: FeedItemContext): FeedItemDto {
     providerLastSeenAt: row.posting.last_seen_at.toISOString(),
     match,
     scoreOutdated: match !== null && isScoreOutdated(row, ctx.fingerprint),
+    scorable: isScorable(row),
     requirements: toJobRequirementsDto(
       ctx.requirements.get(
         contentHashForUser(row.posting, row.custom_description),

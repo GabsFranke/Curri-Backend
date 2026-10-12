@@ -280,6 +280,7 @@ describe('JobFeedService', () => {
         fitInsight: 'Strong React match.',
       });
       expect(item.scoreOutdated).toBe(false);
+      expect(item.scorable).toBe(true);
       expect(item.providerLastSeenAt).toBe(
         row.posting.last_seen_at.toISOString(),
       );
@@ -662,6 +663,35 @@ describe('JobFeedService', () => {
       expect(item.job.description).toBe(LONG_DESCRIPTION);
       expect(item.match?.overall).toBe(82);
       expect(item.scoreOutdated).toBe(false);
+    });
+
+    it('says whether the job can be scored: never an excerpt without its full description pasted', async () => {
+      const excerpt = stateRow();
+      excerpt.posting.description_complete = false;
+      prisma.userJobState.findUnique.mockResolvedValue(excerpt);
+      expect((await service.getDetail(USER, POSTING_A)).item.scorable).toBe(
+        false,
+      );
+
+      prisma.userJobState.findUnique.mockResolvedValue({
+        ...excerpt,
+        custom_description: LONG_DESCRIPTION,
+      });
+      expect((await service.getDetail(USER, POSTING_A)).item.scorable).toBe(
+        true,
+      );
+
+      const tooShort = stateRow();
+      tooShort.posting.description = 'Senior React developer, remote.';
+      prisma.userJobState.findUnique.mockResolvedValue(tooShort);
+      expect((await service.getDetail(USER, POSTING_A)).item.scorable).toBe(
+        false,
+      );
+
+      prisma.userJobState.findUnique.mockResolvedValue(stateRow());
+      expect((await service.getDetail(USER, POSTING_A)).item.scorable).toBe(
+        true,
+      );
     });
 
     it('answers 404 JOB_NOT_FOUND when the posting is not in the user feed', async () => {

@@ -435,6 +435,12 @@ export class FeedItemDto {
   scoreOutdated: boolean;
 
   @ApiProperty({
+    description:
+      "The job can be scored: its description for the user (the pasted one, else the posting's) is long enough, and it is not only the source's short excerpt (descriptionComplete false) without a pasted full description. When false, the card's Score answers 422 DESCRIPTION_TOO_SHORT and every selection leaves the job out; pasting the full description makes it true.",
+  })
+  scorable: boolean;
+
+  @ApiProperty({
     type: JobRequirementsDto,
     nullable: true,
     description:
