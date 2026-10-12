@@ -724,9 +724,6 @@ export class MatchingService {
       matchedNiceToHaveSkills: niceToHave.matched,
       missingNiceToHaveSkills: niceToHave.missing,
       fitInsight: '',
-      ...(job.descriptionComplete === false
-        ? { limitedDescription: true }
-        : {}),
     };
   }
 

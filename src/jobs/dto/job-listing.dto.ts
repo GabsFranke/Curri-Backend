@@ -166,7 +166,7 @@ export class JobListingDto {
 
   @ApiProperty({
     description:
-      'false: the description is only a short excerpt from the source; open the posting for full details (match scores of it are flagged limitedDescription)',
+      'false: the description is only a short excerpt from the source; open the posting for full details. Such a job is not scored until the user pastes its full description (FeedItem.scorable).',
   })
   descriptionComplete: boolean;
 }

@@ -362,17 +362,6 @@ describe('MatchingService', () => {
       ).toEqual(['fixture:other-id', 'jsearch:same-id']);
     });
 
-    it('flags scores of jobs that only have a short description', async () => {
-      const { matches } = await service.matchJobs(USER_ID, [
-        createJob({ id: 'excerpt', descriptionComplete: false }),
-        createJob({ id: 'full' }),
-      ]);
-      const byId = new Map(matches.map((match) => [match.jobId, match]));
-
-      expect(byId.get('excerpt')?.limitedDescription).toBe(true);
-      expect(byId.get('full')).not.toHaveProperty('limitedDescription');
-    });
-
     it('never logs the role title next to the user id', async () => {
       mockProfileVersion.getActiveProfile.mockResolvedValue([
         experienceSection({ job_title: 'Principal Quantum Wrangler' }),

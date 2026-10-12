@@ -105,12 +105,6 @@ export class JobMatchScoreDto {
   @ApiProperty({ description: 'One sentence, at most 240 chars' })
   fitInsight: string;
 
-  @ApiProperty({
-    description:
-      'true: scored from a short excerpt of the description, so the score is less reliable',
-  })
-  limitedDescription: boolean;
-
   @ApiProperty({ description: 'ISO 8601', format: 'date-time' })
   scoredAt: string;
 }

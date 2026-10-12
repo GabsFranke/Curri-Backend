@@ -660,17 +660,15 @@ describe('stateMatchToDto', () => {
     );
   });
 
-  it('keeps the limited-description flag of a stored score', () => {
-    const limited = stateMatchToDto(
-      stateRow({
-        match_score: toStoredScore(
-          score({ limitedDescription: true }),
-        ) as Prisma.JsonValue,
-      }),
-    );
+  it('drops the limited-description flag an older stored score may carry', () => {
+    const stored = {
+      ...(toStoredScore(score()) as Record<string, unknown>),
+      limitedDescription: true,
+    };
 
-    expect(limited?.limitedDescription).toBe(true);
-    expect(stateMatchToDto(stateRow())?.limitedDescription).toBe(false);
+    expect(
+      stateMatchToDto(stateRow({ match_score: stored as Prisma.JsonValue })),
+    ).not.toHaveProperty('limitedDescription');
   });
 
   it('returns null for an unscored posting', () => {
