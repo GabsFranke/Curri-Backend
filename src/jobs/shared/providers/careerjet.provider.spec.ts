@@ -421,6 +421,26 @@ describe('CareerjetProvider', () => {
       }
     });
 
+    it('strips the keyword highlights from an excerpt, keeping its words', async () => {
+      // As the API sends it: the searched words in <b>, the title untouched.
+      mockGet.mockResolvedValueOnce(
+        response([
+          job({
+            title: 'Desarrollador/A De Software Semi Senior',
+            description:
+              'En Hipódromo Palermo estamos buscando un/a <b>Desarrollador</b>/a de <b>Software</b> Semi Senior para incorporarse a la Gerencia...',
+          }),
+        ]),
+      );
+
+      const [listing] = await searchAr('desarrollador de software');
+
+      expect(listing.title).toBe('Desarrollador/A De Software Semi Senior');
+      expect(listing.description).toBe(
+        'En Hipódromo Palermo estamos buscando un/a Desarrollador/a de Software Semi Senior para incorporarse a la Gerencia...',
+      );
+    });
+
     it('reads hybrid and remote work from titles and excerpts', async () => {
       mockGet.mockResolvedValueOnce({ data: DESARROLLADOR });
       const listings = await searchAr('desarrollador de software');
