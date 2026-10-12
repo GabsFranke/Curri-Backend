@@ -4,7 +4,10 @@ import { PrismaService } from '../../../database/prisma.service';
 import type { JobSearchFiltersDto } from '../../dto/job-search-filters.dto';
 import { toSearchFiltersDto } from '../../dto/job.mappers';
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
-import { hasExtractableDescription } from '../../shared/extraction/requirement-extractor.service';
+import {
+  EXCERPT_ONLY_WHERE,
+  isScorable,
+} from '../core/custom-description.util';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
 import {
   FREE_MATCH_JOB_LIMIT,
@@ -30,7 +33,8 @@ export interface ResolvedSelection {
   /**
    * The postings a run would hold now, in run order: request order for
    * `ids`, best relevance first otherwise. Postings pending in the user's
-   * active runs are left out.
+   * active runs, and postings that cannot be scored
+   * ({@link isScorable}), are left out.
    */
   states: SelectedState[];
   /** `ids` only: requested ids with no state row, skipped as `NOT_FOUND`. */
@@ -43,9 +47,11 @@ export interface ResolvedSelection {
   /** Matching postings pending in the user's active runs (left out). */
   alreadyQueuedJobs: number;
   /**
-   * Selected postings whose description is too short to score: left out
-   * of `filters` and `top` (counted until the cap was reached), kept in
-   * `ids` (they are skipped at no cost).
+   * Selected postings that cannot be scored ({@link isScorable}: only a
+   * short excerpt with no pasted description, or too little description),
+   * left out of every kind. `ids`: every such requested posting not
+   * pending. `filters` and `top`: every excerpt not pending, plus the rows
+   * too short read before the cap was reached.
    */
   unscorableJobs: number;
   /** 50 for `ids`, 200 otherwise, 25 when the run would be free. */
@@ -73,15 +79,6 @@ const SELECTED_STATE_SELECT = {
   posting: true,
 } satisfies Prisma.UserJobStateSelect;
 
-/** Whether a selected posting has enough description to be scored. */
-export function isScorable(
-  state: Pick<SelectedState, 'posting' | 'custom_description'>,
-): boolean {
-  return hasExtractableDescription({
-    description: state.custom_description ?? state.posting.description,
-  });
-}
-
 /**
  * The feed request of a `filters` or `top` selection: its filters without
  * `matchTiers` (unscored postings have no tier, so a tier filter would
@@ -105,9 +102,13 @@ export function selectionFeedQuery(
  *   `JOB_NOT_FOUND`. Scored postings are kept (re-score).
  * - `filters` and `top`: the unscored rows of the view passing the filters
  *   (`matchTiers` ignored), by the feed's `relevance` order, at most the
- *   cap (and `n`), skipping rows too short to score.
+ *   cap (and `n`).
  *
- * Pending postings (already queued or scoring) are left out and counted.
+ * Pending postings (already queued or scoring) and postings that cannot be
+ * scored ({@link isScorable}) are left out and counted; excerpts are left
+ * out in the query itself, so they never use up the rows read. A selection
+ * left with nothing to score is refused when it is started
+ * (`NOTHING_TO_SCORE`).
  */
 @Injectable()
 export class ScoreSelectionResolver {
@@ -161,15 +162,18 @@ export class ScoreSelectionResolver {
     if (known.length === 0) {
       throw jobNotFoundError();
     }
-    const states = known.filter((row) => !options.pending.has(row.posting_id));
+    const notPending = known.filter(
+      (row) => !options.pending.has(row.posting_id),
+    );
+    const states = notPending.filter((row) => isScorable(row));
     const cap = options.free ? FREE_MATCH_JOB_LIMIT : MAX_SELECTION_IDS;
     return {
       kind: 'ids',
       states,
       notFound: requested.filter((id) => !byId.has(id)),
       matchingJobs: known.length,
-      alreadyQueuedJobs: known.length - states.length,
-      unscorableJobs: states.filter((state) => !isScorable(state)).length,
+      alreadyQueuedJobs: known.length - notPending.length,
+      unscorableJobs: notPending.length - states.length,
       cap,
       capped: states.length > cap,
       json: { kind: 'ids', postingIds: requested },
@@ -189,27 +193,33 @@ export class ScoreSelectionResolver {
     const pending = [...options.pending];
     const cap = options.free ? FREE_MATCH_JOB_LIMIT : MAX_JOBS_PER_RUN;
     const limit = Math.min(cap, n ?? cap);
-
-    const [matchingJobs, alreadyQueuedJobs, rows] = await Promise.all([
-      this.prisma.userJobState.count({ where: base }),
+    const open: Prisma.UserJobStateWhereInput =
       pending.length > 0
-        ? this.prisma.userJobState.count({
-            where: { AND: [base, { posting_id: { in: pending } }] },
-          })
-        : 0,
-      this.prisma.userJobState.findMany({
-        where:
-          pending.length > 0
-            ? { AND: [base, { posting_id: { notIn: pending } }] }
-            : base,
-        orderBy: FEED_SORT_ORDERS.relevance(),
-        take: limit + SELECTION_READ_SLACK,
-        select: SELECTED_STATE_SELECT,
-      }),
-    ]);
+        ? { AND: [base, { posting_id: { notIn: pending } }] }
+        : base;
+
+    const [matchingJobs, alreadyQueuedJobs, excerpts, rows] = await Promise.all(
+      [
+        this.prisma.userJobState.count({ where: base }),
+        pending.length > 0
+          ? this.prisma.userJobState.count({
+              where: { AND: [base, { posting_id: { in: pending } }] },
+            })
+          : 0,
+        this.prisma.userJobState.count({
+          where: { AND: [open, EXCERPT_ONLY_WHERE] },
+        }),
+        this.prisma.userJobState.findMany({
+          where: { AND: [open, { NOT: EXCERPT_ONLY_WHERE }] },
+          orderBy: FEED_SORT_ORDERS.relevance(),
+          take: limit + SELECTION_READ_SLACK,
+          select: SELECTED_STATE_SELECT,
+        }),
+      ],
+    );
 
     const states: SelectedState[] = [];
-    let unscorableJobs = 0;
+    let unscorableJobs = excerpts;
     for (const row of rows) {
       if (states.length >= limit) {
         break;

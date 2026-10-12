@@ -53,6 +53,8 @@ export interface EnqueueInput {
   queuedIds: string[];
   /** How many selected postings were pending then (`queuedIds` and more). */
   alreadyQueued: number;
+  /** How many selected postings were left out as not scorable (for the refusal when none is left). */
+  unscorable?: number;
   /** The selection as requested, stored for audit. */
   selection: Prisma.InputJsonObject;
   /** The free match looked available before the lock (eligible, unclaimed). */
@@ -197,7 +199,8 @@ export class MatchQueueService {
    * Under the lock, in order:
    * 1. Postings pending in the user's active runs are left out; none left
    *    is 409 `NOTHING_TO_SCORE` (`details.alreadyQueued`, and
-   *    `details.runId` when one run holds them all).
+   *    `details.runId` when one run holds them all; `details.unscorable`
+   *    when the selection left out postings that cannot be scored).
    * 2. 409 `MATCH_QUEUE_FULL` above 20 active runs or 500 pending postings.
    * 3. Free (eligible before the lock): 409 `ESTIMATE_CHANGED`
    *    (`details.estimatedCostCents` 0) when the user agreed to a paid
@@ -226,6 +229,7 @@ export class MatchQueueService {
               [...input.queuedIds, ...priced.map((job) => job.postingId)],
               pending,
             ),
+            input.unscorable ?? 0,
           );
         }
         if (!queueHasRoom(active, pending.size, 1, jobs.length)) {
@@ -913,12 +917,19 @@ function soleHolder(
 function nothingToScore(
   alreadyQueued: number,
   runId: string | null,
+  unscorable = 0,
 ): HttpException {
   return jobsHttpError(
     'NOTHING_TO_SCORE',
     HttpStatus.CONFLICT,
-    'All of these jobs are already scored or waiting to be scored.',
-    { alreadyQueued, ...(runId ? { runId } : {}) },
+    alreadyQueued > 0
+      ? 'All of these jobs are already scored or waiting to be scored.'
+      : 'None of these jobs can be scored: their descriptions are too short.',
+    {
+      alreadyQueued,
+      ...(runId ? { runId } : {}),
+      ...(unscorable > 0 ? { unscorable } : {}),
+    },
   );
 }
 

@@ -17,6 +17,7 @@ import {
   SEARCH_RUN_PROVIDER_TIMEOUT_MS,
   type FetchPostingsResult,
 } from '../../types/job-search.types';
+import { EXCERPT_ONLY_WHERE } from '../core/custom-description.util';
 import { FREE_MATCH_JOB_LIMIT } from '../core/jobs-dashboard.constants';
 import { MAX_SEARCH_LOCATIONS } from '../draft/dto/draft.dto';
 import {
@@ -328,7 +329,9 @@ export class SearchRunWorker {
 
   /**
    * The automatic free match: the run's top {@link FREE_MATCH_JOB_LIMIT}
-   * postings by relevance that are not hidden, queued through
+   * postings by relevance that are not hidden and not only a short excerpt
+   * ({@link EXCERPT_ONLY_WHERE}: never scored, so the free match does not
+   * spend its places on them), queued through
    * `MatchRunsService.startFreeMatch` (`expectFree`, so never a paid
    * match). It is queued before the run's auto-score run, so it runs first.
    * A refusal becomes `unavailable` with its reason; when every one of
@@ -350,6 +353,7 @@ export class SearchRunWorker {
         auth0_user_id: run.auth0_user_id,
         last_run_id: run.id,
         hidden_at: null,
+        NOT: EXCERPT_ONLY_WHERE,
       },
       orderBy: { relevance_rank: 'asc' },
       take: FREE_MATCH_JOB_LIMIT,

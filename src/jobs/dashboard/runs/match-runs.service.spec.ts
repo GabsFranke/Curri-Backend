@@ -369,6 +369,7 @@ describe('MatchRunsService', () => {
         notFound: [ID(9)],
         queuedIds: [ID(2)],
         alreadyQueued: 1,
+        unscorable: 0,
         selection: resolution().json,
         freeEligible: false,
         expectFree: undefined,

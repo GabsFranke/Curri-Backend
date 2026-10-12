@@ -18,7 +18,8 @@ import {
  *   (`details.maxRuns`, `details.maxJobs`)
  * - `NOTHING_TO_SCORE` 409: every selected posting is already queued or
  *   scoring (`details.alreadyQueued`, `details.runId` when one run holds
- *   them all)
+ *   them all), or cannot be scored (`details.unscorable`: only a short
+ *   excerpt, or too little description)
  * - `ESTIMATE_CHANGED` 409: the estimate is now above `maxCostCents`
  *   (`details.estimatedCostCents`)
  * - `RUN_NOT_CANCELLABLE` 409: the match run is no longer queued

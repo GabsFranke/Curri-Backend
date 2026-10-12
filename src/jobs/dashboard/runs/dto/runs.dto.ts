@@ -782,7 +782,7 @@ export class ScoreEstimateDto extends MatchEstimateDto {
 
   @ApiProperty({
     description:
-      'Description too short to score: left out (filters and top) or skipped at no cost (ids)',
+      'Cannot be scored, so left out of every selection kind at no cost: only a short excerpt from the source (descriptionComplete false) with no pasted full description, or too little description',
   })
   unscorableJobs: number;
 

@@ -8,6 +8,7 @@ import {
   SEARCH_RUN_PROVIDER_TIMEOUT_MS,
   type FetchPostingsResult,
 } from '../../types/job-search.types';
+import { EXCERPT_ONLY_WHERE } from '../core/custom-description.util';
 import type { AutoScoreService } from './auto-score.service';
 import type { MatchRunsService } from './match-runs.service';
 import type { RunResultsWriter } from './run-results.writer';
@@ -562,11 +563,16 @@ describe('SearchRunWorker', () => {
       run.auto_free_match = true;
     });
 
-    it('starts the free match on the top 25 visible postings of this run', async () => {
+    it('starts the free match on the top 25 visible postings of this run, never on an excerpt', async () => {
       await worker.run('run-1');
 
       expect(prisma.userJobState.findMany).toHaveBeenCalledWith({
-        where: { auth0_user_id: USER, last_run_id: 'run-1', hidden_at: null },
+        where: {
+          auth0_user_id: USER,
+          last_run_id: 'run-1',
+          hidden_at: null,
+          NOT: EXCERPT_ONLY_WHERE,
+        },
         orderBy: { relevance_rank: 'asc' },
         take: 25,
         select: { posting_id: true },

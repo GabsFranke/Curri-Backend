@@ -154,7 +154,7 @@ export class JobRunsController {
   })
   @ApiConflictResponse({
     description:
-      'NOTHING_TO_SCORE (details.alreadyQueued, details.runId), MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs), ESTIMATE_CHANGED (details.estimatedCostCents) or FREE_MATCH_UNAVAILABLE (expectFree)',
+      'NOTHING_TO_SCORE: every selected job is queued or scoring, or cannot be scored (details.alreadyQueued, details.runId, details.unscorable), MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs), ESTIMATE_CHANGED (details.estimatedCostCents) or FREE_MATCH_UNAVAILABLE (expectFree)',
   })
   startMatchRun(
     @Req() req: AuthenticatedRequest,

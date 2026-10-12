@@ -319,6 +319,7 @@ export class MatchRunsService {
       notFound: resolved.notFound,
       queuedIds,
       alreadyQueued: resolved.alreadyQueuedJobs,
+      unscorable: resolved.unscorableJobs,
       selection: resolved.json,
       freeEligible,
       expectFree: options.expectFree,

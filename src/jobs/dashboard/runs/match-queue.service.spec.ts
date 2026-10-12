@@ -341,6 +341,25 @@ describe('MatchQueueService', () => {
       ).toEqual({ alreadyQueued: 2 });
     });
 
+    it('answers NOTHING_TO_SCORE, saying why, when the selection left out every job as not scorable', async () => {
+      runs = [];
+      expect(
+        await failure(
+          queue.enqueue(
+            USER,
+            input({ states: [], queuedIds: [], unscorable: 3 }),
+          ),
+        ),
+      ).toMatchObject({
+        status: 409,
+        code: 'NOTHING_TO_SCORE',
+        message:
+          'None of these jobs can be scored: their descriptions are too short.',
+        details: { alreadyQueued: 0, unscorable: 3 },
+      });
+      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
+    });
+
     it.each([
       [
         '20 active runs',

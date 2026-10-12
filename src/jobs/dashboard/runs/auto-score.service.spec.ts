@@ -27,6 +27,7 @@ const row = (
   id: string,
   description = LONG,
   relevanceRank: number | null = 0,
+  descriptionComplete = true,
 ) => ({
   id: `state-${id}`,
   last_found_at: FOUND_AT,
@@ -34,7 +35,7 @@ const row = (
   posting_id: id,
   custom_description: null,
   match_scored_at: null,
-  posting: { id, description },
+  posting: { id, description, description_complete: descriptionComplete },
 });
 
 const searchRun = (overrides: Partial<JobSearchRun> = {}) =>
@@ -205,7 +206,12 @@ describe('AutoScoreService', () => {
       row('short', 'too short'),
       ...Array.from({ length: 198 }, (_, i) => row(`p${i}`, LONG, i + 2)),
     ];
-    const tx = txReading(first, [row('short-2', 'tiny'), row('late')]);
+    const tx = txReading(first, [
+      row('short-2', 'tiny'),
+      // Only the source's excerpt, long as it is: never a candidate.
+      row('excerpt', LONG, 300, false),
+      row('late'),
+    ]);
 
     const candidates = await read(
       tx as unknown as Prisma.TransactionClient,
@@ -243,7 +249,7 @@ describe('AutoScoreService', () => {
       // 199 scorable on the first page, 1 on the second.
       candidates: 200,
       inOtherRuns: 1,
-      unscorable: 2,
+      unscorable: 3,
     });
     expect(candidates.jobs.map((job) => job.postingId)).toEqual([
       'p0',

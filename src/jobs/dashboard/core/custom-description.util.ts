@@ -1,6 +1,9 @@
-import type { JobPosting } from '@prisma/client';
+import type { JobPosting, Prisma } from '@prisma/client';
 import type { JobListing } from '../../types/job.types';
-import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
+import {
+  hasExtractableDescription,
+  jobContentHash,
+} from '../../shared/extraction/requirement-extractor.service';
 import { sanitizeUntrustedText } from '../../shared/llm/untrusted-text.util';
 import { postingToListing } from '../../shared/postings/posting.mapper';
 
@@ -55,3 +58,39 @@ export function contentHashForUser(
       })
     : posting.content_hash;
 }
+
+/**
+ * Whether a user's posting can be scored: its description for them (the
+ * pasted one, else the posting's) is long enough to extract requirements
+ * from ({@link hasExtractableDescription}), and it is not only the source's
+ * short excerpt (`description_complete` false, as Careerjet gives) left
+ * without a pasted full description. An excerpt yields a requirement or two
+ * and no years, and what it does not state scores full marks, so its score
+ * would read high for no reason. The one rule of every scoring path: the
+ * selections, auto-score, the card's Score, the run worker and the feed's
+ * `scorable`.
+ */
+export function isScorable(state: {
+  custom_description: string | null;
+  posting: Pick<JobPosting, 'description' | 'description_complete'>;
+}): boolean {
+  if (
+    state.custom_description === null &&
+    !state.posting.description_complete
+  ) {
+    return false;
+  }
+  return hasExtractableDescription({
+    description: state.custom_description ?? state.posting.description,
+  });
+}
+
+/**
+ * The user job states whose posting is only an excerpt with no pasted
+ * description: never scorable ({@link isScorable}), so the queries that
+ * pick postings to score leave them out up front.
+ */
+export const EXCERPT_ONLY_WHERE = {
+  custom_description: null,
+  posting: { description_complete: false },
+} satisfies Prisma.UserJobStateWhereInput;

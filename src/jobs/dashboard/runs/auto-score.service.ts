@@ -19,8 +19,8 @@ import type {
 } from './dto/runs.dto';
 import { MatchPricingService } from './match-pricing.service';
 import { type AutoCandidates, MatchQueueService } from './match-queue.service';
+import { isScorable } from '../core/custom-description.util';
 import {
-  isScorable,
   selectionFeedQuery,
   type SelectedState,
 } from './score-selection.resolver';
@@ -282,10 +282,12 @@ export class AutoScoreService {
    * The rows of `base` in `tx`, in the feed's relevance order (the order
    * "score the rest" resolves in), a keyset page of 200 at a time (each
    * page after the last row of the one before, so a row scored or hidden
-   * meanwhile shifts nothing), every one classified: too short to score
-   * (`unscorable`), else a candidate, pending in the user's runs
-   * (`pendingIds`: `inOtherRuns`) or not (the first `take` of those kept
-   * and priced through `tx`).
+   * meanwhile shifts nothing), every one classified: not scorable
+   * ({@link isScorable}: only a short excerpt with no pasted description,
+   * or too little description; `unscorable`), else a candidate, pending in
+   * the user's runs (`pendingIds`: `inOtherRuns`) or not (the first `take`
+   * of those kept and priced through `tx`). "Score the rest" (`top`) goes
+   * through the same rule, so it never brings an excerpt back.
    */
   private async readCandidates(
     tx: Prisma.TransactionClient,
