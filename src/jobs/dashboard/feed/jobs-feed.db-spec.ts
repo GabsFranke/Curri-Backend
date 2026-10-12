@@ -24,7 +24,7 @@ import { createServer } from 'http';
 import type { AddressInfo } from 'net';
 import { join } from 'path';
 import { HttpException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import type { CvService } from '../../../cv/cv.service';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
@@ -1099,6 +1099,57 @@ describe('jobs feed on a real database (5899)', () => {
         .setCustomDescription(OTHER, ids[2], text)
         .catch((caught: unknown) => caught);
       expect((error as HttpException).getStatus()).toBe(404);
+    });
+
+    it('removing the pasted description of an excerpt also clears its score, in the same write', async () => {
+      const key = {
+        auth0_user_id_posting_id: { auth0_user_id: USER, posting_id: ids[1] },
+      };
+      const before = await prisma.userJobState.findUniqueOrThrow({
+        where: key,
+      });
+      expect(before.match_scored_at).not.toBeNull();
+      const text =
+        'The full description pasted from the original posting. '.repeat(5);
+      try {
+        await prisma.jobPosting.update({
+          where: { id: ids[1] },
+          data: { description_complete: false },
+        });
+        await states.setCustomDescription(USER, ids[1], text);
+
+        await states.clearCustomDescription(USER, ids[1]);
+
+        expect(
+          await prisma.userJobState.findUniqueOrThrow({ where: key }),
+        ).toMatchObject({
+          custom_description: null,
+          custom_description_updated_at: null,
+          match_overall: null,
+          match_tier: null,
+          match_score: null,
+          match_scored_at: null,
+          match_profile_fingerprint: null,
+          match_content_hash: null,
+        });
+        expect((await feed.getDetail(USER, ids[1])).item.match).toBeNull();
+      } finally {
+        await prisma.jobPosting.update({
+          where: { id: ids[1] },
+          data: { description_complete: true },
+        });
+        await prisma.userJobState.update({
+          where: key,
+          data: {
+            match_overall: before.match_overall,
+            match_tier: before.match_tier,
+            match_score: before.match_score ?? Prisma.DbNull,
+            match_scored_at: before.match_scored_at,
+            match_profile_fingerprint: before.match_profile_fingerprint,
+            match_content_hash: before.match_content_hash,
+          },
+        });
+      }
     });
 
     it('tailor: write, reuse, 409 while claimed, expired claim taken over', async () => {

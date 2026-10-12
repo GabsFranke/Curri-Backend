@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { toJobStateDto } from '../../dto/job.mappers';
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
@@ -7,6 +7,16 @@ import { JobStateResponseDto } from './dto/feed.dto';
 
 /** The user timestamps the state routes set and clear. */
 type StateTimestamp = 'seen_at' | 'saved_at' | 'hidden_at' | 'applied_at';
+
+/** A state with no score: every match field cleared. */
+const NO_MATCH = {
+  match_overall: null,
+  match_tier: null,
+  match_score: Prisma.DbNull,
+  match_scored_at: null,
+  match_profile_fingerprint: null,
+  match_content_hash: null,
+} satisfies Prisma.UserJobStateUpdateManyMutationInput;
 
 /**
  * The user's own marks on a posting of their feed (contract 3.4 state
@@ -69,19 +79,34 @@ export class JobStatesService {
     return this.readState(userId, postingId);
   }
 
-  /** `DELETE postings/:postingId/description` (idempotent). */
+  /**
+   * `DELETE postings/:postingId/description` (idempotent). For a posting
+   * that is only the source's short excerpt (`description_complete`
+   * false), the same write also clears the score: it came from the text
+   * that is gone, and the job can no longer be scored. A posting with a
+   * complete description keeps its score, which shows as outdated (its
+   * content hash changed).
+   */
   async clearCustomDescription(
     userId: string,
     postingId: string,
   ): Promise<JobStateResponseDto> {
-    await this.prisma.userJobState.updateMany({
-      where: {
-        auth0_user_id: userId,
-        posting_id: postingId,
-        custom_description_updated_at: { not: null },
-      },
-      data: { custom_description: null, custom_description_updated_at: null },
+    const where: Prisma.UserJobStateWhereInput = {
+      auth0_user_id: userId,
+      posting_id: postingId,
+      custom_description_updated_at: { not: null },
+    };
+    const cleared = {
+      custom_description: null,
+      custom_description_updated_at: null,
+    } satisfies Prisma.UserJobStateUpdateManyMutationInput;
+    const excerpt = await this.prisma.userJobState.updateMany({
+      where: { AND: [where, { posting: { description_complete: false } }] },
+      data: { ...cleared, ...NO_MATCH },
     });
+    if (excerpt.count === 0) {
+      await this.prisma.userJobState.updateMany({ where, data: cleared });
+    }
     return this.readState(userId, postingId);
   }
 

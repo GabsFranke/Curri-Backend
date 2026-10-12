@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { JobStatesService } from './job-states.service';
 
@@ -221,5 +222,54 @@ describe('JobStatesService', () => {
     await service.hide(USER, POSTING);
 
     expect(prisma.cvMetadata.count).not.toHaveBeenCalled();
+  });
+
+  describe('clearCustomDescription', () => {
+    const NO_MATCH = {
+      match_overall: null,
+      match_tier: null,
+      match_score: Prisma.DbNull,
+      match_scored_at: null,
+      match_profile_fingerprint: null,
+      match_content_hash: null,
+    };
+    const where = {
+      auth0_user_id: USER,
+      posting_id: POSTING,
+      custom_description_updated_at: { not: null },
+    };
+    const cleared = {
+      custom_description: null,
+      custom_description_updated_at: null,
+    };
+
+    it('also clears the score of an excerpt, in the same write: it came from the text that is gone', async () => {
+      prisma.userJobState.updateMany = jest
+        .fn()
+        .mockResolvedValue({ count: 1 });
+
+      await service.clearCustomDescription(USER, POSTING);
+
+      expect(prisma.userJobState.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.userJobState.updateMany).toHaveBeenCalledWith({
+        where: { AND: [where, { posting: { description_complete: false } }] },
+        data: { ...cleared, ...NO_MATCH },
+      });
+    });
+
+    it('keeps the score of a complete posting (it shows as outdated)', async () => {
+      prisma.userJobState.updateMany = jest
+        .fn()
+        .mockResolvedValueOnce({ count: 0 })
+        .mockResolvedValueOnce({ count: 1 });
+
+      await service.clearCustomDescription(USER, POSTING);
+
+      expect(prisma.userJobState.updateMany).toHaveBeenCalledTimes(2);
+      expect(prisma.userJobState.updateMany).toHaveBeenLastCalledWith({
+        where,
+        data: cleared,
+      });
+    });
   });
 });
