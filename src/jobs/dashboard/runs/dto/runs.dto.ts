@@ -456,7 +456,10 @@ export class AutoScoreOutcomeDto {
   })
   inOtherRuns: number;
 
-  @ApiProperty({ description: 'Too little description to score' })
+  @ApiProperty({
+    description:
+      'Not scored: only a short description, or too little description',
+  })
   unscorable: number;
 
   @ApiProperty({ description: 'Put in the auto-score run' })

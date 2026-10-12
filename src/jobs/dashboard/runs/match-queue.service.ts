@@ -78,7 +78,10 @@ export interface AutoCandidates {
   candidates: number;
   /** Of `candidates`, those pending in the user's runs. */
   inOtherRuns: number;
-  /** Candidate rows too short to score, pending or not. */
+  /**
+   * Candidate rows not scorable (only a short description, or too little
+   * description), pending or not.
+   */
   unscorable: number;
   /**
    * The first scorable candidates not pending, in relevance order, priced
