@@ -67,48 +67,13 @@ export const CAREERJET_SOURCE = 'careerjet';
 export const CAREERJET_ATTRIBUTION_NAME = 'Careerjet';
 
 /**
- * Paging of a search: 20 jobs a page (what the API returns, whatever
- * `page_size` asks for), pages 1 to 10 (`JOBS_MAX_PAGES_PER_QUERY` caps it
- * lower by default).
+ * Paging of a search: 20 jobs a page (sent as `pagesize`), pages 1 to 10
+ * (`JOBS_MAX_PAGES_PER_QUERY` caps it lower by default).
  */
 export const CAREERJET_PAGING: ProviderPaging = { pageSize: 20, maxPages: 10 };
 
 /** Query-log freshness when `CAREERJET_QUERY_TTL_MS` is unset or invalid. */
 export const DEFAULT_CAREERJET_QUERY_TTL_MS = 6 * 60 * 60 * 1000;
-
-/**
- * The excerpt length asked for (`fragment_size`, in characters; Careerjet's
- * own default is 120) when `CAREERJET_FRAGMENT_SIZE` is unset or invalid.
- * A longer excerpt reads better on a card; it is still an excerpt.
- */
-export const DEFAULT_CAREERJET_FRAGMENT_SIZE = 400;
-
-/** The largest `CAREERJET_FRAGMENT_SIZE` taken (Careerjet documents none). */
-export const MAX_CAREERJET_FRAGMENT_SIZE = 2000;
-
-/**
- * `CAREERJET_FRAGMENT_SIZE` as the excerpt length to ask for: a whole
- * number from 1 to {@link MAX_CAREERJET_FRAGMENT_SIZE}, or 0 to send no
- * `fragment_size` at all (Careerjet's own default; a kill switch). Unset is
- * {@link DEFAULT_CAREERJET_FRAGMENT_SIZE}; anything else (empty, not a
- * whole number, out of range) is the default too, with one warning.
- */
-export function careerjetFragmentSize(
-  raw: string | undefined,
-  logger: Pick<LoggerService, 'warn'>,
-): number {
-  if (raw === undefined) {
-    return DEFAULT_CAREERJET_FRAGMENT_SIZE;
-  }
-  const value = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-  if (value >= 0 && value <= MAX_CAREERJET_FRAGMENT_SIZE) {
-    return value;
-  }
-  logger.warn(
-    `CAREERJET_FRAGMENT_SIZE must be 0 (Careerjet's default) or a whole number from 1 to ${MAX_CAREERJET_FRAGMENT_SIZE}; using ${DEFAULT_CAREERJET_FRAGMENT_SIZE}`,
-  );
-  return DEFAULT_CAREERJET_FRAGMENT_SIZE;
-}
 
 /**
  * The Careerjet locale (site) searched for each country, from the locale
@@ -343,17 +308,15 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  * `search` calls `GET /v4/query` with the Location country's locale
  * ({@link CAREERJET_LOCALES}; a country without one is not searched),
  * `keywords` = the query text, no `location` (country-wide),
- * `sort=relevance`, `page_size` 20, `page` 1 ({@link searchPage} reads
- * the next ones, {@link CAREERJET_PAGING}), `fragment_size` (the excerpt
- * length, {@link careerjetFragmentSize}; none when it is 0), and the end
- * user's IP and
- * User-Agent, which Careerjet requires with every search: a call without
- * them (`options.client`, see `requiresClient`) or without a Location is
- * not made. Requests carry the registered site as `Referer`, and come
+ * `sort=relevance`, `pagesize` 20, `page` 1 ({@link searchPage} reads the
+ * next ones, {@link CAREERJET_PAGING}), and the end user's IP and
+ * User-Agent, which Careerjet requires with every search (403 "Missing
+ * param user_ip or user_agent"): a call without them (`options.client`,
+ * see `requiresClient`) or without a Location is not made. Requests carry the registered site as `Referer`, and come
  * from a server whose IP is registered in the Careerjet partner account.
  *
  * Jobs carry only an excerpt of their description (`descriptionComplete:
- * false`) and a tracking URL that changes per request (refreshed on every
+ * false`; its keyword highlights, `<b>` tags, are stripped) and a tracking URL that changes per request (refreshed on every
  * upsert), so the id is {@link careerjetJobId}. Remote and hybrid work is
  * read from the title and excerpt ({@link careerjetArrangement}); a remote
  * job is open to the searched country unless its title says otherwise
@@ -365,6 +328,12 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  * `not_configured`, its message logged once.
  *
  * @remarks
+ * Parameter spellings, tested against the live API on 2026-10-12: the v4
+ * docs list `page_size`, but the API ignores it and honors `pagesize`. They
+ * also list `fragment_size`, which the API ignores too (120 to 100000 give
+ * identical excerpts), so excerpts stay about 130 to 300 characters; do
+ * not add it back without testing it again.
+ *
  * Environment variables:
  * - `CAREERJET_API_KEY`: the API key (required)
  * - `CAREERJET_REFERER`: the registered site sent as `Referer` (required)
@@ -374,11 +343,6 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)
  * - `CAREERJET_QUERY_TTL_MS`: query-log freshness
  *   (default {@link DEFAULT_CAREERJET_QUERY_TTL_MS})
- * - `CAREERJET_FRAGMENT_SIZE`: the excerpt length asked for, in
- *   characters, 1 to {@link MAX_CAREERJET_FRAGMENT_SIZE} (default
- *   {@link DEFAULT_CAREERJET_FRAGMENT_SIZE}); 0 sends no `fragment_size`,
- *   so Careerjet uses its own default (a kill switch, no warning); anything
- *   else is the default, with a warning
  * - `JOBS_ALLOW_PRIVATE_CLIENT_IP`: `true` passes a non-public end-user
  *   IP on (local development); otherwise such a search has no end user
  *   and Careerjet is skipped. Production needs Express `trust proxy` so
@@ -406,18 +370,12 @@ export class CareerjetProvider implements JobProvider {
   private readonly http: ProviderHttpClient;
   private readonly apiKey: string;
   private readonly referer: string;
-  /** `fragment_size` of every search; 0 sends none ({@link careerjetFragmentSize}). */
-  private readonly fragmentSize: number;
   /** Hosts a job URL may have: the tracking host and the API host. */
   private readonly jobUrlHosts: string[];
 
   constructor() {
     this.apiKey = process.env.CAREERJET_API_KEY?.trim() ?? '';
     this.referer = process.env.CAREERJET_REFERER?.trim() ?? '';
-    this.fragmentSize = careerjetFragmentSize(
-      process.env.CAREERJET_FRAGMENT_SIZE,
-      this.logger,
-    );
     const ttl = readNonNegativeInt(
       process.env.CAREERJET_QUERY_TTL_MS,
       DEFAULT_CAREERJET_QUERY_TTL_MS,
@@ -503,11 +461,9 @@ export class CareerjetProvider implements JobProvider {
       locale_code: locale,
       keywords: query.query.trim(),
       sort: 'relevance',
-      page_size: String(CAREERJET_PAGING.pageSize),
+      // Not `page_size`: the API ignores it (see the class remarks).
+      pagesize: String(CAREERJET_PAGING.pageSize),
       page: String(page),
-      ...(this.fragmentSize > 0
-        ? { fragment_size: String(this.fragmentSize) }
-        : {}),
       user_ip: callOptions.client.ip,
       user_agent: callOptions.client.userAgent,
     };

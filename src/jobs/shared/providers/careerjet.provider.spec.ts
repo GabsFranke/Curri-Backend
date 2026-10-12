@@ -6,10 +6,8 @@ import {
   CAREERJET_LOCALES,
   CAREERJET_PAGING,
   CareerjetProvider,
-  DEFAULT_CAREERJET_FRAGMENT_SIZE,
   DEFAULT_CAREERJET_QUERY_TTL_MS,
   careerjetArrangement,
-  careerjetFragmentSize,
   careerjetJobId,
   careerjetRemoteReach,
 } from './careerjet.provider';
@@ -104,7 +102,6 @@ describe('CareerjetProvider', () => {
     process.env.CAREERJET_REFERER = REFERER;
     delete process.env.CAREERJET_API_BASE_URL;
     delete process.env.CAREERJET_QUERY_TTL_MS;
-    delete process.env.CAREERJET_FRAGMENT_SIZE;
     // Request spacing is the RequestSpacer's; keep the rest immediate.
     process.env.CAREERJET_MIN_INTERVAL_MS = '0';
     mockWarn.mockClear();
@@ -156,54 +153,6 @@ describe('CareerjetProvider', () => {
       expect(new CareerjetProvider().queryLogTtlMs).toBe(
         DEFAULT_CAREERJET_QUERY_TTL_MS,
       );
-    });
-
-    it('asks for 400-character excerpts unless CAREERJET_FRAGMENT_SIZE says otherwise', async () => {
-      expect(DEFAULT_CAREERJET_FRAGMENT_SIZE).toBe(400);
-      process.env.CAREERJET_FRAGMENT_SIZE = ' 800 ';
-      const custom = new CareerjetProvider();
-      mockGet.mockResolvedValue({ data: { type: 'JOBS', jobs: [] } });
-
-      await searchAr('react developer', custom);
-
-      expect(mockGet.mock.calls[0][1]).toMatchObject({
-        params: { fragment_size: '800' },
-      });
-      expect(mockWarn).not.toHaveBeenCalled();
-    });
-
-    it('sends no fragment_size when CAREERJET_FRAGMENT_SIZE is 0, quietly', async () => {
-      process.env.CAREERJET_FRAGMENT_SIZE = '0';
-      const off = new CareerjetProvider();
-      mockGet.mockResolvedValue({ data: { type: 'JOBS', jobs: [] } });
-
-      await searchAr('react developer', off);
-
-      const { params } = mockGet.mock.calls[0][1] as {
-        params: Record<string, string>;
-      };
-      expect(params).not.toHaveProperty('fragment_size');
-      expect(params).toMatchObject({ keywords: 'react developer' });
-      expect(mockWarn).not.toHaveBeenCalled();
-    });
-
-    it.each(['', 'long', '2001', '1.5', '-3', '-0'])(
-      'falls back to 400 with one warning for CAREERJET_FRAGMENT_SIZE %j',
-      (raw) => {
-        const warn = jest.fn();
-        expect(careerjetFragmentSize(raw, { warn })).toBe(400);
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn.mock.calls[0][0]).toContain('CAREERJET_FRAGMENT_SIZE');
-      },
-    );
-
-    it('takes 0 or 1 to 2000 for CAREERJET_FRAGMENT_SIZE, and unset quietly as 400', () => {
-      const warn = jest.fn();
-      expect(careerjetFragmentSize('0', { warn })).toBe(0);
-      expect(careerjetFragmentSize('1', { warn })).toBe(1);
-      expect(careerjetFragmentSize('2000', { warn })).toBe(2000);
-      expect(careerjetFragmentSize(undefined, { warn })).toBe(400);
-      expect(warn).not.toHaveBeenCalled();
     });
 
     it('has no single-job lookup', async () => {
@@ -280,7 +229,7 @@ describe('CareerjetProvider', () => {
       expect(mockGet.mock.calls[0][1]).toMatchObject({
         params: {
           page: '3',
-          page_size: '20',
+          pagesize: '20',
           user_ip: CLIENT.ip,
           user_agent: CLIENT.userAgent,
         },
@@ -380,9 +329,8 @@ describe('CareerjetProvider', () => {
           locale_code: 'es_AR',
           keywords: 'react developer',
           sort: 'relevance',
-          page_size: '20',
+          pagesize: '20',
           page: '1',
-          fragment_size: '400',
           user_ip: '203.0.113.7',
           user_agent: 'Mozilla/5.0 (test)',
         },
