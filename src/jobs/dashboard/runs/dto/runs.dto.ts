@@ -163,7 +163,11 @@ export type FreeMatchUnavailableReason =
  * requirements could be extracted (`EXTRACTION_FAILED`), not affordable
  * when the run started (`INSUFFICIENT_BALANCE`), over the cost the user
  * agreed to when the run started (`COST_LIMIT`: see the error of that
- * name), or hidden after a server-resolved selection chose it (`HIDDEN`).
+ * name), hidden after a server-resolved selection chose it (`HIDDEN`), or
+ * no longer scorable when the run started (`SHORT_DESCRIPTION`: only the
+ * source's short excerpt, for example after the pasted full description
+ * was removed while the run waited, or too little description). None of
+ * them is charged.
  */
 export const SKIPPED_POSTING_REASONS = [
   'NOT_FOUND',
@@ -171,6 +175,7 @@ export const SKIPPED_POSTING_REASONS = [
   'INSUFFICIENT_BALANCE',
   'COST_LIMIT',
   'HIDDEN',
+  'SHORT_DESCRIPTION',
 ] as const;
 export type SkippedPostingReason = (typeof SKIPPED_POSTING_REASONS)[number];
 

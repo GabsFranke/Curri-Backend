@@ -44,7 +44,8 @@ const posting = (id: string): JobPosting =>
     external_id: `ext-${id}`,
     title: `Title ${id}`,
     company: 'Acme',
-    description: 'A long enough description of the role.',
+    description:
+      'A long enough description of the role: build and ship product features with React and TypeScript.',
     description_complete: true,
     url: '',
     location: '',
@@ -388,7 +389,7 @@ describe('MatchRunWorker', () => {
     );
     expect(jobs[0]).toMatchObject({ id: 'ext-p1', description: text });
     expect(jobs[0].descriptionComplete).toBeUndefined();
-    expect(jobs[1].description).toBe('A long enough description of the role.');
+    expect(jobs[1].description).toBe(posting('p2').description);
     const hashes = writer.writeScore.mock.calls.map(
       (call: unknown[]) =>
         `${call[2] as string}:${(call[4] as { contentHash: string }).contentHash}`,
@@ -459,6 +460,43 @@ describe('MatchRunWorker', () => {
     expect(run.skipped).toEqual([
       ...skippedAtStart,
       { postingId: 'p2', reason: 'EXTRACTION_FAILED' },
+    ]);
+  });
+
+  it('skips a posting no longer scorable when the run starts as SHORT_DESCRIPTION, never priced or charged', async () => {
+    run.posting_ids = ['p1', 'p2'];
+    // The pasted full description of this excerpt was removed while the run waited.
+    postings = [
+      posting('p1'),
+      { ...posting('p2'), description: 'Teaser.', description_complete: false },
+    ];
+    let skippedAtStart: unknown[] = [];
+    matching.matchJobs.mockImplementationOnce(
+      (...args: Parameters<typeof matching.matchJobs>) => {
+        skippedAtStart = [...run.skipped];
+        return (
+          matching.matchJobs.getMockImplementation() as (
+            ...a: unknown[]
+          ) => Promise<MatchJobsResult>
+        )(...args);
+      },
+    );
+
+    await executed();
+
+    expect(skippedAtStart).toEqual([
+      { postingId: 'p2', reason: 'SHORT_DESCRIPTION' },
+    ]);
+    const [jobs] = matching.matchJobs.mock.calls.map(
+      (call: unknown[]) => call[1] as JobListing[],
+    );
+    expect(jobs.map((job) => job.id)).toEqual(['ext-p1']);
+    expect(pricing.price).toHaveBeenCalledWith([
+      expect.objectContaining({ posting_id: 'p1' }),
+    ]);
+    expect(run.scored).toBe(1);
+    expect(run.skipped).toEqual([
+      { postingId: 'p2', reason: 'SHORT_DESCRIPTION' },
     ]);
   });
 

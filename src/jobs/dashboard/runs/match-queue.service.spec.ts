@@ -145,7 +145,7 @@ describe('MatchQueueService', () => {
       userJobState: {
         findMany: jest.fn(
           ({ where }: { where: { posting_id: { in: string[] } } }) =>
-            Promise.resolve(where.posting_id.in.map(state)),
+            Promise.resolve(where.posting_id.in.map((id) => state(id))),
         ),
       },
       jobsUserSettings: {

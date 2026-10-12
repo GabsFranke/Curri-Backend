@@ -16,6 +16,7 @@ import type { JobListing } from '../../types/job.types';
 import {
   contentHashForUser,
   listingForUser,
+  isScorable,
 } from '../core/custom-description.util';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsBillingService } from '../jobs-billing.service';
@@ -112,7 +113,10 @@ function isServerResolved(run: JobMatchRun): boolean {
  * 1. Start checks, written in one lease-guarded transaction before any LLM
  *    call: postings whose row or feed state is gone are skipped as
  *    `NOT_FOUND`; postings of a server-resolved selection hidden since the
- *    run was queued as `HIDDEN`. A paid auto-score run whose user turned
+ *    run was queued as `HIDDEN`; postings no longer scorable
+ *    ({@link isScorable}: the pasted full description of an excerpt was
+ *    removed while the run waited) as `SHORT_DESCRIPTION`, never priced or
+ *    charged. A paid auto-score run whose user turned
  *    auto-score off ends `cancelled` (`AUTO_SCORE_OFF`). A paid run is
  *    priced again (earlier runs may have cached requirements, or cached
  *    ones expired) within the lower of the balance minus what the other
@@ -304,6 +308,10 @@ export class MatchRunWorker {
         state.hidden_at.getTime() >= run.created_at.getTime()
       ) {
         skipped.push(skippedJson({ postingId, reason: 'HIDDEN' }));
+      } else if (
+        !isScorable({ posting, custom_description: state.custom_description })
+      ) {
+        skipped.push(skippedJson({ postingId, reason: 'SHORT_DESCRIPTION' }));
       } else {
         candidates.push({
           posting,
