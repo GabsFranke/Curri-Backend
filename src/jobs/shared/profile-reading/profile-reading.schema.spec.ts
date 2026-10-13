@@ -126,6 +126,17 @@ describe('parseProfileReadingReply', () => {
     ]);
   });
 
+  it('clamps role strengths outside 0 to 100 instead of rejecting the reading', () => {
+    const parsed = parse(
+      reply({ roleStrengths: { backend: 120, qa: -5, data: 100.4 } }),
+    );
+    expect(parsed.roleStrengths).toMatchObject({
+      backend: 100,
+      qa: 0,
+      data: 100,
+    });
+  });
+
   it('rounds role strengths and repairs a near-miss seniority', () => {
     const parsed = parse(
       reply({ roleStrengths: { backend: 84.6 }, seniority: 'Mid-level' }),
@@ -150,8 +161,8 @@ describe('parseProfileReadingReply', () => {
     ['not JSON', 'not json at all'],
     ['no skills array', JSON.stringify(reply({ skills: 'many' }))],
     [
-      'a strength above 100',
-      JSON.stringify(reply({ roleStrengths: { qa: 120 } })),
+      'a strength that is not a number',
+      JSON.stringify(reply({ roleStrengths: { qa: 'many' } })),
     ],
     ['an unknown seniority', JSON.stringify(reply({ seniority: 'wizard' }))],
   ])(

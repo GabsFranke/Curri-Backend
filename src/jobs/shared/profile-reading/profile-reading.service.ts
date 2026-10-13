@@ -49,6 +49,13 @@ export const PROFILE_READINGS_LOCK_NAMESPACE = 41_208;
  */
 export const PROFILE_READING_WINDOW_MINUTES = 10;
 
+/**
+ * Readings started for one (user, fingerprint, prompt version) before it is
+ * given up: a profile whose reading failed this often is not read again
+ * until it changes.
+ */
+export const MAX_READING_ATTEMPTS = 3;
+
 /** Output cap of the reading call; a reading takes about 3.2k tokens. */
 const PROFILE_READING_MAX_TOKENS = 12_000;
 
@@ -205,13 +212,15 @@ export class ProfileReadingService {
    *   inserted with ON CONFLICT DO NOTHING under a per-user advisory lock,
    *   so no instance or lane starts a second call for the same profile. A
    *   `running` row older than {@link PROFILE_READING_WINDOW_MINUTES}, or a
-   *   `failed` one, may be taken over.
+   *   `failed` one, may be taken over, up to {@link MAX_READING_ATTEMPTS}
+   *   starts in all; then that profile is not read again until it changes.
    * - Rate limit: no reading starts while another of the user's readings
    *   started within the window; a profile change inside it is read at the
    *   first call after it.
    * - The model call waits for a slot of the extraction limiter.
    * - Failure: the row turns `failed` with the reason (never profile text)
    *   and the last good reading stays in use.
+   * - Success: the user's older done and failed readings are deleted.
    */
   async ensureFresh(userId: string): Promise<void> {
     try {
@@ -272,6 +281,7 @@ export class ProfileReadingService {
         'search_document',
       );
       const stored = await this.store(
+        userId,
         claim,
         reading,
         usage,
@@ -305,9 +315,14 @@ export class ProfileReadingService {
         SELECT pg_advisory_xact_lock(${PROFILE_READINGS_LOCK_NAMESPACE}::int, hashtext(${userId}))
       `;
       const [existing] = await tx.$queryRaw<
-        Array<{ id: string; status: string; lapsed: boolean }>
+        Array<{
+          id: string;
+          status: string;
+          attempts: number;
+          lapsed: boolean;
+        }>
       >`
-        SELECT id, status,
+        SELECT id, status, attempts,
                created_at < (now() AT TIME ZONE 'UTC') - interval '10 minutes' AS lapsed
         FROM user_content.profile_readings
         WHERE auth0_user_id = ${userId}
@@ -317,7 +332,8 @@ export class ProfileReadingService {
       if (
         existing &&
         (existing.status === 'done' ||
-          (existing.status === 'running' && !existing.lapsed))
+          (existing.status === 'running' && !existing.lapsed) ||
+          existing.attempts >= MAX_READING_ATTEMPTS)
       ) {
         return null;
       }
@@ -337,8 +353,10 @@ export class ProfileReadingService {
             UPDATE user_content.profile_readings
             SET status = 'running', model = ${model}, reading = NULL,
                 error = NULL, input_tokens = NULL, output_tokens = NULL,
-                completed_at = NULL, created_at = now() AT TIME ZONE 'UTC'
+                completed_at = NULL, created_at = now() AT TIME ZONE 'UTC',
+                attempts = attempts + 1
             WHERE id = ${existing.id} AND status <> 'done'
+              AND attempts < ${MAX_READING_ATTEMPTS}
             RETURNING id, created_at
           `
         : await tx.$queryRaw<Array<{ id: string; created_at: Date }>>`
@@ -398,11 +416,13 @@ export class ProfileReadingService {
 
   /**
    * Stores a finished reading and its items in one transaction, only while
-   * the claim still holds (status `running`, same `created_at`).
+   * the claim still holds (status `running`, same `created_at`), and deletes
+   * the user's older done and failed readings.
    *
    * @returns false when the claim was taken over meanwhile (nothing written)
    */
   private store(
+    userId: string,
     claim: Claim,
     reading: ProfileReadingV1,
     usage: TokenUsage,
@@ -439,6 +459,16 @@ export class ProfileReadingService {
             ${drafts.map((draft) => draft.evidence ?? '')}::text[],
             ${embeddings.map(vectorToText)}::text[]
           ) AS i(idx, kind, text, evidence, embedding)
+        `;
+        // The user's earlier done and failed readings go (their items by
+        // cascade): this one is now the newest done reading. A claim still
+        // running is left alone.
+        await tx.$executeRaw`
+          DELETE FROM user_content.profile_readings
+          WHERE auth0_user_id = ${userId}
+            AND id <> ${claim.id}
+            AND status IN ('done', 'failed')
+            AND created_at < ${claim.createdAt}::timestamptz AT TIME ZONE 'UTC'
         `;
         return true;
       },

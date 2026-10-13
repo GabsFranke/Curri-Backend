@@ -49,12 +49,13 @@ const ReadingSkillSchema = z.object({
 
 export type ReadingSkill = z.infer<typeof ReadingSkillSchema>;
 
-/** A 0 to 100 strength, rounded; a missing category is 0. */
+/**
+ * A 0 to 100 strength, rounded; a value outside is clamped into the range,
+ * and a missing category is 0.
+ */
 const strength = z
   .number()
-  .min(0)
-  .max(100)
-  .transform(Math.round)
+  .transform((value) => Math.round(Math.min(100, Math.max(0, value))))
   .optional()
   .transform((value) => value ?? 0);
 

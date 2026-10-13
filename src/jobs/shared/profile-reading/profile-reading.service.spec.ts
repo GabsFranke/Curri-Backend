@@ -82,7 +82,9 @@ describe('ProfileReadingService', () => {
   >;
   let service: ProfileReadingService;
   /** What the claim queries find. */
-  let existing: { id: string; status: string; lapsed: boolean } | undefined;
+  let existing:
+    | { id: string; status: string; lapsed: boolean; attempts: number }
+    | undefined;
   let recent: boolean;
   let conflict: boolean;
 
@@ -289,11 +291,30 @@ describe('ProfileReadingService', () => {
           sql.includes('INSERT INTO user_content.profile_reading_items'),
         ),
       ).toBe(true);
+      // Then the user's older done and failed readings go, in the same
+      // transaction.
+      const cleanup = tx.$executeRaw.mock.calls.find((call) =>
+        sqlOf(call).includes('DELETE FROM user_content.profile_readings'),
+      )!;
+      expect(sqlOf(cleanup)).toContain("status IN ('done', 'failed')");
+      expect(sqlOf(cleanup)).toContain('created_at < ');
+      expect(cleanup.slice(1, 3)).toEqual([USER, 'reading-new']);
     });
 
     it.each([
-      ['a done reading of this profile', { status: 'done', lapsed: true }],
-      ['a running claim', { status: 'running', lapsed: false }],
+      [
+        'a done reading of this profile',
+        { status: 'done', lapsed: true, attempts: 1 },
+      ],
+      ['a running claim', { status: 'running', lapsed: false, attempts: 1 }],
+      [
+        'a reading that failed 3 times',
+        { status: 'failed', lapsed: true, attempts: 3 },
+      ],
+      [
+        'a lapsed third attempt',
+        { status: 'running', lapsed: true, attempts: 3 },
+      ],
     ])('makes no call when it finds %s', async (_label, row) => {
       existing = { id: 'reading-1', ...row };
 
@@ -326,19 +347,23 @@ describe('ProfileReadingService', () => {
     it.each([
       [
         'a running claim older than 10 minutes',
-        { status: 'running', lapsed: true },
+        { status: 'running', lapsed: true, attempts: 1 },
       ],
-      ['a failed reading', { status: 'failed', lapsed: false }],
-    ])('takes over %s', async (_label, row) => {
+      [
+        'a reading that failed twice',
+        { status: 'failed', lapsed: false, attempts: 2 },
+      ],
+    ])('takes over %s, counting the attempt', async (_label, row) => {
       existing = { id: 'reading-1', ...row };
 
       await service.ensureFresh(USER);
 
-      expect(
-        tx.$queryRaw.mock.calls
-          .map(sqlOf)
-          .find((sql) => sql.includes('UPDATE')),
-      ).toContain("SET status = 'running'");
+      const takeover = tx.$queryRaw.mock.calls
+        .map(sqlOf)
+        .find((sql) => sql.includes('UPDATE'));
+      expect(takeover).toContain("SET status = 'running'");
+      expect(takeover).toContain('attempts = attempts + 1');
+      expect(takeover).toContain('AND attempts < ');
       expect(invoke).toHaveBeenCalledTimes(1);
     });
 

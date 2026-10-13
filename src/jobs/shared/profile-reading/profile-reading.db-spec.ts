@@ -300,6 +300,7 @@ describe('profile readings on a real database (5899)', () => {
     const userId = await userWithProfile();
     const reader = newReader();
     await reader.ensureFresh(userId);
+    const [first] = await readings(userId);
     await addItem(userId, SectionType.SKILLS, { skill_name: 'Go' });
 
     await reader.ensureFresh(userId);
@@ -313,12 +314,41 @@ describe('profile readings on a real database (5899)', () => {
     await reader.ensureFresh(userId);
 
     expect(readingInvoke).toHaveBeenCalledTimes(2);
+    // Only the newest done reading is kept; the first one and its items go.
     const rows = await readings(userId);
-    expect(rows.map((row) => row.status)).toEqual(['done', 'done']);
+    expect(rows.map((row) => row.status)).toEqual(['done']);
+    expect(rows[0].id).not.toBe(first.id);
+    expect(await reader.items(first.id)).toEqual([]);
     await expect(reader.current(userId)).resolves.toMatchObject({
-      id: rows[1].id,
+      id: rows[0].id,
       fresh: true,
     });
+  });
+
+  it('gives up a profile after 3 failed attempts, until it changes', async () => {
+    const userId = await userWithProfile();
+    const reader = newReader();
+    readingInvoke.mockResolvedValue(replyWith('not a reading'));
+
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await reader.ensureFresh(userId);
+      await backdate(userId);
+    }
+
+    expect(readingInvoke).toHaveBeenCalledTimes(3);
+    const [given] = await readings(userId);
+    expect(given).toMatchObject({ status: 'failed', attempts: 3 });
+
+    // A changed profile is read again, and its success removes the failed row.
+    readingInvoke.mockResolvedValue(replyWith(JSON.stringify(READING_REPLY)));
+    await addItem(userId, SectionType.SKILLS, { skill_name: 'Go' });
+    await reader.ensureFresh(userId);
+
+    expect(readingInvoke).toHaveBeenCalledTimes(4);
+    const rows = await readings(userId);
+    expect(rows.map(({ status, attempts }) => ({ status, attempts }))).toEqual([
+      { status: 'done', attempts: 1 },
+    ]);
   });
 
   it('a failed reading keeps the last good one in use', async () => {
@@ -369,7 +399,11 @@ describe('profile readings on a real database (5899)', () => {
 
     const rows = await readings(userId);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ id: claim.id, status: 'done' });
+    expect(rows[0]).toMatchObject({
+      id: claim.id,
+      status: 'done',
+      attempts: 2,
+    });
     expect(readingInvoke).toHaveBeenCalledTimes(2);
   });
 
