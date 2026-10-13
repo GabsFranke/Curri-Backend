@@ -31,6 +31,7 @@ import { LlmProxyModule } from '../llm-proxy/llm-proxy.module';
     ProfileVersionService,
     ProfileEmbeddingService,
     ProfileSemanticSearchService,
+    ProfileChunkGeneratorService,
   ],
 })
 export class ProfileDataModule {}

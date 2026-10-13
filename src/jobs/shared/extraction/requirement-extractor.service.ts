@@ -297,6 +297,18 @@ export class RequirementExtractorService {
     this.logger.log('RequirementExtractorService initialized');
   }
 
+  /**
+   * Runs another quality-model call in a slot of the same process-wide
+   * {@link ExtractionLimiter} as the extractions (the profile reading uses
+   * it), so the model's quota sees one cap, not two.
+   */
+  runQualityModelCall<T>(
+    priority: ExtractionPriority,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    return this.limiter.run(priority, task);
+  }
+
   /** Requirements for one job, without usage details. */
   async extractRequirements(job: JobListing): Promise<CachedJobRequirements> {
     return (await this.extractRequirementsWithUsage(job)).requirements;

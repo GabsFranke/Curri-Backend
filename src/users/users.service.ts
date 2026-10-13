@@ -596,6 +596,10 @@ export class UsersService {
       await this.prisma.jobsFreeMatchClaim.deleteMany({
         where: { auth0_user_id: auth0UserId },
       });
+      // Profile readings (and their items, by cascade) hold profile text.
+      await this.prisma.profileReading.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
 
       // Anonymize transactions (keep for legal compliance)
       await this.prisma.transaction.updateMany({

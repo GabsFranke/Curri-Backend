@@ -1,0 +1,427 @@
+import { ProfileItemStatus, SectionType } from '@prisma/client';
+import type { PrismaService } from '../../../database/prisma.service';
+import type { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
+import type { LoggerService } from '../../../logger/logger.service';
+import { ProfileChunkGeneratorService } from '../../../profile-data/services/profile-chunk-generator.service';
+import type { RequirementExtractorService } from '../extraction/requirement-extractor.service';
+import { PROFILE_READING_PROMPT_VERSION } from './profile-reading.prompt';
+import {
+  ProfileReadingService,
+  readingFingerprint,
+} from './profile-reading.service';
+
+const USER = 'auth0|reader';
+const CLAIMED_AT = new Date('2026-10-13T10:00:00.000Z');
+const SECRET = 'Quillberry Payments';
+
+const ITEMS = [
+  {
+    id: 'v-about',
+    section_type: SectionType.ABOUT_ME,
+    data: { name: 'Ada', description: '3+ years building APIs' },
+  },
+  {
+    id: 'v-exp',
+    section_type: SectionType.EXPERIENCE,
+    data: {
+      job_title: 'Backend Engineer',
+      company_name: SECRET,
+      description: 'Built the billing API in TypeScript.',
+      highlights: ['Cut invoice time by half'],
+    },
+  },
+  {
+    id: 'v-proj',
+    section_type: SectionType.PROJECTS,
+    data: { project_name: 'Ledger', description: 'A double-entry ledger.' },
+  },
+  {
+    id: 'v-skill',
+    section_type: SectionType.SKILLS,
+    data: { skill_name: 'TypeScript' },
+  },
+];
+
+const REPLY = {
+  skills: [
+    {
+      name: 'TypeScript',
+      aliases: ['TS'],
+      evidence: 'Built the billing API in TypeScript.',
+      source: 'work',
+      inferred: false,
+    },
+  ],
+  industries: ['Fintech'],
+  roleStrengths: { backend: 90 },
+  seniority: 'mid',
+  professionalYears: 2,
+  statedYears: 3,
+  yearsNote: 'One job.',
+};
+
+/** The SQL text of a tagged-template raw call. */
+const sqlOf = (call: unknown[]): string =>
+  (call[0] as TemplateStringsArray).join('?');
+
+describe('ProfileReadingService', () => {
+  let prisma: {
+    profileItemVersion: { findMany: jest.Mock };
+    profileReading: { findFirst: jest.Mock };
+    $transaction: jest.Mock;
+    $queryRaw: jest.Mock;
+    $executeRaw: jest.Mock;
+  };
+  let tx: { $queryRaw: jest.Mock; $executeRaw: jest.Mock };
+  let invoke: jest.Mock;
+  let llmProxy: { getChatModel: jest.Mock; generateEmbeddings: jest.Mock };
+  let extractor: { runQualityModelCall: jest.Mock };
+  let logger: Record<
+    'log' | 'warn' | 'error' | 'debug' | 'setContext',
+    jest.Mock
+  >;
+  let service: ProfileReadingService;
+  /** What the claim queries find. */
+  let existing: { id: string; status: string; lapsed: boolean } | undefined;
+  let recent: boolean;
+  let conflict: boolean;
+
+  /** The SQL texts the claim and store transactions ran, in order. */
+  const txSql = () => [
+    ...tx.$executeRaw.mock.calls.map(sqlOf),
+    ...tx.$queryRaw.mock.calls.map(sqlOf),
+  ];
+
+  beforeEach(() => {
+    existing = undefined;
+    recent = false;
+    conflict = false;
+    tx = {
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      $queryRaw: jest.fn((strings: TemplateStringsArray) => {
+        const sql = strings.join('?');
+        if (sql.includes('AS lapsed')) {
+          return Promise.resolve(existing ? [existing] : []);
+        }
+        if (sql.includes('LIMIT 1')) {
+          return Promise.resolve(recent ? [{ id: 'recent' }] : []);
+        }
+        if (sql.includes('UPDATE')) {
+          return Promise.resolve([
+            { id: existing?.id ?? 'none', created_at: CLAIMED_AT },
+          ]);
+        }
+        if (sql.includes('INSERT')) {
+          return Promise.resolve(
+            conflict ? [] : [{ id: 'reading-new', created_at: CLAIMED_AT }],
+          );
+        }
+        return Promise.resolve([]);
+      }),
+    };
+    prisma = {
+      profileItemVersion: {
+        findMany: jest.fn((args: { select: Record<string, boolean> }) =>
+          Promise.resolve(
+            args.select.data ? ITEMS : ITEMS.map(({ id }) => ({ id })),
+          ),
+        ),
+      },
+      profileReading: { findFirst: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn((fn: (client: unknown) => Promise<unknown>) =>
+        fn(tx),
+      ),
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(1),
+    };
+    invoke = jest.fn().mockResolvedValue({
+      content: JSON.stringify(REPLY),
+      usage_metadata: { input_tokens: 3300, output_tokens: 3200 },
+    });
+    llmProxy = {
+      getChatModel: jest.fn(() => ({ invoke, model: 'quality-model' })),
+      generateEmbeddings: jest.fn((texts: string[]) =>
+        Promise.resolve(texts.map(() => [1, 0, 0])),
+      ),
+    };
+    extractor = {
+      runQualityModelCall: jest.fn(
+        (_priority: string, task: () => Promise<unknown>) => task(),
+      ),
+    };
+    logger = {
+      log: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+      debug: jest.fn(),
+      setContext: jest.fn(),
+    };
+    service = new ProfileReadingService(
+      prisma as unknown as PrismaService,
+      llmProxy as unknown as LlmProxyService,
+      extractor as unknown as RequirementExtractorService,
+      new ProfileChunkGeneratorService(logger as unknown as LoggerService),
+      logger as unknown as LoggerService,
+    );
+  });
+
+  describe('readingFingerprint', () => {
+    it('is independent of order and changes with any version id', () => {
+      expect(readingFingerprint(['b', 'a'])).toBe(
+        readingFingerprint(['a', 'b']),
+      );
+      expect(readingFingerprint(['a', 'b'])).not.toBe(
+        readingFingerprint(['a', 'c']),
+      );
+      expect(readingFingerprint(['a'])).toMatch(/^[0-9a-f]{32}$/);
+    });
+
+    it('covers the ACTIVE versions of every section', async () => {
+      await service.current(USER);
+
+      expect(prisma.profileItemVersion.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER, status: ProfileItemStatus.ACTIVE },
+        select: { id: true },
+      });
+      expect(prisma.profileReading.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            auth0_user_id: USER,
+            fingerprint: readingFingerprint(ITEMS.map((item) => item.id)),
+            prompt_version: PROFILE_READING_PROMPT_VERSION,
+            status: 'done',
+          },
+        }),
+      );
+    });
+  });
+
+  describe('current', () => {
+    const stored = { id: 'reading-1', reading: REPLY };
+
+    it('returns the reading of the current profile without starting another', async () => {
+      prisma.profileReading.findFirst.mockResolvedValueOnce(stored);
+
+      const current = await service.current(USER);
+
+      expect(current).toMatchObject({ id: 'reading-1', fresh: true });
+      expect(current?.reading.statedYears).toBe(3);
+      expect(llmProxy.getChatModel).not.toHaveBeenCalled();
+    });
+
+    it('returns the newest done reading as stale and starts a fresh one without waiting for it', async () => {
+      let release!: () => void;
+      invoke.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = () =>
+              resolve({ content: JSON.stringify(REPLY), usage_metadata: {} });
+          }),
+      );
+      prisma.profileReading.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(stored);
+
+      const current = await service.current(USER);
+
+      expect(current).toMatchObject({ id: 'reading-1', fresh: false });
+      expect(prisma.profileReading.findFirst).toHaveBeenLastCalledWith({
+        where: { auth0_user_id: USER, status: 'done' },
+        orderBy: { created_at: 'desc' },
+        select: { id: true, reading: true },
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(invoke).toHaveBeenCalledTimes(1);
+      release();
+    });
+
+    it('returns null when the user has no reading at all', async () => {
+      await expect(service.current(USER)).resolves.toBeNull();
+    });
+  });
+
+  describe('ensureFresh', () => {
+    it('claims with ON CONFLICT DO NOTHING under the user lock, reads once and stores the items', async () => {
+      await service.ensureFresh(USER);
+
+      const claimSql = txSql();
+      expect(claimSql[0]).toContain('pg_advisory_xact_lock');
+      expect(
+        claimSql.find((sql) =>
+          sql.includes('INSERT INTO user_content.profile_readings\n'),
+        ),
+      ).toContain(
+        'ON CONFLICT (auth0_user_id, fingerprint, prompt_version) DO NOTHING',
+      );
+      expect(llmProxy.getChatModel).toHaveBeenCalledWith('quality', undefined, {
+        temperature: 0,
+        maxTokens: 12_000,
+      });
+      expect(extractor.runQualityModelCall).toHaveBeenCalledTimes(1);
+      expect(extractor.runQualityModelCall.mock.calls[0][0]).toBe('normal');
+      expect(invoke).toHaveBeenCalledTimes(1);
+
+      // The prompt carries no PII key.
+      const [, human] = invoke.mock.calls[0][0] as Array<{ content: string }>;
+      expect(human.content).not.toContain('Ada');
+      expect(human.content).toContain('## EXPERIENCE');
+
+      // Skill, industry and the narrative chunks (titles, descriptions, highlights).
+      expect(llmProxy.generateEmbeddings).toHaveBeenCalledWith(
+        [
+          'TypeScript (TS): Built the billing API in TypeScript.',
+          'Fintech',
+          '3+ years building APIs',
+          `Backend Engineer at ${SECRET}`,
+          'Built the billing API in TypeScript.',
+          'Cut invoice time by half',
+          'Ledger',
+          'A double-entry ledger.',
+        ],
+        'search_document',
+      );
+      const stored = tx.$executeRaw.mock.calls.map(sqlOf);
+      expect(stored.some((sql) => sql.includes("SET status = 'done'"))).toBe(
+        true,
+      );
+      expect(
+        stored.some((sql) =>
+          sql.includes('INSERT INTO user_content.profile_reading_items'),
+        ),
+      ).toBe(true);
+    });
+
+    it.each([
+      ['a done reading of this profile', { status: 'done', lapsed: true }],
+      ['a running claim', { status: 'running', lapsed: false }],
+    ])('makes no call when it finds %s', async (_label, row) => {
+      existing = { id: 'reading-1', ...row };
+
+      await service.ensureFresh(USER);
+
+      expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it('makes no call when another instance inserted the claim first', async () => {
+      conflict = true;
+
+      await service.ensureFresh(USER);
+
+      expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it('makes no call when a reading of the user started within 10 minutes', async () => {
+      recent = true;
+
+      await service.ensureFresh(USER);
+
+      expect(invoke).not.toHaveBeenCalled();
+      expect(
+        tx.$queryRaw.mock.calls
+          .map(sqlOf)
+          .find((sql) => sql.includes('LIMIT 1')),
+      ).toContain("interval '10 minutes'");
+    });
+
+    it.each([
+      [
+        'a running claim older than 10 minutes',
+        { status: 'running', lapsed: true },
+      ],
+      ['a failed reading', { status: 'failed', lapsed: false }],
+    ])('takes over %s', async (_label, row) => {
+      existing = { id: 'reading-1', ...row };
+
+      await service.ensureFresh(USER);
+
+      expect(
+        tx.$queryRaw.mock.calls
+          .map(sqlOf)
+          .find((sql) => sql.includes('UPDATE')),
+      ).toContain("SET status = 'running'");
+      expect(invoke).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes no call for a user without profile items', async () => {
+      prisma.profileItemVersion.findMany.mockResolvedValue([]);
+
+      await service.ensureFresh(USER);
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it('marks the reading failed without profile text, keeps the last good one, and never rejects', async () => {
+      invoke.mockResolvedValue({
+        content: `Sorry, I cannot read ${SECRET}.`,
+        usage_metadata: { input_tokens: 3300, output_tokens: 12 },
+      });
+
+      await expect(service.ensureFresh(USER)).resolves.toBeUndefined();
+
+      const [failed] = prisma.$executeRaw.mock.calls;
+      expect(sqlOf(failed)).toContain("SET status = 'failed'");
+      expect(sqlOf(failed)).toContain('AND created_at = ');
+      const values = failed.slice(1);
+      expect(values).toEqual(
+        expect.arrayContaining([
+          'The reply is not a JSON object',
+          3300,
+          12,
+          'reading-new',
+        ]),
+      );
+      expect(JSON.stringify(values)).not.toContain(SECRET);
+      // No row is deleted and nothing is stored: the last good reading stays.
+      expect(
+        [...txSql(), ...prisma.$executeRaw.mock.calls.map(sqlOf)].some((sql) =>
+          /DELETE|SET status = 'done'/.test(sql),
+        ),
+      ).toBe(false);
+      const logged = JSON.stringify([
+        ...logger.log.mock.calls,
+        ...logger.warn.mock.calls,
+        ...logger.error.mock.calls,
+      ]);
+      expect(logged).toContain('failed: The reply is not a JSON object');
+      expect(logged).not.toContain(SECRET);
+      expect(logged).not.toContain('billing API');
+    });
+
+    it('marks the reading failed when the embeddings fail, keeping the token usage', async () => {
+      llmProxy.generateEmbeddings.mockRejectedValue(
+        new Error('Embedding generation failed: throttled'),
+      );
+
+      await service.ensureFresh(USER);
+
+      const [failed] = prisma.$executeRaw.mock.calls;
+      expect(failed.slice(1)).toEqual(
+        expect.arrayContaining([
+          'Error: Embedding generation failed: throttled',
+          3300,
+          3200,
+        ]),
+      );
+    });
+
+    it('drops its result when the claim was taken over meanwhile', async () => {
+      tx.$executeRaw.mockImplementation((strings: TemplateStringsArray) =>
+        Promise.resolve(
+          strings.join('?').includes("SET status = 'done'") ? 0 : 1,
+        ),
+      );
+
+      await service.ensureFresh(USER);
+
+      expect(
+        tx.$executeRaw.mock.calls
+          .map(sqlOf)
+          .some((sql) => sql.includes('profile_reading_items')),
+      ).toBe(false);
+      expect(logger.log).toHaveBeenCalledWith(
+        expect.stringContaining('was taken over meanwhile'),
+      );
+    });
+  });
+});

@@ -44,8 +44,10 @@ function userDataModelMocks() {
     'jobSearchRun',
     'jobMatchRun',
     'userJobState',
+    'profileReading',
     'jobPosting',
     'providerQueryFetch',
+    'phraseEmbedding',
   ] as const;
   return Object.fromEntries(
     models.map((model) => [
@@ -70,10 +72,15 @@ const JOBS_MODELS = [
   'jobsUserSettings',
   'savedJobSearch',
   'jobsFreeMatchClaim',
+  'profileReading',
 ] as const;
 
 /** Shared Jobs For You tables that hold no user data (spec D18). */
-const SHARED_JOBS_MODELS = ['jobPosting', 'providerQueryFetch'] as const;
+const SHARED_JOBS_MODELS = [
+  'jobPosting',
+  'providerQueryFetch',
+  'phraseEmbedding',
+] as const;
 
 // Mock BillingService
 const mockBillingService = {

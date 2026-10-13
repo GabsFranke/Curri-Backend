@@ -1,0 +1,471 @@
+import { createHash } from 'crypto';
+import { Injectable } from '@nestjs/common';
+import {
+  ChunkType,
+  type Prisma,
+  ProfileItemStatus,
+  type SectionType,
+} from '@prisma/client';
+import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
+import { PrismaService } from '../../../database/prisma.service';
+import { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
+import { LoggerService } from '../../../logger/logger.service';
+import { ProfileChunkGeneratorService } from '../../../profile-data/services/profile-chunk-generator.service';
+import { RequirementExtractorService } from '../extraction/requirement-extractor.service';
+import { readResponseText } from '../llm/llm-response.util';
+import { withThrottleRetry } from '../llm/llm-retry.util';
+import { readTokenUsage, resolveModelName } from '../llm/llm-usage.util';
+import { sanitizeUntrustedText } from '../llm/untrusted-text.util';
+import {
+  vectorFromText,
+  vectorToText,
+} from '../matching/phrase-embedding.service';
+import {
+  PROFILE_READING_PROMPT_VERSION,
+  PROFILE_READING_SYSTEM_PROMPT,
+  buildProfileReadingInput,
+} from './profile-reading.prompt';
+import {
+  type ProfileReadingV1,
+  ProfileReadingReplyError,
+  ProfileReadingSchema,
+  type ReadingItemDraft,
+  type ReadingItemKind,
+  parseProfileReadingReply,
+  readingItemDrafts,
+} from './profile-reading.schema';
+
+/**
+ * First key of the transaction-level advisory lock that serializes the
+ * reading claims of one user (the second key is `hashtext(user id)`).
+ */
+export const PROFILE_READINGS_LOCK_NAMESPACE = 41_208;
+
+/**
+ * At most one reading starts per user in this window (minutes); a `running`
+ * reading older than it may be taken over. Written into the SQL below.
+ */
+export const PROFILE_READING_WINDOW_MINUTES = 10;
+
+/** Output cap of the reading call; a reading takes about 3.2k tokens. */
+const PROFILE_READING_MAX_TOKENS = 12_000;
+
+/** Longest failure message stored. */
+const MAX_ERROR_CHARS = 500;
+
+/** The chunk types of an item that make up the work narrative. */
+const NARRATIVE_CHUNK_TYPES = new Set<ChunkType>([
+  ChunkType.DESCRIPTION,
+  ChunkType.HIGHLIGHT,
+  ChunkType.TITLE_ROLE,
+]);
+
+/** A usable reading of the user's profile. */
+export interface CurrentReading {
+  id: string;
+  reading: ProfileReadingV1;
+  /** False when the profile (or the prompt) changed since it was read. */
+  fresh: boolean;
+}
+
+/** An embedded item of a reading. */
+export interface ReadingItem {
+  kind: ReadingItemKind;
+  text: string;
+  evidence: string | null;
+  embedding: number[];
+}
+
+/** An ACTIVE profile item, as read. */
+interface ActiveItem {
+  id: string;
+  section_type: SectionType;
+  data: Prisma.JsonValue;
+}
+
+/** A reading row this process claimed (status `running`). */
+interface Claim {
+  id: string;
+  /** Its `created_at` when claimed: the guard of every later write. */
+  createdAt: Date;
+}
+
+/**
+ * The reading fingerprint: `sha256` of the sorted ids of the user's ACTIVE
+ * profile versions of every section, first 32 hex chars. Unlike
+ * `ProfileFingerprintService` (SKILLS and EXPERIENCE only, for today's
+ * scorer), every section counts, since the reading reads them all.
+ */
+export function readingFingerprint(versionIds: string[]): string {
+  return createHash('sha256')
+    .update([...versionIds].sort().join('\n'))
+    .digest('hex')
+    .slice(0, 32);
+}
+
+/** A failure message to store and log: never the reply or profile text. */
+function failureMessage(error: unknown): string {
+  if (error instanceof ProfileReadingReplyError) {
+    return error.message;
+  }
+  if (error instanceof Error) {
+    return sanitizeUntrustedText(
+      `${error.name}: ${error.message}`,
+      MAX_ERROR_CHARS,
+    );
+  }
+  return 'Unknown error';
+}
+
+/**
+ * Profile readings (jobs scoring v3): one quality-model call reads the
+ * user's whole profile into skills with evidence, industries, role
+ * strengths, seniority and stated years; its items are embedded and stored
+ * with it. Readings run in the background only: {@link current} never waits
+ * for one.
+ */
+@Injectable()
+export class ProfileReadingService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly llmProxy: LlmProxyService,
+    private readonly extractor: RequirementExtractorService,
+    private readonly chunker: ProfileChunkGeneratorService,
+    private readonly logger: LoggerService,
+  ) {}
+
+  /**
+   * The newest `done` reading of the user's current profile and prompt
+   * version. When there is none, the newest `done` reading of any profile
+   * (stale), or null; a fresh reading is then started in the background
+   * ({@link ensureFresh}, not awaited).
+   */
+  async current(userId: string): Promise<CurrentReading | null> {
+    const versions = await this.prisma.profileItemVersion.findMany({
+      where: { auth0_user_id: userId, status: ProfileItemStatus.ACTIVE },
+      select: { id: true },
+    });
+    const fingerprint = readingFingerprint(versions.map((row) => row.id));
+
+    const fresh = await this.prisma.profileReading.findFirst({
+      where: {
+        auth0_user_id: userId,
+        fingerprint,
+        prompt_version: PROFILE_READING_PROMPT_VERSION,
+        status: 'done',
+      },
+      select: { id: true, reading: true },
+    });
+    const freshReading = fresh && this.usable(fresh, true);
+    if (freshReading) {
+      return freshReading;
+    }
+
+    void this.ensureFresh(userId);
+
+    const stale = await this.prisma.profileReading.findFirst({
+      where: { auth0_user_id: userId, status: 'done' },
+      orderBy: { created_at: 'desc' },
+      select: { id: true, reading: true },
+    });
+    return stale ? this.usable(stale, false) : null;
+  }
+
+  /** The embedded items of a reading, in order. */
+  async items(readingId: string): Promise<ReadingItem[]> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        kind: ReadingItemKind;
+        text: string;
+        evidence: string | null;
+        embedding: string;
+      }>
+    >`
+      SELECT kind, text, evidence, embedding::text AS embedding
+      FROM user_content.profile_reading_items
+      WHERE reading_id = ${readingId}
+      ORDER BY idx
+    `;
+    return rows.map((row) => ({
+      kind: row.kind,
+      text: row.text,
+      evidence: row.evidence,
+      embedding: vectorFromText(row.embedding),
+    }));
+  }
+
+  /**
+   * Reads the user's current profile unless it is read or being read.
+   * Resolves when that reading is stored or failed; never rejects. Callers
+   * on a request path must not await it.
+   *
+   * - Claim: a `running` row for (user, fingerprint, prompt version),
+   *   inserted with ON CONFLICT DO NOTHING under a per-user advisory lock,
+   *   so no instance or lane starts a second call for the same profile. A
+   *   `running` row older than {@link PROFILE_READING_WINDOW_MINUTES}, or a
+   *   `failed` one, may be taken over.
+   * - Rate limit: no reading starts while another of the user's readings
+   *   started within the window; a profile change inside it is read at the
+   *   first call after it.
+   * - The model call waits for a slot of the extraction limiter.
+   * - Failure: the row turns `failed` with the reason (never profile text)
+   *   and the last good reading stays in use.
+   */
+  async ensureFresh(userId: string): Promise<void> {
+    try {
+      await this.refresh(userId);
+    } catch (error) {
+      this.logger.error(
+        `Profile reading for user ${userId} could not start: ${failureMessage(error)}`,
+      );
+    }
+  }
+
+  /** A stored reading, re-validated; null (logged) when it is unusable. */
+  private usable(
+    row: { id: string; reading: Prisma.JsonValue },
+    fresh: boolean,
+  ): CurrentReading | null {
+    const parsed = ProfileReadingSchema.safeParse(row.reading);
+    if (!parsed.success) {
+      this.logger.warn(`Profile reading ${row.id} is unusable; ignoring it`);
+      return null;
+    }
+    return { id: row.id, reading: parsed.data, fresh };
+  }
+
+  private async refresh(userId: string): Promise<void> {
+    const items = await this.prisma.profileItemVersion.findMany({
+      where: { auth0_user_id: userId, status: ProfileItemStatus.ACTIVE },
+      select: { id: true, section_type: true, data: true },
+      // The order the reading prompt was tested with.
+      orderBy: [{ section_type: 'asc' }, { created_at: 'asc' }, { id: 'asc' }],
+    });
+    if (items.length === 0) {
+      return;
+    }
+
+    const fingerprint = readingFingerprint(items.map((item) => item.id));
+    const model = this.llmProxy.getChatModel('quality', undefined, {
+      temperature: 0,
+      maxTokens: PROFILE_READING_MAX_TOKENS,
+    });
+    const modelName = resolveModelName(model);
+    const claim = await this.claim(userId, fingerprint, modelName);
+    if (!claim) {
+      return;
+    }
+
+    this.logger.log(
+      `Reading the profile of user ${userId} (${items.length} items, reading ${claim.id})`,
+    );
+    let usage: TokenUsage | null = null;
+    try {
+      const reply = await this.read(model, modelName, items);
+      usage = reply.usage;
+      const { reading, droppedSkills } = parseProfileReadingReply(reply.text);
+      const drafts = readingItemDrafts(reading, this.narrative(items));
+      const embeddings = await this.llmProxy.generateEmbeddings(
+        drafts.map((draft) => draft.text),
+        'search_document',
+      );
+      const stored = await this.store(
+        claim,
+        reading,
+        usage,
+        drafts,
+        embeddings,
+      );
+      this.logger.log(
+        stored
+          ? `Profile reading ${claim.id} done: ${reading.skills.length} skills (${droppedSkills} malformed dropped), ${drafts.length} items, ${usage.promptTokens} in / ${usage.completionTokens} out tokens`
+          : `Profile reading ${claim.id} was taken over meanwhile; its result is dropped`,
+      );
+    } catch (error) {
+      const message = failureMessage(error);
+      await this.fail(claim, message, usage);
+      this.logger.error(`Profile reading ${claim.id} failed: ${message}`);
+    }
+  }
+
+  /**
+   * Claims the reading of (user, fingerprint) for this process, or returns
+   * null when it is read, being read, or rate limited (see
+   * {@link ensureFresh}).
+   */
+  private claim(
+    userId: string,
+    fingerprint: string,
+    model: string,
+  ): Promise<Claim | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(${PROFILE_READINGS_LOCK_NAMESPACE}::int, hashtext(${userId}))
+      `;
+      const [existing] = await tx.$queryRaw<
+        Array<{ id: string; status: string; lapsed: boolean }>
+      >`
+        SELECT id, status,
+               created_at < (now() AT TIME ZONE 'UTC') - interval '10 minutes' AS lapsed
+        FROM user_content.profile_readings
+        WHERE auth0_user_id = ${userId}
+          AND fingerprint = ${fingerprint}
+          AND prompt_version = ${PROFILE_READING_PROMPT_VERSION}
+      `;
+      if (
+        existing &&
+        (existing.status === 'done' ||
+          (existing.status === 'running' && !existing.lapsed))
+      ) {
+        return null;
+      }
+
+      const [recent] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM user_content.profile_readings
+        WHERE auth0_user_id = ${userId}
+          AND created_at > (now() AT TIME ZONE 'UTC') - interval '10 minutes'
+        LIMIT 1
+      `;
+      if (recent) {
+        return null;
+      }
+
+      const rows = existing
+        ? await tx.$queryRaw<Array<{ id: string; created_at: Date }>>`
+            UPDATE user_content.profile_readings
+            SET status = 'running', model = ${model}, reading = NULL,
+                error = NULL, input_tokens = NULL, output_tokens = NULL,
+                completed_at = NULL, created_at = now() AT TIME ZONE 'UTC'
+            WHERE id = ${existing.id} AND status <> 'done'
+            RETURNING id, created_at
+          `
+        : await tx.$queryRaw<Array<{ id: string; created_at: Date }>>`
+            INSERT INTO user_content.profile_readings
+              (id, auth0_user_id, fingerprint, prompt_version, model, status, created_at)
+            VALUES (gen_random_uuid()::text, ${userId}, ${fingerprint},
+                    ${PROFILE_READING_PROMPT_VERSION}, ${model}, 'running',
+                    now() AT TIME ZONE 'UTC')
+            ON CONFLICT (auth0_user_id, fingerprint, prompt_version) DO NOTHING
+            RETURNING id, created_at
+          `;
+      return rows[0] ? { id: rows[0].id, createdAt: rows[0].created_at } : null;
+    });
+  }
+
+  /** The model call, in a slot of the shared quality-model limiter. */
+  private async read(
+    model: BaseChatModel,
+    modelName: string,
+    items: ActiveItem[],
+  ): Promise<{ text: string; usage: TokenUsage }> {
+    const input = buildProfileReadingInput(items);
+    const response = await this.extractor.runQualityModelCall('normal', () =>
+      withThrottleRetry(
+        () =>
+          model.invoke([
+            new SystemMessage(PROFILE_READING_SYSTEM_PROMPT),
+            new HumanMessage(input),
+          ]),
+        {
+          onRetry: (attempt, delayMs) =>
+            this.logger.warn(
+              `Profile reading call was throttled; retry ${attempt} in ${delayMs}ms`,
+            ),
+        },
+      ),
+    );
+    const text = readResponseText(response.content);
+    return {
+      text,
+      usage: readTokenUsage(response, modelName, {
+        prompt: `${PROFILE_READING_SYSTEM_PROMPT}\n${input}`,
+        completion: text,
+      }),
+    };
+  }
+
+  /** The DESCRIPTION, HIGHLIGHT and TITLE_ROLE chunk texts of the items. */
+  private narrative(items: ActiveItem[]): string[] {
+    return items.flatMap((item) =>
+      this.chunker
+        .generateChunks(item.data, item.section_type)
+        .filter((chunk) => NARRATIVE_CHUNK_TYPES.has(chunk.type))
+        .map((chunk) => chunk.text),
+    );
+  }
+
+  /**
+   * Stores a finished reading and its items in one transaction, only while
+   * the claim still holds (status `running`, same `created_at`).
+   *
+   * @returns false when the claim was taken over meanwhile (nothing written)
+   */
+  private store(
+    claim: Claim,
+    reading: ProfileReadingV1,
+    usage: TokenUsage,
+    drafts: ReadingItemDraft[],
+    embeddings: number[][],
+  ): Promise<boolean> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const updated = await tx.$executeRaw`
+          UPDATE user_content.profile_readings
+          SET status = 'done', reading = ${JSON.stringify(reading)}::jsonb,
+              input_tokens = ${usage.promptTokens},
+              output_tokens = ${usage.completionTokens},
+              error = NULL, completed_at = now() AT TIME ZONE 'UTC'
+          WHERE id = ${claim.id} AND status = 'running'
+            AND created_at = ${claim.createdAt}::timestamptz AT TIME ZONE 'UTC'
+        `;
+        if (updated === 0) {
+          return false;
+        }
+        await tx.$executeRaw`
+          DELETE FROM user_content.profile_reading_items
+          WHERE reading_id = ${claim.id}
+        `;
+        await tx.$executeRaw`
+          INSERT INTO user_content.profile_reading_items
+            (id, reading_id, idx, kind, text, evidence, embedding)
+          SELECT gen_random_uuid()::text, ${claim.id}, i.idx, i.kind, i.text,
+                 NULLIF(i.evidence, ''), i.embedding::vector
+          FROM unnest(
+            ${drafts.map((_draft, index) => index)}::int[],
+            ${drafts.map((draft) => draft.kind)}::text[],
+            ${drafts.map((draft) => draft.text)}::text[],
+            ${drafts.map((draft) => draft.evidence ?? '')}::text[],
+            ${embeddings.map(vectorToText)}::text[]
+          ) AS i(idx, kind, text, evidence, embedding)
+        `;
+        return true;
+      },
+      { timeout: 30_000 },
+    );
+  }
+
+  /** Marks a claimed reading failed, while the claim still holds. */
+  private async fail(
+    claim: Claim,
+    message: string,
+    usage: TokenUsage | null,
+  ): Promise<void> {
+    try {
+      await this.prisma.$executeRaw`
+        UPDATE user_content.profile_readings
+        SET status = 'failed', error = ${message},
+            input_tokens = ${usage?.promptTokens ?? null},
+            output_tokens = ${usage?.completionTokens ?? null},
+            completed_at = now() AT TIME ZONE 'UTC'
+        WHERE id = ${claim.id} AND status = 'running'
+          AND created_at = ${claim.createdAt}::timestamptz AT TIME ZONE 'UTC'
+      `;
+    } catch (error) {
+      this.logger.error(
+        `Profile reading ${claim.id} could not be marked failed: ${failureMessage(error)}`,
+      );
+    }
+  }
+}
