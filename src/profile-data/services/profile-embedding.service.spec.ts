@@ -77,12 +77,17 @@ describe('ProfileEmbeddingService', () => {
     };
     const vector = (n: number): number[] => new Array(1024).fill(n);
     let txExecuteRaw: jest.Mock;
+    let txQueryRaw: jest.Mock;
 
     beforeEach(() => {
       txExecuteRaw = jest.fn().mockResolvedValue(0);
+      // The status read under the lock.
+      txQueryRaw = jest
+        .fn()
+        .mockResolvedValue([{ status: ProfileItemStatus.ACTIVE }]);
       prismaService.$transaction.mockImplementation(
         (callback: (tx: unknown) => Promise<unknown>) =>
-          callback({ $executeRaw: txExecuteRaw }),
+          callback({ $executeRaw: txExecuteRaw, $queryRaw: txQueryRaw }),
       );
     });
 
@@ -124,6 +129,15 @@ describe('ProfileEmbeddingService', () => {
       const [lock, remove, insert] = txExecuteRaw.mock.calls.map(sqlOf);
       expect(lock.text).toContain('pg_advisory_xact_lock');
       expect(lock.values).toEqual([PROFILE_CHUNKS_LOCK_NAMESPACE, versionId]);
+      const status = sqlOf(txQueryRaw.mock.calls[0]);
+      expect(status.text).toContain('FOR SHARE');
+      expect(status.values).toEqual([versionId]);
+      expect(
+        txExecuteRaw.mock.invocationCallOrder[0] <
+          txQueryRaw.mock.invocationCallOrder[0] &&
+          txQueryRaw.mock.invocationCallOrder[0] <
+            txExecuteRaw.mock.invocationCallOrder[1],
+      ).toBe(true);
       expect(remove.text).toContain(
         'DELETE FROM user_content.profile_item_chunks',
       );
@@ -185,6 +199,32 @@ describe('ProfileEmbeddingService', () => {
         expect(chunkGeneratorService.generateChunks).not.toHaveBeenCalled();
         expect(llmProxyService.generateEmbeddings).not.toHaveBeenCalled();
         expect(prismaService.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['superseded', [{ status: ProfileItemStatus.SUPERSEDED }]],
+      ['archived', [{ status: ProfileItemStatus.ARCHIVED }]],
+      ['deleted', []],
+    ])(
+      'writes nothing for a version %s during the model call',
+      async (_change, rows) => {
+        prismaService.profileItemVersion.findUnique.mockResolvedValue(
+          activeVersion,
+        );
+        chunkGeneratorService.generateChunks.mockReturnValue([
+          { type: ChunkType.TITLE_ROLE, text: 'Developer at Acme' },
+        ]);
+        llmProxyService.generateEmbeddings.mockResolvedValue([vector(1)]);
+        txQueryRaw.mockResolvedValue(rows);
+
+        await expect(service.writeChunks(versionId)).resolves.toBe(0);
+
+        // Only the advisory lock ran: no delete, no insert.
+        expect(txExecuteRaw).toHaveBeenCalledTimes(1);
+        expect(sqlOf(txExecuteRaw.mock.calls[0]).text).toContain(
+          'pg_advisory_xact_lock',
+        );
       },
     );
 

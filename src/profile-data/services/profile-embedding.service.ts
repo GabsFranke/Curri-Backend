@@ -51,7 +51,11 @@ export class ProfileEmbeddingService {
    * exactly one chunk set.
    *
    * Does nothing, and calls no model, for a version that is missing or not
-   * ACTIVE when it starts, or that yields no chunks.
+   * ACTIVE when it starts, or that yields no chunks. Under the lock it reads
+   * the status again with a share lock on the version row, and writes nothing
+   * when the version stopped being ACTIVE (or was deleted) during the model
+   * call; the row lock holds off a supersede, archive or delete of the
+   * version until the chunks are committed.
    *
    * @param versionId - The ID of the ProfileItemVersion to write chunks for
    * @returns How many chunks were written
@@ -97,10 +101,20 @@ export class ProfileEmbeddingService {
     const texts = chunks.map((chunk) => chunk.text);
     const vectors = embeddings.map((embedding) => `[${embedding.join(',')}]`);
 
-    await this.prisma.$transaction(async (tx) => {
+    const written = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`
         SELECT pg_advisory_xact_lock(${PROFILE_CHUNKS_LOCK_NAMESPACE}::int, hashtext(${versionId}))
       `;
+      const [current] = await tx.$queryRaw<
+        Array<{ status: ProfileItemStatus }>
+      >`
+        SELECT status FROM user_content.profile_item_versions
+        WHERE id = ${versionId}
+        FOR SHARE
+      `;
+      if (current?.status !== ProfileItemStatus.ACTIVE) {
+        return false;
+      }
       await tx.$executeRaw`
         DELETE FROM user_content.profile_item_chunks
         WHERE version_id = ${versionId}
@@ -127,7 +141,15 @@ export class ProfileEmbeddingService {
           ${vectors}::text[]
         ) AS c(chunk_type, chunk_index, chunk_text, embedding)
       `;
+      return true;
     });
+
+    if (!written) {
+      this.logger.debug(
+        `Version ${versionId} stopped being ACTIVE during the embedding call, no chunks written`,
+      );
+      return 0;
+    }
 
     this.logger.debug(
       `Successfully generated ${chunks.length} chunked embeddings for version ${versionId}`,

@@ -26,6 +26,7 @@ import {
 import type { PrismaService } from '../database/prisma.service';
 import type { LlmProxyService } from '../llm-proxy/llm-proxy.service';
 import type { LoggerService } from '../logger/logger.service';
+import { ProfileVersionService } from './profile-version.service';
 import { ProfileChunkBackfillService } from './services/profile-chunk-backfill.service';
 import { ProfileChunkGeneratorService } from './services/profile-chunk-generator.service';
 import { ProfileEmbeddingService } from './services/profile-embedding.service';
@@ -75,6 +76,7 @@ const search = new ProfileSemanticSearchService(
   proxy as unknown as LlmProxyService,
   logger,
 );
+const versions = new ProfileVersionService(prisma, logger, embeddings);
 
 const USER_PREFIX = 'profile-embeddings-test|';
 const users: string[] = [];
@@ -260,6 +262,86 @@ describe('ProfileEmbeddingService.writeChunks', () => {
     expect(proxy.generateEmbeddings).not.toHaveBeenCalled();
     expect(await chunkRows(superseded)).toEqual([]);
     expect(await chunkRows(draft)).toEqual([]);
+  });
+
+  it('writes nothing for a version superseded during the model call', async () => {
+    const userId = await newUser();
+    const versionId = await createVersion(userId, {
+      status: ProfileItemStatus.ACTIVE,
+      data: EXPERIENCE,
+    });
+    proxy.generateEmbeddings.mockImplementationOnce(async (texts) => {
+      // A second save supersedes the version while it is being embedded.
+      await prisma.profileItemVersion.update({
+        where: { id: versionId },
+        data: { status: ProfileItemStatus.SUPERSEDED },
+      });
+      return texts.map((_text, index) => axis(index));
+    });
+
+    await expect(embeddings.writeChunks(versionId)).resolves.toBe(0);
+
+    expect(proxy.generateEmbeddings).toHaveBeenCalledTimes(1);
+    expect(await chunkRows(versionId)).toEqual([]);
+  });
+
+  it('writes nothing for an item deleted during the model call', async () => {
+    const userId = await newUser();
+    const canonicalId = randomUUID();
+    const versionId = await createVersion(userId, {
+      canonicalId,
+      status: ProfileItemStatus.ACTIVE,
+      data: EXPERIENCE,
+    });
+    proxy.generateEmbeddings.mockImplementationOnce(async (texts) => {
+      await versions.deleteListItem(canonicalId);
+      return texts.map((_text, index) => axis(index));
+    });
+
+    await expect(embeddings.writeChunks(versionId)).resolves.toBe(0);
+
+    expect(await chunkRows(versionId)).toEqual([]);
+  });
+});
+
+describe('ProfileVersionService.deleteListItem', () => {
+  it('archives every version of the item and deletes all their chunks', async () => {
+    const userId = await newUser();
+    const canonicalId = randomUUID();
+    const superseded = await createVersion(userId, {
+      canonicalId,
+      version: 1,
+      status: ProfileItemStatus.SUPERSEDED,
+      data: EXPERIENCE,
+    });
+    const active = await createVersion(userId, {
+      canonicalId,
+      version: 2,
+      status: ProfileItemStatus.ACTIVE,
+      data: EXPERIENCE,
+    });
+    const other = await createVersion(userId, {
+      status: ProfileItemStatus.ACTIVE,
+      data: EXPERIENCE,
+    });
+    await insertChunks(superseded, [axis(1), axis(2)]);
+    await embeddings.writeChunks(active);
+    await embeddings.writeChunks(other);
+
+    await versions.deleteListItem(canonicalId);
+
+    const statuses = await prisma.profileItemVersion.findMany({
+      where: { canonical_id: canonicalId },
+      select: { status: true },
+    });
+    expect(statuses).toEqual([
+      { status: ProfileItemStatus.ARCHIVED },
+      { status: ProfileItemStatus.ARCHIVED },
+    ]);
+    expect(await chunkRows(superseded)).toEqual([]);
+    expect(await chunkRows(active)).toEqual([]);
+    // Another item of the same user keeps its chunks.
+    expect(await chunkRows(other)).toHaveLength(4);
   });
 });
 

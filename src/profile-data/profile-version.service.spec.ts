@@ -818,7 +818,7 @@ describe('ProfileVersionService', () => {
   });
 
   describe('deleteListItem', () => {
-    it('should mark all versions as ARCHIVED', async () => {
+    it('should mark all versions as ARCHIVED and delete their chunks in one transaction', async () => {
       const existingVersion = {
         id: 'v1',
         auth0_user_id: 'user123',
@@ -837,18 +837,36 @@ describe('ProfileVersionService', () => {
       mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(
         existingVersion,
       );
-      mockPrismaService.profileItemVersion.updateMany.mockResolvedValue({
-        count: 2,
-      });
+      const tx = {
+        profileItemVersion: {
+          updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+        },
+        profileItemChunk: {
+          deleteMany: jest.fn().mockResolvedValue({ count: 5 }),
+        },
+      };
+      mockPrismaService.$transaction.mockImplementation(
+        async (callback: (client: typeof tx) => unknown) => callback(tx),
+      );
 
       await service.deleteListItem('experience-uuid-1');
 
-      expect(
-        mockPrismaService.profileItemVersion.updateMany,
-      ).toHaveBeenCalledWith({
+      expect(tx.profileItemVersion.updateMany).toHaveBeenCalledWith({
         where: { canonical_id: 'experience-uuid-1' },
         data: { status: ProfileItemStatus.ARCHIVED },
       });
+      expect(tx.profileItemChunk.deleteMany).toHaveBeenCalledWith({
+        where: { canonical_id: 'experience-uuid-1' },
+      });
+      // The archive comes first, so it waits for a chunk write in progress.
+      expect(
+        tx.profileItemVersion.updateMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        tx.profileItemChunk.deleteMany.mock.invocationCallOrder[0],
+      );
+      expect(
+        mockPrismaService.profileItemVersion.updateMany,
+      ).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException if item does not exist', async () => {

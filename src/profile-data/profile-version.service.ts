@@ -1040,10 +1040,19 @@ export class ProfileVersionService {
       );
     }
 
-    // Mark all versions as ARCHIVED
-    const result = await this.prisma.profileItemVersion.updateMany({
-      where: { canonical_id: canonicalId },
-      data: { status: ProfileItemStatus.ARCHIVED },
+    // Mark all versions as ARCHIVED and delete their chunks, so the profile
+    // searches stop finding the item. The update goes first: it waits for a
+    // chunk write that holds a version row, and the delete then sees the
+    // chunks that write committed.
+    const result = await this.prisma.$transaction(async (tx) => {
+      const archived = await tx.profileItemVersion.updateMany({
+        where: { canonical_id: canonicalId },
+        data: { status: ProfileItemStatus.ARCHIVED },
+      });
+      await tx.profileItemChunk.deleteMany({
+        where: { canonical_id: canonicalId },
+      });
+      return archived;
     });
 
     this.logger.log(
