@@ -312,12 +312,14 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  * next ones, {@link CAREERJET_PAGING}), and the end user's IP and
  * User-Agent, which Careerjet requires with every search (403 "Missing
  * param user_ip or user_agent"): a call without them (`options.client`,
- * see `requiresClient`) or without a Location is not made. Requests carry the registered site as `Referer`, and come
- * from a server whose IP is registered in the Careerjet partner account.
+ * see `requiresClient`) or without a Location is not made. Requests
+ * carry the registered site as `Referer`, and come from a server whose IP
+ * is registered in the Careerjet partner account.
  *
  * Jobs carry only an excerpt of their description (`descriptionComplete:
- * false`; its keyword highlights, `<b>` tags, are stripped) and a tracking URL that changes per request (refreshed on every
- * upsert), so the id is {@link careerjetJobId}. Remote and hybrid work is
+ * false`; its keyword highlights, `<b>` tags, are stripped) and a
+ * tracking URL that changes per request (refreshed on every upsert), so
+ * the id is {@link careerjetJobId}. Remote and hybrid work is
  * read from the title and excerpt ({@link careerjetArrangement}); a remote
  * job is open to the searched country unless its title says otherwise
  * ({@link careerjetRemoteReach}). Postings
