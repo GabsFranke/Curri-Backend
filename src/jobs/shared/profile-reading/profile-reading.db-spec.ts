@@ -126,9 +126,9 @@ const embeddingProxy = {
 };
 
 /** One reader, as one app instance would have it. */
-const newReader = () =>
+const newReader = (client: PrismaService = prisma) =>
   new ProfileReadingService(
-    prisma,
+    client,
     embeddingProxy as unknown as LlmProxyService,
     new RequirementExtractorService(
       embeddingProxy as unknown as LlmProxyService,
@@ -294,6 +294,81 @@ describe('profile readings on a real database (5899)', () => {
     const current = await second.current(userId);
     expect(current).toMatchObject({ id: rows[0].id, fresh: true });
     expect(current?.reading.statedYears).toBe(3);
+  });
+
+  it('two instances claiming different fingerprints at once make one model call', async () => {
+    const userId = await userWithProfile();
+    // Each instance's client holds its transactions until the gate opens,
+    // so both claims start together. Inside, each claim waits after its
+    // rate-limit check for the other one to get there too (300 ms at
+    // most): without the advisory lock both would then insert their claim
+    // and both would call the model; with it the second claim only starts
+    // once the first committed, and finds it.
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let waiting = 0;
+    let checked = 0;
+    const barrier = async () => {
+      checked++;
+      for (let tick = 0; tick < 30 && checked < 2; tick++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    };
+    type RawClient = Pick<PrismaService, '$queryRaw' | '$executeRaw'>;
+    /** The raw query methods of a client, called on that client. */
+    const raw = (client: RawClient): RawClient => ({
+      $queryRaw: ((strings: TemplateStringsArray, ...values: unknown[]) =>
+        client.$queryRaw(strings, ...values)) as RawClient['$queryRaw'],
+      $executeRaw: ((strings: TemplateStringsArray, ...values: unknown[]) =>
+        client.$executeRaw(strings, ...values)) as RawClient['$executeRaw'],
+    });
+    const holdAfterRateLimit = (tx: RawClient): RawClient => ({
+      $executeRaw: raw(tx).$executeRaw,
+      $queryRaw: (async (
+        strings: TemplateStringsArray,
+        ...values: unknown[]
+      ) => {
+        const rows: unknown = await tx.$queryRaw(strings, ...values);
+        if (strings.join('?').includes('LIMIT 1')) {
+          await barrier();
+        }
+        return rows;
+      }) as RawClient['$queryRaw'],
+    });
+    const gated = {
+      profileItemVersion: prisma.profileItemVersion,
+      profileReading: prisma.profileReading,
+      ...raw(prisma),
+      $transaction: async (
+        fn: (tx: RawClient) => Promise<unknown>,
+        options?: { timeout?: number },
+      ): Promise<unknown> => {
+        waiting++;
+        await gate;
+        return prisma.$transaction((tx) => fn(holdAfterRateLimit(tx)), options);
+      },
+    } as unknown as PrismaService;
+    const until = async (condition: () => boolean) => {
+      for (let attempt = 0; attempt < 200 && !condition(); attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(condition()).toBe(true);
+    };
+
+    const first = newReader(gated).ensureFresh(userId);
+    await until(() => waiting === 1);
+    // The profile changes between the two calls: another fingerprint.
+    await addItem(userId, SectionType.SKILLS, { skill_name: 'Go' });
+    const second = newReader(gated).ensureFresh(userId);
+    await until(() => waiting === 2);
+    open();
+    await Promise.all([first, second]);
+
+    expect(readingInvoke).toHaveBeenCalledTimes(1);
+    const rows = await readings(userId);
+    expect(rows.map((row) => row.status)).toEqual(['done']);
   });
 
   it('starts at most one reading per user per 10 minutes, then reads the change', async () => {

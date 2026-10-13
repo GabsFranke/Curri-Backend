@@ -232,7 +232,7 @@ describe('score v3', () => {
     });
   });
 
-  it('takes the best alternative and meets at the threshold', () => {
+  it('takes the best alternative', () => {
     const score = scoreJobV3(
       candidate(),
       requirements({ mustHaveSkills: ['Kafka or RabbitMQ'] }),
@@ -246,14 +246,54 @@ describe('score v3', () => {
       similarity: 0.9487,
       evidence: PG_EVIDENCE,
     });
+  });
 
-    const at = scoreJobV3(
-      candidate(),
-      requirements({ mustHaveSkills: ['Kafka'], niceToHaveSkills: [] }),
-      new Map([['Kafka', [0.4, Math.sqrt(1 - 0.16), 0]]]),
-      matcher,
-    );
-    expect(at.requirements[0]).toMatchObject({ verdict: 'met' });
+  describe('at the threshold', () => {
+    // The query [3, 4, 0, 0] has norm 5; against [2, 1, 4, 2] (norm 5) the
+    // cosine is 10 / 25, exactly 0.4.
+    const QUERY = new Map([['Kafka', [3, 4, 0, 0]]]);
+    const onlySkill = (embedding: number[]) =>
+      candidate({
+        items: [
+          {
+            kind: 'skill',
+            text: 'Message queues: Ran the event bus.',
+            evidence: 'Ran the event bus.',
+            embedding,
+          },
+        ],
+      });
+    const kafka = (embedding: number[]) =>
+      scoreJobV3(
+        onlySkill(embedding),
+        requirements({ mustHaveSkills: ['Kafka'], niceToHaveSkills: [] }),
+        QUERY,
+        matcher,
+      ).requirements[0];
+
+    it('meets a requirement whose only candidate item is exactly 0.40 away', () => {
+      expect(kafka([2, 1, 4, 2])).toEqual({
+        text: 'Kafka',
+        kind: 'must',
+        core: false,
+        verdict: 'met',
+        via: 'embedding',
+        similarity: 0.4,
+        evidence: 'Ran the event bus.',
+      });
+    });
+
+    it('misses one just below 0.40', () => {
+      expect(kafka([2, 1, 4, 2.01])).toEqual({
+        text: 'Kafka',
+        kind: 'must',
+        core: false,
+        verdict: 'missing',
+        via: null,
+        similarity: 0.3997,
+        evidence: null,
+      });
+    });
   });
 
   it('matches other requirements against every item, skill requirements only against skills', () => {
