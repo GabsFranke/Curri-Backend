@@ -3,6 +3,7 @@ import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
   MAX_SUMMARY_CHARS,
+  ROLE_CATEGORY_LABELS,
   type MatchV3Score,
   V3_MATCH_THRESHOLD,
   V3_WEIGHTS,
@@ -570,6 +571,24 @@ describe('scoreSummary', () => {
     ).toBe('You meet 1 of 1 must-have requirements.');
   });
 
+  it('labels each role category as the frontend does', () => {
+    expect(ROLE_CATEGORY_LABELS).toEqual({
+      frontend: 'Frontend',
+      backend: 'Backend',
+      fullstack: 'Full stack',
+      mobile: 'Mobile',
+      data: 'Data',
+      ml_ai: 'Machine learning and AI',
+      devops_platform: 'DevOps and platform',
+      security: 'Security',
+      qa: 'QA and testing',
+      design: 'Design',
+      product: 'Product',
+      engineering_management: 'Engineering management',
+      other: 'Other',
+    });
+  });
+
   it('names the role category when the role fit is below 50', () => {
     const must = [verdict('PyTorch', false)];
 
@@ -579,7 +598,7 @@ describe('scoreSummary', () => {
         role: { category: 'ml_ai', strength: 30 },
       }),
     ).toBe(
-      'You meet 0 of 1 must-have requirements (missing PyTorch); experience fits; the role (AI and machine learning) is outside your main work.',
+      'You meet 0 of 1 must-have requirements (missing PyTorch); experience fits; the role (Machine learning and AI) is outside your main work.',
     );
     expect(
       summaryOf(must, {
