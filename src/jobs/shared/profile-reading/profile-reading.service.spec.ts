@@ -319,7 +319,6 @@ describe('ProfileReadingService', () => {
         'ON CONFLICT (auth0_user_id, fingerprint, prompt_version) DO NOTHING',
       );
       expect(llmProxy.getChatModel).toHaveBeenCalledWith('quality', undefined, {
-        temperature: 0,
         maxTokens: 12_000,
       });
       expect(extractor.runQualityModelCall).toHaveBeenCalledTimes(1);

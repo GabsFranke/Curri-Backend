@@ -362,8 +362,9 @@ export class ProfileReadingService {
           { id: 'asc' },
         ],
       });
+      // No temperature: newer quality models (Sonnet 5.5) reject the
+      // parameter, and requirement extraction sends none either.
       const model = this.llmProxy.getChatModel('quality', undefined, {
-        temperature: 0,
         maxTokens: PROFILE_READING_MAX_TOKENS,
       });
       modelName = resolveModelName(model);
