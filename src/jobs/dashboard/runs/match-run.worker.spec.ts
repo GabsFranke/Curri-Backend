@@ -742,6 +742,54 @@ describe('MatchRunWorker', () => {
       run.posting_ids = ['p1', 'p2'];
       // p1 outdated for the profile (paid), p2 by the scorer (free).
       states = [outdatedForProfile('p1'), outdatedForScorer('p2')];
+      // Their requirements are cached: a refresh never extracts.
+      pricing.price.mockImplementation((list: Array<{ posting: JobPosting }>) =>
+        Promise.resolve(
+          list.map((item) => ({ listing: item.posting, cached: true })),
+        ),
+      );
+    });
+
+    it('leaves out a job whose requirements left the cache, unpriced, and fails none for it', async () => {
+      pricing.price.mockImplementation((list: Array<{ posting: JobPosting }>) =>
+        Promise.resolve(
+          list.map((item) => ({
+            listing: item.posting,
+            cached: item.posting.id !== 'p1',
+          })),
+        ),
+      );
+
+      await executed();
+
+      expect(run.skipped).toEqual([
+        { postingId: 'p1', reason: 'EXTRACTION_FAILED' },
+      ]);
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        [expect.objectContaining({ cached: true })],
+        expect.any(Number),
+        1,
+        { reading: false },
+      );
+      const [, jobs] = matching.matchJobs.mock.calls[0] as [
+        string,
+        JobListing[],
+      ];
+      expect(jobs.map((job) => job.id)).toEqual(['ext-p2']);
+      expect(run.status).toBe('completed');
+    });
+
+    it('completes scoring nothing when no job is cached any more', async () => {
+      pricing.price.mockImplementation((list: Array<{ posting: JobPosting }>) =>
+        Promise.resolve(
+          list.map((item) => ({ listing: item.posting, cached: false })),
+        ),
+      );
+
+      await executed();
+
+      expect(run).toMatchObject({ status: 'completed', scored: 0 });
+      expect(matching.matchJobs).not.toHaveBeenCalled();
     });
 
     it('scores the free jobs first, from requirements cached at any age, their calls unbilled', async () => {
@@ -762,7 +810,7 @@ describe('MatchRunWorker', () => {
       ];
       expect(jobs.map((job) => job.id)).toEqual(['ext-p2', 'ext-p1']);
       expect(hooks).toMatchObject({
-        requirementsAnyAge: true,
+        cachedRequirementsOnly: true,
         unbilledJobIds: new Set(['ext-p2']),
       });
       expect(run.status).toBe('completed');
@@ -819,7 +867,7 @@ describe('MatchRunWorker', () => {
         JobListing[],
         MatchJobsHooks,
       ];
-      expect(hooks.requirementsAnyAge).toBeUndefined();
+      expect(hooks.cachedRequirementsOnly).toBeUndefined();
       expect(hooks.unbilledJobIds).toBeUndefined();
       for (const call of writer.writeScore.mock.calls) {
         expect(call[4]).not.toHaveProperty('unchangedSince');

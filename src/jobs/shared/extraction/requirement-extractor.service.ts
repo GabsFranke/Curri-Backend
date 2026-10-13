@@ -209,10 +209,22 @@ export interface ExtractionOptions {
   /** Default `normal`. */
   priority?: ExtractionPriority;
   /**
-   * Use a cached row whatever its age (`CacheReadOptions.anyAge`): only a
-   * missing row is extracted.
+   * A refresh: serve a cached row whatever its age
+   * (`CacheReadOptions.anyAge`) and never call the model. Without a usable
+   * cached row (or a running extraction of the same content to join) it
+   * throws {@link RequirementsNotCachedError}.
    */
-  anyAge?: boolean;
+  cachedOnly?: boolean;
+}
+
+/** {@link ExtractionOptions.cachedOnly} found no cached requirements. */
+export class RequirementsNotCachedError extends Error {
+  constructor(jobHash: string) {
+    super(
+      `No cached requirements for job hash ${jobHash.substring(0, 16)}...; a refresh never extracts`,
+    );
+    this.name = 'RequirementsNotCachedError';
+  }
 }
 
 /** Quality-model extraction calls in flight per process when the env is unset. */
@@ -367,7 +379,7 @@ export class RequirementExtractorService {
       return this.join(running);
     }
     const cached = await this.jobCacheService.getByHash(jobHash, {
-      anyAge: options.anyAge,
+      anyAge: options.cachedOnly ?? false,
     });
     if (cached && cached.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL) {
       this.logger.log('Cache hit, returning cached requirements');
@@ -382,6 +394,9 @@ export class RequirementExtractorService {
     const started = this.inFlight.get(jobHash);
     if (started) {
       return this.join(started);
+    }
+    if (options.cachedOnly) {
+      throw new RequirementsNotCachedError(jobHash);
     }
 
     const leading = this.extractUncached(

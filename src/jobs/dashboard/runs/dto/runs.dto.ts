@@ -161,7 +161,8 @@ export type FreeMatchUnavailableReason =
 /**
  * Why a requested posting was not scored (contract 3.1
  * `SkippedPosting.reason`): no longer in the feed (`NOT_FOUND`), no
- * requirements could be extracted (`EXTRACTION_FAILED`), not affordable
+ * requirements could be extracted, or for a refresh none are cached any
+ * more, as a refresh never extracts (`EXTRACTION_FAILED`), not affordable
  * when the run started (`INSUFFICIENT_BALANCE`), over the cost the user
  * agreed to when the run started (`COST_LIMIT`: see the error of that
  * name), hidden after a server-resolved selection chose it (`HIDDEN`), or
@@ -326,7 +327,9 @@ export type OutdatedSelectionReason =
  * it was scored from the Skills section only and a reading now exists) or
  * `scorer` (an older scorer or the old format; refreshed for free). Never
  * a changed description, which needs the user. The view `all`, best
- * relevance first, the free ones first, at most 200. A refresh never uses
+ * relevance first, the free ones first, at most 200. Only jobs whose
+ * requirements are cached (at any age) are selected: a refresh never
+ * extracts, so it costs at most the profile reading. A refresh never uses
  * the free match, and `maxCostCents` caps it: it scores what fits.
  */
 export class OutdatedSelectionDto {

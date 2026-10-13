@@ -336,6 +336,7 @@ function buildHarness() {
     prisma,
     feedWhere,
     new ProfileFingerprintService(prisma),
+    new JobCacheService(prisma, logger),
   );
   const matchRuns = new MatchRunsService(
     prisma,
@@ -1570,7 +1571,14 @@ describe('job runs on a real database (5899)', () => {
             completion_tokens: 0,
           });
           expect(run.usage).toEqual([]);
-          expect(run.cost_cents?.toNumber() ?? 0).toBe(0);
+          // Free by rule: settled as charged at 0, the free match untouched.
+          expect(run.charged_at).not.toBeNull();
+          expect(run.cost_cents?.toNumber()).toBe(0);
+          expect(await h.matchRuns.get(userId, queued.id)).toMatchObject({
+            free: false,
+            estimatedCostCents: 0,
+            charge: { free: false, costCents: 0 },
+          });
           expect(await chargesOf(userId)).toHaveLength(0);
           expect(await balanceOf(userId)).toBe(0);
         } finally {
@@ -1742,11 +1750,19 @@ describe('job runs on a real database (5899)', () => {
               origin: 'refresh',
             });
             expect(run.usage).toEqual([]);
+            expect(run.charged_at).not.toBeNull();
+            expect(run.cost_cents?.toNumber()).toBe(0);
+            expect(await h.matchRuns.get(userId, queued.id)).toMatchObject({
+              origin: 'refresh',
+              free: false,
+              estimatedCostCents: 0,
+              charge: { free: false, costCents: 0, freeMatchUsed: false },
+            });
             expect(
               h.extractor.extractRequirementsWithUsage,
             ).toHaveBeenLastCalledWith(expect.anything(), {
               priority: 'normal',
-              anyAge: true,
+              cachedOnly: true,
             });
             expect(await chargesOf(userId)).toHaveLength(0);
             expect(await balanceOf(userId)).toBe(0);
@@ -1761,6 +1777,63 @@ describe('job runs on a real database (5899)', () => {
               ).toBe(MATCH_SCORE_VERSION);
             }
             expect(await reasonsOf(userId)).toEqual([null, null]);
+          } finally {
+            await h.prisma.jobRequirementsCache.deleteMany({
+              where: { job_hash: { in: hashes } },
+            });
+          }
+        });
+
+        it('leaves out a job whose requirements are not cached: it stays outdated for a manual Re-score', async () => {
+          const userId = await createUser({ balanceCents: 1000 });
+          const postingIds = await seedMany(userId, 2);
+          await storeScores(
+            userId,
+            postingIds,
+            currentScore('old-fingerprint'),
+          );
+          const hashes = await cacheRequirements(postingIds.slice(0, 1));
+          try {
+            expect(await reasonsOf(userId)).toEqual(['profile', 'profile']);
+            const estimate = await h.matchRuns.estimate(userId, {
+              selection: { kind: 'outdated', reasons: ['profile'] },
+            });
+            expect(estimate).toMatchObject({
+              selectedJobs: 1,
+              matchingJobs: 1,
+              cachedJobs: 1,
+              uncachedJobs: 0,
+            });
+
+            cacheHits(1);
+            const calls =
+              h.extractor.extractRequirementsWithUsage.mock.calls.length;
+            const queued = await h.matchRuns.start(userId, {
+              selection: { kind: 'outdated', reasons: ['profile'] },
+              maxCostCents: 500,
+            });
+            await h.scheduler.drain();
+
+            expect(queued.postingIds).toEqual([postingIds[0]]);
+            expect(await runOf(queued.id)).toMatchObject({
+              status: 'completed',
+              scored: 1,
+            });
+            expect(
+              h.extractor.extractRequirementsWithUsage.mock.calls.length -
+                calls,
+            ).toBe(1);
+            const reasons = await h.prisma.userJobState.findMany({
+              where: { auth0_user_id: userId },
+              select: { posting_id: true, match_reading_id: true },
+            });
+            expect(
+              reasons.find((row) => row.posting_id === postingIds[1])
+                ?.match_reading_id,
+            ).toBe('reading-before');
+            expect((await reasonsOf(userId)).sort()).toEqual(
+              ['profile', null].sort(),
+            );
           } finally {
             await h.prisma.jobRequirementsCache.deleteMany({
               where: { job_hash: { in: hashes } },
@@ -4088,6 +4161,52 @@ describe('job runs on a real database (5899)', () => {
       // And a second write of the same refresh no longer matches.
       await write(70, first);
       expect(await overall()).toBe(80);
+    });
+
+    it('the jobs_scoring_live migration re-tiers stored scores at 80 and 70, leaving unscored rows alone', async () => {
+      const userId = await createUser();
+      // seedFeed adds at most 3 postings per call.
+      const postingIds = [
+        ...(await seedFeed(userId, 3)),
+        ...(await seedFeed(userId, 2)),
+      ];
+      const seeded: Array<[number | null, string | null]> = [
+        [85, 'strong'],
+        [79, 'strong'],
+        [70, 'moderate'],
+        [65, 'moderate'],
+        [null, null],
+      ];
+      for (const [index, [overall, tier]] of seeded.entries()) {
+        await h.prisma.userJobState.update({
+          where: key(userId, postingIds[index]),
+          data: { match_overall: overall, match_tier: tier },
+        });
+      }
+      const sql = readFileSync(
+        join(
+          __dirname,
+          '../../../../prisma/migrations/20261017100000_jobs_scoring_live/migration.sql',
+        ),
+        'utf8',
+      );
+      // The columns are already in place: only the tier recompute runs again.
+      const update = sql.slice(sql.indexOf('UPDATE'));
+      expect(update).toContain('"match_tier"');
+
+      await h.prisma.$executeRawUnsafe(update);
+
+      const tiers = await Promise.all(
+        postingIds.map(
+          async (postingId) =>
+            (
+              await h.prisma.userJobState.findUniqueOrThrow({
+                where: key(userId, postingId),
+              })
+            ).match_tier,
+        ),
+      );
+      expect(tiers).toEqual(['strong', 'moderate', 'moderate', 'weak', null]);
     });
 
     it('the clear_excerpt_scores migration clears the scores of excerpts and the scores made from an excerpt before a paste, and touches no other row', async () => {

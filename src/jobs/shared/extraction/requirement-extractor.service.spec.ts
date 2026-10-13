@@ -7,8 +7,12 @@ import {
   jobContentHash,
   MAX_EXTRACTION_PROMPT_CHARS,
   RequirementExtractorService,
+  RequirementsNotCachedError,
 } from './requirement-extractor.service';
-import { JobCacheService } from '../cache/job-cache.service';
+import {
+  JobCacheService,
+  KEYWORD_FALLBACK_MODEL,
+} from '../cache/job-cache.service';
 import { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { PrismaService } from '../../../database/prisma.service';
@@ -1135,7 +1139,7 @@ describe('RequirementExtractorService LLM budget', () => {
     expect(results.every((result) => result.usage !== null)).toBe(true);
   });
 
-  it('reads the cache at any age when asked: an expired row is served without a model call', async () => {
+  it('serves a cached row of any age for a refresh, without a model call', async () => {
     const service = build(2);
     const old = job('old');
     cache.getByHash.mockResolvedValue({
@@ -1145,7 +1149,7 @@ describe('RequirementExtractorService LLM budget', () => {
     });
 
     const result = await service.extractRequirementsWithUsage(old, {
-      anyAge: true,
+      cachedOnly: true,
     });
 
     expect(result).toMatchObject({ fromCache: true, usage: null });
@@ -1153,6 +1157,35 @@ describe('RequirementExtractorService LLM budget', () => {
       anyAge: true,
     });
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('never extracts for a refresh: no usable cached row throws, with no model call', async () => {
+    const service = build(2);
+    cache.getByHash.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 'fallback',
+      jobHash: 'hash',
+      requirements: { modelUsed: KEYWORD_FALLBACK_MODEL },
+    });
+
+    for (const id of ['missing', 'keywords']) {
+      await expect(
+        service.extractRequirementsWithUsage(job(id), { cachedOnly: true }),
+      ).rejects.toBeInstanceOf(RequirementsNotCachedError);
+    }
+    expect(invoke).not.toHaveBeenCalled();
+    expect(cache.set).not.toHaveBeenCalled();
+  });
+
+  it('reads the cache with the TTL otherwise', async () => {
+    const service = build(2);
+    const pending = service.extractRequirementsWithUsage(job('fresh'));
+    await tick();
+    gates.shift()!();
+    await pending;
+
+    expect(cache.getByHash).toHaveBeenCalledWith(jobContentHash(job('fresh')), {
+      anyAge: false,
+    });
   });
 
   it('starts a waiting card extraction before waiting bulk ones', async () => {

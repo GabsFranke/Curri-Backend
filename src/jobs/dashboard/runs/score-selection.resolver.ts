@@ -1,10 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { type JobPosting, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import {
+  JobCacheService,
+  KEYWORD_FALLBACK_MODEL,
+} from '../../shared/cache/job-cache.service';
 import type { JobSearchFiltersDto } from '../../dto/job-search-filters.dto';
 import { toSearchFiltersDto } from '../../dto/job.mappers';
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
 import {
+  contentHashForUser,
   EXCERPT_ONLY_WHERE,
   isScorable,
 } from '../core/custom-description.util';
@@ -128,9 +133,10 @@ export function selectionFeedQuery(
  *   (`matchTiers` ignored), by the feed's `relevance` order, at most the
  *   cap (and `n`).
  * - `outdated`: the scored rows of the view `all` whose score is outdated
- *   for one of the reasons (`scoreOutdatedReason`; never `description`),
- *   those outdated by the scorer (free) first, each by relevance, at most
- *   200.
+ *   for one of the reasons (`scoreOutdatedReason`; never `description`)
+ *   and whose requirements are cached at any age (a refresh never
+ *   extracts; the others stay outdated for a manual Re-score), those
+ *   outdated by the scorer (free) first, each by relevance, at most 200.
  *
  * Pending postings (already queued or scoring) and postings that cannot be
  * scored ({@link isScorable}) are left out and counted; excerpts are left
@@ -144,6 +150,7 @@ export class ScoreSelectionResolver {
     private readonly prisma: PrismaService,
     private readonly feedWhere: FeedWhereResolver,
     private readonly fingerprints: ProfileFingerprintService,
+    private readonly jobCache: JobCacheService,
   ) {}
 
   /**
@@ -254,11 +261,23 @@ export class ScoreSelectionResolver {
       }),
     ]);
     const context = { fingerprint, hasReading: reading !== null };
-    const outdated = rows.filter((row) => {
+    const withReason = rows.filter((row) => {
       const reason = scoreOutdatedReason(row, context);
       return (
         reason !== null && reason !== 'description' && reasons.includes(reason)
       );
+    });
+    // A refresh never extracts: only jobs whose requirements are cached.
+    const hashOf = (row: (typeof rows)[number]) =>
+      contentHashForUser(row.posting, row.custom_description);
+    const cache = withReason.length
+      ? await this.jobCache.getByHashes(withReason.map(hashOf), undefined, {
+          anyAge: true,
+        })
+      : new Map<string, never>();
+    const outdated = withReason.filter((row) => {
+      const entry = cache.get(hashOf(row));
+      return !!entry && entry.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL;
     });
     const free = outdated.filter((row) => outdatedByScorer(row));
     const paid = outdated.filter((row) => !outdatedByScorer(row));

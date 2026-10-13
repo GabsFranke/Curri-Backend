@@ -445,7 +445,7 @@ export class MatchingService {
         job,
         {
           priority: hooks.priority ?? 'normal',
-          ...(hooks.requirementsAnyAge ? { anyAge: true } : {}),
+          ...(hooks.cachedRequirementsOnly ? { cachedOnly: true } : {}),
         },
       );
     } catch (error) {

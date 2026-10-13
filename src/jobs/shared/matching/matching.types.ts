@@ -136,7 +136,7 @@ export interface MatchJobsHooks {
    * rescores content already extracted, so only a missing row costs an
    * extraction.
    */
-  requirementsAnyAge?: boolean;
+  cachedRequirementsOnly?: boolean;
 }
 
 /**

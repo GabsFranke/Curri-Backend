@@ -565,14 +565,14 @@ describe('MatchingService', () => {
       ]);
     });
 
-    it('reads cached requirements of any age when the caller asks', async () => {
+    it('reads only cached requirements, of any age, when the caller asks (a refresh)', async () => {
       await service.matchJobs(USER_ID, [createJob({ id: 'job-1' })], {
-        requirementsAnyAge: true,
+        cachedRequirementsOnly: true,
       });
 
       expect(mockExtractor.extractRequirementsWithUsage).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'job-1' }),
-        { priority: 'normal', anyAge: true },
+        { priority: 'normal', cachedOnly: true },
       );
     });
 

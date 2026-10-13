@@ -389,6 +389,8 @@ export class MatchRunWorker {
     }
 
     let scored = candidates;
+    /** Nothing affordable is left: the run fails with `shortBy`. */
+    let stopped = false;
     let estimate: number | null = null;
     let shortBy: Extract<
       SkippedPostingReason,
@@ -425,17 +427,37 @@ export class MatchRunWorker {
       const available =
         (await this.billing.getBalanceCents(userId)) -
         (await this.userState.heldCents(this.prisma, userId, others));
+      // A refresh never extracts: a job whose requirements left the cache
+      // since it was queued is left out, never priced or charged.
+      const kept = refresh
+        ? candidates.filter((candidate, index) => {
+            if (priced[index].cached) {
+              return true;
+            }
+            skipped.push(
+              skippedJson({
+                postingId: candidate.posting.id,
+                reason: 'EXTRACTION_FAILED',
+              }),
+            );
+            return false;
+          })
+        : candidates;
+      const keptPriced = refresh ? priced.filter((job) => job.cached) : priced;
       const costLimit = Math.min(...costLimits);
       shortBy = costLimit < available ? 'COST_LIMIT' : 'INSUFFICIENT_BALANCE';
       const prefix = this.billing.largestAffordablePrefix(
-        priced,
+        keptPriced,
         Math.min(available, costLimit),
-        priced.length,
+        keptPriced.length,
         { reading },
       );
-      scored = candidates.slice(0, prefix.jobs);
+      if (kept.length > 0 && prefix.jobs === 0) {
+        stopped = true;
+      }
+      scored = kept.slice(0, prefix.jobs);
       estimate = prefix.costCents;
-      for (const candidate of candidates.slice(prefix.jobs)) {
+      for (const candidate of kept.slice(prefix.jobs)) {
         skipped.push(
           skippedJson({ postingId: candidate.posting.id, reason: shortBy }),
         );
@@ -455,7 +477,7 @@ export class MatchRunWorker {
     if (guard.count === 0) {
       return { kind: 'lost' };
     }
-    if (candidates.length > 0 && scored.length === 0) {
+    if (stopped) {
       return { kind: 'stop', status: 'failed', error: shortBy };
     }
     return {
@@ -508,7 +530,7 @@ export class MatchRunWorker {
         readingDeadline: context.readingDeadline,
         ...(context.refresh
           ? {
-              requirementsAnyAge: true,
+              cachedRequirementsOnly: true,
               unbilledJobIds: context.unbilledJobIds,
             }
           : {}),

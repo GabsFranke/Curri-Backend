@@ -1,6 +1,10 @@
 import { HttpException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
+import {
+  type JobCacheService,
+  KEYWORD_FALLBACK_MODEL,
+} from '../../shared/cache/job-cache.service';
 import type { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import {
   MATCH_SCORE_VERSION,
@@ -52,8 +56,29 @@ describe('ScoreSelectionResolver', () => {
     $queryRaw: jest.Mock;
   };
   let resolver: ScoreSelectionResolver;
+  /** Model of the cached requirements by content hash; absent: not cached. */
+  let cachedModels: Map<string, string> | null;
+  let jobCache: { getByHashes: jest.Mock };
 
   beforeEach(() => {
+    cachedModels = null;
+    // Every hash cached unless `cachedModels` says otherwise.
+    jobCache = {
+      getByHashes: jest.fn((hashes: string[]) =>
+        Promise.resolve(
+          new Map(
+            hashes.flatMap((hash) => {
+              const model = cachedModels
+                ? cachedModels.get(hash)
+                : 'quality-model';
+              return model
+                ? [[hash, { requirements: { modelUsed: model } }]]
+                : [];
+            }),
+          ),
+        ),
+      ),
+    };
     prisma = {
       userJobState: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -74,6 +99,7 @@ describe('ScoreSelectionResolver', () => {
       {
         compute: jest.fn().mockResolvedValue('fp-now'),
       } as unknown as ProfileFingerprintService,
+      jobCache as unknown as JobCacheService,
     );
   });
 
@@ -324,6 +350,34 @@ describe('ScoreSelectionResolver', () => {
         'p-skills',
       ]);
       expect(withoutReading.states).toEqual([]);
+    });
+
+    it('takes only jobs whose requirements are cached, at any age: a refresh never extracts', async () => {
+      cachedModels = new Map([
+        ['hash-p-scorer', 'quality-model'],
+        ['hash-p-profile', KEYWORD_FALLBACK_MODEL],
+      ]);
+
+      const resolved = await resolver.resolve(
+        USER,
+        { kind: 'outdated' },
+        { pending: new Set(), free: false, now: NOW },
+      );
+
+      expect(resolved.states.map((state) => state.posting_id)).toEqual([
+        'p-scorer',
+      ]);
+      // The uncached ones stay outdated, out of every count.
+      expect(resolved).toMatchObject({
+        matchingJobs: 1,
+        alreadyQueuedJobs: 0,
+        unscorableJobs: 0,
+      });
+      expect(jobCache.getByHashes).toHaveBeenCalledWith(
+        expect.arrayContaining(['hash-p-scorer', 'hash-p-profile']),
+        undefined,
+        { anyAge: true },
+      );
     });
 
     it('caps a refresh at 200 postings', async () => {
