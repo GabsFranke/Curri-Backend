@@ -1,4 +1,9 @@
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
 import { ProfileItemStatus } from '@prisma/client';
+import { PrismaService } from '../../database/prisma.service';
+import { LoggerService } from '../../logger/logger.service';
+import { ProfileEmbeddingService } from './profile-embedding.service';
 import { EmbeddingUnavailableError } from '../../llm-proxy/llm-proxy.service';
 import {
   PROFILE_CHUNK_BACKFILL_BATCH_SIZE,
@@ -18,7 +23,7 @@ function rows(count: number, from = 0): Row[] {
   }));
 }
 
-function build() {
+function build(adapterHost: object = { httpAdapter: {} }) {
   const prisma = {
     profileItemVersion: { findMany: jest.fn() },
   };
@@ -28,8 +33,32 @@ function build() {
     prisma as never,
     embeddings as never,
     logger as never,
+    adapterHost as never,
   );
   return { service, prisma, embeddings, logger };
+}
+
+/** A module holding only the backfill service, over stubs. */
+function backfillHostModule(findMany: jest.Mock) {
+  @Module({
+    providers: [
+      ProfileChunkBackfillService,
+      {
+        provide: PrismaService,
+        useValue: { profileItemVersion: { findMany } },
+      },
+      {
+        provide: ProfileEmbeddingService,
+        useValue: { writeChunks: jest.fn() },
+      },
+      {
+        provide: LoggerService,
+        useValue: { log: jest.fn(), error: jest.fn() },
+      },
+    ],
+  })
+  class BackfillHostModule {}
+  return BackfillHostModule;
 }
 
 describe('ProfileChunkBackfillService', () => {
@@ -61,6 +90,49 @@ describe('ProfileChunkBackfillService', () => {
       service.onApplicationBootstrap();
 
       expect(prisma.profileItemVersion.findMany).not.toHaveBeenCalled();
+    });
+
+    it('does nothing without an HTTP adapter', () => {
+      process.env.NODE_ENV = 'production';
+      delete process.env.PROFILE_EMBEDDING_BACKFILL_DISABLED;
+      const { service, prisma } = build({ httpAdapter: undefined });
+
+      service.onApplicationBootstrap();
+
+      expect(prisma.profileItemVersion.findMany).not.toHaveBeenCalled();
+    });
+
+    it('runs in an HTTP application made by NestFactory.create', async () => {
+      process.env.NODE_ENV = 'production';
+      delete process.env.PROFILE_EMBEDDING_BACKFILL_DISABLED;
+      const findMany = jest.fn().mockResolvedValue([]);
+
+      const app = await NestFactory.create(backfillHostModule(findMany), {
+        logger: false,
+      });
+      try {
+        await app.init();
+        expect(findMany).toHaveBeenCalledTimes(1);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('does nothing in a standalone application context (CLI scripts)', async () => {
+      process.env.NODE_ENV = 'production';
+      delete process.env.PROFILE_EMBEDDING_BACKFILL_DISABLED;
+      const findMany = jest.fn().mockResolvedValue([]);
+
+      // createApplicationContext runs the bootstrap hooks itself.
+      const context = await NestFactory.createApplicationContext(
+        backfillHostModule(findMany),
+        { logger: false },
+      );
+      try {
+        expect(findMany).not.toHaveBeenCalled();
+      } finally {
+        await context.close();
+      }
     });
 
     it('starts the backfill without waiting for it', async () => {

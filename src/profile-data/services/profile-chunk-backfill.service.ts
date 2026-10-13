@@ -1,4 +1,5 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { HttpAdapterHost } from '@nestjs/core';
 import { ProfileItemStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EmbeddingUnavailableError } from '../../llm-proxy/llm-proxy.service';
@@ -13,8 +14,10 @@ export const PROFILE_CHUNK_BACKFILL_BATCH_SIZE = 50;
  * versions saved while the save path still wrote to the dropped
  * `content_embedding` column, or whose chunk write failed.
  *
- * Runs once on application bootstrap, in the background: startup does not
- * wait for it and a failure is only logged. Skipped when
+ * Runs once on bootstrap of the HTTP application, in the background:
+ * startup does not wait for it and a failure is only logged. Skipped in a
+ * standalone application context (`NestFactory.createApplicationContext`,
+ * which CLI scripts use and which has no HTTP adapter), and when
  * `NODE_ENV === 'test'` or `PROFILE_EMBEDDING_BACKFILL_DISABLED === 'true'`.
  */
 @Injectable()
@@ -23,12 +26,14 @@ export class ProfileChunkBackfillService implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     private readonly embeddings: ProfileEmbeddingService,
     private readonly logger: LoggerService,
+    private readonly adapterHost: HttpAdapterHost,
   ) {}
 
   onApplicationBootstrap(): void {
     if (
       process.env.NODE_ENV === 'test' ||
-      process.env.PROFILE_EMBEDDING_BACKFILL_DISABLED === 'true'
+      process.env.PROFILE_EMBEDDING_BACKFILL_DISABLED === 'true' ||
+      !this.adapterHost.httpAdapter
     ) {
       return;
     }

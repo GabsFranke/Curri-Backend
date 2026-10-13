@@ -16,6 +16,7 @@
  * embedding proxy is a stub.
  */
 import { randomUUID } from 'crypto';
+import type { HttpAdapterHost } from '@nestjs/core';
 import {
   CreatorType,
   type Prisma,
@@ -425,7 +426,11 @@ describe('ProfileSemanticSearchService chunked searches', () => {
 });
 
 describe('ProfileChunkBackfillService.backfill', () => {
-  const backfill = new ProfileChunkBackfillService(prisma, embeddings, logger);
+  // backfill() is called directly; only the bootstrap hook reads the
+  // HTTP adapter.
+  const backfill = new ProfileChunkBackfillService(prisma, embeddings, logger, {
+    httpAdapter: undefined,
+  } as unknown as HttpAdapterHost);
 
   /** ACTIVE versions without chunks in the whole database. */
   async function chunklessActiveCount(): Promise<number> {
