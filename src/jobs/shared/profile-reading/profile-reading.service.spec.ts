@@ -311,10 +311,6 @@ describe('ProfileReadingService', () => {
         'a reading that failed 3 times',
         { status: 'failed', lapsed: true, attempts: 3 },
       ],
-      [
-        'a lapsed third attempt',
-        { status: 'running', lapsed: true, attempts: 3 },
-      ],
     ])('makes no call when it finds %s', async (_label, row) => {
       existing = { id: 'reading-1', ...row };
 
@@ -371,6 +367,35 @@ describe('ProfileReadingService', () => {
         sqlOf(call).includes("SET status = 'done'"),
       )!;
       expect(done[1]).toBe('quality-model');
+    });
+
+    it('claims nothing for a reading waiting for its turn', async () => {
+      let release!: () => void;
+      invoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () =>
+              resolve({ content: JSON.stringify(REPLY), usage_metadata: {} });
+          }),
+      );
+      const claims = () =>
+        tx.$queryRaw.mock.calls
+          .map(sqlOf)
+          .filter((sql) =>
+            sql.includes('INSERT INTO user_content.profile_readings'),
+          ).length;
+
+      const first = service.ensureFresh('auth0|one');
+      const second = service.ensureFresh('auth0|two');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      // The first reading is in its model call; the second has not claimed.
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(claims()).toBe(1);
+      release();
+      await Promise.all([first, second]);
+      expect(claims()).toBe(2);
+      expect(invoke).toHaveBeenCalledTimes(2);
     });
 
     it('runs one reading call at a time per process, inside the shared limiter', async () => {
@@ -443,13 +468,17 @@ describe('ProfileReadingService', () => {
     it.each([
       [
         'a running claim older than 10 minutes',
-        { status: 'running', lapsed: true, attempts: 1 },
+        { status: 'running', lapsed: true, attempts: 0 },
+      ],
+      [
+        'a lapsed claim of a profile that failed 3 times before',
+        { status: 'running', lapsed: true, attempts: 3 },
       ],
       [
         'a reading that failed twice',
         { status: 'failed', lapsed: false, attempts: 2 },
       ],
-    ])('takes over %s, counting the attempt', async (_label, row) => {
+    ])('takes over %s without counting a failure', async (_label, row) => {
       existing = { id: 'reading-1', ...row };
 
       await service.ensureFresh(USER);
@@ -458,8 +487,8 @@ describe('ProfileReadingService', () => {
         .map(sqlOf)
         .find((sql) => sql.includes('UPDATE'));
       expect(takeover).toContain("SET status = 'running'");
-      expect(takeover).toContain('attempts = attempts + 1');
-      expect(takeover).toContain('AND attempts < ');
+      expect(takeover).not.toContain('attempts = attempts + 1');
+      expect(takeover).toContain("status = 'failed' AND attempts < ");
       expect(invoke).toHaveBeenCalledTimes(1);
     });
 
@@ -482,6 +511,7 @@ describe('ProfileReadingService', () => {
 
       const [failed] = prisma.$executeRaw.mock.calls;
       expect(sqlOf(failed)).toContain("SET status = 'failed'");
+      expect(sqlOf(failed)).toContain('attempts = attempts + 1');
       expect(sqlOf(failed)).toContain('AND created_at = ');
       const values = failed.slice(1);
       expect(values).toEqual(

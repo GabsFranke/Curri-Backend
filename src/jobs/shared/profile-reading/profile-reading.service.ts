@@ -53,9 +53,10 @@ export const PROFILE_READINGS_LOCK_NAMESPACE = 41_208;
 export const PROFILE_READING_WINDOW_MINUTES = 10;
 
 /**
- * Readings started for one (user, fingerprint, prompt version) before it is
+ * Failed readings of one (user, fingerprint, prompt version) before it is
  * given up: a profile whose reading failed this often is not read again
- * until it changes.
+ * until it changes. `profile_readings.attempts` counts the failures only;
+ * taking over a lapsed claim is not one.
  */
 export const MAX_READING_ATTEMPTS = 3;
 
@@ -138,7 +139,7 @@ function failureMessage(error: unknown): string {
  */
 @Injectable()
 export class ProfileReadingService {
-  /** At most one reading call of this process at a time. */
+  /** At most one reading of this process at a time, from claim to store. */
   private readonly readingSlot = new ExtractionLimiter(1);
 
   constructor(
@@ -216,15 +217,19 @@ export class ProfileReadingService {
    * - Claim: a `running` row for (user, fingerprint, prompt version),
    *   inserted with ON CONFLICT DO NOTHING under a per-user advisory lock,
    *   so no instance or lane starts a second call for the same profile. A
-   *   `running` row older than {@link PROFILE_READING_WINDOW_MINUTES}, or a
-   *   `failed` one, may be taken over, up to {@link MAX_READING_ATTEMPTS}
-   *   starts in all; then that profile is not read again until it changes.
+   *   `running` row older than {@link PROFILE_READING_WINDOW_MINUTES} may be
+   *   taken over, and so may a `failed` one that failed fewer than
+   *   {@link MAX_READING_ATTEMPTS} times; after that many failures the
+   *   profile is not read again until it changes.
    * - Rate limit: no reading starts while another of the user's readings
    *   started within the window; a profile change inside it is read at the
    *   first call after it.
-   * - The model call waits for a slot of the extraction limiter.
-   * - Failure: the row turns `failed` with the reason (never profile text)
-   *   and the last good reading stays in use.
+   * - Turns: the readings of a process run one at a time, each from its
+   *   claim to its store; a reading waiting for its turn has claimed
+   *   nothing. The model call also waits for a slot of the extraction
+   *   limiter.
+   * - Failure: the row turns `failed` with the reason (never profile text),
+   *   its failure count grows, and the last good reading stays in use.
    * - Success: the user's older done and failed readings are deleted.
    */
   async ensureFresh(userId: string): Promise<void> {
@@ -260,10 +265,17 @@ export class ProfileReadingService {
   }
 
   /**
-   * Claims first, from the version ids alone; only a claimed reading loads
-   * the item data and builds the chat model.
+   * The whole reading runs in this process's reading slot
+   * ({@link readingSlot}): a reading waiting for its turn holds no claim, so
+   * no claim can lapse in the queue and be read twice. Inside, it claims
+   * first, from the version ids alone; only a claimed reading loads the item
+   * data and builds the chat model.
    */
-  private async refresh(userId: string): Promise<void> {
+  private refresh(userId: string): Promise<void> {
+    return this.readingSlot.run('normal', () => this.readInSlot(userId));
+  }
+
+  private async readInSlot(userId: string): Promise<void> {
     const versionIds = await this.activeVersionIds(userId);
     if (versionIds.length === 0) {
       return;
@@ -355,7 +367,8 @@ export class ProfileReadingService {
         existing &&
         (existing.status === 'done' ||
           (existing.status === 'running' && !existing.lapsed) ||
-          existing.attempts >= MAX_READING_ATTEMPTS)
+          (existing.status === 'failed' &&
+            existing.attempts >= MAX_READING_ATTEMPTS))
       ) {
         return null;
       }
@@ -375,10 +388,10 @@ export class ProfileReadingService {
             UPDATE user_content.profile_readings
             SET status = 'running', model = '', reading = NULL,
                 error = NULL, input_tokens = NULL, output_tokens = NULL,
-                completed_at = NULL, created_at = now() AT TIME ZONE 'UTC',
-                attempts = attempts + 1
-            WHERE id = ${existing.id} AND status <> 'done'
-              AND attempts < ${MAX_READING_ATTEMPTS}
+                completed_at = NULL, created_at = now() AT TIME ZONE 'UTC'
+            WHERE id = ${existing.id}
+              AND (status = 'running'
+                   OR (status = 'failed' AND attempts < ${MAX_READING_ATTEMPTS}))
             RETURNING id, created_at
           `
         : await tx.$queryRaw<Array<{ id: string; created_at: Date }>>`
@@ -395,9 +408,9 @@ export class ProfileReadingService {
   }
 
   /**
-   * The model call, in a slot of the shared quality-model limiter. The
-   * readings of this process take turns ({@link readingSlot}), so they never
-   * hold more than one of the shared slots.
+   * The model call, in a slot of the shared quality-model limiter. It runs
+   * inside {@link readingSlot}, so the readings of this process never hold
+   * more than one of the shared slots.
    */
   private async read(
     model: BaseChatModel,
@@ -405,21 +418,19 @@ export class ProfileReadingService {
     items: ActiveItem[],
   ): Promise<{ text: string; usage: TokenUsage }> {
     const input = buildProfileReadingInput(items);
-    const response = await this.readingSlot.run('normal', () =>
-      this.extractor.runQualityModelCall('normal', () =>
-        withThrottleRetry(
-          () =>
-            model.invoke([
-              new SystemMessage(PROFILE_READING_SYSTEM_PROMPT),
-              new HumanMessage(input),
-            ]),
-          {
-            onRetry: (attempt, delayMs) =>
-              this.logger.warn(
-                `Profile reading call was throttled; retry ${attempt} in ${delayMs}ms`,
-              ),
-          },
-        ),
+    const response = await this.extractor.runQualityModelCall('normal', () =>
+      withThrottleRetry(
+        () =>
+          model.invoke([
+            new SystemMessage(PROFILE_READING_SYSTEM_PROMPT),
+            new HumanMessage(input),
+          ]),
+        {
+          onRetry: (attempt, delayMs) =>
+            this.logger.warn(
+              `Profile reading call was throttled; retry ${attempt} in ${delayMs}ms`,
+            ),
+        },
       ),
     );
     const text = readResponseText(response.content);
@@ -520,6 +531,7 @@ export class ProfileReadingService {
       await this.prisma.$executeRaw`
         UPDATE user_content.profile_readings
         SET status = 'failed', model = ${model}, error = ${message},
+            attempts = attempts + 1,
             input_tokens = ${usage?.promptTokens ?? null},
             output_tokens = ${usage?.completionTokens ?? null},
             completed_at = now() AT TIME ZONE 'UTC'

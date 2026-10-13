@@ -919,7 +919,7 @@ model ProfileReading {
   error          String? // why it failed; never profile text
   input_tokens   Int?                 @map("input_tokens")
   output_tokens  Int?                 @map("output_tokens")
-  attempts       Int                  @default(1) // starts of this (user, fingerprint, prompt version); not retried after 3
+  attempts       Int                  @default(0) // failed readings of this (user, fingerprint, prompt version); not retried after 3
   created_at     DateTime             @default(now()) @map("created_at") // when this reading started (reset when a stale claim is taken over)
   completed_at   DateTime?            @map("completed_at")
   items          ProfileReadingItem[]

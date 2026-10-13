@@ -51,7 +51,10 @@ import type { BillingService } from '../../../billing/billing.service';
 import { UsersService } from '../../../users/users.service';
 import type { WelcomeBonusService } from '../../../users/welcome-bonus.service';
 import { PROFILE_READING_PROMPT_VERSION } from './profile-reading.prompt';
-import { ProfileReadingService } from './profile-reading.service';
+import {
+  ProfileReadingService,
+  readingFingerprint,
+} from './profile-reading.service';
 
 const DB_URL = process.env.PROFILE_READING_TEST_DATABASE_URL ?? '';
 if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
@@ -422,7 +425,7 @@ describe('profile readings on a real database (5899)', () => {
     expect(readingInvoke).toHaveBeenCalledTimes(4);
     const rows = await readings(userId);
     expect(rows.map(({ status, attempts }) => ({ status, attempts }))).toEqual([
-      { status: 'done', attempts: 1 },
+      { status: 'done', attempts: 0 },
     ]);
   });
 
@@ -441,6 +444,7 @@ describe('profile readings on a real database (5899)', () => {
     expect(rows).toHaveLength(2);
     expect(rows[1]).toMatchObject({
       status: 'failed',
+      attempts: 1,
       error: 'The reply is not a JSON object',
       reading: null,
       input_tokens: 3300,
@@ -454,20 +458,25 @@ describe('profile readings on a real database (5899)', () => {
     expect(readingInvoke).toHaveBeenCalledTimes(2);
   });
 
-  it('takes over a running claim older than 10 minutes, in place', async () => {
+  it('takes over a running claim older than 10 minutes, in place, without counting a failure', async () => {
     const userId = await userWithProfile();
     const reader = newReader();
     // A crashed instance's claim of the current profile.
-    readingInvoke.mockRejectedValueOnce(new Error('instance died'));
-    await reader.ensureFresh(userId);
-    const [claim] = await readings(userId);
-    await prisma.$executeRaw`
-      UPDATE user_content.profile_readings
-      SET status = 'running', error = NULL
-      WHERE id = ${claim.id}
+    const versions = await prisma.profileItemVersion.findMany({
+      where: { auth0_user_id: userId, status: ProfileItemStatus.ACTIVE },
+      select: { id: true },
+    });
+    const fingerprint = readingFingerprint(versions.map((row) => row.id));
+    const [claim] = await prisma.$queryRaw<Array<{ id: string }>>`
+      INSERT INTO user_content.profile_readings
+        (id, auth0_user_id, fingerprint, prompt_version, model, status, created_at)
+      VALUES (gen_random_uuid()::text, ${userId}, ${fingerprint},
+              ${PROFILE_READING_PROMPT_VERSION}, '', 'running',
+              now() AT TIME ZONE 'UTC')
+      RETURNING id
     `;
     await reader.ensureFresh(userId);
-    expect(readingInvoke).toHaveBeenCalledTimes(1);
+    expect(readingInvoke).not.toHaveBeenCalled();
 
     await backdate(userId);
     await reader.ensureFresh(userId);
@@ -477,9 +486,66 @@ describe('profile readings on a real database (5899)', () => {
     expect(rows[0]).toMatchObject({
       id: claim.id,
       status: 'done',
-      attempts: 2,
+      attempts: 0,
     });
-    expect(readingInvoke).toHaveBeenCalledTimes(2);
+    expect(readingInvoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('a reading waiting for its turn past the 10 minutes holds no claim: one model call per user', async () => {
+    const first = await userWithProfile();
+    const second = await userWithProfile();
+    const firstMarker = `first-${RUN}`;
+    const secondMarker = `second-${RUN}`;
+    await addItem(first, SectionType.SKILLS, { skill_name: firstMarker });
+    await addItem(second, SectionType.SKILLS, { skill_name: secondMarker });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = { first: 0, second: 0 };
+    readingInvoke.mockImplementation(
+      async (messages: Array<{ content: unknown }>) => {
+        const profile = String(messages[1].content);
+        if (profile.includes(firstMarker)) {
+          calls.first++;
+          await gate;
+        }
+        if (profile.includes(secondMarker)) {
+          calls.second++;
+        }
+        return replyWith(JSON.stringify(READING_REPLY));
+      },
+    );
+    const reader = newReader();
+
+    // The first user's reading is in its model call; the second waits.
+    const firstReading = reader.ensureFresh(first);
+    for (let tick = 0; tick < 200 && calls.first === 0; tick++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const queued = reader.ensureFresh(second);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await readings(second)).toEqual([]);
+
+    // More than 10 minutes pass (a claim the second user held would have
+    // lapsed); another instance reads the second user.
+    await backdate(second);
+    await newReader().ensureFresh(second);
+    expect(calls.second).toBe(1);
+
+    release();
+    await Promise.all([firstReading, queued]);
+
+    // The queued reading found the second user read and called nothing.
+    expect(calls).toEqual({ first: 1, second: 1 });
+    for (const userId of [first, second]) {
+      expect(
+        (await readings(userId)).map(({ status, attempts }) => ({
+          status,
+          attempts,
+        })),
+      ).toEqual([{ status: 'done', attempts: 0 }]);
+    }
   });
 
   describe('shadow scores of a match run', () => {
