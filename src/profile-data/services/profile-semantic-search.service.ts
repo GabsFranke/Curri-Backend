@@ -260,17 +260,20 @@ export class ProfileSemanticSearchService {
       >`
         WITH chunk_matches AS (
           SELECT 
-            version_id,
-            canonical_id,
-            section_type,
-            chunk_type,
-            chunk_text,
-            1 - (content_embedding <=> ${embeddingVector}::vector) as similarity,
-            ROW_NUMBER() OVER (PARTITION BY version_id ORDER BY content_embedding <=> ${embeddingVector}::vector) as rank_in_item
-          FROM user_content.profile_item_chunks
-          WHERE auth0_user_id = ${userId}
-            AND content_embedding IS NOT NULL
-          ORDER BY content_embedding <=> ${embeddingVector}::vector
+            c.version_id,
+            c.canonical_id,
+            c.section_type,
+            c.chunk_type,
+            c.chunk_text,
+            1 - (c.content_embedding <=> ${embeddingVector}::vector) as similarity,
+            ROW_NUMBER() OVER (PARTITION BY c.version_id ORDER BY c.content_embedding <=> ${embeddingVector}::vector) as rank_in_item
+          FROM user_content.profile_item_chunks c
+          -- Only chunks of ACTIVE versions compete for the 100 nearest
+          JOIN user_content.profile_item_versions cv ON cv.id = c.version_id
+          WHERE c.auth0_user_id = ${userId}
+            AND cv.status = 'ACTIVE'
+            AND c.content_embedding IS NOT NULL
+          ORDER BY c.content_embedding <=> ${embeddingVector}::vector
           LIMIT 100
         ),
         item_scores AS (
@@ -383,18 +386,21 @@ export class ProfileSemanticSearchService {
       >`
         WITH chunk_matches AS (
           SELECT 
-            version_id,
-            canonical_id,
-            section_type,
-            chunk_type,
-            chunk_text,
-            1 - (content_embedding <=> ${embeddingVector}::vector) as similarity,
-            ROW_NUMBER() OVER (PARTITION BY version_id ORDER BY content_embedding <=> ${embeddingVector}::vector) as rank_in_item
-          FROM user_content.profile_item_chunks
-          WHERE auth0_user_id = ${userId}
-            AND content_embedding IS NOT NULL
-            AND (1 - (content_embedding <=> ${embeddingVector}::vector)) >= 0.5
-          ORDER BY content_embedding <=> ${embeddingVector}::vector
+            c.version_id,
+            c.canonical_id,
+            c.section_type,
+            c.chunk_type,
+            c.chunk_text,
+            1 - (c.content_embedding <=> ${embeddingVector}::vector) as similarity,
+            ROW_NUMBER() OVER (PARTITION BY c.version_id ORDER BY c.content_embedding <=> ${embeddingVector}::vector) as rank_in_item
+          FROM user_content.profile_item_chunks c
+          -- Only chunks of ACTIVE versions compete for the 100 nearest
+          JOIN user_content.profile_item_versions cv ON cv.id = c.version_id
+          WHERE c.auth0_user_id = ${userId}
+            AND cv.status = 'ACTIVE'
+            AND c.content_embedding IS NOT NULL
+            AND (1 - (c.content_embedding <=> ${embeddingVector}::vector)) >= 0.5
+          ORDER BY c.content_embedding <=> ${embeddingVector}::vector
           LIMIT 100
         ),
         item_scores AS (

@@ -1,6 +1,7 @@
 /**
- * Real-database checks of the profile chunk embeddings: the concurrency case
- * mocks cannot prove (the advisory lock around the delete and insert).
+ * Real-database checks of the profile chunk embeddings: what mocks cannot
+ * prove (the advisory lock around the delete and insert, and the pgvector
+ * searches keeping chunks of superseded versions out).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -24,6 +25,7 @@ import type { LlmProxyService } from '../llm-proxy/llm-proxy.service';
 import type { LoggerService } from '../logger/logger.service';
 import { ProfileChunkGeneratorService } from './services/profile-chunk-generator.service';
 import { ProfileEmbeddingService } from './services/profile-embedding.service';
+import { ProfileSemanticSearchService } from './services/profile-semantic-search.service';
 
 const DB_URL = process.env.PROFILE_EMBEDDINGS_TEST_DATABASE_URL ?? '';
 if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
@@ -55,12 +57,19 @@ const proxy = {
   generateEmbeddings: jest.fn((texts: string[]) =>
     Promise.resolve(texts.map((_text, index) => axis(index))),
   ),
+  // Every search query embeds to the first axis.
+  generateEmbedding: jest.fn(() => Promise.resolve(axis(0))),
 };
 const embeddings = new ProfileEmbeddingService(
   prisma,
   proxy as unknown as LlmProxyService,
   logger,
   new ProfileChunkGeneratorService(logger),
+);
+const search = new ProfileSemanticSearchService(
+  prisma,
+  proxy as unknown as LlmProxyService,
+  logger,
 );
 
 const users: string[] = [];
@@ -239,5 +248,81 @@ describe('ProfileEmbeddingService.writeChunks', () => {
     expect(proxy.generateEmbeddings).not.toHaveBeenCalled();
     expect(await chunkRows(superseded)).toEqual([]);
     expect(await chunkRows(draft)).toEqual([]);
+  });
+});
+
+/** Stores one chunk per vector for a version, bypassing the writer. */
+async function insertChunks(
+  versionId: string,
+  vectors: number[][],
+): Promise<void> {
+  const version = await prisma.profileItemVersion.findUniqueOrThrow({
+    where: { id: versionId },
+  });
+  const indexes = vectors.map((_vector, index) => index);
+  const texts = vectors.map(
+    (_vector, index) => `chunk ${index} of ${versionId}`,
+  );
+  const literals = vectors.map((vector) => `[${vector.join(',')}]`);
+  await prisma.$executeRaw`
+    INSERT INTO user_content.profile_item_chunks (
+      id, version_id, canonical_id, auth0_user_id, section_type,
+      chunk_type, chunk_index, chunk_text, content_embedding
+    )
+    SELECT gen_random_uuid(), ${versionId}, ${version.canonical_id},
+      ${version.auth0_user_id}, ${version.section_type}::user_content."SectionType",
+      'HIGHLIGHT'::user_content."ChunkType", c.chunk_index, c.chunk_text,
+      c.embedding::vector
+    FROM unnest(${indexes}::int[], ${texts}::text[], ${literals}::text[])
+      AS c(chunk_index, chunk_text, embedding)
+  `;
+}
+
+describe('ProfileSemanticSearchService chunked searches', () => {
+  // Cosine similarity 0.8 to the query (the first axis).
+  const ACTIVE_VECTOR = [0.8, 0.6, ...new Array<number>(1022).fill(0)];
+
+  /**
+   * An item whose ACTIVE version has one chunk at similarity 0.8, and whose
+   * SUPERSEDED previous version has 101 chunks at similarity 1: more than
+   * the 100 nearest chunks the searches look at.
+   */
+  async function itemWithCrowdingHistory() {
+    const userId = await newUser();
+    const canonicalId = randomUUID();
+    const superseded = await createVersion(userId, {
+      canonicalId,
+      version: 1,
+      status: ProfileItemStatus.SUPERSEDED,
+      data: { job_title: 'Old title' },
+    });
+    const active = await createVersion(userId, {
+      canonicalId,
+      version: 2,
+      status: ProfileItemStatus.ACTIVE,
+      data: { job_title: 'Current title' },
+    });
+    await insertChunks(superseded, new Array<number[]>(101).fill(axis(0)));
+    await insertChunks(active, [ACTIVE_VECTOR]);
+    return { userId, active };
+  }
+
+  it('searchProfileChunked finds the ACTIVE version past nearer superseded chunks', async () => {
+    const { userId, active } = await itemWithCrowdingHistory();
+
+    const results = await search.searchProfileChunked(userId, 'billing');
+
+    expect(results.map((result) => result.id)).toEqual([active]);
+    expect(results[0].similarity).toBeCloseTo(0.8, 5);
+    expect(results[0].data).toEqual({ job_title: 'Current title' });
+  });
+
+  it('searchForJobChunked finds the ACTIVE version past nearer superseded chunks', async () => {
+    const { userId, active } = await itemWithCrowdingHistory();
+
+    const results = await search.searchForJobChunked(userId, 'billing');
+
+    expect(results.map((result) => result.id)).toEqual([active]);
+    expect(results[0].similarity).toBeCloseTo(0.8, 5);
   });
 });
