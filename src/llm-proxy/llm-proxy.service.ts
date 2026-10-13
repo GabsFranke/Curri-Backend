@@ -30,6 +30,9 @@ export interface LlmModelConfig {
   [key: string]: unknown; // Allow other specific model params, but prefer unknown over any
 }
 
+/** Texts per Cohere Embed v3 request: Bedrock rejects more than 96. */
+export const EMBEDDING_BATCH_SIZE = 96;
+
 @Injectable()
 export class LlmProxyService {
   private fallbackProvider: string | null = null;
@@ -472,12 +475,47 @@ export class LlmProxyService {
     text: string,
     inputType: 'search_query' | 'search_document' = 'search_document',
   ): Promise<number[]> {
-    // Validate text is not empty or whitespace-only
-    if (!text || text.trim().length === 0) {
+    const [embedding] = await this.generateEmbeddings([text], inputType);
+    return embedding;
+  }
+
+  /**
+   * Generate embeddings for several texts with Cohere Embed English v3 (via
+   * AWS Bedrock), {@link EMBEDDING_BATCH_SIZE} texts per request, one request
+   * at a time. Each request is retried like a single embedding.
+   *
+   * @param texts - Texts to embed; none may be empty or whitespace-only
+   * @param inputType - 'search_query' for queries, 'search_document' for documents (default: 'search_document')
+   * @returns One 1024-dimensional float array per text, in the order of `texts`
+   * @throws Error if a text is empty, or a request fails after retries
+   */
+  async generateEmbeddings(
+    texts: string[],
+    inputType: 'search_query' | 'search_document' = 'search_document',
+  ): Promise<number[][]> {
+    // Validate no text is empty or whitespace-only
+    if (texts.some((text) => !text || text.trim().length === 0)) {
       this.logger.warn('Empty or whitespace-only text provided for embedding');
       throw new Error('Embedding generation failed: Text cannot be empty');
     }
 
+    const embeddings: number[][] = [];
+    for (let start = 0; start < texts.length; start += EMBEDDING_BATCH_SIZE) {
+      const batch = texts.slice(start, start + EMBEDDING_BATCH_SIZE);
+      embeddings.push(...(await this.embedBatch(batch, inputType)));
+    }
+    return embeddings;
+  }
+
+  /**
+   * One Bedrock request for at most {@link EMBEDDING_BATCH_SIZE} texts, with
+   * retries and exponential backoff on throttling, unavailability, timeouts
+   * and connection resets.
+   */
+  private async embedBatch(
+    texts: string[],
+    inputType: 'search_query' | 'search_document',
+  ): Promise<number[][]> {
     const modelId = 'cohere.embed-english-v3';
     const maxRetries = 3;
     const baseDelay = 1000; // 1 second
@@ -485,7 +523,7 @@ export class LlmProxyService {
     for (let attempt = 0; attempt < maxRetries; attempt++) {
       try {
         this.logger.debug(
-          `Generating embedding (attempt ${attempt + 1}/${maxRetries}, input_type: ${inputType})`,
+          `Generating ${texts.length} embedding(s) (attempt ${attempt + 1}/${maxRetries}, input_type: ${inputType})`,
         );
 
         const response = await this.bedrockClient.send(
@@ -494,7 +532,7 @@ export class LlmProxyService {
             contentType: 'application/json',
             accept: 'application/json',
             body: JSON.stringify({
-              texts: [text],
+              texts,
               input_type: inputType,
               truncate: 'END', // Truncate from end if text is too long
             }),
@@ -507,7 +545,7 @@ export class LlmProxyService {
 
         const responseBody = JSON.parse(
           new TextDecoder().decode(response.body),
-        ) as { embeddings?: unknown[][] };
+        ) as { embeddings?: unknown[] };
 
         if (
           !responseBody.embeddings ||
@@ -517,45 +555,49 @@ export class LlmProxyService {
           throw new Error('Invalid embedding format in response');
         }
 
-        const embedding = responseBody.embeddings[0];
-
-        if (!Array.isArray(embedding)) {
-          throw new Error('Embedding is not an array');
-        }
-
-        // Validate all elements are numbers
-        const validEmbedding: number[] = embedding.every(
-          (item: unknown) => typeof item === 'number',
-        )
-          ? embedding
-          : [];
-
-        if (validEmbedding.length === 0) {
-          throw new Error('Embedding array contains non-numeric values');
-        }
-
-        // Validate embedding dimensions (Cohere v3 is 1024)
-        if (validEmbedding.length !== 1024) {
+        if (responseBody.embeddings.length !== texts.length) {
           throw new Error(
-            `Invalid embedding dimension: ${validEmbedding.length}, expected 1024`,
+            `Invalid embedding count: ${responseBody.embeddings.length}, expected ${texts.length}`,
           );
         }
 
-        this.logger.debug('Successfully generated embedding');
+        const validEmbeddings = responseBody.embeddings.map((embedding) => {
+          if (!Array.isArray(embedding)) {
+            throw new Error('Embedding is not an array');
+          }
+
+          // Validate all elements are numbers
+          if (!embedding.every((item: unknown) => typeof item === 'number')) {
+            throw new Error('Embedding array contains non-numeric values');
+          }
+
+          // Validate embedding dimensions (Cohere v3 is 1024)
+          if (embedding.length !== 1024) {
+            throw new Error(
+              `Invalid embedding dimension: ${embedding.length}, expected 1024`,
+            );
+          }
+
+          return embedding;
+        });
+
+        this.logger.debug(
+          `Successfully generated ${validEmbeddings.length} embedding(s)`,
+        );
 
         // Track usage for monitoring (estimate tokens: ~1 token per 4 characters)
-        const estimatedTokens = Math.ceil(text.length / 4);
+        const textLength = texts.reduce((sum, text) => sum + text.length, 0);
         this.logger.log({
           message: 'Embedding generation usage tracked',
           model: modelId,
           inputType,
-          estimatedInputTokens: estimatedTokens,
-          textLength: text.length,
+          estimatedInputTokens: Math.ceil(textLength / 4),
+          textLength,
           dimensions: 1024,
           context: 'EmbeddingUsage',
         });
 
-        return validEmbedding;
+        return validEmbeddings;
       } catch (error) {
         const isLastAttempt = attempt === maxRetries - 1;
         const errorMessage =
