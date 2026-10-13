@@ -1,7 +1,8 @@
 /**
  * Real-database checks of the profile chunk embeddings: what mocks cannot
- * prove (the advisory lock around the delete and insert, and the pgvector
- * searches keeping chunks of superseded versions out).
+ * prove (the advisory lock around the delete and insert, the pgvector
+ * searches keeping chunks of superseded versions out, and the backfill's
+ * selection of versions without chunks).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -10,7 +11,9 @@
  *     npx jest src/profile-data --testRegex='db-spec\.ts$' --coverage=false --runInBand
  *
  * Every row it writes belongs to its own random users and is deleted
- * afterwards. No model is called: the embedding proxy is a stub.
+ * afterwards. The backfill runs over the whole database, so its tests first
+ * check that no other ACTIVE version lacks chunks. No model is called: the
+ * embedding proxy is a stub.
  */
 import { randomUUID } from 'crypto';
 import {
@@ -23,6 +26,7 @@ import {
 import type { PrismaService } from '../database/prisma.service';
 import type { LlmProxyService } from '../llm-proxy/llm-proxy.service';
 import type { LoggerService } from '../logger/logger.service';
+import { ProfileChunkBackfillService } from './services/profile-chunk-backfill.service';
 import { ProfileChunkGeneratorService } from './services/profile-chunk-generator.service';
 import { ProfileEmbeddingService } from './services/profile-embedding.service';
 import { ProfileSemanticSearchService } from './services/profile-semantic-search.service';
@@ -46,10 +50,10 @@ const axis = (index: number): number[] => {
 const prisma = new PrismaClient({
   datasources: { db: { url: DB_URL } },
 }) as unknown as PrismaService;
+const log = { log: jest.fn(), error: jest.fn() };
 const logger = {
-  log: jest.fn(),
+  ...log,
   warn: jest.fn(),
-  error: jest.fn(),
   debug: jest.fn(),
   setContext: jest.fn(),
 } as unknown as LoggerService;
@@ -72,10 +76,11 @@ const search = new ProfileSemanticSearchService(
   logger,
 );
 
+const USER_PREFIX = 'profile-embeddings-test|';
 const users: string[] = [];
 
 async function newUser(): Promise<string> {
-  const userId = `profile-embeddings-test|${randomUUID()}`;
+  const userId = `${USER_PREFIX}${randomUUID()}`;
   await prisma.appUser.create({
     data: {
       auth0_user_id: userId,
@@ -133,6 +138,13 @@ const EXPERIENCE_TEXTS = [
   EXPERIENCE.description,
   ...EXPERIENCE.highlights,
 ];
+
+beforeAll(async () => {
+  // Users an interrupted earlier run of this file left behind.
+  await prisma.appUser.deleteMany({
+    where: { auth0_user_id: { startsWith: USER_PREFIX } },
+  });
+});
 
 afterAll(async () => {
   // Versions and their chunks cascade from the users.
@@ -324,5 +336,129 @@ describe('ProfileSemanticSearchService chunked searches', () => {
 
     expect(results.map((result) => result.id)).toEqual([active]);
     expect(results[0].similarity).toBeCloseTo(0.8, 5);
+  });
+});
+
+describe('ProfileChunkBackfillService.backfill', () => {
+  const backfill = new ProfileChunkBackfillService(prisma, embeddings, logger);
+
+  /** ACTIVE versions without chunks in the whole database. */
+  async function chunklessActiveCount(): Promise<number> {
+    const [{ count }] = await prisma.$queryRaw<[{ count: number }]>`
+      SELECT count(*)::int AS count
+      FROM user_content.profile_item_versions v
+      WHERE v.status = 'ACTIVE'
+        AND NOT EXISTS (
+          SELECT 1 FROM user_content.profile_item_chunks c
+          WHERE c.version_id = v.id
+        )
+    `;
+    return count;
+  }
+
+  beforeEach(async () => {
+    if ((await chunklessActiveCount()) > 0) {
+      throw new Error(
+        'The database holds ACTIVE versions without chunks; the backfill would write to them',
+      );
+    }
+  });
+
+  it('fills a chunk-less ACTIVE version, skips DRAFT and SUPERSEDED ones, and ends on a version with no chunks', async () => {
+    const userId = await newUser();
+    try {
+      const canonicalId = randomUUID();
+      const superseded = await createVersion(userId, {
+        canonicalId,
+        version: 1,
+        status: ProfileItemStatus.SUPERSEDED,
+        data: EXPERIENCE,
+      });
+      const active = await createVersion(userId, {
+        canonicalId,
+        version: 2,
+        status: ProfileItemStatus.ACTIVE,
+        data: EXPERIENCE,
+      });
+      const draft = await createVersion(userId, {
+        status: ProfileItemStatus.DRAFT,
+        data: EXPERIENCE,
+      });
+      // A skill without a name yields no chunk.
+      const noChunks = await createVersion(userId, {
+        status: ProfileItemStatus.ACTIVE,
+        sectionType: SectionType.SKILLS,
+        data: { category: 'Languages' },
+      });
+      const alreadyChunked = await createVersion(userId, {
+        status: ProfileItemStatus.ACTIVE,
+        data: EXPERIENCE,
+      });
+      await insertChunks(alreadyChunked, [axis(3)]);
+
+      await expect(backfill.backfill()).resolves.toBe(1);
+
+      expect(proxy.generateEmbeddings).toHaveBeenCalledTimes(1);
+      expect(proxy.generateEmbeddings).toHaveBeenCalledWith(
+        EXPERIENCE_TEXTS,
+        'search_document',
+      );
+      expect(await chunkRows(active)).toEqual(
+        EXPERIENCE_TEXTS.map((text, index) => ({
+          chunk_index: index,
+          chunk_text: text,
+          embedded: true,
+        })),
+      );
+      expect(await chunkRows(superseded)).toEqual([]);
+      expect(await chunkRows(draft)).toEqual([]);
+      expect(await chunkRows(noChunks)).toEqual([]);
+      expect(await chunkRows(alreadyChunked)).toEqual([
+        {
+          chunk_index: 0,
+          chunk_text: `chunk 0 of ${alreadyChunked}`,
+          embedded: true,
+        },
+      ]);
+      expect(log.log).toHaveBeenCalledWith(
+        'Profile chunk backfill: wrote chunks for 1 version(s), 1 version(s) left without chunks',
+      );
+    } finally {
+      await prisma.appUser.delete({ where: { auth0_user_id: userId } });
+    }
+  });
+
+  it('stops at the first embedding failure', async () => {
+    const userId = await newUser();
+    try {
+      const first = await createVersion(userId, {
+        status: ProfileItemStatus.ACTIVE,
+        data: EXPERIENCE,
+      });
+      const second = await createVersion(userId, {
+        status: ProfileItemStatus.ACTIVE,
+        data: EXPERIENCE,
+      });
+      proxy.generateEmbeddings.mockRejectedValueOnce(
+        new Error(
+          'Embedding generation failed: Could not load credentials from any providers',
+        ),
+      );
+
+      await expect(backfill.backfill()).resolves.toBeNull();
+
+      expect(proxy.generateEmbeddings).toHaveBeenCalledTimes(1);
+      expect(await chunkRows(first)).toEqual([]);
+      expect(await chunkRows(second)).toEqual([]);
+      expect(log.error).toHaveBeenCalledTimes(1);
+      expect(log.error).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^Profile chunk backfill stopped after 0 version\(s\) at version .+: Embedding generation failed: Could not load credentials from any providers$/,
+        ),
+        expect.any(String),
+      );
+    } finally {
+      await prisma.appUser.delete({ where: { auth0_user_id: userId } });
+    }
   });
 });
