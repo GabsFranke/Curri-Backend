@@ -44,6 +44,7 @@ import type {
   RequirementExtractorService,
 } from '../../shared/extraction/requirement-extractor.service';
 import { MatchingService } from '../../shared/matching/matching.service';
+import type { ScoreV3Service } from '../../shared/matching/score-v3.service';
 import { SkillMatcherService } from '../../shared/matching/skill-matcher.service';
 import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
@@ -250,6 +251,11 @@ function buildHarness() {
     new SkillMatcherService(),
     llmProxy,
     logger,
+    // Shadow scoring v3 stays off (JOBS_SCORING_V3 unset) in these runs.
+    {
+      readingFor: jest.fn(() => Promise.reject(new Error('v3 is off here'))),
+      score: jest.fn(() => Promise.reject(new Error('v3 is off here'))),
+    } as unknown as ScoreV3Service,
   );
 
   const billingService = new BillingService(

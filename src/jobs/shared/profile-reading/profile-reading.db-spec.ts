@@ -1,0 +1,657 @@
+/**
+ * Real-database checks of jobs scoring v3, phase 1: what mocks cannot
+ * prove (the reading claim and rate limit across instances, the guarded
+ * writes, the shadow columns written by a real match run next to today's
+ * score, and the cascades of an account deletion).
+ *
+ * Not part of the default suite (the file name does not end in
+ * `.spec.ts`). Run it against the throwaway database only:
+ *
+ *   PROFILE_READING_TEST_DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
+ *     npx jest src/jobs/shared/profile-reading --testRegex='db-spec\.ts$' --coverage=false --runInBand
+ *
+ * Every row it writes belongs to its own random users, its own provider
+ * source and phrases carrying its run token, and is deleted afterwards. No
+ * model is called: the chat model and the embeddings are stubs.
+ */
+import { randomUUID } from 'crypto';
+import {
+  CreatorType,
+  type Prisma,
+  PrismaClient,
+  ProfileItemStatus,
+  SectionType,
+} from '@prisma/client';
+import type { PrismaService } from '../../../database/prisma.service';
+import type { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
+import type { LoggerService } from '../../../logger/logger.service';
+import { ProfileVersionService } from '../../../profile-data/profile-version.service';
+import { ProfileChunkGeneratorService } from '../../../profile-data/services/profile-chunk-generator.service';
+import type { ProfileEmbeddingService } from '../../../profile-data/services/profile-embedding.service';
+import { ProfileFingerprintService } from '../../dashboard/core/profile-fingerprint.service';
+import type { JobsBillingService } from '../../dashboard/jobs-billing.service';
+import type { JobsUserStateService } from '../../dashboard/jobs-user-state.service';
+import type { MatchPricingService } from '../../dashboard/runs/match-pricing.service';
+import type { MatchRunSettlementService } from '../../dashboard/runs/match-run-settlement.service';
+import { MatchRunWorker } from '../../dashboard/runs/match-run.worker';
+import { RunResultsWriter } from '../../dashboard/runs/run-results.writer';
+import type { JobCacheService } from '../cache/job-cache.service';
+import { ExchangeRatesService } from '../currency/exchange-rates.service';
+import {
+  type RequirementExtraction,
+  RequirementExtractorService,
+} from '../extraction/requirement-extractor.service';
+import { MatchingService } from '../matching/matching.service';
+import { PhraseEmbeddingService } from '../matching/phrase-embedding.service';
+import { ScoreV3Service } from '../matching/score-v3.service';
+import type { MatchV3Score } from '../matching/score-v3.util';
+import { SkillMatcherService } from '../matching/skill-matcher.service';
+import { JobPostingsService } from '../postings/job-postings.service';
+import { ProfileReadingService } from './profile-reading.service';
+
+const DB_URL = process.env.PROFILE_READING_TEST_DATABASE_URL ?? '';
+if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
+  throw new Error(
+    'Set PROFILE_READING_TEST_DATABASE_URL to the throwaway 5899 curri_jobs_test database',
+  );
+}
+
+jest.setTimeout(60_000);
+
+const RUN = randomUUID().slice(0, 8);
+const SOURCE = `reading-test-${RUN}`;
+const USER_PREFIX = 'profile-reading-test|';
+
+/** A 1024-dimension vector with `1` on the given axis. */
+const axis = (index: number): number[] => {
+  const vector = new Array<number>(1024).fill(0);
+  vector[index % 1024] = 1;
+  return vector;
+};
+
+/**
+ * Stub embeddings: a text mentioning TypeScript lies on axis 1, one
+ * mentioning Kubernetes on axis 2, anything else on its own axis.
+ */
+const embed = (text: string): number[] =>
+  /typescript/i.test(text)
+    ? axis(1)
+    : /kubernetes/i.test(text)
+      ? axis(2)
+      : axis(10 + (text.length % 1000));
+
+const prisma = new PrismaClient({
+  datasources: { db: { url: DB_URL } },
+}) as unknown as PrismaService;
+const logger = {
+  log: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+  debug: jest.fn(),
+  setContext: jest.fn(),
+} as unknown as LoggerService;
+
+const READING_REPLY = {
+  skills: [
+    {
+      name: 'TypeScript',
+      aliases: ['TS'],
+      evidence: 'Built the billing API in TypeScript.',
+      source: 'work',
+      inferred: false,
+    },
+  ],
+  industries: ['Fintech'],
+  roleStrengths: { backend: 90, fullstack: 60 },
+  seniority: 'mid',
+  professionalYears: 2,
+  statedYears: 3,
+  yearsNote: 'One job.',
+};
+
+/** The reading model and embeddings, shared by every reader instance. */
+const readingInvoke = jest.fn();
+const embeddingProxy = {
+  getChatModel: jest.fn(() => ({
+    invoke: readingInvoke,
+    model: 'quality-model',
+  })),
+  generateEmbeddings: jest.fn((texts: string[]) =>
+    Promise.resolve(texts.map(embed)),
+  ),
+};
+
+/** One reader, as one app instance would have it. */
+const newReader = () =>
+  new ProfileReadingService(
+    prisma,
+    embeddingProxy as unknown as LlmProxyService,
+    new RequirementExtractorService(
+      embeddingProxy as unknown as LlmProxyService,
+      {} as JobCacheService,
+      logger,
+    ),
+    new ProfileChunkGeneratorService(logger),
+    logger,
+  );
+
+/**
+ * A reader whose `current` starts no background reading, to look at what
+ * it serves without racing the test's own `ensureFresh` calls.
+ */
+const probe = () => {
+  const reader = newReader();
+  jest.spyOn(reader, 'ensureFresh').mockResolvedValue();
+  return reader;
+};
+
+const users: string[] = [];
+
+async function newUser(): Promise<string> {
+  const userId = `${USER_PREFIX}${randomUUID()}`;
+  await prisma.appUser.create({
+    data: {
+      auth0_user_id: userId,
+      email: `${randomUUID()}@profile-reading-test.local`,
+    },
+  });
+  users.push(userId);
+  return userId;
+}
+
+async function addItem(
+  userId: string,
+  sectionType: SectionType,
+  data: Prisma.InputJsonValue,
+): Promise<string> {
+  const created = await prisma.profileItemVersion.create({
+    data: {
+      auth0_user_id: userId,
+      canonical_id: randomUUID(),
+      section_type: sectionType,
+      version: 1,
+      status: ProfileItemStatus.ACTIVE,
+      created_by: CreatorType.USER,
+      data,
+    },
+  });
+  return created.id;
+}
+
+/** A user with a SKILLS, an EXPERIENCE and an ABOUT_ME item. */
+async function userWithProfile(): Promise<string> {
+  const userId = await newUser();
+  await addItem(userId, SectionType.SKILLS, { skill_name: 'TypeScript' });
+  await addItem(userId, SectionType.EXPERIENCE, {
+    job_title: 'Backend Engineer',
+    company_name: 'Acme',
+    start_date: '2024-01',
+    end_date: '2025-07',
+    description: 'Built the billing API in TypeScript.',
+    highlights: ['Cut invoice time by half'],
+  });
+  await addItem(userId, SectionType.ABOUT_ME, {
+    name: 'Ada',
+    description: '3+ years building APIs.',
+  });
+  return userId;
+}
+
+function readings(userId: string) {
+  return prisma.profileReading.findMany({
+    where: { auth0_user_id: userId },
+    orderBy: { created_at: 'asc' },
+  });
+}
+
+/** Moves every reading of the user out of the 10 minute window. */
+function backdate(userId: string, minutes = 11) {
+  return prisma.$executeRaw`
+    UPDATE user_content.profile_readings
+    SET created_at = created_at - make_interval(mins => ${minutes}::int)
+    WHERE auth0_user_id = ${userId}
+  `;
+}
+
+const replyWith = (content: string) => ({
+  content,
+  usage_metadata: { input_tokens: 3300, output_tokens: 3200 },
+});
+
+beforeEach(() => {
+  readingInvoke.mockReset();
+  readingInvoke.mockResolvedValue(replyWith(JSON.stringify(READING_REPLY)));
+  embeddingProxy.generateEmbeddings.mockClear();
+});
+
+afterAll(async () => {
+  await prisma.appUser.deleteMany({ where: { auth0_user_id: { in: users } } });
+  await prisma.jobPosting.deleteMany({ where: { source: SOURCE } });
+  await prisma.$executeRaw`
+    DELETE FROM user_content.phrase_embeddings
+    WHERE phrase LIKE ${`%${RUN}%`}
+  `;
+  await prisma.$disconnect();
+});
+
+describe('profile readings on a real database (5899)', () => {
+  it('two instances reading the same profile at once make one model call', async () => {
+    const userId = await userWithProfile();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    readingInvoke.mockImplementation(async () => {
+      await gate;
+      return replyWith(JSON.stringify(READING_REPLY));
+    });
+
+    const first = newReader();
+    const second = newReader();
+    const both = Promise.all([
+      first.ensureFresh(userId),
+      second.ensureFresh(userId),
+      first.ensureFresh(userId),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await both;
+
+    expect(readingInvoke).toHaveBeenCalledTimes(1);
+    const rows = await readings(userId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      status: 'done',
+      prompt_version: 1,
+      model: 'quality-model',
+      input_tokens: 3300,
+      output_tokens: 3200,
+      error: null,
+    });
+    expect(rows[0].completed_at).not.toBeNull();
+
+    const items = await first.items(rows[0].id);
+    expect(items.map(({ kind, text }) => ({ kind, text }))).toEqual([
+      {
+        kind: 'skill',
+        text: 'TypeScript (TS): Built the billing API in TypeScript.',
+      },
+      { kind: 'industry', text: 'Fintech' },
+      // Items in section order (ABOUT_ME first), as the prompt reads them.
+      { kind: 'narrative', text: '3+ years building APIs.' },
+      { kind: 'narrative', text: 'Backend Engineer at Acme' },
+      { kind: 'narrative', text: 'Built the billing API in TypeScript.' },
+      { kind: 'narrative', text: 'Cut invoice time by half' },
+    ]);
+    expect(items[0].evidence).toBe('Built the billing API in TypeScript.');
+    expect(items[1].evidence).toBeNull();
+    expect(items[0].embedding).toEqual(axis(1));
+
+    const current = await second.current(userId);
+    expect(current).toMatchObject({ id: rows[0].id, fresh: true });
+    expect(current?.reading.statedYears).toBe(3);
+  });
+
+  it('starts at most one reading per user per 10 minutes, then reads the change', async () => {
+    const userId = await userWithProfile();
+    const reader = newReader();
+    await reader.ensureFresh(userId);
+    await addItem(userId, SectionType.SKILLS, { skill_name: 'Go' });
+
+    await reader.ensureFresh(userId);
+    expect(readingInvoke).toHaveBeenCalledTimes(1);
+    // The change is not read yet: the first reading is served as stale.
+    await expect(probe().current(userId)).resolves.toMatchObject({
+      fresh: false,
+    });
+
+    await backdate(userId);
+    await reader.ensureFresh(userId);
+
+    expect(readingInvoke).toHaveBeenCalledTimes(2);
+    const rows = await readings(userId);
+    expect(rows.map((row) => row.status)).toEqual(['done', 'done']);
+    await expect(reader.current(userId)).resolves.toMatchObject({
+      id: rows[1].id,
+      fresh: true,
+    });
+  });
+
+  it('a failed reading keeps the last good one in use', async () => {
+    const userId = await userWithProfile();
+    const reader = newReader();
+    await reader.ensureFresh(userId);
+    const [good] = await readings(userId);
+    await addItem(userId, SectionType.SKILLS, { skill_name: 'Go' });
+    await backdate(userId);
+    readingInvoke.mockResolvedValue(replyWith('I cannot read Acme today.'));
+
+    await reader.ensureFresh(userId);
+
+    const rows = await readings(userId);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({
+      status: 'failed',
+      error: 'The reply is not a JSON object',
+      reading: null,
+      input_tokens: 3300,
+    });
+    await expect(probe().current(userId)).resolves.toMatchObject({
+      id: good.id,
+      fresh: false,
+    });
+    // It is retried only after the window.
+    await reader.ensureFresh(userId);
+    expect(readingInvoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes over a running claim older than 10 minutes, in place', async () => {
+    const userId = await userWithProfile();
+    const reader = newReader();
+    // A crashed instance's claim of the current profile.
+    readingInvoke.mockRejectedValueOnce(new Error('instance died'));
+    await reader.ensureFresh(userId);
+    const [claim] = await readings(userId);
+    await prisma.$executeRaw`
+      UPDATE user_content.profile_readings
+      SET status = 'running', error = NULL
+      WHERE id = ${claim.id}
+    `;
+    await reader.ensureFresh(userId);
+    expect(readingInvoke).toHaveBeenCalledTimes(1);
+
+    await backdate(userId);
+    await reader.ensureFresh(userId);
+
+    const rows = await readings(userId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: claim.id, status: 'done' });
+    expect(readingInvoke).toHaveBeenCalledTimes(2);
+  });
+
+  describe('shadow scores of a match run', () => {
+    const MUST = ['TypeScript', `Kubernetes ${RUN}`, `Elixir ${RUN}`];
+    const requirements = {
+      mustHaveSkills: MUST,
+      niceToHaveSkills: [`Go ${RUN}`],
+      minYearsExperience: 2,
+      seniorityLevel: 'mid' as const,
+      domain: 'Fintech',
+      roleCategory: 'backend',
+      confidence: 0.9,
+      extractedAt: new Date(),
+      modelUsed: 'quality-model',
+    };
+
+    function buildWorker() {
+      const extractor = {
+        extractRequirementsWithUsage: jest.fn(
+          (): Promise<RequirementExtraction> =>
+            Promise.resolve({
+              requirements: {
+                id: 'cache-1',
+                jobHash: 'hash',
+                requirements,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+              },
+              usage: null,
+              fallback: false,
+              fromCache: true,
+            }),
+        ),
+      };
+      const insightProxy = {
+        getChatModel: jest.fn(() => ({
+          invoke: jest.fn((messages: Array<{ content: unknown }>) => {
+            const block = /<jobs>\n([\s\S]*)\n<\/jobs>/.exec(
+              String(messages[1].content),
+            );
+            const ids = (
+              JSON.parse(block?.[1] ?? '[]') as Array<{ id: string }>
+            ).map((job) => job.id);
+            return Promise.resolve({
+              content: JSON.stringify({
+                insights: ids.map((id) => ({ id, sentence: 'Final insight.' })),
+              }),
+              usage_metadata: { input_tokens: 400, output_tokens: 60 },
+            });
+          }),
+          modelName: 'fast-model',
+        })),
+      };
+      const phrases = new PhraseEmbeddingService(
+        prisma,
+        embeddingProxy as unknown as LlmProxyService,
+      );
+      const matcher = new SkillMatcherService();
+      const matching = new MatchingService(
+        new ProfileVersionService(
+          prisma,
+          logger,
+          {} as ProfileEmbeddingService,
+        ),
+        extractor as unknown as RequirementExtractorService,
+        matcher,
+        insightProxy as unknown as LlmProxyService,
+        logger,
+        new ScoreV3Service(newReader(), phrases, matcher),
+      );
+      return new MatchRunWorker(
+        prisma,
+        matching,
+        new JobPostingsService(
+          prisma,
+          logger,
+          new ExchangeRatesService(prisma, logger),
+        ),
+        new ProfileFingerprintService(prisma),
+        new RunResultsWriter(),
+        {
+          chargeOnce: jest.fn(),
+          settleEnded: jest.fn(),
+        } as unknown as MatchRunSettlementService,
+        {} as MatchPricingService,
+        {} as JobsBillingService,
+        {} as JobsUserStateService,
+        logger,
+      );
+    }
+
+    async function postingWithState(userId: string): Promise<string> {
+      const externalId = randomUUID();
+      const posting = await prisma.jobPosting.create({
+        data: {
+          source: SOURCE,
+          external_id: externalId,
+          title: 'Backend Engineer',
+          company: 'Quillberry',
+          description:
+            'Build the payments platform in TypeScript on Kubernetes, with a small team that owns its services end to end.',
+          content_hash: `hash-${externalId}`,
+        },
+      });
+      await prisma.userJobState.create({
+        data: { auth0_user_id: userId, posting_id: posting.id },
+      });
+      return posting.id;
+    }
+
+    async function runMatch(userId: string, postingIds: string[]) {
+      const run = await prisma.jobMatchRun.create({
+        data: {
+          auth0_user_id: userId,
+          status: 'running',
+          free: true,
+          posting_ids: postingIds,
+          total: postingIds.length,
+          lease_expires_at: new Date(Date.now() + 60_000),
+          started_at: new Date(),
+        },
+      });
+      await buildWorker().execute(run);
+      return prisma.jobMatchRun.findUniqueOrThrow({ where: { id: run.id } });
+    }
+
+    const stateOf = (userId: string, postingId: string) =>
+      prisma.userJobState.findUniqueOrThrow({
+        where: {
+          auth0_user_id_posting_id: {
+            auth0_user_id: userId,
+            posting_id: postingId,
+          },
+        },
+      });
+
+    /** Today's score columns, without the time it was written. */
+    const todayColumns = (state: Awaited<ReturnType<typeof stateOf>>) => ({
+      match_overall: state.match_overall,
+      match_tier: state.match_tier,
+      match_score: state.match_score,
+      match_profile_fingerprint: state.match_profile_fingerprint,
+      match_content_hash: state.match_content_hash,
+    });
+
+    const withFlag = async <T>(value: string | undefined, run: () => T) => {
+      const previous = process.env.JOBS_SCORING_V3;
+      if (value === undefined) delete process.env.JOBS_SCORING_V3;
+      else process.env.JOBS_SCORING_V3 = value;
+      try {
+        return await run();
+      } finally {
+        if (previous === undefined) delete process.env.JOBS_SCORING_V3;
+        else process.env.JOBS_SCORING_V3 = previous;
+      }
+    };
+
+    it("writes v3 next to today's score, today's columns unchanged, and only with the flag", async () => {
+      const userId = await userWithProfile();
+      const postingId = await postingWithState(userId);
+      await newReader().ensureFresh(userId);
+      const [reading] = await readings(userId);
+
+      const off = await withFlag(undefined, () =>
+        runMatch(userId, [postingId]),
+      );
+      expect(off.status).toBe('completed');
+      const today = await stateOf(userId, postingId);
+      expect(today.match_overall).not.toBeNull();
+      expect(today).toMatchObject({
+        match_v3_overall: null,
+        match_v3_score: null,
+        match_v3_reading_id: null,
+        match_v3_scored_at: null,
+      });
+
+      embeddingProxy.generateEmbeddings.mockClear();
+      const on = await withFlag('true', () => runMatch(userId, [postingId]));
+      expect(on.status).toBe('completed');
+      const shadow = await stateOf(userId, postingId);
+
+      expect(todayColumns(shadow)).toEqual(todayColumns(today));
+      expect(shadow.match_v3_reading_id).toBe(reading.id);
+      expect(shadow.match_v3_scored_at).toEqual(shadow.match_scored_at);
+      const v3 = shadow.match_v3_score as unknown as MatchV3Score;
+      expect(shadow.match_v3_overall).toBe(v3.overall);
+      expect(v3).toMatchObject({
+        version: 1,
+        readingId: reading.id,
+        threshold: 0.4,
+        experience: {
+          years: 3,
+          statedYears: 3,
+          minYears: 2,
+          level: 'mid',
+          jobLevel: 'mid',
+        },
+        role: { category: 'backend', strength: 90, levelFit: 100 },
+      });
+      expect(
+        v3.requirements.map(({ text, verdict, via }) => [text, verdict, via]),
+      ).toEqual([
+        ['TypeScript', 'met', 'exact'],
+        [MUST[1], 'missing', null],
+        [MUST[2], 'missing', null],
+        [`Go ${RUN}`, 'missing', null],
+      ]);
+      // The requirement phrases were embedded once, as queries, and cached.
+      expect(embeddingProxy.generateEmbeddings).toHaveBeenCalledWith(
+        [MUST[1], MUST[2], `Go ${RUN}`],
+        'search_query',
+      );
+      const cached = await prisma.$queryRaw<Array<{ phrase: string }>>`
+        SELECT phrase FROM user_content.phrase_embeddings
+        WHERE phrase LIKE ${`%${RUN}%`} AND input_type = 'search_query'
+        ORDER BY phrase
+      `;
+      expect(cached.map((row) => row.phrase)).toEqual(
+        [MUST[1], MUST[2], `Go ${RUN}`].sort(),
+      );
+
+      embeddingProxy.generateEmbeddings.mockClear();
+      await withFlag('true', () => runMatch(userId, [postingId]));
+      expect(embeddingProxy.generateEmbeddings).not.toHaveBeenCalled();
+    });
+
+    it('leaves the v3 columns null and starts a reading when the user has none', async () => {
+      const userId = await userWithProfile();
+      const postingId = await postingWithState(userId);
+
+      const run = await withFlag('true', () => runMatch(userId, [postingId]));
+
+      expect(run.status).toBe('completed');
+      const state = await stateOf(userId, postingId);
+      expect(state.match_overall).not.toBeNull();
+      expect(state.match_v3_overall).toBeNull();
+      expect(state.match_v3_score).toBeNull();
+      // The reading runs in the background, never awaited by the run.
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const rows = await readings(userId);
+        if (rows[0]?.status === 'done') break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect((await readings(userId)).map((row) => row.status)).toEqual([
+        'done',
+      ]);
+    });
+  });
+
+  it('deleting the account removes its readings, their items and its shadow scores', async () => {
+    const userId = await userWithProfile();
+    await newReader().ensureFresh(userId);
+    const [reading] = await readings(userId);
+    const posting = await prisma.jobPosting.create({
+      data: {
+        source: SOURCE,
+        external_id: randomUUID(),
+        title: 'Engineer',
+        company: 'Acme',
+        description: 'Build things.',
+        content_hash: randomUUID(),
+      },
+    });
+    await prisma.userJobState.create({
+      data: {
+        auth0_user_id: userId,
+        posting_id: posting.id,
+        match_v3_overall: 70,
+        match_v3_score: { version: 1 },
+        match_v3_reading_id: reading.id,
+        match_v3_scored_at: new Date(),
+      },
+    });
+    const itemCount = () => prisma.$queryRaw<Array<{ count: bigint }>>`
+      SELECT count(*) AS count FROM user_content.profile_reading_items
+      WHERE reading_id = ${reading.id}
+    `;
+    expect(Number((await itemCount())[0].count)).toBeGreaterThan(0);
+
+    await prisma.appUser.delete({ where: { auth0_user_id: userId } });
+
+    expect(await readings(userId)).toEqual([]);
+    expect(Number((await itemCount())[0].count)).toBe(0);
+    expect(
+      await prisma.userJobState.count({ where: { auth0_user_id: userId } }),
+    ).toBe(0);
+  });
+});

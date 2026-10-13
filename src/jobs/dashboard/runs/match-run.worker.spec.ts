@@ -17,6 +17,7 @@ import {
   type JobsUserStateService,
   reservedCents,
 } from '../jobs-user-state.service';
+import type { MatchV3Score } from '../../shared/matching/score-v3.util';
 import type { MatchPricingService } from './match-pricing.service';
 import type { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
@@ -127,6 +128,8 @@ describe('MatchRunWorker', () => {
   let failing: Set<string>;
   /** Called after each reported job, before the next one. */
   let afterEvent: (index: number) => void;
+  /** The shadow v3 score the fake matcher reports per job (none when off). */
+  let v3Scores: Map<string, MatchV3Score | null>;
 
   /** A minimal in-memory `job_match_runs` row honouring the guards used. */
   const matches = (where: Record<string, unknown>): boolean => {
@@ -156,6 +159,7 @@ describe('MatchRunWorker', () => {
     events = [];
     failing = new Set();
     afterEvent = () => undefined;
+    v3Scores = new Map();
     autoScore = null;
     autoLimit = 500;
     postings = [posting('p1'), posting('p2')];
@@ -250,6 +254,7 @@ describe('MatchRunWorker', () => {
               score: scored ? score(job, 'provisional') : null,
               usage: EXTRACTION,
               fromCache: false,
+              ...(v3Scores.has(job.id) ? { v3: v3Scores.get(job.id) } : {}),
             });
             result.usage.push(EXTRACTION);
             if (scored) result.matches.push(score(job, 'final'));
@@ -423,6 +428,52 @@ describe('MatchRunWorker', () => {
       expect.objectContaining({ fitInsight: 'provisional' }),
       { fingerprint: 'fp', contentHash: 'hash-p1', scoredAt: expect.any(Date) },
     );
+  });
+
+  it('writes no v3 when the matcher reports none: the score context is as today', async () => {
+    await executed();
+
+    expect(writer.writeScore).toHaveBeenCalledTimes(4);
+    for (const call of writer.writeScore.mock.calls) {
+      expect(call[4]).toStrictEqual({
+        fingerprint: 'fp',
+        contentHash: `hash-${call[2] as string}`,
+        scoredAt: expect.any(Date),
+      });
+    }
+  });
+
+  it("writes a job's shadow v3 score with both of its score writes", async () => {
+    const v3 = { version: 1, readingId: 'r-1', overall: 64 } as MatchV3Score;
+    v3Scores.set('ext-p1', v3);
+    v3Scores.set('ext-p2', null);
+
+    await executed();
+
+    const contexts = (postingId: string) =>
+      writer.writeScore.mock.calls
+        .filter((call: unknown[]) => call[2] === postingId)
+        .map((call: unknown[]) => call[4]);
+    expect(contexts('p1')).toStrictEqual([
+      {
+        fingerprint: 'fp',
+        contentHash: 'hash-p1',
+        scoredAt: expect.any(Date),
+        v3,
+      },
+      {
+        fingerprint: 'fp',
+        contentHash: 'hash-p1',
+        scoredAt: expect.any(Date),
+        v3,
+      },
+    ]);
+    // No reading yet (null): the v3 columns are left as they are.
+    expect(contexts('p2')).toStrictEqual([
+      { fingerprint: 'fp', contentHash: 'hash-p2', scoredAt: expect.any(Date) },
+      { fingerprint: 'fp', contentHash: 'hash-p2', scoredAt: expect.any(Date) },
+    ]);
+    expect(run.status).toBe('completed');
   });
 
   it('persists every usage entry, including the insight call, before charging', async () => {

@@ -33,6 +33,8 @@ import {
   MATCH_WEIGHTS,
   MAX_JOBS_PER_MATCH,
 } from './matching.types';
+import { ScoreV3Service } from './score-v3.service';
+import type { MatchV3Score } from './score-v3.util';
 import {
   RequirementExtraction,
   RequirementExtractorService,
@@ -193,6 +195,7 @@ describe('MatchingService', () => {
   let mockLlmProxy: { getChatModel: jest.Mock };
   let mockInvoke: jest.Mock;
   let mockLogger: Record<'log' | 'error' | 'warn' | 'debug', jest.Mock>;
+  let mockScoreV3: { readingFor: jest.Mock; score: jest.Mock };
 
   /** Give each job id its own extractor result. */
   const extractionsById = (byId: Record<string, RequirementExtraction>) =>
@@ -221,6 +224,7 @@ describe('MatchingService', () => {
         .fn()
         .mockReturnValue({ invoke: mockInvoke, modelName: 'fast-model' }),
     };
+    mockScoreV3 = { readingFor: jest.fn(), score: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -232,6 +236,7 @@ describe('MatchingService', () => {
         { provide: RequirementExtractorService, useValue: mockExtractor },
         { provide: LlmProxyService, useValue: mockLlmProxy },
         { provide: LoggerService, useValue: mockLogger },
+        { provide: ScoreV3Service, useValue: mockScoreV3 },
       ],
     }).compile();
 
@@ -731,6 +736,164 @@ describe('MatchingService', () => {
           expect.stringMatching(/extracted.*state write timed out/),
         ]),
       );
+    });
+  });
+
+  describe('shadow scoring v3 (JOBS_SCORING_V3)', () => {
+    const READING = {
+      readingId: 'reading-1',
+      reading: {
+        skills: [],
+        roleStrengths: {},
+        seniority: 'mid' as const,
+        statedYears: null,
+      },
+      items: [],
+    };
+    const V3 = {
+      version: 1,
+      readingId: 'reading-1',
+      overall: 77,
+    } as unknown as MatchV3Score;
+    const scoredRequirements = createRequirements({
+      mustHaveSkills: ['React', 'Go'],
+    });
+
+    /** A scored job (cache hit) and a keyword fallback (not scored). */
+    const batch = (): JobListing[] => {
+      mockProfileVersion.getActiveProfile.mockResolvedValue([
+        ...skillItems('React', 'TypeScript'),
+        experienceSection(),
+      ]);
+      extractionsById({
+        scored: extraction(scoredRequirements),
+        fallback: extraction(createRequirements({ confidence: 0 }), {
+          fallback: true,
+          fromCache: false,
+        }),
+      });
+      return ['scored', 'fallback'].map((id) => createJob({ id }));
+    };
+
+    /** Match `batch()` with the flag as given, collecting the events. */
+    const run = async (flag: string | undefined) => {
+      const previous = process.env.JOBS_SCORING_V3;
+      if (flag === undefined) delete process.env.JOBS_SCORING_V3;
+      else process.env.JOBS_SCORING_V3 = flag;
+      try {
+        const events: JobEvaluatedEvent[] = [];
+        const result = await service.matchJobs(USER_ID, batch(), {
+          onJobEvaluated: (event) => {
+            events.push(event);
+          },
+        });
+        const eventOf = (id: string) =>
+          events.find((event) => event.job.id === id)!;
+        return { result, eventOf };
+      } finally {
+        if (previous === undefined) delete process.env.JOBS_SCORING_V3;
+        else process.env.JOBS_SCORING_V3 = previous;
+      }
+    };
+
+    it.each([undefined, '', 'false', '1'])(
+      'is off for %p: no reading is loaded and no event carries v3',
+      async (flag) => {
+        const { eventOf } = await run(flag);
+
+        expect(mockScoreV3.readingFor).not.toHaveBeenCalled();
+        expect(mockScoreV3.score).not.toHaveBeenCalled();
+        expect(Object.keys(eventOf('scored')).sort()).toEqual([
+          'fromCache',
+          'job',
+          'score',
+          'usage',
+        ]);
+        expect('v3' in eventOf('fallback')).toBe(false);
+      },
+    );
+
+    it("attaches each scored job's v3 score and changes nothing else", async () => {
+      const off = await run(undefined);
+      mockScoreV3.readingFor.mockResolvedValue(READING);
+      mockScoreV3.score.mockResolvedValue(V3);
+
+      const on = await run('true');
+
+      expect(on.result).toStrictEqual(off.result);
+      expect(on.eventOf('scored')).toStrictEqual({
+        ...off.eventOf('scored'),
+        v3: V3,
+      });
+      expect(on.eventOf('fallback')).toStrictEqual(off.eventOf('fallback'));
+      expect(mockScoreV3.readingFor).toHaveBeenCalledTimes(1);
+      expect(mockScoreV3.readingFor).toHaveBeenCalledWith(USER_ID);
+      expect(mockScoreV3.score).toHaveBeenCalledTimes(1);
+      expect(mockScoreV3.score).toHaveBeenCalledWith(
+        READING,
+        expect.objectContaining({ skills: ['React', 'TypeScript'] }),
+        scoredRequirements,
+      );
+      // One insight call per match: v3 makes no LLM call.
+      expect(mockInvoke).toHaveBeenCalledTimes(2);
+    });
+
+    it('records null without a reading, and scores nothing', async () => {
+      mockScoreV3.readingFor.mockResolvedValue(null);
+
+      const { eventOf } = await run('true');
+
+      expect(eventOf('scored').v3).toBeNull();
+      expect('v3' in eventOf('fallback')).toBe(false);
+      expect(mockScoreV3.score).not.toHaveBeenCalled();
+    });
+
+    it('records null and logs when v3 fails; the run is unchanged', async () => {
+      const off = await run(undefined);
+      mockScoreV3.readingFor.mockResolvedValue(READING);
+      mockScoreV3.score.mockRejectedValue(new Error('embeddings down'));
+
+      const on = await run('true');
+
+      expect(on.result).toStrictEqual(off.result);
+      expect(on.eventOf('scored')).toStrictEqual({
+        ...off.eventOf('scored'),
+        v3: null,
+      });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/Shadow v3 score of job .*embeddings down/),
+      );
+    });
+
+    it('records null and logs when the reading cannot be loaded', async () => {
+      mockScoreV3.readingFor.mockRejectedValue(new Error('database down'));
+
+      const { eventOf } = await run('true');
+
+      expect(eventOf('scored').v3).toBeNull();
+      expect(mockScoreV3.score).not.toHaveBeenCalled();
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/Shadow v3 reading .*database down/),
+      );
+    });
+
+    it('stops waiting for a v3 score after 5 s', async () => {
+      jest.useFakeTimers();
+      try {
+        mockScoreV3.readingFor.mockResolvedValue(READING);
+        mockScoreV3.score.mockReturnValue(new Promise(() => undefined));
+
+        const match = run('true');
+        await jest.advanceTimersByTimeAsync(5_000);
+        const { eventOf } = await match;
+
+        expect(eventOf('scored').v3).toBeNull();
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.stringMatching(/timed out after 5000ms/),
+        );
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 

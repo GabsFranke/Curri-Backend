@@ -1,6 +1,7 @@
 import { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { JobListing, MatchScore } from '../../types/job.types';
 import type { ExtractionPriority } from '../extraction/requirement-extractor.service';
+import type { MatchV3Score } from './score-v3.util';
 
 /**
  * The slice of a user's profile that the matcher actually scores against.
@@ -100,6 +101,12 @@ export interface JobEvaluatedEvent {
   usage: TokenUsage | null;
   /** Whether the requirements came from the requirements cache. */
   fromCache: boolean;
+  /**
+   * The job's shadow v3 score, present only with `JOBS_SCORING_V3` on and
+   * for a scored job: null when the user has no profile reading yet or v3
+   * failed. Never shown or charged; stored next to today's score.
+   */
+  v3?: MatchV3Score | null;
 }
 
 /** Optional callbacks of {@link MatchingService.matchJobs}. */

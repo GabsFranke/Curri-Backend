@@ -10,6 +10,7 @@ import {
   type JobMatchScore,
   type MatchJobsResult,
 } from '../../shared/matching/matching.types';
+import type { MatchV3Score } from '../../shared/matching/score-v3.util';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { postingKey } from '../../shared/postings/posting.mapper';
 import type { JobListing } from '../../types/job.types';
@@ -56,6 +57,11 @@ interface MatchRunContext {
    */
   contentHashes: Map<string, string>;
   fingerprint: string;
+  /**
+   * Shadow v3 scores of the evaluated jobs, by posting id
+   * (`JOBS_SCORING_V3`), written with each of their scores. Empty when off.
+   */
+  v3Scores: Map<string, MatchV3Score>;
   /** Aborted once the run's lease is lost. */
   controller: AbortController;
   /** The run's `skipped` after the start checks (before any extraction). */
@@ -135,7 +141,8 @@ function isServerResolved(run: JobMatchRun): boolean {
  *    runs. After each chunk, in one guarded transaction, the chunk's final
  *    scores (with the model's insight) and the run totals summed over every
  *    finished chunk (`usage` included, critic fix V2): totals only grow.
- *    The lease is checked between chunks.
+ *    The lease is checked between chunks. With `JOBS_SCORING_V3` on, both
+ *    score writes also carry the job's shadow v3 score, when it has one.
  * 3. Paid: charges once (`MatchRunSettlementService.chargeOnce`), then the
  *    compare-and-set to `completed`; its winner settles.
  *
@@ -228,6 +235,7 @@ export class MatchRunWorker {
         check.jobs.map((job) => [job.posting.id, job.contentHash]),
       ),
       fingerprint: await this.fingerprints.compute(run.auth0_user_id),
+      v3Scores: new Map(),
       controller,
       skippedAtStart: check.skipped,
     };
@@ -449,6 +457,9 @@ export class MatchRunWorker {
     if (!posting) {
       return;
     }
+    if (event.v3) {
+      context.v3Scores.set(posting.id, event.v3);
+    }
 
     const now = new Date();
     const owned = await this.prisma.$transaction(async (tx) => {
@@ -575,6 +586,7 @@ export class MatchRunWorker {
     score: JobMatchScore,
     scoredAt: Date,
   ): Promise<void> {
+    const v3 = context.v3Scores.get(posting.id);
     return this.writer.writeScore(
       tx,
       context.run.auth0_user_id,
@@ -585,6 +597,7 @@ export class MatchRunWorker {
         contentHash:
           context.contentHashes.get(posting.id) ?? posting.content_hash,
         scoredAt,
+        ...(v3 ? { v3 } : {}),
       },
     );
   }

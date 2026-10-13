@@ -8,6 +8,9 @@ import { ExchangeRatesService } from './currency/exchange-rates.service';
 import { RequirementExtractorService } from './extraction/requirement-extractor.service';
 import { SkillMatcherService } from './matching/skill-matcher.service';
 import { MatchingService } from './matching/matching.service';
+import { PhraseEmbeddingService } from './matching/phrase-embedding.service';
+import { ScoreV3Service } from './matching/score-v3.service';
+import { ProfileReadingService } from './profile-reading/profile-reading.service';
 import { JobPostingsService } from './postings/job-postings.service';
 import { PostingBackfillService } from './postings/posting-backfill.service';
 import { ProviderQueryLogService } from './postings/provider-query-log.service';
@@ -36,6 +39,9 @@ import { JobSearchService } from './services/job-search.service';
     RequirementExtractorService,
     SkillMatcherService,
     MatchingService,
+    PhraseEmbeddingService,
+    ProfileReadingService,
+    ScoreV3Service,
     JobPostingsService,
     PostingBackfillService,
     ProviderQueryLogService,

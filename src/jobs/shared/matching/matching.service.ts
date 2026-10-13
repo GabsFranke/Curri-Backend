@@ -46,6 +46,8 @@ import {
   levelFitScore,
   roleCategoryFitScore,
 } from './role-fit.util';
+import { ScoreV3Service, type V3Reading } from './score-v3.service';
+import { type MatchV3Score, jobsScoringV3Enabled } from './score-v3.util';
 
 /**
  * How many jobs of one `matchJobs` batch have their requirements extracted
@@ -81,6 +83,12 @@ export function matchConcurrency(
 
 /** Cap on keywords retained for domain inference, to bound prompt/CPU cost. */
 const MAX_DOMAIN_KEYWORDS = 200;
+
+/**
+ * Longest a job waits for its shadow v3 score (phrase embeddings) before it
+ * is recorded without one, so v3 can never hold up a run for long.
+ */
+const V3_SHADOW_TIMEOUT_MS = 5_000;
 
 /** Domain sub-score when the job's industry is not in the candidate's history. */
 export const DOMAIN_MISMATCH_FLOOR = 40;
@@ -176,6 +184,11 @@ interface JobOutcome {
   scored: ScoredJob | null;
   usage: TokenUsage | null;
   fromCache: boolean;
+  /**
+   * The shadow v3 score of a scored job, only with `JOBS_SCORING_V3` on:
+   * null when there is no reading yet or v3 failed.
+   */
+  v3?: MatchV3Score | null;
 }
 
 /** What the insight prompt reads of one scored job. */
@@ -274,6 +287,7 @@ export class MatchingService {
     private readonly skillMatcher: SkillMatcherService,
     private readonly llmProxyService: LlmProxyService,
     private readonly logger: LoggerService,
+    private readonly scoreV3: ScoreV3Service,
   ) {
     this.logger.log('MatchingService initialized');
   }
@@ -330,6 +344,10 @@ export class MatchingService {
     );
 
     const candidate = describeCandidateRole(profile);
+    // Shadow scoring v3: undefined when off, null when on without a reading.
+    const v3Reading = jobsScoringV3Enabled()
+      ? await this.loadV3Reading(userId)
+      : undefined;
 
     const outcomes = await this.mapWithConcurrency(
       jobs,
@@ -340,6 +358,7 @@ export class MatchingService {
           candidate,
           job,
           hooks.priority,
+          v3Reading,
         );
         if (!hooks.onJobEvaluated) return outcome;
 
@@ -353,6 +372,7 @@ export class MatchingService {
             score,
             usage: outcome.usage,
             fromCache: outcome.fromCache,
+            ...(outcome.v3 === undefined ? {} : { v3: outcome.v3 }),
           });
         } catch (error) {
           this.logger.error(
@@ -624,6 +644,7 @@ export class MatchingService {
     candidate: CandidateRole,
     job: JobListing,
     priority: ExtractionPriority = 'normal',
+    v3Reading?: V3Reading | null,
   ): Promise<JobOutcome> {
     let extraction: RequirementExtraction;
     try {
@@ -648,16 +669,82 @@ export class MatchingService {
       return { scored: null, usage, fromCache };
     }
 
+    let scored: ScoredJob;
     try {
       const requirements = extraction.requirements.requirements;
       const score = this.scoreJob(profile, candidate, job, requirements);
-      return { scored: { score, requirements }, usage, fromCache };
+      scored = { score, requirements };
     } catch (error) {
       this.logger.error(
         `Failed to score job "${job.title}" (${job.id}): ${(error as Error).message}`,
         (error as Error).stack,
       );
       return { scored: null, usage, fromCache };
+    }
+
+    if (v3Reading === undefined) {
+      return { scored, usage, fromCache };
+    }
+    return {
+      scored,
+      usage,
+      fromCache,
+      v3: await this.shadowScoreV3(
+        v3Reading,
+        profile,
+        job,
+        scored.requirements,
+      ),
+    };
+  }
+
+  /**
+   * The user's profile reading for shadow scoring v3, or null when there is
+   * none yet or it cannot be loaded (logged; today's scoring goes on).
+   */
+  private async loadV3Reading(userId: string): Promise<V3Reading | null> {
+    try {
+      return await this.scoreV3.readingFor(userId);
+    } catch (error) {
+      this.logger.warn(
+        `Shadow v3 reading for user ${userId} could not be loaded: ${(error as Error).message}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * The shadow v3 score of one scored job, from the same requirements. Null
+   * without a reading, and when v3 fails or takes longer than
+   * {@link V3_SHADOW_TIMEOUT_MS} (logged): a v3 failure never fails the job.
+   */
+  private async shadowScoreV3(
+    reading: V3Reading | null,
+    profile: UserMatchProfile,
+    job: JobListing,
+    requirements: ExtractedRequirements,
+  ): Promise<MatchV3Score | null> {
+    if (!reading) return null;
+
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`timed out after ${V3_SHADOW_TIMEOUT_MS}ms`)),
+        V3_SHADOW_TIMEOUT_MS,
+      );
+    });
+    try {
+      return await Promise.race([
+        this.scoreV3.score(reading, profile, requirements),
+        timeout,
+      ]);
+    } catch (error) {
+      this.logger.warn(
+        `Shadow v3 score of job "${job.title}" (${job.id}) failed: ${(error as Error).message}`,
+      );
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

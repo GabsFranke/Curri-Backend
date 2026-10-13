@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { JobMatchScore } from '../../shared/matching/matching.types';
+import type { MatchV3Score } from '../../shared/matching/score-v3.util';
 import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 import { RunResultsWriter } from './run-results.writer';
 
@@ -356,6 +357,34 @@ describe('RunResultsWriter', () => {
           match_profile_fingerprint: 'fp',
           match_content_hash: 'hash',
         },
+      });
+    });
+
+    it("writes the shadow v3 score in the same update, today's columns as without it", async () => {
+      const scoredAt = new Date('2026-10-08T11:00:00Z');
+      const score = { overall: 55, fitInsight: 'Fit.' } as JobMatchScore;
+      const v3 = {
+        version: 1,
+        readingId: 'reading-1',
+        overall: 71,
+      } as MatchV3Score;
+      const context = { fingerprint: 'fp', contentHash: 'hash', scoredAt };
+
+      await writer.writeScore(asTx(), USER, 'p1', score, context);
+      await writer.writeScore(asTx(), USER, 'p1', score, { ...context, v3 });
+
+      const [[without], [withV3]] = tx.userJobState.updateMany.mock.calls as [
+        [{ where: unknown; data: Record<string, unknown> }],
+        [{ where: unknown; data: Record<string, unknown> }],
+      ];
+      expect(tx.userJobState.updateMany).toHaveBeenCalledTimes(2);
+      expect(withV3.where).toStrictEqual(without.where);
+      expect(withV3.data).toStrictEqual({
+        ...without.data,
+        match_v3_overall: 71,
+        match_v3_score: v3,
+        match_v3_reading_id: 'reading-1',
+        match_v3_scored_at: scoredAt,
       });
     });
   });

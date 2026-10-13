@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { toStoredScore } from '../../dto/job.mappers';
 import type { JobMatchScore } from '../../shared/matching/matching.types';
+import type { MatchV3Score } from '../../shared/matching/score-v3.util';
 import { toMatchTier } from '../../types/job-search.types';
 import { EXCERPT_ONLY_WHERE } from '../core/custom-description.util';
 import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
@@ -13,6 +14,11 @@ export interface ScoreContext {
   /** `job_postings.content_hash` of the scored posting. */
   contentHash: string;
   scoredAt: Date;
+  /**
+   * The job's shadow v3 score (`JOBS_SCORING_V3`), written in the same
+   * update as today's score. Without it the v3 columns are left as they are.
+   */
+  v3?: MatchV3Score;
 }
 
 /**
@@ -221,10 +227,11 @@ export class RunResultsWriter {
   }
 
   /**
-   * Stores one posting's match score (overwriting any earlier one). A
-   * posting no longer in the user's feed, or no longer scorable, is
-   * skipped: an excerpt whose pasted description was removed after the
-   * run's start check ({@link EXCERPT_ONLY_WHERE}) gets no score.
+   * Stores one posting's match score (overwriting any earlier one), and its
+   * shadow v3 score when the context has one. A posting no longer in the
+   * user's feed, or no longer scorable, is skipped: an excerpt whose pasted
+   * description was removed after the run's start check
+   * ({@link EXCERPT_ONLY_WHERE}) gets no score.
    */
   async writeScore(
     tx: Prisma.TransactionClient,
@@ -247,6 +254,14 @@ export class RunResultsWriter {
         match_scored_at: context.scoredAt,
         match_profile_fingerprint: context.fingerprint,
         match_content_hash: context.contentHash,
+        ...(context.v3
+          ? {
+              match_v3_overall: context.v3.overall,
+              match_v3_score: context.v3 as unknown as Prisma.InputJsonObject,
+              match_v3_reading_id: context.v3.readingId,
+              match_v3_scored_at: context.scoredAt,
+            }
+          : {}),
       },
     });
   }
